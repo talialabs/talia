@@ -9,7 +9,7 @@ use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, tex
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_media;
-use talia_native_client::pull_shelf::Miss;
+use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
 
 use crate::app::pull_code::{Code, File};
 use crate::app::pull_media::Key;
@@ -32,11 +32,10 @@ fn page(main: &Main) -> String {
 }
 
 /// Gets the pictures of an element while it is on the screen, as `loading="lazy"` does.
-fn wanting(shown: El, keys: Vec<Key>, unknown: Vec<String>) -> El {
-    let Some(first) = keys.first() else {
-        return shown;
-    };
-    let name = format!("{}\n{}", first.page, first.source);
+/// `element` tells it from the others of its page.
+fn wanting(main: &Main, element: &str, shown: El, keys: Vec<Key>, unknown: Vec<String>) -> El {
+    // Two panes, or two texts that begin alike, are not one another.
+    let name = format!("{:?}\n{}\n{element}", main.pane(), page(main));
     let shared: Arc<(String, Vec<Key>, Vec<String>)> = Arc::new((name, keys, unknown));
     let (seen, moved, gone) = (Arc::clone(&shared), Arc::clone(&shared), shared);
     shown
@@ -67,8 +66,9 @@ fn wanting(shown: El, keys: Vec<Key>, unknown: Vec<String>) -> El {
         })
 }
 
-/// Why some of a text's pictures are not there, and for those that failed the button to try again.
-fn missed(look: &Look, main: &Main, keys: &[Key]) -> Vec<El> {
+/// Why some of a text's pictures are not there, and for those that can be tried again the button.
+/// `over` of them are past what one page gets.
+fn missed(look: &Look, main: &Main, keys: &[Key], over: usize) -> Vec<El> {
     let missing = |miss: Miss| -> Vec<Key> {
         let of = keys
             .iter()
@@ -78,30 +78,37 @@ fn missed(look: &Look, main: &Main, keys: &[Key]) -> Vec<El> {
     let said = |words: String| text(words).font(TINY).color(look.muted).role("status");
     let pictures = |count: usize| if count == 1 { "picture" } else { "pictures" };
     let mut lines = Vec::new();
-    let failed = missing(Miss::Failed);
-    if !failed.is_empty() {
-        let count = failed.len();
-        let words = format!("{count} {} could not be loaded", pictures(count));
-        let again = Button::new("Try again")
+    let again = |keys: Vec<Key>, words: String, id: &'static str| {
+        let button = Button::new("Try again")
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| {
                 act(app, |main| {
-                    failed.iter().for_each(|key| main.retry_pull_picture(key));
+                    keys.iter().for_each(|key| main.retry_pull_picture(key));
                 });
             });
-        let line = row().key("failed-pictures").gap(8.0).items_center();
-        lines.push(line.child(said(words)).child(again.build(&look.kit)));
+        let line = row().key(id).gap(8.0).items_center();
+        line.child(said(words)).child(button.build(&look.kit))
+    };
+    let failed = missing(Miss::Failed);
+    if !failed.is_empty() {
+        let count = failed.len();
+        let words = format!("{count} {} could not be loaded", pictures(count));
+        lines.push(again(failed, words, "failed-pictures"));
     }
-    let many = missing(Miss::TooMany).len();
-    if many > 0 {
+    let large = missing(Miss::NoRoom);
+    if !large.is_empty() {
+        let count = large.len();
         let words = format!(
-            "{many} more {} not loaded",
-            match many {
-                1 => "picture is",
-                _ => "pictures are",
-            }
+            "{count} {} too large to load beside the others",
+            pictures(count)
         );
+        lines.push(again(large, words, "large-pictures"));
+    }
+    let many = missing(Miss::TooMany).len() + over;
+    if many > 0 {
+        let is = if many == 1 { "is" } else { "are" };
+        let words = format!("{many} more {} {is} not loaded", pictures(many));
         lines.push(said(words).key("more-pictures"));
     }
     lines
@@ -109,7 +116,7 @@ fn missed(look: &Look, main: &Main, keys: &[Key]) -> Vec<El> {
 
 /// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
 pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, words: &str) -> El {
-    let sources = if words.contains("![") || words.contains('<') || words.contains("http") {
+    let mut sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
     } else {
         Vec::new()
@@ -118,6 +125,9 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
         let plain = pull_media::placed(words).0;
         return crate::git_actions::pull::pulled(look, key, &plain, &detail.provider);
     }
+    // No text gets more than a page does, so no more is looked at.
+    let over = sources.len().saturating_sub(MOST_PER_PAGE);
+    sources.truncate(MOST_PER_PAGE);
     let page = page(main);
     let of = {
         let (cwd, repository) = (detail.workspace_root.clone(), detail.repository.clone());
@@ -137,7 +147,7 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
     let written = pull_media::shown(words, |address| ready.contains_key(address));
     let (written, links) = pull_media::placed(&written);
     let keys: Vec<Key> = sources.iter().map(|source| of(source)).collect();
-    let lines = missed(look, main, &keys);
+    let lines = missed(look, main, &keys, over);
     let markdown = pulled_markdown(look, key.clone(), &written, &detail.provider)
         .images(move |source| ready.get(pull_media::source_of(source)).cloned())
         .image_frame(move |shown, frame| {
@@ -170,7 +180,7 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
             .child(shown);
         shown = lines.into_iter().fold(shown, El::child);
     }
-    wanting(shown, keys, unknown)
+    wanting(main, &key, shown, keys, unknown)
 }
 
 /// What stands under a changed picture's name, in place of "No lines changed": the picture.
@@ -232,11 +242,12 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
             None => said("Loading image\u{2026}", "status").key("loading"),
         }
     };
+    let element = format!("pull-picture:{}", file.path);
     let shown = col()
-        .key(format!("pull-picture:{}", file.path))
+        .key(element.clone())
         .w_full()
         .padding(12.0)
         .items_center()
         .child(shown);
-    Some(wanting(shown, vec![key], Vec::new()))
+    Some(wanting(main, &element, shown, vec![key], Vec::new()))
 }

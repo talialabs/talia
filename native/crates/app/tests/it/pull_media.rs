@@ -2,6 +2,7 @@
 
 use rune::Runtime;
 use serde_json::{Value, json};
+use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Server};
 use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN, key};
 use talia_native::viewer_scenes::serve;
@@ -270,6 +271,7 @@ fn only_the_pictures_on_the_screen_are_got() {
         activity["comments"] = json!(comments);
         let detail = talia_native::pull_timeline_scenes::detail();
         talia_native::scenes::answer_pull(main, &detail, &activity);
+        main.choose_pull_tab(Tab::Summary);
     });
     settle(&mut runtime);
     let asked: Vec<String> = got(&runtime)
@@ -279,4 +281,60 @@ fn only_the_pictures_on_the_screen_are_got() {
         .collect();
     assert!(!asked.is_empty(), "none");
     assert!(asked.len() < 20, "{asked:?}");
+}
+
+/// Comments that all begin with one badge: a block is told apart by where it is, not by what it
+/// shows, so those further down do not take the pictures of the ones on the screen.
+#[test]
+fn comments_that_begin_alike_each_get_their_pictures() {
+    let mut runtime = scene("pull-media-coming");
+    let comments: Vec<Value> = (0..30)
+        .map(|number| {
+            let shots: Vec<String> = (0..8)
+                .map(|shot| format!("![](https://pictures.invalid/{number}-{shot}.png)"))
+                .collect();
+            let body = format!(
+                "![](https://pictures.invalid/badge.png)\n\n{}",
+                shots.join(" ")
+            );
+            json!({"id": format!("c{number}"), "kind": "comment", "author": {"login": "bea"},
+                "body": body, "createdAt": format!("2026-12-20T15:{number:02}:00.000Z")})
+        })
+        .collect();
+    runtime.update(|app, _| {
+        talia_native::pull_timeline_scenes::open(app, false);
+        let Some(main) = app.main_mut() else { return };
+        let mut activity = talia_native::pull_timeline_scenes::activity();
+        activity["comments"] = json!(comments);
+        let detail = talia_native::pull_timeline_scenes::detail();
+        talia_native::scenes::answer_pull(main, &detail, &activity);
+        main.choose_pull_tab(Tab::Summary);
+    });
+    settle(&mut runtime);
+    let mut answered = std::collections::HashSet::new();
+    loop {
+        let waiting: Vec<u64> = got(&runtime)
+            .into_iter()
+            .map(|one| one.0)
+            .filter(|number| answered.insert(*number))
+            .collect();
+        if waiting.is_empty() {
+            break;
+        }
+        for number in waiting {
+            refuse(&mut runtime, number, "");
+        }
+    }
+    let asked: Vec<String> = got(&runtime)
+        .into_iter()
+        .filter_map(|one| {
+            let name = one.1.strip_prefix("https://pictures.invalid/")?;
+            name.split_once('-').map(|(number, _)| number.to_owned())
+        })
+        .collect();
+    assert!(!asked.is_empty(), "none");
+    for number in &asked {
+        let of_it = asked.iter().filter(|one| *one == number).count();
+        assert_eq!(of_it, 8, "of comment {number}: {asked:?}");
+    }
 }

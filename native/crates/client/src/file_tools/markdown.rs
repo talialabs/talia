@@ -162,9 +162,10 @@ pub fn without_pictures(text: &str, drop: impl Fn(&str) -> bool) -> Cow<'_, str>
 #[must_use]
 pub fn picture_sources(text: &str) -> Vec<String> {
     let mut sources: Vec<String> = Vec::new();
+    let mut had = std::collections::HashSet::new();
     for event in Parser::new_ext(text, Options::all()) {
         if let Event::Start(Tag::Image { dest_url, .. }) = event
-            && !sources.iter().any(|one| one == &*dest_url)
+            && had.insert(dest_url.to_string())
         {
             sources.push(dest_url.into_owned());
         }

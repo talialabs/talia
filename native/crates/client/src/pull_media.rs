@@ -5,7 +5,7 @@
 //! app's own answers.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -26,9 +26,10 @@ const PREVIEWED: [&str; 15] = [
 const LINE_PICTURES: [&str; 9] = [
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".heif", ".svg",
 ];
-const LINE_VIDEOS: [&str; 5] = [".mp4", ".webm", ".mov", ".m4v", ".ogv"];
-/// Pictures a browser may draw and talia cannot: they are not got, their links are shown.
-const UNDRAWN: [&str; 6] = [".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff"];
+/// What is not got, and its link shown: pictures a browser may draw and talia cannot, and videos.
+const UNDRAWN: [&str; 11] = [
+    ".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff", ".mp4", ".webm", ".mov", ".m4v", ".ogv",
+];
 /// Sets apart the places of one picture that lead to different places.
 const PLACE: &str = "#talia-place-";
 
@@ -329,7 +330,7 @@ enum Lone {
 fn lone_kind(address: &str) -> Option<Lone> {
     let url = Url::parse(address).ok()?;
     let path = url.path().to_ascii_lowercase();
-    if LINE_VIDEOS.iter().any(|ending| path.ends_with(ending)) || !drawable(address) {
+    if !drawable(address) {
         return None;
     }
     if LINE_PICTURES.iter().any(|ending| path.ends_with(ending)) {
@@ -388,7 +389,10 @@ fn places(text: &str) -> Places<'_> {
                     let start = at + (trimmed.len() - trimmed.trim_start().len());
                     if let Some((address, words)) = lone(line)
                         && let Some(kind) = lone_kind(address)
-                        && !code.iter().any(|one| one.start < start && start < one.end)
+                        // The spans are in order and hold no other.
+                        && code[..code.partition_point(|one| one.start < start)]
+                            .last()
+                            .is_none_or(|one| one.end <= start)
                     {
                         let unknown = matches!(kind, Lone::Unknown);
                         found.lines.push(LoneLine {
@@ -507,8 +511,9 @@ pub fn unknown(text: &str) -> Vec<String> {
 pub fn sources(text: &str) -> Vec<String> {
     let mut found = pictures::sources(&shown(text, |_| false));
     found.retain(|source| drawable(source));
+    let mut had: HashSet<String> = found.iter().cloned().collect();
     for address in unknown(text) {
-        if !found.contains(&address) {
+        if had.insert(address.clone()) {
             found.push(address);
         }
     }
@@ -606,7 +611,8 @@ mod tests {
 
     #[test]
     fn pull_media_what_cannot_be_drawn_is_a_link() {
-        let text = "![a](https://x.invalid/a.avif) \
+        let text = "![a](https://x.invalid/a.avif) ![clip](https://x.invalid/clip.mp4) \
+            <img src=\"https://x.invalid/clip.MOV?raw=1\"> \
             [![b](https://x.invalid/b.HEIC?x=1)](https://x.invalid/run)\n\n\
             <img src=\"https://x.invalid/c.tiff\">\n\n\
             https://x.invalid/d.bmp";
