@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::alerts::Facts;
 use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
+use crate::glance::Glance;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
@@ -146,6 +147,8 @@ pub struct ThreadRow {
     pub marks: Watermarks,
     /// What decides whether it is worth telling (`alerts.rs`).
     pub facts: Facts,
+    /// What the row says of it (`glance.rs`).
+    pub glance: Glance,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
@@ -208,6 +211,7 @@ impl ThreadRow {
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
             facts: Facts::default(),
+            glance: Glance::default(),
             pull: None,
             pinned: false,
             background: None,
@@ -283,14 +287,18 @@ impl ThreadRow {
         (self.section, self.order) = snooze.awake;
         let seen = self.marks.visited.as_deref().and_then(crate::time::millis);
         let quiet = matches!(self.state, ThreadState::Idle | ThreadState::Completed);
-        if !quiet || self.settled || seen.is_some_and(|seen| seen >= snooze.until) {
+        if self.settled || seen.is_some_and(|seen| seen >= snooze.until) {
             return;
         }
-        self.state = ThreadState::Woke;
+        self.glance.woke = true;
         // Seeing the thread then says that the wake was seen.
         let updated = crate::time::millis(&self.marks.updated);
         if updated.is_none_or(|updated| updated < snooze.until) {
             self.marks.updated = snooze.written;
+        }
+        // Where something else is to be said of it, that comes first.
+        if quiet {
+            self.state = ThreadState::Woke;
         }
     }
 }
@@ -440,12 +448,17 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
     let step = thread.lineage.workflow_step == Some(true);
     let listed = thread.lineage.is_listed() || (waits && step);
-    let awake = if listed {
-        Section::of(state, settled, pinned)
-    } else {
-        Section::Unlisted
-    };
     let facts = Facts::of(thread);
+    let glance = Glance::of(thread, &facts);
+    let awake = if !listed {
+        Section::Unlisted
+    } else if !settled && !pinned && glance.at_work {
+        // What runs, or has left work running, is on the "Working" shelf (`isThreadWorking`).
+        Section::Working
+    } else {
+        // Whatever else runs or waits for the user is in the list itself.
+        Section::of(ThreadState::Idle, settled, pinned)
+    };
     let held = snooze::holds(thread, &facts).filter(|_| listed);
     let section = if held.is_some() {
         Section::Snoozed
@@ -546,6 +559,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             completed: thread.latest_run_completed_at.clone(),
         },
         facts,
+        glance,
         pinned,
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
@@ -812,6 +826,8 @@ mod tests {
             "runtimeMode": "full-access", "createdAt": "2026-12-21T09:00:00.000Z",
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
+            // The server calls a thread "idle" just when it has had no run.
+            "latestRunId": (status != "idle").then_some("r"),
         })
     }
 

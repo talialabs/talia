@@ -23,7 +23,7 @@ use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{composer, quotes_view, right_panel, tabs_view, terminal_view};
+use crate::{browse_view, composer, quotes_view, right_panel, tabs_view, terminal_view};
 
 #[derive(Default)]
 pub struct State {
@@ -91,6 +91,14 @@ const DONE: &[(&str, Reach, Run)] = &[
             main.go(false);
         }
         there
+    }),
+    ("filePicker.toggle", Reach::Thread, |main, tx| {
+        browse_view::toggle_picker(main, tx);
+        true
+    }),
+    ("projectSearch.toggle", Reach::Thread, |main, tx| {
+        browse_view::toggle_search(main, tx);
+        true
     }),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
         right_panel::toggle(main, tx);
@@ -162,7 +170,6 @@ pub const WAITING: &[&str] = &[
     "composer.sendBackground",
     "composer.stash",
     "composer.workspace",
-    "filePicker.toggle",
     "layout.centerColumn",
     "layout.cycleColumnWidth",
     "layout.fill",
@@ -199,7 +206,6 @@ pub const WAITING: &[&str] = &[
     "preview.toggle",
     "preview.zoomIn",
     "preview.zoomOut",
-    "projectSearch.toggle",
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
@@ -273,7 +279,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
 
 impl Main {
     /// The command of a key press.
-    fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
+    pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
         let mods = event.mods;

@@ -93,6 +93,25 @@ impl Main {
         });
     }
 
+    /// Writes a new file into `folder`, beside this thread. The answer is its path.
+    pub fn save_file(
+        &mut self,
+        folder: std::path::PathBuf,
+        name: String,
+        bytes: std::sync::Arc<[u8]>,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
+        self.act(Action::Save {
+            number,
+            folder,
+            name,
+            bytes,
+        });
+    }
+
     /// Follows a stream until [`Main::unfollow`] or its end. The number is for [`Main::unfollow`].
     pub fn follow(&mut self, follow: Follow, hear: impl FnMut(&mut Self, News) + 'static) -> u64 {
         let number = self.waiting.next();
