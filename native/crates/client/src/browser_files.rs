@@ -2,7 +2,8 @@
 //! the only place where the preview reads a file a person chose, and the only one where it writes
 //! what a page handed out.
 //!
-//! - Only files that the file dialog gave are read, and they go to the session's own server.
+//! - Only files that the person chose are read, from the file dialog or dropped on the card that
+//!   asks for them, and they go to the session's own server.
 //! - A download is written into the folder it is given, under the name the server says made harmless,
 //!   and never over a file that is there. It bears that name only when all of it has come: until
 //!   then it is `<name>.part`, which is taken away when the download breaks off or is dropped.
@@ -145,12 +146,12 @@ fn read(files: &[PathBuf]) -> Result<Vec<Part>, Refusal> {
             .file_name()
             .map_or_else(|| "file".into(), |name| name.to_string_lossy().into_owned());
         let unreadable = |error: io::Error| refused(format!("{name} cannot be read: {error}"));
-        // Looked at before it is opened: a pipe would keep the opening waiting.
-        if !std::fs::metadata(path).map_err(unreadable)?.is_file() {
+        let file = opened(path).map_err(unreadable)?;
+        // The opened file is asked, not its name: what is put there meanwhile does not count.
+        if !file.metadata().map_err(unreadable)?.is_file() {
             return Err(refused(format!("{name} is no file.")));
         }
         let mut bytes = Vec::new();
-        let file = std::fs::File::open(path).map_err(unreadable)?;
         file.take(left + 1)
             .read_to_end(&mut bytes)
             .map_err(unreadable)?;
@@ -160,6 +161,18 @@ fn read(files: &[PathBuf]) -> Result<Vec<Part>, Refusal> {
         parts.push(Part { name, bytes });
     }
     Ok(parts)
+}
+
+/// Opens to read, without waiting: a pipe would hold the thread until somebody writes to it.
+fn opened(path: &Path) -> io::Result<std::fs::File> {
+    let mut options = std::fs::File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed());
+    }
+    options.open(path)
 }
 
 /// `multipart/form-data`, as a browser writes it.
@@ -500,6 +513,15 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         assert!(read(&[folder.path().to_owned()]).is_err());
         assert!(read(&[folder.path().join("gone")]).is_err());
+        // A pipe that nobody writes to is said to be no file, and holds nobody.
+        #[cfg(unix)]
+        {
+            let pipe = folder.path().join("pipe");
+            let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+            assert!(made.unwrap().success());
+            let said = read(&[pipe]).err().map(|error| error.text);
+            assert_eq!(said, Some("pipe is no file.".to_owned()));
+        }
         let many = vec![folder.path().join("x"); MOST_FILES + 1];
         assert_eq!(read(&many).err().map(|error| error.text), Some(too_much()));
         // The server's browser takes fewer than 50 MB, not 50.

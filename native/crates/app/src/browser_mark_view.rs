@@ -6,11 +6,13 @@ use rune_kit::{Button, ButtonVariant, TextArea};
 use talia_native_client::browser_draw::{INK, place};
 
 use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
+use crate::app::comment_help::Field;
+use crate::app::dictation::Press;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{comment_help_view, icons, pane_view};
 
-const FIELD: &str = "browser-mark-comment";
+pub(crate) const FIELD: &str = "browser-mark-comment";
 /// How wide the panel is where the page has the room, and how tall it is taken to be before it
 /// was laid out.
 const PANEL_WIDTH: f32 = 360.0;
@@ -269,6 +271,8 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         .auto_grow(1, 4)
         // Return adds; Shift+Return begins a line; with ⌘ or Ctrl it sends.
         .on_submit(|app: &mut App, tx: &mut Tx| submit(app, false, tx))
+        // While words are recorded and written the field holds still.
+        .read_only(main.field_is_held(Field::Mark))
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let sends =
                 event.key == Key::Enter && (event.mods.cmd || event.mods.ctrl || event.mods.logo);
@@ -276,7 +280,12 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
             if sends {
                 submit(app, true, tx);
             } else if ends && let Some(main) = app.main_mut() {
-                main.end_element_pick();
+                // What is being spoken goes first, and only then the marking.
+                if main.field_is_held(Field::Mark) {
+                    main.cancel_field_dictation(Field::Mark);
+                } else {
+                    main.end_element_pick();
+                }
             }
             sends || ends
         })
@@ -354,7 +363,25 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
             .min_h(0.0)
             .children(crate::browser_style_view::panel(look, main))
             .children(crate::browser_style_view::too_many(look, main))
-            .child(field)
+            .child(
+                row()
+                    .key("browser-mark-words")
+                    .gap(6.0)
+                    .items_start()
+                    .child(
+                        col()
+                            .key("browser-mark-field")
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .child(field),
+                    )
+                    .children(comment_help_view::microphone(
+                        look,
+                        main,
+                        Field::Mark,
+                        FIELD,
+                    )),
+            )
             .child(buttons),
     )
 }
@@ -362,6 +389,10 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
 fn submit(app: &mut App, send: bool, tx: &mut Tx) {
     let now = app.time();
     if let Some(main) = app.main_mut() {
+        // Pressed while words are recorded: it happens once they are there.
+        if main.field_send_waits(Field::Mark, Press::Mark { send }) {
+            return;
+        }
         main.submit_marking(send, now);
         // Without picking the chip is in the field already.
         main.send_marked_now(tx);

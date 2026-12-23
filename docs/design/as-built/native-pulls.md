@@ -45,14 +45,14 @@ and the words and narrow layout of a row are other builders'.
 | Side by side, wrap, whitespace, hide tests, collapse all | `pull_code_view.rs:483` | same |
 | File tree, resizable, "Load more files" | `pull_code_view.rs:321`, `diff_tree.rs` | same |
 | File header: fold, change kind, name, sizes, "viewed" box | `pull_code_view.rs:660` | same |
-| File header: number of comments on the file | | missing |
-| File header: "Changed since viewed" to be seen | only the box's label | missing |
+| File header: number of comments on the file | `pull_code_view.rs` | same; also shown in a narrow header |
+| File header: "Changed since viewed" to be seen | `pull_code_view.rs`, with its words on hover | differs: not shown in a header under 512 points (upstream: under 288) |
 | Lines the host withheld, "Load diff" | `pull_code_view.rs:757` | same |
 | Unchanged lines opened | `client/src/pull_code/context.rs` | same |
 | Comment on a line or a range, held for the review | `pull_lines_view.rs:200` | same |
 | Held comment: discard | `pull_lines_view.rs:65` | same |
 | Conversation: reply, resolve, react, edit, add to chat | `pull_talk_view.rs:258` | same |
-| Conversation: "Load more replies" | "N more on the host" | missing |
+| Conversation: "Load more comments", "N more replies · View on host" | `app/pull_more.rs`, `pull_comment_view.rs` | differs: the next read of the page folds what was loaded away again |
 | Conversations not on the current diff | `pull_lines_view.rs:252` | same |
 | Changed pictures | `pull_media_view.rs` | same |
 | A link to a file and line opens there | `app/pull_code/link.rs` | same |
@@ -70,9 +70,9 @@ and the words and narrow layout of a row are other builders'.
 | Add to chat, open on the host | `pull_timeline_view.rs:263` | same |
 | Newest or oldest first | `pull_timeline_view.rs:23` | same |
 | "New since you looked" | `pull_timeline_view.rs:140` | same |
-| Who did it, with their picture | the name alone | missing |
-| The full date on a time | | missing |
-| Where it was scrolled to, on the way back | | missing |
+| Who did it, with their picture | the first letter and the name | differs: no pictures of people are fetched anywhere in the app |
+| The full date on a time | `client/src/pull_timeline.rs` `full_date`, on hover | same |
+| Where it was scrolled to, on the way back | `pull_timeline_view.rs` | same |
 
 ## Header, checks, merge box, people, narrow
 
@@ -99,7 +99,7 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Ask a question, explain | buttons under the title | differs |
 | "Fix … in a thread" for all findings | | missing |
 | Check out in a worktree, or in this repository | one "Check out" | differs |
-| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | no Artifacts | missing (not mine) |
+| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
 | Refresh, open on the host, copy link, number, command | "Open in browser" | differs (words) |
 | A short header once the page is scrolled | | missing |
 | "Allow edits from maintainers" (writes) | | missing |

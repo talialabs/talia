@@ -52,6 +52,32 @@ pub fn hour12() -> bool {
     HOUR12.get()
 }
 
+/// The system's zone by its IANA name, and its language as a tag (`en-GB`), as a web page is told
+/// both. `UTC` and `en-US` where the system does not say.
+#[must_use]
+pub fn system_place() -> (String, String) {
+    static PLACE: OnceLock<(String, String)> = OnceLock::new();
+    let place = PLACE.get_or_init(|| {
+        let zone = jiff::tz::TimeZone::system();
+        let zone = zone.iana_name().unwrap_or("UTC").to_owned();
+        let said = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .find(|value| !value.is_empty());
+        (zone, language_tag(said.as_deref().unwrap_or_default()))
+    });
+    place.clone()
+}
+
+/// `en_GB.UTF-8@euro` as `en-GB`.
+fn language_tag(locale: &str) -> String {
+    let name = locale.split(['.', '@']).next().unwrap_or_default();
+    if matches!(name, "" | "C" | "POSIX") {
+        return "en-US".to_owned();
+    }
+    name.replace('_', "-")
+}
+
 /// What the system's locale does; a locale that says nothing keeps AM and PM.
 fn system_hour12() -> bool {
     static SYSTEM: OnceLock<bool> = OnceLock::new();
@@ -303,5 +329,16 @@ mod tests {
         );
         assert_eq!(millis("9999-12-31T23:59:59"), None);
         assert_eq!(millis("9999-12-32T00:00:00Z"), None);
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    #[test]
+    fn a_locale_of_the_system_is_said_as_a_web_page_hears_it() {
+        assert_eq!(super::language_tag("en_GB.UTF-8"), "en-GB");
+        assert_eq!(super::language_tag("de_DE@euro"), "de-DE");
+        assert_eq!(super::language_tag("C.UTF-8"), "en-US");
+        assert_eq!(super::language_tag(""), "en-US");
     }
 }

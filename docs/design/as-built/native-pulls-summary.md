@@ -22,18 +22,21 @@ stacks are other builders'.
 
 | Upstream | Ours | State |
 |---|---|---|
-| Heading with a count, "N change requests", "N unresolved" | `pull_talk_view.rs:388` | missing |
-| Newest first, with a button for oldest first | always oldest first | differs |
-| Filter: bot comments, resolved or dismissed, "N hidden" | all are shown | missing |
-| Standing requests for changes pinned on top, "N threads below", "Re-requested" | | missing |
-| Unresolved threads lead | by time only | missing |
-| Ten newest, "Show N more conversations", "Show only 10" | all are shown | missing |
-| Resolved, dismissed and bot talk folded at the end, with who spoke | | missing |
+| Heading with a count, "N change requests", "N unresolved" | `pull_talk_list_view.rs` | same |
+| Newest first, with a button for oldest first | `pull_talk_list_view.rs` | same |
+| Filter: bot comments, resolved or dismissed, "N hidden" | kept for the next run | same |
+| Standing requests for changes pinned on top, "N threads below", "Re-requested" | `client/src/pull_talk_order.rs` | same |
+| Unresolved threads lead | `client/src/pull_talk_order.rs` | same |
+| Ten newest, "Show N more conversations", "Show only 10" | a thread whose field is open is not paged away | same |
+| Resolved, dismissed and bot talk folded at the end, with who spoke | twenty at a time | same |
 | A resolved thread is one closed row | `pull_comment_view.rs` | same |
-| "No comments yet.", loading | `pull_talk_view.rs:400` | same |
-| A read that failed offers "Retry" | the reason, `pull_talk_view.rs:394` | differs |
-| "Only partially loaded" warning | | missing |
-| A followed link to a comment opens and outlines it | only links into the diff | missing |
+| "No comments yet.", loading | `pull_talk_list_view.rs` | same |
+| A read that failed offers "Retry" | with the reason; what was read before stays | same |
+| "Only partially loaded" warning | `pull_talk_list_view.rs` | same |
+| A followed link to a comment opens and outlines it | links pressed in the page; one in a thread's chat opens the thread | differs |
+
+The order is held against the web app's own component code (`client/tests/upstream/pull_talk_order.mjs`).
+The section itself does not fold under its heading.
 
 ## A comment and a thread
 
@@ -76,7 +79,7 @@ stacks are other builders'.
 
 ## Counts
 
-44 parts: 22 same, 13 differ, 9 missing.
+44 parts: 31 same, 12 differ, 1 missing.
 
 ## Ticking a task box
 

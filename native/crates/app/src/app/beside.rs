@@ -273,9 +273,6 @@ impl App {
         if self.machines.parked(id).is_none_or(|main| main.aside) {
             return false;
         }
-        if let Some(tx) = tx.as_deref() {
-            crate::pane_view::fronts(self, tx);
-        }
         self.carry_view(id);
         let was = self.machines.current.clone();
         if !self.swap_to(id) {
@@ -623,6 +620,7 @@ impl Main {
         self.commit_typed();
         // A question about a profile's data is of this server: not asked over the next one.
         self.leave_profile_question();
+        self.leave_draft_row();
         self.keep_unsent();
         self.keep_pull_talk();
         self.drop_link_forms();
@@ -674,6 +672,7 @@ impl Main {
 
     /// Another server on the window has the keyboard: what is only up while one is here is closed.
     fn leave_front(&mut self) {
+        self.leave_draft_row();
         self.beside.behind = true;
         self.commit_typed();
         // What waits to be confirmed is asked over the window, and this one has it no longer.
@@ -688,12 +687,30 @@ impl Main {
         self.close_floating_card();
         self.close_row_menu();
         self.close_tab_menu();
+        self.put_away_what_hangs();
         self.dictation_parks();
         self.stop_reading();
         // An app that fills the window is drawn for the server with the keyboard alone.
         self.leave_full();
         self.give_up_drag();
         self.lose_the_keyboard();
+    }
+
+    /// The menus and the cards under the pointer, which only the server with the keyboard has
+    /// over the window: they would be there again, at their old place, when it gets it back.
+    fn put_away_what_hangs(&mut self) {
+        self.close_link_menu();
+        self.close_link_card();
+        self.close_draft_row_menu();
+        self.close_card_menu();
+        self.close_linked_menu();
+        self.close_table_menu();
+        self.close_terminal_menu();
+        self.close_entry_menu();
+        self.close_git_menus();
+        self.pasted.attach_menu = None;
+        self.drop_thread_card();
+        self.drop_issue_card();
     }
 
     /// One conversation is on the window and nothing beside it.

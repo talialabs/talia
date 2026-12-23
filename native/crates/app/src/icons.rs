@@ -37,6 +37,7 @@ icons! {
     CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
     EYE_OFF r#"<path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8zM2.5 2.5l11 11"/>"#
     UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#
+    REDO r#"<path d="M10.25 3.25l3 3-3 3M13.25 6.25h-6.5a4 4 0 0 0 0 8H9"/>"#
     ALARM r#"<circle cx="8" cy="9" r="4.75"/><path d="M8 6.5V9l1.75 1.25M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25"/>"#
     UPDATE r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 11V5.25M5.5 7.5L8 5l2.5 2.5"/>"#
     DOWNLOAD r#"<path d="M8 2.5v7.5M4.75 6.75L8 10l3.25-3.25M3 13.5h10"/>"#
@@ -73,6 +74,7 @@ icons! {
     GRIP r#"<path d="M6 3.5h.01M6 8h.01M6 12.5h.01M10 3.5h.01M10 8h.01M10 12.5h.01" stroke-width="2"/>"#
     ATTACH r#"<path d="M13 7.5l-5 5a3 3 0 0 1-4.25-4.25l5.5-5.5a2 2 0 0 1 2.85 2.85L6.75 11a1 1 0 0 1-1.45-1.4l4.95-4.95"/>"#
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
+    TEXT_LINES r#"<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
     WRAP r#"<path d="M2 4h12M2 8h10a2 2 0 0 1 0 4H9.5M11 10.5L9.5 12l1.5 1.5M2 12h4.5"/>"#
     WORKFLOW r#"<rect x="2" y="2" width="5" height="5" rx="1"/><path d="M4.5 7v3a1.5 1.5 0 0 0 1.5 1.5h3"/><rect x="9" y="9" width="5" height="5" rx="1"/>"#

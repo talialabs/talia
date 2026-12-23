@@ -57,7 +57,10 @@ mod tests {
     #[test]
     fn a_box_behind_two_markers_is_one_and_one_in_a_comment_is_not() {
         assert_eq!(boxes("- 1. [ ] x"), [5]);
-        assert!(boxes("- [ ]x\n\n[ ] y\n\n<!--\n- [ ] z\n-->\n").is_empty());
+        assert_eq!(
+            boxes("- [ ]x\n\n[ ] y\n\n<!--\n- [ ] z\n-->\n"),
+            Vec::<usize>::new()
+        );
     }
 
     #[test]

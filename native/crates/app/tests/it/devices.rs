@@ -105,6 +105,7 @@ fn the_list_starts_a_device_and_shows_it_in_a_tab_of_its_own() {
     );
     // One at a time: the list makes way while the device starts.
     assert!(named(&runtime, "Starting device…"));
+    assert!(named(&runtime, "Step 1 of 2: open device"));
     assert!(runtime.find("device-boot:small").is_none());
 
     // Booting gives it another id, which the server says first.

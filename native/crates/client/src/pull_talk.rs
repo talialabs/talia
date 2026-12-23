@@ -12,6 +12,8 @@ use crate::commits::pulls::Detail;
 use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
+use crate::pull_reviews;
+use crate::pull_talk_order;
 use crate::reactions::Reaction;
 use crate::time::millis;
 use crate::unsent::write_private;
@@ -54,6 +56,8 @@ struct RawThread {
     comments: Vec<Comment>,
     comment_count: Option<u64>,
     next_comments_cursor: Option<String>,
+    #[serde(deserialize_with = "lenient::rows")]
+    snippet: Vec<Quoted>,
 }
 
 #[derive(Default, Deserialize)]
@@ -68,6 +72,25 @@ struct Activity {
     #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
     review_threads_truncated: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
+    commits: Vec<Commit>,
+    comments_truncated: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Commit {
+    committed_date: String,
+}
+
+/// A line of the code a thread is about.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Quoted {
+    /// `added`, `deleted` or neither.
+    pub kind: String,
+    pub line: Option<u64>,
+    pub text: String,
 }
 
 /// A comment on a line, as the review that posted it lists it.
@@ -117,6 +140,10 @@ pub struct Thread {
     pub comments: Vec<Remark>,
     /// Also those the host left out.
     pub count: u64,
+    /// Where the next of its comments are read from, where the host gives them in pages.
+    pub cursor: Option<String>,
+    /// The code it is about, where the host gives it.
+    pub snippet: Vec<Quoted>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,6 +164,12 @@ pub struct Talk {
     /// No thread and no reply was left out, so a review without line comments posted none.
     pub threads_complete: bool,
     pub reviewed: crate::pull_checks::Reviewed,
+    /// What each reviewer concluded last.
+    pub outcomes: Vec<pull_reviews::Outcome>,
+    /// Only the recent conversation was read: older reviews may be missing.
+    pub truncated: bool,
+    /// What [`pull_talk_order`] orders them by besides.
+    pub facts: pull_talk_order::Facts,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -162,6 +195,7 @@ fn remark(comment: Comment) -> Remark {
 /// without words and without a verdict stay out.
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
+    let facts = pull_talk_order::facts(activity);
     let reviewed = crate::pull_checks::reviewed(activity);
     let activity = Activity::deserialize(activity).unwrap_or_default();
     let posted: Vec<Posted> = { activity.review_threads.iter() }
@@ -216,11 +250,25 @@ pub fn read(activity: &Value) -> Talk {
             resolved: thread.is_resolved,
             outdated: thread.is_outdated,
             can_resolve: thread.can_resolve,
+            snippet: thread.snippet.clone(),
             count: thread.comment_count.unwrap_or(held).max(held),
+            cursor: thread.next_comments_cursor.clone(),
             comments,
         });
     }
     threads.sort_by_key(|thread| thread.comments.first().map(|one| millis(&one.at)));
+    let outcomes = pull_reviews::latest(
+        activity.comments.iter().filter_map(|one| {
+            Some(pull_reviews::Given {
+                id: &one.id,
+                login: one.author.as_ref().map(|author| author.login.as_str()),
+                state: one.review_state.as_deref()?,
+                at: &one.created_at,
+            })
+        }),
+        { activity.commits.iter() }.map(|one| one.committed_date.as_str()),
+    );
+    let truncated = activity.comments_truncated;
     let mut threads = threads.into_iter().peekable();
     let mut items = Vec::new();
     let loose = { activity.comments.into_iter() }
@@ -242,7 +290,41 @@ pub fn read(activity: &Value) -> Talk {
         posted,
         threads_complete,
         reviewed,
+        outcomes,
+        truncated,
+        facts,
     }
+}
+
+/// Reads the next comments of a conversation.
+pub const MORE: &str = "pullRequests.threadComments";
+
+/// Puts an answer of [`MORE`], asked with `cursor`, into what was read of the activity. False
+/// where the conversation is no longer at that place, or the answer cannot be read.
+pub fn add_comments(activity: &mut Value, thread: &str, cursor: &str, answer: &Value) -> bool {
+    let Some(more) = answer["comments"].as_array() else {
+        return false;
+    };
+    for list in ["reviewThreads", "overviewThreads"] {
+        let Some(found) = activity[list].as_array_mut().and_then(|threads| {
+            threads
+                .iter_mut()
+                .find(|one| one["id"] == thread && one["nextCommentsCursor"] == cursor)
+        }) else {
+            continue;
+        };
+        let Some(comments) = found["comments"].as_array_mut() else {
+            return false;
+        };
+        for comment in more {
+            if !comments.iter().any(|one| one["id"] == comment["id"]) {
+                comments.push(comment.clone());
+            }
+        }
+        found["nextCommentsCursor"] = answer["nextCursor"].clone();
+        return true;
+    }
+    false
 }
 
 /// The words of this comment, wherever it stands.

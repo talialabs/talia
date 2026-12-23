@@ -15,6 +15,7 @@ use crate::diff_tree::{self, Of};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
+use crate::small_menu_view::pull_number;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
@@ -64,8 +65,10 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     };
     // A server that has guides switched off has no tab to show one.
     let guides = main.pull_guides();
+    let artifacts = main.pull_artifacts_address().is_some();
     let tab = match main.pull_tab() {
         Tab::Guide if !guides => Tab::Summary,
+        Tab::Artifacts if !artifacts => Tab::Summary,
         tab => tab,
     };
     let body = match tab {
@@ -73,16 +76,21 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         Tab::Guide => crate::pull_guide_view::tab(app, main, dark, wide, detail),
         Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),
+        Tab::Artifacts => crate::pull_artifacts_view::tab(app, main, dark, detail),
     };
     col()
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
-        .child(tabs(look, tab, guides, detail.capabilities.diff))
+        .child(tabs(
+            look,
+            tab,
+            (guides, detail.capabilities.diff, artifacts),
+        ))
         .child(body)
 }
 
-fn tabs(look: &Look, chosen: Tab, guides: bool, diff: bool) -> El {
+fn tabs(look: &Look, chosen: Tab, (guides, diff, artifacts): (bool, bool, bool)) -> El {
     let one = |key: &'static str, words: &str, tab: Tab| {
         let on = tab == chosen;
         let line = row()
@@ -116,6 +124,7 @@ fn tabs(look: &Look, chosen: Tab, guides: bool, diff: bool) -> El {
         .children(guides.then(|| one("pull-tab-guide", "Guide", Tab::Guide)))
         .child(one("pull-tab-timeline", "Timeline", Tab::Timeline))
         .children(diff.then(|| one("pull-tab-code", "Code", Tab::Code)))
+        .children(artifacts.then(|| one("pull-tab-artifacts", "Artifacts", Tab::Artifacts)))
 }
 
 /// A button with words only.
@@ -174,8 +183,17 @@ fn title(look: &Look, detail: &Detail, number: u64) -> El {
         .py(6.0)
         .gap(8.0)
         .items_center()
+        .child(pull_number(
+            text(format!("#{number}"))
+                .key("pull-code-number")
+                .font(TITLE)
+                .color(look.muted),
+            number,
+            &detail.url,
+            &detail.provider,
+        ))
         .child(
-            text(format!("#{number} {}", detail.title))
+            text(detail.title.clone())
                 .font(TITLE)
                 .color(look.title)
                 .truncate()
@@ -689,6 +707,22 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
             .child(count(format!("-{}", grouped(file.deletions)), look.removed))
     });
     let stale = marks && tab.viewed.is_stale(&file.path);
+    let notes = Some(tab.notes(index)).filter(|notes| *notes > 0);
+    let notes = notes.map(|notes| {
+        let words = if notes == 1 {
+            "1 comment on this file".to_owned()
+        } else {
+            format!("{notes} comments on this file")
+        };
+        row()
+            .key("notes")
+            .role("img")
+            .label(words)
+            .gap(3.0)
+            .items_center()
+            .child(icon(&icons::COMMENT, 12.0).color(look.muted))
+            .child(text(notes.to_string()).font(TINY).color(look.muted))
+    });
     let viewed = marks.then(|| {
         let path = file.path.clone();
         let words = if stale {
@@ -741,8 +775,10 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
                         .truncate_head()
                         .min_w(0.0),
                 )
+                .children(notes)
                 .children((stale && !narrow).then(|| {
                     el().key("stale")
+                        .help("This file has been pushed to since you marked it viewed.")
                         .child(text("Changed since viewed").font(TINY).color(look.waiting))
                 }))
                 .child(el().grow(1.0))
@@ -807,6 +843,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .syntax_theme(look.syntax_theme())
     .on_fetch_text(move |app: &mut App, file, _| {
         pane_view::act_in(app, pane, |app| {
             act(app, |main| main.read_pull_context(file));

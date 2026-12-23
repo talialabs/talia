@@ -10,13 +10,16 @@ use super::emit::Emit;
 use super::subagents::{Subagent, is_over};
 use super::turn::{Ending, Turn};
 use crate::flavor::{SharedFlavor, SubagentEnd, SubagentReport, SubagentStatus};
-use crate::model::ToolCall;
+use crate::model::{ToolCall, merge_tool_call};
 use crate::update::Update;
 
 impl State {
     /// What a finished turn does with the subagents that still work. Where the
-    /// agent's subagents outlive the turns, a completed one leaves them running
-    /// and keeps them; any other end is theirs too.
+    /// agent's subagents outlive the turns, they are left running and kept: a
+    /// message that takes the turn's place, a cancel nobody asked for and a
+    /// failure the agent tells of are no end of theirs. Stop and the loss of
+    /// what ran them are (`terminalizeSubagents: directStopQuarantine`,
+    /// `terminalizeOpenSubagents`).
     pub(super) fn finish_subagents(
         &mut self,
         emit: &mut Emit<'_>,
@@ -28,7 +31,8 @@ impl State {
         for subagent in turn.subagents.values_mut() {
             subagent.flush(emit);
         }
-        if ending == Ending::Completed && turn.subagents_outlive {
+        let completed = ending == Ending::Completed;
+        if turn.subagents_outlive && (completed || !turn.subagents_end) {
             let mut working = turn.working_subagents(emit);
             // A child that is told of as a session is kept with its turn.
             let children = &self.work.children;
@@ -38,6 +42,7 @@ impl State {
             self.carried.extend(working);
             // The next turn counts them as its own.
             self.work.children.left_working |= !self.carried.is_empty();
+            self.carried_quiet = !(completed || turn.subagents_heard);
             return;
         }
         // A child that is told of as a session is not its turn's to end: it
@@ -56,7 +61,7 @@ impl State {
 
     pub(super) fn close_carried(&mut self, emit: &mut Emit<'_>, status: SubagentStatus) {
         for mut subagent in std::mem::take(&mut self.carried) {
-            if subagent.is_working() {
+            if !subagent.show_end(emit) && subagent.is_working() {
                 subagent.over(emit, status, None);
             }
         }
@@ -93,9 +98,14 @@ impl State {
             turn.end_subagent(&mut emit, child, end.status, end.result);
             return;
         }
+        let quiet = self.turn.is_none() && self.carried_quiet;
         let mut carried = self.carried.iter_mut();
         if let Some(known) = carried.find(|it| it.session() == Some(child) && it.is_working()) {
-            known.over(&mut emit, end.status, end.result);
+            if quiet {
+                known.over_later(end.status, end.result);
+            } else {
+                known.over(&mut emit, end.status, end.result);
+            }
         }
     }
 
@@ -109,7 +119,8 @@ impl State {
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
     ) {
-        if self.turn.is_none() && (self.background.stopped || self.loading.is_some()) {
+        let unread = self.background.stopped || self.loading.is_some() || self.carried_quiet;
+        if self.turn.is_none() && unread {
             return;
         }
         let names = self.names.clone();
@@ -169,7 +180,10 @@ impl State {
         if self.carried.is_empty() && !self.work.children.keeps_turns() {
             return false;
         }
-        let Some(report) = self.reported(flavor, &flavor.normalize_call(*call.clone())) else {
+        // A turn reads a call with what it was told of it before (`emitTool`).
+        let known = self.turn.as_ref().and_then(|turn| turn.tools.get(&call.id));
+        let call = flavor.normalize_call(merge_tool_call(known, call));
+        let Some(report) = self.reported(flavor, &call) else {
             return false;
         };
         let mut emit = Emit {
@@ -177,13 +191,23 @@ impl State {
             now,
             out,
         };
-        if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
+        let quiet = self.turn.is_none() && self.carried_quiet;
+        let carried = if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
             if is_over(report.status) && known.is_working() {
-                known.over(&mut emit, report.status, report.result);
+                if quiet {
+                    known.over_later(report.status, report.result);
+                } else {
+                    known.over(&mut emit, report.status, report.result);
+                }
             }
-            return true;
+            true
+        } else {
+            self.work.children.report(&mut emit, report)
+        };
+        if carried && let Some(turn) = self.turn.as_mut() {
+            turn.keep_subagent_call(call);
         }
-        self.work.children.report(&mut emit, report)
+        carried
     }
 
     /// The subagent a call tells of, if this agent's are read.

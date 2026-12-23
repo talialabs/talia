@@ -24,7 +24,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
 use crate::theme_previews;
 use crate::{
-    agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+    agent_sign, browse_view, choose, composer, find_view, icons, navigate_view, surfaces, tabs_view,
 };
 
 pub(crate) const FIELD: &str = "palette-input";
@@ -208,7 +208,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             }
         }
         Command::Project(project) => main.open_project(&project),
-        Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
+        Command::ChooseWorkspace => {
+            main.open_draft_menu(Menu::Mode);
+            choose::focus_list(main, tx, true);
+        }
         Command::Beside(letter) => {
             surfaces::open_beside(main, letter, tx);
         }
@@ -359,6 +362,21 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
         let words: Vec<&str> = held.map(|part| part.2).chain([key.as_str()]).collect();
         words.join("+")
     }
+}
+
+/// The keys bound to `command` while the list of models is open.
+pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
+    let all = rules(&main.server_config().value()["keybindings"]);
+    let mac = cfg!(target_os = "macos");
+    let context = shortcuts::Context {
+        mac,
+        model_picker_open: true,
+        ..shortcuts::Context::default()
+    };
+    Some(label_of(
+        shortcuts::shown_while(&all, command, context)?,
+        mac,
+    ))
 }
 
 /// The keys bound to `command`, the last rule winning.

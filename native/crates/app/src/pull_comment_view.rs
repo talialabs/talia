@@ -331,8 +331,26 @@ fn set_in(look: &Look, replies: Vec<El>) -> El {
         .child(col().gap(8.0).grow(1.0).min_w(0.0).children(replies))
 }
 
-/// "N more replies", with the way to the host.
-fn more_replies(look: &Look, one: &Thread) -> Option<El> {
+/// What of a long conversation is not here: read from the host's next page, or else "N more
+/// replies" with the way to the host.
+fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
+    if let Some(cursor) = one.cursor.clone() {
+        let busy = main.pull_more_busy(&one.id);
+        let words = if busy {
+            "Loading..."
+        } else {
+            "Load more comments"
+        };
+        let (page, thread) = (main.pull_key().unwrap_or_default(), one.id.clone());
+        let button = small_button(look, format!("pull-more:{}", one.id), words, busy).on_press(
+            move |app: &mut App| {
+                act(app, |main| {
+                    main.load_more_pull_comments(&page, &thread, &cursor);
+                });
+            },
+        );
+        return Some(row().key("pull-thread-more").child(button));
+    }
     let left_out = one.count.saturating_sub(one.comments.len() as u64);
     if left_out == 0 {
         return None;
@@ -357,7 +375,45 @@ fn more_replies(look: &Look, one: &Thread) -> Option<El> {
     )
 }
 
-pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
+/// The code a thread is about, shown where the thread is not under it already.
+fn quoted(look: &Look, one: &Thread) -> Option<El> {
+    let lines = one.snippet.iter().enumerate().map(|(index, line)| {
+        let tint = match line.kind.as_str() {
+            "added" => Some(look.added),
+            "deleted" => Some(look.removed),
+            _ => None,
+        };
+        let number = line.line.map(|line| line.to_string()).unwrap_or_default();
+        let held = row()
+            .key(format!("snippet:{index}"))
+            .gap(10.0)
+            .px(8.0)
+            .items_center()
+            .child(text(number).font(TINY.mono()).color(look.faint).w(28.0))
+            .child(
+                text(line.text.clone())
+                    .font(TINY.mono())
+                    .color(look.text)
+                    .truncate()
+                    .min_w(0.0),
+            );
+        match tint {
+            Some(tint) => held.fill(tint.alpha(0.14)),
+            None => held,
+        }
+    });
+    (!one.snippet.is_empty()).then(|| {
+        col()
+            .key("pull-snippet")
+            .radius(6.0)
+            .fill(look.code)
+            .py(4.0)
+            .children(lines)
+    })
+}
+
+/// `quote`: the thread stands by itself, so the code it is about is drawn with it.
+pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, quote: bool) -> El {
     let id = one.id.clone();
     let place = match (&one.path, one.line) {
         (Some(path), Some(line)) => format!("{path}:{line}"),
@@ -368,6 +424,8 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
     let mut marks = Vec::new();
     if one.resolved {
         marks.push("Resolved");
+    } else if one.path.is_some() {
+        marks.push("Unresolved");
     }
     if one.outdated {
         marks.push("Outdated");
@@ -494,9 +552,10 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
         )
     });
     block
+        .children(quote.then(|| quoted(look, one)).flatten())
         .children(first)
         .children(replies)
-        .children(more_replies(look, one))
+        .children(more_replies(look, main, one))
         .child(actions)
         .children(field)
 }

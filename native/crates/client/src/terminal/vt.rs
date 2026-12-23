@@ -1,6 +1,7 @@
 //! A terminal's screen, from what a program wrote into it, and what keys, the mouse and a paste
 //! write back. The reading of escape sequences is Alacritty's (`alacritty_terminal`, Apache-2.0).
 
+use crate::outside::link::visible;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
@@ -9,7 +10,9 @@ use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color as Ansi, CursorShape, NamedColor, Processor, Rgb};
+use alacritty_terminal::vte::ansi::{
+    Color as Ansi, CursorShape, CursorStyle, NamedColor, Processor, Rgb,
+};
 
 mod links;
 
@@ -131,6 +134,8 @@ pub struct Cursor {
     pub col: u16,
     pub row: u16,
     pub shape: Shape,
+    /// The program has not asked for a steady one.
+    pub blinks: bool,
 }
 
 /// A match of a search: its row, counted from the oldest line kept, and which of the row's it is.
@@ -264,6 +269,11 @@ impl Vt {
         let replies = Replies::default();
         let config = Config {
             scrolling_history: HISTORY,
+            // Upstream's cursor blinks unless the program asks for a steady one.
+            default_cursor_style: CursorStyle {
+                shape: CursorShape::Block,
+                blinking: true,
+            },
             ..Config::default()
         };
         Self {
@@ -628,10 +638,11 @@ impl Vt {
         if concealed {
             text = seen;
         }
+        // Nor do letters that show as nothing: nobody saw them either.
         Some(context::Selection {
-            text,
+            text: visible(&text),
             row,
-            rows: rows.join("\n"),
+            rows: visible(&rows.join("\n")),
         })
     }
 
@@ -733,7 +744,12 @@ impl Vt {
             .filter(|row| *row < self.size.rows)
             .zip(u16::try_from(cursor.point.column.0).ok())
             .zip(shape)
-            .map(|((row, col), shape)| Cursor { col, row, shape });
+            .map(|((row, col), shape)| Cursor {
+                col,
+                row,
+                shape,
+                blinks: self.term.cursor_style().blinking,
+            });
         Screen {
             size: self.size,
             rows,
@@ -922,6 +938,15 @@ mod tests {
         let mut vt = Vt::new(Size::new(20, 4));
         let _ = vt.feed(output);
         vt
+    }
+
+    #[test]
+    fn letters_that_show_as_nothing_are_not_taken_from_a_selection() {
+        let mut vt = vt("ru\u{200B}n\u{E0052}\u{E0055}\u{E004E} it\r\n");
+        vt.select_all();
+        let taken = vt.selection().expect("a selection");
+        assert_eq!(taken.text.trim_end(), "run it");
+        assert_eq!(taken.rows.trim_end(), "run it");
     }
 
     #[test]
@@ -1124,5 +1149,22 @@ mod tests {
         let kept = vt.selected().unwrap_or_default();
         assert!(kept.starts_with("one two"), "{kept:?}");
         assert!(kept.contains("six seven"), "{kept:?}");
+    }
+
+    #[test]
+    fn the_cursor_blinks_until_the_program_asks_for_a_steady_one() {
+        let mut vt = Vt::new(Size { cols: 10, rows: 3 });
+        let mut after = |bytes: &str| {
+            let _ = vt.feed(bytes);
+            vt.screen().cursor.expect("a cursor").blinks
+        };
+        assert!(after(""));
+        assert!(!after("\x1b[2 q"));
+        assert!(after("\x1b[5 q"));
+        assert!(!after("\x1b[6 q"));
+        // DECSCUSR 0 is the terminal's own again.
+        assert!(after("\x1b[0 q"));
+        assert!(!after("\x1b[?12l"));
+        assert!(after("\x1b[?12h"));
     }
 }

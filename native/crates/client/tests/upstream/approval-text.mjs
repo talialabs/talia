@@ -65,10 +65,32 @@ const LONG = [
   t(["z", 120000], ["x\u200B", 300], "last"),
 ];
 
+// How a row shows a command's control characters.
+const label = execFileSync(
+  "git",
+  [
+    "-C",
+    process.env.TALIA_UPSTREAM,
+    "show",
+    `${WEB}:packages/client-runtime/src/work-log/commandLabel.ts`,
+  ],
+  { encoding: "utf8" },
+);
+const pictures = label.slice(
+  label.indexOf("const CONTROL_CHARACTERS"),
+  label.indexOf("\n}", label.indexOf("export function withVisibleControlCharacters")) + 2,
+);
+const CONTROLS = `${String.fromCharCode(...Array.from({ length: 0xa1 }, (_, code) => code))}\u202E`;
+
 const dir = mkdtempSync(join(tmpdir(), "approval-text-"));
 try {
   writeFileSync(join(dir, "logic.ts"), part);
   const web = await import(join(dir, "logic.ts"));
+  writeFileSync(
+    join(dir, "pictures.ts"),
+    pictures.replace("export function commandDisplayText", "function unused"),
+  );
+  const rows = await import(join(dir, "pictures.ts"));
 
   // A long part is told by its ends and its length.
   const short = (words) =>
@@ -102,6 +124,7 @@ try {
   const named = (text) => web.approvalTextParts(text).parts.some((one) => one.named);
 
   const expected = {
+    controls: [CONTROLS, rows.withVisibleControlCharacters(CONTROLS)],
     whole: WHOLE.map((pieces) => run(pieces)),
     small: { limit: SMALL, cases: CUT.map((pieces) => run(pieces, SMALL)) },
     long: LONG.map((pieces) => run(pieces)),
