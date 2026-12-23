@@ -668,8 +668,8 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
         } else {
             "Mark as viewed"
         };
+        // The box alone, as in the web app, which says its words on hover.
         Checkbox::new(tab.viewed.is_viewed(&file.path))
-            .label(words)
             .on_toggle(move |app: &mut App| {
                 // With Shift held, up to the file that was pressed last.
                 act(app, |main| {
@@ -678,6 +678,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
             })
             .build(&look.kit)
             .key(format!("viewed:{}", file.path))
+            .label(words)
     });
     row()
         .key(format!("pull-file:{index}"))
@@ -710,7 +711,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
                         .truncate_head()
                         .min_w(0.0),
                 )
-                .children(stale.then(|| {
+                .children((stale && !narrow).then(|| {
                     el().key("stale")
                         .child(text("Changed since viewed").font(TINY).color(look.waiting))
                 }))
