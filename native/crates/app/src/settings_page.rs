@@ -150,7 +150,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.close_settings();
             }
         })
-        .child(nav(look, page))
+        .child(nav(look, main, page))
         .child(
             col()
                 .grow(1.0)
@@ -181,6 +181,9 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         );
     Some(
         col()
+            // By key: what appears beside the thread behind the page would else remake the page,
+            // and a press made at that moment would be lost.
+            .key("settings-overlay")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -232,7 +235,7 @@ fn header(look: &Look, page: Page) -> El {
         )
 }
 
-fn nav(look: &Look, page: Page) -> El {
+fn nav(look: &Look, main: &Main, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -300,7 +303,11 @@ fn nav(look: &Look, page: Page) -> El {
         .gap(2.0)
         .fill(look.panel)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .children(groups)
+        .child(preferences_view::search_field(look, main))
+        .children(match preferences_view::results(look, main) {
+            Some(found) => vec![found],
+            None => groups.collect(),
+        })
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {

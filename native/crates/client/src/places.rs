@@ -236,6 +236,8 @@ pub struct Offer<'a> {
     pub compact: bool,
     /// The provider's `/clear` is left out: the web app has its own for a thread with messages.
     pub hide_clear: bool,
+    /// The setting "Show skills in slash menu".
+    pub skills_in_slash: bool,
     pub projects: &'a [Project<'a>],
     pub found: &'a [Found],
 }
@@ -300,6 +302,8 @@ fn skill_description(skill: &Skill, else_words: &str) -> String {
 
 fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
     let skills = search::skills(&offer.abilities.skills, "");
+    // Without them in this menu they are still reached with `$`.
+    let listed = offer.skills_in_slash;
     let names: Vec<String> = skills.iter().map(|skill| skill.key()).collect();
     let mut all = vec![search::Entry::Own {
         name: "model",
@@ -322,6 +326,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
     all.extend(
         skills
             .into_iter()
+            .filter(|_| listed)
             .map(|skill| search::Entry::Skill(skill, skill_description(skill, ""))),
     );
     // Only skills and the model picker work inside a message.

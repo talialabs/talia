@@ -523,6 +523,10 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // A compaction of the context.
+    pub before_token_count: Option<u64>,
+    pub after_token_count: Option<u64>,
+    pub summary: Option<String>,
     // Subagents, with `result` above.
     pub subagent_id: Option<String>,
     pub child_thread_id: Option<String>,
