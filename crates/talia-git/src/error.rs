@@ -34,6 +34,9 @@ impl FailureKind {
     }
 }
 
+/// The detail of a command stopped at its time limit.
+pub(crate) const TIMED_OUT: &str = "Git command timed out.";
+
 /// Why git failed, where upstream can tell (`GitCommandFailureReason`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GitFailureReason {
@@ -237,6 +240,15 @@ impl Error {
 
     pub fn is_cancelled(&self) -> bool {
         matches!(self, Self::Cancelled)
+    }
+
+    /// Whether the command was stopped at its time limit.
+    pub fn is_timeout(&self) -> bool {
+        match self {
+            Self::Timeout { .. } => true,
+            Self::Git(error) => error.detail == TIMED_OUT,
+            _ => false,
+        }
     }
 
     /// An exit failure an operation raises itself, after allowing a non-zero exit.
