@@ -42,7 +42,7 @@ pub struct Repositories {
     /// What makes projects on GitLab.
     pub(crate) glab: Option<Glab>,
     /// What looks repositories up on the other forges.
-    hosted: Option<Hosted>,
+    pub(crate) hosted: Option<Hosted>,
     /// Waits between looks at what Git LFS has downloaded.
     clock: Arc<dyn Clock>,
 }
