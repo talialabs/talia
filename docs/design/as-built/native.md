@@ -572,6 +572,11 @@ ended.
   Esc, "Cancel", a change to the words or files, a lost connection or a failed
   upload takes it back, and it is not kept over a restart. A new thread's is
   not started once its page was left; a toast says so.
+- The server throws away an upload no message named within a day. A file taken
+  more than 23 hours ago is sent up again before its message goes, and a
+  refusal that names a file as missing offers "try again" on it. The web app
+  asks for the file's address first and uploads only what is gone; here the age
+  decides, by this computer's clock.
 - With the field focused, the web app's keys: Mod+Return (no turn running) sends
   and opens the next thread, Mod+Alt+Return sends and opens a new one, and on a
   new thread both start it in background.
