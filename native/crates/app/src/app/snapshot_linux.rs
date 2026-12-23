@@ -57,6 +57,10 @@ enum Job {
 }
 
 /// Who holds the shortcut on this desktop: on Linux with Wayland this module, else the system.
+#[cfg_attr(
+    not(all(unix, not(target_os = "macos"))),
+    allow(unused_variables, reason = "only Linux looks at the desktop")
+)]
 pub(crate) fn hotkeys(app: &mut App, handle: AppHandle<App>) -> Arc<dyn Hotkeys> {
     #[cfg(all(unix, not(target_os = "macos")))]
     if let Some(env) = app.snapshots.as_deref().and_then(|desktop| desktop.linux()) {
