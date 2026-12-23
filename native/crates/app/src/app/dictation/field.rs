@@ -16,6 +16,8 @@ use crate::app::pull_code::Tab;
 use crate::app::pull_lines::Writing;
 
 const HIDDEN: &str = "The field you were dictating into is gone. The words were not added.";
+const WORDS: &str = "The field you were dictating into is gone. Your words:";
+const UNSENT_WORDS: &str = "Not sent: the field you were dictating into is gone. Your words:";
 /// A Send waits this long for the words; after that they only go into the field.
 const SEND_WAITS: Millis = 60_000;
 
@@ -37,6 +39,8 @@ pub(super) struct Aimed {
     pub(super) project: String,
     /// The pane the field is in.
     pane: PaneId,
+    /// A read of the host took the field: the words are still written down, and said.
+    pub(super) lost: bool,
 }
 
 impl Aimed {
@@ -272,6 +276,7 @@ impl Main {
             then: None,
             project,
             pane: self.pane(),
+            lost: false,
         };
         self.begin(thread, way, captured.clone(), captured, None, Some(aimed));
     }
@@ -341,6 +346,24 @@ impl Main {
         aimed.is_some_and(|aimed| self.field_at(aimed.field).as_ref() != Some(&aimed.at))
     }
 
+    /// What was read may take the field a recording is for, a reply's where its thread is now
+    /// resolved. That recording is ended rather than dropped, so that the words are not lost.
+    pub(crate) fn keeping_spoken(&mut self, read: impl FnOnce(&mut Self)) {
+        let spoken = |main: &Self| {
+            let run = main.dictation.run.as_ref();
+            run.is_some_and(|run| run.aimed.is_some() && run.audio.is_none())
+        };
+        let there = spoken(self) && !self.field_recording_hidden();
+        read(self);
+        if there && spoken(self) && self.field_recording_hidden() {
+            let run = self.dictation.run.as_mut();
+            if let Some(aimed) = run.and_then(|run| run.aimed.as_mut()) {
+                aimed.lost = true;
+            }
+            self.finish_dictation();
+        }
+    }
+
     /// The recording is about to be dropped: a Send that waits for its words will not happen,
     /// which is said.
     pub(super) fn field_send_dropped(&mut self, why: &str) {
@@ -357,11 +380,17 @@ impl Main {
         let mut aimed = run.aimed.take()?;
         let then = aimed.then.take();
         if self.field_at(aimed.field).as_ref() != Some(&aimed.at) {
-            self.notify(Notice::error(if then.is_some() {
+            let why = if then.is_some() {
                 "Not sent: the field you were dictating into is gone."
             } else {
                 HIDDEN
-            }));
+            };
+            self.notify(if transcript.trim().is_empty() {
+                Notice::error(why)
+            } else {
+                let title = if then.is_some() { UNSENT_WORDS } else { WORDS };
+                Notice::error(title).text(transcript).stays()
+            });
             return None;
         }
         if transcript.trim().is_empty() {
@@ -497,6 +526,7 @@ mod tests {
                 then,
                 project: "p1".to_owned(),
                 pane: Main::new(Server::Scripted(Vec::new())).pane(),
+                lost: false,
             }),
             clean: None,
             raw: None,
