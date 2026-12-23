@@ -24,6 +24,7 @@ use crate::{runs, store};
 
 mod agent;
 mod forge;
+mod milestones;
 mod opened;
 mod pools;
 mod prune;

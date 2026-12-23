@@ -5310,6 +5310,7 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-milestones",
  "talia-model",
  "talia-prims",
  "talia-rules",
