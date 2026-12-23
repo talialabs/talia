@@ -210,6 +210,7 @@ impl Checkouts {
                             | "azure-devops"
                             | "tanstack-source"
                             | "cursor-origin"
+                            | "gitcafe"
                     ) =>
             {
                 Ok(github.as_ref())

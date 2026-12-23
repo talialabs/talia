@@ -19,6 +19,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use crate::branch::gitcafe;
 use crate::clone_url::{self, Protocol};
 use crate::github::HostSettings;
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
@@ -338,6 +339,16 @@ impl Repositories {
                     ssh_url: found.url,
                 }
             }
+            "gitcafe" => {
+                let api = self.api.as_ref().ok_or(None)?;
+                let url = self.primary_url(cwd).await;
+                let found = gitcafe::looked_up(api, url.as_deref(), asked).await?;
+                Urls {
+                    name_with_owner: found.repository.clone(),
+                    url: found.url(),
+                    ssh_url: found.ssh_url(),
+                }
+            }
             _ => {
                 let hosted = self.hosted.as_ref().ok_or(None)?;
                 let cwd = cwd.to_string_lossy();
@@ -419,6 +430,19 @@ impl Repositories {
     }
 
     /// The host of the folder's repository, else the one `gh` is told to use.
+    /// The address of the folder's primary remote, if it has one.
+    async fn primary_url(&self, cwd: &Path) -> Option<String> {
+        let name = self.git.primary_remote_name(cwd).await.ok()?;
+        let key = format!("remote.{name}.url");
+        let args = ["config", "--get", &key];
+        let invoke = Invoke::new("GitCafeSourceControlProvider.resolveTarget", cwd, &args)
+            .allow_failure()
+            .timeout(Duration::from_secs(5));
+        let url = self.git.run(invoke).await.ok()?.stdout;
+        let url = talia_prims::js::trim(&url);
+        (!url.is_empty()).then(|| url.to_owned())
+    }
+
     async fn host_of(&self, cwd: &Path) -> String {
         let run = async |args: &[&str]| {
             let invoke = Invoke::new("GitHubSourceControlProvider.resolveRepository", cwd, args)
