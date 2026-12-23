@@ -209,6 +209,12 @@ task).
 - Missing: "Open subagent" on the row that tells of an ended one, and coloured
   shell words in the details.
 
+- A subagent's row says its model and effort, and more under the pointer
+  (`client/src/thread/agent_model.rs`, compared with the web app's code,
+  `client/tests/upstream/agent-model.mjs`). Missing there: the speed icon. A
+  provider switched off since has no lists here, so its subagent's model is
+  named from the slug.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
@@ -249,6 +255,9 @@ task).
   status itself is `alerts::list_status`, which the notifications use too: keep
   one. The word is not stored in the row, because it depends on the connection
   and on what a subagent asks (`glance::shown` at drawing time).
+- A settled thread stays settled while its subagent asks, as in the web app.
+  Its short row says so to a screen reader, and keeps a bright title for a
+  question, not for an approval (the web app's rule).
 - A row's marks, where the web app's default layout has them: a running
   terminal, the subagents, the pull request (state colour, number, stack) and
   the linked issues. Which pull request: `client/src/glance/marks.rs`, the

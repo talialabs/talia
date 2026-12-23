@@ -754,8 +754,15 @@ fn slim(
     chosen: bool,
     field: Option<El>,
 ) -> El {
+    // One that asks for an answer keeps its title bright, also where a subagent asks.
+    let asks = matches!(
+        shown.mark,
+        Some(Mark::Input | Mark::NeedsYou | Mark::Request)
+    );
     let (font, ink) = if chosen {
         (TITLE, look.title)
+    } else if asks {
+        (BODY, look.title)
     } else {
         (BODY, look.muted)
     };
