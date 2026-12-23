@@ -347,7 +347,14 @@ fn hangs(runtime: &mut Runtime<App>, pane: PaneId, button: &str, list: &str) {
         (0.0..40.0).contains(&away),
         "{list} at {top}, {high} high, and {button} at {y}"
     );
-    key(runtime, Key::Escape);
+    // A press beside the list closes it, on the button too.
+    press(runtime, pane, button);
+    let end = format!("/{list}");
+    let open = runtime
+        .elements()
+        .iter()
+        .any(|one| one.path.ends_with(&end));
+    assert!(!open, "{list} is still there");
 }
 
 #[test]
@@ -356,8 +363,6 @@ fn the_warnings_of_a_turn_open_at_the_line_of_their_own_pane() {
     for thread in ["t4", "t3"] {
         let pane = main_of(&runtime).pane_of(thread).expect("a pane");
         hangs(&mut runtime, pane, "turn-warnings", "turn-warnings-list");
-        // The same button closes it.
-        press(&mut runtime, pane, "turn-warnings-scrim");
     }
 }
 
@@ -366,12 +371,17 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     let mut runtime = scene("issue-beside");
     let main = main_mut(&mut runtime);
     let link = main.linked_issues().first().cloned().expect("a link");
-    let left = main.pane();
     main.open_beside("t3", Direction::Right);
     let right = main.pane_of("t3").expect("a pane");
     main.in_pane(right, |main| main.open_linked_issue(&link));
     settle(&mut runtime);
-    for pane in [right, left] {
+    let main = main_of(&runtime);
+    let shows = |main: &Main| matches!(main.surface(), Some(Surface::Issue { .. }));
+    let panes = main.panes().into_iter();
+    let panes = panes.filter(|pane| main.with_pane(*pane, shows) == Some(true));
+    let panes: Vec<PaneId> = panes.collect();
+    assert_eq!(panes.len(), 2);
+    for pane in panes.into_iter().rev() {
         hangs(&mut runtime, pane, "issue-actions", "issue-menu");
         hangs(&mut runtime, pane, "react-add:c1", "issue-menu");
     }
