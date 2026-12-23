@@ -930,14 +930,14 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
         if let Some(docs) = docs {
             trailing.push(open_button("sign-in-docs", "Open docs", look, docs, false));
         } else if account.offers_sign_in() {
-            trailing.push(button(
-                look,
-                "sign-in-start",
-                account.start_label(),
-                ButtonVariant::Contrast,
-                off || !account.can_start(),
-                Main::start_sign_in,
-            ));
+            trailing.push(
+                Button::new(account.start_label())
+                    .variant(ButtonVariant::Contrast)
+                    .disabled(off || !account.can_start())
+                    .on_press(sign_in_terminal_view::start)
+                    .build(&look.kit)
+                    .key("sign-in-start"),
+            );
         }
     }
     let content = col()

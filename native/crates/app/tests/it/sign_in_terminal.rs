@@ -5,7 +5,7 @@ use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::App;
 use talia_native::scenes::NOW;
-use talia_native::sign_in_scenes::{asking, state};
+use talia_native::sign_in_scenes::{asking, config, state};
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal};
 
 use crate::sign_in::{all_said, answered, click, followed, heard, told};
@@ -155,6 +155,30 @@ fn what_is_typed_goes_to_the_login_in_order_and_is_printed_nowhere() {
         asking("token: ****\r\nChecking", Some(32)),
     );
     assert_eq!(screen(&runtime), "Paste your token: ****\nChecking");
+}
+
+#[test]
+fn after_start_is_pressed_the_terminal_that_comes_has_the_keyboard() {
+    let mut runtime = scene("account");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config(false));
+    settle(&mut runtime);
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, state("idle"));
+    click(&mut runtime, "account-sign-in");
+    click(&mut runtime, "sign-in-start");
+    // The dialog is open already, and the agent takes its time.
+    let mut starting = state("starting");
+    starting["flowId"] = "flow-1".into();
+    told(&mut runtime, stream, starting);
+    assert!(main_of(&runtime).sign_in_terminal().is_none());
+    told(&mut runtime, stream, asking("Word: ", None));
+    let before = sent(&runtime).len() - 1;
+    take_all(&mut runtime, before);
+
+    let before = sent(&runtime).len();
+    press(&mut runtime, Key::Text("o".to_owned()));
+    assert_eq!(typed(&take_all(&mut runtime, before)), "o");
 }
 
 #[test]
