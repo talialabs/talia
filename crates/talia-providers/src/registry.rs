@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
-use talia_app::{LimitSources, Want};
+use talia_app::{LimitSources, LoginPath, Rescan, Want};
 use talia_claude::compatibility;
 use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
 use talia_kernel::{
@@ -247,6 +247,7 @@ pub struct Providers {
     maintenance: OnceLock<Arc<Maintenance>>,
     /// The usage limit sources of the settings, once set.
     limit_sources: OnceLock<Arc<dyn LimitSources>>,
+    login_path: OnceLock<Arc<dyn LoginPath>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
@@ -288,6 +289,7 @@ impl Providers {
             me: me.clone(),
             maintenance: OnceLock::new(),
             limit_sources: OnceLock::new(),
+            login_path: OnceLock::new(),
             updates: Mutex::default(),
             sessions: OnceLock::new(),
             carried: OnceLock::new(),
@@ -404,6 +406,18 @@ impl Providers {
             && let Some(sessions) = self.sessions.get().and_then(Want::get)
         {
             sessions.release_reconfigured().await;
+        }
+    }
+
+    /// Has a refresh read the login shell's `PATH` first, so a program
+    /// installed since the start is found (`refreshHostPath`).
+    pub fn use_login_path(&self, login: Arc<dyn LoginPath>) {
+        let _ = self.login_path.set(login);
+    }
+
+    async fn reread_path(&self) {
+        if let Some(login) = self.login_path.get() {
+            login.reread(Rescan::Providers).await;
         }
     }
 
@@ -593,6 +607,24 @@ impl Providers {
         })
     }
 
+    /// What an instance shows as soon as its settings have changed, as
+    /// upstream's does: what it showed before under the new instance's first
+    /// entry (`mergeProviderSnapshot`), so that the models listed before stay
+    /// listed until the check is done. Which of them stay, [`merge`] says.
+    fn succeeding(&self, before: &Slot, instance: &Instance, answers: &Answers) -> Value {
+        match answers {
+            Answers::Status(_) => {
+                let pending = self.unchecked(instance, answers);
+                encoded(merge::snapshots(&lock(&before.snapshot), pending))
+            }
+            // Upstream reads the secrets of the new instance before it tells
+            // of it, see `hydrated`.
+            Answers::Named(_) => lock(&before.snapshot).clone(),
+            // An entry that says why nothing runs takes the old one's place.
+            Answers::Unreadable(_) | Answers::Nobody => self.unchecked(instance, answers),
+        }
+    }
+
     /// Adds what every instance has to what its status said.
     fn complete(&self, instance: &Instance, mut snapshot: Value, now: i64) -> Value {
         snapshot["instanceId"] = instance.id.as_str().into();
@@ -629,10 +661,16 @@ impl Providers {
                 } else {
                     self.answers(&secrets::without(&instance))
                 };
-                let snapshot = match starting {
-                    true => self.at_start(&instance, &answers),
-                    false => self.unchecked(&instance, &answers),
+                let before = slots.iter().find(|slot| slot.instance.id == instance.id);
+                let snapshot = match before {
+                    Some(before) => self.succeeding(before, &instance, &answers),
+                    None if starting => self.at_start(&instance, &answers),
+                    None => self.unchecked(&instance, &answers),
                 };
+                // Said of the instance, not of one run of it.
+                let rescanned = before
+                    .filter(|_| matches!(answers, Answers::Status(_) | Answers::Named(_)))
+                    .and_then(|before| lock(&before.rescanned).clone());
                 Arc::new(Slot {
                     snapshot: Mutex::new(snapshot),
                     instance,
@@ -646,7 +684,7 @@ impl Providers {
                     readings: AtomicU64::new(0),
                     folders: Mutex::default(),
                     scans: Mutex::default(),
-                    rescanned: Mutex::default(),
+                    rescanned: Mutex::new(rescanned),
                 })
             })
             .collect();
@@ -758,10 +796,18 @@ impl Providers {
                     return Some(Arc::clone(&held.status));
                 }
                 if let Answers::Status(status) = self.answers(&instance) {
+                    // A new instance is told of before its first check.
+                    let answers = Answers::Status(Arc::clone(&status));
+                    let pending = self.unchecked(&slot.instance, &answers);
+                    {
+                        let mut shown = lock(&slot.snapshot);
+                        *shown = encoded(merge::snapshots(&shown, pending));
+                    }
                     *lock(held) = Some(Hydrated {
                         entry: instance.entry,
                         status: Arc::clone(&status),
                     });
+                    self.changed();
                     return Some(status);
                 }
                 *lock(held) = None;
@@ -917,12 +963,14 @@ impl Providers {
     /// Checks one instance, or all at once, and returns the list. An unknown
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
+        self.reread_path().await;
         self.check_wanted(instance, false).await
     }
 
     /// [`Providers::refresh`] after its secrets were forgotten: a check of one
     /// that names secrets is not shared, as the one that runs may hold the old.
     pub(crate) async fn refresh_reloaded(&self, instance: Option<&str>) -> Vec<Value> {
+        self.reread_path().await;
         self.check_wanted(instance, true).await
     }
 
@@ -1081,11 +1129,25 @@ impl Providers {
     /// when, so that a client that kept the old answer asks again.
     pub async fn rescan_workspace(&self, cwd: &str) {
         for slot in self.slots() {
-            let read = lock(&slot.folders).offers(cwd).is_some();
-            let reading = lock(&slot.scans).contains_key(cwd);
-            if slot.instance.enabled() && (read || reading) {
-                self.scan(&slot, cwd, Why::Rescan).await;
-            }
+            self.reread(&slot, cwd).await;
+        }
+    }
+
+    /// [`Self::rescan_workspace`] for the one instance that says its folder
+    /// changed (`workspaceRescans`).
+    pub async fn rescan_instance_workspace(&self, instance: &str, cwd: &str) {
+        let mut slots = self.slots().into_iter();
+        if let Some(slot) = slots.find(|slot| slot.instance.id == instance) {
+            self.reread(&slot, cwd).await;
+        }
+    }
+
+    /// Only a folder that was asked about: a rescan adds none.
+    async fn reread(&self, slot: &Arc<Slot>, cwd: &str) {
+        let read = lock(&slot.folders).offers(cwd).is_some();
+        let reading = lock(&slot.scans).contains_key(cwd);
+        if slot.instance.enabled() && (read || reading) {
+            self.scan(slot, cwd, Why::Rescan).await;
         }
     }
 
@@ -1240,7 +1302,7 @@ impl Providers {
         let mut checks = JoinSet::new();
         let providers = Arc::clone(&self);
         checks.spawn(async move {
-            providers.refresh(None).await;
+            providers.check_wanted(None, false).await;
         });
         let every = watch::Sender::new(periodic::interval(&(self.settings)()));
         let mut timers = JoinSet::new();

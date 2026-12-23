@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -71,6 +71,8 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod handoff_scenes;
+mod handoff_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -110,6 +112,8 @@ pub mod pulls_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+pub mod rewind_scenes;
+mod rewind_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -159,6 +163,8 @@ pub mod usage_view;
 mod waits_scenes;
 mod window_frame_scenes;
 mod window_frame_view;
+pub mod workflows_scenes;
+mod workflows_view;
 
 use app::{App, Screen};
 
@@ -209,6 +215,8 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_quit_request(app::quit_requested)
+    .on_close_request(app::close_requested)
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
@@ -271,12 +279,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
-        Screen::Pairing(form) => return pairing::view(app, form, dark),
+        Screen::Pairing(form) => {
+            let pairing = pairing::view(app, form, dark);
+            return match workflows_view::parting(app, look, cx.window_size()) {
+                None => pairing,
+                Some(dialog) => col().w_full().h_full().child(pairing).child(dialog),
+            };
+        }
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let page = pages_view::view(app, main, dark);
+    let page = pages_view::view(app, main, dark, width);
     let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
@@ -284,8 +298,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| match new {
-        Some(draft) => new_thread::view(app, main, draft, dark),
-        None => thread::view(app, main, dark, details || open),
+        // Keyed, as the columns beside it are: they come and go.
+        Some(draft) => new_thread::view(app, main, draft, dark).key("main-column"),
+        None => thread::view(app, main, dark, details || open).key("main-column"),
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
@@ -299,19 +314,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     delete_dialog::view(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    starts_view::dialog(app, main, dark, &mut questions);
     row()
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                // The question of a merge ends where the window is left.
-                if !focused {
-                    main.disarm_pulls();
-                }
-                main.set_viewing(focused);
-                main.visit(now);
-                main.notices_focus(focused, now);
-            }
-        })
+        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
         .fill(look.window)
@@ -323,8 +328,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
-        .children(details.then(|| panel::column(app, main, dark)))
+        .children(right.map(|wide| right_panel::column(app, main, dark, wide).key("side-column")))
+        .children(details.then(|| panel::column(app, main, dark).key("details-column")))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
@@ -333,6 +338,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
         ))
@@ -340,11 +346,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))
+        .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
+        .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

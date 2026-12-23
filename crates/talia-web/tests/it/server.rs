@@ -333,7 +333,9 @@ async fn the_descriptor_names_this_server() {
                 r#""serverVersion":"0.1.17","orchestrationProtocolVersion":2,"#,
                 r#""databaseMigration":{},"#,
                 r#""capabilities":{{"repositoryIdentity":true,"attachmentUploads":true,"#,
-                r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4}}}}"#
+                r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4,"#,
+                // talia's own: upstream reads a kind it does not know as absent.
+                r#""serverInstallation":{{"kind":"talia"}}}}}}"#
             ),
             id.trim(),
             talia_store::HEAD
