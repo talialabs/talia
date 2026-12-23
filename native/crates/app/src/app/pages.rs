@@ -27,6 +27,7 @@ impl Main {
     pub fn open_page(&mut self, page: Page) {
         self.actions_open = false;
         self.threads.menu = None;
+        self.close_issue_menu();
         self.pages.open = Some(page);
         match page {
             // `open_usage` asks for its numbers itself: it is told what time it is.
@@ -37,6 +38,7 @@ impl Main {
 
     /// Back to the thread.
     pub fn close_page(&mut self) {
+        self.close_issue_menu();
         self.pages.open = None;
     }
 }

@@ -1,0 +1,100 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use talia_agent_scope::scripted::Scripted;
+use talia_agent_scope::{AgentScopes, Env, Launch, Launched};
+use talia_prims::clock::Sleep;
+use talia_prims::{Clock, ManualClock, SystemClock, SystemRandom, Uuids};
+use tempfile::TempDir;
+
+/// Time stands still between the looks at a scope. What limits the scripts is
+/// real, so that a machine with much to do does not fail a test.
+#[derive(Clone)]
+pub struct Looks {
+    pub manual: ManualClock,
+    real: SystemClock,
+}
+
+impl Clock for Looks {
+    fn now_millis(&self) -> i64 {
+        self.manual.now_millis()
+    }
+    fn monotonic(&self) -> Duration {
+        self.manual.monotonic()
+    }
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if duration >= Duration::from_secs(3) {
+            self.real.sleep(duration)
+        } else {
+            self.manual.sleep(duration)
+        }
+    }
+}
+
+pub struct World {
+    /// Gone with the world.
+    _dir: TempDir,
+    pub systemd: Scripted,
+    pub scopes: AgentScopes,
+    pub clock: Looks,
+}
+
+impl World {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let systemd = Scripted::new(dir.path()).unwrap();
+        systemd.program("agent", "#!/bin/sh\n").unwrap();
+        let clock = Looks {
+            manual: ManualClock::default(),
+            real: SystemClock::new(),
+        };
+        let shared: Arc<dyn Clock> = Arc::new(clock.clone());
+        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
+        let host = systemd.host(shared, uuids);
+        Self {
+            _dir: dir,
+            systemd,
+            scopes: AgentScopes::on(move || host.clone()),
+            clock,
+        }
+    }
+
+    /// The same machine for the next server.
+    pub fn restarted(&self) -> AgentScopes {
+        let shared: Arc<dyn Clock> = Arc::new(self.clock.clone());
+        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
+        let host = self.systemd.host(shared, uuids);
+        AgentScopes::on(move || host.clone())
+    }
+
+    pub async fn agent(&self, thread: &str) -> Launched {
+        self.scopes.wrap(launch(&self.systemd.env(), thread)).await
+    }
+
+    /// Calls with this verb of systemctl.
+    pub fn verbs(&self, verb: &str) -> Vec<Vec<String>> {
+        let mut calls = self.systemd.calls().unwrap();
+        calls.retain(|call| call[0] == "systemctl" && call[2] == verb);
+        calls
+    }
+
+    /// Calls that end something.
+    pub fn ends(&self) -> Vec<Vec<String>> {
+        ["stop", "kill", "reset-failed"]
+            .iter()
+            .flat_map(|verb| self.verbs(verb))
+            .collect()
+    }
+}
+
+pub fn launch<'a>(env: &'a Env, thread: &'a str) -> Launch<'a> {
+    Launch {
+        command: "agent",
+        args: &[],
+        name: "claude",
+        thread: Some(thread),
+        env,
+        survives_restart: false,
+        shared: false,
+    }
+}

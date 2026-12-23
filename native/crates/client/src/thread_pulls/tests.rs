@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::identity::Identity;
 use super::input::{self, Resolved};
-use super::{Line, Link, Sort, chains, link_command, lines, sorted};
+use super::{Line, Link, Sort, chains, lines, link_command, sorted};
 
 fn expected() -> Value {
     let text = include_str!("../../tests/upstream/expected/thread-pulls.json");
@@ -37,11 +37,22 @@ fn stacks_and_orders_as_the_web_app() {
                 json!([chain.native, layers, chain.depths])
             })
             .collect();
-        assert_eq!(found, case["chains"], "chains of list {at}: {}", case["links"]);
+        assert_eq!(
+            found, case["chains"],
+            "chains of list {at}: {}",
+            case["links"]
+        );
         let orders = &case["lines"];
         assert_eq!(listed(&lines(&links)), orders["updated"], "list {at}");
-        for (sort, key) in Sort::ALL.into_iter().zip(["ready", "blocked", "updated", "number"]) {
-            assert_eq!(listed(&sorted(&links, sort)), orders[key], "list {at} by {key}");
+        for (sort, key) in Sort::ALL
+            .into_iter()
+            .zip(["ready", "blocked", "updated", "number"])
+        {
+            assert_eq!(
+                listed(&sorted(&links, sort)),
+                orders[key],
+                "list {at} by {key}"
+            );
         }
     }
 }

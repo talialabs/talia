@@ -19,6 +19,7 @@ use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 const LONGEST_MARK: Duration = Duration::from_secs(15);
 const NO_SESSION: &str = "This thread has no live provider session.";
 const UNSUPPORTED: &str = "This provider cannot mark background work as awaited.";
+const NO_USER_ACTION: &str = "This provider keeps the thread Working while it waits, so it cannot show that the wait needs the user. Nothing was marked. Tell the user in your message what they must do, then call again without `needsUserAction`.";
 const FAILED: &str = "Failed to update the awaited background work.";
 const UNMATCHED: &str = "None of these IDs is running background work on this thread, so this request registers no wait for them. If the task already finished, read its output now. Otherwise pass the task ID of a background command or Monitor you started. Subagent, Agent tool, and Workflow runs already keep the thread working until they finish, and delegate_task IDs don't go here either.";
 
@@ -66,15 +67,20 @@ impl BackgroundWait {
         let Some(runtime) = sessions.get(session).await else {
             return Err(refused(NO_SESSION));
         };
-        if !runtime.features().await_background_tasks {
+        let features = runtime.features();
+        if !features.await_background_tasks {
             return Err(ToolError::orchestrator("invalid_request", UNSUPPORTED));
+        }
+        let needs_user_action = awaited && flag("needsUserAction") == Some(true);
+        if needs_user_action && features.holds_turn_for_background_wait {
+            return Err(ToolError::orchestrator("invalid_request", NO_USER_ACTION));
         }
 
         let marking = runtime.await_background_tasks(AwaitTasks {
             provider_thread,
             task_ids: task_ids.clone(),
             awaited,
-            needs_user_action: awaited && flag("needsUserAction") == Some(true),
+            needs_user_action,
         });
         let env = self.services.env.get();
         let marked = clock::timeout(env.clock.as_ref(), LONGEST_MARK, marking).await;

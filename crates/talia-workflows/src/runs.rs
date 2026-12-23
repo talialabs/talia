@@ -17,6 +17,8 @@ const TITLE_KEPT: usize = 200;
 /// The journal's mark of a run that this server began. Only such a run has a
 /// journal to replay; it stays when the run ends.
 pub(crate) const BEGUN: &str = "run/begin";
+/// The mark of a cancelled run whose agents were once asked to stop.
+const CANCEL_STOP_PASS: &str = "engine/cancel-stop-pass";
 
 /// `cutGraphemes`: at most `max` UTF-16 units, ending at a grapheme where one
 /// fits.
@@ -74,6 +76,14 @@ pub(crate) struct Pause {
 
 struct Text(String);
 
+struct Number(i64);
+
+impl FromRow for Number {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?))
+    }
+}
+
 impl FromRow for Text {
     fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
         Ok(Self(row.get(0)?))
@@ -92,7 +102,39 @@ pub(crate) struct Writer<'a, 'conn> {
     touched: Touched,
 }
 
+/// Something a run touched, as it is kept for a person to read.
+pub(crate) struct Seen {
+    pub(crate) kind: &'static str,
+    pub(crate) key: String,
+    pub(crate) address: Value,
+    pub(crate) title: String,
+    pub(crate) url: Option<String>,
+    pub(crate) state: Option<String>,
+}
+
 impl Writer<'_, '_> {
+    /// Keeps what started the run, which is the first thing it touched.
+    pub(crate) fn seen(&mut self, seen: &Seen) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "INSERT INTO workflow_run_references (run_id, kind, key, address_json, title, url, \
+             state, steps_json, origin, noted_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', 'trigger', ?8) \
+             ON CONFLICT DO NOTHING",
+            params![
+                run_id,
+                seen.kind,
+                seen.key,
+                talia_json::stringify(&seen.address),
+                seen.title,
+                seen.url,
+                seen.state,
+                at
+            ],
+        )?;
+        Ok(())
+    }
+
     fn run(&mut self, sql: &str, params: impl talia_store::rusqlite::Params) -> Result<usize> {
         let changed = self.tx.run(sql, params)?;
         self.changed |= changed > 0;
@@ -502,16 +544,87 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
-    /// Steps still running when the run is cancelled, but for `except`.
-    pub(crate) fn steps_cancelled(&mut self, except: &str) -> Result<()> {
+    /// Steps still running when the run is cancelled, but for `except`: those
+    /// with no turn to stop, and those whose turn is `stopped` (the step, its
+    /// thread and its turn). Only with `agents` an agent step is closed: a
+    /// start under way can still give it a turn.
+    pub(crate) fn steps_cancelled(
+        &mut self,
+        except: &str,
+        stopped: &[(String, String, Option<String>)],
+        agents: bool,
+    ) -> Result<()> {
         let (run_id, at) = (self.run_id, self.at);
+        let stopped = talia_json::stringify(&json!(stopped));
         self.run(
             "UPDATE workflow_steps SET status = 'failed', detail = 'cancelled', ended_at = ?1 \
-             WHERE run_id = ?2 AND status = 'running' AND name != ?3 \
-             AND thread_id IS NULL AND kind != 'agent'",
-            params![at, run_id, except],
+             WHERE run_id = ?2 AND status = 'running' AND name != ?3 AND ( \
+               (thread_id IS NULL AND (kind != 'agent' OR ?4)) \
+               OR (?4 AND EXISTS ( \
+                 SELECT 1 FROM json_each(?5) AS stopped \
+                 WHERE workflow_steps.name = json_extract(stopped.value, '$[0]') \
+                   AND thread_id = json_extract(stopped.value, '$[1]') \
+                   AND turn_id IS json_extract(stopped.value, '$[2]'))))",
+            params![at, run_id, except, agents, stopped],
+        )?;
+        // The cleanup of a cancelled run waits for one pass over its agents.
+        if agents {
+            self.run(
+                "INSERT INTO workflow_marks (run_id, name, count) \
+                 SELECT ?1, ?2, 1 WHERE EXISTS ( \
+                   SELECT 1 FROM workflow_steps \
+                   WHERE run_id = ?1 AND kind = 'agent' AND status = 'running') \
+                 ON CONFLICT (run_id, name) DO NOTHING",
+                params![run_id, CANCEL_STOP_PASS],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Records the thread and the turn an agent step works in.
+    pub(crate) fn step_thread(&mut self, name: &str, thread: &str, turn: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_steps SET thread_id = ?1, environment_id = NULL, turn_id = ?2 \
+             WHERE run_id = ?3 AND name = ?4",
+            params![thread, turn, run_id, name],
         )?;
         Ok(())
+    }
+
+    /// What an agent said beside what it returned.
+    pub(crate) fn step_said(&mut self, name: &str, said: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_steps SET said = ?1 WHERE run_id = ?2 AND name = ?3",
+            params![cut(said, STEP_RESULT_KEPT), run_id, name],
+        )?;
+        Ok(())
+    }
+
+    /// What the engine itself looks at to end the wait `name`.
+    pub(crate) fn wait_watches(&mut self, name: &str, watch: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_waits SET watch_json = ?1 WHERE run_id = ?2 AND name = ?3",
+            params![watch, run_id, name],
+        )?;
+        Ok(())
+    }
+
+    /// Counts an arrival at the mark `name`, from 1.
+    pub(crate) fn mark(&mut self, name: &str) -> Result<i64> {
+        let run_id = self.run_id;
+        self.run(
+            "INSERT INTO workflow_marks (run_id, name, count) VALUES (?1, ?2, 1) \
+             ON CONFLICT (run_id, name) DO UPDATE SET count = count + 1",
+            params![run_id, name],
+        )?;
+        let count: Option<Number> = self.tx.first(
+            "SELECT count FROM workflow_marks WHERE run_id = ?1 AND name = ?2",
+            params![run_id, name],
+        )?;
+        Ok(count.map_or(1, |count| count.0))
     }
 }
 

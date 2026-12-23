@@ -53,6 +53,8 @@ pub(crate) struct Removal {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Detail {
     #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
     pub state: String,
     #[serde(default)]
     pub capabilities: Capabilities,

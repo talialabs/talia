@@ -60,10 +60,19 @@ fn the_panel_lists_stacks_and_unlinks_from_a_rows_menu() {
     let mut runtime = scene("linked-pulls");
     assert!(runtime.find(FIRST).is_some() && runtime.find(TIDES).is_some());
     assert!(says(&runtime, "#51: Read the fog horn's clock, open"));
-    assert!(says(&runtime, "#39: Say which buoy stopped answering, merged"));
-    assert!(says(&runtime, "Stack of 2: merging a layer lands the ones below it."));
+    assert!(says(
+        &runtime,
+        "#39: Say which buoy stopped answering, merged"
+    ));
+    assert!(says(
+        &runtime,
+        "Stack of 2: merging a layer lands the ones below it."
+    ));
     assert!(says(&runtime, "harbour/lighthouse") || runtime.find("linked-pulls-head").is_some());
-    press(&mut runtime, "pull-menu:github.com/harbour/lighthouse#47-trigger");
+    press(
+        &mut runtime,
+        "pull-menu:github.com/harbour/lighthouse#47-trigger",
+    );
     assert!(says(&runtime, "Unlink from thread"));
     press(&mut runtime, "pull-unlink");
     let sent = commands(&runtime);

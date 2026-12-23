@@ -670,23 +670,23 @@ impl GitDriver {
             behind_count = 0;
         }
 
+        let status_of = |path: &str| {
+            let status = read.statuses.get(path)?;
+            Some(Some((*status).to_owned()))
+        };
+        let file = |path: &str, insertions, deletions| VcsStatusLocalResultWorkingTreeFilesItem {
+            path: path.to_owned(),
+            insertions,
+            deletions,
+            status: status_of(path),
+        };
         let mut files: Vec<VcsStatusLocalResultWorkingTreeFilesItem> = totals
             .iter()
-            .map(
-                |(path, insertions, deletions)| VcsStatusLocalResultWorkingTreeFilesItem {
-                    path: path.clone(),
-                    insertions: *insertions,
-                    deletions: *deletions,
-                },
-            )
+            .map(|(path, insertions, deletions)| file(path, *insertions, *deletions))
             .collect();
         for path in &read.changed {
             if !totals.iter().any(|(listed, ..)| listed == path) {
-                files.push(VcsStatusLocalResultWorkingTreeFilesItem {
-                    path: path.clone(),
-                    insertions: 0,
-                    deletions: 0,
-                });
+                files.push(file(path, 0, 0));
             }
         }
         files.sort_by(|a, b| talia_prims::collate::locale_compare(&a.path, &b.path));
