@@ -36,6 +36,8 @@ pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
 mod banners_view;
+mod beside_scenes;
+mod beside_view;
 mod browse_scenes;
 mod browse_view;
 pub mod browser_draw_scenes;
@@ -256,6 +258,7 @@ mod workflows_view;
 mod writing_scenes;
 mod writing_view;
 
+use app::beside::Block;
 use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
@@ -334,10 +337,14 @@ fn host_in(
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
         app.hold_modifiers(mods, tx);
-        if let Some(main) = app.main_mut() {
-            main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
-            main.alternate_held = mods.cmd || mods.ctrl;
-        }
+        // A press may be in the pane of any server on the window.
+        app.each_on_window(|app| {
+            if let Some(main) = app.main_mut() {
+                main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+                main.alternate_held = mods.cmd || mods.ctrl;
+            }
+            false
+        });
     })
     // What may have cost a connection, or brought a server back.
     .on_visibility(|app: &mut App, visible, _| {
@@ -429,15 +436,100 @@ pub fn clock() -> Millis {
     })
 }
 
-/// The panes side by side, each with its tabs, in `room` points across. `beside`: the card of the
-/// thread stands right of them.
-fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
-    let columns = main.pane_columns();
-    let shares: f32 = columns.iter().map(|column| column.width).sum();
-    let (last, split) = (columns.len() - 1, main.panes().len() > 1);
-    let columns = columns.iter().enumerate().map(|(index, column)| {
+/// The panes side by side, each with its tabs, in `room` points across: those of every server on
+/// the window, one server after the other. `beside`: the card of the thread stands right of them.
+fn panes(app: &App, front: &Main, dark: bool, beside: bool, room: f32) -> El {
+    let blocks = app.blocks(front);
+    let counts: Vec<usize> = { blocks.iter() }
+        .map(|block| match block {
+            Block::Open(_, main) => main.pane_columns().len(),
+            Block::Closed(_) => 1,
+        })
+        .collect();
+    let all: usize = counts.iter().sum();
+    let mut columns = Vec::with_capacity(all);
+    for (block, count) in blocks.iter().zip(&counts) {
+        let first = columns.len();
+        let of = Columns {
+            first,
+            last: all - 1,
+            // Each column of the window is as wide as another, but for what its server says.
+            room: (room - MARGIN) * share(*count) / share(all),
+            split: blocks.len() > 1 || front.panes().len() > 1,
+        };
+        match block {
+            Block::Open(server, main) => {
+                columns.extend(app.drawn_in(server, || of.of_server(app, main, dark, beside)));
+            }
+            Block::Closed(server) => columns.push(
+                of.beside(
+                    first,
+                    col()
+                        .key(format!("server:{server}"))
+                        .grow(1.0)
+                        .child(beside_view::closed(app, server, dark)),
+                ),
+            ),
+        }
+    }
+    row()
+        .key("main-column")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(MARGIN)
+        .pb(MARGIN)
+        .children(columns)
+}
+
+fn share(columns: usize) -> f32 {
+    f32::from(u8::try_from(columns).unwrap_or(u8::MAX))
+}
+
+/// Where the columns of a server stand on the window.
+struct Columns {
+    first: usize,
+    /// The last column of the window.
+    last: usize,
+    room: f32,
+    /// There is more than one pane on the window.
+    split: bool,
+}
+
+impl Columns {
+    /// A column with what is between it and those beside it.
+    fn beside(&self, index: usize, column: El) -> El {
+        column
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .h_full()
+            .pl(if index > 0 { HALF_GAP } else { 0.0 })
+            .pr(if index < self.last { HALF_GAP } else { 0.0 })
+    }
+
+    fn of_server(&self, app: &App, main: &Main, dark: bool, beside: bool) -> Vec<El> {
+        let columns = main.pane_columns();
+        let shares: f32 = columns.iter().map(|column| column.width).sum();
+        let grows = share(columns.len()) / shares.max(f32::EPSILON);
+        let columns = columns.iter().enumerate().map(|(at, column)| {
+            let index = self.first + at;
+            self.column(app, main, dark, beside, (index, column, grows))
+        });
+        columns.collect()
+    }
+
+    fn column(
+        &self,
+        app: &App,
+        main: &Main,
+        dark: bool,
+        beside: bool,
+        (index, column, grows): (usize, &app::tabs::PaneColumn, f32),
+    ) -> El {
+        let (last, split) = (self.last, self.split);
         let below = column.panes.len() - 1;
-        let wide = (room - MARGIN) * column.width / shares.max(f32::EPSILON)
+        let all = share(main.pane_columns().len());
+        let wide = self.room * column.width * grows / all
             - HALF_GAP * (f32::from(u8::from(index > 0)) + f32::from(u8::from(index < last)));
         let narrow = wide < NARROW;
         let panes = column
@@ -468,24 +560,14 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                     if split { claims(pane, id) } else { pane }
                 })
             });
-        col()
-            .key(column.key.clone())
-            .grow(column.width)
-            .flex_basis(0.0)
-            .min_w(0.0)
-            .h_full()
-            .pl(if index > 0 { HALF_GAP } else { 0.0 })
-            .pr(if index < last { HALF_GAP } else { 0.0 })
-            .children(panes.collect::<Vec<_>>())
-    });
-    row()
-        .key("main-column")
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .pr(MARGIN)
-        .pb(MARGIN)
-        .children(columns.collect::<Vec<_>>())
+        self.beside(
+            index,
+            col()
+                .key(column.key.clone())
+                .grow(column.width * grows)
+                .children(panes.collect::<Vec<_>>()),
+        )
+    }
 }
 
 /// In a narrower pane the choices under the message field are signs only.
@@ -497,25 +579,19 @@ const MARGIN: f32 = 8.0;
 /// Half of what is between two panes.
 const HALF_GAP: f32 = 4.0;
 
-/// A press in the pane gives it the keyboard, whatever the press does.
+/// A press in the pane gives it the keyboard, and its server, whatever the press does. So does the
+/// keyboard that comes to something in it another way.
 fn claims(pane: El, id: app::PaneId) -> El {
-    let on = move |app: &mut App, act: fn(&mut Main, app::PaneId)| {
-        if let Some(main) = app.main_mut() {
-            act(main, id);
-        }
-    };
     pane.on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
-        on(
-            app,
-            if over {
-                |main, id| main.hover_pane(id, true)
-            } else {
-                |main, id| main.hover_pane(id, false)
-            },
-        );
+        if let Some(main) = app.main_with_mut(id) {
+            main.hover_pane(id, over);
+        }
     })
-    .on_any_press(move |app: &mut App, _, _, _: &mut Tx| {
-        on(app, Main::pressed_pane);
+    .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
+    .on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
+        if within {
+            app.keyboard_in(id, tx);
+        }
     })
 }
 
@@ -559,7 +635,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = pages_view::view(app, main, dark, width);
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
-    let alone = main.panes().len() == 1;
+    let alone = main.is_alone();
     let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let thread = page.unwrap_or_else(|| {
@@ -646,7 +722,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
-        .children(notices_view::view(app, main, dark, width))
+        .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))

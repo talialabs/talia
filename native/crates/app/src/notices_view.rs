@@ -5,6 +5,7 @@
 use rune::{Edge, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
+use crate::app::beside::Block;
 use crate::app::notices::{Kind, Notice};
 use crate::app::{App, Main};
 use crate::icons;
@@ -21,6 +22,30 @@ const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
+
+/// The messages of every server on the window: those of one beside the one with the keyboard stand
+/// left of its, and what is pressed there is done on that server.
+pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
+    let mut all: Vec<El> = view(app, main, dark, window).into_iter().collect();
+    for block in app.blocks(main) {
+        let Block::Open(server, beside) = block else {
+            continue;
+        };
+        if server == app.fronted() {
+            continue;
+        }
+        let right = INSET + depth(all.len()) * (WIDTH + INSET);
+        let region = app.drawn_in(server, || view(app, beside, dark, window));
+        all.extend(region.map(|region| {
+            let region = region
+                .key(format!("{NOTICES}:{server}"))
+                .label(format!("Notifications of {}", beside.environment))
+                .pin(None, Some(TOP), Some(right), None);
+            crate::pane_view::own(beside.pane(), region)
+        }));
+    }
+    all
+}
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     let shown: Vec<(u64, &Notice)> = { main.notices.stack.entries().iter() }

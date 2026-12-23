@@ -4,6 +4,7 @@ use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, 
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::tabs::{Direction, Tab};
 
+use crate::app::beside::Ask;
 use crate::app::companions::Held;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -32,6 +33,9 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    if main.beside.behind {
+        return;
+    }
     if main.with_pane(main.keyboard_pane(), Main::on_new_tab) == Some(true) {
         tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
@@ -46,6 +50,7 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
         .items_end()
         .window_drag()
         .children(strip(app, main, dark))
+        .children(crate::beside_view::name(app, main, dark))
 }
 
 /// The tabs over the thread, and "+".
@@ -139,7 +144,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
     // Of several panes only the one with the keyboard has strong tabs.
-    let ink = match (main.is_front(), shown) {
+    let ink = match (main.is_front() && !main.beside.behind, shown) {
         (true, true) => look.text,
         (true, false) | (false, true) => look.muted,
         (false, false) => look.faint,
@@ -439,9 +444,14 @@ pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
 
 /// The keyboard goes to the pane beside, above or below.
 pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
-    let went = main.go_to_pane(direction);
-    if went {
+    if main.go_to_pane(direction) {
         focus(main, tx);
+    } else if main.beside.shares && main.page().is_none() {
+        match direction {
+            Direction::Left => main.ask_window(Ask::Go { back: true }),
+            Direction::Right => main.ask_window(Ask::Go { back: false }),
+            Direction::Up | Direction::Down => {}
+        }
     }
     // Also at the edge: the keys mean nothing else.
     true
