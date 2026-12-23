@@ -223,7 +223,6 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(error)
         .child(head.key("pull-head"))
         // By key: each of these appears above the ones below it.
-        .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .children(crate::pull_stack_view::card(look, main, page, detail))
         .children(crate::pull_edit_view::people(look, main, detail))
@@ -259,8 +258,10 @@ fn runs(app: &App, look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     Some(section(app, main, look, item, (0.0, 14.0)))
 }
 
-/// Says that there are commits a merge or a review does not apply to, and takes them.
-fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
+/// Above the tabs, so that it is there whatever is shown below: says that there are commits a
+/// merge or a review does not apply to, and takes them.
+pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
+    let page = main.pull_page()?;
     let head = page.unseen_head()?.to_owned();
     let seen = page.seen_head()?;
     let short = seen.get(..7).unwrap_or(seen);
@@ -284,6 +285,9 @@ fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
     Some(
         col()
             .key("pull-pushed")
+            .w_full()
+            .px(20.0)
+            .py(10.0)
             .gap(6.0)
             .child(words)
             .child(row().child(load)),
