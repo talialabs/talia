@@ -494,6 +494,9 @@ impl Start {
         let proving = installed.as_ref().is_some_and(updater::starts);
         let host = crate::host();
         first(host.handle());
+        if updater::turned_off() {
+            host.handle().update(|app, _| app.turn_updates_off());
+        }
         if let Some(installed) = installed {
             if proving {
                 updater::prove(installed.clone(), host.handle());

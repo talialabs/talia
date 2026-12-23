@@ -94,6 +94,22 @@ fn a_copy_that_cannot_be_replaced_keeps_the_notice() {
     assert!(says(&runtime, "talia does not update itself."));
 }
 
+#[test]
+fn turned_off_nothing_is_looked_for_and_the_about_page_says_why() {
+    let mut runtime = scene("light");
+    runtime.update(|app, _| {
+        app.releases.this = Some("0.1.0".to_owned());
+        app.releases.download = Some("app.zip");
+        app.turn_updates_off();
+        assert_eq!(app.releases_tick(0), (None, false));
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    let words = "Automatic updates are disabled by the TALIA_DISABLE_AUTO_UPDATE setting.";
+    assert!(says(&runtime, words));
+    assert!(runtime.find("release-check").is_none() && runtime.find("release").is_none());
+}
+
 #[cfg(target_os = "linux")]
 mod restart {
     use std::os::unix::fs::PermissionsExt as _;

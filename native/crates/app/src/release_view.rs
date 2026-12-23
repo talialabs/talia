@@ -200,10 +200,11 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
                 .child(text(version).font(SMALL).color(look.muted))
                 .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone())),
         );
-    let update = app.updater.update().and_then(updater_view::about);
+    let update = app.updater.update().map(updater_view::about);
+    let (words, next) = update.unwrap_or_default();
     let by_hand = state.newer().filter(|_| app.updater.update().is_none());
-    let said = match (&update, by_hand) {
-        (Some((words, _)), _) => words.clone(),
+    let said = match (words, by_hand) {
+        (Some(words), _) => words,
         (None, Some(newer)) => format!("Update {} available. {}", newer.version, guidance(app)),
         (None, None) => "Current version of the application.".to_owned(),
     };
@@ -219,7 +220,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
                 .press_on_return(),
         )
     });
-    let next = update.map(|(_, next)| {
+    let next = next.map(|next| {
         let downloads = app.updater.is_downloading();
         Button::new(next)
             .control_size(ControlSize::Regular)

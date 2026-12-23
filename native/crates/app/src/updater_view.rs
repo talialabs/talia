@@ -35,16 +35,17 @@ pub fn sign(app: &App, look: &Look) -> Option<El> {
     }
 }
 
-/// What the About page says of the update, and its button when that does not look for one
-/// (`AboutVersionSection` in `SettingsPanels.tsx`).
-pub fn about(update: &Update) -> Option<(String, &'static str)> {
+/// What the About page says of the update, while there is something to say, and its button when that
+/// does not look for one (`AboutVersionSection` in `SettingsPanels.tsx`).
+pub fn about(update: &Update) -> (Option<String>, Option<&'static str>) {
     let button = match (update.status, update.action()) {
-        (Status::Downloading, _) => "Downloading…",
-        (_, Action::Download) => "Download",
-        (_, Action::Install) => "Install",
-        (_, Action::None) => return None,
+        (Status::Downloading, _) => Some("Downloading…"),
+        (_, Action::Download) => Some("Download"),
+        (_, Action::Install) => Some("Install"),
+        (_, Action::None) => None,
     };
-    Some((update.words(), button))
+    let says = button.is_some() || update.status == Status::Disabled;
+    (says.then(|| update.words()), button)
 }
 
 /// Asked before the app restarts into the new version. Nothing else installs one.

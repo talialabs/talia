@@ -46,6 +46,20 @@ pub fn installed() -> Option<Installed> {
     Some(Installed { package, app, this })
 }
 
+/// The setting that turns updates off. As upstream's (`T3CODE_DISABLE_AUTO_UPDATE`) it is of the
+/// environment, and nothing is looked for then.
+const OFF: &str = "TALIA_DISABLE_AUTO_UPDATE";
+
+/// Whether a value of [`OFF`] says yes, in the words that upstream's settings take.
+fn says_yes(value: &str) -> bool {
+    matches!(value.trim(), "true" | "yes" | "on" | "1" | "y")
+}
+
+#[must_use]
+pub fn turned_off() -> bool {
+    std::env::var(OFF).is_ok_and(|value| says_yes(&value))
+}
+
 /// The two starts of the program that are no app: it is asked for its version, or finishes an
 /// update after the app has quit.
 #[must_use]
@@ -256,6 +270,19 @@ impl State {
 }
 
 impl App {
+    /// The person does not want updates: none is looked for or told about.
+    pub fn turn_updates_off(&mut self) {
+        let Some(this) = &self.releases.this else {
+            return;
+        };
+        let mut update = Update::new(this, false, false);
+        update.message = Some(format!(
+            "Automatic updates are disabled by the {OFF} setting."
+        ));
+        self.updater.update = Some(update);
+        self.releases.download = None;
+    }
+
     /// The app as it lies on the disk. `proving`: it was just installed.
     pub fn is_installed(&mut self, installed: Installed, proving: bool) {
         self.updater.proving = proving;
@@ -452,6 +479,8 @@ impl App {
         };
         match may {
             Err(why) => self.updater.refused = Some(why),
+            // Turned off.
+            Ok(()) if self.updater.update.is_some() => {}
             Ok(()) => {
                 let mut update = Update::new(&this, true, true);
                 update.not_applied = failed.map(|failed| failed.version);
@@ -537,5 +566,20 @@ impl App {
             }
         }
         (here, elsewhere)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_setting_is_read_as_upstreams() {
+        for yes in ["1", "true", " yes ", "on", "y"] {
+            assert!(says_yes(yes), "{yes}");
+        }
+        for no in ["", "0", "false", "no", "off", "TRUE", "2"] {
+            assert!(!says_yes(no), "{no}");
+        }
     }
 }
