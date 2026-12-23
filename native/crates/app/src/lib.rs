@@ -288,6 +288,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    starts_view::dialog(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();

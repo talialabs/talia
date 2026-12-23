@@ -622,6 +622,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.checkout_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(starts::pull::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.file_pictures_arrived();
         changed |= main.issues_tick(now);

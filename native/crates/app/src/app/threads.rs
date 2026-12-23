@@ -87,6 +87,8 @@ pub struct Draft {
     launching: Option<Launching>,
     /// A new worktree is made for it, which the server tells about as it goes.
     prepares: bool,
+    /// The address and the branch of the pull request that was checked out for it.
+    pub(super) checkout: Option<(String, String)>,
 }
 
 struct Launching {
@@ -299,6 +301,7 @@ impl Main {
                 stage: Stage::Writing,
                 launching: None,
                 prepares: false,
+                checkout: None,
             };
             draft.aim(
                 &project,
@@ -336,6 +339,7 @@ impl Main {
         if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
             (draft.worktree, draft.from_origin) = (None, None);
+            draft.checkout = None;
             draft.aim(&project, config, has_threads);
         }
         self.threads.menu = None;
@@ -560,6 +564,7 @@ impl Main {
     }
 
     fn launched(&mut self, id: &str) {
+        self.link_checkout(id);
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Started;
             draft.launching = None;
@@ -603,6 +608,7 @@ impl Main {
                 base: draft.base.clone(),
                 held: draft.worktree.clone(),
                 from_origin: draft.from_origin,
+                checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
             });
             one.asked = draft.launching.as_ref().map(|launching| Message {
@@ -664,6 +670,7 @@ impl Main {
             stage: Stage::Writing,
             launching: None,
             prepares: false,
+            checkout: new.checkout.clone(),
         };
         draft.aim(
             &project,
