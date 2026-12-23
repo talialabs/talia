@@ -1,0 +1,29 @@
+[package]
+name = "talia-acp-bridge"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+base64.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+
+[lints]
+workspace = true

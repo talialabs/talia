@@ -145,6 +145,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
+        Surface::Issue { .. } => &icons::CIRCLE_DOT,
     }
 }
 
@@ -216,6 +217,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
+        Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
     }
 }
@@ -239,6 +241,23 @@ fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
             }
         }
         other => main.open_surface(other.clone()),
+    }
+}
+
+/// Shows the diff, or hides the panel when the diff is what it shows.
+pub(crate) fn toggle_diff(main: &mut Main) {
+    if main.surface() == Some(&Surface::Diff) {
+        main.toggle_panel();
+    } else {
+        main.open_diff();
+    }
+}
+
+/// Hides the panel, or shows it as it was left.
+pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
+    main.toggle_panel();
+    if listing(main) {
+        tx.focus_when_shown(LAUNCHER, false);
     }
 }
 
@@ -372,13 +391,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     match (typed, mods.alt) {
-        ('d', false) => {
-            if main.surface() == Some(&Surface::Diff) {
-                main.toggle_panel();
-            } else {
-                main.open_diff();
-            }
-        }
+        ('d', false) => toggle_diff(main),
         // Lines of the diff that are selected, while nothing else has taken the key.
         ('c', false) => {
             let shown = main.surface() == Some(&Surface::Diff);
@@ -387,12 +400,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             };
             tx.copy(lines);
         }
-        ('b', true) => {
-            main.toggle_panel();
-            if listing(main) {
-                tx.focus_when_shown(LAUNCHER, false);
-            }
-        }
+        ('b', true) => toggle(main, tx),
         ('w', false) => {
             let Some(id) = main.surface().map(Surface::id) else {
                 return false;

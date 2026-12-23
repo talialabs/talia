@@ -8,6 +8,8 @@ mod error;
 mod exec;
 mod hooks;
 mod host;
+mod pools;
+mod prune;
 mod rpc;
 mod runs;
 mod service;
@@ -17,6 +19,7 @@ mod store;
 mod streams;
 #[cfg(test)]
 mod tests;
+mod triggers;
 mod view;
 mod waits;
 mod watcher;

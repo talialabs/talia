@@ -22,6 +22,12 @@
 //   PARITY RECALL   names every "the password is X" its conversation has
 //   anything else   one final answer
 //
+// A goal (`thread/goal/set`) that is active goes on in turns of its own:
+//
+//   PARITY GOAL n     n turns, and then it is complete
+//   PARITY GOAL HOLD  one turn, and one that goes on until it is interrupted
+//   PARITY GOAL REST  one turn, and then nothing, though it is active
+//
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_CODEX_LOG.go`.
 //
@@ -199,13 +205,53 @@ class Interrupted extends Error {}
 /** The server orders what is shown by time, and then by random ids. */
 const apart = () => delay(5);
 
+function saveGoal(threadId, change) {
+  const thread = readThreads()[threadId];
+  const goal = change && { threadId, tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 1, steps: 0, ...thread.goal, ...change };
+  writeThread(threadId, { ...thread, goal });
+  return goal;
+}
+const shownGoal = (goal) => {
+  if (!goal) return null;
+  const { steps: _, ...shown } = goal;
+  return shown;
+};
+const tellGoal = (threadId, turnId = null) => {
+  const goal = shownGoal(readThreads()[threadId].goal);
+  if (goal) notify("thread/goal/updated", { threadId, turnId, goal });
+  else notify("thread/goal/cleared", { threadId });
+};
+const isAtWork = (goal) => goal?.status === "active" && !(goal.steps > 0 && goal.objective.includes("PARITY GOAL REST"));
+
+/** The next turn of an active goal, which nobody asked for. */
+function goOn(threadId) {
+  if (running.has(threadId) || !isAtWork(readThreads()[threadId]?.goal)) return;
+  start({ threadId, input: [], goes: true });
+}
+
 /** Codex tells whole seconds, which would come before or after what is shown beside
  * them by chance. So subagents begin an hour before everything else. Not days before: a thread
  * that was quiet for days is settled on its own, at a moment that differs from run to run. */
 const LONG_AGO = Math.floor(Date.now() / 1000) - 3600;
 
+/** How many more turns of a thread the model is overloaded for. */
+const overloads = new Map();
+
 /** Who waits for the server to have read a thread. */
 const reads = new Map();
+
+function start(params) {
+  const turn = new Turn(params.threadId, params);
+  running.set(params.threadId, turn);
+  setImmediate(() =>
+    turn.play().catch((error) => {
+      if (!(error instanceof Interrupted)) throw error;
+      left.set(turn.threadId, turn.processes);
+      turn.end("interrupted");
+    }),
+  );
+  return turn;
+}
 
 class Turn {
   constructor(threadId, params) {
@@ -321,9 +367,10 @@ class Turn {
       notify("thread/status/changed", { threadId, status: { type: "active", activeFlags: [] } });
       notify("turn/started", { threadId, turn: turn.record("inProgress") });
       turn.begins();
-      await does(turn);
+      const error = await does(turn);
       turn.usage();
-      turn.end("completed");
+      if (error) turn.fail(error);
+      else turn.end("completed");
     })().catch((error) => {
       if (!(error instanceof Interrupted)) throw error;
       left.set(threadId, turn.processes);
@@ -339,6 +386,33 @@ class Turn {
     writeThread(id, { id, agent: true, cwd: this.params.cwd ?? process.cwd(), createdAt: LONG_AGO + count });
     writeThread(this.threadId, { ...readThreads()[this.threadId], child: id });
     return id;
+  }
+
+  /** One of older models: `does` is as for {@link child}. */
+  spawns(prompt, does) {
+    const id = this.newChild();
+    const asked = { prompt, model: "", reasoningEffort: "low" };
+    const states = { [id]: { status: "pendingInit", message: null } };
+    this.collab("spawnAgent", asked, { model: "gpt-parity-mini", receiverThreadIds: [id], agentsStates: states })();
+    return this.goesOn(id, prompt, does);
+  }
+
+  /** A turn of a subagent of older models. */
+  goesOn(id, prompt, does) {
+    return this.child(id, async (child) => {
+      child.user([{ type: "text", text: prompt }]);
+      await apart();
+      return does(child);
+    });
+  }
+
+  /** A call about subagents that are there: what it says of each. */
+  async agents(tool, states, until) {
+    const receiverThreadIds = Object.keys(states);
+    const over = this.collab(tool, { receiverThreadIds }, { agentsStates: states });
+    await until;
+    over();
+    await apart();
   }
 
   /** A subagent as newer models start one. */
@@ -388,8 +462,48 @@ class Turn {
     if (input.length > 0) this.user(input, this.params.clientUserMessageId ?? null);
     const text = input.find((it) => it.type === "text")?.text ?? "";
     const does = (word) => text.includes(`PARITY ${word}`);
+    const overloaded = input.length === 0 ? overloads.get(this.threadId) : Number(/PARITY OVERLOAD (\d+)/u.exec(text)?.[1]);
+    overloads.delete(this.threadId);
     if (does("WAIT")) while (!existsSync(`${LOG}.go`)) await delay(20);
-    if (does("RUN")) {
+    if (overloaded > 0) {
+      overloads.set(this.threadId, overloaded - 1);
+      if (input.length > 0) this.say("I begin.", "commentary");
+      await apart();
+      this.fail({ message: "Selected model is at capacity. Please try a different model.", codexErrorInfo: "serverOverloaded", additionalDetails: null });
+      return;
+    }
+    if (this.params.goes || does("GOAL") || (input.length === 0 && readThreads()[this.threadId].goal)) {
+      await this.goal();
+    } else if (overloaded === 0) {
+      this.say("There is room again.", "final_answer");
+    } else if (does("PAIR")) {
+      const one = this.spawns("Look one up.", async (child) => child.say("One.", "final_answer"));
+      await one.done;
+      await apart();
+      const two = this.spawns("Look two up.", async (child) => {
+        await apart();
+        child.say("Two.", "final_answer");
+      });
+      const completed = (message) => ({ status: "completed", message });
+      await this.agents("wait", { [one.threadId]: completed("One."), [two.threadId]: completed("Two.") }, two.done);
+      this.say("One and two.", "final_answer");
+    } else if (does("WRECK")) {
+      const turn = this.spawns("Break.", async () => ({ message: "The subagent broke.", codexErrorInfo: "other", additionalDetails: null }));
+      await this.agents("wait", { [turn.threadId]: { status: "errored", message: "The subagent broke." } }, turn.done);
+      this.say("It broke.", "final_answer");
+    } else if (does("CLOSE")) {
+      const turn = this.spawns("Say yes.", async (child) => child.say("Yes.", "final_answer"));
+      await this.agents("wait", { [turn.threadId]: { status: "completed", message: "Yes." } }, turn.done);
+      await this.agents("closeAgent", { [turn.threadId]: { status: "shutdown", message: null } });
+      this.say("It is closed.", "final_answer");
+    } else if (does("REOPEN")) {
+      const id = readThreads()[this.threadId].child;
+      await this.agents("resumeAgent", { [id]: { status: "pendingInit", message: null } });
+      const turn = this.goesOn(id, "Say no.", async (child) => child.say("No.", "final_answer"));
+      await this.agents("sendInput", { [id]: { status: "running", message: null } });
+      await this.agents("wait", { [id]: { status: "completed", message: "No." } }, turn.done);
+      this.say("It was open again.", "final_answer");
+    } else if (does("RUN")) {
       this.say("I'll print a line.", "commentary");
       const item = this.command("printf parity");
       this.notify("item/commandExecution/outputDelta", { itemId: item.id, delta: "parity" });
@@ -560,8 +674,7 @@ class Turn {
       this.say(`I recall ${said.filter(Boolean).join(" and ") || "nothing"}.`, "final_answer");
     } else if (does("FAIL")) {
       const error = { message: "The scripted model is out of order.", codexErrorInfo: "badRequest", additionalDetails: null };
-      this.notify("error", { error, willRetry: false });
-      this.end("failed", { error });
+      this.fail(error);
       return;
     } else {
       const words = /PARITY (\w[^,.]*)/u.exec(text)?.[1] ?? "nothing";
@@ -641,6 +754,21 @@ class Turn {
     this.say("Everything is done.", "final_answer");
   }
 
+  /** One step of the thread's goal, which the server makes active once this turn runs. */
+  async goal() {
+    const goalOf = () => readThreads()[this.threadId].goal;
+    while (goalOf()?.status !== "active") await Promise.race([delay(5), this.stopped]);
+    const steps = goalOf().steps + 1;
+    // The server shows the goal once it has the answer that made it active.
+    if (!this.params.goes) await delay(60);
+    const wanted = Number(/PARITY GOAL (\d+)/u.exec(goalOf().objective)?.[1]);
+    this.say(`Step ${steps}.`, "final_answer");
+    if (steps > 1 && goalOf().objective.includes("PARITY GOAL HOLD")) await this.stopped;
+    saveGoal(this.threadId, { steps, tokensUsed: steps * 100, ...(steps === wanted ? { status: "complete" } : {}) });
+    tellGoal(this.threadId, this.id);
+    await apart();
+  }
+
   /** The turn Codex makes for `thread/compact/start`. */
   compact() {
     notify("thread/status/changed", { threadId: this.threadId, status: { type: "active", activeFlags: [] } });
@@ -666,6 +794,11 @@ class Turn {
     });
   }
 
+  fail(error) {
+    this.notify("error", { error, willRetry: false });
+    this.end("failed", { error });
+  }
+
   end(status, more = {}) {
     running.delete(this.threadId);
     const thread = readThreads()[this.threadId];
@@ -683,6 +816,7 @@ class Turn {
         ...more,
       }),
     });
+    if (status === "completed") setImmediate(() => goOn(this.threadId));
   }
 }
 
@@ -822,6 +956,7 @@ const METHODS = {
     const thread = readThreads()[params.threadId];
     if (!thread) refuse(`no rollout found for thread id ${params.threadId}`);
     hold(params.threadId);
+    if (thread.goal) setImmediate(() => (tellGoal(params.threadId), goOn(params.threadId)));
     return { ...loaded(thread, params), initialTurnsPage: null };
   },
   "thread/read": ({ threadId, includeTurns }) => {
@@ -872,7 +1007,22 @@ const METHODS = {
     setImmediate(() => notify("thread/name/updated", { threadId, threadName: name }));
     return {};
   },
-  "thread/goal/get": () => ({ goal: null }),
+  "thread/goal/get": ({ threadId }) => ({ goal: shownGoal(threadOf(threadId).goal) }),
+  "thread/goal/set": ({ threadId, ...change }) => {
+    if (!change.objective && !threadOf(threadId).goal) refuse("no goal exists");
+    const goal = saveGoal(threadId, change);
+    if (change.status === "paused" && !running.has(threadId)) tellGoal(threadId);
+    else setImmediate(() => (tellGoal(threadId), goOn(threadId)));
+    return { goal: shownGoal(goal) };
+  },
+  "thread/goal/clear": ({ threadId }) => {
+    const cleared = Boolean(threadOf(threadId).goal);
+    saveGoal(threadId, null);
+    // Before the answer: right behind it, either could be handled first, and the
+    // thread is shown once or twice.
+    if (cleared) tellGoal(threadId);
+    return { cleared };
+  },
   "thread/unsubscribe": ({ threadId }) => {
     if (!holds.delete(threadId)) return { status: "notLoaded" };
     release(threadId);
@@ -898,16 +1048,7 @@ const METHODS = {
   },
   "turn/start": (params) => {
     if (running.has(params.threadId)) refuse("a turn is already running");
-    const turn = new Turn(params.threadId, params);
-    running.set(params.threadId, turn);
-    setImmediate(() =>
-      turn.play().catch((error) => {
-        if (!(error instanceof Interrupted)) throw error;
-        left.set(turn.threadId, turn.processes);
-        turn.end("interrupted");
-      }),
-    );
-    return { turn: turn.record("inProgress") };
+    return { turn: start(params).record("inProgress") };
   },
   "thread/compact/start": ({ threadId }) => {
     if (running.has(threadId)) refuse("a turn is already running");

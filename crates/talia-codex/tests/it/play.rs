@@ -5,10 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_model::{ProviderThread, ProviderTurnId};
+use talia_codex::{Host, StoppedCommands};
+use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
+use talia_model::{ProviderThread, ProviderTurnId, TurnItem};
 use talia_prims::ManualClock;
 use talia_provider::*;
-use tokio::sync::mpsc::Receiver;
+use tokio::sync::mpsc::{Receiver, UnboundedReceiver};
 use tokio::task::JoinHandle;
 
 use crate::codex::{Codex, ensure, factory_with, from, native, opened, policy, selection};
@@ -20,6 +22,7 @@ pub struct Play {
     pub clock: Arc<ManualClock>,
     pub runtime: Arc<dyn SessionRuntime>,
     pub thread: ProviderThread,
+    pub wakes: UnboundedReceiver<ContinuationRequest>,
     events: Receiver<Result<AdapterEvent, AdapterError>>,
     seen: Vec<AdapterEvent>,
 }
@@ -38,10 +41,31 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 
 impl Play {
     pub async fn new() -> Self {
+        Self::with(Path::new("/nowhere"), |_| {}).await
+    }
+
+    pub async fn with(home: &Path, change: impl FnOnce(&mut Host)) -> Self {
+        Self::open(home, change, Arc::default()).await
+    }
+
+    /// One that is told of stopped commands through `stopped`.
+    pub async fn told_of(stopped: Arc<StoppedCommands>) -> Self {
+        Self::open(Path::new("/nowhere"), |_| {}, stopped).await
+    }
+
+    async fn open(
+        home: &Path,
+        change: impl FnOnce(&mut Host),
+        stopped: Arc<StoppedCommands>,
+    ) -> Self {
         let clock = Arc::new(ManualClock::at(0));
-        let (factory, mut codexes) = factory_with(Path::new("/nowhere"), 1, |host| {
+        let continuations = Arc::<Continuations>::default();
+        let (factory, mut codexes) = factory_with(home, 1, |host| {
             host.env.clock = clock.clone();
+            host.continuations = Arc::clone(&continuations);
+            change(host);
         });
+        let factory = factory.with_stopped_commands(stopped);
         let mut codex = codexes.remove(0);
         let session = opened(&factory, "codex", &json!({}), &mut codex).await;
         let (thread, ()) = tokio::join!(
@@ -53,6 +77,7 @@ impl Play {
             clock,
             runtime: session.runtime,
             thread: thread.unwrap(),
+            wakes: continuations.requests().unwrap(),
             events: session.events,
             seen: Vec::new(),
         }
@@ -137,7 +162,9 @@ impl Play {
     /// Codex is asked for a turn and starts it. Gives what it was asked with.
     pub async fn begins(&mut self, id: &str) -> Value {
         let turn = json!({ "id": id, "items": [], "status": "inProgress", "startedAt": 1 });
-        soon(self.codex.takes("turn/start", json!({ "turn": turn }))).await
+        let asked = soon(self.codex.takes("turn/start", json!({ "turn": turn }))).await;
+        settle().await;
+        asked
     }
 
     pub async fn says(&mut self, method: &str, params: Value) {
@@ -164,6 +191,15 @@ impl Play {
             json!({ "threadId": thread, "turn": turn }),
         )
         .await;
+    }
+
+    /// Codex gives a turn up.
+    pub async fn fails(&mut self, turn: &str, error: &Value) {
+        let params = json!({
+            "threadId": "native", "turnId": turn, "willRetry": false, "error": error,
+        });
+        self.says("error", params).await;
+        self.ends("native", turn, "failed", error.clone()).await;
     }
 
     /// The turn starts a subagent, whose thread has this id.
@@ -230,5 +266,20 @@ impl Play {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The rows of retries as they are now: attempt, of how many, and status.
+    pub async fn retries(&mut self) -> Vec<(u64, u64, TurnItemStatus)> {
+        let mut rows = indexmap::IndexMap::new();
+        for event in self.seen().await {
+            if let AdapterEvent::TurnItemUpdated { item, .. } = event
+                && let TurnItem::Error(row) = &**item
+                && let Some(Some(retry)) = &row.retry
+            {
+                let max = retry.max_attempts.unwrap_or(0);
+                rows.insert(row.id.clone(), (retry.attempt, max, row.status));
+            }
+        }
+        rows.into_values().collect()
     }
 }

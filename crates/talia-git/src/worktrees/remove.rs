@@ -9,11 +9,14 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
+
 use crate::core::{Exec, Ran};
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::naming::is_creation_lock_reason;
 use crate::process::Env;
+use crate::worktrees::submodule_work::{CountToo, SubmoduleWork};
 use crate::worktrees::unsaved::{NO_MONITOR, UnsavedWork, submodule_work};
 use talia_prims::js::trim as js_trim;
 
@@ -30,6 +33,16 @@ pub struct RemoveWorktree {
     pub force: bool,
     /// Untracked files do not refuse an unforced removal.
     pub allow_untracked: bool,
+}
+
+/// A removal that nobody asked for.
+#[derive(Clone, Copy)]
+pub struct Unasked<'a> {
+    /// Submodules with nothing of their own go too, by this count. Without one
+    /// a submodule keeps the worktree.
+    pub submodules: Option<CountToo>,
+    /// Asked right before the folder moves, after every check. A reason keeps it.
+    pub last_look: &'a (dyn Fn() -> BoxFuture<'a, Option<String>> + Send + Sync),
 }
 
 /// A refusal worded as git prints it.
@@ -51,6 +64,41 @@ async fn same_file(left: &Path, right: &Path) -> bool {
     ) {
         (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
         _ => false,
+    }
+}
+
+/// git-annex replaces a linked worktree's `.git` file with a symlink to its
+/// admin directory, so its symlinks into `.git/annex` resolve, and git then
+/// refuses to remove the worktree. The admin directory, if it points back.
+async fn annexed_admin_dir(worktree: &Path) -> Option<PathBuf> {
+    let link = tokio::fs::read_link(worktree.join(".git")).await.ok()?;
+    let admin = resolve_path(worktree, &link.to_string_lossy());
+    let back = tokio::fs::read_to_string(admin.join("gitdir")).await.ok()?;
+    let back = resolve_path(&admin, js_trim(&back));
+    let back = tokio::fs::canonicalize(back.parent()?).await.ok()?;
+    (back == tokio::fs::canonicalize(worktree).await.ok()?).then_some(admin)
+}
+
+/// Writes the `.git` file git itself would have made.
+async fn write_git_file(git_file: &Path, admin: &Path) -> io::Result<()> {
+    let mut text = OsString::from("gitdir: ");
+    text.push(admin);
+    text.push("\n");
+    tokio::fs::write(git_file, text.into_encoded_bytes()).await
+}
+
+/// A kept worktree's annexed files resolve only through the symlink; the
+/// `.git` file stays when the link cannot be made again.
+async fn link_again(worktree: &Path, admin: &Path) {
+    if !tokio::fs::try_exists(worktree).await.unwrap_or(false) {
+        return;
+    }
+    let git_file = worktree.join(".git");
+    let _ = tokio::fs::remove_file(&git_file).await;
+    if tokio::fs::symlink(admin, &git_file).await.is_err()
+        && let Err(error) = write_git_file(&git_file, admin).await
+    {
+        tracing::warn!(%error, "could not restore the `.git` of an annexed worktree");
     }
 }
 
@@ -121,16 +169,32 @@ fn remove_leftovers(target: &Path) -> io::Result<bool> {
 
 impl GitDriver {
     pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
-        let done = self.remove_worktree_inner(request).await;
+        let done = self.remove_worktree_inner(request, None).await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
 
-    async fn remove_worktree_inner(&self, request: &RemoveWorktree) -> Result<()> {
+    /// [`Self::remove_worktree`] for a cleanup.
+    pub async fn remove_unasked(
+        &self,
+        request: &RemoveWorktree,
+        unasked: Unasked<'_>,
+    ) -> Result<()> {
+        let done = self.remove_worktree_inner(request, Some(unasked)).await;
+        self.invalidate_refs(request.cwd.as_path()).await;
+        done
+    }
+
+    async fn remove_worktree_inner(
+        &self,
+        request: &RemoveWorktree,
+        unasked: Option<Unasked<'_>>,
+    ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
-        let (ran, argument_count) = self.remove_linked(request, &target).await?;
+        self.index_refreshes.stop(&target).await;
+        let (ran, argument_count) = self.remove_linked(request, &target, unasked).await?;
         let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
         if ran.exit_code == 0 {
             if exists {
@@ -186,17 +250,60 @@ impl GitDriver {
     }
 
     /// The last `git worktree remove`, and the checks before it.
-    async fn remove_linked(&self, request: &RemoveWorktree, target: &Path) -> Result<(Ran, usize)> {
+    async fn remove_linked(
+        &self,
+        request: &RemoveWorktree,
+        target: &Path,
+        unasked: Option<Unasked<'_>>,
+    ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
         // Deleting through a symlink would only unlink the alias.
         let worktree = tokio::fs::canonicalize(target)
             .await
             .unwrap_or_else(|_| target.to_owned());
+        let annexed = annexed_admin_dir(&worktree).await;
+        let Some(admin) = annexed else {
+            return self.remove_resolved(request, worktree, unasked).await;
+        };
+        let git_file = worktree.join(".git");
+        let replaced = match tokio::fs::remove_file(&git_file).await {
+            Ok(()) => write_git_file(&git_file, &admin).await,
+            Err(error) => Err(error),
+        };
+        let done = match replaced {
+            Ok(()) => {
+                self.remove_resolved(request, worktree.clone(), unasked)
+                    .await
+            }
+            Err(_) => Err(refuse(
+                cwd,
+                format!("failed to replace '{}'", git_file.display()),
+            )),
+        };
+        link_again(&worktree, &admin).await;
+        done
+    }
+
+    /// `remove_linked` for a path without links and a `.git` as git wrote it.
+    async fn remove_resolved(
+        &self,
+        request: &RemoveWorktree,
+        worktree: PathBuf,
+        unasked: Option<Unasked<'_>>,
+    ) -> Result<(Ran, usize)> {
+        let cwd = request.cwd.as_path();
         let git_file = worktree.join(".git");
         let force = request.force.then_some("--force");
         let linked = tokio::fs::metadata(&git_file)
             .await
             .is_ok_and(|m| m.is_file());
+        if !linked && unasked.is_some() {
+            // The checks below are not made for what follows.
+            return Err(refuse(
+                cwd,
+                format_args!("'{}' is not a working tree", worktree.display()),
+            ));
+        }
         if !linked {
             // Git's own check honors `status.showUntrackedFiles=no` and would
             // delete untracked files.
@@ -265,7 +372,17 @@ impl GitDriver {
         }
         self.refuse_locked(cwd, &worktree, &admin).await?;
         if !request.force {
-            self.refuse_unclean(request, &worktree, &admin).await?;
+            let submodules = unasked.and_then(|it| it.submodules);
+            self.refuse_unclean(request, &worktree, &admin, submodules)
+                .await?;
+        }
+        if let Some(unasked) = unasked
+            && let Some(reason) = (unasked.last_look)().await
+        {
+            return Err(refuse(
+                cwd,
+                format_args!("'{}' stays: {reason}", worktree.display()),
+            ));
         }
 
         let aside = {
@@ -336,6 +453,7 @@ impl GitDriver {
         request: &RemoveWorktree,
         worktree: &Path,
         admin: &Path,
+        submodules: Option<CountToo>,
     ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Bound, so `core.worktree` cannot point the checks elsewhere.
@@ -360,10 +478,18 @@ impl GitDriver {
             // Git itself does not look there and removes them.
             Some(UnsavedWork::InSubmodule(_)) => return Err(unclean()),
             Some(_) => {
-                return Err(refuse(
-                    cwd,
-                    "working trees containing submodules cannot be moved or removed",
-                ));
+                let Some(count) = submodules else {
+                    return Err(refuse(
+                        cwd,
+                        "working trees containing submodules cannot be moved or removed",
+                    ));
+                };
+                if let SubmoduleWork::Keep(reason) = self.submodules(worktree, count).await {
+                    return Err(refuse(
+                        cwd,
+                        format_args!("'{}' stays: {reason}", worktree.display()),
+                    ));
+                }
             }
         }
         let untracked = if request.allow_untracked {

@@ -15,9 +15,11 @@ use talia_model::*;
 use talia_rules as rules;
 
 use super::{message_of, queued};
+use crate::Services;
 use crate::refuse::value;
 
 pub(super) async fn run(
+    services: &Services,
     cx: &mut Decide<'_>,
     command: &Command,
     cancel: &Cancel,
@@ -42,7 +44,7 @@ pub(super) async fn run(
     let message = message_of(&records, run);
     let now = cx.now();
     if let Some(wake) = message.and_then(|message| value(&message.delegated_completion)) {
-        dispose_results(cx, &records, wake, now);
+        dispose_results(services, cx, &records, wake, now).await?;
     }
     for event in rules::queued_run_cancellation_events(&records, run, now) {
         cx.emit(event);
@@ -56,33 +58,50 @@ pub(super) async fn run(
 /// The results a deleted wake carried are not delivered any more
 /// (`disposeDelegatedCompletionCohort`). While other tasks of the same run have
 /// not reported, the cohort stays open and the delivery stays this wake's, so
-/// that its end makes the next one.
-fn dispose_results(cx: &mut Decide<'_>, records: &ThreadRecords, wake: &Wake, now: Timestamp) {
+/// that its end makes the next one. An answer that a carried task shares moves
+/// on to that task.
+async fn dispose_results(
+    services: &Services,
+    cx: &mut Decide<'_>,
+    records: &ThreadRecords,
+    wake: &Wake,
+    now: Timestamp,
+) -> Result<(), DispatchError> {
     let Some(parent) = { records.runs.iter() }.find(|run| run.id == wake.parent_run_id) else {
-        return;
+        return Ok(());
     };
     let cohort = value(&parent.delegated_completion);
     let tasks: Vec<&Subagent> = { records.subagents.iter() }
         .filter(|task| task.origin == Origin::AppOwned && task.run_id.as_ref() == Some(&parent.id))
         .collect();
     if cohort.is_none() && tasks.is_empty() {
-        return;
+        return Ok(());
     }
     let state = |task: &Subagent| value(&task.completion_delivery).map(|delivery| delivery.state);
-    let is_open = cohort.is_some_and(|cohort| cohort.disposition == Disposition::Open);
+    // Settling the thread ends the whole cohort.
+    let is_open = !cx.dispose_whole_cohort
+        && cohort.is_some_and(|cohort| cohort.disposition == Disposition::Open);
+    let handed_on = match services.delegation.get().filter(|_| is_open) {
+        Some(delegation) => {
+            let tasks: Vec<Subagent> = tasks.iter().map(|task| (*task).clone()).collect();
+            delegation
+                .wake_deleted(cx, &parent.id, &tasks, &wake.task_ids)
+                .await?
+        }
+        None => Vec::new(),
+    };
     let stays = |task: &Subagent| {
-        // Settling the thread ends the whole cohort.
-        !cx.dispose_whole_cohort
-            && is_open
-            && !wake.task_ids.contains(&task.id)
-            && matches!(
-                state(task),
-                None | Some(DeliveryState::Pending | DeliveryState::Claimed)
-            )
+        handed_on.contains(&task.id)
+            || is_open
+                && !wake.task_ids.contains(&task.id)
+                && matches!(
+                    state(task),
+                    None | Some(DeliveryState::Pending | DeliveryState::Claimed)
+                )
     };
     let staying: Vec<bool> = tasks.iter().map(|task| stays(task)).collect();
     let mut updated = parent.clone();
-    if !staying.contains(&true) {
+    if handed_on.is_empty() && !staying.contains(&true) {
         updated.delegated_completion = Some(Some(Cohort {
             disposition: Disposition::Disposed,
             reopened_after_stop: None,
@@ -115,6 +134,7 @@ fn dispose_results(cx: &mut Decide<'_>, records: &ThreadRecords, wake: &Wake, no
         event.driver = Some(task.driver.clone());
         cx.emit(event);
     }
+    Ok(())
 }
 
 /// A guest sees that the message will not be sent

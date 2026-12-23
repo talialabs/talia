@@ -48,6 +48,7 @@ impl Instance {
             args: &args,
             env: &self.env,
             cwd: Some(cwd),
+            marker: self.host.env.uuids.v4(),
         };
         let output = timeout(&*self.host.env.clock, VERSION_LIMIT, rpc::run(&command)).await;
         let found = output
@@ -93,6 +94,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: Some(cwd),
+            marker: self.host.env.uuids.v4(),
         };
         let failed = |error: RpcError| {
             tracing::warn!(operation = error.operation(), "Pi could not write a text");

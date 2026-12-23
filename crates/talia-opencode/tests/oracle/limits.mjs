@@ -56,6 +56,12 @@ const cases = [
     files: filed("  "),
     env: { OPENCODE_API_KEY: "env-key" },
   },
+  {
+    name: "auth.json with a byte order mark",
+    files: { [auth]: `\uFEFF${api("file-key")}` },
+    responses: { "file-key": ok },
+  },
+  { name: "inline auth with a byte order mark", env: { OPENCODE_AUTH_CONTENT: `\uFEFF${api("k")}` } },
   { name: "auth.json is not JSON", files: { [auth]: "{" }, env: { OPENCODE_API_KEY: "env-key" } },
   { name: "auth.json is a list", files: { [auth]: "[]" }, env: { OPENCODE_API_KEY: "env-key" } },
   { name: "auth.json is a folder", files: { [`${auth}/x`]: "" } },

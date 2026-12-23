@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_prims::DateTimeUtc;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 
 /// Every line that carries usage or says how to read it has one of these.
 pub(crate) const MARKERS: [&str; 5] = [
@@ -90,7 +90,9 @@ fn minus(from: &Usage, what: &Usage) -> Option<Usage> {
 struct Attribution {
     at: i64,
     model: Arc<str>,
-    fast: bool,
+    speed: Speed,
+    /// The turn, where no line before has said the speed.
+    turn: Option<Arc<str>>,
 }
 
 #[derive(Clone)]
@@ -103,9 +105,14 @@ struct Request {
 #[derive(Default)]
 pub(crate) struct State {
     model: Option<Arc<str>>,
-    fast: bool,
+    speed: Speed,
     session: Arc<str>,
     saw_meta: bool,
+    /// The turn of the last `turn_context` that named its model too.
+    turn: Option<Arc<str>>,
+    /// Only OpenAI's own requests have a speed to look up.
+    openai: bool,
+    saw_settings: bool,
     last_signature: Option<Usage>,
     cumulative: Option<Usage>,
     /// The time and request of the last start of the counters.
@@ -184,7 +191,8 @@ impl State {
         Some(Attribution {
             at,
             model: Arc::clone(self.model.as_ref()?),
-            fast: self.fast,
+            speed: self.speed,
+            turn: self.turn.clone().filter(|_| !self.saw_settings),
         })
     }
 
@@ -206,9 +214,11 @@ impl State {
                 reasoning: usage[REASONING],
             },
             cost: None,
-            fast: request.billed.fast,
+            speed: request.billed.speed,
             calls: 0,
             key: key.map(Into::into),
+            unresolved: (request.billed.turn.clone())
+                .filter(|_| self.openai && !self.session.is_empty()),
         }
     }
 
@@ -226,9 +236,13 @@ impl State {
             Some("session_meta") => self.meta(payload, at, names),
             Some("turn_context") => {
                 self.ledger = false;
-                if let Some(model) = payload["model"].as_str() {
+                let model = payload["model"].as_str();
+                if let Some(model) = model {
                     self.model = (!model.is_empty()).then(|| names.of(model));
                 }
+                self.turn = (payload["turn_id"].as_str())
+                    .filter(|turn| !turn.is_empty() && model.is_some_and(|m| !m.is_empty()))
+                    .map(|turn| names.of(turn));
             }
             Some("token_usage_record") => {
                 if let (Some(at), Some(usage)) = (at, usage(&payload["usage"])) {
@@ -238,8 +252,13 @@ impl State {
             _ if payload["type"] == "thread_settings_applied" => {
                 let settings = &payload["thread_settings"];
                 if settings.is_object() {
+                    self.saw_settings = true;
                     let tier = settings["service_tier"].as_str();
-                    self.fast = matches!(tier, Some("priority" | "fast" | "ultrafast"));
+                    self.speed = match tier {
+                        Some("priority" | "fast") => Speed::Fast,
+                        Some("ultrafast") => Speed::Ultrafast,
+                        _ => Speed::Standard,
+                    };
                 }
             }
             _ if payload["type"] == "token_count" => {
@@ -262,6 +281,7 @@ impl State {
         if let Some(id) = id.unwrap_or(&payload["session_id"]).as_str() {
             self.session = names.of(id);
         }
+        self.openai = payload["model_provider"] == "openai";
         let spawned = &payload["source"]["subagent"]["thread_spawn"]["parent_thread_id"];
         if payload["forked_from_id"].is_string() || spawned.is_string() {
             self.fork_anchor = at;
