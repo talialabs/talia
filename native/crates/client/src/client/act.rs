@@ -136,6 +136,10 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => Ok(()),
+            Action::Wake(wake) => match self.wakes.take(wake) {
+                Some(wake) => self.probe(link, wake).await,
+                None => Ok(()),
+            },
             Action::Fetch {
                 number,
                 source,

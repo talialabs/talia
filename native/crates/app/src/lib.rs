@@ -10,8 +10,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
-use talia_native_client::Store;
+use rune::{
+    App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row,
+};
+use talia_native_client::{Store, Wake};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 
@@ -287,6 +289,24 @@ fn host_in(
             main.alternate_held = mods.cmd || mods.ctrl;
         }
     })
+    // What may have cost a connection, or brought a server back.
+    .on_visibility(|app: &mut App, visible, _| {
+        if visible {
+            app.woke(Wake::Seen);
+        }
+    })
+    .on_power(|app: &mut App, event, _| match event {
+        PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
+        PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        _ => {}
+    })
+    // A wake is told this way where the above is not (Linux): the client's clocks know it.
+    .on_clock_change(|app: &mut App, kind, _| {
+        if kind != ClockChangeKind::TimeZoneChanged {
+            app.woke(Wake::Seen);
+        }
+    })
+    .on_network_change(|app: &mut App, status, _| app.network_changed(status))
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_quit(app::quit)

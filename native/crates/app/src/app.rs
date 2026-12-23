@@ -92,6 +92,7 @@ pub mod updates;
 pub mod upkeep;
 pub mod usage;
 pub mod viewer;
+mod waking;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
@@ -119,7 +120,7 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Client, Event, Locked, Opened, Session, Store, View};
+use talia_native_client::{Action, Client, Event, Locked, Opened, Session, Store, View, Wake};
 
 use crate::events_view;
 use crate::field::Field;
@@ -178,6 +179,8 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// What the system last said of the network.
+    network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
     /// A row of the list on its way to another place.
@@ -478,6 +481,7 @@ impl App {
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             away: false,
+            network: None,
             dragging: drag::State::default(),
         }
     }
@@ -639,6 +643,9 @@ impl App {
     /// The window got the user's eyes, or lost them.
     pub(crate) fn window_focus(&mut self, focused: bool) {
         self.away = !focused;
+        if focused {
+            self.woke(Wake::Seen);
+        }
         let now = self.time();
         if let Some(main) = self.main_mut() {
             // The question of a merge ends where the window is left.

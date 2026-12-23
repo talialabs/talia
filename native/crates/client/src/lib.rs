@@ -126,7 +126,7 @@ pub mod writing;
 
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
-    View, new_id,
+    View, Wake, new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;

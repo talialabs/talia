@@ -11,6 +11,7 @@ mod kept;
 mod opened;
 mod receive;
 mod run;
+mod wake;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
@@ -18,6 +19,8 @@ pub use opened::Beside;
 use opened::Opened;
 use run::Run;
 pub use run::{RunView, Script};
+pub use wake::Wake;
+use wake::{LOOK_EVERY, Wakes};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -139,6 +142,8 @@ pub enum Action {
     Close,
     /// Connects now instead of later.
     RetryNow,
+    /// The connection may be dead, or a server that was not there may be.
+    Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
     Details {
@@ -400,6 +405,8 @@ impl Client {
             followed: Vec::new(),
             kept,
             watches: Watches::default(),
+            wakes: Wakes::default(),
+            hurried: false,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -542,6 +549,9 @@ struct Worker {
     /// The copy of the list and the opened threads, when one is kept.
     kept: Option<Keeper>,
     watches: Watches,
+    wakes: Wakes,
+    /// The last failed attempt was followed by a short wait because of a wake.
+    hurried: bool,
 }
 
 /// The app is gone.
@@ -553,7 +563,10 @@ struct Link {
     conversation: Conversation,
     shell: RequestId,
     heard: Instant,
-    pinged: Option<Instant>,
+    /// A ping is out: something has to arrive until then.
+    answer_by: Option<Instant>,
+    /// The ping was sent for a [`Wake`].
+    woken: bool,
     /// The server can stream what a command prints.
     follows_output: bool,
     pages: mpsc::UnboundedSender<Page>,
@@ -641,11 +654,20 @@ impl Worker {
     /// Until the time has come or the user asks. Other actions are kept or refused.
     async fn pause(&mut self, until: Option<Instant>) -> Result<connection::Event, Closed> {
         loop {
+            if self.wakes.slept() {
+                return Ok(connection::Event::RetryNow);
+            }
             let deadline = self.commands.iter().map(|command| command.deadline).min();
             let settling = self.settling();
+            let look = Instant::now() + LOOK_EVERY;
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::Wake(wake) => {
+                        if self.wakes.take(wake).is_some() {
+                            return Ok(connection::Event::RetryNow);
+                        }
+                    }
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -710,6 +732,7 @@ impl Worker {
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
                 () = at(settling) => self.publish_shell(),
+                () = tokio::time::sleep_until(look) => {}
             }
         }
     }
@@ -725,7 +748,12 @@ impl Worker {
         let trust = self.trust.clone();
         let opened = connect(&session, &trust);
         tokio::pin!(opened);
+        let mut woken = false;
         let opened = loop {
+            // An attempt that ran into a sleep is likely stuck.
+            if self.wakes.slept() {
+                opened.set(connect(&session, &trust));
+            }
             let settling = self.settling();
             tokio::select! {
                 opened = &mut opened => break opened,
@@ -749,6 +777,11 @@ impl Worker {
                     | Action::LoadOlder
                     | Action::LoadOlderOf(_)
                     | Action::RetryNow => {}
+                    Action::Wake(wake) => match self.wakes.take(wake) {
+                        Some(Wake::Slept) => opened.set(connect(&session, &trust)),
+                        // A slow attempt is let finish; a failed one is soon tried again.
+                        other => woken |= other.is_some(),
+                    },
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -793,8 +826,14 @@ impl Worker {
                 () = at(settling) => self.publish_shell(),
             }
         };
+        // Not twice in a row, or wakes would undo the longer waits.
+        let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
+        self.hurried = hurry;
         let (socket, capabilities) = match opened {
             Ok(opened) => opened,
+            Err(Unopened::Failed(reason)) if hurry => {
+                return Ok(connection::Event::FailedAfterWake { reason });
+            }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
                 return Ok(refused(crate::offline::SIGN_IN, true));
@@ -815,7 +854,8 @@ impl Worker {
             conversation: Conversation::new(capabilities.ws_ack_window),
             shell: 0,
             heard: since,
-            pinged: None,
+            answer_by: None,
+            woken: false,
             follows_output: capabilities.command_output_streaming == Some(true),
             pages,
         };
@@ -843,6 +883,7 @@ impl Worker {
                 reason,
                 held: Some(since.elapsed()),
             }),
+            Ended::Stale => Ok(connection::Event::Stale),
         }
     }
 
@@ -855,17 +896,20 @@ impl Worker {
             return ended;
         }
         loop {
+            if self.wakes.slept()
+                && let Err(ended) = self.probe(link, Wake::Slept).await
+            {
+                return ended;
+            }
             let deadline = self.commands.iter().map(|command| command.deadline).min();
-            let silence = match link.pinged {
-                Some(pinged) => pinged + PING_TIMEOUT,
-                None => link.heard + PING_AFTER,
-            };
+            let silence = link.answer_by.unwrap_or(link.heard + PING_AFTER);
             let write = self.kept.as_ref().and_then(Keeper::due);
             let settling = self.settling();
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
-                    link.pinged = None;
+                    link.answer_by = None;
+                    link.woken = false;
                     match frame {
                         Some(Ok(Frame::Text(text))) => self.receive(link, &text).await,
                         Some(Ok(Frame::Close(_))) | None => {
@@ -884,10 +928,12 @@ impl Worker {
                     Ok(())
                 }
                 () = tokio::time::sleep_until(silence) => {
-                    if link.pinged.is_some() {
+                    if link.answer_by.is_some() && link.woken {
+                        Err(Ended::Stale)
+                    } else if link.answer_by.is_some() {
                         Err(Ended::Lost("The server stopped answering.".to_owned()))
                     } else {
-                        link.pinged = Some(Instant::now());
+                        link.answer_by = Some(Instant::now() + PING_TIMEOUT);
                         link.send(Conversation::ping()).await
                     }
                 }
@@ -1106,6 +1152,8 @@ impl Worker {
 enum Ended {
     Closed,
     Lost(String),
+    /// A wake found the socket dead: another one is opened at once.
+    Stale,
 }
 
 impl Link {

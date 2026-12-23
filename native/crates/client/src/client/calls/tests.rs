@@ -20,7 +20,7 @@ use crate::transport::{self, Trust};
 
 const BROKE: &str = "The connection broke before the server answered.";
 
-fn worker() -> (
+pub(in crate::client) fn worker() -> (
     Worker,
     mpsc::UnboundedSender<Action>,
     mpsc::UnboundedReceiver<Event>,
@@ -63,14 +63,16 @@ fn worker() -> (
         watches: Default::default(),
         dictation: Default::default(),
         kept: None,
+        wakes: Default::default(),
+        hurried: false,
     };
     (worker, actions, said)
 }
 
-type Server = WebSocketStream<DuplexStream>;
+pub(in crate::client) type Server = WebSocketStream<DuplexStream>;
 
 /// A connection whose other end the test holds.
-async fn link() -> (Link, Server) {
+pub(in crate::client) async fn link() -> (Link, Server) {
     let (near, far) = tokio::io::duplex(1 << 20);
     let near: Box<dyn transport::Stream> = Box::new(near);
     let socket = WebSocketStream::from_raw_socket(near, Role::Client, None).await;
@@ -80,7 +82,8 @@ async fn link() -> (Link, Server) {
         conversation: Conversation::new(None),
         shell: 0,
         heard: Instant::now(),
-        pinged: None,
+        answer_by: None,
+        woken: false,
         follows_output: false,
         pages: mpsc::unbounded_channel().0,
     };
