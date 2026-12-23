@@ -403,6 +403,30 @@ async fn a_group_without_the_mark_is_left_alone() {
     assert!(ended.is_err(), "it was not ours to end: {ended:?}");
 }
 
+/// The way a Mac is asked, on this machine.
+#[tokio::test]
+async fn the_mark_is_found_without_proc() {
+    let home = tempfile::tempdir().unwrap();
+    let exec = program(&home, "exec sleep 30");
+    let mut host = exec.start("marker", "its-mark").unwrap();
+    let group = |child: &tokio::process::Child| {
+        let id = i32::try_from(child.id().unwrap()).unwrap();
+        rustix::process::Pid::from_raw(id).unwrap()
+    };
+    let mut other = tokio::process::Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let marked = crate::exec::marked_without_proc;
+    assert!(marked(group(&host), "TALIA_WORKFLOW_HOST=its-mark"));
+    assert!(!marked(group(&host), "TALIA_WORKFLOW_HOST=another"));
+    assert!(!marked(group(&other), "TALIA_WORKFLOW_HOST=its-mark"));
+    host.kill().await.unwrap();
+    other.kill().await.unwrap();
+}
+
 /// The queries behind `t3_workflow`; no Node.js is needed.
 #[tokio::test]
 async fn an_outside_client_lists_the_runs_it_asks_for_and_keeps_values() {

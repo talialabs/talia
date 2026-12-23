@@ -5468,6 +5468,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
+ "sysinfo",
  "talia-app",
  "talia-auth",
  "talia-cmd-delegation",
