@@ -37,6 +37,8 @@ pub struct Pane {
     pub revision: u64,
     /// Folds and tool calls the user has opened, by the key of the row.
     pub open: HashSet<String>,
+    /// The collapsible parts of an answer that were pressed, a bit each, by item.
+    pub details: HashMap<String, u64>,
     pub draft: TextEdit,
     pub notice: Option<String>,
     /// The list that is open under the message field, and where the list of models is.
@@ -59,9 +61,14 @@ pub struct Pane {
     pub conversation: conversation::State,
     /// The next prompt that is heard for its thread.
     pub(super) suggestion: Option<ways::Suggestion>,
+    pub seen: viewer::Seen,
     pub quotes: quotes::State,
+    /// The block of a workflow's own thread.
+    pub(super) opening: workflows::opening::State,
     pub turns: turns::State,
     pub writing: writing::State,
+    /// Where one is in the thread, and the find in it.
+    pub navigate: navigate::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
@@ -100,6 +107,7 @@ impl Pane {
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
             open: HashSet::new(),
+            details: HashMap::new(),
             draft: TextEdit::new(""),
             notice: None,
             menu: None,
@@ -113,9 +121,12 @@ impl Pane {
             followed: HashSet::new(),
             conversation: conversation::State::default(),
             suggestion: None,
+            seen: viewer::Seen::default(),
             quotes: quotes::State::default(),
+            opening: workflows::opening::State::default(),
             turns: turns::State::default(),
             writing: writing::State::default(),
+            navigate: navigate::State::default(),
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
@@ -640,6 +651,7 @@ impl Main {
         self.watch_shown_tab();
         self.watch_device(None);
         self.follow_suggestion();
+        self.sync_device_tools();
     }
 
     /// What the server has sent of the pane's thread.

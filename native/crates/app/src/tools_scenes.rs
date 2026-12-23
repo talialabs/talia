@@ -10,6 +10,8 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-tools", |app| page(app, false)),
     ("settings-tools-dark", |app| page(app, true)),
+    ("settings-tools-attention", |app| attention(app, false)),
+    ("settings-tools-attention-dark", |app| attention(app, true)),
     ("settings-tools-off", |app| gateway_off(app, false)),
     ("settings-tools-add", |app| add(app, false)),
     ("settings-tools-add-dark", |app| add(app, true)),
@@ -110,6 +112,51 @@ pub fn page(app: &mut App, dark: bool) {
 
 fn gateway_off(app: &mut App, dark: bool) {
     show(app, dark, false);
+}
+
+/// The settings of [`config`], with servers the agents could not start and two projects that have
+/// servers of their own.
+#[must_use]
+pub fn troubled() -> Value {
+    let mut config = config(true);
+    config["providers"][0]["displayName"] = "Claude".into();
+    config["providers"][1]["displayName"] = "Codex".into();
+    config["providers"][0]["mcpStartupFailures"] = json!([
+        {"name": "tracker", "definedBy": "settings", "canDisable": false,
+         "signIn": {"threadId": "t1", "providerThreadId": "native-1"}},
+        {"name": "buoys", "definedBy": "project", "projectId": "p2", "canDisable": false},
+    ]);
+    config["providers"][1]["mcpStartupFailures"] =
+        json!([{"name": "plugin:maps:tiles", "definedBy": "agent", "canDisable": true}]);
+    config["settings"]["projectSettingsOverrides"] = json!({
+        "p1": {"mcpServers": {"logbook": {"enabled": true, "transport":
+            {"type": "http", "url": "https://logbook.example.com/mcp", "headers": []}}}},
+        "p2": {"mcpServers": {"buoys": {"enabled": true, "transport":
+            {"type": "stdio", "command": "buoys-mcp", "args": ["--quiet"], "env": []}}}},
+    });
+    config
+}
+
+/// The lists of the two projects of [`troubled`].
+#[must_use]
+pub fn project_servers(project: &str) -> Value {
+    let server = if project == "p1" {
+        json!({"name": "logbook", "summary": "https://logbook.example.com/mcp",
+               "signIn": "signed-out"})
+    } else {
+        json!({"name": "buoys", "summary": "buoys-mcp --quiet", "signIn": "no-sign-in",
+               "unavailable": "runs-locally"})
+    };
+    json!({"enabled": true, "projectId": project, "servers": [server]})
+}
+
+fn attention(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&troubled());
+        main.set_project_servers("p1", &project_servers("p1"));
+        main.set_project_servers("p2", &project_servers("p2"));
+    }
 }
 
 /// The dialog of a new server.

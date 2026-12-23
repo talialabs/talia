@@ -27,7 +27,7 @@ pub struct Told {
     pub places: Vec<String>,
 }
 
-fn sign(look: &Look, driver: &str, size: f32) -> El {
+pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     if driver == "claudeAgent" {
         icon(&icons::CLAUDE, size).color(look.claude)
     } else {
@@ -119,6 +119,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
     let Some(thread) = agent.thread.clone() else {
         return col().child(line);
     };
+    let other = thread.clone();
     // The list gives a row its room below, which must not squeeze the line's fixed height.
     col().child(
         line.role("button")
@@ -128,7 +129,12 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
-                    main.open_thread(&thread);
+                    main.open_related(&thread);
+                }
+            })
+            .on_middle_press(move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_thread(&other);
                 }
             }),
     )
@@ -184,7 +190,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
         .child(text("Open").font(SMALL_MEDIUM).color(look.text))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&thread);
+                main.open_related(&thread);
             }
         });
     col().items_center().px(COLUMN_PAD).pb(6.0).child(
@@ -214,24 +220,25 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
 /// messages (`ProviderSubagentBar`).
-pub fn bar(look: &Look, model: &str, driver: &str, parent: &str) -> El {
-    let parent = parent.to_owned();
-    let open = row()
-        .key("open-parent")
-        .h(28.0)
-        .px(10.0)
-        .items_center()
-        .radius(8.0)
-        .role("button")
-        .focusable(true)
-        .label("Open parent")
-        .hover_fill(look.hover)
-        .child(text("Open parent").font(SMALL_MEDIUM).color(look.text))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_thread(&parent);
-            }
-        });
+pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
+    let open = parent.map(str::to_owned).map(|parent| {
+        row()
+            .key("open-parent")
+            .h(28.0)
+            .px(10.0)
+            .items_center()
+            .radius(8.0)
+            .role("button")
+            .focusable(true)
+            .label("Open parent")
+            .hover_fill(look.hover)
+            .child(text("Open parent").font(SMALL_MEDIUM).color(look.text))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_thread(&parent);
+                }
+            })
+    });
     col().items_center().px(COLUMN_PAD).pb(12.0).child(
         row()
             .key("subagent-bar")
@@ -255,6 +262,6 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: &str) -> El {
                     .truncate(),
             )
             .child(text("Runs on its own").font(SMALL).color(look.muted))
-            .child(open),
+            .children(open),
     )
 }

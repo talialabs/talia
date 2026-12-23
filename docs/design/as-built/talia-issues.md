@@ -1,7 +1,7 @@
 # talia-issues
 
-Issues on GitHub, GitLab, Forgejo and Gitea, Azure DevOps, Linear and Jira, and the threads that
-work on them.
+Issues on GitHub, GitLab, Forgejo and Gitea, Azure DevOps, GitCafe, TanStack Source, Linear and
+Jira, and the threads that work on them.
 
 ## What exists
 
@@ -32,6 +32,24 @@ work on them.
   starts with `@` through stdin, as `az` would otherwise read the file it names. Which states are
   closed is kept 10 minutes, and a refresh reads it anew. It creates work items, comments, changes
   title, description, tags and assignee, sets a state and reacts to comments.
+- GitCafe and TanStack Source (`hosted/`), over their REST APIs with a bearer token. GitCafe's
+  issues are read only (list, detail with every comment); TanStack Source's are also created,
+  commented on, edited, labelled, assigned, closed and reopened. Both are what upstream allows.
+  `login.rs` finds the token as upstream does: one saved in Settings (a secret reference is read
+  through `SecretReader`), else `CAFE_TOKEN` or `SRC_TOKEN` for the host its CLI would send it to,
+  else `cafe auth http credential ... get` or `src auth token`; kept for 5 minutes, dropped when
+  the host refuses it. `api.rs` sends it to the forge's own hosts only, follows a redirect only
+  within the same API, and cuts it out of what the host says. Those two files are all that
+  handle it, besides the header in `http.rs`. The `User-Agent` is `talia`.
+  Unlike upstream:
+  - A moved issue is still read (the host's redirect is followed), but the answer keeps the key
+    and address that were asked for, never the new number under the old repository; a write with
+    that answer goes to the asked number, and the host sends it on or refuses it. Its linked pull
+    requests are listed under the asked repository, as upstream lists them.
+  - `cafe` is run with `CAFE_TOKEN` empty: it would hand that token out for either host.
+  - The token is cut out of a host's words before they are shortened.
+  - An issue filed whose labels or assignees then fail is named in the error.
+  - All who wait for a login get the same answer, a failure too.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
@@ -41,7 +59,11 @@ commands; `cargo test` replays all of it. The walk has `the issues page`, `the i
 Forgejo is replayed through a scripted `gt` (`upstream/forgejo.mjs`) and Azure DevOps through a
 scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's scenario
 `issues-refresh-reads-new-azure-state` drives the Azure list. The walk's `the issues of Forgejo`
-runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment.
+runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment. GitCafe and TanStack
+Source are replayed with a made-up network and CLIs (`upstream/hosted.mjs`, also what the agents'
+tools ask; answers, each request with its token and each CLI run are compared); the walk's `the issues of GitCafe and TanStack Source` sends the server through a
+proxy that stands for both hosts (`upstream/page-hosted.mjs`): list and open on both, comment and
+close on TanStack Source. Neither was tried against the real host.
 
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
 offered with the `issues.*` calls as `talia_kernel::IssueActions`. A link reads the title alone
@@ -50,10 +72,8 @@ where the tracker can (`IssueTracker::link`, GitHub). `tests/upstream/agent.mjs`
 
 ## Missing, against upstream
 
-- GitCafe and TanStack Source have their own tracker in their host's package; a project there is
-  listed as one whose issues cannot be browsed yet. Each would sit beside `gitlab/`;
-  `IssueTracker` already gets the project's checkout and can read several issues at once. Both
-  read a stored login too (their `*Credentials.ts`).
+- TanStack Source's sign-in with a code in Settings is not used for issues; upstream's issue
+  tracker does not use it either.
 - For the agents' tools: resolving a Linear or Jira URL follows `resolveUrl` but is not replayed
   against upstream.
 - Nothing refreshes a link's title after it is made. Upstream does not either.

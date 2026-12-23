@@ -25,6 +25,7 @@ use talia_native_client::{Action, Event, RunView, View, wire};
 
 use crate::actions_scenes;
 use crate::alerts_scenes;
+use crate::app::palette::Page as Listed;
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -53,6 +54,8 @@ use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::release_scenes;
+use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -63,6 +66,7 @@ use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
+use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
 use crate::ways_scenes;
@@ -94,6 +98,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::starts_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::file_tools_scenes::ALL,
+    crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -106,6 +111,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_review_scenes::ALL,
+    crate::navigate_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -197,6 +203,24 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-question-dark", |app| {
         workflows_scenes::question(app, true)
     }),
+    ("workflows-linked", |app| {
+        workflows_scenes::linked(app, false)
+    }),
+    ("workflows-linked-dark", |app| {
+        workflows_scenes::linked(app, true)
+    }),
+    ("workflows-problem", |app| {
+        workflows_scenes::problem(app, false)
+    }),
+    ("workflows-problem-dark", |app| {
+        workflows_scenes::problem(app, true)
+    }),
+    ("workflows-opening", |app| {
+        workflows_scenes::opening(app, false)
+    }),
+    ("workflows-opening-dark", |app| {
+        workflows_scenes::opening(app, true)
+    }),
     ("workflows-thread", |app| {
         workflows_scenes::in_thread(app, false)
     }),
@@ -266,6 +290,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-prices", |app| usage_rest_scenes::prices(app, false)),
+    ("usage-prices-dark", |app| {
+        usage_rest_scenes::prices(app, true)
+    }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
@@ -291,6 +319,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-pull", |app| links_scenes::pull(app, false)),
     ("links-issue", |app| links_scenes::issue(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
+    ("links-details", |app| links_scenes::folded(app, false)),
+    ("links-menu", |app| {
+        let at = rune::PointerPress { x: 560.0, y: 330.0 };
+        links_scenes::menu(app, false, links_scenes::PAGE, at);
+    }),
+    ("links-file-menu", |app| {
+        let at = rune::PointerPress { x: 440.0, y: 130.0 };
+        links_scenes::menu(app, true, links_scenes::CODE, at);
+    }),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
@@ -427,9 +464,19 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-running", |app| events_scenes::running(app, false)),
+    ("events-running-dark", |app| {
+        events_scenes::running(app, true)
+    }),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
+    }),
+    ("sent-comment", |app| rest_scenes::sent(app, false)),
+    ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
+    ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
+    ("comment-peek-dark", |app| {
+        diff(app, true, rest_scenes::peek)
     }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
@@ -535,6 +582,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-approvals", |app| {
+        subagent_scenes::approvals(app, false)
+    }),
+    ("subagent-approvals-dark", |app| {
+        subagent_scenes::approvals(app, true)
+    }),
+    ("subagent-beside", |app| subagent_scenes::beside(app, false)),
+    ("subagent-beside-dark", |app| {
+        subagent_scenes::beside(app, true)
+    }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
@@ -566,6 +623,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("palette-actions", |app| {
         palette_scenes::open(app, false, ">")
     }),
+    ("palette-beside", |app| {
+        palette_scenes::list(app, Listed::OpenBeside)
+    }),
+    ("palette-layout", |app| {
+        palette_scenes::list(app, Listed::Layout)
+    }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),
@@ -579,6 +642,17 @@ const FIRST: &[(&str, Scene)] = &[
         find_scenes::projects(app, true)
     }),
     ("new-thread", |app| new_thread(app, false)),
+    ("release", |app| release_scenes::notice(app, false)),
+    ("release-dark", |app| release_scenes::notice(app, true)),
+    ("release-about", |app| {
+        release_scenes::about(app, false, false)
+    }),
+    ("release-about-newer", |app| {
+        release_scenes::about(app, false, true)
+    }),
+    ("release-about-newer-dark", |app| {
+        release_scenes::about(app, true, true)
+    }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
     ("clone-failed", |app| cloning(app, false, "failed")),
@@ -875,6 +949,8 @@ fn shell(first: ThreadState) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            has_custom_title: false,
+            updated_at: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
             tracks_folders: false,
@@ -925,6 +1001,7 @@ fn shell(first: ThreadState) -> ShellView {
         loaded: true,
         copied: false,
         removals: 0,
+        approving: Default::default(),
         sequence: Some(40),
     }
 }
@@ -945,6 +1022,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
+                retry_preparation: false,
             })
             .collect(),
         older: Older::None,
@@ -979,6 +1057,7 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         retried: false,
         author: Default::default(),
         fresh: false,
+        script: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -991,7 +1070,7 @@ pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
+pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
     Tool {
         kind,
         title: title.into(),
@@ -1003,6 +1082,8 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         exit_code: None,
         args: Vec::new(),
         omitted: false,
+        pictures: 0,
+        viewed: None,
         changes: Vec::new(),
     }
 }
@@ -1466,6 +1547,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
             retried: false,
             author: Default::default(),
             fresh: false,
+            script: None,
         };
         item(id, run, Status::Done, kind)
     };
