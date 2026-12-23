@@ -52,6 +52,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - A file header of one's own gets no background from rune-kit's `DiffView`,
   so the lines show through the one that stays at the top. The diff panel and
   the Code tab put theirs on `diff_panel::on_ground`.
+- In a scroll area a child that only grows is as tall as its content: to put
+  something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -377,11 +379,14 @@ task).
   duckdb), as an argument, a heredoc or `<<<`, also in double quotes with `\`,
   and a file written through `cat` or `tee`, by its ending
   (`client/src/inline_scripts.rs`, compared with the web app's own code,
-  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words, quotes, redirections and heredocs only, so a command with `$(…)`
-  or backticks outside single quotes and heredocs keeps the shell's colours
-  throughout. It does not notice a syntax error, at which the web app colours no
-  script. AsciiDoc, Imba, Marko and reStructuredText files written by a command
+  `client/tests/upstream/inline-scripts.mjs`). The commands inside `$(…)`, `<(…)`,
+  `>(…)`, backticks, `$((…))`, `${…}` and unquoted heredocs have their scripts
+  too. The web app parses the shell; this reads words, quotes, substitutions,
+  redirections and heredocs. It does not notice most syntax errors, at which the
+  web app colours no script; an unfinished quote, substitution or heredoc it does.
+  `$(echo case)` it reads, where the web app's parser fails and colours nothing.
+  A command over 256 KiB keeps the shell's colours, and so does one nested over
+  256 substitutions deep (the web app has no limit of length). AsciiDoc, Imba, Marko and reStructuredText files written by a command
   have no colours here. A PowerShell command (told only by how it starts) has no scripts
   looked for, as in the web app. The row that tells of an ended subagent has
   "Open subagent" (`events_view::woken`).
@@ -546,7 +551,10 @@ task).
   upstream, with talia's own name in them; `row_samples_view.rs`), with
   "Multiple environments" and "Randomize". A draft's card is the same card with
   what a draft has (project, server, title), its Draft mark where the time would
-  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
+  be (`draftCardLines`). The samples' right edge is dragged (208 to 352 points,
+  from the list's width; arrow keys step 16, pressed twice it goes back; not
+  kept), and the card being arranged follows. Unlike the web app, Escape during
+  the drag gives the earlier width back, as with the app's other edges.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -3342,3 +3350,13 @@ Missing, against the web:
 UTF-16 units. Unlike the web app: a waiting size still goes after a refused input, and the terminal's two
 sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
 such a sign-in when this was written: tried with the scripted server only.
+
+## What is asked before the server is reached
+
+After a start the list and the opened threads come from the copy on this computer, and every request
+made then fails at once. So a new thread's folder (its branches, and the folders of a project of
+several) is asked only while connected, and again when the connection is a new one or the project has
+changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titles that failed are
+read again on the next connection. Sent before the folder of a project of several was read, the new
+worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
+`worktreeLaunchWithoutBaseRef`).
