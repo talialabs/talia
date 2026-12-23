@@ -38,7 +38,7 @@ pub const WIDTH: f32 = 256.0;
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
-const CARD: f32 = 78.0;
+pub(crate) const CARD: f32 = 78.0;
 /// A card and the space around it.
 pub(crate) const PITCH: f32 = 83.0;
 /// The part of that space above the card.
@@ -817,10 +817,7 @@ fn card(
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(
-                    el().key(format!("machine-{}", machine.wire()))
-                        .child(icon(machine_sign(machine), 14.0).color(look.muted)),
-                )
+                .child(glance_view::machine(look, machine))
                 .child(
                     text(environment)
                         .font(TINY)
@@ -837,19 +834,6 @@ fn card(
                 .child(agent),
         );
     surface(look, body, it)
-}
-
-/// The icon of a kind of machine (`EnvironmentMachineIcon`).
-const fn machine_sign(machine: Machine) -> &'static Icon {
-    match machine {
-        Machine::Server => &icons::SERVER,
-        Machine::Cloud => &icons::CLOUD,
-        Machine::Linux => &icons::LINUX,
-        Machine::Desktop => &icons::MONITOR,
-        Machine::Laptop => &icons::LAPTOP,
-        Machine::MacMini => &icons::MAC_MINI,
-        Machine::MacStudio => &icons::MAC_STUDIO,
-    }
 }
 
 /// The pen of a thread that something is written in.

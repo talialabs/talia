@@ -359,8 +359,9 @@ task).
 - A row's marks, where the web app's default layout has them: a running
   terminal, the subagents, the pull request (state colour, number, stack) and
   the linked issues. Which pull request: `client/src/glance/marks.rs`, the
-  same cases. A press opens the thread with the terminal, the pull request's
-  page or the first issue. `app/src/app/glance.rs` asks what nobody else
+  same cases. A press opens the thread with the terminal or the pull request's
+  page; where the badge stands for several, and on the issues, with the
+  "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
   (closed shelves' rows are not asked about). The worktree is not on the row
@@ -369,8 +370,9 @@ task).
 - A card names its server with the icon of its kind of machine: what the user
   chose for it, else what it found (`Config::machine`). Until its configuration
   is heard it is a server.
-  Missing: the pull request list of a thread (the web app opens it for a stack,
-  several links and issues), the hover lists and hover card, a configured row
+  An issue whose question got no answer is asked again on a new connection.
+  Missing: another server's drafts (only the shown server's are listed), the hover
+  lists of the badges and the hover card (a press shows the whole list), a configured row
   layout, the earlier providers of a handed-over thread, "Waiting to sync",
   `issues.summaries` for
   GitLab, issue states read again.
@@ -1774,8 +1776,7 @@ are picked in the page's header. Details are in
 - `scroll_key_to` reaches a row that is not mounted. `Runtime::click` first lands
   every motion, which takes a scrolled-up conversation to its end: a test there
   presses with the pointer.
-- "Woke" is put away from the alarm that the row's clock becomes. "Discard draft"
-  is not built: the sidebar lists no drafts.
+- "Woke" is put away from the alarm that the row's clock becomes.
 - Find's words are marked in answers and plans where their Markdown is made, and
   in the other rows' plain text. Not marked: a question card's Markdown, and a
   part that is folded inside its row, such as a long message's hidden rest.

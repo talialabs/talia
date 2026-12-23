@@ -414,6 +414,7 @@ impl Main {
                 self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+                self.glance_reconnected();
             }
             // A host that was turned off is left for the next one.
             if self.publish.dialog.is_some() {
