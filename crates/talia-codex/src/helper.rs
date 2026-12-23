@@ -128,6 +128,15 @@ impl Helper {
         }
     }
 
+    /// `invalidateAll`: the next question starts an app-server anew. One that
+    /// is being asked goes on, and ends when it has answered.
+    pub async fn invalidate(&self) {
+        // Also the one that starts just now.
+        let _opening = self.opening.lock().await;
+        let warm = lock(&self.slot).warm.take();
+        drop(warm);
+    }
+
     /// Asks the app-server that `launch` names, which `open` starts for `ready`
     /// if it does not run. One that does not answer well is replaced once.
     pub async fn ask<F>(
