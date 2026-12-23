@@ -91,6 +91,7 @@ fn has_ended(status: RunStatus) -> bool {
 
 /// What a run's work came to.
 struct Look {
+    /// The run, or the one that goes on with it after a restart.
     run: Option<Run>,
     /// There is nothing more to wait for.
     settled: bool,
@@ -111,17 +112,68 @@ struct Waited<'a> {
     question_cursor: Option<&'a str>,
     /// The run that is followed, once one is chosen.
     chosen: Option<RunId>,
+    /// The run whose work a wait that named one is for.
+    anchor: Option<Run>,
     /// How often it looks.
     every: Duration,
 }
 
 impl Waited<'_> {
-    /// The run as it is, and whether there is nothing more to wait for.
-    async fn look(&mut self) -> Result<(Option<Run>, bool), ToolError> {
+    async fn runs(&self) -> Result<Vec<Run>, ToolError> {
         let reads = self.services.reads()?;
         let records =
             reads.thread_records(&self.thread, &[RecordField::Runs], RecordFilter::default());
-        let runs = records.await.map_err(failed)?.runs;
+        Ok(records.await.map_err(failed)?.runs)
+    }
+
+    /// The run that took over the message of `run`: "Send now" cancels a queued
+    /// run and moves its message into the running turn, which then answers for
+    /// it (`steeredIntoRunId`).
+    async fn steered_into<'a>(
+        &self,
+        runs: &'a [Run],
+        run: &Run,
+    ) -> Result<Option<&'a Run>, ToolError> {
+        if run.status != RunStatus::Cancelled {
+            return Ok(None);
+        }
+        let filter = RecordFilter {
+            message_ids: Some(vec![run.user_message_id.clone()]),
+            ..RecordFilter::default()
+        };
+        let reads = self.services.reads()?;
+        let found = reads.thread_records(&self.thread, &[RecordField::Messages], filter);
+        let messages = found.await.map_err(failed)?.messages;
+        let moved_to = messages.first().and_then(|message| message.run_id.as_ref());
+        Ok(moved_to
+            .filter(|id| **id != run.id)
+            .and_then(|id| runs.iter().find(|other| other.id == *id)))
+    }
+
+    /// Whether nothing goes on with `run`: it has ended, and it is none that a
+    /// restart cut and the server has yet to go on with
+    /// (`restartContinuationPending`).
+    async fn is_the_end(&self, run: &Run) -> Result<bool, ToolError> {
+        if !has_ended(run.status) {
+            return Ok(false);
+        }
+        let effect = format!("effect:restart-continuation:{}", run.id);
+        let pending = self.services.reads()?.effect_is_unsettled(&effect).await;
+        if pending.unwrap_or(false) {
+            return Ok(false);
+        }
+        if run.status == RunStatus::Completed {
+            return Ok(true);
+        }
+        // The server may have gone on with it since `run` was read.
+        let runs = self.runs().await?;
+        Ok(talia_rules::latest_restart_continuation(&runs, run).id == run.id)
+    }
+
+    /// The run as it is, and whether there is nothing more to wait for. A
+    /// restart cuts a run and goes on with it in a new one, which then answers.
+    async fn look(&mut self) -> Result<(Option<Run>, bool), ToolError> {
+        let runs = self.runs().await?;
         let wanted = self.chosen.as_ref().or(self.named.as_ref());
         let found = match wanted {
             Some(id) => runs.iter().find(|run| run.id == *id),
@@ -145,8 +197,13 @@ impl Waited<'_> {
                 found = runs.iter().find(|run| run.id == id).unwrap_or(found);
             }
         }
+        if self.named.as_ref() == Some(&found.id) {
+            found = self.steered_into(&runs, found).await?.unwrap_or(found);
+            self.anchor = Some(found.clone());
+        }
         self.chosen = Some(found.id.clone());
-        let ended = has_ended(found.status);
+        let found = talia_rules::latest_restart_continuation(&runs, found);
+        let ended = self.is_the_end(found).await?;
         let run = talia_contracts::stored::to_value(found).unwrap_or_default();
         let owes_output = self.until_output
             && found.status == RunStatus::Completed
@@ -166,7 +223,7 @@ impl Waited<'_> {
         };
         let mut runs: Vec<Run> = look.run.iter().cloned().collect();
         if let (true, Some(delegated), Some(run)) = (look.settled, self.delegated, &look.run) {
-            let anchor = self.named.is_some().then_some(run);
+            let anchor = self.anchor.as_ref();
             let work = delegated.work_result(&self.thread, run, anchor).await;
             let work = work.map_err(unavailable)?;
             look.result = work.result;
@@ -294,6 +351,7 @@ impl Services {
             until_output: false,
             question_cursor: None,
             chosen: None,
+            anchor: None,
             every,
         };
         let look = waited.settled(self).await?;
@@ -337,6 +395,7 @@ impl Services {
             until_output: arguments.get("untilOutput") == Some(&Value::Bool(true)),
             question_cursor: link.and_then(|link| link.question_cursor.as_deref()),
             chosen: None,
+            anchor: None,
             every: POLL,
         };
         let clock = Arc::clone(&self.env.get().clock);

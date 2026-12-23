@@ -1,13 +1,13 @@
 //! The usage of two machines side by side, for pictures and tests.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
 
 use crate::app::usage::{Breakdown, Metric};
-use crate::app::{App, Main, Screen, Server};
+use crate::app::{App, Main, Screen};
 use crate::scenes::NOW;
-use crate::{settings_scenes, usage_scenes};
+use crate::{settings_scenes, usage_rest_scenes, usage_scenes};
 
 /// What "Tower" answers: the same sessions of another machine, and a model of its own.
 #[must_use]
@@ -41,7 +41,7 @@ fn tower(app: &mut App, dark: bool) -> Option<Box<Main>> {
     };
     main.environment = "Tower".into();
     main.view.connection = Connection::Connected { failures: 0 };
-    main.server = Server::Scripted(Vec::new());
+    // What it has asked so far stays: an answer to one of those questions is still waited for.
     Some(main)
 }
 
@@ -77,4 +77,34 @@ pub fn answered(app: &mut App, dark: bool) {
     if let Some(other) = app.scripted_aside("env-tower") {
         usage_scenes::answer(other, tower_summary());
     }
+}
+
+/// The settings of "Tower": its own input price of one model, and a model mapped to another.
+#[must_use]
+pub fn tower_settings() -> Value {
+    let mut settings = usage_rest_scenes::settings();
+    settings["usagePriceOverrides"]["gpt-6-sol"]["inputCostPerMillionTokens"] = json!(2.5);
+    settings
+}
+
+/// "Custom model prices" for "Desk" and "Tower", which do not agree on one rate.
+pub fn prices(app: &mut App, dark: bool) {
+    three(app, dark, Metric::Cost);
+    usage_rest_scenes::configure(app, &usage_rest_scenes::settings());
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        tower.configured(&json!({"type": "snapshot", "config": {
+            "environment": {"capabilities": {"usageModelAliases": true}},
+            "providers": [], "settings": tower_settings()}}));
+        usage_scenes::answer(tower, tower_summary());
+    }
+    if let Some(main) = app.main_mut() {
+        usage_scenes::session(main);
+        main.open_prices(None);
+    }
+    // The dialog learns of the other machines here and asks what may be done on them.
+    app.usage_tick(NOW);
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        usage_scenes::session(tower);
+    }
+    app.usage_tick(NOW);
 }

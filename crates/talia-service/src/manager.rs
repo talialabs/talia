@@ -1,7 +1,7 @@
 //! The user's service manager: systemd, or launchd on a Mac.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use talia_prims::timeout;
@@ -20,6 +20,7 @@ pub const STOP: Duration = Duration::from_secs(120);
 
 pub struct Ran {
     pub ok: bool,
+    pub status: ExitStatus,
     pub said: String,
     pub complained: String,
 }
@@ -72,6 +73,7 @@ pub async fn run_with(
     match output {
         Ok(output) => Ok(Some(Ran {
             ok: output.status.success(),
+            status: output.status,
             said: String::from_utf8_lossy(&output.stdout).into_owned(),
             complained: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         })),

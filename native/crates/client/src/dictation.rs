@@ -6,6 +6,7 @@
 //! otherwise whole to `/api/voice/transcribe`, or to `/api/voice/cloud/<provider>/transcribe` with
 //! the key the server keeps. Dropping a recording ([`Ask::Cancel`]) ends what is under way.
 
+pub mod cleanup;
 mod desk;
 mod device;
 mod insert;
@@ -192,6 +193,8 @@ pub enum Ask {
     },
     /// The recording is over: its words are wanted.
     Finish { number: u64 },
+    /// Has a transcript cleaned ([`cleanup::cleanup_body`]). Answered by [`Heard::Cleaned`].
+    Clean { number: u64, body: Value },
     /// The recording that could not be written down, once more.
     Again { number: u64 },
     /// The recording is not wanted any more.
@@ -210,6 +213,8 @@ pub enum Heard {
         tentative: String,
     },
     Transcript(String),
+    /// The cleaned words, or what the server says of why there are none.
+    Cleaned(Result<String, String>),
     Failed(Failure),
 }
 

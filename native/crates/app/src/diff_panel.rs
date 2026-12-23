@@ -334,7 +334,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| {
             let file = main.diff_files().get(index);
-            file.map_or_else(el, |file| name(look, index, file, narrow))
+            file.map_or_else(el, |file| on_ground(look, name(look, index, file, narrow)))
         })
     })
     // "+" beside a line, while no comment is being written.
@@ -360,7 +360,9 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)))
     })
-    .build(app, &look.kit);
+    .build(app, &look.kit)
+    // The keyboard stands on it as a whole.
+    .label("Changes");
     let diff = col()
         .key("diff-files")
         .grow(1.0)
@@ -404,6 +406,16 @@ fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
             tx.copy(lines);
         }
     });
+}
+
+/// A file's header on the ground of the diff. It stays at the top while the file's lines scroll
+/// under it, and none of them shows through, hovered or not.
+pub(crate) fn on_ground(look: &Look, header: El) -> El {
+    col()
+        .w_full()
+        .h_full()
+        .fill(look.kit.c.bg_base)
+        .child(header)
 }
 
 /// The line a file is listed with, which opens and closes it.
@@ -803,6 +815,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let anchor = place(main, anchor);
     let scrim = el()
         .key("diff-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

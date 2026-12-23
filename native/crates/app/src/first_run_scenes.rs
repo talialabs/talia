@@ -63,9 +63,9 @@ fn projects(app: &mut App) {
     let mut welcome = Welcome::default();
     welcome.all = true;
     welcome.scan = Scanned::Found(rules::scan(&json!({"candidates": [
-        folder("/home/someone/harbour", 12, harbour.clone()),
-        folder("/home/someone/harbour-review", 2, harbour),
-        folder("/home/someone/notes", 4, Value::Null),
+        folder("/home/keeper/harbour", 12, harbour.clone()),
+        folder("/home/keeper/harbour-review", 2, harbour),
+        folder("/home/keeper/notes", 4, Value::Null),
     ]})));
     shown(app, welcome);
 }

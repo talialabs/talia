@@ -40,7 +40,10 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 - `fetch.rs`: `talia update`, see "An update from GitHub". `github.rs` asks, `release.rs` chooses,
   `staging.rs` keeps, unpacks and checks, `progress.rs` draws.
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
-  program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
+  program (it needs python3), restarts, and waits up to half an hour for the record. A package whose
+  program does not run is refused before anything changes, with why (as `scripts/install` refuses it);
+  only a program that runs and does not know services is one from before them. Ctrl+C while it waits says
+  that the new version stays installed and how to go back. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
   one starts. When that fails too, the new one stays the installed one. Going back is the same command
   with the older version's folder.
@@ -91,6 +94,12 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 7. With a service, `talia service update` with that folder. Without one, `scripts/install` alone: it is said
    how to start it, which server (started by hand, or inside the Mac app) still runs and what stopping that
    interrupts, where the old version is, and the command to go back (`ln -sfn <old version> ~/.local/share/talia-app`).
+
+**A web app of one's own** lies outside `talia-app`, for the redesigned one in
+`~/.local/share/talia-web-redesign`; an update never renews it. A service that serves a folder inside
+`talia-app` that the release does not have refuses the update and names the commands that move it. When
+the folder's `.talia-upstream-commit` differs from the version's, `talia update` and `service install` say
+so; without the file in both, nothing is said.
 
 Ctrl+C after the first change: nothing goes back by itself. The text says so, with the command to go back.
 
