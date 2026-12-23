@@ -16,7 +16,7 @@ use update::Updates;
 /// Its models are found while it runs, so a chosen one can be missing for a while.
 const FOUND_WHILE_RUNNING: [&str; 4] = ["antigravity", "cursor", "pi", "acpRegistry"];
 /// Antigravity's marker for "whatever the account has", which is not a model to pick.
-const ANTIGRAVITY_DEFAULT: &str = "antigravity-default";
+pub(crate) const ANTIGRAVITY_DEFAULT: &str = "antigravity-default";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelList {
@@ -47,6 +47,14 @@ pub struct Entry {
     known: Vec<String>,
     hidden: Vec<String>,
     updates: Updates,
+}
+
+impl Entry {
+    /// The model it lists under this slug.
+    #[must_use]
+    pub fn listed(&self, slug: &str) -> Option<&Listed> {
+        self.models.iter().find(|one| one.slug == slug)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
