@@ -80,6 +80,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         1,
         "the settings lie over the window",
     ),
+    ("themes_view.rs", 2, "the settings lie over the window"),
     ("voice_keys_view.rs", 1, "the settings lie over the window"),
     ("voice_words_view.rs", 1, "the settings lie over the window"),
     (

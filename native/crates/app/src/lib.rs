@@ -241,6 +241,7 @@ mod pull_timeline_view;
 pub mod pulls_empty_scenes;
 mod pulls_empty_view;
 pub mod pulls_scenes;
+mod pulls_stack_view;
 pub mod pulls_view;
 mod pullwork_scenes;
 mod pullwork_view;

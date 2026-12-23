@@ -34,6 +34,33 @@ which read the same: the largest thread once leaves 237 MB resident (from 126),
 the ten one after another 365, and they stay there. `talia import` is a process
 of its own. A large diff and a search over all threads were not measured.
 
+## A long run that grows (Dec 23)
+
+The endurance run went from 190 to over 1,100 MB in under four hours. On a copy of its
+state glibc counted 36 to 45 MB in use all the time; the rest was freed and held,
+as above. Two things in the test made it large:
+
+- Its driver asked for whole threads, which the web app does not.
+- Its home had been used before. The repositories still had the checkpoints'
+  refs (`refs/t3`) of a run with the same thread ids. talia keeps a turn's
+  `-start` ref that exists, so each turn was compared with an old state and its
+  checkpoint listed about 1,200 files: 97 of the 107 MB of one thread. Delete
+  `refs/t3` in the home's repositories before a new run.
+
+Freed and held after whole reads, one at a time and four at once, threads of up
+to 1,060 turns, MB:
+
+| | held |
+| --- | ---: |
+| The run's threads | 640 to 1,310 |
+| The same with one file for each checkpoint | 104 to 351 |
+| Bounded snapshots | nothing more than before |
+
+With both put right (clean refs, bounded snapshots, four threads at work, a
+browser open) memory in use is level: 60 to 63 MB from message 100 to 1,340. The
+pools around it still grow, by 16 to 20 MB for each 1,000 messages; resident and
+swapped went from 145 to 164 MB. Why is not known.
+
 ## Why nothing gives it back yet
 
 A `malloc_trim` after large answers was written and tried (never merged: commit
@@ -61,9 +88,20 @@ talia's causes.
 - Trim while less is held, so that each one is short: not tried.
 - Read a whole thread into fewer, larger blocks, or stream it row by row: the
   cause, and a larger change in `talia-timeline`.
-- Another allocator that returns pages on its own: a change for the whole
-  server. mimalloc held 230 MB at rest where glibc with two pools held 104
-  (`large-home.md`).
+- Another allocator that returns pages on its own: tried, and not taken, because
+  normal use then needs more. mimalloc 3 for the Linux binary (local branch
+  `try/mimalloc-linux`; release builds, load 40 to 50, resident and swapped, MB):
+
+  | | glibc, two pools | mimalloc 3 |
+  | --- | ---: | ---: |
+  | At rest | 148 | 193 to 204 |
+  | Normal load, 142 messages | 145 | 277 |
+  | Ten rounds of whole reads, a minute later | 1,246 | 246 |
+
+  A whole read of the largest thread took 3.8 to 5.5 s of processor time with
+  glibc and 4.6 to 9.8 with mimalloc. The memory of a single one went back within
+  about 35 s. Preloaded instead of built in, after the same reads: mimalloc 2
+  1,840 MB, jemalloc 5.3 1,430. Mostly one run each.
 
 ## How it was measured
 

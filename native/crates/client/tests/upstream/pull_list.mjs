@@ -1,5 +1,6 @@
 // Writes expected/pull_list.json: what the redesigned web app's own code makes of made-up pull
-// requests: the search field's qualifiers, a change in the filters menu, and the shown groups.
+// requests: the search field's qualifiers, a change in the filters menu, the shown groups, and
+// the stacks folded in them.
 // Needs `. scripts/upstream-env.sh`, then `node pull_list.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -66,9 +67,12 @@ const logic = [
     "rankPullRequestsBlockedOnAuthor",
     "rankPullRequestsBlockedOnReviewer",
     "sortPullRequestGroups",
+    "clusterPullRequestStacks",
   ]),
   pick(`${WEBDIR}/pullRequestListGroups.logic.ts`, ["pullRequestGroups"]),
+  pick(`${WEBDIR}/PullRequestStackGroup.tsx`, ["layerRank", "CHAIN_LIMIT", "chainLinks"]),
   "export { pullRequestGroups, sortPullRequestGroups };",
+  "export { clusterPullRequestStacks, layerRank, chainLinks };",
 ].join("\n");
 
 const folder = mkdtempSync(join(tmpdir(), "pulls-"));
@@ -91,7 +95,13 @@ const latin = ["foldLatinLowercase", "foldLatinDiacritics"]
   .join("\n");
 writeFileSync(join(folder, "logic.ts"), `${latin}\n${logic}`);
 writeFileSync(join(folder, "query.ts"), read("packages/client-runtime/src/pullRequestQuery.ts"));
-const { pullRequestGroups, sortPullRequestGroups } = await import(join(folder, "logic.ts"));
+const {
+  pullRequestGroups,
+  sortPullRequestGroups,
+  clusterPullRequestStacks,
+  layerRank,
+  chainLinks,
+} = await import(join(folder, "logic.ts"));
 const query = await import(join(folder, "query.ts"));
 rmSync(folder, { recursive: true });
 
@@ -304,9 +314,44 @@ for (const sort of SORTS) {
   run({ sort, involvement: "authored" }, "lamp", { searched: true, partitions: false });
 }
 
+// Lists with layers of stacks among their rows, and how the web app folds them.
+const layer = (number, position, more = {}, stack = 3) =>
+  row(number, `Layer ${number}`, { stack: { number: stack, position, size: 6, base: "main" }, ...more });
+const STACKED = [
+  [],
+  [layer(21, 1), row(1, "Alone")],
+  [row(1, "Alone"), layer(22, 2, { isDraft: true }), row(2, "Between"), layer(21, 1)],
+  [layer(21, 1, { state: "merged" }), layer(22, 2, { viewerReviewRequested: true })],
+  [layer(23, 3, { checksState: "pending" }), layer(21, 1), layer(31, 1, {}, 4), layer(22, 2),
+    layer(32, 2, { reviewDecision: "review-required" }, 4), layer(24, 4)],
+  [layer(21, 1), layer(22, 2), layer(23, 3, { checksState: "failing" }), layer(24, 4),
+    layer(25, 5), layer(26, 6)],
+  [layer(21, 1), layer(22, 2), layer(23, 3, { checksState: "pending" }), layer(24, 4),
+    layer(25, 5)],
+  [layer(21, 1, { reviewDecision: "changes-requested" }), layer(22, 2, { isDraft: true }),
+    layer(23, 3, { isDraft: true, mergeability: "conflicting" }), layer(24, 4), layer(25, 5)],
+  [layer(21, 1), layer(22, 2, { repository: "harbour/weather" }),
+    layer(23, 3, { host: "gitlab.example" }), layer(24, 2, {}, 5)],
+];
+const stacks = STACKED.map((rows) => ({
+  rows,
+  ranks: rows.map(layerRank),
+  items: clusterPullRequestStacks(rows).map((item) => {
+    if (item.kind === "row") return { row: item.entry.number };
+    const worst = item.entries.reduce((a, b) => (layerRank(b) < layerRank(a) ? b : a));
+    return {
+      layers: item.entries.map((entry) => entry.number),
+      worst: worst.number,
+      chain: chainLinks(item.entries, worst).map(({ entry, hidden }) =>
+        entry === null ? { hidden } : { number: entry.number },
+      ),
+    };
+  }),
+}));
+
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/pull_list.json", import.meta.url),
-  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists })}\n`,
+  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists, stacks })}\n`,
 );
-console.log(parses.length, changes.length, lists.length);
+console.log(parses.length, changes.length, lists.length, stacks.length);
