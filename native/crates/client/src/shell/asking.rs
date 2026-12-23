@@ -35,13 +35,13 @@ fn request_of(thread: &Thread) -> Option<Request> {
 }
 
 fn waits_on_user(thread: &Thread) -> bool {
-    let mut tasks = thread.pending_background_tasks.iter().flatten();
-    tasks.any(|task| task.needs_user_action == Some(true))
+    let mut tasks = thread.pending_background_tasks.iter();
+    tasks.any(|task| task.needs_user_action)
 }
 
 fn only_user(thread: &Thread) -> bool {
     let asked = thread.pending_runtime_request.as_ref();
-    asked.is_some_and(|request| request.user_only == Some(true))
+    asked.is_some_and(|request| request.user_only)
 }
 
 /// Whether a run of it goes on. Older servers leave the activity run out.
@@ -61,7 +61,7 @@ fn is_subagent(thread: &Thread) -> bool {
 
 /// What a subagent asks its parent. Those of the provider's own program ask on the parent itself.
 fn request_of_subagent(thread: &Thread) -> Option<Request> {
-    if !is_subagent(thread) || thread.creation_source == "provider" {
+    if !is_subagent(thread) || thread.creation_source.as_deref() == Some("provider") {
         return None;
     }
     let asked = (is_live(thread) || only_user(thread))

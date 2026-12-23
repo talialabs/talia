@@ -10,7 +10,7 @@ use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
 use talia_prims::ManualClock;
-use talia_provider::{AdapterError, AwaitTasks, UnmatchedTasks};
+use talia_provider::{AdapterError, AwaitTasks, PreparedCompaction, UnmatchedTasks};
 
 use crate::session::{SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
 
@@ -26,14 +26,23 @@ fn script(run: &Value, play: &Value) -> Script {
     let mut after_move: Option<&Value> = None;
     let mut after_sleep: Vec<Step> = Vec::new();
     let mut refused: Vec<&str> = Vec::new();
+    // `precomputeCompactionEnabled`, as `get_settings` tells it once it was set.
+    let mut precompute = Value::Null;
     for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
         if line["type"] == "control_request" {
             let name = format!("request {index}");
             let subtype = line["request"]["subtype"].as_str().unwrap();
             script = script.expect_request(subtype, &name);
+            let set = &line["request"]["settings"]["precomputeCompactionEnabled"];
+            if !set.is_null() {
+                precompute = set.clone();
+            }
             script = if refused.contains(&subtype) {
                 let error = "Refused".to_owned();
                 script.step(Step::ReplyError { to: name, error })
+            } else if subtype == "get_settings" {
+                let effective = json!({ "precomputeCompactionEnabled": precompute });
+                script.reply(&name, json!({ "effective": effective }))
             } else {
                 script.reply(&name, json!({}))
             };
@@ -205,6 +214,23 @@ fn events_of(outcome: &Value) -> String {
         if step["offer"].is_object() {
             text += &format!("step {at} offer {}\n", timeless(&step["offer"]));
         }
+        if let Some(prepared) = step.get("prepared") {
+            text += &format!("step {at} prepared {}\n", timeless(prepared));
+        }
+        if let Some(applied) = step.get("applied") {
+            for (key, value) in timeless(applied).as_object().into_iter().flatten() {
+                if !value.is_null() && *value != json!([]) {
+                    text += &format!("step {at} applied {key} {value}\n");
+                }
+            }
+            text += &format!("step {at} applied is {}\n", !applied.is_null());
+        }
+        for row in step["rows"].as_array().into_iter().flatten() {
+            text += &format!("step {at} row {}\n", timeless(row));
+        }
+        if let Some(copies) = step.get("copies") {
+            text += &format!("step {at} copies {copies}\n");
+        }
         for part in ["usage", "budgets"] {
             for value in step[part].as_array().into_iter().flatten() {
                 text += &format!("step {at} {part} {}\n", timeless(value));
@@ -257,11 +283,13 @@ async fn play(case: &Value) -> Result<(), String> {
         mcp: case.get("mcp").cloned(),
         imported: None,
         suggestions: case["suggestions"] == true,
+        background_compaction: case["backgroundCompaction"] == true,
         ..Setup::default()
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();
     let mut outcome = Vec::new();
+    let mut copy = Copy::default();
     for step in case["steps"].as_array().unwrap() {
         if let Some(restart) = step.get("restart") {
             let transcript = restart.get("transcript").and_then(Value::as_array);
@@ -287,8 +315,14 @@ async fn play(case: &Value) -> Result<(), String> {
         if step["turn"]["wakes"] == true {
             offer = session.offer().await;
         }
+        let mut compaction = Map::new();
         let result = if let Some(turn) = step.get("turn") {
             turn_of(&mut session, turn, from, case["takesTime"] == true).await
+        } else if ["prepare", "apply", "discard"]
+            .iter()
+            .any(|it| step.get(it).is_some())
+        {
+            copy.act(&mut session, case, step, &mut compaction).await
         } else {
             act(&mut session, step).await
         };
@@ -341,6 +375,18 @@ async fn play(case: &Value) -> Result<(), String> {
             });
             done["files"] = files.collect();
         }
+        if case["backgroundCompaction"] == true {
+            let files = std::fs::read_dir(session.transcripts());
+            let files = files.into_iter().flatten().flatten();
+            let transcripts = files.filter(|file| {
+                let path = file.path();
+                path.extension().is_some_and(|it| it == "jsonl")
+            });
+            done["copies"] = json!(transcripts.count());
+        }
+        for (key, value) in compaction {
+            done[key] = value;
+        }
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
@@ -361,6 +407,72 @@ async fn play(case: &Value) -> Result<(), String> {
         outcome.last_mut().unwrap()["late"] = json!(summaries(&session.events[from..]));
     }
     compare(case, &dir, &scripts, &outcome)
+}
+
+/// The compaction in the background of a case.
+#[derive(Default)]
+struct Copy {
+    prepared: Option<PreparedCompaction>,
+}
+
+impl Copy {
+    /// One step of it, with what it answers put into `said`.
+    async fn act(
+        &mut self,
+        session: &mut Session,
+        case: &Value,
+        step: &Value,
+        said: &mut Map<String, Value>,
+    ) -> Result<(), AdapterError> {
+        let thread = session.thread.clone();
+        let saved = |part: &Value| {
+            if let Some(rows) = part["transcript"].as_array() {
+                session.write_transcript(rows);
+            }
+        };
+        if let Some(prepare) = step.get("prepare") {
+            saved(prepare);
+            let selection = prepare.get("select").unwrap_or(&case["selection"]);
+            let selection = crate::session::selection(selection);
+            let preparing = session.runtime.prepare_compaction(&thread, &selection);
+            self.prepared = soon("the copy", preparing).await?;
+            let prepared = self.prepared.as_ref().map(|copy| {
+                json!({
+                    "nativeThreadId": copy.native_thread_id,
+                    "sourceNativeThreadId": copy.source_native_thread_id,
+                    "cutPoint": copy.cut_point,
+                    "afterTokenCount": copy.after_token_count,
+                    "tokensAtCut": copy.tokens_at_cut,
+                })
+            });
+            said.insert("prepared".to_owned(), json!(prepared));
+            return Ok(());
+        }
+        let prepared = self.prepared.clone().expect("a copy was prepared");
+        let Some(apply) = step.get("apply") else {
+            let discarding = session.runtime.discard_prepared_compaction(&prepared);
+            soon("the discard", discarding).await;
+            return Ok(());
+        };
+        saved(apply);
+        let selection = crate::session::selection(&case["selection"]);
+        let applying = session
+            .runtime
+            .apply_prepared_compaction(&thread, &prepared, &selection);
+        let applied = soon("the apply", applying).await?;
+        said.insert("applied".to_owned(), json!(applied));
+        let file = format!("{}.jsonl", prepared.native_thread_id);
+        let text = std::fs::read_to_string(session.transcripts().join(file)).unwrap();
+        let rows = text
+            .lines()
+            .map(|row| serde_json::from_str::<Value>(row).unwrap());
+        said.insert("rows".to_owned(), rows.collect());
+        // A session that opens later resumes what the copy was applied to.
+        if let Some(applied) = applied {
+            session.thread = applied;
+        }
+        Ok(())
+    }
 }
 
 /// The lines upstream sent, without the oracle's own marks.
@@ -619,6 +731,127 @@ echo bye > ../bye
         tokio::task::yield_now().await;
     }
     session.rest().await;
+}
+
+/// A CLI that is still there may still write to its copy, so the copy is not
+/// used (`compaction.exited` upstream).
+#[tokio::test]
+async fn a_copy_whose_cli_does_not_exit_is_not_used() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "a copy that is not used")
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    // The copy's CLI says it compacted, and then stays.
+    let stays = script(&case["runs"][1], &case["play"][1]);
+    scripts.push(stays.step(Step::Wait("never".to_owned())));
+    let setup = Setup {
+        background_compaction: true,
+        ..Setup::default()
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let saved = &case["steps"][1]["prepare"]["transcript"];
+    session.write_transcript(saved.as_array().unwrap());
+    let (runtime, thread) = (Arc::clone(&session.runtime), session.thread.clone());
+    let selection = crate::session::selection(&case["selection"]);
+    let preparing =
+        tokio::spawn(async move { runtime.prepare_compaction(&thread, &selection).await });
+    let clock = session.clock.clone();
+    soon("the end of the preparation", async {
+        // The clock moves only once the copy's CLI has its prompt.
+        let prompted = |line: &String| line.contains(r#""content":"/compact""#);
+        while !scripts.played.lines().iter().any(prompted) {
+            tokio::task::yield_now().await;
+        }
+        while !preparing.is_finished() {
+            for _ in 0..100 {
+                tokio::task::yield_now().await;
+            }
+            clock.advance(std::time::Duration::from_secs(1)).await;
+        }
+    })
+    .await;
+    let refused = preparing.await.unwrap().unwrap_err().to_string();
+    assert!(
+        refused.contains("Claude could not compact a copy of the session"),
+        "{refused}"
+    );
+    let left = std::fs::read_dir(session.transcripts()).unwrap();
+    let left = left.filter(|file| {
+        let path = file.as_ref().unwrap().path();
+        path.extension().is_some_and(|it| it == "jsonl")
+    });
+    assert_eq!(left.count(), 1);
+}
+
+/// A copy is applied between turns only (`applyPreparedCompaction`).
+#[tokio::test]
+async fn a_copy_is_not_applied_while_a_turn_runs() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "a copy that is not used")
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let scripts = Scripts::default();
+    // The session's CLI never answers the second prompt.
+    let session_cli = script(&case["runs"][0], &case["play"][0]);
+    scripts.push(session_cli.step(Step::Wait("never".to_owned())));
+    scripts.push(script(&case["runs"][1], &case["play"][1]));
+    let setup = Setup {
+        background_compaction: true,
+        ..Setup::default()
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let saved = &case["steps"][1]["prepare"]["transcript"];
+    session.write_transcript(saved.as_array().unwrap());
+    let selection = crate::session::selection(&case["selection"]);
+    let preparing = session
+        .runtime
+        .prepare_compaction(&session.thread, &selection);
+    let copy = soon("the copy", preparing).await.unwrap().unwrap();
+    session.start(&json!({"text": "Again"})).await;
+    let applying = session
+        .runtime
+        .apply_prepared_compaction(&session.thread, &copy, &selection);
+    assert_eq!(soon("the apply", applying).await.unwrap(), None);
+}
+
+/// Off means off: with `backgroundCompactionEnabled` false, as it is unless a
+/// person turns it on, a turn starts one CLI and asks it nothing about
+/// compaction, however far the context has grown.
+#[tokio::test]
+async fn with_compaction_in_the_background_off_nothing_more_happens() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases.iter().find(|case| case["name"] == "text").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let native = session.native_thread();
+    assert_eq!(session.runtime.compaction_threshold(&native).await, None);
+    session.runtime.close().await;
+    session.rest().await;
+    assert_eq!(scripts.played.commands().len(), 1);
+    let asked: Vec<String> = scripts
+        .played
+        .lines()
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter_map(|line| line["request"]["subtype"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(asked, ["initialize"]);
 }
 
 /// A message that waits behind a turn is looked at with the skills the turn

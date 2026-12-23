@@ -275,6 +275,25 @@ impl Instance {
         })
     }
 
+    /// Whether the user's settings turn Claude's precomputed compaction off; a
+    /// copy is not compacted for them then either.
+    pub fn refuses_precompute(
+        &self,
+        cwd: Option<&str>,
+        launch: Option<&Map<String, Value>>,
+    ) -> bool {
+        let snapshot = self.snapshot(cwd, launch);
+        let preference = launch
+            .into_iter()
+            .chain(&snapshot.files)
+            .find_map(|settings| {
+                settings
+                    .get("precomputeCompactionEnabled")
+                    .and_then(Value::as_bool)
+            });
+        preference == Some(false)
+    }
+
     /// `resolveAutoCompactWindow`: the tokens Claude compacts at, or `""`.
     /// `api_model` is the id the turn sends.
     pub fn auto_compact_window(
