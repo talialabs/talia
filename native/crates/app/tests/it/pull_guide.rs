@@ -225,6 +225,44 @@ fn a_wide_tab_keeps_the_stops_beside_and_the_notes_in_a_column() {
 }
 
 #[test]
+fn j_and_k_walk_the_tour_before_anything_in_it_is_pressed() {
+    let mut runtime = timed("pull-guide");
+    assert!(says(&runtime, "Stop 1 of 2"));
+    typed(&mut runtime, "j");
+    assert!(says(&runtime, "Stop 2 of 2"));
+    typed(&mut runtime, "k");
+    assert!(says(&runtime, "Stop 1 of 2"));
+    // On another tab they are letters like any other.
+    reach(&mut runtime, "pull-tab-summary");
+    typed(&mut runtime, "j");
+    reach(&mut runtime, "pull-tab-guide");
+    assert!(says(&runtime, "Stop 1 of 2"));
+}
+
+/// The colour of a line goes to the edge of its card, however short the line is.
+#[test]
+fn a_short_line_of_an_excerpt_is_as_wide_as_its_card() {
+    let mut runtime = timed("pull-guide");
+    reach(&mut runtime, "pull-stop-on");
+    let elements = runtime.elements();
+    let card = { elements.iter() }
+        .find(|one| one.key.as_deref() == Some("pull-excerpt-code:0"))
+        .expect("the excerpt");
+    let line = { elements.iter() }
+        .find(|one| {
+            one.accessible_name.as_deref() == Some("added line 2: The lamp keeps its state.")
+        })
+        .expect("the line");
+    // But for the card's border.
+    assert!(
+        line.rect[2] >= card.rect[2] - 2.0,
+        "{:?} {:?}",
+        line.rect,
+        card.rect
+    );
+}
+
+#[test]
 fn the_field_under_lines_of_the_guide_completes_a_login() {
     let mut runtime = timed("pull-guide");
     let mut detail = pull_code_scenes::lines_detail();
@@ -550,15 +588,14 @@ fn unchanged_lines_around_an_excerpt_are_read_and_shown() {
 fn the_header_menu_offers_a_guide_and_waits_for_the_first_on_its_tab() {
     let mut runtime = timed("pull-guide-none");
     reach(&mut runtime, "pull-tab-summary");
-    let main = runtime.state.main_mut().expect("main");
-    assert_eq!(main.pull_guide_menu(), Some(("Write guide", false)));
-    let page = main.pull_key().expect("a page");
-    main.choose_pull_guide_menu(&page);
-    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Write guide"));
+    press(&mut runtime, "pull-write-guide");
     assert_eq!(asked(&runtime, WRITE).len(), 1);
-    let main = main_of(&runtime);
-    assert_eq!(main.pull_tab(), Tab::Guide);
-    assert_eq!(main.pull_guide_menu(), Some(("Writing guide...", true)));
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
+    reach(&mut runtime, "pull-tab-summary");
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Writing guide..."));
 }
 
 #[test]
