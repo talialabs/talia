@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::alerts::Facts;
 use crate::forks::lineage::Kin;
+use crate::glance::Glance;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
@@ -140,6 +141,8 @@ pub struct ThreadRow {
     pub marks: Watermarks,
     /// What decides whether it is worth telling (`alerts.rs`).
     pub facts: Facts,
+    /// What the row says of it (`glance.rs`).
+    pub glance: Glance,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
@@ -191,6 +194,7 @@ impl ThreadRow {
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
             facts: Facts::default(),
+            glance: Glance::default(),
             pull: None,
             pinned: false,
             settled: false,
@@ -316,10 +320,16 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     // A workflow's step has no thread above that would say it asks, so it has a row while it does.
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
     let step = thread.lineage.workflow_step == Some(true);
-    let section = if thread.lineage.is_listed() || (waits && step) {
-        Section::of(state, settled, pinned)
-    } else {
+    let facts = Facts::of(thread);
+    let glance = Glance::of(thread, &facts);
+    let section = if !(thread.lineage.is_listed() || (waits && step)) {
         Section::Unlisted
+    } else if !settled && !pinned && glance.at_work {
+        // What runs, or has left work running, is on the "Working" shelf (`isThreadWorking`).
+        Section::Working
+    } else {
+        // Whatever else runs or waits for the user is in the list itself.
+        Section::of(ThreadState::Idle, settled, pinned)
     };
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
@@ -406,7 +416,8 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
-        facts: Facts::of(thread),
+        facts,
+        glance,
         pinned,
         settled: thread.settled_override.as_deref() == Some("settled"),
         can_archive: match thread.status.as_str() {
@@ -646,6 +657,8 @@ mod tests {
             "runtimeMode": "full-access", "createdAt": "2026-12-21T09:00:00.000Z",
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
+            // The server calls a thread "idle" just when it has had no run.
+            "latestRunId": (status != "idle").then_some("r"),
         })
     }
 

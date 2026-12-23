@@ -467,10 +467,12 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match row.since {
-                Some(since) => self.now + working_changes_in(self.now - since),
-                None => next(row.at),
-            })
+            .map(
+                |row| match talia_native_client::glance::shown(row, None).since {
+                    Some(since) => self.now + working_changes_in(self.now - since),
+                    None => next(row.at),
+                },
+            )
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
         let second = (counts || main.rows.iter().any(Entry::counts_seconds))
