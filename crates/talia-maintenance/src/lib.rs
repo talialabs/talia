@@ -6,6 +6,7 @@ mod auto;
 mod install;
 mod latest;
 mod machine_lock;
+mod managers;
 mod muse;
 mod run;
 pub mod semver;
