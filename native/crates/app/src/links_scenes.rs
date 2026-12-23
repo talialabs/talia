@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
+use rune::PointerPress;
 use serde_json::json;
+use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::thread::Item;
 use talia_native_client::thread::RunStatus;
 
@@ -14,6 +16,10 @@ use crate::scenes::{answer, show, thread_of, user};
 pub const PULL: &str = "https://github.com/harbour/lighthouse/pull/44";
 pub const ISSUE: &str = "https://github.com/harbour/lighthouse/issues/41";
 pub const THREAD: &str = "t3-thread://v1/t4";
+pub const PAGE: &str = "https://example.com/tides";
+pub const CODE: &str = "src/lamp.rs:12";
+pub const PICTURE: &str = "notes/dusk.png";
+pub const CHART: &str = "notes/chart.html";
 
 const SAID: &str = "The lamp's state is written on every change in \
 https://github.com/harbour/lighthouse/pull/44, which closes \
@@ -47,6 +53,68 @@ pub(crate) fn answered(app: &mut App, dark: bool) {
     main.view.shell = Arc::new(shell);
     main.follow_links_now();
     issues_scenes::answer(main, "orchestration.getThreadLinkMetadata", Ok(json!({})));
+}
+
+const FOLDED: &str = "The fix is in [lamp.rs](src/lamp.rs:12) and the pictures in \
+[dusk.png](notes/dusk.png) and [chart.html](notes/chart.html).
+
+<details>
+<summary>The log of the <b>first</b> try</summary>
+
+The lamp went out at dusk.
+
+</details>
+
+<details open>
+<summary>What is left</summary>
+
+- Write the state down, see [the tides](https://example.com/tides).
+
+<details>
+<summary>Later</summary>
+
+Paint the door.
+
+</details>
+
+</details>
+
+That is all.";
+
+/// An answer with collapsible parts and links to files, one of which the last turn changed.
+pub(crate) fn folded(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    let config = json!({"environment": {"capabilities": {"serverBrowser": true}},
+        "availableEditors": ["zed", "file-manager"], "shellRevealInFileManager": true});
+    main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
+    let items = vec![
+        user("ask", "r0", "Where does the lamp fix stand?"),
+        answer("folded", "r0", FOLDED),
+    ];
+    let mut thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    thread.turns = vec![Turn {
+        run: "r1".into(),
+        ordinal: 1,
+        ready: true,
+        totals: Totals::default(),
+        completed: Some(now),
+        files: vec!["src/lamp.rs".into()],
+        cut: false,
+    }]
+    .into();
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+/// The right-click menu of a link of [`folded`], opened at a point.
+pub(crate) fn menu(app: &mut App, dark: bool, address: &str, at: PointerPress) {
+    folded(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_link_menu(address, at);
+    }
 }
 
 /// The answer with the card of this link open.

@@ -33,6 +33,8 @@ pub struct Pane {
     pub revision: u64,
     /// Folds and tool calls the user has opened, by the key of the row.
     pub open: HashSet<String>,
+    /// The collapsible parts of an answer that were pressed, a bit each, by item.
+    pub details: HashMap<String, u64>,
     pub draft: TextEdit,
     pub notice: Option<String>,
     /// What was done on the card of an approval that waits, by request.
@@ -82,6 +84,7 @@ impl Pane {
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
             open: HashSet::new(),
+            details: HashMap::new(),
             draft: TextEdit::new(""),
             notice: None,
             cards: HashMap::new(),

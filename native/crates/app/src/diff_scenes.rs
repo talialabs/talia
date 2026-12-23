@@ -153,6 +153,8 @@ pub fn scopes(app: &mut App) {
         ready: true,
         totals: Totals::default(),
         completed: Some(now - ago),
+        files: Vec::new(),
+        cut: false,
     };
     Arc::make_mut(thread).turns = vec![turn(1, 3_600_000), turn(2, 60_000)].into();
     main.show_at_once(view);
