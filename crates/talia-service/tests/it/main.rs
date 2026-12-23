@@ -9,6 +9,7 @@ mod command;
 mod fetch;
 mod mac;
 mod machine;
+mod press;
 mod protect;
 mod up;
 mod update;
