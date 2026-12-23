@@ -470,8 +470,11 @@ pub enum Ask {
 /// The answer to an [`Ask`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
-    /// The scopes of this session.
-    Session(Vec<String>),
+    /// The scopes of this session, and the server's sign-in policy.
+    Session {
+        scopes: Vec<String>,
+        policy: Option<String>,
+    },
     Link(NewLink),
     /// False when there was nothing left to revoke: a link was used or over, a device gone.
     Revoked(bool),
@@ -528,7 +531,10 @@ impl Ask {
                 if answer["authenticated"].as_bool() != Some(true) {
                     return None;
                 }
-                Reply::Session(scopes_of(answer))
+                Reply::Session {
+                    scopes: scopes_of(answer),
+                    policy: words(&answer["auth"], "policy"),
+                }
             }
             Self::Link { .. } => Reply::Link(NewLink {
                 id: words(answer, "id")?,

@@ -45,7 +45,9 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
     if main.access_refused() {
         return page;
     }
-    page = page.child(permissions(look, main));
+    page = page
+        .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .child(permissions(look, main));
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {
         let create = (write == Some(true)).then(|| {
@@ -442,7 +444,14 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         .child(row().gap(14.0).child(left).child(right))
 }
 
-fn copy(look: &Look, main: &Main, key: &str, label: &str, what: &str, secret: Secret) -> El {
+pub(crate) fn copy(
+    look: &Look,
+    main: &Main,
+    key: &str,
+    label: &str,
+    what: &str,
+    secret: Secret,
+) -> El {
     let done = main.copied_access(what);
     let what = what.to_owned();
     Button::new(if done { "Copied" } else { label })

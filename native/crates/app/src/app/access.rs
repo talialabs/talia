@@ -16,6 +16,7 @@ use talia_native_client::access::{
 };
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_client::time::{self, Millis};
 use talia_native_client::{Action, Follow, News, Refusal};
 
@@ -75,6 +76,10 @@ pub struct State {
     following: Option<u64>,
     /// The scopes of this session, once the server has said them.
     allowed: Option<Vec<String>>,
+    /// The server's sign-in policy, which says who may reach it.
+    policy: Option<String>,
+    /// The other addresses of "Reachable at" are listed.
+    addresses_open: bool,
     /// Why they are not known.
     unverified: Option<String>,
     access: Option<Access>,
@@ -118,10 +123,11 @@ impl App {
         if done {
             main.note_copied(what, now);
         } else {
-            let title = if what.starts_with("code-") {
-                "Could not copy pairing code"
-            } else {
-                "Could not copy pairing URL"
+            let title = match what {
+                "address" | "tailscale" => "Could not copy address",
+                "mcp" => "Could not copy the URL",
+                _ if what.starts_with("code-") => "Could not copy pairing code",
+                _ => "Could not copy pairing URL",
             };
             let notice = Notice::error(title).text("The system refused the clipboard.");
             main.notify(notice);
@@ -140,9 +146,11 @@ impl Main {
             self.unfollow(number);
         }
         let (last, now) = (self.access.last, self.access.now);
+        let address = self.access.address.take();
         self.access = State {
             last,
             now,
+            address,
             ..State::default()
         };
         if !shown {
@@ -236,8 +244,9 @@ impl Main {
         };
         match pending {
             Pending::Session => match answer {
-                Ok(Reply::Session(scopes)) => {
+                Ok(Reply::Session { scopes, policy }) => {
                     self.access.allowed = Some(scopes);
+                    self.access.policy = policy;
                     self.access.unverified = None;
                 }
                 Ok(_) => {}
@@ -508,7 +517,61 @@ impl Main {
         matches!(&self.access.copied, Some((one, until)) if one == what && *until > now)
     }
 
+    /// Where the server listens, for a session that may look after the server.
+    #[must_use]
+    pub fn exposure(&self) -> Option<Exposure> {
+        if self.may(network::MAINTAIN) != Some(true) {
+            return None;
+        }
+        let policy = self.access.policy.as_deref();
+        Some(Exposure::of(policy, self.server_config().value()))
+    }
+
+    /// The addresses the server lists.
+    #[must_use]
+    pub fn server_endpoints(&self) -> Vec<Endpoint> {
+        network::endpoints(self.server_config().value())
+    }
+
+    /// The addresses of "Reachable at", Tailscale HTTPS apart: it has a row of its own. None
+    /// unless others can reach the server.
+    #[must_use]
+    pub fn network_endpoints(&self) -> Vec<Endpoint> {
+        if self.exposure() != Some(Exposure::Open) {
+            return Vec::new();
+        }
+        let mut all = self.server_endpoints();
+        all.retain(|one| one.kind != EndpointKind::TailscaleHttps);
+        all
+    }
+
+    /// The one "Reachable at" shows: the chosen one, else the first.
+    #[must_use]
+    pub fn reachable(&self) -> Option<Endpoint> {
+        let all = self.network_endpoints();
+        let chosen = self.access.address.as_ref();
+        { all.iter() }
+            .find(|one| Some(&one.url) == chosen)
+            .or_else(|| all.first())
+            .cloned()
+    }
+
+    #[must_use]
+    pub fn addresses_open(&self) -> bool {
+        self.access.addresses_open
+    }
+
+    /// The address a person or a program gives an agent.
+    #[must_use]
+    pub fn mcp_url(&self) -> Option<String> {
+        network::mcp_url(&self.origin)
+    }
+
     // What a person does.
+
+    pub fn toggle_addresses(&mut self) {
+        self.access.addresses_open = !self.access.addresses_open;
+    }
 
     pub fn toggle_permissions(&mut self) {
         self.access.permissions_open = !self.access.permissions_open;

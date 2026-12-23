@@ -20,6 +20,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("access-this-machine", |app| {
         page(app, false, "http://127.0.0.1:4773");
     }),
+    ("access-network", |app| network(app, false)),
+    ("access-network-dark", |app| network(app, true)),
     ("access-new-link", |app| dialog(app, false)),
     ("access-new-link-dark", |app| dialog(app, true)),
     ("access-revoke", |app| revoke(app, false)),
@@ -85,8 +87,16 @@ fn open(app: &mut App, dark: bool, origin: &str) {
         main.show_origin(origin);
         main.note_access_time(clock);
         main.open_settings(Page::Access);
-        let allowed = SCOPES.iter().map(|one| one.scope.to_owned()).collect();
-        answer(main, Reply::Session(allowed));
+        let allowed: Vec<String> = SCOPES.iter().map(|one| one.scope.to_owned()).collect();
+        let local = origin.starts_with("http://127.");
+        let policy = if local {
+            "loopback-browser"
+        } else {
+            "remote-reachable"
+        };
+        let policy = Some(policy.to_owned());
+        let scopes = allowed;
+        answer(main, Reply::Session { scopes, policy });
     }
 }
 
@@ -109,6 +119,23 @@ fn page(app: &mut App, dark: bool, origin: &str) {
             "id": "made", "label": "Living room iPad", "scopes": ["orchestration:read"],
             "subject": "one-time-token", "createdAt": "2026-12-21T12:00:00.000Z",
             "expiresAt": "2026-12-21T12:04:59.000Z"}}));
+    }
+}
+
+/// A server that others reach: the addresses it lists, all of them shown. The numbers are those
+/// set aside for documentation.
+fn network(app: &mut App, dark: bool) {
+    open(app, dark, "https://box.example.ts.net");
+    if let Some(main) = app.main_mut() {
+        let mut config = settings_scenes::config(46);
+        config["directEndpoints"] = json!([
+            {"kind": "lan", "httpBaseUrl": "http://192.0.2.10:4773/"},
+            {"kind": "tailnet", "httpBaseUrl": "http://198.51.100.7:4773/"},
+            {"kind": "tailnet", "httpBaseUrl": "https://box.example.ts.net/"},
+        ]);
+        main.set_config(&config);
+        main.access_event(&snapshot());
+        main.toggle_addresses();
     }
 }
 

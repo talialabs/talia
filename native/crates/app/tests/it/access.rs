@@ -336,7 +336,14 @@ fn a_link_made_without_the_list_is_shown() {
     main_mut(&mut runtime).open_settings(Page::Access);
     settle(&mut runtime);
     let may = vec!["access:write".to_owned()];
-    answer(&mut runtime, Ok(Reply::Session(may)));
+    let policy = None;
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
     assert!(!said(&runtime).contains("Loading pairing links"));
     assert!(said(&runtime).contains("cannot view pairing links"));
 
@@ -499,4 +506,63 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
 
     drop((runtime, second));
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_server_s_addresses_are_said_and_one_is_chosen() {
+    let mut runtime = scene("access-network");
+    assert!(said(&runtime).contains("Remote access is already configured."));
+    assert!(said(&runtime).contains("http://192.0.2.10:4773"));
+    assert!(said(&runtime).contains("Devices on your private network"));
+    // Tailscale HTTPS has its own row and is not one of the others.
+    assert!(runtime.find("tailscale").is_some());
+    assert!(runtime.find("endpoint-1").is_some());
+    assert!(runtime.find("endpoint-2").is_none());
+    // The app is reached over https.
+    assert!(said(&runtime).contains("https://box.example.ts.net/mcp"));
+
+    press(&mut runtime, "endpoint-1/set-default");
+    let reachable = main_of(&runtime).reachable().expect("an address");
+    assert_eq!(reachable.url, "http://198.51.100.7:4773");
+    assert!(runtime.find("endpoint-1/default").is_some());
+    assert!(runtime.find("endpoint-0/set-default").is_some());
+    press(&mut runtime, "more-addresses");
+    assert!(runtime.find("endpoint-0").is_none());
+
+    // The choice stays when the page is opened again.
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    let may = vec!["environment:maintain".to_owned()];
+    let policy = Some("remote-reachable".to_owned());
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
+    let reachable = main_of(&runtime).reachable().expect("an address");
+    assert_eq!(reachable.url, "http://198.51.100.7:4773");
+}
+
+#[test]
+fn without_the_maintain_scope_nothing_is_said_of_the_network() {
+    let mut runtime = scene("access-network");
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    let may = vec!["access:read".to_owned()];
+    let policy = Some("remote-reachable".to_owned());
+    answer(
+        &mut runtime,
+        Ok(Reply::Session {
+            scopes: may,
+            policy,
+        }),
+    );
+    assert!(runtime.find("network-access").is_none());
+    assert!(runtime.find("reachable").is_none());
+    // The address for an agent is for everybody who is let in.
+    assert!(runtime.find("copy-mcp").is_some());
 }
