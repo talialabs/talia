@@ -636,6 +636,7 @@ pub(crate) fn switch(look: &Look, on: bool) -> El {
 fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
+            .key(format!("provider-row-{title}"))
             .px(16.0)
             .py(14.0)
             .gap(6.0)

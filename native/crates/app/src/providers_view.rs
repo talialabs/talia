@@ -149,6 +149,8 @@ fn line(look: &Look, title: &str, about: &str, control: El) -> El {
             .wrap()
     });
     col()
+        // Rows come and go above each other; what is typed in one stays with it.
+        .key(format!("provider-row-{title}"))
         .px(16.0)
         .py(12.0)
         .gap(6.0)

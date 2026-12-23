@@ -738,13 +738,13 @@ impl Main {
             && let Some(row) = editor.rows.iter_mut().find(|one| one.id == id)
         {
             row.sensitive = !row.sensitive;
-            let text = std::mem::take(&mut row.value.text);
             row.value = if row.sensitive {
                 let mut edit = secret();
-                edit.insert(&text);
+                edit.insert(&row.value.text);
                 edit
             } else {
-                TextEdit::new(text)
+                // What was typed masked is not shown by taking the mask off.
+                TextEdit::new("")
             };
         }
         self.commit_variables();
