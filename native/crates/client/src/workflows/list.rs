@@ -418,6 +418,29 @@ pub fn children<'a>(node: &'a Node, detail: &'a [Arc<Run>]) -> Vec<&'a Arc<Run>>
     all
 }
 
+/// The open row one step on from `from`, answered ones passed over; it stays put at either end.
+/// From nowhere it starts at that end (`workflowInboxStep`).
+#[must_use]
+pub fn step<'a>(
+    rows: &'a [Row],
+    from: Option<&str>,
+    forward: bool,
+    is_open: impl Fn(&str) -> bool,
+) -> Option<&'a Row> {
+    let open: Vec<&Row> = (rows.iter())
+        .filter(|row| is_open(&row.key) || Some(row.key.as_str()) == from)
+        .collect();
+    let last = open.len().checked_sub(1)?;
+    let at = from.and_then(|from| open.iter().position(|row| row.key == from));
+    let next = match at {
+        Some(at) if forward => (at + 1).min(last),
+        Some(at) => at.saturating_sub(1),
+        None if forward => 0,
+        None => last,
+    };
+    Some(open[next])
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

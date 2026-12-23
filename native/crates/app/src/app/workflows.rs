@@ -243,7 +243,25 @@ impl Main {
         self.workflows.picked = Some((key.to_owned(), run_id.to_owned()));
         self.workflows.step = None;
         self.workflows.run_open = false;
+        self.disarm();
         self.read_run();
+    }
+
+    /// J and K: the next open row of the list as shown, or the one before.
+    pub fn step_workflow_row(&mut self, forward: bool) {
+        let (rows, _) = self.workflow_rows();
+        let from = self.workflows.picked.as_ref().map(|(key, _)| key.as_str());
+        // "Needs you" passes over what was answered; "All runs" stops at every row.
+        let all = self.workflows.scope == Scope::All;
+        let next = list::step(&rows, from, forward, |key| {
+            all || !matches!(self.deciding(key), Deciding::Answered(_))
+        })
+        .map(|row| (row.key.clone(), row.run_id.clone()));
+        if let Some((key, run)) = next
+            && from != Some(key.as_str())
+        {
+            self.pick_workflow_row(&key, &run);
+        }
     }
 
     /// Shows a run another one invoked, or the one that invoked it.

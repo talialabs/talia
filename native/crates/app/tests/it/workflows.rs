@@ -1,6 +1,6 @@
 //! The workflows page: the list, a run and its steps, a question, and following what goes on.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pages::Page;
@@ -206,7 +206,7 @@ fn a_skipped_run_shows_when_asked_for_and_a_filter_narrows() {
 
     runtime.click("workflows-filter");
     for letter in "tide".chars() {
-        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
     assert!(runtime.find("workflow-row-run:r-nightly").is_some());
@@ -295,7 +295,7 @@ fn a_question_is_answered_with_the_reason_it_needs() {
 
 fn type_in(runtime: &mut Runtime<App>, text: &str) {
     for letter in text.chars() {
-        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(runtime);
 }
@@ -639,4 +639,53 @@ fn a_real_agents_workflow_is_seen_and_stopped() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+fn press(runtime: &mut Runtime<App>, key: Key) {
+    let mods = Mods::default();
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+fn typed(runtime: &mut Runtime<App>, letter: &str) {
+    press(runtime, Key::Text(letter.into()));
+}
+
+#[test]
+fn the_keys_move_through_the_questions_and_answer_only_on_return() {
+    let mut runtime = scene("workflows");
+    click(&mut runtime, "workflows-needs-you");
+    let mut other = list()["questions"][0].clone();
+    other["runId"] = "r-nightly".into();
+    told(
+        &mut runtime,
+        json!({"_tag": "changed", "runs": [], "removed": [],
+        "questions": [other], "closed": []}),
+    );
+    let picked = |runtime: &Runtime<App>| main_of(runtime).picked_workflow_row().map(|row| row.key);
+    let first = picked(&runtime);
+    typed(&mut runtime, "j");
+    let second = picked(&runtime);
+    assert_ne!(first, second);
+    typed(&mut runtime, "k");
+    assert_eq!(picked(&runtime), first);
+    typed(&mut runtime, "o");
+    assert!(runtime.find("workflow-to-question").is_some());
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("workflow-open-run").is_some());
+
+    // A number picks and sends nothing; Escape takes it back.
+    typed(&mut runtime, "1");
+    assert!(
+        said(&runtime).contains("Press Enter to answer"),
+        "{}",
+        said(&runtime)
+    );
+    press(&mut runtime, Key::Escape);
+    assert!(!said(&runtime).contains("Press Enter to answer"));
+    press(&mut runtime, Key::Enter);
+    assert!(!said(&runtime).contains("Sending"));
+    typed(&mut runtime, "1");
+    press(&mut runtime, Key::Enter);
+    assert!(said(&runtime).contains("Sending"), "{}", said(&runtime));
 }

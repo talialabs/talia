@@ -7,7 +7,7 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::workflows;
-use talia_native_client::workflows::list::{Choice, Row};
+use talia_native_client::workflows::list::{self, Choice, Row};
 use talia_native_client::workflows::{Question, Snapshot};
 
 use super::Scope;
@@ -30,14 +30,22 @@ pub struct State {
     /// The questions answered here, as they were listed, with the choice; they keep their place
     /// under "Needs you".
     answered: HashMap<String, (Row, String)>,
-    /// The question and the choice that waits for a reason.
-    armed: Option<(String, String)>,
+    /// The choice picked but not yet sent.
+    armed: Option<Armed>,
+}
+
+struct Armed {
+    question: String,
+    choice: String,
+    require_reason: bool,
 }
 
 /// How far the answer of one question is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deciding<'a> {
     Open,
+    /// A number picked this choice; Return sends it.
+    Armed(&'a str),
     /// This choice needs a reason first.
     NeedsReason(&'a str),
     Sending(&'a str),
@@ -157,10 +165,16 @@ impl Main {
             Deciding::Sending(choice)
         } else if let Some(problem) = doing.refused.get(key) {
             Deciding::Refused(problem)
-        } else if let Some((question, choice)) = &doing.armed
-            && question == key
+        } else if let Some(armed) = &doing.armed
+            && armed.question == key
         {
-            Deciding::NeedsReason(choice)
+            let written =
+                (doing.reasons.get(key)).is_some_and(|field| !field.text.trim().is_empty());
+            if armed.require_reason && !written {
+                Deciding::NeedsReason(&armed.choice)
+            } else {
+                Deciding::Armed(&armed.choice)
+            }
         } else {
             Deciding::Open
         }
@@ -189,18 +203,32 @@ impl Main {
         self.reason_mut(key);
     }
 
-    /// Enter in the reason of a question: sends the choice that waited for it.
+    /// Picks a choice without sending it, so that a stray key never answers.
+    pub fn arm_choice(&mut self, question: &Question, choice: &Choice) {
+        let key = question.key();
+        let doing = &mut self.workflows.doing;
+        if doing.sending.contains_key(&key) || doing.answered.contains_key(&key) {
+            return;
+        }
+        doing.refused.remove(&key);
+        doing.armed = Some(Armed {
+            question: key,
+            choice: choice.value.clone(),
+            require_reason: choice.require_reason,
+        });
+    }
+
+    /// Return: sends the choice picked for this question.
     pub fn send_armed(&mut self, question: &Question) {
         let key = question.key();
-        let Some((armed, choice)) = self.workflows.doing.armed.clone() else {
+        let Some(armed) =
+            (self.workflows.doing.armed.as_ref()).filter(|armed| armed.question == key)
+        else {
             return;
         };
-        if armed == key {
-            let choice = Choice {
-                value: choice,
-                description: None,
-                require_reason: true,
-            };
+        let choice =
+            (list::asked(question).choices.into_iter()).find(|choice| choice.value == armed.choice);
+        if let Some(choice) = choice {
             self.answer_workflow_question(question, &choice);
         }
     }
@@ -219,7 +247,7 @@ impl Main {
             .unwrap_or_default();
         doing.refused.remove(&key);
         if choice.require_reason && reason.is_empty() {
-            doing.armed = Some((key, choice.value.clone()));
+            self.arm_choice(question, choice);
             return;
         }
         doing.armed = None;

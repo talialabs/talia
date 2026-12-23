@@ -22,13 +22,14 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
     }
     let locked = matches!(state, Deciding::Sending(_));
     let armed = match state {
-        Deciding::NeedsReason(choice) => Some(choice),
+        Deciding::Armed(choice) | Deciding::NeedsReason(choice) => Some(choice),
         _ => None,
     };
     let choices = asked
         .choices
         .iter()
-        .map(|choice| {
+        .enumerate()
+        .map(|(index, choice)| {
             let waits = armed == Some(choice.value.as_str());
             let value = text(choice.value.clone())
                 .font(SMALL_MEDIUM)
@@ -50,7 +51,14 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
                 .radius(8.0)
                 .border(1.0, if waits { look.waiting } else { look.line })
                 .fill(look.raised)
-                .child(value)
+                .child(
+                    row()
+                        .gap(6.0)
+                        .items_center()
+                        .child(value)
+                        .child(el().grow(1.0))
+                        .children(number(look, index)),
+                )
                 .children(about);
             if locked {
                 return tile;
@@ -91,15 +99,31 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
         return answered(look, choice);
     }
     let locked = matches!(state, Deciding::Sending(_));
+    let armed = match state {
+        Deciding::Armed(choice) | Deciding::NeedsReason(choice) => Some(choice),
+        _ => None,
+    };
+    // The numbers are for the question of the picked row only.
+    let keyed =
+        (main.picked_workflow_row()).is_some_and(|row| row.ask.is_some_and(|ask| ask.key() == key));
     let choices = asked
         .choices
         .iter()
         .enumerate()
         .map(|(index, choice)| {
+            // The picked choice stands out; with none picked, the first.
+            let first = armed.map_or(index == 0, |armed| armed == choice.value);
+            let button = choice_button(look, question, choice, first, locked);
             col()
                 .gap(4.0)
                 .items_start()
-                .child(choice_button(look, question, choice, index == 0, locked))
+                .child(
+                    row()
+                        .gap(5.0)
+                        .items_center()
+                        .child(button)
+                        .children(number(look, index).filter(|_| keyed)),
+                )
                 .children(
                     choice
                         .description
@@ -205,6 +229,19 @@ fn reason_field(
         .key("workflow-reason")
 }
 
+/// The key that picks a choice.
+fn number(look: &Look, index: usize) -> Option<El> {
+    (index < 9).then(|| {
+        row()
+            .px(4.0)
+            .h(16.0)
+            .items_center()
+            .radius(4.0)
+            .fill(look.code)
+            .child(text((index + 1).to_string()).font(TINY).color(look.muted))
+    })
+}
+
 fn answered(look: &Look, choice: &str) -> El {
     el().key("workflow-answered").role("status").child(
         text(format!("Answered {choice}. The run goes on without you."))
@@ -225,9 +262,10 @@ fn status(look: &Look, state: Deciding) -> Option<El> {
             format!("{choice} needs a reason. Write it, then press Enter."),
             look.text,
         ),
+        Deciding::Armed(choice) => (format!("Press Enter to answer {choice}."), look.text),
         Deciding::Open | Deciding::Answered(_) => return None,
     };
-    let cancel = matches!(state, Deciding::NeedsReason(_))
+    let cancel = matches!(state, Deciding::Armed(_) | Deciding::NeedsReason(_))
         .then(|| small_button(look, "workflow-disarm", "Cancel", |main| main.disarm()));
     Some(
         row()

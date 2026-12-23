@@ -1,0 +1,123 @@
+//! The keys of the runs page (`WorkflowInbox.tsx`): J and K move through the list, a number picks
+//! a choice and Return sends it, R writes the reason, O shows the run, / narrows the list.
+
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Tx};
+use talia_native_client::workflows::Question;
+use talia_native_client::workflows::list::{self, Choice};
+
+use crate::app::pages::Page;
+use crate::app::workflows::{Deciding, Scope};
+use crate::app::{App, Main};
+
+const REASON: &str = "workflow-reason";
+
+/// The open question of the picked row.
+fn question(main: &Main) -> Option<Arc<Question>> {
+    let question = main.picked_workflow_row()?.ask?;
+    let open = !matches!(
+        main.deciding(&question.key()),
+        Deciding::Answered(_) | Deciding::Sending(_)
+    );
+    open.then_some(question)
+}
+
+/// The runs list is what a key is for: nothing lies over it.
+fn listening(main: &Main) -> bool {
+    main.page() == Some(Page::Workflows)
+        && main.settings_page().is_none()
+        && main.workflows_on()
+        && !main.definitions_shown()
+        && main.cancelling_run().is_none()
+}
+
+pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.alt || mods.logo {
+        return false;
+    }
+    let Some(main) = app.main_mut().filter(|main| listening(main)) else {
+        return false;
+    };
+    // A field keeps its keys; Escape gives the list its own back.
+    if tx.text_focused() {
+        let leave = event.key == Key::Escape;
+        if leave {
+            tx.blur();
+        }
+        return leave;
+    }
+    let free = tx.focused().is_none();
+    match &event.key {
+        Key::Up | Key::Down if free => main.step_workflow_row(event.key == Key::Down),
+        Key::Enter if free => {
+            let Some(question) = question(main) else {
+                return false;
+            };
+            main.send_armed(&question);
+        }
+        Key::Escape => {
+            let armed = question(main).is_some_and(|question| {
+                matches!(
+                    main.deciding(&question.key()),
+                    Deciding::Armed(_) | Deciding::NeedsReason(_)
+                )
+            });
+            if armed {
+                main.disarm();
+            } else if main.workflow_run_open() {
+                main.show_workflow_run(false);
+            } else {
+                return false;
+            }
+        }
+        Key::Text(typed) => match typed.as_str() {
+            "j" | "k" => main.step_workflow_row(typed == "j"),
+            "/" => tx.focus_when_shown("workflows-filter", false),
+            "r" => {
+                let Some(question) = question(main) else {
+                    return false;
+                };
+                main.add_reason(&question.key());
+                tx.focus_when_shown(REASON, false);
+            }
+            "o" => {
+                let asks = main
+                    .picked_workflow_row()
+                    .is_some_and(|row| row.ask.is_some());
+                if !asks || main.workflows_scope() != Scope::NeedsYou {
+                    return false;
+                }
+                let open = main.workflow_run_open();
+                main.show_workflow_run(!open);
+            }
+            digit => return arm(main, digit, tx),
+        },
+        _ => return false,
+    }
+    true
+}
+
+/// A number picks a choice. Nothing is sent before Return.
+fn arm(main: &mut Main, typed: &str, tx: &mut Tx) -> bool {
+    let Some(number) = typed.parse::<usize>().ok().filter(|n| (1..=9).contains(n)) else {
+        return false;
+    };
+    let Some(question) = question(main) else {
+        return false;
+    };
+    let choice: Option<Choice> = list::asked(&question).choices.into_iter().nth(number - 1);
+    let Some(choice) = choice else {
+        return false;
+    };
+    main.arm_choice(&question, &choice);
+    if matches!(main.deciding(&question.key()), Deciding::NeedsReason(_)) {
+        main.add_reason(&question.key());
+        tx.focus_when_shown(REASON, false);
+    } else {
+        // A button that has the keyboard would take the Return for itself.
+        tx.blur();
+    }
+    true
+}

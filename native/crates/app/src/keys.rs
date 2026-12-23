@@ -5,7 +5,9 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, composer, git_actions, keyboard_view, right_panel, terminal_view};
+use crate::{
+    ask, composer, git_actions, keyboard_view, right_panel, terminal_view, workflows_view,
+};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
 /// command and any other as text, so whatever matches a shortcut asks here.
@@ -29,7 +31,8 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 }
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx)
+    if workflows_view::keys::key(app, event, tx)
+        || ask::key(app, event, tx)
         || terminal_view::toggle_key(app, event, tx)
         || right_panel::key(app, event, tx)
         || git_actions::key(app, event)

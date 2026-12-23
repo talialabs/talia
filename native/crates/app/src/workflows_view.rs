@@ -4,6 +4,7 @@
 mod asks;
 mod files;
 pub(crate) mod in_thread;
+pub(crate) mod keys;
 mod run;
 
 use std::sync::Arc;
