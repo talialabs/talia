@@ -268,7 +268,7 @@ fn check_line(look: &Look, main: &Main, editor: &CloudEditor) -> El {
     };
     let off = !main.changes_devices()
         || editor.saving
-        || editor.path_missing()
+        || (editor.path_missing() && !editor.path_waits())
         || check == Some(&KeyCheck::Pending)
         || (editor.kind == Kind::Simlock && !clouds::is_origin(editor.url.text.trim()));
     let label = match editor.kind {
@@ -387,7 +387,7 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>, window: (f32, f32)) -> 
             "Save host"
         },
         ButtonVariant::Contrast,
-        !main.can_save_cloud_host(),
+        !(main.can_save_cloud_host() || editor.path_waits() && main.changes_devices()),
         Main::save_cloud_host,
     );
     let cancel = button(

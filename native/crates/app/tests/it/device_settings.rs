@@ -585,3 +585,42 @@ fn a_typed_key_goes_with_the_page_and_with_the_server() {
     assert!(said.contains("Expo Simulators was not saved"), "{said}");
     assert!(!said.contains(KEY), "{said}");
 }
+
+#[test]
+fn a_key_from_a_secret_provider_is_sent_as_its_reference() {
+    let mut runtime = scene("settings-devices");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["featureFlags"] = json!({"secretProviders": true});
+    config["secretReferences"] = json!(true);
+    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
+        "label": "Team vault", "config": {"account": "lighthouse"}}});
+    main.set_config(&config);
+    settle(&mut runtime);
+    click(&mut runtime, "device-add-eas");
+    write(&mut runtime, "device-key", KEY);
+    click(&mut runtime, "device-key-source-trigger");
+    let mut all = runtime.elements().into_iter();
+    let option = all
+        .find(|one| one.role == "option" && one.accessible_name.as_deref() == Some("Team vault"));
+    click(&mut runtime, &option.expect("the provider").path);
+    // What was typed does not stay behind the other field.
+    let editor = main_of(&runtime).cloud_editor().expect("the dialog");
+    assert!(editor.key.text.is_empty());
+    // Without a path it is not saved.
+    click(&mut runtime, "device-cloud-save");
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+    write(
+        &mut runtime,
+        "device-key-reference",
+        "op://Lighthouse/Expo/token",
+    );
+    click(&mut runtime, "device-cloud-save");
+    let (_, payload) = sent(&runtime, "server.updateSettings")
+        .pop()
+        .expect("saved");
+    assert_eq!(
+        payload["patch"]["easDeviceHosts"][1]["accessToken"],
+        json!({"provider": "team", "reference": "op://Lighthouse/Expo/token"})
+    );
+}

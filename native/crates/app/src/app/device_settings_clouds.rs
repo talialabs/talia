@@ -103,6 +103,13 @@ impl CloudEditor {
         self.source.picked.is_some() || self.source.invalid
     }
 
+    /// A path is typed for a picked provider and not yet taken: "Save" and "Check" take it.
+    #[must_use]
+    pub fn path_waits(&self) -> bool {
+        let source = &self.source;
+        source.picked.is_some() && !source.invalid && !source.reference.text.trim().is_empty()
+    }
+
     /// The host that the form says, or why it cannot be saved.
     pub fn host(&self) -> Result<Value, &'static str> {
         if self.path_missing() {
