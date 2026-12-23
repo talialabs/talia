@@ -11,6 +11,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::super::Main;
+use super::super::pages::Page as Open;
 use super::super::right::Surface;
 
 /// A merge is the host's work and can take a while.
@@ -127,6 +128,20 @@ struct Shown {
     payload: Value,
 }
 
+impl Shown {
+    fn new(project: &str, host: Option<&str>, repository: &str, number: u64) -> Self {
+        Self {
+            key: format!(
+                "{project}:{}/{repository}#{number}",
+                host.unwrap_or_default()
+            ),
+            payload: pulls::reference(project, repository, number, host),
+            number,
+            project: project.to_owned(),
+        }
+    }
+}
+
 /// A merge that was confirmed: what was on the screen when it was, and when that was.
 struct Asked {
     method: String,
@@ -210,7 +225,18 @@ impl Main {
         });
     }
 
+    /// The one beside the list of all pull requests while that page is open, else the one of the
+    /// thread's tab.
     fn shown_pull(&self) -> Option<Shown> {
+        if self.page() == Some(Open::Pulls) {
+            let one = self.pulls.chosen()?;
+            return Some(Shown::new(
+                &one.project,
+                Some(&one.host),
+                &one.repository,
+                one.number,
+            ));
+        }
         let Some(Surface::PullRequest {
             host,
             repository,
@@ -219,17 +245,8 @@ impl Main {
         else {
             return None;
         };
-        let project = self.thread_row()?.project_id.clone();
-        let host = host.as_deref();
-        Some(Shown {
-            key: format!(
-                "{project}:{}/{repository}#{number}",
-                host.unwrap_or_default()
-            ),
-            payload: pulls::reference(&project, repository, *number, host),
-            number: *number,
-            project,
-        })
+        let project = &self.thread_row()?.project_id;
+        Some(Shown::new(project, host.as_deref(), repository, *number))
     }
 
     /// The page of the tab that is shown.
@@ -253,6 +270,11 @@ impl Main {
     pub(crate) fn note_time(&mut self, now: Millis) {
         self.commits.pulls.now = now;
         self.updates.now = now;
+    }
+
+    /// The time last noted.
+    pub(crate) fn time_noted(&self) -> Millis {
+        self.commits.pulls.now
     }
 
     /// Reads the shown pull request, unless it is read or being read.
@@ -574,6 +596,10 @@ impl Main {
                 page.merging = false;
                 // Whatever was answered, what is on the page is from before it.
                 page.fresh = false;
+            }
+            // The list beside it is of before the merge.
+            if main.page() == Some(Open::Pulls) {
+                main.refresh_pulls();
             }
             let refusal = match answer {
                 // "Merge" may have queued it or switched on auto-merge, also after the user left.

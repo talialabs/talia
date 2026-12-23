@@ -18,12 +18,12 @@ use crate::server::{now, until};
 use crate::{FRAME, enter, scene, settle};
 
 /// The open thread of the shown server.
-fn open(runtime: &Runtime<App>) -> Option<&str> {
+pub(crate) fn open(runtime: &Runtime<App>) -> Option<&str> {
     let main = runtime.state.main()?;
     main.thread().map(|thread| thread.id.as_str())
 }
 
-fn write(runtime: &mut Runtime<App>, text: &str) {
+pub(crate) fn write(runtime: &mut Runtime<App>, text: &str) {
     runtime.click("message");
     for letter in text.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
@@ -56,7 +56,7 @@ fn show_new(runtime: &mut Runtime<App>, thread: &str) {
     runtime.frame(FRAME);
 }
 
-fn draft(runtime: &Runtime<App>) -> String {
+pub(crate) fn draft(runtime: &Runtime<App>) -> String {
     let main = runtime.state.main().expect("a server is shown");
     main.draft.text.to_string()
 }
@@ -187,7 +187,7 @@ fn read() {
 }
 
 /// A real server with two threads, and what pairs with it.
-fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<String>) {
+pub(crate) fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<String>) {
     tokio.block_on(async {
         let server = Server::start(home, 0).await;
         let session = server.pair().await;
@@ -203,7 +203,7 @@ fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<Strin
 }
 
 /// Opens a thread of the shown server and waits for it.
-fn show(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn show(runtime: &mut Runtime<App>, thread: &str) {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             main.open_thread(thread);
@@ -349,7 +349,13 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     tokio.block_on(server.kill());
     until(&mut runtime, "the server being gone", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }))
+        let waits =
+            main.is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }));
+        // The banner that offers it comes once the connection has been away for a moment.
+        if waits && runtime.find("pair-again").is_none() {
+            read();
+        }
+        waits && runtime.find("pair-again").is_some()
     });
 
     // It comes back at another address and is given its place.
@@ -373,7 +379,8 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     let main = runtime.state.main().expect("a server is shown");
     assert_eq!(main.thread_id(), Some(thread.as_str()));
     let said = main.notice.clone().unwrap_or_default();
-    assert!(said.starts_with("Not sent."), "{said:?}");
+    let unknown = "It is not known whether the thread was started.";
+    assert!(said.starts_with(unknown), "{said:?}");
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "start this");
     let main = runtime.state.main().expect("a server is shown");
@@ -388,7 +395,7 @@ fn stage(runtime: &Runtime<App>) -> Option<Stage> {
     main.new_draft().map(|draft| draft.stage.clone())
 }
 
-fn copy(from: &std::path::Path, to: &std::path::Path) {
+pub(crate) fn copy(from: &std::path::Path, to: &std::path::Path) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("a folder") {
         let entry = entry.expect("an entry");
@@ -614,7 +621,7 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     let said = crate::window::toasted(&runtime);
     assert!(
         said.as_ref()
-            .is_some_and(|(title, _)| title == "You will have to pair again"),
+            .is_some_and(|(title, _)| title.ends_with("” was not saved")),
         "{said:?}"
     );
     drop(runtime);

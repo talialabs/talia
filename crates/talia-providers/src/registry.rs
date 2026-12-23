@@ -3,6 +3,8 @@
 
 mod periodic;
 
+pub use periodic::interval as health_interval;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -15,7 +17,8 @@ use talia_app::{LimitSources, Want};
 use talia_claude::compatibility;
 use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
 use talia_kernel::{
-    ProviderStatus, SecretReader, Sessions, SettingsReader, WorktreeRestore, unreadable_instance,
+    BackgroundWork, ProviderStatus, SecretReader, Sessions, SettingsReader, WorktreeRestore,
+    unreadable_instance,
 };
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
@@ -255,6 +258,8 @@ pub struct Providers {
     kept: OnceLock<PathBuf>,
     /// Knows the worktrees that are gone.
     worktrees: OnceLock<Arc<dyn WorktreeRestore>>,
+    /// Says when periodic work is asked for, once set.
+    policy: OnceLock<Arc<dyn BackgroundWork>>,
 }
 
 impl Providers {
@@ -288,12 +293,19 @@ impl Providers {
             carried: OnceLock::new(),
             kept: OnceLock::new(),
             worktrees: OnceLock::new(),
+            policy: OnceLock::new(),
         })
     }
 
     /// Scans the project's folder for a worktree that is gone.
     pub fn know_worktrees(&self, worktrees: Arc<dyn WorktreeRestore>) {
         let _ = self.worktrees.set(worktrees);
+    }
+
+    /// Has the periodic checks run when `policy` says a client asks for them.
+    /// Without one they run while somebody reads the list.
+    pub fn follow_policy(&self, policy: Arc<dyn BackgroundWork>) {
+        let _ = self.policy.set(policy);
     }
 
     /// Keeps each instance's entry in `folder`, and starts from what is there.
@@ -581,6 +593,24 @@ impl Providers {
         })
     }
 
+    /// What an instance shows as soon as its settings have changed, as
+    /// upstream's does: what it showed before under the new instance's first
+    /// entry (`mergeProviderSnapshot`), so that the models listed before stay
+    /// listed until the check is done. Which of them stay, [`merge`] says.
+    fn succeeding(&self, before: &Slot, instance: &Instance, answers: &Answers) -> Value {
+        match answers {
+            Answers::Status(_) => {
+                let pending = self.unchecked(instance, answers);
+                encoded(merge::snapshots(&lock(&before.snapshot), pending))
+            }
+            // Upstream reads the secrets of the new instance before it tells
+            // of it, see `hydrated`.
+            Answers::Named(_) => lock(&before.snapshot).clone(),
+            // An entry that says why nothing runs takes the old one's place.
+            Answers::Unreadable(_) | Answers::Nobody => self.unchecked(instance, answers),
+        }
+    }
+
     /// Adds what every instance has to what its status said.
     fn complete(&self, instance: &Instance, mut snapshot: Value, now: i64) -> Value {
         snapshot["instanceId"] = instance.id.as_str().into();
@@ -617,10 +647,16 @@ impl Providers {
                 } else {
                     self.answers(&secrets::without(&instance))
                 };
-                let snapshot = match starting {
-                    true => self.at_start(&instance, &answers),
-                    false => self.unchecked(&instance, &answers),
+                let before = slots.iter().find(|slot| slot.instance.id == instance.id);
+                let snapshot = match before {
+                    Some(before) => self.succeeding(before, &instance, &answers),
+                    None if starting => self.at_start(&instance, &answers),
+                    None => self.unchecked(&instance, &answers),
                 };
+                // Said of the instance, not of one run of it.
+                let rescanned = before
+                    .filter(|_| matches!(answers, Answers::Status(_) | Answers::Named(_)))
+                    .and_then(|before| lock(&before.rescanned).clone());
                 Arc::new(Slot {
                     snapshot: Mutex::new(snapshot),
                     instance,
@@ -634,7 +670,7 @@ impl Providers {
                     readings: AtomicU64::new(0),
                     folders: Mutex::default(),
                     scans: Mutex::default(),
-                    rescanned: Mutex::default(),
+                    rescanned: Mutex::new(rescanned),
                 })
             })
             .collect();
@@ -746,10 +782,18 @@ impl Providers {
                     return Some(Arc::clone(&held.status));
                 }
                 if let Answers::Status(status) = self.answers(&instance) {
+                    // A new instance is told of before its first check.
+                    let answers = Answers::Status(Arc::clone(&status));
+                    let pending = self.unchecked(&slot.instance, &answers);
+                    {
+                        let mut shown = lock(&slot.snapshot);
+                        *shown = encoded(merge::snapshots(&shown, pending));
+                    }
                     *lock(held) = Some(Hydrated {
                         entry: instance.entry,
                         status: Arc::clone(&status),
                     });
+                    self.changed();
                     return Some(status);
                 }
                 *lock(held) = None;
@@ -1069,11 +1113,25 @@ impl Providers {
     /// when, so that a client that kept the old answer asks again.
     pub async fn rescan_workspace(&self, cwd: &str) {
         for slot in self.slots() {
-            let read = lock(&slot.folders).offers(cwd).is_some();
-            let reading = lock(&slot.scans).contains_key(cwd);
-            if slot.instance.enabled() && (read || reading) {
-                self.scan(&slot, cwd, Why::Rescan).await;
-            }
+            self.reread(&slot, cwd).await;
+        }
+    }
+
+    /// [`Self::rescan_workspace`] for the one instance that says its folder
+    /// changed (`workspaceRescans`).
+    pub async fn rescan_instance_workspace(&self, instance: &str, cwd: &str) {
+        let mut slots = self.slots().into_iter();
+        if let Some(slot) = slots.find(|slot| slot.instance.id == instance) {
+            self.reread(&slot, cwd).await;
+        }
+    }
+
+    /// Only a folder that was asked about: a rescan adds none.
+    async fn reread(&self, slot: &Arc<Slot>, cwd: &str) {
+        let read = lock(&slot.folders).offers(cwd).is_some();
+        let reading = lock(&slot.scans).contains_key(cwd);
+        if slot.instance.enabled() && (read || reading) {
+            self.scan(slot, cwd, Why::Rescan).await;
         }
     }
 

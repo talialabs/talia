@@ -184,22 +184,27 @@ pub async fn open(
         print(&warning);
     }
     if browser {
-        let program = if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        };
-        let opened = Command::new(program)
-            .arg(origin)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        if opened.is_err() {
-            tracing::info!("No browser could be opened. Open the pairing URL above.");
-        }
+        browse(origin);
     }
     Ok(())
+}
+
+/// Opens a browser at `address`.
+pub fn browse(address: &str) {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let opened = Command::new(program)
+        .arg(address)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    if opened.is_err() {
+        tracing::info!("No browser could be opened.");
+    }
 }
 
 #[cfg(test)]

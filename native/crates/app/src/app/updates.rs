@@ -21,7 +21,7 @@ use talia_native_client::{Action, Call, Follow, News, Refusal, attached::Source}
 use super::settings::Page;
 use super::{App, Main, Notice};
 
-const WAKE: WakeKey = WakeKey::new(71);
+const WAKE: WakeKey = WakeKey::new(92);
 /// How long a server may take to come back (the launcher's trial and a roll back).
 const RESUME: Millis = 32 * 60 * 1000;
 /// While a server restarts, the connection is tried again this often.
@@ -836,7 +836,7 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
             due.extend(next);
         }
     }
-    for main in app.machines.parked_mut() {
+    for (_, main) in app.machines.parked_mut() {
         let (one, next) = main.tick_server_update(now);
         changed |= one;
         due.extend(next);

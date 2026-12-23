@@ -105,7 +105,7 @@ pub fn page(app: &mut App, dark: bool) {
     connected(main);
     let viewport = json!({"type": "viewport", "width": PAGE.0, "height": PAGE.1});
     seen(main, Seen::Said(viewport));
-    if let Some(live) = &main.browser.live {
+    if let Some(live) = &main.page.live {
         live.picture.set(PAGE.0, PAGE.1, drawn());
     }
     seen(main, Seen::Size(PAGE.0, PAGE.1));

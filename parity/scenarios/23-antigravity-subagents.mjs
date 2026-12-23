@@ -19,6 +19,9 @@ export default {
     for (const [at, { childThreadId }] of subagents.entries()) {
       const label = `subagent ${at + 1}'s thread`;
       await t.call(label, "orchestration.getThreadProjection", { threadId: childThreadId });
+      await t.call(`what the helpers of ${label} did`, "orchestration.getNativeChildWork", { threadId: childThreadId });
     }
+    await t.call("helpers of the thread itself", "orchestration.getNativeChildWork", { threadId });
+    await t.call("helpers of a thread that is not there", "orchestration.getNativeChildWork", { threadId: "parity-none" });
   },
 };

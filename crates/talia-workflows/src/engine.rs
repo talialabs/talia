@@ -22,6 +22,7 @@ use crate::definitions::{Definition, Definitions, END_STEP, END_TRIES, Registere
 use crate::hooks::{self, Rates};
 use crate::host::{Answer, Calls, Host, HostError, UNKNOWN_LOAD};
 use crate::opened::{Forge, Looks};
+use crate::references::{self, Reference};
 use crate::runs::{self, BEGUN, Begin, Pause, Writer};
 use crate::turns::{Agents, Turns};
 use crate::{store, view};
@@ -68,8 +69,8 @@ pub(crate) struct Start {
     pub(crate) key: String,
     /// The run that invokes it and the wait that hears how it ends.
     pub(crate) parent: Option<(String, String)>,
-    /// A web address the new run is about.
-    pub(crate) subject: Option<String>,
+    /// What the new run is about.
+    pub(crate) subject: Option<Reference>,
 }
 
 struct Driver {
@@ -94,6 +95,25 @@ pub(crate) struct Outside {
     pub(crate) forge: Option<Forge>,
 }
 
+/// A run's place in [`Engine::cancelling`], given up however the cancel ends.
+struct Cancelling<'a> {
+    runs: &'a Mutex<HashSet<String>>,
+    run_id: &'a str,
+}
+
+impl<'a> Cancelling<'a> {
+    fn of(runs: &'a Mutex<HashSet<String>>, run_id: &'a str) -> Option<Self> {
+        let new = locked(runs).insert(run_id.to_owned());
+        new.then(|| Self { runs, run_id })
+    }
+}
+
+impl Drop for Cancelling<'_> {
+    fn drop(&mut self) {
+        locked(self.runs).remove(self.run_id);
+    }
+}
+
 pub(crate) struct Engine {
     pub(crate) store: Store,
     pub(crate) env: Arc<Env>,
@@ -103,6 +123,9 @@ pub(crate) struct Engine {
     drivers: Mutex<HashMap<String, Driver>>,
     /// The cancelled runs whose cleanup is under way.
     ending: Mutex<HashSet<String>>,
+    /// The runs being cancelled: the first cancel and the loop that stops what
+    /// it left must not both stop one turn.
+    pub(crate) cancelling: Mutex<HashSet<String>>,
     pub(crate) rates: Rates,
     /// Set by [`Engine::stop`]: nothing is driven after it.
     closed: AtomicBool,
@@ -177,6 +200,7 @@ impl Engine {
             changes,
             drivers: Mutex::default(),
             ending: Mutex::default(),
+            cancelling: Mutex::default(),
             rates: Rates::default(),
             closed: AtomicBool::new(false),
             agents,
@@ -405,9 +429,9 @@ impl Engine {
         let subject = subject.filter(|_| earlier.is_none());
         self.write(&run_id, move |run| {
             if run.begin(&begin)?
-                && let Some(url) = &subject
+                && let Some(subject) = &subject
             {
-                run.subject(url)?;
+                run.about(subject)?;
             }
             Ok(())
         })
@@ -668,20 +692,14 @@ impl Engine {
         if self.require(run_id).await?.ended_at.is_some() {
             return Ok(());
         }
-        // Ended first, so nothing the run still does is recorded as its outcome.
-        let detail = reason.clone();
-        let ended = self
-            .write(run_id, move |run| {
-                run.ended("cancelled", detail.as_deref(), &Value::Null)
-            })
-            .await?;
-        if !ended {
-            return Ok(());
+        {
+            let Some(_cancelling) = Cancelling::of(&self.cancelling, run_id) else {
+                return Ok(());
+            };
+            if !self.end_and_stop(run_id, reason.as_deref()).await? {
+                return Ok(());
+            }
         }
-        // A step under way goes on to its end, as upstream lets it; nothing
-        // after it does. An agent's turn is stopped.
-        self.host_cancel(run_id).await;
-        self.stop_turns(run_id).await?;
         // What this run invoked was part of it.
         let id = run_id.to_owned();
         let children = self
@@ -701,6 +719,33 @@ impl Engine {
             () = self.env.clock.sleep(CANCEL_WAITS) => {}
         }
         Ok(())
+    }
+
+    /// Ends the run as cancelled and has its body go no further: `false` when
+    /// it had ended by itself.
+    async fn end(&self, run_id: &str, reason: Option<&str>) -> Result<bool, RunError> {
+        // Ended first, so nothing the run still does is recorded as its outcome.
+        let detail = reason.map(str::to_owned);
+        let ended = self
+            .write(run_id, move |run| {
+                run.ended("cancelled", detail.as_deref(), &Value::Null)
+            })
+            .await?;
+        if ended {
+            // A step under way goes on to its end, as upstream lets it;
+            // nothing after it does.
+            self.host_cancel(run_id).await;
+        }
+        Ok(ended)
+    }
+
+    /// [`Engine::end`], and each agent's turn is asked once to stop.
+    async fn end_and_stop(&self, run_id: &str, reason: Option<&str>) -> Result<bool, RunError> {
+        let ended = self.end(run_id, reason).await?;
+        if ended {
+            self.stop_turns(run_id).await?;
+        }
+        Ok(ended)
     }
 
     /// The `onEnd` of a cancelled run, whose body is gone.
@@ -792,6 +837,7 @@ impl Engine {
         self.places_swept().await?;
         self.fire_schedules().await?;
         self.fire_opened().await?;
+        self.fire_watches().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
@@ -800,14 +846,15 @@ impl Engine {
             .filter(|definition| definition.on_end)
             .map(Definition::tag)
             .collect();
-        // A cancel that was cut short before it reached what the run had invoked.
+        // A cancel that was cut short before it reached what the run had
+        // invoked. A machine that does not answer must not hold the sweep, so
+        // their agents are left to the loop that stops turns.
         for child in self.store.read(store::orphans).await? {
-            let reason = "the run that invoked it was cancelled".to_owned();
-            if let Err(error) = self.cancel(&child, Some(reason)).await {
+            let reason = "the run that invoked it was cancelled";
+            if let Err(error) = self.end(&child, Some(reason)).await {
                 tracing::warn!(run = child, %error, "an invoked run was not cancelled");
             }
         }
-        self.recover_cancels().await?;
         self.watch_turns().await?;
         let unfinished = self.store.read(store::unfinished).await?;
         let to_end = self
@@ -866,8 +913,22 @@ impl Engine {
             })
             .map(|(run_id, _)| run_id.clone())
             .collect();
+        // A step under way goes on to its end first, which can take long, so
+        // each run is waited for beside the rest.
         for run_id in stale {
-            self.interrupt(&run_id).await;
+            let engine = self.clone();
+            tokio::spawn(async move {
+                engine.interrupt(&run_id).await;
+                match engine.row(&run_id).await {
+                    Ok(Some(row)) if row.ended_at.is_none() && row.status != "paused" => {
+                        engine.dispatch(&run_id);
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(run = run_id, %error, "a workflow run was not taken up again");
+                    }
+                }
+            });
         }
         self.sweep().await
     }
@@ -968,9 +1029,9 @@ impl Engine {
             }
             "subject" => {
                 let action = text(&take("action"));
-                let url = text(&take("url"));
+                let subject = references::subject("subject", &take("subject"))?;
                 self.write(run_id, move |run| {
-                    run.subject(&url)?;
+                    run.about(&subject)?;
                     run.journal(&action, &Value::Null)
                 })
                 .await
