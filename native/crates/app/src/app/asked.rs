@@ -44,6 +44,90 @@ impl Main {
         self.refold();
     }
 
+    pub(crate) fn approval_shown(&mut self, request: &str, clock: f64) {
+        self.cards.entry(request.to_owned()).or_default().shown = Some(clock);
+    }
+
+    /// Whether a key may answer this card: it has stood for longer than the presses of a double
+    /// click are apart, and as long since a key answered the one before. A press that was under
+    /// way is not one on it.
+    fn approval_settled(&self, request: &str, clock: f64, wait: f64) -> bool {
+        let shown = self.cards.get(request).and_then(|card| card.shown);
+        shown.is_none_or(|shown| {
+            let since = self.answered_by_key.map_or(shown, |last| last.max(shown));
+            clock - since >= wait.max(0.5)
+        })
+    }
+
+    /// A button of the card, or a key that stands for one. Once the last approval is answered the
+    /// message field has the keyboard (the web app's `onApprovalAnswered`).
+    pub(crate) fn answer_from_card(
+        &mut self,
+        request: &str,
+        decision: Decision,
+        key: Option<(f64, f64)>,
+    ) {
+        if let Some((clock, wait)) = key {
+            if !self.approval_settled(request, clock, wait) {
+                return;
+            }
+            self.answered_by_key = Some(clock);
+        }
+        let last = self.approvals().count() + self.child_approvals().len() <= 1;
+        self.compose_after = last.then(|| request.to_owned());
+        self.decide(request, decision);
+    }
+
+    /// Return approves and Escape declines the first approval of the open thread that can still be
+    /// answered (the web app's `TimelinePendingApprovalRow.tsx`). `held` is a key that repeats,
+    /// which answers nothing. False where there is no such card to answer.
+    pub(crate) fn answer_by_key(
+        &mut self,
+        approve: bool,
+        held: bool,
+        clock: f64,
+        wait: f64,
+    ) -> bool {
+        let live = self
+            .approvals()
+            .find(|one| one.waiting.reply != Reply::Lost);
+        let Some(approval) = live else {
+            return false;
+        };
+        let (request, buttons) = (approval.request.clone(), approval.buttons());
+        let card = self.cards.get(&request);
+        let Some(card) = card.filter(|card| card.shown.is_some() && !card.responding) else {
+            return false;
+        };
+        let one = match approve {
+            // "Always allow this session" makes the approval count for the session.
+            true if card.always => buttons.session.or(buttons.primary),
+            true => buttons.primary,
+            false => buttons.decline,
+        };
+        let Some(one) = one else {
+            return false;
+        };
+        if !held {
+            self.answer_from_card(&request, one.decision, Some((clock, wait)));
+        }
+        true
+    }
+
+    /// The answered approval has gone: the message field has the keyboard, unless it is elsewhere.
+    pub(super) fn compose_after_approval(&mut self, tx: &mut Tx) {
+        let Some(request) = &self.compose_after else {
+            return;
+        };
+        if self.approvals().any(|one| one.request == *request) {
+            return;
+        }
+        self.compose_after = None;
+        if !self.covered() && tx.focused().is_none() {
+            crate::composer::focus(self, tx);
+        }
+    }
+
     /// Changes the card of an approval.
     pub fn card(&mut self, request: &str, change: impl FnOnce(&mut Card)) {
         change(self.cards.entry(request.to_owned()).or_default());

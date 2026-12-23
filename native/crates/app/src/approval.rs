@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, col, el, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
@@ -83,9 +83,15 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
+    let request = approval.request.clone();
     col().py(6.0).child(
         col()
             .key("approval")
+            .on_mount(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.approval_shown(&request, tx.clock());
+                }
+            })
             .role("group")
             .label(label)
             .selection_copy(move |selection| Some(copied(&copies, selection)))
@@ -495,7 +501,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
-            .on_press(move |app: &mut App| decide(app, &request, decision));
+            .on_press(move |app: &mut App, tx: &mut Tx| decide(app, &request, decision, tx));
         match &one.warning {
             Some(warning) => {
                 let warning = approval_text::named(warning);
@@ -624,9 +630,12 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     )
 }
 
-fn decide(app: &mut App, request: &str, decision: Decision) {
+fn decide(app: &mut App, request: &str, decision: Decision, tx: &mut Tx) {
+    let key = tx
+        .by_keys()
+        .then(|| (tx.clock(), tx.double_click_interval()));
     if let Some(main) = app.main_mut() {
-        main.decide(request, decision);
+        main.answer_from_card(request, decision, key);
     }
 }
 

@@ -1,7 +1,7 @@
-//! Keys that no control takes: the shortcuts and the digits of a question. No key answers an
-//! approval (the web app has none).
+//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape
+//! for an approval that waits.
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
@@ -37,6 +37,26 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Return approves and Escape declines when the keyboard is in no field, button or dialog
+/// (`keepsApprovalKeys` in the web app's `TimelinePendingApprovalRow.tsx`). Of what else takes the
+/// keyboard here, the card's scroll boxes keep no keys there.
+fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let approve = match event.key {
+        Key::Enter => true,
+        Key::Escape => false,
+        _ => return false,
+    };
+    let free = tx.focused().is_none_or(|key| {
+        (key.ends_with("-box") || key == "files" || key == "diff") && tx.focus_within("approval")
+    });
+    let (held, clock, wait) = (tx.key_repeat(), tx.clock(), tx.double_click_interval());
+    free && event.mods == Mods::default()
+        && app
+            .main_mut()
+            .filter(|main| !main.covered())
+            .is_some_and(|main| main.answer_by_key(approve, held, clock, wait))
+}
+
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     // A question has the keyboard to itself; the window keeps its zoom.
@@ -65,6 +85,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || pull_guide_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
+        || approval(app, event, tx)
         || shortcuts::press(app, event, tx, false)
         || dictation_view::escape_away(app, event)
 }

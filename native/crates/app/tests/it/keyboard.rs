@@ -425,3 +425,74 @@ fn return_presses_a_focused_button() {
     }
 }
 
+fn answers(runtime: &Runtime<App>) -> Vec<Decision> {
+    let said = |one: &Action| match one {
+        Action::Decide { decision, .. } => Some(*decision),
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(said).collect()
+}
+
+/// The approval of the scene "approval", there long enough to be read.
+fn asked_to() -> Runtime<App> {
+    let mut runtime = scene("approval");
+    runtime.frame(1.0);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn return_approves_and_escape_declines_with_the_keyboard_nowhere() {
+    for (key, decision) in [
+        (Key::Enter, Decision::Accept),
+        (Key::Escape, Decision::Decline),
+    ] {
+        let mut runtime = asked_to();
+        press(&mut runtime, key.clone(), Mods::default());
+        assert_eq!(answers(&runtime), [decision]);
+        // Under way: nothing more is sent.
+        runtime.frame(1.0);
+        press(&mut runtime, key, Mods::default());
+        assert_eq!(answers(&runtime), [decision]);
+    }
+    // With a modifier the keys are not the card's.
+    let mut runtime = asked_to();
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    press(&mut runtime, Key::Enter, shift);
+    press(&mut runtime, Key::Escape, shift);
+    assert_eq!(answers(&runtime), []);
+    // The words of the request can be scrolled with the keyboard and keep no keys.
+    tab_to(&mut runtime, "approval-words-box");
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Accept]);
+}
+
+#[test]
+fn return_approves_for_the_session_where_the_switch_is_on() {
+    let mut runtime = asked_to();
+    runtime.click("session");
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::AcceptForSession]);
+}
+
+#[test]
+fn a_field_and_a_button_keep_return_and_escape_from_the_approval() {
+    let mut runtime = asked_to();
+    runtime.click("message");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Enter, Mods::default());
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    tab_to(&mut runtime, "decline");
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    // Return is the button's own: it declines and approves nothing.
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), [Decision::Decline]);
+}
