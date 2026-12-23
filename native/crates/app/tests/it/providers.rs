@@ -448,6 +448,7 @@ fn a_secret_that_is_refused_or_cannot_be_sent_is_spoken_of_when_its_card_is_left
     let saved = as_it_is(&runtime);
     answer(&mut runtime, number, Ok(saved));
     assert!(runtime.state.leaving().is_none());
+    type_in(&mut runtime, &value, TYPED);
     let waiting = Connection::Waiting {
         failures: 2,
         reason: "gone".to_owned(),
@@ -1123,6 +1124,18 @@ fn a_quit_sends_the_secret_that_waited_for_the_one_before_it() {
     tokio.block_on(server.kill());
 }
 
+/// The last change of the settings, whatever was asked for after it.
+fn last_change(runtime: &Runtime<App>) -> (u64, Value) {
+    let mut all = actions(runtime).iter().rev();
+    let found = all.find_map(|one| match one {
+        Action::Call { number, call } if call.method == "server.updateSettings" => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    found.expect("a change")
+}
+
 /// What waits for a secret's answer goes with a quit, and with the settings closed before that
 /// answer; a quit names what a server does not take.
 #[test]
@@ -1149,7 +1162,7 @@ fn a_secret_that_waits_for_one_before_it_is_still_sent_or_named() {
         assert!(runtime.find("quit-files").is_none());
         let saved = as_it_is(&runtime);
         answer(&mut runtime, first, Ok(saved.clone()));
-        let (number, payload) = asked(&runtime);
+        let (number, payload) = last_change(&runtime);
         assert_ne!(number, first);
         assert!(payload.to_string().contains("zq-second"));
         assert!(runtime.state.leaving().is_some());
@@ -1169,7 +1182,7 @@ fn a_secret_that_waits_for_one_before_it_is_still_sent_or_named() {
     press(&mut runtime, "close-settings");
     assert_eq!(toasted(&runtime), None);
     answer(&mut runtime, first, Ok(json!({})));
-    let (number, payload) = asked(&runtime);
+    let (number, payload) = last_change(&runtime);
     assert_ne!(number, first);
     assert!(payload.to_string().contains("zq-second"));
     // A refusal of it is still said, over the window.
