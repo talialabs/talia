@@ -404,10 +404,6 @@ fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
     match main.browser_key(down, event) {
         Pressed::No => false,
         Pressed::Done => true,
-        Pressed::Address => {
-            tx.focus(ADDRESS, true);
-            true
-        }
         Pressed::Leave => {
             tx.blur();
             true

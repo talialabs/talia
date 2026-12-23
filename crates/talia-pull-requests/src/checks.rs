@@ -57,6 +57,11 @@ impl Listing {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_asked_checks(pages, &repository, number).await;
         }
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let checks = self.gitlab_checks(glab, &repository, number).await;
+            return checks.map_err(failed("checks"));
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("checks", &repository, number);
