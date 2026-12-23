@@ -1,7 +1,8 @@
 // talia's own, not upstream's: picking an element of a page for a viewer of the preview browser.
 // The desktop app of upstream does this in its webview's preload (`PickPreload.ts`); here the page
 // is the server's. Runs in a world the page's scripts cannot reach. What it reads is the page's
-// text all the same, so every part of it is cut.
+// text all the same, so every part of it is cut, with room to spare: the app holds it to the
+// record's limits (`picked.rs`) after it has taken the tokens of files out.
 (op) => {
   const state = globalThis.__taliaPick;
   const stop = () => {
@@ -74,12 +75,12 @@
     const rect = element.getBoundingClientRect();
     const computed = getComputedStyle(element);
     return {
-      pageUrl: cut(location.href, 4096),
-      pageTitle: cut(document.title.trim(), 1024) || null,
+      pageUrl: cut(location.href, 16384),
+      pageTitle: cut(document.title.trim(), 4096) || null,
       tagName: cut(element.localName, 64),
-      selector: cut(selector(element), 1000),
-      htmlPreview: cut(element.outerHTML, 4000),
-      styles: cut(STYLES.map((name) => `${name}: ${computed.getPropertyValue(name)};`).join("\n"), 4000),
+      selector: cut(selector(element), 8192),
+      htmlPreview: cut(element.outerHTML, 16000),
+      styles: cut(STYLES.map((name) => `${name}: ${computed.getPropertyValue(name)};`).join("\n"), 8000),
       rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       view: [window.innerWidth, window.innerHeight],
     };
