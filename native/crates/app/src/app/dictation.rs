@@ -80,6 +80,9 @@ pub struct State {
     picking: Option<Pick>,
     /// What stands in the dictionary's field, and the word another spelling is being typed for.
     word: TextEdit,
+    /// The correction cue and the person's own cleanup instructions, as typed.
+    cue: TextEdit,
+    instructions: TextEdit,
     alias: Option<(String, TextEdit)>,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
@@ -467,6 +470,7 @@ impl Main {
             // Whether it may change a key on this server.
             self.check_session();
             self.look_for_microphones();
+            self.show_cleanup();
         }
         if self.settings.config().loaded() {
             self.watch_voice();
@@ -748,7 +752,8 @@ impl Main {
         let shared: Vec<Word> = serde_json::from_value(shared.into()).unwrap_or_default();
         let device = &self.dictation.device;
         let title = row.map_or("", |row| row.project.as_str());
-        let (words, hints) = vocabulary(&shared, &device.words, &[title]);
+        let cue = if cleans { device.cue.trim() } else { "" }.to_owned();
+        let (words, hints) = vocabulary(&shared, &device.words, &[&cue, title]);
         let words_sent: Vec<Value> = words
             .iter()
             .filter_map(|word| serde_json::to_value(word).ok())
@@ -770,6 +775,7 @@ impl Main {
                 translate,
                 remove_fillers,
                 silence_filtering,
+                cue,
             },
             pcm16,
         }));
@@ -1121,14 +1127,24 @@ impl Main {
         let here = self.thread_id().map(str::to_owned);
         let (start, end) = self.draft.range();
         let text = self.draft.text.to_string();
-        let allowed = self.dictation.device.cleanup;
+        let device = &self.dictation.device;
+        let allowed = device.cleanup;
+        let own = (device.own_instructions, device.instructions.clone());
+        let cue = device.cue.trim().to_owned();
         if let Some(run) = &mut self.dictation.run
             && allowed
             && Some(&run.thread) == here.as_ref()
             && !transcript.trim().is_empty()
             && let Some(words) = run.clean.take()
         {
-            let body = cleanup_body(&transcript, &text, (start, end), &words);
+            let body = cleanup_body(
+                &transcript,
+                &text,
+                (start, end),
+                &words,
+                (own.0, &own.1),
+                &cue,
+            );
             let number = run.number;
             run.open = None;
             run.phase = Phase::Transcribing;

@@ -1524,8 +1524,30 @@ fn words_are_cleaned_only_on_the_persons_word() {
     written(&mut runtime, "as it is");
     assert!(cleans(&runtime).is_empty(), "off until the person says so");
 
-    runtime.update(|app, _| app.choose_voice_device(|device| device.cleanup = true));
+    let settings = |runtime: &mut Runtime<App>, open: bool| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if open {
+                main.open_settings(Page::Voice);
+            } else {
+                main.close_settings();
+            }
+        });
+        settle(runtime);
+    };
+    settings(&mut runtime, true);
+    click(&mut runtime, "voice-cleanup");
+    click(&mut runtime, "voice-cue");
+    for letter in "sorry".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
     settle(&mut runtime);
+    click(&mut runtime, "voice-instructions-custom");
+    let kept = Store::new(folder.clone()).voice_device();
+    assert!(kept.cleanup && kept.own_instructions);
+    assert_eq!(kept.cue, "sorry");
+    assert!(!kept.instructions.is_empty());
+    settings(&mut runtime, false);
     click(&mut runtime, "dictate");
     click(&mut runtime, "dictate");
     written(&mut runtime, "um so");
@@ -1533,6 +1555,11 @@ fn words_are_cleaned_only_on_the_persons_word() {
     assert_eq!(asked_for.len(), 1);
     assert_eq!(asked_for[0].1["transcript"], "um so");
     assert_eq!(asked_for[0].1["draft"]["text"], "as it is");
+    assert_eq!(asked_for[0].1["options"]["speechCorrectionWord"], "sorry");
+    assert_eq!(
+        asked_for[0].1["options"]["speechPostProcessingPrompt"]["mode"],
+        "custom"
+    );
     assert_eq!(label(&runtime, "dictate").as_deref(), Some("Skip cleanup"));
     heard(&mut runtime, Heard::Cleaned(Ok("So.".to_owned())));
     let draft = main_of(&runtime).draft.text.to_string();

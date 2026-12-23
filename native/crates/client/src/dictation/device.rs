@@ -108,6 +108,14 @@ pub struct VoiceDevice {
     /// The person's word that transcripts and the draft near them may go to the cleanup model.
     #[serde(default)]
     pub cleanup: bool,
+    /// Cleanup follows the person's own instructions (`speechPostProcessingPrompt`).
+    #[serde(default)]
+    pub own_instructions: bool,
+    #[serde(default)]
+    pub instructions: String,
+    /// The word said to mark a correction (`speechCorrectionWord`).
+    #[serde(default)]
+    pub cue: String,
 }
 
 fn on() -> bool {
@@ -159,6 +167,9 @@ impl Default for VoiceDevice {
             remove_fillers: true,
             shortcut: Shortcut::Auto,
             cleanup: false,
+            own_instructions: false,
+            instructions: String::new(),
+            cue: String::new(),
         }
     }
 }

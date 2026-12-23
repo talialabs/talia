@@ -1391,7 +1391,12 @@ Page Voice also holds "Your dictionary" (this device; other spellings; at most 1
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
 web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
-Missing: cleanup, the project's dictionary editor, raw audio,
+"Clean up transcripts" (off until switched on, on this device) sends the transcript, at most 3 x 1024
+characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
+own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
+heard. Words of a comment on a quote are not cleaned. No control for the cleanup model (a server
+setting).
+Missing: the project's dictionary editor, raw audio,
 the model test and the engine rows.
 
 ## Reading aloud

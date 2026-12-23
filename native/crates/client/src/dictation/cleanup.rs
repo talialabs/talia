@@ -7,6 +7,26 @@ use serde_json::{Value, json};
 /// counts.
 const NEAR: usize = 1_024;
 
+/// What "Custom" instructions start from: the server's own built-in ones.
+pub const DEFAULT_INSTRUCTIONS: &str =
+    include_str!("../../../../../crates/talia-speech/src/cleanup_prompt.txt");
+
+/// The longest correction cue and the longest instructions, as JavaScript counts them.
+pub const CUE: usize = 50;
+pub const INSTRUCTIONS: usize = 10_000;
+
+/// `text` as far as `most` UTF-16 units reach.
+#[must_use]
+pub fn within(text: &str, most: usize) -> String {
+    let mut units = 0;
+    text.chars()
+        .take_while(|one| {
+            units += one.len_utf16();
+            units <= most
+        })
+        .collect()
+}
+
 /// The text around the selection `start..end` (bytes of `text`), and the selection within it in
 /// UTF-16 units. A character that a limit would cut in half is left out.
 #[must_use]
@@ -48,23 +68,31 @@ pub fn cleanup_context(text: &str, start: usize, end: usize) -> (String, usize, 
     (before + &selected + &after, from, to)
 }
 
-/// The body of `POST /api/voice/post-process`, with the built-in instructions.
+/// The body of `POST /api/voice/post-process`. `custom`: the person's own instructions, where they
+/// chose them.
 #[must_use]
 pub fn cleanup_body(
     transcript: &str,
     text: &str,
     selection: (usize, usize),
     words: &[Value],
+    custom: (bool, &str),
+    cue: &str,
 ) -> Value {
     let (text, start, end) = cleanup_context(text, selection.0, selection.1);
-    json!({
+    let mode = if custom.0 { "custom" } else { "default" };
+    let mut body = json!({
         "transcript": transcript,
         "draft": { "text": text, "selection": { "start": start, "end": end } },
         "options": {
             "speechCustomWords": words,
-            "speechPostProcessingPrompt": { "mode": "default", "customInstructions": "" },
+            "speechPostProcessingPrompt": { "mode": mode, "customInstructions": custom.1 },
         },
-    })
+    });
+    if !cue.trim().is_empty() {
+        body["options"]["speechCorrectionWord"] = cue.into();
+    }
+    body
 }
 
 #[cfg(test)]

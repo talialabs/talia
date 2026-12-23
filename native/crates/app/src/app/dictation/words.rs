@@ -2,6 +2,7 @@
 //! one.
 
 use rune::TextEdit;
+use talia_native_client::dictation::cleanup::{CUE, DEFAULT_INSTRUCTIONS, INSTRUCTIONS, within};
 use talia_native_client::dictation::vocabulary::{added, aliased};
 
 use crate::app::{App, Main};
@@ -32,6 +33,35 @@ impl Main {
         self.dictation.alias = term.map(|term| (term, TextEdit::new("")));
     }
 
+    #[must_use]
+    pub fn typed_cue(&self) -> &TextEdit {
+        &self.dictation.cue
+    }
+
+    pub fn cue_field(&mut self) -> &mut TextEdit {
+        &mut self.dictation.cue
+    }
+
+    #[must_use]
+    pub fn typed_instructions(&self) -> &TextEdit {
+        &self.dictation.instructions
+    }
+
+    pub fn instructions_field(&mut self) -> &mut TextEdit {
+        &mut self.dictation.instructions
+    }
+
+    /// The fields of cleanup show what is kept.
+    pub(super) fn show_cleanup(&mut self) {
+        let state = &mut self.dictation;
+        if state.cue.text != state.device.cue {
+            state.cue = TextEdit::new(state.device.cue.clone());
+        }
+        if state.instructions.text != state.device.instructions {
+            state.instructions = TextEdit::new(state.device.instructions.clone());
+        }
+    }
+
     /// Lets go of what was typed. True when there was anything.
     pub(super) fn wipe_words(&mut self) -> bool {
         let typed = !self.dictation.word.text.is_empty() || self.dictation.alias.is_some();
@@ -42,6 +72,32 @@ impl Main {
 }
 
 impl App {
+    /// Keeps what stands in the fields of cleanup, as far as the server takes it.
+    pub fn keep_cleanup_text(&mut self) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let cue = within(&main.dictation.cue.text.to_string(), CUE);
+        let instructions = within(&main.dictation.instructions.text.to_string(), INSTRUCTIONS);
+        self.choose_voice_device(|device| {
+            device.cue = cue;
+            device.instructions = instructions;
+        });
+    }
+
+    /// "Built-in" or "Custom"; custom ones start from the built-in text.
+    pub fn choose_instructions(&mut self, own: bool) {
+        self.choose_voice_device(|device| {
+            device.own_instructions = own;
+            if own && device.instructions.trim().is_empty() {
+                DEFAULT_INSTRUCTIONS.clone_into(&mut device.instructions);
+            }
+        });
+        if let Some(main) = self.main_mut() {
+            main.show_cleanup();
+        }
+    }
+
     /// "Add" of the dictionary.
     pub fn add_words(&mut self) {
         let Some(main) = self.main_mut() else {
