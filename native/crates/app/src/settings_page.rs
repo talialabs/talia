@@ -11,7 +11,6 @@ use crate::access_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::archive_view;
-use crate::choose::access_sign;
 use crate::dictation_view;
 use crate::forges_view;
 use crate::icons;

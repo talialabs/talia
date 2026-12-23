@@ -83,12 +83,7 @@ pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El 
         None,
         vec![in_app],
     );
-    rows.push(marked(
-        look,
-        main,
-        "in-app-notifications",
-        in_app,
-    ));
+    rows.push(marked(look, main, "in-app-notifications", in_app));
     let problem = app.notices.problem.clone().map(|words| {
         text(words)
             .role("alert")

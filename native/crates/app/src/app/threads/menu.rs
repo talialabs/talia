@@ -31,6 +31,8 @@ pub struct RowMenu {
 pub enum Submenu {
     Snooze,
     Copy,
+    /// "Move to project…" and "Turn into project" together.
+    Organize,
 }
 
 /// What of a thread is put on the clipboard.
@@ -97,7 +99,7 @@ impl Main {
 
     /// What an entry that copies puts on the clipboard.
     pub fn copied(&mut self, thread: &str, what: Copied) -> Option<String> {
-        self.threads.row_menu = None;
+        self.close_row_menu();
         let row = self.listed(thread)?;
         let text = match what {
             Copied::Link => Some(actions::thread_link(
@@ -118,6 +120,7 @@ impl Main {
 
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
+        self.close_title_menu();
         self.close_tab_menu();
     }
 
@@ -142,6 +145,10 @@ impl Main {
             self.ask_delete(&row);
             return;
         }
+        if action == RowAction::RegenerateTitle {
+            self.regenerate_title(thread);
+            return;
+        }
         let command = self.new_id("command");
         let Some(payload) = action.command(&command, thread) else {
             return;
@@ -151,7 +158,7 @@ impl Main {
 
     /// A time of the "Snooze" entry.
     pub fn snooze(&mut self, thread: &str, preset: &Preset, now: Millis) {
-        self.threads.row_menu = None;
+        self.close_row_menu();
         let Some(row) = self.listed(thread).map(Arc::clone) else {
             return;
         };
@@ -285,16 +292,21 @@ impl Main {
         let Some(rename) = self.threads.rename.take() else {
             return;
         };
-        let title = rename.text.text.trim().to_owned();
+        self.rename_thread(rename.thread, &rename.text.text, &rename.original);
+    }
+
+    /// Gives the thread what was written over its title, from the list or from the title itself.
+    pub(in crate::app) fn rename_thread(&mut self, thread: String, text: &str, original: &str) {
+        let title = text.trim().to_owned();
         if title.is_empty() {
             self.notify(Notice::warning("Thread title cannot be empty"));
             return;
         }
-        if title == rename.original {
+        if title == original {
             return;
         }
         let command = self.new_id("command");
-        let payload = actions::rename(&command, &rename.thread, &title);
+        let payload = actions::rename(&command, &thread, &title);
         self.call(Call::command(payload), |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));

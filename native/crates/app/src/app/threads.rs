@@ -250,6 +250,7 @@ impl Main {
 
     /// The drafts the list now has as threads are done with.
     pub(super) fn forget_started(&mut self) {
+        self.titles_answered();
         let shell = &self.view.shell;
         { &mut self.threads.drafts }.retain(|draft| {
             matches!(draft.stage, Stage::Sending(_) | Stage::Asked(_))

@@ -300,18 +300,23 @@ task).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- Not built: the toast for a new title that fails later (only a refused command
-  is said), dismissing "Woke" from the clock button, the link to the settings of
-  the listed times, the menu's entries for groups, moving a thread and guests.
+- A thread's tab has the thread's menu (a press on the shown title, or a right click on any thread's tab;
+  `app/thread_menu.rs`, `thread_menu_view.rs`, `client/src/thread_menu.rs`; the order and conditions are
+  `buildThreadActionMenuItems`): "New side chat", what is done with the tab, then new thread on its branch, pin,
+  settle, snooze, rename, regenerate title, mark unread, "Move to project…" (`threads.moveWorkspace`, its own dialog),
+  "Continue on another machine…", "Turn into project" (`projects.createFromThread`), "Auto-settle behavior"
+  (`thread.auto-settle.set`), copy link and others, project settings, archive, delete. "Rename thread" writes over the
+  title in the tab; a double click does not (nor does it in the web app's desktop). A row's menu gains "Move to
+  project…" and "Turn into project" ("Organize" holds both). How a new title ended is said when the list says it
+  (`lastTitleRegeneration`): "Title kept" or why it failed.
+- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, the menu's entries
+  for groups and guests. The tab's menu also lacks find in the conversation, popping the thread out, the shortcuts
+  beside its entries, and the web app's greying of what a read-only connection may not do. A new thread on a thread's
+  branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
+  branch wins on the screen (here as there).
 
-Not built yet (audit rows 53 and 65, none of it started here):
+Not built yet (audit row 65):
 
-- The thread's menu, against `threadActionMenu.logic.ts`: the row menu
-  (`row_menu.rs`) needs that file's order and conditions recorded under Node,
-  and lacks "Move to project…" (`projects.createFromThread` for a new one). The
-  thread's header has no such menu; it is where "New thread on {branch}" and
-  "Auto-settle behavior" belong (the web app leaves both out of the row menu).
-  Empty places: `app/thread_menu.rs`, `thread_menu_view.rs`.
 - The rest of the details card (dev servers, automations, tasks, repositories,
   load, context, choosing and ordering). Empty places: `app/details_card.rs`,
   `details_card_view.rs`.

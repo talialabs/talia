@@ -814,7 +814,7 @@ impl Main {
         true
     }
 
-    /// The menu of a tab. For a thread of the list it is the menu of its row too.
+    /// The menu of a tab. For a thread of the list it is the thread's menu too.
     pub fn open_tab_menu(&mut self, tab: &str, at: PointerPress, now: Millis) {
         let thread = { self.tab_pane().into_iter() }
             .flat_map(|pane| &pane.tabs)
@@ -823,8 +823,9 @@ impl Main {
                 Content::Chat(target) => Some(id_of(target).to_owned()),
                 _ => None,
             });
-        if let Some(thread) = thread {
-            self.open_row_menu(&thread, at, now);
+        match thread {
+            Some(thread) => self.open_title_menu(&thread, Some(at), now),
+            None => self.close_row_menu(),
         }
         self.tabs.menu = Some((tab.to_owned(), at));
     }
