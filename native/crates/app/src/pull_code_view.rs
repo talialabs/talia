@@ -693,7 +693,7 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
             .child(count(format!("-{}", grouped(file.deletions)), look.removed))
     });
     let stale = marks && tab.viewed.is_stale(&file.path);
-    let notes = Some(tab.notes(index)).filter(|notes| *notes > 0 && !narrow);
+    let notes = Some(tab.notes(index)).filter(|notes| *notes > 0);
     let notes = notes.map(|notes| {
         let words = if notes == 1 {
             "1 comment on this file".to_owned()

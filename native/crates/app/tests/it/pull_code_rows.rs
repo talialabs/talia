@@ -40,7 +40,7 @@ fn a_read_of_more_comments_that_fails_says_so_and_can_be_asked_again() {
     settle(&mut runtime);
     press(&mut runtime, "pull-more:t1");
     answered(&mut runtime, Err(Refusal {
-        tag: "PullRequestError".to_owned(),
+        tag: "PullRequestOperationError".to_owned(),
         text: "no".to_owned(),
     }));
     let said = toasted(&runtime).expect("a notice").0;
