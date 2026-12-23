@@ -3,9 +3,10 @@
 use talia_native_client::appearance::{CONTRAST, Face, SEPARATE};
 
 use crate::app::App;
+use crate::app::palette::Page as Palette;
 use crate::app::settings::Page;
 use crate::scenes::{self, Scene};
-use crate::settings_scenes;
+use crate::{palette_scenes, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance", |app| {
@@ -18,6 +19,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-fonts-dark", |app| fonts(app, true)),
     ("appearance-theme", |app| themed(app, false)),
     ("appearance-theme-dark", |app| themed(app, true)),
+    ("appearance-import", |app| import(app, false)),
+    ("appearance-import-dark", |app| import(app, true)),
+    ("appearance-palette", |app| themes_of_palette(app, false)),
+    ("appearance-palette-dark", |app| {
+        themes_of_palette(app, true)
+    }),
     ("appearance-editor", |app| editor(app, false)),
     ("appearance-editor-dark", |app| editor(app, true)),
     ("appearance-large", |app| large(app, false)),
@@ -53,6 +60,26 @@ fn large(app: &mut App, dark: bool) {
 fn themed(app: &mut App, dark: bool) {
     scenes::tools(app, dark);
     app.choose_theme("grove");
+}
+
+/// "Add theme" with a theme's text in its field.
+fn import(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    app.add_theme();
+    app.theme_paste_field().replace_text(
+        r##"{"version":1,"name":"Rosewood","appearance":"light",
+"colors":{"canvas":"#fbf3f0","accent":"#a8384f","sidebar":"#f3e4df","warning":"#b86e1f"}}"##
+            .to_owned(),
+    );
+    app.theme_paste_typed();
+}
+
+/// The palette's list of themes.
+fn themes_of_palette(app: &mut App, dark: bool) {
+    palette_scenes::open(app, dark, "");
+    if let Some(main) = app.main_mut() {
+        main.palette_enter(Palette::Theme);
+    }
 }
 
 /// The theme editor over the page, on a new theme with all its colours.
