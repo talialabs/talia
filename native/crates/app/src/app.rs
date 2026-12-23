@@ -1276,6 +1276,7 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
+                self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
             }

@@ -7,9 +7,14 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::client::Call;
+use crate::time::Millis;
 
 /// The largest file the server takes over a connection of this kind.
 pub const LARGEST_FILE: u64 = 50 * 1024 * 1024;
+
+/// The server throws away an upload that no message named within a day (`PENDING_MAX_AGE`); one
+/// is sent up again from an hour before that.
+const KEPT_FOR: Millis = 23 * 60 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File {
@@ -19,6 +24,8 @@ pub struct File {
     pub mime: &'static str,
     pub bytes: Arc<[u8]>,
     pub upload: Upload,
+    /// When the server took it, by this app's clock. None: not known.
+    pub stored: Option<Millis>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +112,15 @@ impl File {
             name,
             bytes: bytes.into(),
             upload: Upload::UnderWay,
+            stored: None,
         }
+    }
+
+    /// The server has likely thrown the upload away, and there are bytes to send again.
+    #[must_use]
+    pub fn outdated(&self, now: Millis) -> bool {
+        let done = matches!(self.upload, Upload::Done(_));
+        done && !self.bytes.is_empty() && self.stored.is_none_or(|at| now - at >= KEPT_FOR)
     }
 
     #[must_use]
@@ -139,6 +154,13 @@ impl File {
             "sizeBytes": self.size(),
         }))
     }
+}
+
+/// Whether a refusal says that the server no longer has what `name` was uploaded as.
+#[must_use]
+pub fn gone(refusal: &str, name: &str) -> bool {
+    refusal.contains(&format!("Attachment '{name}'"))
+        && (refusal.contains("attachment not found") || refusal.contains("no longer available"))
 }
 
 /// The attachment's id and the path to send its bytes to.

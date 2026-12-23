@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::places::clones::Phase;
+use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -321,6 +322,77 @@ fn a_file_the_server_refuses_can_be_sent_again_or_taken_away() {
     runtime.click(&format!("remove-file-{tag}"));
     settle(&mut runtime);
     assert!(main_of(&runtime).files().is_empty());
+}
+
+/// A window whose clock the test turns, with a file that the server has as `a1`.
+fn attached() -> Runtime<App> {
+    let mut runtime = timed_scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_file("log.csv", b"a,b".to_vec());
+        }
+    });
+    settle(&mut runtime);
+    stored(&mut runtime, "a1");
+    runtime
+}
+
+/// The server takes the file it was last asked about.
+fn stored(runtime: &mut Runtime<App>, id: &str) {
+    let address = json!({"attachmentId": id, "relativeUrl": "/api/attachments/upload/t.s"});
+    answer(runtime, "attachments.createUploadUrl", address);
+    let (number, _) = upload(runtime);
+    reply(runtime, number, Ok(Value::Null));
+}
+
+fn messages(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
+    let sent = actions(runtime).iter().filter_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+        _ => None,
+    });
+    sent.collect()
+}
+
+#[test]
+fn a_file_the_server_has_thrown_away_is_sent_up_again_before_the_message() {
+    let mut runtime = attached();
+    // A day later, as when a draft stood overnight.
+    LATER.set(24 * 60 * 60 * 1000);
+    settle(&mut runtime);
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    assert!(messages(&runtime).is_empty());
+    assert_eq!(asked(&runtime, "attachments.createUploadUrl").len(), 2);
+    stored(&mut runtime, "a2");
+    let sent = messages(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1.files[0].named().expect("stored")["id"], "a2");
+}
+
+#[test]
+fn a_file_the_server_says_it_does_not_have_can_be_tried_again() {
+    let mut runtime = attached();
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    let (thread, message) = messages(&runtime).pop().expect("a message");
+    let reason = "Attachment 'log.csv' cannot be sent: attachment not found (removed or expired).";
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::NotSent {
+                thread,
+                message,
+                reason: reason.to_owned(),
+                maybe_arrived: false,
+            });
+        }
+    });
+    settle(&mut runtime);
+    let tag = main_of(&runtime).files()[0].tag;
+    assert!(!main_of(&runtime).files_ready());
+    runtime.click(&format!("retry-file-{tag}"));
+    settle(&mut runtime);
+    stored(&mut runtime, "a2");
+    assert!(main_of(&runtime).files_ready());
 }
 
 #[test]

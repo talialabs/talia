@@ -557,8 +557,34 @@ impl Main {
     }
 
     fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
+        let now = self.ways.now;
         if let Some(file) = self.places.attached.file(thread, tag) {
+            file.stored = matches!(upload, Upload::Done(_)).then_some(now);
             file.upload = upload;
+        }
+    }
+
+    /// Sends up again, before a message names them, the files of the open thread that the server
+    /// has thrown away by now.
+    pub(super) fn renew_files(&mut self) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let now = self.ways.now;
+        let old = self.files().iter().filter(|file| file.outdated(now));
+        let old: Vec<u64> = old.map(|file| file.tag).collect();
+        for tag in old {
+            self.upload_file(thread.clone(), tag);
+        }
+    }
+
+    /// Offers "try again" for the files a refusal says the server does not have.
+    pub(crate) fn mark_gone_files(&mut self, thread: &str, refusal: &str) {
+        let files = self.places.attached.files.get_mut(thread);
+        for file in files.into_iter().flatten() {
+            if files::gone(refusal, &file.name) {
+                file.upload = Upload::Failed("Uploaded file expired.".to_owned());
+            }
         }
     }
 

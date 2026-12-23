@@ -127,6 +127,7 @@ impl Main {
             return true;
         }
         // A message waits until the server has its files.
+        self.renew_files();
         match ways::files(self.files()) {
             Files::Failed(_) => return true,
             Files::Going => {

@@ -626,6 +626,7 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching);
+        self.mark_gone_files(id, reason);
         // One started in background has its own words for this.
         let may_run = self.threads.unconfirmed(id).is_some();
         let background = self.background_refused(id, reason, may_run);
