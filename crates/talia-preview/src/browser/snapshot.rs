@@ -31,7 +31,8 @@ const TREE: &str = "function() {
   const root = this.document.body || this.document.documentElement;
   if (!root) return { text: '', iframes: [] };
   const text = this.ariaSnapshot(root, { mode: 'ai', boxes: true });
-  return { text, iframes: [...this._lastAriaSnapshotForQuery.iframeRefs] };
+  const { info, iframeRefs } = this._lastAriaSnapshotForQuery;
+  return { text, refs: [...info.keys()], iframes: [...iframeRefs] };
 }";
 const FRAME_ELEMENT: &str = "function(ref) {
   return this._lastAriaSnapshotForQuery.info.get(ref)?.element;
@@ -211,28 +212,29 @@ impl Tab {
         if at.hidden.is_none() && !text.trim().is_empty() {
             return Err(Failed::Unanswered);
         }
-        let refs = REF
-            .iter()
-            .flat_map(|regex| regex.captures_iter(&text))
-            .filter_map(|found| Some(found.get(1)?.as_str().to_owned()))
-            .collect();
+        let refs = answer["refs"].as_array().into_iter().flatten();
+        let refs = refs.filter_map(Value::as_str).map(str::to_owned).collect();
         let mut trees = vec![(at.frame.id.clone(), Tree { text, refs })];
         let iframes = answer["iframes"].as_array().cloned().unwrap_or_default();
         for of in iframes.iter().filter_map(Value::as_str) {
-            let Some(object) = self.hold(engine, FRAME_ELEMENT, &[of.into()]).await? else {
+            let shown = async {
+                let Some(object) = self.hold(engine, FRAME_ELEMENT, &[of.into()]).await? else {
+                    return Ok(None);
+                };
+                let node = self
+                    .call_in(
+                        &engine.session,
+                        "DOM.describeNode",
+                        json!({ "objectId": object }),
+                    )
+                    .await?;
+                Ok::<_, CdpError>(node["node"]["frameId"].as_str().map(str::to_owned))
+            };
+            let Some(shown) = self.of_frame(&at.frame, shown).await else {
                 continue;
             };
-            let node = self
-                .call_in(
-                    &engine.session,
-                    "DOM.describeNode",
-                    json!({ "objectId": object }),
-                )
-                .await?;
             // A frame that was not there when the capture began stays empty.
-            let child = node["node"]["frameId"]
-                .as_str()
-                .and_then(|child| reads.iter().find(|read| read.frame.id == child));
+            let child = shown?.and_then(|child| reads.iter().find(|read| read.frame.id == child));
             let Some(child) = child else {
                 continue;
             };
@@ -254,14 +256,15 @@ impl Tab {
         Ok(trees)
     }
 
-    /// The values a frame shows as dots.
+    /// The values a frame shows as dots, asked through the engine's object as
+    /// the tree is: a world's number may name another one in another process.
     async fn hidden_in(&self, engine: &Engine) -> Result<Vec<String>, CdpError> {
-        let found = self
-            .read_at(&engine.session, engine.context, MASKED_TEXT)
-            .await?;
+        let script = MASKED_TEXT.trim_end().trim_end_matches(';');
+        let function = format!("function() {{ return (\n{script}\n); }}");
+        let found = self.ask(engine, &function, &[]).await?;
         let Some(found) = found.as_array() else {
             return Err(CdpError::Refused {
-                method: "Runtime.evaluate".to_owned(),
+                method: "Runtime.callFunctionOn".to_owned(),
                 message: "The page did not say what it hides.".to_owned(),
             });
         };
@@ -302,11 +305,15 @@ impl Tab {
     /// Fails unless every frame whose content is in the tree hides what it did
     /// before the tree was read.
     async fn reread(&self, reads: &[Read], shown: &[(String, Tree)]) -> Result<(), Failed> {
-        for read in reads {
+        let again = join_all(reads.iter().map(async |read| {
             let (Some(engine), Some(before)) = (&read.engine, &read.hidden) else {
-                continue;
+                return None;
             };
             let after = self.of_frame(&read.frame, self.hidden_in(engine)).await;
+            Some((read, before, after))
+        }))
+        .await;
+        for (read, before, after) in again.into_iter().flatten() {
             match after {
                 Some(Ok(after)) if after == *before => {}
                 Some(Ok(_)) => return Err(Failed::Changed),
@@ -428,10 +435,12 @@ impl Tab {
         stage.at("accessibility tree");
         let trees = self.tree(main, &reads).await?;
         stage.at("frames");
+        self.reread(&reads, &trees).await?;
+        // Last: the same documents before and after mean that both readings
+        // were of them.
         if self.page_frames().await? != frames || self.refs().ended != ended {
             return Err(Failed::Changed);
         }
-        self.reread(&reads, &trees).await?;
         let hidden: Vec<String> = reads
             .iter()
             .filter_map(|read| read.hidden.as_ref())

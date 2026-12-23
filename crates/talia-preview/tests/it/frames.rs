@@ -350,6 +350,79 @@ async fn an_agent_acts_in_a_frame_apart_and_in_one_inside_it() -> anyhow::Result
     Ok(())
 }
 
+/// The browser tells places in a frame apart as if it were not scaled, so a
+/// click there would land elsewhere: it is not made.
+#[tokio::test]
+async fn nothing_is_clicked_in_a_frame_apart_that_is_scaled_or_turned() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe style='width:600px;height:400px' src='http://b.localhost:{port}/apart'>\
+             </iframe><script>const said = []; onmessage = (event) => said.push(event.data);\
+             </script>",
+        ),
+        (
+            "/apart",
+            "<style>button { position: fixed; width: 100px; height: 40px }</style>\
+             <button style='left:200px;top:200px' onclick=\"top.postMessage('pay', '*')\">Pay</button>\
+             <button style='left:100px;top:100px' onclick=\"top.postMessage('other', '*')\">\
+             Other</button>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 1).await?;
+    snapshot(&world, "button \"Pay\"").await?;
+    let pay = "iframe >> internal:control=enter-frame >> role=button[name='Pay']";
+    for style in [
+        "transform: scale(.5)",
+        "scale: .5",
+        "rotate: 30deg",
+        "zoom: 2",
+    ] {
+        let set = format!(
+            "document.querySelector('iframe').style.cssText = 'width:600px;height:400px;{style}'"
+        );
+        let set = world.agents.value(&set).await;
+        assert!(set.is_ok(), "{set:?}");
+        let input = json!({ "locator": pay, "timeoutMs": 600 });
+        let clicked = world
+            .agents
+            .call("one", Operation::Click, input, None)
+            .await;
+        let message = clicked.err().map(|failure| failure.message);
+        assert!(
+            message
+                .as_deref()
+                .is_some_and(|message| message.contains("Nothing was clicked")),
+            "{style}: {message:?}"
+        );
+    }
+    // Moved, not scaled, its places are right again.
+    let set = "document.querySelector('iframe').style.cssText = \
+               'width:600px;height:400px;transform: translate(40px, 30px)'";
+    let set = world.agents.value(set).await;
+    assert!(set.is_ok(), "{set:?}");
+    let input = json!({ "locator": pay });
+    let clicked = world
+        .agents
+        .call("one", Operation::Click, input, None)
+        .await;
+    assert!(clicked.is_ok(), "{clicked:?}");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let said = world.agents.value("said.join()").await;
+    assert_eq!(said.ok(), Some(json!("pay")));
+    world.server.shutdown().await;
+    Ok(())
+}
+
 /// The ref of the line of the tree that has `wanted`, as a locator.
 fn locator(tree: &str, wanted: &str) -> String {
     let line = tree.lines().find(|line| line.contains(wanted));
@@ -360,4 +433,43 @@ fn locator(tree: &str, wanted: &str) -> String {
         Some(name) => format!("aria-ref={name}"),
         None => panic!("no ref for {wanted} in\n{tree}"),
     }
+}
+
+/// A sign-in frame that fills its password and goes to another document while
+/// snapshots are taken: whatever a snapshot says, it never says the password.
+#[tokio::test]
+async fn a_frame_apart_that_keeps_changing_never_shows_its_password() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe src='http://b.localhost:{port}/apart'></iframe>",
+        ),
+        (
+            "/apart",
+            "<label>Word <input type=password id=word></label><p>sign in</p>\
+             <script>setTimeout(() => { word.value = 'hunter2'; }, 40);\
+               setTimeout(() => location.reload(), 120);</script>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    for _ in 0..15 {
+        let taken = world
+            .agents
+            .call("one", Operation::Snapshot, json!({}), None)
+            .await;
+        if let Ok(page) = taken {
+            let told = page["accessibilityTree"].to_string() + &page["visibleText"].to_string();
+            assert!(!told.contains("hunter2"), "{told}");
+        }
+    }
+    world.server.shutdown().await;
+    Ok(())
 }

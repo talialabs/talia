@@ -86,7 +86,9 @@ ones too, holds it until it is set up, and forgets it when the frame leaves that
 - Element boxes are each frame's own, not the page's, as upstream's Playwright gives them.
 - To point into a frame, the places of the frames above it are added up (`way_to`), each of them is
   asked whether something lies over the next one, and typing focuses them from the top. A turned or
-  scaled frame is not asked, and a click in one that is apart may miss.
+  scaled frame is not asked; in one that is apart nothing is clicked, as the browser tells places
+  within it as if it were not. A page that moves a frame between the last look and the press can
+  still make the click miss (upstream guards the press in the target's document; we do not).
 
 ## Recordings
 

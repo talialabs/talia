@@ -59,6 +59,24 @@ pub(crate) struct Way {
     /// Where the viewport of its process begins in the page, which the
     /// browser tells the places of its elements from.
     pub root: (f64, f64),
+    /// Whether a frame kept apart on the way is drawn scaled or turned: the
+    /// browser tells places within it as if it were not, so that a place in
+    /// the page cannot be worked out.
+    pub skewed: bool,
+}
+
+/// Whether a frame's box (the corners of its content, from the top left
+/// clockwise) is drawn upright and as large as its own viewport.
+fn upright(corners: &Value, viewport: &Value) -> bool {
+    let (Some(width), Some(height)) = (viewport[0].as_f64(), viewport[1].as_f64()) else {
+        return false;
+    };
+    let apart =
+        |to: usize, from: usize, by: f64| match (corners[to].as_f64(), corners[from].as_f64()) {
+            (Some(to), Some(from)) => (to - from - by).abs() < 1.5,
+            _ => false,
+        };
+    apart(2, 0, width) && apart(3, 1, 0.0) && apart(6, 0, 0.0) && apart(7, 1, height)
 }
 
 fn lost() -> CdpError {
@@ -238,6 +256,12 @@ impl Tab {
             });
             way.at = (way.root.0 + x, way.root.1 + y);
             if child.session != parent.session {
+                let session = Arc::clone(&child.session);
+                let engine = self.engine_in(&child.id, session).await?;
+                let size = self
+                    .read_at(&engine.session, engine.context, "[innerWidth, innerHeight]")
+                    .await?;
+                way.skewed |= !upright(content, &size);
                 way.root = way.at;
             }
         }

@@ -197,6 +197,17 @@ struct Found {
     object: String,
 }
 
+/// Why there is no place in the page to point an element out at.
+enum Unplaced {
+    Unseen,
+    Covered,
+    /// A frame apart that it is in is scaled or turned.
+    Skewed,
+}
+
+const SKEWED: &str = "The frame this element is in is scaled or turned, and it runs in a process \
+                      of its own, so the preview cannot point into it. Nothing was clicked.";
+
 enum Chosen {
     Selected(Value),
     NotYet(&'static str),
@@ -501,8 +512,17 @@ impl Tab {
             let found = self.ready(action, target, states, deadline).await?;
             let reason = match self.covered(&found).await {
                 Ok(Ok(at)) => return Ok(at),
-                Ok(Err(None)) => "element is not visible",
-                Ok(Err(Some(()))) => seen,
+                Ok(Err(Unplaced::Unseen)) => "element is not visible",
+                Ok(Err(Unplaced::Covered)) => seen,
+                // It may be a frame on its way in; else this is the reason,
+                // not a click that may have happened.
+                Ok(Err(Unplaced::Skewed)) if self.clock.monotonic() >= deadline.end => {
+                    return Err(HostError::execution(SKEWED));
+                }
+                Ok(Err(Unplaced::Skewed)) => {
+                    self.clock.sleep(POLL).await;
+                    continue;
+                }
                 Err(error @ CdpError::Closed) => return Err(refused(error)),
                 // A frame on the way may be coming or going.
                 Err(CdpError::Refused { .. }) if found.frame != self.main_frame_id().await? => "",
@@ -514,23 +534,25 @@ impl Tab {
     }
 
     /// Where the middle of the element is in the page, once it is in view and
-    /// nothing is over it, or over a frame it is in. `Err(None)` for one with
-    /// no place, `Err(Some(()))` for a covered one.
-    async fn covered(&self, found: &Found) -> Result<Result<(f64, f64), Option<()>>, CdpError> {
+    /// nothing is over it, or over a frame it is in.
+    async fn covered(&self, found: &Found) -> Result<Result<(f64, f64), Unplaced>, CdpError> {
         let session = &found.engine.session;
         let element = json!({ "objectId": found.object });
         let scrolled = self
             .call_in(session, "DOM.scrollIntoViewIfNeeded", element.clone())
             .await;
         if scrolled.is_err() {
-            return Ok(Err(None));
+            return Ok(Err(Unplaced::Unseen));
         }
         let way = self.way_to(&found.frame).await?;
+        if way.skewed {
+            return Ok(Err(Unplaced::Skewed));
+        }
         let Ok(quads) = self.call_in(session, "DOM.getContentQuads", element).await else {
-            return Ok(Err(None));
+            return Ok(Err(Unplaced::Unseen));
         };
         let Some(corners) = quads["quads"][0].as_array() else {
-            return Ok(Err(None));
+            return Ok(Err(Unplaced::Unseen));
         };
         let mean = |first: usize| {
             let sum: f64 = corners
@@ -544,7 +566,7 @@ impl Tab {
         let at = (mean(0) + way.root.0, mean(1) + way.root.1);
         Ok(match self.hit(&way, found, at).await? {
             true => Ok(at),
-            false => Err(Some(())),
+            false => Err(Unplaced::Covered),
         })
     }
 
@@ -826,11 +848,13 @@ impl Tab {
                     let found = self.ready("fill", target, &[], deadline).await?;
                     match self.focus_frames(&found.frame).await {
                         Ok(()) => {}
-                        Err(error) if gone(&error) => {
+                        Err(error @ CdpError::Closed) => return Err(refused(error)),
+                        // Only frames below the main one are asked, and one
+                        // may be coming or going, as when pointing.
+                        Err(CdpError::Refused { .. }) => {
                             self.again("fill", target, "", deadline).await?;
                             continue;
                         }
-                        Err(error) => return Err(refused(error)),
                     }
                     let (engine, object) = (found.engine, found.object);
                     let params = json!({
