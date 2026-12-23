@@ -32,6 +32,19 @@ impl Drop for CodexSession {
     }
 }
 
+fn not_unloaded(thread: &ProviderThread, error: Failed) -> AdapterError {
+    AdapterError::Protocol {
+        driver: driver(),
+        detail: format!(
+            "Failed to unload Codex thread for provider thread {}",
+            thread.id
+        ),
+        reason: None,
+        payload: None,
+        cause: Some(cause(error)),
+    }
+}
+
 #[async_trait]
 impl SessionRuntime for CodexSession {
     fn instance_id(&self) -> &ProviderInstanceId {
@@ -78,6 +91,9 @@ impl SessionRuntime for CodexSession {
             apply_model_selection: true,
             apply_thread_title: true,
             unload_thread: true,
+            inject_history: true,
+            prefers_message_references: true,
+            restart_steer_receipts: self.0.version().tells_read_steers,
             reports_steer_acceptance: true,
             // Commands, terminals and subagents all live in the app-server.
             background_tasks_end_with_process: true,
@@ -144,6 +160,22 @@ impl SessionRuntime for CodexSession {
         })
     }
 
+    async fn inject_history(
+        &self,
+        thread: &ProviderThread,
+        messages: Vec<HistoricalMessage>,
+        context: String,
+    ) -> Result<bool, AdapterError> {
+        let injected = self.0.inject(thread, &messages, &context).await;
+        injected.map_err(|error| AdapterError::Protocol {
+            driver: driver(),
+            detail: "Failed to inject historical context".to_owned(),
+            reason: None,
+            payload: None,
+            cause: Some(cause(error)),
+        })
+    }
+
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         let steered = self.0.steer(&input).await;
         steered.map_err(|error: Failed| AdapterError::Steer {
@@ -182,16 +214,16 @@ impl SessionRuntime for CodexSession {
         await_closed: bool,
     ) -> Result<(), AdapterError> {
         let unloaded = self.0.unload(thread, await_closed).await;
-        unloaded.map_err(|error| AdapterError::Protocol {
-            driver: driver(),
-            detail: format!(
-                "Failed to unload Codex thread for provider thread {}",
-                thread.id
-            ),
-            reason: None,
-            payload: None,
-            cause: Some(cause(error)),
-        })
+        unloaded.map_err(|error| not_unloaded(thread, error))
+    }
+
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        let archived = self.0.archive(thread).await;
+        archived.map_err(|error| not_unloaded(thread, error))
+    }
+
+    fn is_thread_archived(&self, thread: &ProviderThread) -> bool {
+        native_id(thread).is_some_and(|native| self.0.lock().archived.contains(native))
     }
 
     async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {

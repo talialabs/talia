@@ -288,21 +288,26 @@ Every case of upstream's tests, with the test that shows it, is in
   false). Redeeming a reset credit. A `codex login` in a terminal is noticed at the
   next check only. A check stops Codex at once, even while it still fetches plugins,
   and each folder's skills are read by a Codex of their own.
-- Archiving a thread, and history of other agents as items (`thread/inject_items`):
-  the next slice.
 - Audio as audio. Embeds of generated images are simplified.
 - The plan that a turn's limits name (`usageAuthLabel`) is not kept over the next
   check: that is the provider list's (`managedProvider.ts:371-460`).
 - A continuation that is not carried on (disabled, too often) leaves the goal of its
   load active until the next message (`Orchestrator.ts:20494-20505`).
 
-## Loading
+## Loading and archiving
 
 - Codex keeps the config that a thread was loaded with. Before each turn the config is
   read again, and when a server is gone from it, or the user switched the compaction
   beside turns, the thread is let go and loaded anew (`refresh`, `session/threads.rs`).
-- Codex before 0.171 forgets the server's notes when it compacts. They go back in as
-  items after the turn (`thread/inject_items`, `session/context.rs`).
+- Codex archives the thread of a delegated task once its result was delivered, and no
+  other (`talia-sessions/src/idle.rs` decides, `session/unload.rs` does it). It is asked
+  first whether an earlier session did it. When it fails, the thread is only unloaded.
+  So is one that another server on this machine goes on with (imported data).
+  A resume, a fork, an undo and a turn take it out. talia's own archive does not touch
+  Codex.
+- History of other agents goes in as items (`thread/inject_items`,
+  `session/context.rs`), and so do the notes that Codex before 0.171 forgets when it
+  compacts.
 - What a version can do is in `Version` (`session/mod.rs`).
 
 ## Deliberate differences

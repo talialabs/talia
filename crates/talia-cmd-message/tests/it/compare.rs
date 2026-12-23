@@ -108,21 +108,28 @@ async fn answers_to_questions() {
 /// All of `forked.mjs`: a new recording needs no line here.
 #[tokio::test]
 async fn forks_side_chats_and_merges() {
+    assert!(check_all(&["fork-", "side-", "merge-"]).await > 30);
+}
+
+/// All of `guests.mjs`: what a guest wrote goes out as the guest's words.
+#[tokio::test]
+async fn messages_of_guests() {
+    assert!(check_all(&["guest-"]).await > 10);
+}
+
+async fn check_all(starts: &[&str]) -> usize {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/upstream/expected");
     let mut count = 0;
     for file in std::fs::read_dir(folder).unwrap() {
         let name = file.unwrap().file_name().into_string().unwrap();
         let name = name.trim_end_matches(".json");
-        if ["fork-", "side-", "merge-"]
-            .iter()
-            .any(|of| name.starts_with(of))
-        {
+        if starts.iter().any(|of| name.starts_with(of)) {
             count += 1;
             println!("{name}");
             check(name).await;
         }
     }
-    assert!(count > 30);
+    count
 }
 
 /// A turn that declares a result: who owes it, also after a restart cut the run

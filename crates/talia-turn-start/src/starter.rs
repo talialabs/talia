@@ -107,6 +107,8 @@ pub(crate) struct Start {
     pub recovery: tokio::sync::OnceCell<Option<Recovery>>,
     /// The session of this start, once it is open.
     session: std::sync::OnceLock<Arc<dyn SessionRuntime>>,
+    /// The message this start sends, when its agent is told where to read it.
+    pub reference: std::sync::OnceLock<(MessageId, String)>,
 }
 
 /// What [`Start::hand_over`] needs beyond the start itself.
@@ -367,6 +369,7 @@ impl Start {
             rewound,
             recovery: tokio::sync::OnceCell::new(),
             session: std::sync::OnceLock::new(),
+            reference: std::sync::OnceLock::new(),
             commands,
             session_id: provider_thread.provider_session_id.clone()?,
             message: message.clone(),
@@ -473,6 +476,12 @@ impl Start {
         self.known_usage(loaded).usage
     }
 
+    /// Whether the open session puts messages into its agent's own history.
+    pub fn injects_history(&self) -> bool {
+        let session = self.session.get();
+        session.is_some_and(|session| session.features().inject_history)
+    }
+
     /// How full `loaded` is, with what its session knows of the chosen model.
     pub fn known_usage(&self, loaded: &ProviderThread) -> records::KnownUsage {
         let session = self.session.get().map(AsRef::as_ref);
@@ -537,10 +546,14 @@ impl Start {
         let context = self
             .context_for_agent(message, unsent, resume, restarted)
             .await?;
+        let words = self
+            .words(message, unsent.unwrap_or(run), &session, manual)
+            .await?;
         let prompt = Prompt {
-            text: self.user_text(message, &session),
+            text: words.text,
             context,
-            attachments: message.attachments.clone(),
+            attachments: words.attachments,
+            carried_steers: words.carried_steers,
             slash_command: prompt::is_slash_command(message),
             continues_with_note: notes::continues_with_note(self.records(), run),
         };
@@ -885,7 +898,7 @@ impl Start {
                     .flatten()
                     .map(|id| id.to_string()),
                 sender_thread_id: message.sender_thread_id.clone().flatten(),
-                carried_steers: Vec::new(),
+                carried_steers: prompt.carried_steers.clone(),
             };
             let controls = Controls {
                 start: Arc::clone(&self),

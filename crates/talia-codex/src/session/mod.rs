@@ -97,6 +97,10 @@ impl Failed {
         }
     }
 
+    fn is_unknown_method(&self) -> bool {
+        { self.refusal() }.is_some_and(|error| error.code == codes::METHOD_NOT_FOUND)
+    }
+
     /// Unloading a thread ends what ran in it.
     fn is_thread_not_found(&self) -> bool {
         self.refusal().is_some_and(|error| {
@@ -122,6 +126,8 @@ struct State {
     /// Native threads whose compaction may have dropped those notes.
     compacted: HashSet<String>,
     loads: HashMap<String, threads::Load>,
+    /// Native threads Codex keeps in its archive, or has nothing of to archive.
+    archived: HashSet<String>,
     /// Who waits for a person.
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
@@ -243,6 +249,7 @@ pub(crate) async fn open(
             context: HashMap::new(),
             compacted: HashSet::new(),
             loads: HashMap::new(),
+            archived: HashSet::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
             closings: HashMap::new(),
@@ -741,6 +748,8 @@ struct Version {
     /// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases
     /// still take only a boolean.
     takes_threshold: bool,
+    /// `supportsRestartSteerReceipts`: 0.166 and later.
+    tells_read_steers: bool,
     /// `compactionKeepsAdditionalContext`: 0.171 and later.
     keeps_context: bool,
 }
@@ -759,6 +768,7 @@ impl Version {
         let since = |first| major > 0 || minor >= first;
         Self {
             takes_threshold: since(164) || (since(163) && version.get(3).is_none()),
+            tells_read_steers: since(166),
             keeps_context: since(171),
         }
     }

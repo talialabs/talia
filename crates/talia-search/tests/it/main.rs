@@ -3,4 +3,5 @@
 
 mod find;
 mod fixture;
+mod many;
 mod search;

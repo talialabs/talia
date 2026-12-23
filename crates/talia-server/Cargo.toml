@@ -70,6 +70,7 @@ talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-fx = { path = "../talia-fx" }
 talia-git-actions = { path = "../talia-git-actions" }
+talia-guest = { path = "../talia-guest" }
 talia-handoff = { path = "../talia-handoff" }
 talia-host = { path = "../talia-host" }
 talia-import = { path = "../talia-import" }
