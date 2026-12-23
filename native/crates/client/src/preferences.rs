@@ -51,8 +51,12 @@ pub const BUILT: &[&str] = &[
     "color-scheme",
     "theme",
     "setting-appearance-contrast",
+    #[cfg(target_os = "macos")]
+    "hide-window-controls",
     "shared-panel-width",
     "chat-width",
+    "html-preview-width",
+    "thread-details-items",
     "interface-font",
     "prompt-font",
     "code-font",
@@ -62,6 +66,8 @@ pub const BUILT: &[&str] = &[
     "font-smoothing",
     "effort-display",
     "math-rendering",
+    "surface-style",
+    "panel-animations",
     "word-wrap",
     // General
     "thread-notifications",
@@ -156,10 +162,13 @@ pub const BUILT: &[&str] = &[
     "boring-sidebar-multiline",
     "thread-groups",
     "thread-group-tint",
+    "broadcast-mode",
     "workflows-beta",
+    "workflow-skipped-runs",
     "background-compaction-beta",
     "mcp-gateway-beta",
     "guest-links",
+    "turn-work-fold",
     // Pages others built, found by their name: the page opens, no row is marked.
     "keybindings",
     "providers",
@@ -448,6 +457,9 @@ const EFFORT_DISPLAY: &str = "effortDisplay";
 pub fn effort_bars(device: &Device) -> bool {
     device.value(EFFORT_DISPLAY) == "bars"
 }
+
+/// "Hide window controls when the sidebar is collapsed": the Mac's three buttons.
+pub const HIDE_WINDOW_CONTROLS: &str = "hideWindowControlsWhenSidebarCollapsed";
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
@@ -1048,6 +1060,21 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "broadcast-mode",
+        page: "labs",
+        section: "Beta",
+        key: "broadcastMode",
+        held: Held::Device,
+        about: "Hide detected emails, IP addresses and API keys on screen. Some details may \
+                still be visible. Sent and copied text stays unchanged.",
+        label: "Broadcast mode",
+        // The web app's row has no arrow back.
+        reset: "",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "workflows-beta",
         page: "labs",
         section: "Beta",
@@ -1059,6 +1086,24 @@ pub const TABLE: &[Setting] = &[
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,
+    },
+    Setting {
+        id: "workflow-skipped-runs",
+        page: "labs",
+        section: "Beta",
+        key: "workflowSkippedRunsKept",
+        held: Held::Server,
+        about: "How many skipped runs each workflow keeps in its history. Older skipped runs are \
+                deleted; runs that did something are always kept.",
+        label: "Skipped runs kept",
+        reset: "Reset skipped runs kept to default",
+        control: Control::Number {
+            min: 0,
+            max: 10_000,
+            unit: "",
+        },
+        default: Val::Number(500),
+        with: Some("workflowsEnabled"),
     },
     Setting {
         id: "background-compaction-beta",
@@ -1095,6 +1140,20 @@ pub const TABLE: &[Setting] = &[
         about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. The server needs its public tunnel for this (`talia tunnel setup`).",
         label: "Guest links",
         reset: "Reset guest links to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "turn-work-fold",
+        page: "labs",
+        section: "Redesign",
+        key: "turnWorkFoldEnabled",
+        held: Held::Device,
+        about: "Gather a running turn's tool calls and notes under one Working line that folds \
+                into its Worked for row when the turn ends, with the tool calls inside shown open.",
+        label: "Fold each turn's work",
+        reset: "Reset fold each turn's work to default",
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,

@@ -4,7 +4,10 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, Main, shortcuts};
-use crate::{ask, composer, dictation_view, git_actions, surfaces, tabs_view, workflows_view};
+use crate::{
+    ask, composer, dictation_view, git_actions, pull_guide_view, surfaces, tabs_view,
+    workflows_view,
+};
 
 /// What this machine's keyboard calls the key of the shortcuts, as words and a sign on a key.
 pub(crate) const MOD: &str = if cfg!(target_os = "macos") {
@@ -59,6 +62,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || git_actions::key(app, event)
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)
+        || pull_guide_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
         || shortcuts::press(app, event, tx, false)

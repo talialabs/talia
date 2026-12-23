@@ -452,10 +452,11 @@ fn the_panel_changes_a_real_page_and_cancel_gives_it_back() {
     // What is sent names each change, and the page is given back.
     change(&mut runtime);
     runtime.click("browser-mark-add");
-    until(&mut runtime, "the chip and the card as it was", |runtime| {
-        beside::talk(runtime, talia_native::app::Main::draft_words).contains("preview-annotation")
-            && card(&said).as_ref() == Some(&before)
+    until(&mut runtime, "the card as it was", |runtime| {
+        runtime.find("browser-mark-add").is_none() && card(&said).as_ref() == Some(&before)
     });
+    // In one pane the page lies over the conversation, whose field has the chip.
+    beside::open_conversation(&mut runtime);
     let records = beside::talk(&runtime, |main| main.context_records(&main.draft_words()));
     let changes = records[0]["styleChanges"].to_string();
     for named in [

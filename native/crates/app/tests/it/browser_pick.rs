@@ -484,10 +484,13 @@ fn an_element_is_picked_on_a_real_servers_page() {
     });
     once_live(&mut runtime);
     runtime.click("browser-mark-add");
-    until(&mut runtime, "the chip", |runtime| {
-        words(runtime).contains("preview-annotation")
+    until(&mut runtime, "the panel to go", |runtime| {
+        runtime.find("browser-mark-add").is_none()
     });
+    // In one pane the page lies over the conversation, whose field has the chip and the picture.
+    beside::open_conversation(&mut runtime);
     assert!(words(&runtime).starts_with("[Small page]"));
+    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
     drop(runtime);
     tokio.block_on(server.kill());
 }

@@ -38,16 +38,28 @@ goes on that the other server still does. For users: `docs/running.md`.
   The error says for each disk that lacks room what it needs, has and lacks. The factors are margins, not
   measured on a large upgrade. Disks are told apart by device number, which Btrfs subvolumes do not share.
 - **One import at a time** on a target: a `flock` on the folder itself, from before leftovers are removed until
-  the new state is in place; it leaves no file and goes with the process. `place::put` refuses a new state
-  folder without a database.
+  the new state is in place; it leaves no file and goes with the process. A server asks for it
+  (`talia_import::is_running`) before it writes into `userdata`, and while it is held does not start: one
+  sentence, exit code 78, no waiting. `place::put` refuses a new state folder without a database.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
-  runs on it is refused, and none can start on it: the import holds its owner lock until the end. A refused or failed
+  runs on it is refused at the start. The import holds the owner lock of `userdata` from its start to its end,
+  also in an empty folder, for which it makes `userdata` with the lock in it, so that no server of another
+  version starts either. A `userdata` with only that lock, logs and empty folders (a killed first import, a
+  server start that was refused; empty `caches` and `worktrees` beside it too) counts as no `userdata` and is
+  exchanged. Of the old folder only the lock and empty folders are removed: if anything else is in it, also what
+  came in while the import ran, it becomes `userdata.backup-<time>` and the report names it. A `userdata` that
+  something is mounted on cannot be exchanged and is refused at the start (not tried with a volume of a
+  container). A refused or failed
   import leaves the target as it was: the folders that this run made for it go again while they are empty
-  (`remove_dir`, never a recursive delete), and one that was there stays (`tests/it/refused.rs`). A run that is
+  (`remove_dir`; only the lock of a `userdata` made by this run is removed with it), and one that was there stays (`tests/it/refused.rs`). A run that is
   killed cleans up nothing. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
   leaves one of them there; only on a file system that cannot do that are there two steps, and between them
   no `userdata`: a server that starts so warns and names the backup (`left_aside`). Between the steps the new
   copy is `userdata.backup-<time>.swapping`; a kill after the swap leaves the old data under that name.
+  All of this is about `--replace`. A kill between the last renames of a first import leaves, with the exchange,
+  the whole new copy as `userdata.backup-<time>.swapping` (a server may name it as the old data); without it no
+  `userdata`, a backup folder with nothing of anyone's and `userdata.importing-…`. The next import then says that
+  the folder is not empty; the source is untouched.
   Only `userdata` is replaced:
   talia's own worktrees stay below its home.
 - **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
@@ -98,6 +110,11 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **Counted**: threads in the old format too, said as such, and of them only those that will be listed: each is
   read as the conversion reads it, and those that do not read are said apart. **Named**: attachments that were there before the
   database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).
+
+**talia's own service** under the lock: systemd does not restart after exit code 78
+(`RestartPreventExitStatus`), so the service stays stopped, also after the import, until `talia service start`.
+The launchd agent has `KeepAlive`: macOS starts it again every five seconds, each time refused, and then for
+good once the import has ended. Not tried on a Mac.
 
 ## What both servers use
 

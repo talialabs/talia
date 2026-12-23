@@ -11,7 +11,10 @@ Upstream: `packages/provider-kiro/src/server/`.
 - Threads: the agent, the model and its effort are written in that order (also a
   model Kiro has not offered or listed yet); Autopilot only for an unrestricted
   full-access thread; permission cards and answers as Kiro's (no grant that
-  outlives a thread is given by policy); reviews of a turn's files; subagents;
+  outlives a thread is given by policy); reviews of a turn's files; subagents,
+  which work on after their turn until Kiro ends their call or Stop does (upstream
+  also writes a running one's words so far as its result when a message replaces
+  the turn; talia does not);
   the cloud-settings call Kiro makes of its own is left out.
 - A message into a running turn is queued with `_session/steer` once Kiro runs
   the prompt. The call ends when Kiro says it read the message (at most 2 s);

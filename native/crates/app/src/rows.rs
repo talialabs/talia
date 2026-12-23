@@ -16,6 +16,7 @@ use talia_native_client::events::{self, Author, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
+use talia_native_client::timeline::turn_fold::History;
 use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
@@ -31,6 +32,7 @@ use crate::app::{App, Aside, Main, PaneId};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::read_aloud_view;
+use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
     handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
@@ -131,7 +133,15 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             label,
             open,
             diff,
+            turn: None,
         } => fold(look, key, label, *open, *diff),
+        Row::Fold {
+            key,
+            label,
+            open,
+            diff,
+            turn: Some(turn),
+        } => turn_fold_view::view(shown, key, label, *open, *diff, turn),
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working {
             preview,
@@ -139,6 +149,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             paused,
             compacting,
             warnings,
+            history,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -155,13 +166,19 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(shown, words, preview.as_deref(), warnings)
+            working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
 }
 
 /// The line at the head of a running turn, with what the turn warns of at its end.
-fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warning]) -> El {
+fn working(
+    shown: &Shown,
+    words: String,
+    preview: Option<&str>,
+    warnings: &[Warning],
+    history: Option<&History>,
+) -> El {
     let (look, open) = (shown.look, shown.open);
     let list = match open {
         true => warnings_view::list(look, shown.links, shown.beside, warnings),
@@ -173,12 +190,7 @@ fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warn
             .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .child(
-                text(words)
-                    .font(SMALL_MEDIUM)
-                    .color(look.muted)
-                    .font_features([(*b"tnum", 1)]),
-            )
+            .child(turn_fold_view::working(look, words, history))
             .children(preview.map(|line| {
                 text(line)
                     .key("answer-preview")
@@ -188,6 +200,11 @@ fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warn
                     .min_w(0.0)
             }))
             .child(el().grow(1.0))
+            .children(
+                history
+                    .and_then(|history| history.diff)
+                    .map(|(added, removed)| diff_stat::view(look, added, removed)),
+            )
             .children(warnings_view::chip(
                 look,
                 shown.links,
@@ -240,7 +257,7 @@ fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)
     )
 }
 
-fn chevron(look: &Look, open: bool) -> El {
+pub(crate) fn chevron(look: &Look, open: bool) -> El {
     let way = if open {
         &icons::CHEVRON_DOWN
     } else {
@@ -481,6 +498,11 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .filter(|find| find.row.as_deref() == Some(id))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
     let seen = Cell::new(0);
+    // What is being said aloud, unless the find marks its own words.
+    let said = main
+        .said_in(id)
+        .filter(|_| beside.is_none() && looked.is_none());
+    let heard = Cell::new(0);
     let write = |index: usize, part: &tables::Part, small: Option<&MarkdownStyle>| {
         let key = if index == 0 {
             format!("text:{id}")
@@ -505,6 +527,15 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 let marked =
                     navigate_view::marked(look, written, part.words, words, at, &mut before);
                 seen.set(before);
+                marked
+            }
+            None => written,
+        };
+        let written = match said {
+            Some(mark) => {
+                let mut before = heard.get();
+                let marked = read_aloud_view::marked(look, written, part.words, mark, &mut before);
+                heard.set(before);
                 marked
             }
             None => written,
