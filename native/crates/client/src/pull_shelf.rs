@@ -14,6 +14,9 @@ pub const MOST_PER_PAGE: usize = 300;
 /// What the pictures that are here may take together: their files and their pixels.
 pub const MOST_BYTES: usize = 192 * 1024 * 1024;
 
+/// With less than this left beside what is on the screen, the room is filled and no more is got.
+const FILLED: usize = 4 * 1024 * 1024;
+
 /// What a picture is asked for: it names the page it is shown on.
 pub trait OnPage: Clone + Eq + Hash {
     fn page(&self) -> &str;
@@ -144,10 +147,11 @@ impl<K: OnPage, T> Shelf<K, T> {
         if self.busy >= AT_ONCE || self.line.is_empty() {
             return None;
         }
-        // While what is on the screen leaves no room for what was last refused, more would be
-        // got only to be thrown away.
-        let full = (self.needed.values().copied().min()).filter(|least| !self.fits(*least));
         let shown: HashSet<&K> = self.seen.values().flatten().collect();
+        // While what is on the screen fills the room, more would be got only to be thrown away.
+        // How large one is shows once it is here, so one that would not fit says nothing of the
+        // next.
+        let full = self.pinned(&shown) + FILLED > MOST_BYTES;
         while let Some(key) = self.line.pop_front() {
             if !matches!(self.slots.get(&key), Some(Slot::Waiting)) {
                 continue;
@@ -157,8 +161,9 @@ impl<K: OnPage, T> Shelf<K, T> {
                 self.slots.remove(&key);
                 continue;
             }
-            if let Some(weight) = full {
-                self.needed.insert(key.clone(), weight);
+            // A press is tried whatever the room.
+            if full && !self.wanted.contains(&key) {
+                self.needed.insert(key.clone(), FILLED);
                 self.slots.insert(key, Slot::Missing(Miss::NoRoom));
                 continue;
             }
@@ -175,14 +180,13 @@ impl<K: OnPage, T> Shelf<K, T> {
         None
     }
 
-    /// Whether `weight` more fits beside what is on the screen.
-    fn fits(&self, weight: usize) -> bool {
-        let shown: HashSet<&K> = self.seen.values().flatten().collect();
+    /// What those of `shown` that are here take: they are not let go.
+    fn pinned(&self, shown: &HashSet<&K>) -> usize {
         let pinned = self.slots.iter().filter_map(|(key, slot)| match slot {
             Slot::Here { weight, .. } if shown.contains(key) => Some(*weight),
             _ => None,
         });
-        pinned.sum::<usize>() + weight <= MOST_BYTES
+        pinned.sum()
     }
 
     /// Puts back in line what is on the screen and found no room, where it now fits.
@@ -191,10 +195,10 @@ impl<K: OnPage, T> Shelf<K, T> {
             return;
         }
         let shown: HashSet<&K> = self.seen.values().flatten().collect();
-        let mut taken = 0;
+        let mut taken = self.pinned(&shown);
         let back: Vec<K> = (self.needed.iter())
             .filter(|(key, weight)| {
-                let way = shown.contains(*key) && self.fits(taken + **weight);
+                let way = shown.contains(*key) && taken + **weight <= MOST_BYTES;
                 if way {
                     taken += **weight;
                 }
@@ -299,7 +303,7 @@ impl<K: OnPage, T> Shelf<K, T> {
         if matches!(self.missing(key), Some(Miss::Failed | Miss::NoRoom)) {
             self.needed.remove(key);
             self.slots.remove(key);
-            self.line_up(key);
+            self.want(key);
         }
     }
 
@@ -389,6 +393,20 @@ mod tests {
         books.unsee("two");
         assert_eq!(run(&mut books, third).0, 1);
         assert!(books.held() <= MOST_BYTES);
+    }
+
+    #[test]
+    fn pull_shelf_one_too_large_refuses_no_smaller_one() {
+        let mut books = Books::default();
+        let third = MOST_BYTES / 3;
+        books.see("two", &names("a", 2));
+        run(&mut books, third);
+        books.see("large", &[Name("a", 2)]);
+        run(&mut books, third + 1);
+        books.unsee("large");
+        books.see("small", &[Name("a", 3)]);
+        assert_eq!(run(&mut books, FILLED).0, 1);
+        assert_eq!(books.here(&Name("a", 3)), Some(&3));
     }
 
     #[test]
