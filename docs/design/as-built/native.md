@@ -487,9 +487,13 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
   list, no search results and no projects in the menu. Its choice of projects is
   dropped, "New thread" asks which project, and an empty list offers "Show all
   environments". Kept in `list.json` ("hidden").
+- New titles asked for several are told once, when the last has ended: how
+  many failed, or else how many were kept (`Tally`, fed by `titles_answered`).
+- "Confirm thread unpinning" (off at first) asks before every way of unpinning,
+  once for a selection; dragging out of the pinned block does not ask, as in the
+  web app.
 - Missing: ordering projects by hand (the web app has it only in its folder
-  layout, which is not built), the toast "Title kept", the setting "confirm
-  unpin". Dragging into an order is `drag.rs`.
+  layout, which is not built). Dragging into an order is `drag.rs`.
 
 The rest of the details card (audit row 65; `app/details_card.rs`, `details_card_view.rs`,
 `client/details_card.rs`):

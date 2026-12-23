@@ -416,6 +416,8 @@ pub enum End {
     Unknown(Part, String),
     /// It was not asked of the server: the thread is there, and the list no longer draws it.
     Skipped(Part),
+    /// The title asked for was not changed: the one it has already fits.
+    Kept,
 }
 
 /// What became of several calls that are told together, on one server or several.
@@ -425,6 +427,7 @@ pub struct Tally {
     pub names_servers: bool,
     asked: usize,
     open: usize,
+    kept: usize,
     failed: Vec<(Part, String)>,
     unknown: Vec<(Part, String)>,
     skipped: Vec<(Part, String)>,
@@ -464,6 +467,7 @@ impl Tally {
     pub fn end(&mut self, end: End) -> bool {
         match end {
             End::Done => {}
+            End::Kept => self.kept += 1,
             End::Failed(part, why) => self.failed.push((part, why)),
             End::Unknown(part, why) => self.unknown.push((part, why)),
             End::Skipped(part) => {
@@ -473,6 +477,27 @@ impl Tally {
         }
         self.open = self.open.saturating_sub(1);
         self.open == 0
+    }
+
+    /// What is said of new titles that were not needed, when none failed (`titleRegenerationToast`).
+    #[must_use]
+    pub fn kept_told(&self) -> Option<(String, String)> {
+        let (kept, asked) = (self.kept, self.asked);
+        if kept == 0 || !self.failed.is_empty() {
+            return None;
+        }
+        let (title, text) = if asked == 1 {
+            ("Title kept", "The current title already fits this thread.")
+        } else if kept == asked {
+            (
+                "Titles kept",
+                "The current titles already fit these threads.",
+            )
+        } else {
+            let title = format!("Kept {kept} of {asked} titles");
+            return Some((title, "Those titles already fit their threads.".to_owned()));
+        };
+        Some((title.to_owned(), text.to_owned()))
     }
 
     /// The titles and words of what is to be told of `action`, when something did not go as asked.
@@ -510,6 +535,25 @@ impl Tally {
             _ => {}
         }
         all
+    }
+}
+
+/// What is asked before a thread is taken out of the pinned ones (`confirmAndUnpinThread`):
+/// `title` of one, or the `count` of several.
+#[must_use]
+pub fn unpin_question(title: &str, count: Option<usize>) -> (String, &'static str) {
+    match count {
+        None => (
+            format!("Unpin thread \"{title}\"?"),
+            "This will move the thread out of your pinned section.",
+        ),
+        Some(count) => {
+            let threads = if count == 1 { "thread" } else { "threads" };
+            (
+                format!("Unpin {count} {threads}?"),
+                "This will move these threads out of your pinned section.",
+            )
+        }
     }
 }
 

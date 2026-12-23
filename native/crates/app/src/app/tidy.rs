@@ -17,6 +17,8 @@ use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, End, Entry, Part, Pick, Selection, Several, Tally};
 use talia_native_client::time::Millis;
 
+use talia_native_client::thread_menu::Title;
+
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Entry as Line;
@@ -100,8 +102,11 @@ fn end(told: &Told, action: Several, end: End) -> Vec<Notice> {
         return Vec::new();
     }
     let named = tally.names_servers;
-    let notices = tally.told(action).into_iter().map(|(title, text)| {
-        let notice = Notice::error(title).text(text);
+    let failed = tally.told(action).into_iter();
+    let failed = failed.map(|(title, text)| Notice::error(title).text(text));
+    let kept = tally.kept_told().into_iter();
+    let kept = kept.map(|(title, text)| Notice::info(title).text(text));
+    let notices = failed.chain(kept).map(|notice| {
         if named {
             notice.naming_servers()
         } else {
@@ -177,6 +182,10 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
     let main = app.main_mut()?;
     main.clear_picks();
     main.tidy.settled_more = 0;
+    // The filter stays unfolded where it is being used, also once nothing is filtered out.
+    if main.places.menu {
+        main.tidy.machines_open = Some(main.machines_open());
+    }
     locked(&main.tidy.window).hidden.clone_from(&hidden);
     let kept = main
         .tidy
@@ -346,6 +355,7 @@ pub fn several(app: &mut App, action: Several) {
         main.close_row_menu();
     }
     let what = match action {
+        Several::Unpin if app.main().is_some_and(asks_to_unpin) => return ask_unpin(app, picks),
         Several::Unpin => RowAction::Unpin,
         Several::Settle => RowAction::Settle,
         Several::MarkUnread => RowAction::MarkUnread,
@@ -409,6 +419,37 @@ pub fn snooze_asked(app: &mut App, now: Millis) {
     let picks = std::mem::take(&mut window.asked);
     drop(window);
     snooze_picks(app, &picks, &preset, now);
+}
+
+fn asks_to_unpin(main: &Main) -> bool {
+    main.device().on("confirmThreadUnpin")
+}
+
+/// One question for all that are to be unpinned.
+fn ask_unpin(app: &mut App, picks: Vec<Pick>) {
+    let first = picks.first().and_then(|pick| row(app, pick));
+    let (Some(first), Some(main)) = (first.map(Arc::clone), app.main()) else {
+        return;
+    };
+    let count = picks.len();
+    locked(&main.tidy.window).asked = picks;
+    if let Some(main) = app.main_mut() {
+        main.ask_unpin(first, Some(count));
+    }
+}
+
+/// The button of "Unpin 3 threads?", on the screen of `server`.
+pub fn unpin_confirmed(app: &mut App, server: &str) {
+    let Some(main) = app.server_mut(server) else {
+        return;
+    };
+    if !main.take_question_about_unpinning_several() {
+        return;
+    }
+    let picks = std::mem::take(&mut locked(&main.tidy.window).asked);
+    each(app, &picks, |main, id| {
+        main.row_action(id, RowAction::Unpin);
+    });
 }
 
 fn ask_delete(app: &mut App, picks: Vec<Pick>) {
@@ -698,6 +739,32 @@ impl Main {
             });
         }
         Some(told)
+    }
+
+    /// Whether what is being sent is one of several.
+    pub(in crate::app) fn sends_together(&self) -> bool {
+        self.tidy.sending.is_some()
+    }
+
+    /// The new title asked for one of several has come: as asked, kept, or failed with these words.
+    pub(in crate::app) fn title_ended(
+        &mut self,
+        told: &Arc<Mutex<Tally>>,
+        thread: &str,
+        how: Title,
+    ) {
+        let open = { self.tidy.open.iter() }
+            .position(|one| Arc::ptr_eq(&one.told, told) && one.thread == thread);
+        // Told already, as the screen that sent it was let go.
+        let Some(sent) = open.map(|at| self.tidy.open.remove(at)) else {
+            return;
+        };
+        let end_as = match how {
+            Title::Renamed => End::Done,
+            Title::Kept => End::Kept,
+            Title::Failed(why) => End::Failed(self.part(told, sent.title), why),
+        };
+        self.ended(told, Several::RegenerateTitle, end_as);
     }
 
     /// Does to each of `ids` what `one` does to one thread, as part of `told`.
