@@ -556,7 +556,8 @@ fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
     );
     assert_eq!(main_of(&runtime).draft.pills().count(), 2);
 
-    runtime.click("message");
+    // Not a click: a chip can stand in the middle of the field, and a click on it shows it.
+    runtime.focus_by_role("textbox", "Message");
     enter(&mut runtime, "");
     settle(&mut runtime);
     let message = { actions(&runtime).iter().rev() }.find_map(|one| match one {

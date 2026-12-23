@@ -1047,24 +1047,28 @@ fn a_real_servers_tracked_repository_is_committed_alone() {
             "type": "message.dispatch", "commandId": "command-ask",
             "createdBy": "user", "creationSource": "web",
             "threadId": "one", "messageId": "command-ask",
-            "text": "hello", "attachments": [],
+            "text": "write api/lamp.txt", "attachments": [],
             "dispatchMode": {"type": "start_immediately"},
         });
         call(&session, "orchestration.dispatchCommand", &message).await;
         let link = server.new_pairing_url(&session).await;
         (server, link)
     });
-    for name in ["api", "web"] {
-        std::fs::write(folder.join(name).join("lamp.txt"), "on\n").expect("a change");
-    }
     let store = Store::in_home(&user);
     let host = host_with(store, now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
-    until(&mut runtime, "the repositories", |runtime| {
-        has(runtime, "Repository api") && has(runtime, "Repository web")
+    // A turn that changes a repository puts it on the thread's list.
+    until(&mut runtime, "the first repository", |runtime| {
+        let main = runtime.state.main();
+        has(runtime, "Repository api") && main.is_some_and(|main| !main.is_running())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "write web/lamp.txt");
+    until(&mut runtime, "the second repository", |runtime| {
+        has(runtime, "Repository web")
     });
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
