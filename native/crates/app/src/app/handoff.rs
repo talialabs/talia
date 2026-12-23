@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
 use serde_json::Value;
+use talia_native_client::background;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::handoff::{self, Handoff, Link, Target};
 use talia_native_client::shell::ThreadRow;
@@ -135,6 +136,18 @@ impl Main {
             && self.handoff.may_move != Some(false)
             && Handoff::may_start(row.handoff.as_deref());
         offered.then(|| !row.is_running() && !self.handoff.moving.contains_key(&row.id))
+    }
+
+    /// Whether the warning of a strained machine offers "Move": the server says what blocks a
+    /// move (`hostReportsMoveBlockers`), and nothing blocks this one now (`threadCanMoveNow`).
+    #[must_use]
+    pub(crate) fn can_move_now(&self, row: &ThreadRow) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        let mut tasks = row.background.iter().flat_map(|tasks| tasks.iter());
+        capabilities["threadHandoffBlocked"] == true
+            && self.continue_elsewhere(row) == Some(true)
+            && !row.move_blocked
+            && !tasks.any(|task| task.kind == Some(background::Kind::Subagent))
     }
 
     pub fn ask_move(&mut self, thread: &str) {

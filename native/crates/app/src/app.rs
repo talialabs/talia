@@ -99,6 +99,7 @@ pub mod pdf;
 pub mod pins;
 pub mod places;
 pub mod preferences;
+mod pressure;
 mod proactive;
 pub mod project;
 pub mod project_setup;
@@ -239,6 +240,8 @@ const LOAD: WakeKey = WakeKey::new(94);
 const BESIDE: WakeKey = WakeKey::new(159);
 /// A command of the iPhone Duo's hinge that is not answered.
 const HINGE: WakeKey = WakeKey::new(180);
+/// A timed hide of a machine's warning ends.
+const PRESSURE: WakeKey = WakeKey::new(251);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -343,6 +346,8 @@ pub struct App {
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     pub(crate) spread: spread::State,
+    /// The warning of a strained machine.
+    pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
 }
 
@@ -696,6 +701,7 @@ impl App {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
+            pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
@@ -1330,6 +1336,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.machines.wake_parked(now);
     app.follow_agent_rows();
+    let (over, due) = app.pressure_tick(now);
+    changed |= over;
+    if let Some(due) = due {
+        tx.wake_at_unix_key(PRESSURE, due);
+    }
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
