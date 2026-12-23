@@ -182,6 +182,23 @@ async fn one_folder_is_staged_once_until_a_capture_succeeds() {
     slow.checkpoints.stop().await;
 }
 
+/// A capture can succeed while another still stages, when fewer files changed.
+#[tokio::test]
+async fn two_never_stage_the_same_folder() {
+    let mut slow = Slow::new();
+    slow.capture_too_slow(0).await;
+    slow.is_preparing(2).await;
+    std::fs::remove_file(slow.path("slow")).unwrap();
+    assert_eq!(slow.capture().await, "ready");
+    std::fs::write(slow.path("slow"), "").unwrap();
+    slow.sh("echo more > more.txt");
+    slow.capture_too_slow(2).await;
+    settle().await;
+    assert_eq!(slow.clock.sleepers(), 2);
+    assert_eq!(slow.adds().len(), 3);
+    slow.checkpoints.stop().await;
+}
+
 #[tokio::test]
 async fn it_ends_with_the_folder_and_with_the_server() {
     let mut slow = Slow::new();
