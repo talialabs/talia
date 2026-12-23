@@ -142,10 +142,18 @@ pub(crate) async fn finish(id: &str, around: &Around) -> Result<String, Refused>
         .is_some_and(|begun| around.installed_folder() != Some(begun.before));
     match record.status {
         Status::GoingBack => again(&service, journal, why, is_last).await,
-        // Nobody knows yet whether the new version runs.
-        Status::Installed => Err(why),
-        Status::Begun if is_changed => Err(why),
-        Status::Pending | Status::Begun => {
+        // Nobody knows yet whether the new version runs. If it does, it says so
+        // itself; launchd would start this again for ever.
+        Status::Installed | Status::Begun if is_changed => {
+            if !is_last {
+                return Err(why);
+            }
+            if !service.manager.state().await?.is_up() {
+                service.manager.restart().await?;
+            }
+            Ok(format!("{why}\n"))
+        }
+        Status::Pending | Status::Begun | Status::Installed => {
             journal.note(Status::Failed, Some(why.0.clone()));
             Ok(format!("{why}\n"))
         }

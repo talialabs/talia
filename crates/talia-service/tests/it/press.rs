@@ -776,7 +776,11 @@ async fn without_python_nothing_is_stopped_for_a_way_back() {
     let id = pressed(&machine, &server).await;
     machine.set("bad-version", "2222222");
     machine.set("at-restart", "rm -f \"$here/python3\"\n");
-    finish(&machine, &id).await.unwrap_err();
+    for _ in 1..5 {
+        finish(&machine, &id).await.unwrap_err();
+    }
+    // The fifth is the last: launchd would go on for ever.
+    finish(&machine, &id).await.unwrap();
     assert_eq!(count(&machine, "stop talia.service"), 0);
     assert_eq!(journal(&machine)["status"], "installed");
 }
