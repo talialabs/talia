@@ -197,6 +197,12 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
   server no longer has is left out when the app starts again.
+- A scrollbar where there is history; a middle click on Linux pastes the
+  terminal's selection; Ctrl+C off a Mac copies a selection and lets go of it (on
+  a Mac it stays the shell's); the tab's words say "Process running", "Last
+  command failed" or "Idle". "Add to chat" leaves out concealed text (SGR 8),
+  unlike a copy.
+- Not there: a blinking cursor; scrolling on while a drag rests past an edge.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -1186,6 +1192,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
 
+Words in a line over the message field stand in a column, not a row: a row keeps them on one line and they run out of a narrow pane (217: the composer's notice, the warning over a link's words, "Asking <machine>…", the error of a question).
+
 ## A pasted key
 
 `client/src/pasted.rs` recognises a key as the web app does
@@ -1881,6 +1889,9 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first.
+  So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
+  shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
+  test that opens one by a call presses in it before it types.
 - With panes beside each other what has the focus and goes away leaves it nowhere
   (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
