@@ -60,6 +60,11 @@ const DONE: &[(&str, Reach, Run)] = &[
         composer::focus(tx);
         true
     }),
+    ("chat.newWithoutProject", Reach::List, |main, tx| {
+        main.new_thread_without_project();
+        composer::focus(tx);
+        true
+    }),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
@@ -150,7 +155,6 @@ const DONE: &[(&str, Reach, Run)] = &[
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
     "chat.newLocal",
-    "chat.newWithoutProject",
     "composer.branch",
     "composer.decreaseEffort",
     "composer.dictation",

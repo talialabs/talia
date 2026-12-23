@@ -3,6 +3,7 @@
 
 mod create;
 mod pull;
+mod repositories;
 
 pub(crate) use create::{add_project, sources};
 
@@ -439,5 +440,6 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option
     Some(match main.threads.menu? {
         Menu::Mode => modes(app, look, main, draft),
         Menu::Base => branches(app, look, main, draft),
+        Menu::Repositories => repositories::menu(look, main, draft),
     })
 }
