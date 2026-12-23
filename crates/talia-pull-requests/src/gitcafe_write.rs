@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::act::Refused;
 use crate::gitcafe::{GitCafe, pull_path};
+use crate::gitcafe_json as said;
 use crate::gitcafe_page::unavailable;
 use crate::hosted::{ApiError, HostReason};
 use crate::list::{Listing, Repository};
@@ -68,10 +69,16 @@ impl Written<'_> {
 
     /// Asked before each write, so that nothing is written about a pull
     /// request that cannot be read.
-    async fn read(&self) -> Result<(), Refused> {
+    /// What it says this person may do is kept to: `may` names what is about
+    /// to be done, and `refusal` is upstream's sentence for one who may not.
+    async fn read(&self, may: &str, refusal: &str) -> Result<(), Refused> {
         let (host, name) = (&self.repository.host, &self.repository.name);
         let pull = self.api.pull(host, name, self.number).await;
-        pull.map(drop).map_err(|error| self.failed(&error))
+        let pull = pull.map_err(|error| self.failed(&error))?;
+        if said::viewer_permissions(&pull)[may] == true {
+            return Ok(());
+        }
+        Err(self.failed(&ApiError::failed(refusal)))
     }
 
     /// One change of the pull request, at `below` it.
@@ -88,25 +95,32 @@ impl Written<'_> {
     }
 
     async fn comment(&self, input: &Value) -> Result<(), Refused> {
-        self.read().await?;
+        let refusal = "You need write access on this repository to comment on a change request.";
+        self.read("comment", refusal).await?;
         self.post("/comments/", &json!({ "body": input["body"] }))
             .await
     }
 
     async fn reply(&self, input: &Value) -> Result<(), Refused> {
         let thread = thread_of(input).map_err(|error| self.failed(&error))?;
-        self.read().await?;
+        let refusal = "You need write access on this repository to reply to a review conversation.";
+        self.read("comment", refusal).await?;
         let below = format!("/comments/{thread}/replies");
         self.post(&below, &json!({ "body": input["body"] })).await
     }
 
     async fn resolve(&self, input: &Value) -> Result<(), Refused> {
         let thread = thread_of(input).map_err(|error| self.failed(&error))?;
-        self.read().await?;
+        let refusal = "You need write access on this repository, or to have opened this change \
+                       request, to resolve a review conversation.";
+        self.read("resolve", refusal).await?;
         let path = format!("{}/comments", self.path);
         let comments = self.api.pages(&self.repository.host, &path).await;
         let (comments, _) = comments.map_err(|error| self.failed(&error))?;
-        let root = comments.iter().find(|comment| comment["id"] == thread);
+        // A reply names its thread's root, so it is not taken for one.
+        let root = comments
+            .iter()
+            .find(|comment| comment["id"] == thread && comment["threadId"] == thread);
         let Some((root, version)) = root.zip(root.and_then(|root| root["version"].as_u64())) else {
             let error = ApiError::failed("GitCafe did not return the thread root.");
             return Err(self.failed(&error));

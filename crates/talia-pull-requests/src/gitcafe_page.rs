@@ -87,10 +87,8 @@ fn number_of(input: &Value) -> u64 {
 
 fn unread(repository: &Repository, error: &ApiError, told: bool) -> Value {
     let name = &repository.name;
-    let message = match error.reason {
-        HostReason::RateLimited => format!("Reads of {name} are paused due to a rate limit."),
-        _ => format!("{name} could not be read."),
-    };
+    // Nothing is paused after a rate limit here, so it is not said.
+    let message = format!("{name} could not be read.");
     let mut said = json!({
         "projectId": repository.project_id,
         "projectTitle": repository.title,
@@ -248,7 +246,9 @@ async fn slice(
                 return Ok(Slice::none(false));
             }
             Ok((id, _)) => actor = Some(id),
-            Err(error) if stops(&error) => return Err(error),
+            // Without the reader's id "to review" cannot be asked for, and
+            // every open pull request is not an answer to it.
+            Err(error) if stops(&error) || involvement == "reviewing" => return Err(error),
             Err(_) => {}
         }
     }
@@ -684,10 +684,10 @@ impl Listing {
             "projectTitle": repository.title,
             "workspaceRoot": repository.root,
             "repository": repository.name,
-            "number": number,
+            "number": answered(&pull, number),
             "title": pull["title"],
             "body": pull["description"].as_str().unwrap_or_default(),
-            "url": said::page_url(host, name, number),
+            "url": said::page_url(host, name, answered(&pull, number)),
             "author": said::actor(&pull["author"], host),
             "state": pull["state"],
             "isDraft": pull["draft"] == true,
@@ -768,9 +768,9 @@ impl Listing {
             "provider": "gitcafe",
             "projectId": repository.project_id,
             "repository": repository.name,
-            "number": number,
+            "number": answered(&pull, number),
             "title": pull["title"],
-            "url": said::page_url(host, name, number),
+            "url": said::page_url(host, name, answered(&pull, number)),
             "state": pull["state"],
             "headBranch": pull["sourceBranch"],
             "baseBranch": pull["targetBranch"],

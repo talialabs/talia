@@ -671,7 +671,8 @@ impl Needs {
         let base = options.base_dir.clone();
         let hosts = Arc::new(Hosts(Arc::clone(self.settings.get()), self.secrets));
         let settings: Arc<dyn HostSettings> = hosts.clone();
-        // One login of GitCafe serves the pages, the branches and publishing.
+        // One login of GitCafe serves its pages. A branch's pull request, one
+        // opened as a thread and publishing are not built for it.
         let api = Arc::new(Api {
             http: Network::shared(),
             logins: Logins::new(

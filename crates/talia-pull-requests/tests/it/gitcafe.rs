@@ -26,7 +26,7 @@ const TOKEN: &str = "test-token";
 /// The hosts, the CLI and Settings: every request is answered with what
 /// upstream was answered for it.
 struct Stand {
-    replies: HashMap<String, Value>,
+    replies: Mutex<HashMap<String, Value>>,
     asked: Mutex<Vec<Asked>>,
     token: bool,
 }
@@ -60,10 +60,26 @@ impl Stand {
             }
         }
         Arc::new(Self {
-            replies,
+            replies: Mutex::new(replies),
             asked: Mutex::default(),
             token: true,
         })
+    }
+
+    /// Makes the host answer `GET /api{path}` with `status` and what `change`
+    /// makes of the body it had.
+    fn answers(&self, path: &str, status: u16, change: impl Fn(Value) -> Value) {
+        let key = line("GET", &format!("https://git.cafe/api{path}"), None);
+        let mut replies = self.replies.lock().unwrap();
+        let reply = replies.get_mut(&key).unwrap();
+        let body = serde_json::from_str(reply["body"].as_str().unwrap()).unwrap();
+        reply["status"] = json!(status);
+        reply["body"] = json!(change(body).to_string());
+    }
+
+    /// Whether anything was sent that is not a read.
+    fn wrote(&self) -> bool {
+        self.take().iter().any(|one| one.method != "GET")
     }
 
     fn take(&self) -> Vec<Asked> {
@@ -83,7 +99,8 @@ impl Http for Stand {
             body: request.body,
         });
         tokio::task::yield_now().await;
-        let reply = self.replies.get(&key).ok_or(Unreachable)?;
+        let reply = self.replies.lock().unwrap().get(&key).cloned();
+        let reply = reply.ok_or(Unreachable)?;
         let headers = reply["headers"].as_object().into_iter().flatten();
         Ok(HttpResponse {
             status: u16::try_from(reply["status"].as_u64().unwrap()).unwrap(),
@@ -309,5 +326,117 @@ async fn each_failure_on_gitcafe_answers_as_upstream_does() -> anyhow::Result<()
         let listing = listing(&fake, &stand)?;
         check(&listing, &stand, case).await;
     }
+    Ok(())
+}
+
+/// The pages' recorded host, to be changed by a test.
+async fn host() -> anyhow::Result<(Fake, Arc<Stand>, Arc<Listing>)> {
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    let stand = Stand::new(recorded["pages"].as_array().unwrap());
+    let listing = listing(&fake, &stand)?;
+    Ok((fake, stand, listing))
+}
+
+fn four(more: Value) -> Value {
+    let mut input = json!({
+        "provider": "gitcafe", "host": "git.cafe", "projectId": "app",
+        "repository": "acme/web", "number": 4,
+    });
+    for (name, value) in more.as_object().into_iter().flatten() {
+        input[name] = value.clone();
+    }
+    input
+}
+
+#[tokio::test]
+async fn to_review_without_a_reader_is_not_every_open_pull_request() -> anyhow::Result<()> {
+    let (_fake, stand, listing) = host().await?;
+    let open = call(&listing, "list", &json!({ "state": "open" })).await;
+    assert_ne!(open["ok"]["entries"], json!([]));
+
+    stand.answers("/auth/principal", 500, |body| body);
+    let input = json!({ "state": "open", "involvement": "reviewing" });
+    let said = call(&listing, "list", &input).await;
+
+    let entries = said["ok"]["entries"].as_array();
+    assert!(entries.is_none_or(Vec::is_empty), "{said}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_is_written_to_gitcafe_for_one_who_may_not() -> anyhow::Result<()> {
+    let (_fake, stand, listing) = host().await?;
+    stand.answers("/repos/acme/web/pulls/4", 200, |mut pull| {
+        pull["capabilities"] = json!({ "comment": false });
+        pull
+    });
+    let cases = [
+        (
+            "comment",
+            json!({ "body": "No." }),
+            "to comment on a change request.",
+        ),
+        (
+            "replyToThread",
+            json!({ "threadId": "c2", "body": "No." }),
+            "to reply to a review conversation.",
+        ),
+        (
+            "setThreadResolution",
+            json!({ "threadId": "c2", "resolved": true }),
+            "to resolve a review conversation.",
+        ),
+    ];
+    for (method, more, refusal) in cases {
+        let said = call(&listing, method, &four(more)).await;
+        let detail = said["error"]["detail"].as_str().unwrap_or_default();
+        assert!(detail.ends_with(refusal), "{method}: {said}");
+        assert!(!stand.wrote(), "{method}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_renumbered_pull_request_of_gitcafe_takes_its_new_number() -> anyhow::Result<()> {
+    let (_fake, stand, listing) = host().await?;
+    stand.answers("/repos/acme/web/pulls/4", 200, |mut pull| {
+        pull["number"] = json!(99);
+        pull
+    });
+    for method in ["detail", "summary"] {
+        let said = call(&listing, method, &four(json!({}))).await;
+        assert_eq!(said["ok"]["number"], 99, "{method}: {said}");
+        let url = said["ok"]["url"].as_str().unwrap_or_default();
+        assert!(url.ends_with("/99"), "{method}: {url}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_of_gitcafe_that_is_no_object_is_unreadable() -> anyhow::Result<()> {
+    let (_fake, stand, listing) = host().await?;
+    stand.answers("/repos/acme/web/pulls/4/stack", 200, |_| json!([]));
+    stand.answers("/repos/acme/web/pulls/4/comments?limit=100", 200, |_| {
+        json!("x")
+    });
+    for method in ["stack", "activity"] {
+        let said = call(&listing, method, &four(json!({}))).await;
+        let detail = said["error"]["detail"].as_str().unwrap_or_default();
+        assert!(detail.contains("unreadable"), "{method}: {said}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_the_root_of_a_thread_is_resolved_on_gitcafe() -> anyhow::Result<()> {
+    let (_fake, stand, listing) = host().await?;
+    let input = four(json!({ "threadId": "c3", "resolved": true }));
+
+    let said = call(&listing, "setThreadResolution", &input).await;
+
+    let detail = &said["error"]["detail"];
+    assert_eq!(*detail, "GitCafe did not return the thread root.", "{said}");
+    assert!(!stand.wrote());
     Ok(())
 }

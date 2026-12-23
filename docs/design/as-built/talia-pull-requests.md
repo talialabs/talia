@@ -494,8 +494,8 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Publishing: TanStack Source
-  (`TanStackSourceSourceControlProvider.ts`).
+- Publishing: GitCafe and TanStack Source
+  (`GitCafeSourceControlProvider.ts`, `TanStackSourceSourceControlProvider.ts`).
 
 ## GitCafe and TanStack Source: login and requests
 
@@ -515,3 +515,7 @@ the network. No real host was asked.
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
+- Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
+  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
+  `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
+- A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
