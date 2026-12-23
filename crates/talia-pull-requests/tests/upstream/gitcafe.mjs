@@ -522,5 +522,24 @@ for (const test of FORGE) {
 }
 rmSync(temporary, { recursive: true });
 
+// The same pull requests, read and answered through the checkout of another
+// repository on the host.
+project.repositoryIdentity = {
+  ...project.repositoryIdentity,
+  canonicalKey: "git.cafe/acme/site",
+  locator: { ...project.repositoryIdentity.locator, remoteUrl: "https://git.cafe/acme/site.git" },
+  name: "site",
+  displayName: "acme/site",
+};
+const elsewhere = [];
+for (const test of CASES.filter(({ name }) => ["one pull request", "its conversation", "its changes", "the summary of 4", "a comment"].includes(name))) {
+  const runner = pages();
+  const answered = await runner.call(test.method, test.input, test.options, true);
+  await runner.dispose();
+  elsewhere.push({ name: test.name, method: test.method, input: test.input, answer: answered, asked: runner.taken() });
+  console.log("elsewhere:", test.name, answered.error ? JSON.stringify(answered.error).slice(0, 200) : "ok");
+}
+writeExpected("gitcafe_elsewhere", elsewhere);
+
 writeExpected("gitcafe", { api: ORIGIN, pages: recorded, failing, forge });
 process.exit(0);

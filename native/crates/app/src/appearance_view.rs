@@ -6,7 +6,8 @@ use rune::{El, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
-    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, Face, SEPARATE, Width,
+    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face, SEPARATE,
+    Width,
 };
 use talia_native_client::preferences::Device;
 
@@ -49,11 +50,20 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         fonts.push(font(look, main, layer, Face::Terminal, apart));
     }
     fonts.push(marked(look, main, "word-wrap", word_wrap(look, app)));
-    let unfolded = main.typography_unfolded() || main.marked_setting() == Some("separate-fonts");
+    let unfolded = main.typography_unfolded()
+        || matches!(
+            main.marked_setting(),
+            Some("separate-fonts" | "font-smoothing")
+        );
     fonts.push(advanced(look, unfolded));
     if unfolded {
         let row = separate_fonts(look, main.device());
         fonts.push(marked(look, main, "separate-fonts", row));
+        // As the web app: only a Mac has a smoothing of its own to leave.
+        if cfg!(target_os = "macos") {
+            let row = font_smoothing(look, main.device());
+            fonts.push(marked(look, main, "font-smoothing", row));
+        }
     }
     let typography = col()
         .key("appearance-typography")
@@ -417,6 +427,30 @@ fn advanced(look: &Look, unfolded: bool) -> El {
                 main.unfold_typography();
             }
         })
+}
+
+fn font_smoothing(look: &Look, device: &Device) -> El {
+    let on = appearance::font_smoothing(device);
+    let reset = (!on).then(|| {
+        back(
+            look,
+            "font-smoothing",
+            "Reset font smoothing to default",
+            |app| app.set_look(FONT_SMOOTHING, Value::Null),
+        )
+    });
+    let switch = switch(look, on)
+        .key("set-font-smoothing")
+        .focusable(true)
+        .label("Font smoothing")
+        .on_press(move |app: &mut App| app.set_look(FONT_SMOOTHING, (!on).into()));
+    setting(
+        look,
+        "Font smoothing",
+        "Use thinner grayscale text smoothing instead of the macOS default.",
+        reset,
+        vec![switch],
+    )
 }
 
 fn separate_fonts(look: &Look, device: &Device) -> El {

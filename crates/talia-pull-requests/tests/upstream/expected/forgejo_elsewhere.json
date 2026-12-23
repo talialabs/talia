@@ -1,0 +1,1038 @@
+[
+ {
+  "name": "one pull request",
+  "method": "detail",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "capabilities": {
+     "diff": true,
+     "viewedFiles": "environment",
+     "comment": true,
+     "actions": [
+      "merge",
+      "ready",
+      "draft",
+      "close",
+      "reopen",
+      "update-branch",
+      "enable-auto-merge",
+      "disable-auto-merge"
+     ],
+     "mergeMethods": [
+      "merge",
+      "squash",
+      "rebase",
+      "fast-forward"
+     ],
+     "updateMethods": [
+      "merge",
+      "rebase"
+     ],
+     "search": false,
+     "reactions": true,
+     "mentions": true,
+     "referenceSigils": [],
+     "labels": true,
+     "review": {
+      "inlineComment": true,
+      "reply": false,
+      "resolve": false,
+      "verdicts": [
+       "comment",
+       "approve",
+       "request-changes"
+      ]
+     },
+     "reviewers": {
+      "request": true,
+      "listCandidates": true,
+      "searchCandidates": false
+     },
+     "edit": {
+      "changeRequest": true,
+      "comment": true
+     }
+    },
+    "projectId": "app",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app",
+    "repository": "acme/app",
+    "number": 4,
+    "title": "Change 4",
+    "body": "What change 4 does.",
+    "url": "https://forgejo.example.test/acme/app/pulls/4",
+    "author": {
+     "login": "author-one",
+     "name": "Author One",
+     "avatarUrl": "https://example.test/a.png"
+    },
+    "state": "open",
+    "isDraft": false,
+    "mergeability": "mergeable",
+    "additions": 3,
+    "deletions": 1,
+    "changedFiles": 2,
+    "headBranch": "feature/4",
+    "headRepositoryNameWithOwner": "acme/app",
+    "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "baseBranch": "main",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-02T00:00:04.000Z",
+    "observedAt": 1798041658503,
+    "mergedAt": null,
+    "closedAt": null,
+    "reviewers": [
+     {
+      "login": "octo",
+      "name": null,
+      "avatarUrl": null
+     }
+    ],
+    "labels": [
+     {
+      "name": "bug",
+      "color": "d73a4a",
+      "description": null
+     },
+     {
+      "name": "team/alpha",
+      "color": "ededed",
+      "description": "Whose it is"
+     }
+    ],
+    "checks": [
+     {
+      "name": "ci/build",
+      "description": "Done",
+      "url": "https://forgejo.example.test/acme/app/actions/1",
+      "status": "success",
+      "required": true
+     },
+     {
+      "name": "style",
+      "description": null,
+      "url": null,
+      "status": "neutral"
+     },
+     {
+      "name": "deploy",
+      "status": "pending",
+      "description": null,
+      "url": null,
+      "required": true
+     }
+    ],
+    "mergeCapabilities": {
+     "merge": true,
+     "squash": false,
+     "rebase": true,
+     "fast-forward": false
+    },
+    "viewerPermissions": {
+     "actions": [
+      "merge",
+      "ready",
+      "draft",
+      "close",
+      "reopen",
+      "update-branch",
+      "enable-auto-merge",
+      "disable-auto-merge"
+     ],
+     "comment": true,
+     "resolve": false,
+     "verdicts": [
+      "comment",
+      "approve",
+      "request-changes"
+     ],
+     "requestReviewers": true,
+     "labels": true,
+     "updateMethods": [
+      "merge"
+     ]
+    },
+    "viewer": "octo",
+    "baseComparison": "up-to-date",
+    "autoMergeEnabled": true
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4",
+    "reply": {
+     "body": {
+      "number": 4,
+      "title": "Change 4",
+      "body": "What change 4 does.",
+      "html_url": "https://forgejo.example.test/acme/app/pulls/4",
+      "user": {
+       "login": "author-one",
+       "full_name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "state": "open",
+      "merged": false,
+      "mergeable": true,
+      "is_locked": false,
+      "head": {
+       "ref": "feature/4",
+       "label": "feature/4",
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "base": {
+       "ref": "main",
+       "label": "main",
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-01-01T01:00:00+01:00",
+      "updated_at": "2026-01-02T00:00:04Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": null,
+      "merged_by": null,
+      "additions": 3,
+      "deletions": 1,
+      "changed_files": 2,
+      "labels": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       }
+      ],
+      "requested_reviewers": [
+       {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       null
+      ]
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app",
+    "reply": {
+     "body": {
+      "full_name": "acme/app",
+      "permissions": {
+       "push": true,
+       "admin": false
+      },
+      "allow_merge_commits": true,
+      "allow_squash_merge": false,
+      "allow_rebase": true,
+      "allow_rebase_update": false
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/statuses/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?sort=recentupdate&limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "id": 2,
+       "context": "ci/build",
+       "status": "success",
+       "description": "Done",
+       "target_url": "/acme/app/actions/1",
+       "updated_at": "2026-01-01T02:00:00Z"
+      },
+      {
+       "id": 1,
+       "context": "ci/build",
+       "status": "pending",
+       "description": null,
+       "target_url": null,
+       "updated_at": "2026-01-01T01:00:00Z"
+      },
+      {
+       "id": 3,
+       "context": "style",
+       "status": "warning",
+       "description": "",
+       "target_url": "",
+       "updated_at": "2026-01-01T02:00:00Z"
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/branches/main",
+    "reply": {
+     "body": {
+      "enable_status_check": true,
+      "status_check_contexts": [
+       "ci/*",
+       "deploy"
+      ]
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/4/timeline?limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "type": "comment"
+      },
+      null,
+      {
+       "type": "pull_scheduled_merge"
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "its conversation",
+  "method": "activity",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "comments": [
+     {
+      "id": "11",
+      "kind": "issue-comment",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "body": "Looks right.",
+      "createdAt": "2026-01-01T12:00:01.000Z",
+      "url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-11",
+      "path": null,
+      "reviewState": null,
+      "reactions": [
+       {
+        "content": "thumbs-up",
+        "count": 1,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": false
+       }
+      ]
+     },
+     {
+      "id": "12",
+      "kind": "review-comment",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "body": "This line.",
+      "createdAt": "2026-01-01T12:00:02.000Z",
+      "url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-12",
+      "path": "a",
+      "reviewState": null,
+      "reactions": []
+     },
+     {
+      "id": "review:7",
+      "kind": "review",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "body": "Fine",
+      "createdAt": "2026-01-01T12:00:03.000Z",
+      "url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-13",
+      "path": null,
+      "reviewState": "CHANGES_REQUESTED",
+      "reactions": []
+     },
+     {
+      "id": "15",
+      "kind": "issue-comment",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "body": "Again.",
+      "createdAt": "2026-01-01T12:00:05.000Z",
+      "editedAt": "2026-01-01T13:00:00.000Z",
+      "url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-15",
+      "path": null,
+      "reviewState": null,
+      "reactions": []
+     }
+    ],
+    "commentCount": 4,
+    "commentsTruncated": false,
+    "reviewThreads": [
+     {
+      "id": "12",
+      "path": "a",
+      "line": 4,
+      "side": "left",
+      "isResolved": false,
+      "isOutdated": false,
+      "comments": [
+       {
+        "id": "12",
+        "kind": "review-comment",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/a.png"
+        },
+        "body": "This line.",
+        "createdAt": "2026-01-01T12:00:02.000Z",
+        "url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-12",
+        "path": "a",
+        "reviewState": null,
+        "reactions": []
+       }
+      ]
+     }
+    ],
+    "commits": [
+     {
+      "oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "messageHeadline": "A change",
+      "committedDate": "2026-01-01T00:00:00.000Z",
+      "authors": [
+       {
+        "login": "Author One",
+        "name": "Author One",
+        "avatarUrl": null
+       }
+      ],
+      "additions": 3,
+      "deletions": 1
+     }
+    ],
+    "reactions": [
+     {
+      "content": "heart",
+      "count": 2,
+      "actors": [
+       "author-one"
+      ],
+      "viewerHasReacted": true
+     }
+    ]
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/4/comments",
+    "reply": {
+     "body": [
+      {
+       "id": 11,
+       "body": "Looks right.",
+       "user": {
+        "login": "author-one",
+        "full_name": "Author One",
+        "avatar_url": "https://example.test/a.png"
+       },
+       "created_at": "2026-01-01T12:00:01Z",
+       "updated_at": "2026-01-01T12:00:01Z",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-11"
+      },
+      {
+       "id": 15,
+       "body": "Again.",
+       "user": {
+        "login": "author-one",
+        "full_name": "Author One",
+        "avatar_url": "https://example.test/a.png"
+       },
+       "created_at": "2026-01-01T12:00:05Z",
+       "updated_at": "2026-01-01T13:00:00Z",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-15"
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4/reviews?limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "id": 7,
+       "body": "Fine",
+       "user": {
+        "login": "author-one",
+        "full_name": "Author One",
+        "avatar_url": "https://example.test/a.png"
+       },
+       "state": "REQUEST_CHANGES",
+       "submitted_at": "2026-01-01T12:00:03Z",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-13",
+       "comments_count": 1
+      },
+      {
+       "id": 8,
+       "body": "",
+       "user": {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       "state": "PENDING",
+       "submitted_at": "2026-01-01T12:00:04Z",
+       "comments_count": 1
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4/commits?files=false&verification=false&limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "author": null,
+       "commit": {
+        "message": "A change\n\nWhy.",
+        "author": {
+         "name": "Author One"
+        },
+        "committer": {
+         "date": "2026-01-01T00:00:00Z"
+        }
+       },
+       "parents": [
+        {
+         "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+       ],
+       "stats": {
+        "additions": 3,
+        "deletions": 1
+       }
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/4/reactions?limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "content": "heart",
+       "user": {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       }
+      },
+      {
+       "content": "heart",
+       "user": {
+        "login": "author-one",
+        "full_name": "Author One",
+        "avatar_url": "https://example.test/a.png"
+       }
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4/reviews/7/comments",
+    "reply": {
+     "body": [
+      {
+       "id": 12,
+       "body": "This line.",
+       "user": {
+        "login": "author-one",
+        "full_name": "Author One",
+        "avatar_url": "https://example.test/a.png"
+       },
+       "created_at": "2026-01-01T12:00:02Z",
+       "updated_at": "2026-01-01T12:00:02Z",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/4#issuecomment-12",
+       "path": "a",
+       "position": 0,
+       "original_position": 4,
+       "commit_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "original_commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "resolver": null
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/comments/11/reactions",
+    "reply": {
+     "body": [
+      {
+       "content": "+1",
+       "user": {
+        "login": "author-one",
+        "full_name": "Author One",
+        "avatar_url": "https://example.test/a.png"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/comments/15/reactions",
+    "reply": {
+     "body": null
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/comments/13/reactions",
+    "reply": {
+     "body": null
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/issues/comments/12/reactions",
+    "reply": {
+     "body": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "its changes",
+  "method": "diff",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "patch": "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-one\n+two\n",
+    "truncated": false,
+    "nextCursor": null
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4.diff",
+    "reply": {
+     "text": "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-one\n+two\n"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the summary of 4",
+  "method": "summary",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 4
+  },
+  "options": {
+   "bypassCache": true
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "projectId": "app",
+    "repository": "acme/app",
+    "number": 4,
+    "title": "Change 4",
+    "url": "https://forgejo.example.test/acme/app/pulls/4",
+    "state": "open",
+    "headBranch": "feature/4",
+    "baseBranch": "main",
+    "closedAt": null,
+    "mergedAt": null,
+    "updatedAt": "2026-01-02T00:00:04.000Z",
+    "observedAt": 1798041658518,
+    "isDraft": false,
+    "author": {
+     "login": "author-one",
+     "name": "Author One",
+     "avatarUrl": "https://example.test/a.png"
+    },
+    "additions": 3,
+    "deletions": 1,
+    "mergeability": "mergeable"
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4",
+    "reply": {
+     "body": {
+      "number": 4,
+      "title": "Change 4",
+      "body": "What change 4 does.",
+      "html_url": "https://forgejo.example.test/acme/app/pulls/4",
+      "user": {
+       "login": "author-one",
+       "full_name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "state": "open",
+      "merged": false,
+      "mergeable": true,
+      "is_locked": false,
+      "head": {
+       "ref": "feature/4",
+       "label": "feature/4",
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "base": {
+       "ref": "main",
+       "label": "main",
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-01-01T01:00:00+01:00",
+      "updated_at": "2026-01-02T00:00:04Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": null,
+      "merged_by": null,
+      "additions": 3,
+      "deletions": 1,
+      "changed_files": 2,
+      "labels": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       }
+      ],
+      "requested_reviewers": [
+       {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       null
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a label put on",
+  "method": "setLabels",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 4,
+   "labels": [
+    "docs"
+   ],
+   "applied": true
+  },
+  "answer": {
+   "ok": null
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app",
+    "reply": {
+     "body": {
+      "full_name": "acme/app",
+      "permissions": {
+       "push": true,
+       "admin": false
+      },
+      "allow_merge_commits": true,
+      "allow_squash_merge": false,
+      "allow_rebase": true,
+      "allow_rebase_update": false
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4",
+    "reply": {
+     "body": {
+      "number": 4,
+      "title": "Change 4",
+      "body": "What change 4 does.",
+      "html_url": "https://forgejo.example.test/acme/app/pulls/4",
+      "user": {
+       "login": "author-one",
+       "full_name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "state": "open",
+      "merged": false,
+      "mergeable": true,
+      "is_locked": false,
+      "head": {
+       "ref": "feature/4",
+       "label": "feature/4",
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "base": {
+       "ref": "main",
+       "label": "main",
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-01-01T01:00:00+01:00",
+      "updated_at": "2026-01-02T00:00:04Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": null,
+      "merged_by": null,
+      "additions": 3,
+      "deletions": 1,
+      "changed_files": 2,
+      "labels": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       }
+      ],
+      "requested_reviewers": [
+       {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       null
+      ]
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo",
+      "full_name": "",
+      "avatar_url": ""
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "repos/acme/app/labels?limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "id": 1,
+       "name": "bug",
+       "color": "d73a4a",
+       "description": ""
+      },
+      {
+       "id": 2,
+       "name": "docs",
+       "color": "0075ca",
+       "description": "Words"
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "orgs/acme/labels?limit=50&page=1",
+    "reply": {
+     "body": [
+      {
+       "id": 9,
+       "name": "team/alpha",
+       "color": "ededed",
+       "description": "Whose it is"
+      },
+      {
+       "id": 10,
+       "name": "docs",
+       "color": "000000"
+      }
+     ],
+     "more": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "repos/acme/app/issues/4/labels",
+    "body": {
+     "labels": [
+      2
+     ]
+    },
+    "reply": {
+     "body": null,
+     "status": 201
+    }
+   }
+  ]
+ }
+]

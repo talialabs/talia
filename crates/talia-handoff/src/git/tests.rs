@@ -498,3 +498,42 @@ async fn no_filter_or_fsmonitor_here_runs_a_file_that_was_sent() {
     let note = Path::new(&applied.worktree_path).join("note.txt");
     assert_eq!(fs::read_to_string(note).unwrap(), "note\n");
 }
+
+#[tokio::test]
+async fn a_worktree_git_did_not_finish_is_not_moved() {
+    let world = World::new();
+    let source = &world.source;
+    write(source, ".gitattributes", "z.txt filter=slow\n");
+    write(source, "z.txt", "last\n");
+    world.commit(source, "Filtered");
+    // `git worktree add`, killed while it fills the folder.
+    let kill = "kill -9 $(ps -o ppid= -p $PPID) $PPID";
+    world.git(source, &["config", "filter.slow.smudge", kill]);
+    let half = world.dir.path().join("half");
+    let added = Command::new("git")
+        .args(["worktree", "add", "--quiet", "-b", "half"])
+        .arg(&half)
+        .current_dir(source)
+        .env_clear()
+        .envs(environment(world.dir.path()))
+        .status()
+        .unwrap();
+    assert!(!added.success() && half.join(".git").is_file());
+    assert!(!half.join("z.txt").exists());
+
+    let tip = world.git(&half, &["rev-parse", "HEAD"]);
+    let thread = thread();
+    let request = PackRequest {
+        thread: &thread,
+        cwd: half.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        confirming: false,
+        extras: Vec::new(),
+    };
+    let refused = pack_from(&world.repo(), &half, &tip, request).await;
+    let message = refused.err().expect("it is not refused").message;
+    assert!(
+        message.starts_with("git did not finish checking out this worktree."),
+        "{message}"
+    );
+}

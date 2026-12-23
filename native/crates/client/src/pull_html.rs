@@ -3,9 +3,10 @@
 //! is left as its words: nothing a chip sends to an agent is missing from the screen.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::ops::Range;
 
-use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
+use rune_markdown::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 /// Where the Markdown reads raw HTML: each block and each tag within a line, in order.
 fn raw(body: &str) -> Vec<(Range<usize>, bool)> {
@@ -290,38 +291,144 @@ pub fn readable(body: &str) -> Cow<'_, str> {
     Cow::Owned(written.out)
 }
 
-/// `body` without its scripts and styles, which no reader sees.
+/// `markdown` without what a reader of it is not shown: each piece of the source that no drawn
+/// part of it covers, so that a form nobody thought of is left out too. The marks of the Markdown
+/// itself have no letter or digit and stay. A link's address is kept beside it; its title and a
+/// picture's words are not.
 #[must_use]
-pub fn without_scripts(body: &str) -> Cow<'_, str> {
-    let found = raw(body);
-    let mut out = String::new();
-    let mut from = 0;
-    for (range, _) in found {
-        let mut at = range.start.max(from);
-        while at < range.end {
-            let Some(next) = body[at..range.end].find('<') else {
-                break;
-            };
-            at += next;
-            let Some(length) = markup(&body[at..]) else {
-                at += 1;
-                continue;
-            };
-            let (element, closes) = name(&body[at..at + length]);
-            if !closes && matches!(element.as_str(), "script" | "style") {
-                out.push_str(&body[from..at]);
-                from = closed(body, at + length, &element);
-                at = from;
-            } else {
-                at += length;
+pub fn drawn(markdown: &str) -> Cow<'_, str> {
+    let options = Options::ENABLE_TABLES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS;
+    let events: Vec<(Event<'_>, Range<usize>)> = Parser::new_ext(markdown, options)
+        .into_offset_iter()
+        .collect();
+    // A footnote that nothing cites is not shown.
+    let cited: HashSet<&str> = (events.iter())
+        .filter_map(|(event, _)| match event {
+            Event::FootnoteReference(label) => Some(&**label),
+            _ => None,
+        })
+        .collect();
+    let mut shown = vec![false; markdown.len()];
+    let mut never: Vec<Range<usize>> = Vec::new();
+    // Addresses written after what they belong to, and where each goes.
+    let mut beside: Vec<(usize, String)> = Vec::new();
+    let mut pictures = 0_usize;
+    for (event, range) in &events {
+        let range = range.clone();
+        match event {
+            Event::Text(_) | Event::Code(_) if pictures == 0 => shown[range].fill(true),
+            Event::FootnoteReference(_) | Event::TaskListMarker(_) => shown[range].fill(true),
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                // The language is shown; what stands after it is not.
+                let language = info.split_whitespace().next().unwrap_or_default();
+                if let Some(at) = markdown[range.clone()].find(language) {
+                    let at = range.start + at;
+                    shown[at..at + language.len()].fill(true);
+                }
             }
+            Event::Start(Tag::FootnoteDefinition(label)) => {
+                let mark = format!("[^{label}]:");
+                match markdown[range.clone()].find(&mark) {
+                    Some(at) if cited.contains(&**label) => {
+                        let at = range.start + at;
+                        shown[at..at + mark.len()].fill(true);
+                    }
+                    _ => never.push(range),
+                }
+            }
+            Event::Start(
+                tag @ (Tag::Link {
+                    link_type,
+                    dest_url,
+                    ..
+                }
+                | Tag::Image {
+                    link_type,
+                    dest_url,
+                    ..
+                }),
+            ) => {
+                if matches!(tag, Tag::Image { .. }) {
+                    pictures += 1;
+                }
+                if matches!(link_type, LinkType::Autolink | LinkType::Email) || dest_url.is_empty()
+                {
+                    continue;
+                }
+                let written = &markdown[range.clone()];
+                let here = written.rfind("](").and_then(|at| {
+                    let after = &written[at + 2..];
+                    let after = after.strip_prefix('<').unwrap_or(after);
+                    after
+                        .starts_with(&**dest_url)
+                        .then(|| range.start + written.len() - after.len())
+                });
+                match here {
+                    Some(at) => shown[at..at + dest_url.len()].fill(true),
+                    None => beside.push((range.end, format!(" ({dest_url})"))),
+                }
+            }
+            Event::End(TagEnd::Image) => pictures = pictures.saturating_sub(1),
+            _ => {}
         }
     }
-    if from == 0 {
-        return Cow::Borrowed(body);
+    for range in never {
+        shown[range].fill(false);
     }
-    out.push_str(&body[from..]);
+    // The runs of what is neither shown nor space, and which of them say something.
+    let mut out = String::with_capacity(markdown.len());
+    let mut kept = 0;
+    let mut piece: Option<usize> = None;
+    beside.sort_by_key(|one| one.0);
+    let mut beside = beside.into_iter().peekable();
+    let ends = markdown.char_indices().chain([(markdown.len(), ' ')]);
+    for (at, one) in ends {
+        // A bracket ends a piece, so that one dropped does not take the brackets of its link.
+        let apart = one.is_whitespace() || matches!(one, '[' | ']' | '(');
+        let hidden = at < markdown.len() && !shown[at] && !apart;
+        let due = beside.peek().is_some_and(|next| next.0 <= at);
+        if hidden && !due {
+            piece.get_or_insert(at);
+            continue;
+        }
+        if let Some(start) = piece.take()
+            && says(markdown, start..at)
+        {
+            out.push_str(&markdown[kept..start]);
+            kept = at;
+        }
+        while let Some((end, address)) = beside.next_if(|next| next.0 <= at) {
+            out.push_str(&markdown[kept..end.max(kept)]);
+            kept = end.max(kept);
+            out.push_str(&address);
+        }
+        if hidden {
+            piece = Some(at);
+        }
+    }
+    if out.is_empty() && kept == 0 {
+        return Cow::Borrowed(markdown);
+    }
+    out.push_str(&markdown[kept..]);
     Cow::Owned(out)
+}
+
+/// Whether a piece that is not drawn could tell an agent anything: it has a letter or a digit and
+/// is not the number of a list's item.
+fn says(markdown: &str, piece: Range<usize>) -> bool {
+    let words = &markdown[piece.clone()];
+    if !words.chars().any(char::is_alphanumeric) {
+        return false;
+    }
+    let number = words
+        .strip_suffix(['.', ')'])
+        .is_some_and(|digits| digits.len() <= 9 && digits.bytes().all(|b| b.is_ascii_digit()));
+    let before = markdown[..piece.start].rsplit('\n').next();
+    let starts = before.is_some_and(|one| one.chars().all(|c| c.is_whitespace() || c == '>'));
+    !(number && starts)
 }
 
 #[cfg(test)]
@@ -331,7 +438,7 @@ mod tests {
     use crate::pull_ask;
 
     /// The words a reader of the drawn Markdown sees, and whether any HTML is left to be dropped.
-    fn drawn(markdown: &str) -> (Vec<String>, bool) {
+    fn drawn_words(markdown: &str) -> (Vec<String>, bool) {
         let mut text = String::new();
         let mut left = false;
         for event in Parser::new_ext(markdown, Options::ENABLE_TABLES) {
@@ -377,7 +484,7 @@ mod tests {
             format!("Looks good.\n\n<span>{run}"),
         ];
         for body in &cases {
-            let (screen, left) = drawn(&readable(body));
+            let (screen, left) = drawn_words(&readable(body));
             let sent = words(&chip(body));
             assert!(!left, "{body:?}");
             for word in words(&format!("Looks good {run}")) {
@@ -406,6 +513,48 @@ mod tests {
         }
         let hidden = "a\u{200B}b\u{202E}c\u{E0041}d 👩\u{200D}💻";
         assert_eq!(chip(hidden), "bea: abcd 👩\u{200D}💻");
+    }
+
+    #[test]
+    fn what_is_not_drawn_does_not_go_to_an_agent() {
+        for body in [
+            "[//]: # (SECRET)",
+            "Fine.\n\n[x]: http://a.invalid \"SECRET\"",
+            "| a |\n|---|\n| b | SECRET |",
+            "``` rust SECRET\nfine\n```",
+            "Fine.\n\n[^9]: SECRET",
+            "Fine.\n\n<!--> SECRET -->",
+            "[Fine](http://a.invalid \"SECRET\")",
+            "![SECRET](http://a.invalid/b.png)",
+            "<p title=\"SECRET\">Fine.</p>",
+            "<img src=\"http://a.invalid/b.png\" alt=\"SECRET\">",
+        ] {
+            assert!(!chip(body).contains("SECRET"), "{body:?}: {}", chip(body));
+        }
+        // What HTML cannot be drawn is drawn as its words, and so sent.
+        for body in ["<? shown ?>", "<!X shown>", "<![CDATA[ shown ]]>"] {
+            let (screen, _) = drawn_words(&readable(body));
+            let sent = chip(body).contains("shown");
+            assert_eq!(screen.contains(&"shown".to_owned()), sent, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_drawn_goes_as_it_was_written() {
+        for body in [
+            "# Title\n\n1. one\n2. **two** and ~~three~~\n\n> quoted [a](http://a.invalid) <http://b.invalid>",
+            "| a | b |\n|:--|--:|\n| c | d |\n\n- [x] done\n- [ ] not &amp; done",
+            "```rust\nlet a = 1; // <!-- kept -->\n```\n\nA note[^n] \\* here.\n\n[^n]: The note.",
+            "![](http://a.invalid/b.png) שלום\u{200F}! 👩\u{200D}💻 ok",
+        ] {
+            assert_eq!(drawn(body), body);
+        }
+        // An address that stands apart from its link is written beside it.
+        let apart = drawn("[a][r] and more\n\n[r]: http://a.invalid");
+        assert!(
+            apart.starts_with("[a][] (http://a.invalid) and more"),
+            "{apart}"
+        );
     }
 
     #[test]
