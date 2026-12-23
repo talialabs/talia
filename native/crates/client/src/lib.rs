@@ -57,6 +57,7 @@ pub mod outside;
 pub mod pages;
 pub mod pairing;
 pub mod palette;
+pub mod pasted;
 pub mod places;
 pub mod preferences;
 pub mod project_setup;
