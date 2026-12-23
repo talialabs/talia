@@ -138,6 +138,7 @@ fn add_item(server: &Arc<str>, thread: &str) -> MenuItem {
         .key(format!("{KEY}-add-to-message"))
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.server_mut(&server) {
+                main.close_row_menu();
                 main.add_to_chat(&id);
                 composer::focus_shown(app, tx);
             }

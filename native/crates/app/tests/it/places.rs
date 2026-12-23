@@ -97,7 +97,8 @@ fn draft(runtime: &Runtime<App>) -> &str {
 #[test]
 fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
     let mut runtime = scene("tools");
-    writing(&mut runtime, "Look at @sig");
+    // Words no thread has: threads are offered above the files, and match on their branch too.
+    writing(&mut runtime, "Look at @src/sig");
     let (_, first) = asked(&runtime, "projects.searchEntries")[0].clone();
     assert_eq!(first["cwd"], "/work/lighthouse");
     // One search at a time: the words typed meanwhile are asked for when this one is answered.
@@ -106,7 +107,7 @@ fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
     found(&mut runtime, &["src/other.rs"]);
     found(&mut runtime, &["src/signal.rs", "src/signal/"]);
     let searches = asked(&runtime, "projects.searchEntries");
-    assert_eq!(searches.last().expect("a search").1["query"], "sig");
+    assert_eq!(searches.last().expect("a search").1["query"], "src/sig");
     assert!(runtime.find("suggestion:path:src/signal.rs").is_some());
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
@@ -138,6 +139,7 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
 
     right_click(&mut runtime, "t3");
     choose(&mut runtime, "Add to message");
+    assert!(runtime.find("thread-menu-menu").is_none());
     let words = main_of(&runtime).draft_words();
     assert!(words.contains("/thread/thread_t3)"), "{words}");
 
@@ -149,6 +151,7 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     let [left, top, wide, high] = into.expect("the message field").rect;
     let to = (left + wide / 2.0, top + high / 2.0);
     runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x + w / 2.0 + 20.0, y + h / 2.0);
     runtime.frame(crate::FRAME);
     runtime.pointer_move(to.0, to.1);
     settle(&mut runtime);
