@@ -146,6 +146,12 @@ impl Main {
             .retain(|entry| entry.thread != thread || !claims.contains(&entry.done.claim()));
     }
 
+    /// The offer, with what was thrown away, goes over to the screen that takes this one's
+    /// place.
+    pub(in crate::app) fn take_over_undos(&mut self, old: &mut Main) {
+        self.notices.undos = std::mem::take(&mut old.notices.undos);
+    }
+
     pub(super) fn expire_undos(&mut self, now: Millis) -> bool {
         let undos = &mut self.notices.undos;
         if std::mem::take(&mut undos.fresh) {
