@@ -155,6 +155,9 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         machines: &app.machines.known,
         links: main,
         beside: None,
+        html: &main.html,
+        dark,
+        place: crate::app::html::Place::Conversation,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())
@@ -164,6 +167,9 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.code_blocks.version(),
         main.viewer_version(),
         main.links.stamp(entry.row.key()),
+        main.html.version,
+        // What a row asks for is named by its pane.
+        main.pane(),
     );
     let deps = (entry.version, dark, now, tight, drawn);
     let card = (first_sent == Some(index))
@@ -226,6 +232,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
                 lines(text, 75) * 22.0 + 68.0 + media
             }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
+            Kind::Page(page) => f32::from(u16::try_from(page.height).unwrap_or(u16::MAX)) + 12.0,
             _ => 32.0,
         },
         Row::Answer(item) => match &item.kind {

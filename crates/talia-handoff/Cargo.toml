@@ -35,6 +35,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
+talia-vcs = { path = "../talia-vcs" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

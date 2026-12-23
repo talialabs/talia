@@ -499,7 +499,7 @@ impl Main {
     /// window with its name.
     pub(super) fn say_in(&mut self, thread: Option<&str>, words: String) {
         if let Some(pane) = thread.and_then(|thread| self.pane_of(thread)) {
-            self.in_pane(pane, |main| main.notice = Some(words));
+            self.in_pane(pane, |main| main.say_here(words));
             return;
         }
         let title = thread.and_then(|id| {
@@ -648,6 +648,7 @@ impl Main {
         self.watch_shown_tab();
         self.watch_device(None);
         self.follow_suggestion();
+        self.sync_device_tools();
     }
 
     /// What the server has sent of the pane's thread.

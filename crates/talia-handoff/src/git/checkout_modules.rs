@@ -12,6 +12,7 @@ use talia_git::SubmoduleMode;
 use tokio_util::sync::CancellationToken;
 
 use super::apply::ApplyRequest;
+use super::filters::{self, Arrived, CheckedOut};
 use super::lfs;
 use super::modules::{self, Declarations, Gitlinks, under};
 use super::run::Repo;
@@ -341,6 +342,8 @@ struct Cloning<'a> {
     fenced: bool,
     /// The submodule being cloned, for the message of a time limit.
     at: &'a Mutex<String>,
+    /// Files under a filter, which did not run.
+    as_stored: &'a Mutex<Vec<Arrived>>,
 }
 
 impl Cloning<'_> {
@@ -468,6 +471,19 @@ impl Cloning<'_> {
         if !status.stdout.is_empty() || status.stdout_truncated {
             return Err(failed());
         }
+        let made = CheckedOut {
+            tree: commit,
+            tip: commit,
+            staged: None,
+            prefix: display,
+        };
+        let found = filters::settle(&own, &dir, &made).await?;
+        let mut as_stored = self
+            .as_stored
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        as_stored.extend(found);
+        drop(as_stored);
         Ok(own)
     }
 
@@ -517,17 +533,19 @@ pub(super) async fn check_out(
     folder: &Path,
     plan: &Plan,
     stop: &CancellationToken,
-) -> Result<(), Refusal> {
+) -> Result<Vec<Arrived>, Refusal> {
     if plan.mode == SubmoduleMode::None || plan.modules.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let limit = stop.child_token();
     let repo = repo.stopped_by(&limit);
     let at = Mutex::new(String::new());
+    let as_stored = Mutex::new(Vec::new());
     let cloning = Cloning {
         mode: plan.mode,
         fenced: plan.fenced,
         at: &at,
+        as_stored: &as_stored,
     };
     let mut work = std::pin::pin!(cloning.level(&repo, folder, &plan.modules, "", 0));
     // The limit first: once it has passed, it is why the work ends.
@@ -542,7 +560,9 @@ pub(super) async fn check_out(
                 "Checking out submodule {at} took too long. Check network speed or repository access on this machine, then move again."
             )))
         }
-        done = &mut work => done,
+        done = &mut work => done.map(|()| {
+            std::mem::take(&mut *as_stored.lock().unwrap_or_else(PoisonError::into_inner))
+        }),
     }
 }
 

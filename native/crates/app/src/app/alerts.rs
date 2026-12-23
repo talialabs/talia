@@ -1,22 +1,23 @@
 //! Being told of threads: what each server's list says is put to a `Watch` of its own, and what
-//! one finds worth telling goes to the system as a notification, or is heard as a sound. The number
-//! on the Dock icon adds the notifications up.
+//! one finds worth telling goes to the system as a notification. The number on the Dock icon adds
+//! them all up.
 //!
 //! [`tick`] decides and leaves its orders in [`Device::orders`]; [`System`], which only the app a
 //! user starts has, carries them out. Without one they stay there.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
+use super::chimes::Chimes;
 use rune::{AppHandle, Taskbar, Tx, WakeKey, WindowHandle};
 use rune_notify::{Notification, Permission, PermissionOptions};
-use talia_native_client::alerts::{Alert, Kind, Preferences, Watch};
+use talia_native_client::alerts::{Alert, Kind, Mode, Preferences, Status, Watch};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 
+use super::notices::Notice;
 use super::{App, Main, Screen};
-use crate::sounds::Sounds;
 
 /// The end of a completion's grace.
 const GRACE_OVER: WakeKey = WakeKey::new(3);
@@ -48,13 +49,13 @@ pub enum Order {
         title: &'static str,
         body: String,
     },
-    /// The app's own sound for an alert.
-    Sound(Kind),
     Remove {
         of: Told,
     },
     /// The number on the Dock icon.
     Badge(u32),
+    /// The app's own sound for this kind of alert.
+    Chime(Kind),
 }
 
 /// What is kept with a server's screen.
@@ -63,8 +64,20 @@ pub struct State {
     watch: Watch,
     /// The list as last put to the watch; none while it is not live.
     listed: Option<Arc<ShellView>>,
+    /// The messages in the window that tell of a thread.
+    toasts: Vec<Toast>,
+    /// A thread whose message asked to be opened, for [`tick`] to take: it can be of another
+    /// server.
+    go: Option<Told>,
     /// A choice made on the settings page, for [`tick`] to take.
     asked: Option<Preferences>,
+}
+
+/// A message in the window that tells of a thread.
+struct Toast {
+    of: Told,
+    notice: u64,
+    visited_at: Option<Millis>,
 }
 
 /// The settings of this device, and what the last try to change them came to.
@@ -79,6 +92,7 @@ pub struct Device {
     /// The notifications that are out, of all servers, each with until when its thread had been
     /// seen then.
     pending: HashMap<Told, Option<Millis>>,
+    chimes: Chimes,
     pub orders: Vec<Order>,
 }
 
@@ -87,23 +101,18 @@ pub struct Device {
 pub struct System {
     window: WindowHandle,
     handle: AppHandle<App>,
-    sounds: Arc<Mutex<Sounds>>,
 }
 
 impl System {
     #[must_use]
     pub fn new(window: WindowHandle, handle: AppHandle<App>) -> Self {
-        Self {
-            window,
-            handle,
-            sounds: Arc::default(),
-        }
+        Self { window, handle }
     }
 
     fn carry_out(&self, order: Order) {
         match order {
             Order::Post { of, title, body } => {
-                // Silent, as the web app's: what is heard is the app's own sound.
+                // The app's own sound is played beside it, so the system's stays silent.
                 let note = Notification::new(of.id(), title)
                     .body(body)
                     .info(SERVER, of.server)
@@ -111,15 +120,13 @@ impl System {
                     .sound(false);
                 rune_notify::post(&note);
             }
-            Order::Sound(kind) => {
-                let mut sounds = self.sounds.lock().unwrap_or_else(PoisonError::into_inner);
-                sounds.play(kind);
-            }
             Order::Remove { of } => rune_notify::remove(&[&of.id()]),
             Order::Badge(count) => {
                 let said = format!("{count} threads to look at");
                 self.window.set_taskbar(Taskbar::new().badge(count, said));
             }
+            // Played from [`Device`], which keeps the players.
+            Order::Chime(_) => {}
         }
     }
 
@@ -134,16 +141,8 @@ impl System {
 }
 
 impl Device {
-    /// `here`: the user is at the window, where the lists say it themselves. A sound is heard there
-    /// too, as in the web app.
-    fn tell(&mut self, server: &str, alert: Alert, preferences: Preferences, here: bool) {
-        if !preferences.tells(alert.kind) {
-            return;
-        }
-        if preferences.mode.sounds() {
-            self.orders.push(Order::Sound(alert.kind));
-        }
-        if here || !preferences.mode.notifies() {
+    fn tell(&mut self, server: &str, alert: Alert, preferences: Preferences) {
+        if !preferences.posts(alert.kind) {
             return;
         }
         let of = Told {
@@ -203,6 +202,49 @@ impl Main {
         self.alerts.asked = Some(chosen);
     }
 
+    /// Whether a pane shows this thread with nothing over it.
+    fn shows_thread(&self, thread: &str) -> bool {
+        // A new tab is drawn in its own pane: the others stay in sight.
+        self.settings_page().is_none()
+            && self.pages.open.is_none()
+            && self.pane_of(thread).is_some()
+    }
+
+    /// The web app's toast of a thread (`ThreadNotificationCoordinator`), with "Open thread".
+    pub(crate) fn toast(&mut self, of: Told, alert: Alert) {
+        let title = alert.title();
+        let notice = match (alert.kind, alert.status) {
+            (Kind::Completion, _) => Notice::success(title),
+            (_, Status::Failed) => Notice::error(title),
+            _ => Notice::warning(title),
+        };
+        let there = of.clone();
+        let notice = notice
+            .text(alert.body)
+            .no_copy()
+            .action("Open thread", move |main| main.alerts.go = Some(there));
+        let notice = self.notify(notice);
+        self.alerts.toasts.push(Toast {
+            of,
+            notice,
+            visited_at: alert.visited_at,
+        });
+    }
+
+    /// The messages of a thread that has been read go: visited elsewhere, gone, or opened here.
+    fn close_toasts(&mut self, server: &str, read: &[u64], off: bool) {
+        for toast in std::mem::take(&mut self.alerts.toasts) {
+            let seen = off
+                || read.contains(&toast.notice)
+                || toast.of.server == server && self.shows_thread(&toast.of.thread);
+            if seen {
+                self.dismiss_notice(toast.notice);
+            } else if self.has_notice(toast.notice) {
+                self.alerts.toasts.push(toast);
+            }
+        }
+    }
+
     /// Opens the thread of a notification that was clicked.
     pub fn open_told(&mut self, thread: &str) {
         if self.view.shell.thread(thread).is_some() {
@@ -233,7 +275,6 @@ impl App {
     /// Takes a choice of the settings page. Turning notifications on asks the system first.
     pub fn choose_alerts(&mut self, chosen: Preferences) {
         self.notices.problem = None;
-        // Only notifications are asked for: a sound needs no permission.
         let turned_on = chosen.mode.notifies() && chosen.mode != self.alerts().mode;
         match &self.notices.system {
             Some(system) if turned_on => system.ask(chosen),
@@ -247,10 +288,9 @@ impl App {
             Permission::Unavailable => {
                 self.notices.problem = Some(
                     if cfg!(target_os = "macos") {
-                        "Notifications need talia as an app: this one runs outside an app bundle. \
-                         Sound only is still available."
+                        "Notifications need talia as an app: this one runs outside an app bundle."
                     } else {
-                        "No notification service answers here. Sound only is still available."
+                        "No notification service answers here."
                     }
                     .to_owned(),
                 );
@@ -258,7 +298,7 @@ impl App {
             _ => {
                 self.notices.problem = Some(
                     "Allow notifications for talia in your system settings, then choose this \
-                     option again. Sound only is still available."
+                     option again."
                         .to_owned(),
                 );
             }
@@ -281,7 +321,13 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         app.choose_alerts(chosen);
     }
     let preferences = app.alerts();
-    // In a window the user is at, the lists say it themselves.
+    let go = app.main_mut().and_then(|main| main.alerts.go.take());
+    let went = go.is_some();
+    if let Some(of) = go {
+        clicked(app, &of, tx);
+    }
+    // In a window the user is at, the lists say it themselves, and a message in the window where
+    // one was asked for.
     let here = app.main().map_or(!app.away, Main::viewing);
     let App {
         screen,
@@ -294,12 +340,37 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         Screen::Main(main) => Some((current.as_str(), &mut **main)),
         Screen::Pairing(_) => None,
     };
+    let out: Vec<(Told, Option<Millis>, u64)> = match &shown {
+        Some((_, main)) => { main.alerts.toasts.iter() }
+            .map(|toast| (toast.of.clone(), toast.visited_at, toast.notice))
+            .collect(),
+        None => Vec::new(),
+    };
+    let mut read = Vec::new();
+    let mut told = Vec::new();
     let mut servers = Vec::new();
     let mut due: Option<Millis> = None;
     for (server, main) in shown.into_iter().chain(machines.parked_mut()) {
         for alert in main.watch_threads(now) {
-            notices.tell(server, alert, preferences, here);
+            // Heard wherever the user is, once for all the threads of this look.
+            let chime = Order::Chime(alert.kind);
+            if preferences.sounds(alert.kind) && !notices.orders.contains(&chime) {
+                notices.orders.push(chime);
+            }
+            if !here {
+                notices.tell(server, alert, preferences);
+            } else if preferences.in_app {
+                let of = Told {
+                    server: server.to_owned(),
+                    thread: alert.thread.clone(),
+                };
+                told.push((of, alert));
+            }
         }
+        let over = out
+            .iter()
+            .filter(|(of, seen, _)| of.server == server && main.has_read(&of.thread, *seen));
+        read.extend(over.map(|(_, _, notice)| *notice));
         notices.close(|of, seen| of.server == server && main.has_read(&of.thread, seen));
         let next = main.alerts.watch.next_due();
         due = due.into_iter().chain(next).min();
@@ -307,6 +378,15 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     }
     if let Some(due) = due {
         tx.wake_at_unix_key(GRACE_OVER, due);
+    }
+    if let Screen::Main(main) = screen {
+        let off = preferences.mode == Mode::Off && !preferences.in_app;
+        main.close_toasts(&current, &read, off);
+        for (of, alert) in told {
+            if of.server != current || !main.shows_thread(&of.thread) {
+                main.toast(of, alert);
+            }
+        }
     }
     // Everything once the user is here; and what is of a server that was removed.
     let all = here || !preferences.mode.notifies();
@@ -319,10 +399,13 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     // Without a system they stay where a test can read them.
     if let Some(system) = notices.system.clone() {
         for order in std::mem::take(&mut notices.orders) {
-            system.carry_out(order);
+            match order {
+                Order::Chime(kind) => notices.chimes.play(kind),
+                order => system.carry_out(order),
+            }
         }
     }
-    asked.is_some()
+    asked.is_some() || went
 }
 
 /// A notification was clicked: the window comes forward and shows its server and thread.

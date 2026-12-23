@@ -18,6 +18,7 @@ use talia_native_client::turns::queue;
 use talia_native_client::writing;
 
 use super::Main;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
@@ -95,10 +96,10 @@ impl Main {
         let id = self.new_id("command");
         let message = commands::message(&id, &thread, compact::COMMAND, Delivery::Auto);
         self.turns.compacting = true;
-        self.call(Call::command(message), |main, answer| {
+        self.call(Call::command(message), move |main, answer| {
             main.turns.compacting = false;
             if answer.is_err() {
-                main.notice = Some("Failed to compact context.".to_owned());
+                main.say(Some(&thread), "Failed to compact context.");
             }
         });
     }
@@ -240,7 +241,7 @@ impl Main {
             };
             edit.saving = false;
             if answer.is_err() {
-                main.notice = Some("Could not save the edited queued message.".to_owned());
+                main.say(Some(&thread), "Could not save the edited queued message.");
                 return;
             }
             let shown = main.thread_id() == Some(thread.as_str());
@@ -299,18 +300,39 @@ impl Main {
         if !gone {
             return;
         }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
         let Some(edit) = self.take_queued_edit() else {
             return;
         };
         let changed = self.message_words().trim() != edit.original.trim();
         if changed && edit.aside.is_empty() {
-            self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
+            self.lost_queued_edit(&thread, true);
             return;
         }
         self.set_message_words(edit.aside);
         if changed {
-            self.notice = Some("Your unsaved edit was discarded.".to_owned());
+            self.lost_queued_edit(&thread, false);
         }
+    }
+
+    /// The web app's message of an edit whose queued message is gone.
+    fn lost_queued_edit(&mut self, thread: &str, kept: bool) {
+        let row = self.view.shell.thread(thread);
+        let of = row.map_or_else(String::new, |row| format!(" in “{}”", row.title));
+        let fate = if kept {
+            "kept in the composer"
+        } else {
+            "discarded"
+        };
+        let title = "Queued message is no longer queued";
+        let notice = if kept {
+            Notice::info(title)
+        } else {
+            Notice::warning(title)
+        };
+        self.notify(notice.text(format!("Your unsaved edit{of} was {fate}.")));
     }
 
     /// "Send now": into the turn that runs, or with nothing running as a turn of its own.
@@ -385,7 +407,7 @@ impl Main {
         self.notice = None;
         self.call(Call::command(command), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{failed}. {}", refusal.text));
+                main.notify(Notice::error(failed).text(refusal.text));
             }
         });
     }

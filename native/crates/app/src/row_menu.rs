@@ -11,11 +11,12 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar, tabs_view};
+use crate::{composer, sidebar};
 
 pub const KEY: &str = "thread-menu";
 
 pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
+    crate::thread_menu_view::menu(app, shown, dark, layer);
     // The menu of a row is on the screen of the row's server.
     let Some((server, main)) = app.screen_with(shown, |screen| screen.row_menu().is_some()) else {
         return;
@@ -39,15 +40,10 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
-    // A tab's menu begins with what is done to the tab.
     // Into the message being written, which is on this server's screen.
     let adds = std::ptr::eq(main, shown)
         && main.thread_id().is_some_and(|open| open != row.id)
         && main.takes_quote();
-    let of_tab = !open.only_times && main.tab_menu().is_some();
-    if of_tab {
-        menu = tabs_view::entries(main, menu).separator();
-    }
     let entries = if open.only_times {
         if glance::woke(row) {
             let (id, of) = (row.id.clone(), Arc::clone(&server));
@@ -70,6 +66,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         actions::entries(row, app.now, main.offers())
     };
     for entry in entries {
+        menu = crate::thread_menu_view::organize(menu, main, &server, row, open.open, &entry);
         // With what hands the thread on, ahead of "Delete".
         if entry.action == RowAction::Delete && adds {
             menu = menu.separator().item(add_item(&server, &row.id));
@@ -80,20 +77,14 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         {
             menu = menu.separator().item(item);
         }
-        // "Organize" ends the block of the thread's name.
-        if entry.separated
-            && matches!(entry.action, RowAction::CopyLink | RowAction::CopyOther)
-            && let Some(item) =
-                crate::thread_groups_view::menu_entry(main, &server, row, open.open, KEY)
-        {
-            menu = menu.item(item);
-        }
         if entry.separated {
             menu = menu.separator();
         }
         let (id, action) = (row.id.clone(), entry.action);
+        let enabled =
+            entry.enabled && !(action == RowAction::RegenerateTitle && main.retitling(row));
         let words = match action {
-            RowAction::RegenerateTitle if !entry.enabled => "Regenerating…",
+            RowAction::RegenerateTitle if !enabled => "Regenerating…",
             action => action.words(),
         };
         let item = MenuItem::new(words)
@@ -101,9 +92,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
             // ends and "Mark unread" comes in.
             .key(format!("{KEY}-{action:?}"))
             // Once is enough.
-            .aria_disabled(
-                !entry.enabled || action == RowAction::Delete && main.is_deleting(&row.id),
-            );
+            .aria_disabled(!enabled || action == RowAction::Delete && main.is_deleting(&row.id));
         let list = match action {
             RowAction::Snooze => {
                 let times = { open.presets.iter() }
@@ -166,14 +155,14 @@ fn add_item(server: &Arc<str>, thread: &str) -> MenuItem {
         })
 }
 
-fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
+pub(crate) fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
     if let Some(text) = main.copied(thread, what) {
         tx.copy(text);
     }
 }
 
 /// What "Copy other" holds: the thread's name first, then where it works.
-fn others(server: &Arc<str>, row: &ThreadRow) -> Vec<MenuEntry> {
+pub(crate) fn others(server: &Arc<str>, row: &ThreadRow) -> Vec<MenuEntry> {
     let entry = |words: &str, what| {
         let (server, id) = (Arc::clone(server), row.id.clone());
         MenuEntry::item(
@@ -194,7 +183,7 @@ fn others(server: &Arc<str>, row: &ThreadRow) -> Vec<MenuEntry> {
 }
 
 /// The last of the times: a day and a time, or a length, of the user's own.
-fn custom_item(server: &Arc<str>, thread: &str) -> MenuItem {
+pub(crate) fn custom_item(server: &Arc<str>, thread: &str) -> MenuItem {
     let (server, id) = (Arc::clone(server), thread.to_owned());
     MenuItem::new("Custom…").on_select(move |app: &mut App| {
         let now = app.now;
@@ -205,7 +194,7 @@ fn custom_item(server: &Arc<str>, thread: &str) -> MenuItem {
 }
 
 /// One of the times a thread can be snoozed until.
-fn time_item(server: &Arc<str>, thread: &str, preset: &Preset) -> MenuItem {
+pub(crate) fn time_item(server: &Arc<str>, thread: &str, preset: &Preset) -> MenuItem {
     let (id, label, when) = (thread.to_owned(), preset.label.clone(), preset.when.clone());
     let server = Arc::clone(server);
     let preset = preset.clone();

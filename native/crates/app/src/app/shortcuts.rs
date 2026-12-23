@@ -48,6 +48,8 @@ pub struct State {
     now: Millis,
     /// The Keybindings page of the settings.
     settings: settings::State,
+    /// The rules whose keys the menu bar shows.
+    in_menu: Option<Rc<[Rule]>>,
     /// The modifiers of `thread.jump` are held.
     hints: Option<Hints>,
 }
@@ -389,6 +391,9 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.period.quarter", Reach::List, |main, _| {
         commands::usage_days(main, 90)
     }),
+    ("thread.undo", Reach::List, |main, _| {
+        main.undo_last_thread_action()
+    }),
     ("usage.period.week", Reach::List, |main, _| {
         commands::usage_days(main, 7)
     }),
@@ -421,8 +426,6 @@ pub const WAITING: &[&str] = &[
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
-    // Nothing keeps what a thread action undid.
-    "thread.undo",
 ];
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
@@ -521,15 +524,13 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
-    // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
-    // here. Escape is first for whatever is open.
-    let in_program = tx
-        .focused()
-        .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program
-        && !matches!(command.as_str(), "thread.previous" | "thread.next")
-        && !command.starts_with("preview.");
+    // While a terminal or a web page has the keyboard its keys are the program's, but for those
+    // the web app takes there; what the program leaves comes back here. Escape is first for
+    // whatever is open.
+    let kept = tx.focused().is_some_and(|key| {
+        let terminal = key.starts_with(&terminal_view::key(""));
+        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+    });
     if first && (kept || command == "thread.stop") {
         return false;
     }
@@ -537,6 +538,9 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return tx.key_repeat() || cycle_appearance(app);
     }
     let (name, number) = numbered(&command);
+    if name == "thread.undo" && several {
+        return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
+    }
     let to = match (name, number) {
         ("thread.next", None) => Some(Go::Next { back: false }),
         ("thread.previous", None) => Some(Go::Next { back: true }),
@@ -552,6 +556,17 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     // A held key runs a command once.
     tx.key_repeat() || app.go_in_list(to, tx)
+}
+
+/// The commands that work while a program has the keyboard: a web page, or a `terminal`, which
+/// gives up those of `handleBeforeKey` (`ThreadTerminalDrawer.tsx`).
+fn taken_from_program(command: &str, terminal: bool) -> bool {
+    matches!(command, "thread.previous" | "thread.next")
+        || command.starts_with("preview.")
+        || terminal
+            && (command == "diff.toggle"
+                || command.starts_with("terminal.")
+                || command.starts_with("thread.jump."))
 }
 
 impl Main {
@@ -622,7 +637,7 @@ impl Main {
     }
 
     /// The rules in effect now.
-    fn rules(&mut self) -> Rc<[Rule]> {
+    pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
         let sent = &self.server_config().value()["keybindings"];
         if let Some((of, rules)) = &self.shortcuts.rules
             && of == sent
@@ -722,6 +737,43 @@ impl Main {
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),
+        }
+    }
+}
+
+/// Puts the menu bar up anew: whether there is a server, and the bindings that are in effect.
+pub type MenuBar = Box<dyn Fn(bool, &[Rule])>;
+
+impl App {
+    pub(crate) fn tell_menu_bar(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let rules = self.main_mut().map(|main| {
+            let rules = main.rules();
+            main.shortcuts.in_menu = Some(rules.clone());
+            rules
+        });
+        if let Some(menu_bar) = &self.menu_bar {
+            match rules {
+                Some(rules) => menu_bar(true, &rules),
+                None => menu_bar(false, shortcuts::defaults()),
+            }
+        }
+    }
+
+    /// The menu bar is put up anew when the server's bindings changed.
+    pub(crate) fn follow_menu_keys(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let changed = self.main_mut().is_some_and(|main| {
+            let rules = main.rules();
+            let shown = main.shortcuts.in_menu.as_ref();
+            shown.is_none_or(|shown| !Rc::ptr_eq(shown, &rules))
+        });
+        if changed {
+            self.tell_menu_bar();
         }
     }
 }

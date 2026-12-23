@@ -13,7 +13,7 @@ impl Main {
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
         let (thread, said) = self.heard_where(thread, said);
         if let Some(pane) = self.pane_of(&thread) {
-            self.in_pane(pane, |main| main.notice = Some(said));
+            self.in_pane(pane, |main| main.say_here(said));
         } else {
             self.doubts.insert(thread, said);
         }

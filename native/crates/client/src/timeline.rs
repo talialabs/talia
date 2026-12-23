@@ -581,7 +581,11 @@ fn segment_rows(
         // What started the turn is its first line, folded or not.
         let stays = matches!(
             segment[index].kind,
-            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
+            Kind::Error(_)
+                | Kind::Plan { .. }
+                | Kind::Compaction { .. }
+                | Kind::Wake(_)
+                | Kind::Page(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());

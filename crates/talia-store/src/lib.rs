@@ -23,7 +23,7 @@ pub use error::{Error, Result};
 pub use files::{StateDir, refuse_if_missing};
 pub use migrations::{Applied, HEAD, History, MigrationProgress, check, manifest};
 pub use ownership::{OWNER_WATCH_INTERVAL, OwnerLock, is_owner_lock_held};
-pub use reclaim::{DatabaseSize, RewriteError, format_bytes};
+pub use reclaim::{DatabaseSize, RewriteError, format_bytes, temporary_directory};
 pub use row::{FromRow, Json, Query};
 pub use rusqlite;
 pub use store::{Options, Pending, RECLAIM_INTERVAL, Store, WriteTx};

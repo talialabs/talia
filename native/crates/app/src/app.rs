@@ -13,10 +13,12 @@ pub mod background;
 pub mod banners;
 pub mod browse;
 pub mod browser;
+pub mod browser_draw;
 pub mod browser_extras;
 mod calls;
 pub mod changes;
 mod children;
+mod chimes;
 pub mod code_blocks;
 pub mod codex_setup;
 pub mod commits;
@@ -37,6 +39,7 @@ pub mod forks;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod html;
 pub mod issue_links;
 pub mod issues;
 mod keeping;
@@ -77,6 +80,7 @@ pub mod scheduled;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
+pub use shortcuts::MenuBar;
 pub mod sign_in;
 pub mod starts;
 pub mod tabs;
@@ -161,7 +165,7 @@ pub struct App {
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
-    pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
     store: Store,
@@ -288,6 +292,8 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    /// The pictures of the pages an agent showed.
+    pub html: html::State,
     pub palette: palette::State,
     pub usage: usage::State,
     viewer: viewer::State,
@@ -300,6 +306,7 @@ pub struct Main {
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
+    pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
     pub devices_tools: devices_tools::State,
@@ -660,12 +667,6 @@ impl App {
         }
     }
 
-    pub(crate) fn tell_menu_bar(&self) {
-        if let Some(menu_bar) = &self.menu_bar {
-            menu_bar(self.main().is_some());
-        }
-    }
-
     pub fn pair(&mut self) {
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
@@ -774,7 +775,8 @@ pub enum Parting {
 /// A quit waits for the person's word while a definition file is not saved, and for the files of
 /// the panel, which are written by themselves.
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
-    if app.ask_before(Parting::Quit) {
+    // While the files are waited for or asked about, the drafts have been answered.
+    if app.leaving().is_none() && app.ask_before(Parting::Quit) {
         // The question is in the window, which may be hidden or minimised.
         tx.unhide_app();
         tx.focus_window("main");
@@ -785,11 +787,13 @@ pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
 }
 
 /// So does closing the window.
-pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
-    if app.ask_before(Parting::Close) {
+pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
+    if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
-    } else {
+    } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
+    } else {
+        CloseResponse::Defer
     }
 }
 
@@ -837,7 +841,11 @@ impl App {
                     tx.quit();
                 }
             }
-            Some(Parting::Close) if yes => tx.close_window(),
+            Some(Parting::Close) if yes => {
+                if self.files_allow(Parting::Close, tx) {
+                    tx.close_window();
+                }
+            }
             Some(Parting::Quit) => tx.cancel_quit(),
             Some(Parting::Close) | None => {}
         }
@@ -850,6 +858,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        main.commit_typed();
         main.flush_unsent();
     }
     app.flush_parked();
@@ -890,6 +899,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);
@@ -988,6 +998,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
@@ -1058,6 +1069,7 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            html: html::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
             viewer: viewer::State::default(),
@@ -1070,6 +1082,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
+            browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
             devices_tools: devices_tools::State::default(),
@@ -1300,6 +1313,9 @@ impl Main {
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.
+            Event::Seen { number, seen } if number >= devices_tools::HUB => {
+                self.each_pane(|main| main.device_hub_seen(number, &seen));
+            }
             Event::Seen { number, seen } if number >= devices::WATCHES => {
                 self.each_pane(|main| main.device_seen(number, &seen));
             }

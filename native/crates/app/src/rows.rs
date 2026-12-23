@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
+use crate::app::html;
+use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::background::Wake;
@@ -43,6 +45,11 @@ pub struct Shown<'a> {
     pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The pictures of shown pages, and whether the window is dark.
+    pub html: &'a html::State,
+    pub dark: bool,
+    /// Where these rows stand, which is how wide a shown page is.
+    pub place: html::Place,
     /// The servers the app knows, by which a move names where it came from.
     pub machines: &'a [Machine],
     /// What the links of answers are read against.
@@ -271,6 +278,13 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         } => warning(look, words, *info, *count),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Page(page) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
+            };
+            html_view::row(look, page, shown.html, spot, shown.dark)
+        }
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
         Kind::Compaction { words, failure, .. } => {
             compaction::line(look, words, failure.as_deref())

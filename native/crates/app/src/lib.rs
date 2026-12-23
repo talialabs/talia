@@ -36,6 +36,8 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
+pub mod browser_draw_scenes;
+mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
@@ -65,6 +67,7 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+mod drafts_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
@@ -88,6 +91,8 @@ mod glance_scenes;
 mod glance_view;
 mod handoff_scenes;
 mod handoff_view;
+pub mod html_scenes;
+pub mod html_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -169,7 +174,6 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
-mod sounds;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -186,6 +190,7 @@ mod thread_menu_scenes;
 mod thread_menu_view;
 mod thread_pulls_scenes;
 pub mod thread_pulls_view;
+mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
@@ -194,7 +199,7 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 pub mod turns_scenes;
-mod updates_scenes;
+pub mod updates_scenes;
 mod updates_view;
 mod upkeep_scenes;
 mod upkeep_view;
@@ -311,9 +316,13 @@ fn host_in(
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items(false, app::releases::built_as().is_some())
-            .into_iter()
-            .fold(standard, Host::menu_item)
+        menu::items(
+            false,
+            app::releases::built_as().is_some(),
+            talia_native_client::shortcuts::defaults(),
+        )
+        .into_iter()
+        .fold(standard, Host::menu_item)
     } else {
         host
     };
@@ -333,10 +342,10 @@ fn host_in(
             tx.instant();
             app.notices.system = system;
             if cfg!(target_os = "macos") {
-                app.menu_bar = Some(Box::new(move |paired| {
+                app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
-                    let _ =
-                        menus.set_menu(menu::items(paired, app::releases::built_as().is_some()));
+                    let released = app::releases::built_as().is_some();
+                    let _ = menus.set_menu(menu::items(paired, released, rules));
                 }));
             }
             app.resume();
@@ -499,6 +508,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     browser_extras_more::menus(app, main, dark, &mut browser);
     let pane = main.pane();
     menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
+    drafts_view::menu(app, main, dark, &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
@@ -511,6 +521,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     delete_dialog::view(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    updates_view::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
@@ -542,6 +553,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))

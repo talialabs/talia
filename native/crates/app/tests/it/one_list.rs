@@ -149,6 +149,16 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
 
     // Its buttons.
     runtime.click("one/card/row-settle");
+    // It is offered back though its server is not shown.
+    until(&mut runtime, "the offer", |runtime| {
+        runtime.find("undo-last").is_some()
+    });
+    runtime.click("undo-last");
+    until(&mut runtime, "taken back by Undo", |runtime| {
+        runtime.find("one/card/row-settle").is_some() && runtime.find("undo-last").is_none()
+    });
+    assert_eq!(open(&runtime), Some("two"));
+    runtime.click("one/card/row-settle");
     until(&mut runtime, "it is settled", |runtime| {
         runtime.find("one/card").is_none()
     });

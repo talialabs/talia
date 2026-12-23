@@ -31,7 +31,8 @@ use talia_kernel::{
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
 pub use limits::ClaudePlaces;
-use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
+use monitor::{Monitor, ProcSampler};
+pub use monitor::{RawProcess, Reading, Sampler, SystemSampler};
 use npm::Releases;
 pub use procfs::Procfs;
 pub use servers::{GroupSignal, Machine, SignalGroup};
