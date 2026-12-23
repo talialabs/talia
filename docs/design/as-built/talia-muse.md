@@ -50,7 +50,6 @@ agent is `parity/fake-muse`; scenarios 66 to 68.
 
 ## Missing
 
-- The usage statistics of Muse's own home (`usage.ts`, `MuseUsageHome.ts`).
 - The latest version and the update of `muse` (`maintenance.ts`).
 - The variables of a connected device for the session's `muse`
   (`withAgentDeviceEnvironment`).

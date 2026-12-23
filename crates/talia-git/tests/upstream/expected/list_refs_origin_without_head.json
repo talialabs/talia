@@ -9,14 +9,16 @@
      "current": true,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/repo"
+     "worktreePath": "$ROOT/repo",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "main",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "origin/topic",
@@ -24,7 +26,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -44,7 +47,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,

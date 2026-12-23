@@ -6,6 +6,7 @@ use serde_json::json;
 use talia_native_client::issues::Link;
 
 use crate::app::App;
+use crate::app::issues::id as issue_id;
 use crate::issues_scenes;
 
 /// The open thread with three issues: the first is read, the others stand by their links.
@@ -42,5 +43,20 @@ pub(crate) fn picker(app: &mut App, dark: bool) {
     let selected = main.issues.selected().map(str::to_owned);
     if let Some(issue) = selected {
         main.pick_issue_thread(&issue);
+    }
+}
+
+/// The details card with the pointer resting on its issue.
+pub(crate) fn hover(app: &mut App, dark: bool) {
+    issues_scenes::beside(app, dark);
+    let now = app.time();
+    let Some(main) = app.main_mut() else { return };
+    main.toggle_panel();
+    let Some(link) = main.linked_issues().first() else {
+        return;
+    };
+    let id = issue_id(&link.reference());
+    if let Some(due) = main.point_at_issue(&id, now) {
+        main.issue_card_tick(due);
     }
 }

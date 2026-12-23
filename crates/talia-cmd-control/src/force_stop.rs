@@ -1,18 +1,18 @@
 //! `orchestration.forceStopThread` (`ThreadManagementService.ts:1810-2003`):
-//! the way out when an agent does not answer Stop. The turn ends in the records
-//! first, then its process goes.
+//! the way out when an agent does not answer Stop.
 //!
-//! Upstream first kills the systemd scope of the thread's agent, where it has
-//! one, and answers `killed`; without one it closes the agent, which has seven
-//! seconds before it is killed. There are no scopes here, and the answer is the
-//! same as upstream's without them, but the release kills the agent and what it
-//! started at once.
+//! An agent that has a systemd scope of its own (`talia-agent-scope`) is killed
+//! first, with all it started, and the answer is `killed`. Without one the turn
+//! ends in the records, then its process goes: upstream closes the agent, which
+//! has seven seconds before it is killed; here the release kills the agent and
+//! what it started at once.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_app::{Need, RpcError, RpcRequest, Want};
 use talia_contracts::{
     OrchestrationV2CommandRunInterrupt as Interrupt, OrchestrationV2ForceStopThreadInput as Input,
@@ -42,6 +42,8 @@ pub struct ForceStop {
     pub sessions: Want<dyn Sessions>,
     /// Without it every thread that shares the agent counts as working.
     pub shells: Want<dyn ThreadShells>,
+    /// Without it an agent is only closed, with what it started and is known.
+    pub scopes: Want<AgentScopes>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -148,6 +150,12 @@ impl ForceStop {
             }
             _ => None,
         };
+        // Under the lock, so that it is the agent of this run. One that serves
+        // other threads too has no scope that is this thread's.
+        let killed = match self.scopes.get() {
+            Some(scopes) => scopes.kill(thread_id.as_str()).await,
+            None => false,
+        };
         drop(lock);
 
         if let Some(run) = &target {
@@ -203,7 +211,7 @@ impl ForceStop {
         }
         let (outcome, shared_with_thread_ids) = self.release(thread_id, session_ids, own).await;
         Ok(Stopped {
-            outcome,
+            outcome: if killed { Outcome::Killed } else { outcome },
             shared_with_thread_ids,
         })
     }

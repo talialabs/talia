@@ -15,17 +15,24 @@ use talia_native_client::time::Millis;
 
 pub mod actions;
 pub mod add_project;
+mod alerts_scenes;
+mod alerts_view;
 pub mod app;
 pub mod approval;
 pub mod ask;
 pub mod attachments;
+pub mod browser_scenes;
+mod browser_view;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+pub mod devices_scenes;
+mod devices_view;
 mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;
@@ -59,6 +66,8 @@ pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod project_menu;
+mod quotes_scenes;
+pub mod quotes_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -72,6 +81,8 @@ mod setup_card;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+pub mod subagent;
+mod subagent_scenes;
 mod tables;
 pub mod terminal_scenes;
 pub mod terminal_view;
@@ -79,6 +90,7 @@ pub mod thread;
 mod threads_scenes;
 pub mod turns_scenes;
 mod usage_chart;
+mod usage_limits_view;
 pub mod usage_scenes;
 pub mod usage_view;
 
@@ -99,17 +111,23 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 #[must_use]
 pub fn host() -> Host<App> {
     let home = home();
-    host_in(Store::in_home(&home), clock, Some(home.join("Downloads")))
+    let downloads = Some(home.join("Downloads"));
+    host_in(Store::in_home(&home), clock, downloads, true)
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
-    host_in(store, clock, None)
+    host_in(store, clock, None, false)
 }
 
-/// `downloads`: where a file that is downloaded goes.
-fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> Host<App> {
+/// `downloads`: where a file that is downloaded goes. `notify`: the system is told of threads.
+fn host_in(
+    store: Store,
+    clock: fn() -> Millis,
+    downloads: Option<PathBuf>,
+    notify: bool,
+) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         scenes: scenes::ALL,
@@ -139,12 +157,17 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
     let handle = host.handle();
+    if notify {
+        app::alerts::listen(handle.clone());
+    }
     let menus = handle.clone();
     // Reading the session and connecting wait until there is something to look at.
-    host.on_ready(move |_| {
+    host.on_ready(move |window| {
+        let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
         handle.update(|app, tx| {
             tx.instant();
+            app.notices.system = system;
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -199,6 +222,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    code_blocks_view::menu(app, main, dark, &mut menus);
+    if details {
+        issue_links_view::hover_card(app, main, dark, &mut menus);
+    }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     row()
@@ -224,6 +251,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
+        .children(quotes_view::toolbar(look, main, cx))
+        .children(quotes_view::popover(look, main))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
