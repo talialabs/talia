@@ -5,9 +5,10 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::comment_help::Field;
 use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Main};
-use talia_native::{comment_help_scenes, dictation_scenes};
+use talia_native::{browser_scenes, comment_help_scenes, dictation_scenes};
 use talia_native_client::dictation::{Ask, Failure, Heard};
 
+use crate::browser_pick::{marking_scene, say, selection, start};
 use crate::pulls::{asked, press};
 use crate::{scene, settle};
 
@@ -206,4 +207,26 @@ fn words_for_a_field_that_closed_meanwhile_are_still_waited_for_and_spoken_of() 
     assert!(said.iter().any(|title| title.contains(gone)), "{said:?}");
     let main = desk(&mut runtime);
     assert_eq!(words(main, Field::Line), "");
+}
+
+#[test]
+fn the_recording_of_a_marks_comment_goes_into_the_mark() {
+    let mut runtime = marking_scene();
+    browser_scenes::on_two_servers(&mut runtime.state);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    press(&mut runtime, "dictate:browser-mark-comment");
+    assert!(desk(&mut runtime).is_recording());
+    leave(&mut runtime, true);
+    assert!(!desk(&mut runtime).is_recording());
+    assert_eq!(finished(&mut runtime), 1);
+    heard(&mut runtime, Heard::Transcript("Make it bluer.".to_owned()));
+    assert_eq!(cancelled(&mut runtime), 0);
+    let main = desk(&mut runtime);
+    let thread = main.thread_id().expect("a thread").to_owned();
+    let comment = main.mark_comment(&thread, "tab-1").expect("a comment");
+    assert_eq!(comment.text.to_string(), "Make it bluer.");
 }
