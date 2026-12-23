@@ -86,11 +86,7 @@ fn status(look: &Look, detail: Option<&Detail>) -> Vec<El> {
         );
     }
     if comments > 0 {
-        let words = if comments == 1 {
-            "comment"
-        } else {
-            "comments"
-        };
+        let words = if comments == 1 { "comment" } else { "comments" };
         parts.push(
             row()
                 .role("img")
@@ -210,19 +206,14 @@ pub fn hover_card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .child(small(look, link.scope.clone()).truncate())
         .child(col().grow(1.0))
         .child(small(look, ago(updated, app.now)));
-    let body = row()
-        .px(6.0)
-        .py(4.0)
-        .gap(8.0)
-        .child(glyph)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(first)
-                .child(second),
-        );
+    let body = row().px(6.0).py(4.0).gap(8.0).child(glyph).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(3.0)
+            .child(first)
+            .child(second),
+    );
     let over = at.to_owned();
     HoverCard::new("issue-card")
         .anchor_key(row_of(at))
