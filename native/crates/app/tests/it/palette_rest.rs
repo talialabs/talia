@@ -30,6 +30,13 @@ const PRESENT: &[(&str, &str)] = &[
     ("action:open-file-picker", "Go to file"),
     ("action:search-project-contents", "Search project contents"),
     ("action:add-project", "Add project"),
+    ("action:new-project", "New project"),
+    ("find-current-thread", "Find in current thread"),
+    ("action:open-thread-subagents", "Show subagents"),
+    (
+        "action:use-in-another-app",
+        "Use talia in another app (MCP)",
+    ),
     (
         "action:workspace-focus:${direction}",
         "Focus Next Workspace Area",
@@ -50,6 +57,10 @@ const ELSEWHERE: &[&str] = &[
     "action:copy-prompt-link-with-context",
     "action:open-thread-pull-requests",
     "action:workflows",
+    "action:terminal-split",
+    "action:terminal-split-vertical",
+    // Only on a device that has read what Labs is.
+    "action:toggle-boring-sidebar",
 ];
 
 /// The entries whose function the app does not have, or that stand elsewhere.
@@ -60,19 +71,13 @@ const ABSENT: &[&str] = &[
     "action:add-project:${environmentId}:${source}",
     "action:add-project:connect-environment",
     "action:add-project:wsl-folder",
-    "action:new-project",
     "action:triage",
     "action:custom-frontend",
     "action:use-custom-frontend",
     "action:restore-bundled-frontend",
-    "find-current-thread",
+    // Of the desktop app's own web view; a page the server draws has no find bar.
     "find-in-browser-page",
-    "action:open-thread-subagents",
     "action:share-thread-with-guest",
-    "action:terminal-split",
-    "action:terminal-split-vertical",
-    "action:toggle-boring-sidebar",
-    "action:use-in-another-app",
     "action:design-system",
 ];
 
@@ -93,8 +98,9 @@ fn web(entry: &str) -> (Option<String>, Vec<String>, Option<String>) {
     let page = &all["pages"][entry.trim_start_matches("action:")];
     let words = if page.is_null() { action } else { page };
     let terms = words["terms"].as_array().expect("terms").iter();
+    let title = words["title"].as_str();
     (
-        words["title"].as_str().map(str::to_owned),
+        title.map(|title| title.replace("T3 Code", "talia")),
         terms.map(|one| text(one).to_owned()).collect(),
         action["keys"].as_str().map(str::to_owned),
     )
@@ -108,7 +114,12 @@ fn opened() -> Runtime<App> {
         let config = json!({
             "scratchWorkspaceRoot": "/home/keeper/scratch",
             "settings": {},
-            "environment": {"capabilities": {"projectOrganization": true}},
+            "newProjectsRoot": "/home/keeper/projects",
+            "threadFind": true,
+            "environment": {"capabilities": {
+                "projectOrganization": true,
+                "threadAutoSettleOptOut": true,
+            }},
         });
         main.set_config(&config);
         main.origin = "https://box.example".to_owned();
@@ -668,4 +679,53 @@ fn the_keys_shown_are_the_ones_of_this_platform() {
     };
     assert!(words("Focus pane on the left").contains(focus));
     assert!(words("Move pane left").contains(pane));
+}
+
+#[test]
+fn subagents_are_shown_where_there_are_some_and_the_row_is_greyed_without() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Show subagents");
+    assert!(runtime.find("palette").is_some());
+    assert!(main_of(&runtime).surface().is_none());
+    let mut runtime = scene("subagents");
+    chord(&mut runtime, 'k', false);
+    pick(&mut runtime, "Show subagents");
+    let shown = main_of(&runtime).surface().map(Surface::id);
+    assert_eq!(shown.as_deref(), Some("subagents"));
+}
+
+#[test]
+fn a_new_project_and_another_app_open_their_windows() {
+    let mut runtime = opened();
+    pick(&mut runtime, "New project");
+    assert!(runtime.find("new-project-name").is_some());
+    let mut runtime = opened();
+    pick(&mut runtime, "Use talia in another app (MCP)");
+    assert!(runtime.find("use-in-another-app").is_some());
+}
+
+#[test]
+fn the_threads_menu_is_in_it() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Auto-settle behavior");
+    assert!(place(&runtime, "Follow settings").is_some());
+    pick(&mut runtime, "Never");
+    let sent = asked(&runtime, "orchestration.dispatchCommand");
+    let (_, sent) = sent.last().expect("a command");
+    assert_eq!(sent["type"], "thread.auto-settle.set");
+    assert_eq!(sent["enabled"], false);
+}
+
+#[test]
+fn a_thread_is_put_into_a_group_from_it() {
+    let mut runtime = scene("thread-groups");
+    chord(&mut runtime, 'k', false);
+    let listed: Vec<String> = rows(&runtime).into_iter().map(|row| row.0).collect();
+    let words = ["Add to group", "Move to group"];
+    let words = { words.into_iter() }
+        .find(|words| listed.iter().any(|one| one == words))
+        .unwrap_or_else(|| panic!("no group in {listed:?}"));
+    pick(&mut runtime, words);
+    pick(&mut runtime, "New group\u{2026}");
+    assert!(runtime.find("thread-group-dialog").is_some());
 }

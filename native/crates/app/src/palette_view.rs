@@ -1,14 +1,20 @@
 //! The command palette's dialog over the window, its keys, and what running a row does.
 
+use std::sync::Arc;
+
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
+use talia_native_client::thread_menu::Item;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
-use crate::app::palette::{Command, Entry, Page, Shape};
+use crate::app::palette::{Command, Entry, GroupWay, Page, Shape};
+use crate::app::right::Surface;
+use crate::app::settings::Page as Settings;
+use crate::app::thread_groups::Asks;
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -76,6 +82,25 @@ fn commands(app: &App) -> Vec<Command> {
     entries.map(|entry| entry.command).collect()
 }
 
+/// What a row does about a thread's group, which is of no one server.
+fn group(app: &mut App, tx: &mut Tx, thread: &str, way: GroupWay) {
+    let server: Arc<str> = Arc::from(app.shown_server());
+    let row = app.main().and_then(|main| main.view.shell.thread(thread));
+    let was = row.and_then(|row| row.group.as_deref().map(|member| member.group.clone()));
+    if let Some(main) = app.main_mut() {
+        close(main, tx);
+    }
+    match way {
+        GroupWay::Ask => app.ask_group(Asks::Add {
+            server,
+            thread: thread.to_owned(),
+            was,
+        }),
+        GroupWay::Join(group) => app.set_group(&server, thread, Some(&group)),
+        GroupWay::Leave => app.set_group(&server, thread, None),
+    }
+}
+
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::There(server, command) = command {
@@ -99,6 +124,13 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
+    // A greyed row does nothing, and the palette stays.
+    if matches!(command, Command::Off(_)) {
+        return;
+    }
+    if let Command::Group(thread, way) = command {
+        return group(app, tx, &thread, way);
+    }
     let now = app.now;
     let snapshot = command == Command::TakeSnapShot;
     let Some(main) = app.main_mut() else { return };
@@ -110,6 +142,8 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ChooseLayout => return main.palette_enter(Page::Layout),
         Command::ChooseSnooze => return main.palette_enter(Page::Snooze),
         Command::ChooseCopy => return main.palette_enter(Page::CopyOther),
+        Command::ChooseGroup => return main.palette_enter(Page::Group),
+        Command::ChooseAutoSettle => return main.palette_enter(Page::AutoSettle),
         _ => close(main, tx),
     }
     // The usage page lies over the whole window: what is chosen would be under it.
@@ -190,6 +224,15 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::SnoozeForm(thread) => main.open_snooze_form(&thread, now),
         Command::ContinueElsewhere(thread) => main.ask_move(&thread),
         Command::CopyOf(thread, what) => main.copy_of_thread(&thread, what, tx),
+        Command::Menu(thread, item) => main.title_action(&thread, item),
+        Command::AutoSettle(thread, enabled) => main.set_auto_settle(&thread, enabled),
+        Command::Subagents => main.open_surface(Surface::Subagents),
+        Command::NewProject => main.open_new_project(),
+        // The dialog is one of the settings.
+        Command::UseElsewhere => {
+            main.open_settings(Settings::Access);
+            main.open_mcp_wizard();
+        }
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
         Command::Folders(on) => main.keep_preference(crate::app::folders::ON, on.into()),
         Command::Setting(id) => main.open_setting(id, tx),
@@ -202,6 +245,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseLayout
         | Command::ChooseSnooze
         | Command::ChooseCopy
+        | Command::ChooseGroup
+        | Command::ChooseAutoSettle
+        | Command::Group(..)
+        | Command::Off(_)
         | Command::Appearance(_)
         | Command::Ports(_)
         | Command::ChooseTheme
@@ -313,6 +360,14 @@ pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
 
 fn sign_of(command: &Command) -> &'static Icon {
     match command {
+        Command::Off(command) => sign_of(command),
+        Command::Menu(_, Item::NewThread) => &icons::SQUARE_PEN,
+        Command::Menu(..) => &icons::FOLDER,
+        Command::ChooseGroup | Command::Group(..) => &icons::FOLDER,
+        Command::ChooseAutoSettle | Command::AutoSettle(..) => &icons::ALARM,
+        Command::Subagents => &icons::AGENT,
+        Command::NewProject => &icons::FOLDER_PLUS,
+        Command::UseElsewhere => &icons::PLUG,
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
         Command::WithoutProject => &icons::MESSAGE_SQUARE,
         Command::GoToFile => &icons::FILE,
@@ -444,6 +499,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
         .radius(8.0);
     let grow = || row().grow(1.0).min_w(0.0).gap(8.0).items_center();
     let stack = || col().grow(1.0).min_w(0.0).gap(2.0);
+    let off = matches!(entry.command, Command::Off(_));
     line = match &entry.shape {
         Shape::Action {
             under,
@@ -521,6 +577,9 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             )
             .child(time(look, when)),
     };
+    if off {
+        line = line.aria_disabled(true).opacity(0.5);
+    }
     let (command, hovered) = (entry.command.clone(), entry.command.clone());
     let line = line
         .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
