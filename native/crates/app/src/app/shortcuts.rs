@@ -30,6 +30,7 @@ use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::pins;
 use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
@@ -38,7 +39,7 @@ use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
     browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    sign_in_terminal_view, surfaces, tabs_view, terminal_view,
+    sign_in_terminal_view, spread_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -262,20 +263,20 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("workspace.focusPrevious", Reach::List, |main, tx| {
         main.focus_area(true, tx)
     }),
-    ("composer.branch", Reach::Thread, |main, _| {
-        commands::branch_menu(main)
+    ("composer.branch", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::branch_menu(main), main, tx)
     }),
     ("composer.decreaseEffort", Reach::Thread, |main, _| {
         commands::step_effort(main, true)
     }),
-    ("composer.effort", Reach::Thread, |main, _| {
-        commands::effort_menu(main)
+    ("composer.effort", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::effort_menu(main), main, tx)
     }),
     ("composer.increaseEffort", Reach::Thread, |main, _| {
         commands::step_effort(main, false)
     }),
-    ("composer.mode", Reach::Thread, |main, _| {
-        commands::access_menu(main)
+    ("composer.mode", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::access_menu(main), main, tx)
     }),
     ("composer.previousWorktree", Reach::Thread, |main, _| {
         commands::previous_worktree(main)
@@ -285,8 +286,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         commands::send_alternate,
     ),
-    ("composer.workspace", Reach::Thread, |main, _| {
-        commands::workspace_menu(main)
+    ("composer.workspace", Reach::Thread, |main, tx| {
+        commands::keyboard_in(commands::workspace_menu(main), main, tx)
     }),
     ("diff.toggle", Reach::Thread, |main, tx| {
         surfaces::toggle_diff(main, tx);
@@ -821,13 +822,17 @@ fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
         if let Some(main) = app.main_mut() {
             main.open_machine_menu();
         }
+        spread_view::focus(app, tx, true);
         app.spread_tick(tx);
         return true;
     }
-    let machines = &facts.machines;
-    let here = machines.iter().position(|one| one.current).unwrap_or(0);
-    let next = &machines[(here + 1) % machines.len()];
-    app.choose_machine(&next.environment, tx);
+    let pinned = app.main().map(Main::pinned_machines).unwrap_or_default();
+    let ids = { facts.machines.iter() }.map(|one| one.environment.as_str());
+    let current = { facts.machines.iter() }.find(|one| one.current);
+    let current = current.map(|one| one.environment.as_str());
+    if let Some(next) = pins::next_shown(ids.collect(), &pinned, current) {
+        app.choose_machine(next, tx);
+    }
     true
 }
 
@@ -936,9 +941,11 @@ impl Main {
             Reach::Everywhere => true,
             Reach::List => list,
             Reach::Thread => {
+                // A field of a pull request's page is dictated into on its page.
+                let field = name == "composer.dictation" && self.speaking_field().is_some();
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
-                list && (self.page().is_none() || beside())
+                list && (field || self.page().is_none() || beside())
             }
         }
     }

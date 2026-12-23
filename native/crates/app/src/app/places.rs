@@ -77,6 +77,9 @@ pub struct State {
     pub(super) added: Option<String>,
 }
 
+/// What is said of a file whose upload is gone and cannot be made again.
+pub(super) const EXPIRED: &str = "Uploaded file expired. Remove it and attach it again.";
+
 impl State {
     /// The attached files of a screen this one takes the place of. What was still on its way to
     /// the server is not any more.
@@ -881,9 +884,14 @@ impl Main {
         let Some(file) = self.places.attached.file(&thread, tag) else {
             return;
         };
+        // An empty file is never attached, so no bytes means that only an id was kept: there
+        // is nothing to send.
+        if file.bytes.is_empty() {
+            self.uploaded(&thread, tag, Upload::Failed(EXPIRED.to_owned()));
+            return;
+        }
         file.upload = Upload::UnderWay;
         let (ask, mime, bytes) = (file.ask(), file.mime, Arc::clone(&file.bytes));
-        let name = file.name.clone();
         self.call(ask, move |main, answer| {
             let address = answer.as_ref().ok().and_then(files::address);
             let Some((id, path)) = address.map(|(id, path)| (id.to_owned(), path.to_owned()))
@@ -893,11 +901,11 @@ impl Main {
                 return;
             };
             // A recording that was thrown away meanwhile is not sent.
-            if !main.recording_named(tag, &name, &id) {
+            if !main.upload_named(tag, &id) {
                 return;
             }
             main.upload(path, mime, bytes, move |main, answer| {
-                main.recording_arrived(tag);
+                main.upload_arrived(tag);
                 let upload = match answer {
                     Ok(_) => Upload::Done(id),
                     Err(refusal) => Upload::Failed(refusal.text),
@@ -960,7 +968,7 @@ impl Main {
     pub fn remove_file(&mut self, thread: &str, tag: u64) {
         if let Some(files) = self.places.attached.files.get_mut(thread) {
             let gone: Vec<File> = files.extract_if(.., |file| file.tag == tag).collect();
-            self.release_recordings(&gone);
+            self.release_uploads(&gone);
         }
     }
 

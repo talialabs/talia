@@ -65,6 +65,7 @@ pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+mod code_colours;
 pub mod codex_setup_scenes;
 mod codex_setup_view;
 pub mod comment_help_scenes;
@@ -200,6 +201,8 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_artifacts_scenes;
+mod pull_artifacts_view;
 mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
@@ -207,6 +210,9 @@ pub mod pull_checks_scenes;
 mod pull_checks_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
+pub mod pull_comment_scenes;
+mod pull_comment_view;
+mod pull_description_view;
 mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
@@ -223,6 +229,8 @@ pub mod pull_review_view;
 mod pull_sharing_view;
 pub mod pull_stack_scenes;
 mod pull_stack_view;
+pub mod pull_talk_list_scenes;
+mod pull_talk_list_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -235,11 +243,13 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod raw_audio_scenes;
 mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
 mod recent_view;
+mod recording_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -272,6 +282,7 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
+mod small_menu_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -856,6 +867,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
@@ -910,6 +922,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(pull_checks_view::overlay(look, main).into_iter().flatten())
+        .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))

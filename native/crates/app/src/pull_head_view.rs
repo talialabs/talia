@@ -13,6 +13,7 @@ use crate::app::pull_head::{Approval, Threads};
 use crate::app::{App, Main};
 use crate::git_actions::pull::{button, colour, quiet, web};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::small_menu_view::pull_number;
 use crate::{icons, pane_view};
 
 /// How far the page is scrolled before the header is out of sight and its short form is said.
@@ -82,7 +83,7 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
     let number = main.shown_pull().map(|shown| shown.number);
     let number = number.map(|number| {
         let term = pull_review::term(&detail.provider);
-        link(
+        let words = link(
             look,
             "pull-number",
             format!("Open {term} #{number} on host"),
@@ -91,7 +92,8 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
                 icon(&icons::EXTERNAL, 12.0).color(state),
             ],
             detail.url.clone(),
-        )
+        );
+        pull_number(words, number, &detail.url, &detail.provider)
     });
     let private = (detail.visibility.as_deref() == Some("private")).then(|| {
         row()

@@ -6,18 +6,50 @@ use rune::{
     ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, TextInput};
+use talia_native_client::browser::history::{self, Visit};
+use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, host_setup};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
+use talia_native_client::places::actions::address;
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::rows::copy_button;
 use crate::{browser_extras, browser_extras_more, browser_float_view, icons, pane_view};
 
-/// The server's close code for a browser that cannot run.
-const UNAVAILABLE: u16 = 4500;
-/// The server's close code for a tab that is gone.
-const GONE: u16 = 4404;
+/// What Chrome's codes of a page that did not answer mean (`PREVIEW_ERROR_CODE_MESSAGES`).
+const ERRORS: [(&str, &str); 14] = [
+    ("ERR_NAME_NOT_RESOLVED", "DNS address could not be found"),
+    (
+        "ERR_NAME_RESOLUTION_FAILED",
+        "DNS address could not be found",
+    ),
+    ("ERR_CONNECTION_REFUSED", "Connection refused"),
+    (
+        "ERR_SOCKS_CONNECTION_FAILED",
+        "Could not reach this port on the environment",
+    ),
+    ("ERR_CONNECTION_RESET", "Connection was reset"),
+    ("ERR_CONNECTION_CLOSED", "Connection was closed"),
+    ("ERR_CONNECTION_TIMED_OUT", "Connection timed out"),
+    ("ERR_INTERNET_DISCONNECTED", "No internet connection"),
+    ("ERR_TIMED_OUT", "Connection timed out"),
+    (
+        "ERR_CERT_AUTHORITY_INVALID",
+        "Certificate authority is not trusted",
+    ),
+    (
+        "ERR_CERT_COMMON_NAME_INVALID",
+        "Certificate hostname mismatch",
+    ),
+    (
+        "ERR_CERT_DATE_INVALID",
+        "Certificate is expired or not yet valid",
+    ),
+    ("ERR_TOO_MANY_REDIRECTS", "Too many redirects"),
+    ("", "Network error"),
+];
 
 /// `can_save`: there is a folder that a download can be saved into.
 pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
@@ -96,6 +128,14 @@ fn pill(look: &Look, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
     pill.focusable(true).hover_fill(look.hover)
 }
 
+fn open_outside(app: &mut App, tx: &mut Tx, url: &str) {
+    if tx.open_url(url).is_err()
+        && let Some(main) = app.main_mut()
+    {
+        main.notify(Notice::error("This link cannot be opened here").text(url.to_owned()));
+    }
+}
+
 /// The address in the computer's own browser, on the pointer's arrival at the field.
 fn outside(look: &Look, url: &str) -> El {
     let url = url.to_owned();
@@ -109,13 +149,7 @@ fn outside(look: &Look, url: &str) -> El {
         .center()
         .group_opacity(0.0, 1.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if tx.open_url(&url).is_err()
-                && let Some(main) = app.main_mut()
-            {
-                main.notify(Notice::error("This link cannot be opened here").text(url.clone()));
-            }
-        })
+        .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
         .child(icon(&icons::EXTERNAL, 13.0).color(look.muted));
     row()
         .key("browser-outside-place")
@@ -225,8 +259,19 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
         .child(address)
         .children(first)
         .children(outside);
+    // The page's way to being there, under the row: over it, so nothing moves when it goes.
+    let loading = tab.loading.then(|| {
+        el().key("browser-loading")
+            .role("progressbar")
+            .label("Loading")
+            .absolute(0.0, 48.0)
+            .w_full()
+            .h(2.0)
+            .fill(look.link)
+    });
     row()
         .key("browser-row")
+        .children(loading)
         .h(50.0)
         .px(12.0)
         .gap(6.0)
@@ -400,10 +445,25 @@ fn takes_input(room: El, live: &Live) -> El {
             PointerButton::Primary,
             PointerButton::Secondary,
             PointerButton::Middle,
+            PointerButton::Back,
+            PointerButton::Forward,
         ])
         .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            // The mouse's thumb buttons go back and forward, as in a browser; the page is not
+            // pressed by them.
+            let history = match tx.button() {
+                PointerButton::Back => Some(Input::Back),
+                PointerButton::Forward => Some(Input::Forward),
+                _ => None,
+            };
             let button = pressed(tx.button());
             let Some(main) = app.main_mut() else { return };
+            if let Some(history) = history {
+                if matches!(drag.phase, Phase::Up) {
+                    main.tell_browser(&history);
+                }
+                return;
+            }
             let act = match drag.phase {
                 Phase::Down => {
                     tx.focus_in(main.pane_key(), PAGE, false);
@@ -510,6 +570,41 @@ fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -
         .key("browser-again")
 }
 
+/// The server's machine lacks what its browser needs: what to run there once.
+fn host(look: &Look, reason: &str, press: impl Fn(&mut App) + 'static) -> Vec<El> {
+    let setup = host_setup(reason);
+    let words = if setup.sandbox {
+        "This server's host blocks the sandbox its browser runs in. Run this once on the host, \
+         then try again:"
+    } else {
+        "This server's host is missing libraries its browser needs. Run this once on the host, \
+         then try again:"
+    };
+    let command = row()
+        .max_w(460.0)
+        .gap(8.0)
+        .items_center()
+        .px(10.0)
+        .py(6.0)
+        .radius(8.0)
+        .border(1.0, look.edge)
+        .fill(look.raised)
+        .child(
+            text(setup.command.clone())
+                .font(TINY.mono())
+                .color(look.text)
+                .wrap(),
+        )
+        .child(copy_button(
+            look.muted,
+            look.hover,
+            "browser-setup-copy",
+            "Copy command",
+            &setup.command,
+        ));
+    vec![line(look, words), command, again(look, "Try again", press)]
+}
+
 /// Why there is no page to see.
 fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
     let reconnect = |app: &mut App| {
@@ -530,6 +625,7 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
                     again(look, "Try again", reconnect),
                 ]
             }
+            SET_UP_THE_HOST => host(look, reason, reconnect),
             _ => vec![
                 title(look, "Browser connection was refused."),
                 again(look, "Reconnect", reconnect),
@@ -544,20 +640,35 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
             "Checking the proxy and the firewall",
             "Checking your connection",
         ];
-        let mut children = vec![
-            title(look, format!("{host} isn’t responding")),
-            line(look, failure.description.clone()),
-            line(look, "Try:"),
-        ];
+        let said = failure.description.as_str();
+        let code = if said.is_empty() {
+            format!("ERR_{}", failure.code.unsigned_abs())
+        } else {
+            said.to_owned()
+        };
+        let meaning = ERRORS.iter().find(|(name, _)| *name == said);
+        let mut children = vec![title(look, format!("{host} isn’t responding"))];
+        children.extend(meaning.map(|(_, words)| line(look, *words)));
+        children.extend([line(look, code), line(look, "Try:")]);
         children.extend(tries.map(|one| line(look, format!("• {one}"))));
-        children.push(again(look, "Retry", sends(Input::Reload)));
+        let url = tab.url.clone();
+        let outside = Button::new("Open in system browser")
+            .variant(ButtonVariant::Neutral)
+            .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
+            .build(&look.kit)
+            .key("browser-unreachable-outside");
+        let retry = again(look, "Retry", sends(Input::Reload));
+        children.push(row().gap(8.0).child(outside).child(retry));
         return Some(cover(look, children));
     }
     let live = live?;
     if live.size.is_some() {
         return None;
     }
-    let words = if live.connected {
+    let words = if live.connected && live.stalled {
+        "The server's browser loaded this page but is not drawing it. Try reloading, or open the \
+         page in a browser on this computer."
+    } else if live.connected {
         "Loading the page…"
     } else {
         "Connecting to the server's browser…"
@@ -567,7 +678,14 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
 
 /// No page yet: what could be opened.
 fn empty(look: &Look, main: &Main) -> El {
-    let cards = main.local_servers().iter().map(|server| {
+    // The ones that the project's actions say they serve come first, as in the web app.
+    let actions = main.project_actions();
+    let configured: Vec<u16> = { actions.iter() }
+        .filter_map(|action| address::server_port(action.preview_url()?))
+        .collect();
+    let mut servers: Vec<_> = main.local_servers().iter().collect();
+    servers.sort_by_key(|server| (!configured.contains(&server.port), server.port));
+    let cards = servers.into_iter().map(|server| {
         let address = server.url.clone();
         let shown = format!("{}:{}", server.host, server.port);
         let process = server.process.clone().unwrap_or_else(|| "Listening".into());
@@ -642,6 +760,15 @@ fn empty(look: &Look, main: &Main) -> El {
             ),
         )
         .child(el().pt(4.0).child(url));
+    let pages = main.recent_pages();
+    let recent = (!pages.is_empty()).then(|| {
+        col()
+            .key("browser-recent")
+            .w_full()
+            .gap(2.0)
+            .child(text("Recently used").font(TINY).color(look.muted))
+            .children(pages.into_iter().map(|page| visited(look, page)))
+    });
     col()
         .key("browser-empty")
         .w_full()
@@ -658,8 +785,71 @@ fn empty(look: &Look, main: &Main) -> El {
                 .max_w(576.0)
                 .gap(18.0)
                 .child(hero)
-                .children(found),
+                .children(found)
+                .children(recent),
         )
+}
+
+/// One page the browser was taken to before (`PreviewRecentUrlCard`): its title and address,
+/// and the cross that takes it out.
+fn visited(look: &Look, page: Visit) -> El {
+    let label = history::label(&page.url);
+    let (open, forget) = (page.url.clone(), page.url.clone());
+    let title = (!page.title.is_empty()).then(|| {
+        text(page.title.clone())
+            .font(SMALL)
+            .color(look.text)
+            .truncate()
+    });
+    let address = if title.is_some() {
+        text(label.clone()).font(TINY).color(look.faint)
+    } else {
+        text(label.clone()).font(SMALL).color(look.text)
+    };
+    let open = row()
+        .key(format!("browser-recent:{label}"))
+        .role("button")
+        .label(format!("Open {label}"))
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(32.0)
+        .px(10.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.browse_to(open.clone());
+            }
+        })
+        .child(icon(&icons::HISTORY, 13.0).color(look.faint))
+        .children(title)
+        .child(address.truncate());
+    let forget = el()
+        .key(format!("browser-forget:{label}"))
+        .role("button")
+        .label(format!("Remove {label} from history"))
+        .focusable(true)
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .group_opacity(0.0, 1.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.forget_page(&forget);
+            }
+        })
+        .child(icon(&icons::CLOSE, 13.0).color(look.muted));
+    row()
+        .w_full()
+        .gap(4.0)
+        .items_center()
+        .hover_group()
+        .child(open)
+        .child(forget)
 }
 
 /// The list of a `<select>`, which the server's browser does not draw itself.

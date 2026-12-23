@@ -329,6 +329,27 @@ fn parses(typed: &str) -> bool {
     Url::parse(&candidate).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
 }
 
+/// `normalizePreviewUrl`, up to the parsing of it: with the scheme that goes without saying.
+pub(crate) fn normalized(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    if !parses(typed) {
+        return None;
+    }
+    let explicit = with_authority(typed)
+        || matches!(protocol(typed).as_deref(), Some("http:" | "https:")) && !bare_port(typed);
+    if explicit {
+        return Some(typed.to_owned());
+    }
+    let small = typed.to_ascii_lowercase();
+    let here = ["localhost", "127.0.0.1", "0.0.0.0", "[::]", "[::1]"];
+    let here = here.iter().any(|name| {
+        let after = small.strip_prefix(name);
+        after.is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+    });
+    let scheme = if here { "http" } else { "https" };
+    Some(format!("{scheme}://{typed}"))
+}
+
 /// An address that is of this machine, however it is written.
 fn loopback(address: &str) -> bool {
     let Ok(url) = Url::parse(&format!("https://{address}")) else {

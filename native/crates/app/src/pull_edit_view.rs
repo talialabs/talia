@@ -9,7 +9,7 @@ use talia_native_client::pull_edit::{self, Person};
 use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, quiet};
+use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::opened_in_pane;
@@ -174,16 +174,12 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
     let head = row()
         .key("pull-body-head")
         .items_center()
-        .child(heading(look, "Description"))
+        .child(crate::pull_description_view::title(look, main))
         .child(el().grow(1.0))
         .children(edit);
     let body = match typed {
-        None if detail.body.trim().is_empty() => {
-            quiet(look, "No description provided.".to_owned()).key("pull-body-none")
-        }
-        None => {
-            crate::pull_media_view::pulled(look, main, detail, "pull-body".to_owned(), &detail.body)
-        }
+        None if crate::pull_description_view::shut(main) => el().key("pull-body-shut"),
+        None => crate::pull_description_view::words(look, main, detail),
         Some(typed) => {
             let busy = main.pull_saving(Part::Body);
             let page = main.pull_key().unwrap_or_default();

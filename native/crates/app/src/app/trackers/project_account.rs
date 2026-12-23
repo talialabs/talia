@@ -116,7 +116,14 @@ impl Main {
     pub fn project_account_locked(&self) -> Option<String> {
         self.hosts_managed("github.hosts").or_else(|| {
             let refused = self.trackers.project.may_write == Some(false);
-            refused.then(|| "This session may not change the server's settings.".to_owned())
+            let why = if refused {
+                "This session may not change the server's settings."
+            } else if self.settings_unreadable() {
+                "The settings could not be read."
+            } else {
+                return None;
+            };
+            Some(why.to_owned())
         })
     }
 

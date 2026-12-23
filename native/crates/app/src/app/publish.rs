@@ -256,10 +256,12 @@ impl Main {
     #[must_use]
     pub fn publish_offered(&self) -> Vec<publish::Host> {
         let config = self.server_config().value();
-        publish::HOSTS
-            .into_iter()
+        let mut hosts: Vec<publish::Host> = { publish::HOSTS.into_iter() }
             .filter(|host| publish::offered(config, host.kind))
-            .collect()
+            .collect();
+        // The ready ones first, each part by name.
+        hosts.sort_by_key(|host| (self.publish_not_ready(host.kind).is_some(), host.label));
+        hosts
     }
 
     fn found_host(&self, kind: &str) -> Option<&Found> {

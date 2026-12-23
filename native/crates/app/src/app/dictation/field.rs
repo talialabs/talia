@@ -1,0 +1,497 @@
+//! Dictating into a markdown field of a pull request's page: a new comment or review summary, a
+//! reply, and a comment on a line (`useTextFieldSpeech`). A recording belongs to the field as it
+//! was; where the field is no longer shown, it is dropped.
+
+use talia_native_client::Action;
+use talia_native_client::dictation::{Ask, Draft, change};
+use talia_native_client::pull_talk::{self, Item};
+use talia_native_client::time::Millis;
+
+use super::{Dictating, Phase, Run};
+use crate::app::Main;
+use crate::app::PaneId;
+use crate::app::comment_help::Field;
+use crate::app::notices::Notice;
+use crate::app::pull_code::Tab;
+use crate::app::pull_lines::Writing;
+
+const HIDDEN: &str = "The field you were dictating into is gone. The words were not added.";
+/// A Send waits this long for the words; after that they only go into the field.
+const SEND_WAITS: Millis = 60_000;
+
+/// What the field was when the recording began.
+#[derive(Clone, PartialEq, Eq)]
+struct At {
+    page: String,
+    tab: Tab,
+    /// The thread replied to, the line commented on, or what the summary is of.
+    what: String,
+}
+
+pub(super) struct Aimed {
+    field: Field,
+    at: At,
+    /// What was pressed while it recorded, and when; done once the words are there.
+    then: Option<(Press, Millis)>,
+    /// The project of the pull request, whose words are known to the transcription.
+    pub(super) project: String,
+    /// The pane the field is in.
+    pane: PaneId,
+}
+
+impl Aimed {
+    /// Drops the Send that waits for the words. True when one did.
+    pub(super) fn forget_send(&mut self) -> bool {
+        self.then.take().is_some()
+    }
+}
+
+/// A button that sends what a field holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Press {
+    Review {
+        page: String,
+        mode: &'static str,
+        head: Option<String>,
+    },
+    Reply {
+        page: String,
+        thread: String,
+    },
+    Hold,
+    /// "Close with comment" or "Reopen with comment", already confirmed.
+    And {
+        page: String,
+        action: &'static str,
+    },
+}
+
+impl Main {
+    /// Whether the field takes dictation, as in the web app.
+    #[must_use]
+    pub fn field_takes_speech(field: Field) -> bool {
+        matches!(field, Field::Line | Field::Draft | Field::Reply)
+    }
+
+    /// The field the caret is in, where it takes dictation.
+    pub(in crate::app) fn speaking_field(&self) -> Option<Field> {
+        self.help_focused_field()
+            .filter(|field| Self::field_takes_speech(*field))
+    }
+
+    fn field_at(&self, field: Field) -> Option<At> {
+        if self.settings_page().is_some() {
+            return None;
+        }
+        let what = match field {
+            Field::Line => {
+                let writing = self.pull_writing();
+                writing.filter(|one| self.line_drawn(one))?.place()
+            }
+            Field::Reply => {
+                let thread = self.pull_replying();
+                thread.filter(|id| self.reply_drawn(id))?.to_owned()
+            }
+            Field::Draft => (self.composer_drawn()).then(|| self.pull_reviewing().to_string())?,
+            Field::Rewrite | Field::Gone | Field::Body | Field::Guide(_) => return None,
+        };
+        Some(At {
+            page: self.pull_key()?,
+            tab: self.pull_tab(),
+            what,
+        })
+    }
+
+    fn file_folded(&self, path: &str) -> bool {
+        self.pull_code().is_some_and(|code| {
+            { code.files().iter() }.any(|file| file.path == path && file.folded)
+        })
+    }
+
+    /// Whether the screen has the field of the comment on a line: a folded file takes it away.
+    fn line_drawn(&self, writing: &Writing) -> bool {
+        self.pull_tab() == Tab::Code
+            && (self.pull_orphans().writing || !self.file_folded(&writing.path))
+    }
+
+    /// Whether the screen has the reply field of the thread.
+    fn reply_drawn(&self, id: &str) -> bool {
+        let open = |resolved: bool| !resolved || self.pull_unfolded(id);
+        self.pull_may_write()
+            && match self.drawn_tab() {
+                Tab::Summary => (self.pull_page())
+                    .and_then(|page| page.talk.as_ref())
+                    .is_some_and(|talk| {
+                        talk.items.iter().any(|item| {
+                            matches!(item, Item::Thread(one) if one.id == id && open(one.resolved))
+                        })
+                    }),
+                Tab::Code => self.pull_thread(id).is_some_and(|thread| {
+                    let orphans = self.pull_orphans();
+                    let orphaned = orphans.threads.iter().any(|one| one.id == id);
+                    let under_its_line = if orphaned {
+                        self.pull_code.lines.orphans_open
+                    } else {
+                        !(thread.path.as_deref()).is_some_and(|path| self.file_folded(path))
+                    };
+                    open(thread.resolved) && under_its_line
+                }),
+                Tab::Guide | Tab::Timeline => false,
+            }
+    }
+
+    /// Whether the screen has the composer.
+    fn composer_drawn(&self) -> bool {
+        let detail = self.pull_page().and_then(|page| page.detail.as_ref());
+        let offered = detail.is_some_and(|detail| !pull_talk::modes(detail).is_empty());
+        offered
+            && self.pull_may_write()
+            && match self.drawn_tab() {
+                Tab::Summary => true,
+                Tab::Code => self.pull_code.lines.review_open && !self.pull_held().is_empty(),
+                Tab::Guide | Tab::Timeline => false,
+            }
+    }
+
+    fn field_run(&self, field: Field) -> Option<&Run> {
+        let run = self.dictation.run.as_ref()?;
+        let aimed = run.aimed.as_ref()?;
+        (aimed.field == field && self.field_at(field).as_ref() == Some(&aimed.at)).then_some(run)
+    }
+
+    /// The field's recording.
+    #[must_use]
+    pub fn dictating_field(&self, field: Field) -> Option<Dictating<'_>> {
+        self.field_run(field).map(Run::shown)
+    }
+
+    /// The field holds still while its words are recorded and written.
+    #[must_use]
+    pub fn field_is_held(&self, field: Field) -> bool {
+        self.field_run(field).is_some_and(Run::is_busy)
+    }
+
+    /// The microphone is still being opened: there is nothing to send yet.
+    #[must_use]
+    pub fn field_prepares(&self, field: Field) -> bool {
+        let phase = self.field_run(field).map(|run| &run.phase);
+        matches!(phase, Some(Phase::Preparing))
+    }
+
+    /// What the field holds is on its way.
+    #[must_use]
+    pub fn field_submits(&self, field: Field) -> bool {
+        match field {
+            Field::Draft => self.pull_sending(),
+            Field::Reply => (self.pull_replying()).is_some_and(|id| self.pull_thread_busy(id)),
+            _ => false,
+        }
+    }
+
+    /// Another recording runs, so that none can begin here.
+    #[must_use]
+    pub fn field_waits_for_another(&self, field: Field) -> bool {
+        self.field_run(field).is_none() && self.dictation.run.as_ref().is_some_and(Run::is_busy)
+    }
+
+    /// The field's microphone: record, stop, or try again.
+    pub fn press_field_dictation(&mut self, field: Field) {
+        let shown = self.dictating_field(field);
+        let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
+        match shown.map(|shown| shown.phase.clone()) {
+            Some(Phase::Preparing) => self.cancel_dictation(),
+            Some(Phase::Recording) => self.finish_dictation(),
+            Some(Phase::Transcribing) if cleaning => self.skip_cleanup(),
+            Some(Phase::Transcribing) => {}
+            Some(Phase::Failed { again: true, .. }) => {
+                if let Some(run) = &mut self.dictation.run {
+                    run.phase = Phase::Transcribing;
+                    let number = run.number;
+                    self.act(Action::Voice(Ask::Again { number }));
+                }
+            }
+            _ => self.start_field_dictation(field),
+        }
+    }
+
+    fn start_field_dictation(&mut self, field: Field) {
+        let busy =
+            self.dictation.run.as_ref().is_some_and(Run::is_busy) || self.field_submits(field);
+        let (false, Some(way), Some(at)) = (busy, self.voice_way(), self.field_at(field)) else {
+            return;
+        };
+        let project = self
+            .shown_pull()
+            .and_then(|shown| Some(shown.payload.get("projectId")?.as_str()?.to_owned()));
+        let (Some(edit), Some(project)) = (self.help_edit(field), project) else {
+            return;
+        };
+        let (start, end) = edit.range();
+        let captured = Draft {
+            text: edit.text.to_string(),
+            start,
+            end,
+        };
+        self.cancel_dictation();
+        self.close_model_test();
+        let thread = format!("pull:{}", at.page);
+        let aimed = Aimed {
+            field,
+            at,
+            then: None,
+            project,
+            pane: self.pane(),
+        };
+        self.begin(thread, way, captured.clone(), captured, None, Some(aimed));
+    }
+
+    /// The field whose recording the person can still drop. True when there was one.
+    pub fn cancel_field_dictation(&mut self, field: Field) -> bool {
+        let shown = self.field_run(field).is_some();
+        if shown {
+            self.cancel_dictation();
+        }
+        shown
+    }
+
+    /// The field's send button, or its keys, while it records: the send happens once the words are
+    /// there. False when nothing is being recorded or written down, and the press is to be done
+    /// now.
+    pub fn field_send_waits(&mut self, field: Field, press: Press) -> bool {
+        let phase = self.field_run(field).map(|run| run.phase.clone());
+        match phase {
+            // Nothing is recorded yet: the button is not to be pressed.
+            Some(Phase::Preparing) => true,
+            Some(Phase::Recording | Phase::Transcribing) => {
+                let now = self.outbox_time();
+                if let Some(aimed) = self
+                    .dictation
+                    .run
+                    .as_mut()
+                    .and_then(|run| run.aimed.as_mut())
+                {
+                    aimed.then = Some((press, now));
+                }
+                self.finish_dictation();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The pane of the field that is recorded for.
+    pub(super) fn field_pane(&self) -> Option<PaneId> {
+        let run = self.dictation.run.as_ref()?;
+        Some(run.aimed.as_ref()?.pane)
+    }
+
+    /// The keyboard went to another pane than the field's: the words still go into the field, and
+    /// are not sent from where nobody looks.
+    pub(super) fn field_pane_left(&mut self) {
+        let here = self.keyboard_pane();
+        if self.field_pane().is_some_and(|pane| pane != here) {
+            self.field_send_dropped("you went to another pane. The words go into the field.");
+        }
+    }
+
+    /// The tab whose page is drawn: where guides are switched off, the summary stands in for
+    /// theirs.
+    fn drawn_tab(&self) -> Tab {
+        match self.pull_tab() {
+            Tab::Guide if !self.pull_guides() => Tab::Summary,
+            tab => tab,
+        }
+    }
+
+    /// Whether a recording runs for a field that the screen no longer shows.
+    pub(super) fn field_recording_hidden(&self) -> bool {
+        let run = self.dictation.run.as_ref();
+        let aimed = run.and_then(|run| run.aimed.as_ref());
+        aimed.is_some_and(|aimed| self.field_at(aimed.field).as_ref() != Some(&aimed.at))
+    }
+
+    /// The recording is about to be dropped: a Send that waits for its words will not happen,
+    /// which is said.
+    pub(super) fn field_send_dropped(&mut self, why: &str) {
+        let run = self.dictation.run.as_mut();
+        let aimed = run.and_then(|run| run.aimed.as_mut());
+        if aimed.is_some_and(Aimed::forget_send) {
+            self.notify(Notice::error(format!("Not sent: {why}")));
+        }
+    }
+
+    /// The words of a field are here. Gives the recording back where it has something left to
+    /// show; it is for the caller to say where that goes.
+    pub(super) fn field_dictated(&mut self, mut run: Run, transcript: &str) -> Option<Run> {
+        let mut aimed = run.aimed.take()?;
+        let then = aimed.then.take();
+        if self.field_at(aimed.field).as_ref() != Some(&aimed.at) {
+            self.notify(Notice::error(if then.is_some() {
+                "Not sent: the field you were dictating into is gone."
+            } else {
+                HIDDEN
+            }));
+            return None;
+        }
+        if transcript.trim().is_empty() {
+            if then.is_some() {
+                self.notify(Notice::error("Not sent: no speech was heard."));
+            }
+            run.phase = Phase::Silent { until: None };
+            run.aimed = Some(aimed);
+            return Some(run);
+        }
+        let edit = self.help_edit_mut(aimed.field)?;
+        let (start, end) = edit.range();
+        let current = Draft {
+            text: edit.text.to_string(),
+            start,
+            end,
+        };
+        let Some(change) = change(&run.captured, &current, transcript, "auto") else {
+            if then.is_some() {
+                self.notify(Notice::error(
+                    "Not sent: the draft changed while you spoke.",
+                ));
+            }
+            run.phase = Phase::Failed {
+                message: "The draft changed while voice input was running. The transcript was \
+                          not added."
+                    .to_owned(),
+                again: false,
+            };
+            run.aimed = Some(aimed);
+            return Some(run);
+        };
+        edit.set_selection(change.replaced.start, change.replaced.end);
+        edit.insert(&change.inserted);
+        edit.set_selection(change.start, change.end);
+        let (press, pressed) = then?;
+        // Nobody is still waiting for what takes so long: it is for them to send.
+        if self.outbox_time() - pressed > SEND_WAITS {
+            self.notify(Notice::error(
+                "Not sent yet: the words took more than a minute. They are in the field.",
+            ));
+        } else {
+            self.field_sends(press);
+        }
+        None
+    }
+
+    fn field_sends(&mut self, press: Press) {
+        let tries = self.pull_talk_tries();
+        match press {
+            Press::Review { mode, .. } if self.pull_mode() != Some(mode) => {
+                self.notify(Notice::error(
+                    "Not sent: the kind of review changed while you spoke.",
+                ));
+                return;
+            }
+            Press::Review { page, mode, head } => {
+                self.send_pull_review(&page, mode, head.as_deref());
+            }
+            Press::Reply { page, thread } => self.send_pull_reply(&page, &thread),
+            Press::And { page, action } => self.post_comment_and(&page, action),
+            // Added to the review here: nothing goes to the host.
+            Press::Hold => return self.hold_pull_comment(),
+        }
+        if self.pull_talk_tries() == tries {
+            self.notify(Notice::error("Not sent. The words are in the field."));
+        }
+    }
+
+    /// The words could not be had: nothing is sent, and where the field is gone it is said.
+    pub(super) fn field_dictation_failed(&mut self, message: &str) {
+        let run = self.dictation.run.as_mut();
+        let aimed = run.and_then(|run| run.aimed.as_mut());
+        let unsent = aimed.is_some_and(Aimed::forget_send);
+        let hidden = self.field_recording_hidden();
+        if hidden {
+            self.cancel_dictation();
+        }
+        if unsent {
+            self.notify(Notice::error(format!(
+                "Not sent: voice input was lost: {message}"
+            )));
+        } else if hidden {
+            self.notify(Notice::error(format!("Voice input was lost: {message}")));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::dictation::Heard;
+
+    use super::super::{Aim, Way};
+    use super::*;
+    use crate::app::Server;
+
+    /// A review summary that is being written down, with what was pressed meanwhile.
+    fn run(number: u64, then: Option<(Press, Millis)>) -> Run {
+        let empty = Draft {
+            text: String::new(),
+            start: 0,
+            end: 0,
+        };
+        Run {
+            number,
+            thread: "pull:p".to_owned(),
+            way: Way::Server,
+            aim: Aim {
+                asked: None,
+                approvals: Vec::new(),
+            },
+            permission: None,
+            captured: empty.clone(),
+            captured_words: empty,
+            phase: Phase::Transcribing,
+            open: None,
+            partial: None,
+            levels: [0.0; 3],
+            send: None,
+            left: false,
+            note: None,
+            aimed: Some(Aimed {
+                field: Field::Draft,
+                at: At {
+                    page: "p".to_owned(),
+                    tab: Tab::Summary,
+                    what: "false".to_owned(),
+                },
+                then,
+                project: "p1".to_owned(),
+                pane: Main::new(Server::Scripted(Vec::new())).pane(),
+            }),
+            clean: None,
+            raw: None,
+            audio: None,
+        }
+    }
+
+    #[test]
+    fn a_send_that_waits_for_its_words_is_dropped_by_a_new_pairing() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.dictation.next = 4;
+        let press = Press::Review {
+            page: "p".to_owned(),
+            mode: "approve",
+            head: None,
+        };
+        old.dictation.run = Some(run(4, Some((press, 0))));
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let said = new.notices_said();
+        assert!(
+            said.iter()
+                .any(|(_, title, _)| title == "Not sent: the server was paired again."),
+        );
+        let behind = &new.dictation.behind[0].run;
+        assert!(behind.aimed.as_ref().is_some_and(|one| one.then.is_none()));
+        // Another recording since stays what it is.
+        new.dictation.run = Some(run(5, None));
+        new.voice_heard(4, Heard::Transcript(String::new()));
+        assert_eq!(new.dictation.run.as_ref().map(|run| run.number), Some(5));
+        assert!(new.dictation.behind.is_empty());
+    }
+}

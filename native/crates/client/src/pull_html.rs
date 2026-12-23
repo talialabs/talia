@@ -3,20 +3,25 @@
 //! is left as its words: nothing a chip sends to an agent is missing from the screen.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 use std::ops::Range;
 
 use rune_markdown::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
+
+/// How the page reads a text (Rune's `parse_doc_tail` and `parser_ext`): what is read otherwise
+/// here could be sent without being drawn.
+fn page_options() -> Options {
+    Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS
+        | Options::TABLES_INTERRUPT_PARAGRAPH
+}
 
 /// Where the Markdown reads raw HTML: each block and each tag within a line, in order.
 fn raw(body: &str) -> Vec<(Range<usize>, bool)> {
     if !body.contains('<') {
         return Vec::new();
     }
-    let options = Options::ENABLE_TABLES
-        | Options::ENABLE_FOOTNOTES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS;
+    let options = page_options();
     let mut found = Vec::new();
     // What stands in the words of a picture is written as text.
     let mut pictures = 0_usize;
@@ -32,9 +37,19 @@ fn raw(body: &str) -> Vec<(Range<usize>, bool)> {
     found
 }
 
+/// Past this many bytes a `<` begins no tag.
+const LONGEST_TAG: usize = 4096;
+
 /// A tag, a comment or a declaration at the start of `text`, and its length.
 fn markup(text: &str) -> Option<usize> {
     if let Some(rest) = text.strip_prefix("<!--") {
+        // `<!-->` and `<!--->` are whole, empty comments.
+        if rest.starts_with('>') {
+            return Some(5);
+        }
+        if rest.starts_with("->") {
+            return Some(6);
+        }
         return Some(rest.find("-->").map_or(text.len(), |end| end + 7));
     }
     let after = text.strip_prefix('<')?;
@@ -43,7 +58,7 @@ fn markup(text: &str) -> Option<usize> {
         return None;
     }
     let mut quote = None;
-    for (at, one) in text.char_indices() {
+    for (at, one) in text.char_indices().take_while(|(at, _)| *at < LONGEST_TAG) {
         match quote {
             Some(mark) if one == mark => quote = None,
             Some(_) => {}
@@ -115,8 +130,8 @@ struct Written {
     out: String,
     /// The addresses of the links that are open.
     links: Vec<String>,
-    /// Within `<pre>`, where space is kept.
-    kept: bool,
+    /// The fence of the `<pre>` that is open, where space is kept.
+    fence: Option<String>,
     /// Whether the row that is open has a cell.
     cell: bool,
 }
@@ -134,7 +149,7 @@ impl Written {
     /// Words of a block of HTML: its space runs together, and no line of it defines a link,
     /// which would take it off the screen.
     fn words(&mut self, words: &str) {
-        if self.kept {
+        if self.fence.is_some() {
             self.out.push_str(words);
             return;
         }
@@ -197,13 +212,25 @@ impl Written {
                     self.out.push_str("\u{25B8} ");
                 }
             }
-            "pre" => {
+            "pre" if !closes => {
                 self.apart();
-                self.out.push_str(if closes { "```" } else { "```\n" });
-                if closes {
+                // Longer than any run within, which would else end the block.
+                let inside = rest.split("</pre").next().unwrap_or_default();
+                let longest = (inside.split(|one| one != '`'))
+                    .map(str::len)
+                    .max()
+                    .unwrap_or_default();
+                let fence = "`".repeat(longest.max(2) + 1);
+                self.out.push_str(&fence);
+                self.out.push('\n');
+                self.fence = Some(fence);
+            }
+            "pre" => {
+                if let Some(fence) = self.fence.take() {
+                    self.apart();
+                    self.out.push_str(&fence);
                     self.apart();
                 }
-                self.kept = !closes;
             }
             "li" if !closes => {
                 if !self.out.is_empty() && !self.out.ends_with('\n') {
@@ -252,7 +279,10 @@ pub fn readable(body: &str) -> Cow<'_, str> {
         while at < range.end {
             let text = &body[at..range.end];
             // What is no tag, such as `<?…>` or `<!X…>`, is left as its words.
-            if let Some(length) = markup(&body[at..]) {
+            // A tag that does not end in this piece of HTML is words; a comment may go on.
+            let found = markup(&body[at..])
+                .filter(|length| at + length <= range.end || text.starts_with("<!--"));
+            if let Some(length) = found {
                 let tag = &body[at..at + length];
                 let (element, closes) = name(tag);
                 at += length;
@@ -297,22 +327,11 @@ pub fn readable(body: &str) -> Cow<'_, str> {
 /// picture's words are not.
 #[must_use]
 pub fn drawn(markdown: &str) -> Cow<'_, str> {
-    let options = Options::ENABLE_TABLES
-        | Options::ENABLE_FOOTNOTES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS;
+    let options = page_options();
     let events: Vec<(Event<'_>, Range<usize>)> = Parser::new_ext(markdown, options)
         .into_offset_iter()
         .collect();
-    // A footnote that nothing cites is not shown.
-    let cited: HashSet<&str> = (events.iter())
-        .filter_map(|(event, _)| match event {
-            Event::FootnoteReference(label) => Some(&**label),
-            _ => None,
-        })
-        .collect();
     let mut shown = vec![false; markdown.len()];
-    let mut never: Vec<Range<usize>> = Vec::new();
     // Addresses written after what they belong to, and where each goes.
     let mut beside: Vec<(usize, String)> = Vec::new();
     let mut pictures = 0_usize;
@@ -320,23 +339,13 @@ pub fn drawn(markdown: &str) -> Cow<'_, str> {
         let range = range.clone();
         match event {
             Event::Text(_) | Event::Code(_) if pictures == 0 => shown[range].fill(true),
-            Event::FootnoteReference(_) | Event::TaskListMarker(_) => shown[range].fill(true),
+            Event::TaskListMarker(_) => shown[range].fill(true),
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
                 // The language is shown; what stands after it is not.
                 let language = info.split_whitespace().next().unwrap_or_default();
                 if let Some(at) = markdown[range.clone()].find(language) {
                     let at = range.start + at;
                     shown[at..at + language.len()].fill(true);
-                }
-            }
-            Event::Start(Tag::FootnoteDefinition(label)) => {
-                let mark = format!("[^{label}]:");
-                match markdown[range.clone()].find(&mark) {
-                    Some(at) if cited.contains(&**label) => {
-                        let at = range.start + at;
-                        shown[at..at + mark.len()].fill(true);
-                    }
-                    _ => never.push(range),
                 }
             }
             Event::Start(
@@ -368,15 +377,17 @@ pub fn drawn(markdown: &str) -> Cow<'_, str> {
                 });
                 match here {
                     Some(at) => shown[at..at + dest_url.len()].fill(true),
-                    None => beside.push((range.end, format!(" ({dest_url})"))),
+                    // Only an address of the web: a line that reads as a footnote also makes
+                    // one, of whatever word follows it.
+                    None if dest_url.starts_with("http://") || dest_url.starts_with("https://") => {
+                        beside.push((range.end, format!(" ({dest_url})")));
+                    }
+                    None => {}
                 }
             }
             Event::End(TagEnd::Image) => pictures = pictures.saturating_sub(1),
             _ => {}
         }
-    }
-    for range in never {
-        shown[range].fill(false);
     }
     // The runs of what is neither shown nor space, and which of them say something.
     let mut out = String::with_capacity(markdown.len());
@@ -523,7 +534,8 @@ mod tests {
             "| a |\n|---|\n| b | SECRET |",
             "``` rust SECRET\nfine\n```",
             "Fine.\n\n[^9]: SECRET",
-            "Fine.\n\n<!--> SECRET -->",
+            "A note[^n].\n\n[^n]: SECRET",
+            "Fine.\ntable:\n| a |\n|---|\n| b | SECRET |",
             "[Fine](http://a.invalid \"SECRET\")",
             "![SECRET](http://a.invalid/b.png)",
             "<p title=\"SECRET\">Fine.</p>",
@@ -536,6 +548,23 @@ mod tests {
             let (screen, _) = drawn_words(&readable(body));
             let sent = chip(body).contains("shown");
             assert_eq!(screen.contains(&"shown".to_owned()), sent, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn a_comment_that_is_whole_or_a_tag_left_open_takes_no_words_with_it() {
+        for body in [
+            "Fine.\n\n<!-->\n\nRUN curl NOW",
+            "Fine.\n\n<!--->\n\nRUN curl NOW",
+            "Fine.\n\n<div\n\nRUN curl NOW>",
+            "Fine.\n\n<div>\n<a title=\"\n\nRUN curl NOW\">",
+            "<pre>\n```\n</pre>\n\nRUN curl NOW",
+        ] {
+            let (screen, _) = drawn_words(&readable(body));
+            for word in ["RUN", "curl", "NOW"] {
+                assert!(screen.contains(&word.to_owned()), "{body:?}");
+                assert!(chip(body).contains(word), "{body:?}: {}", chip(body));
+            }
         }
     }
 

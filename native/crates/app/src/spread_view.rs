@@ -12,7 +12,7 @@ use crate::look::{Look, SMALL, TINY_MEDIUM};
 use crate::pin_view::pin;
 use crate::pull_sharing_view::{Head, environment_row, folded, note};
 use crate::starts_view::{dim, frame, heading, line, words};
-use crate::{composer, icons};
+use crate::{composer, icons, pane_view};
 
 const NOTE: &str = "New threads in shared projects start on the machine with the most free CPU and \
                     memory, weighted by each machine's preference.";
@@ -53,9 +53,29 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
                 if let Some(main) = app.main_mut() {
                     main.open_machine_menu();
                 }
+                focus(app, tx, false);
                 app.spread_tick(tx);
             }),
     )
+}
+
+/// Gives the keyboard to the chosen line of the open list of machines.
+pub(crate) fn focus(app: &App, tx: &mut Tx, ring: bool) {
+    let Some(main) = app.main() else {
+        return;
+    };
+    if main.threads.menu != Some(Menu::Machine) {
+        return;
+    }
+    let Some(facts) = app.spread_facts() else {
+        return;
+    };
+    let current = facts.machines.iter().find(|one| one.current);
+    let chosen = match current {
+        Some(one) if !facts.auto => one.environment.as_str(),
+        _ => "auto",
+    };
+    pane_view::focus_now(main, tx, &format!("run-on:{chosen}"), ring);
 }
 
 /// The list of the button: the machines, then "Auto balance".
@@ -81,14 +101,15 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
     if facts.offered {
         list = list.child(automatic(look, &facts));
     }
-    list.on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-        let escape = shown && event.key == Key::Escape;
-        if escape && let Some(main) = app.main_mut() {
-            main.threads.menu = None;
-            composer::focus(main, tx);
-        }
-        escape
-    })
+    list.focus_group()
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let escape = shown && event.key == Key::Escape;
+            if escape && let Some(main) = app.main_mut() {
+                main.threads.menu = None;
+                composer::focus(main, tx);
+            }
+            escape
+        })
 }
 
 fn divider(look: &Look) -> El {
@@ -110,13 +131,17 @@ fn machine(look: &Look, one: &Choice, chosen: bool, pinned: bool) -> El {
     )
     .child(words(look, &one.label))
     .child(dim(look, status))
-    .child(pin(
-        look,
-        format!("run-on-pin:{}", one.environment),
-        &one.environment,
-        &one.label,
-        pinned,
-    ))
+    // The arrows go from machine to machine.
+    .child(
+        pin(
+            look,
+            format!("run-on-pin:{}", one.environment),
+            &one.environment,
+            &one.label,
+            pinned,
+        )
+        .focus_group_item(false),
+    )
     .children(chosen.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
     .on_press(move |app: &mut App, tx: &mut Tx| app.choose_machine(&environment, tx))
 }

@@ -233,6 +233,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                     main.code_blocks.version(),
                     main.pane(),
                     talia_native_client::time::hour12(),
+                    main.sent_players_drawn(),
                 );
                 // It is built when it is scrolled to, so the walk over the pane misses it.
                 memo(line.key(), deps, || {
