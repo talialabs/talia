@@ -12,7 +12,7 @@ use crate::{composer, icons, sidebar, starts_view, tabs_view};
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
 
-pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, words, "Starting…"),
@@ -29,13 +29,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(
-            row()
-                .h(44.0)
-                .items_end()
-                .window_drag()
-                .children(tabs_view::strip(app, main, dark)),
-        )
+        .child(tabs_view::top(app, main, dark))
         .child(
             col()
                 .key("panel")
@@ -53,7 +47,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
                         .justify_end()
                         .child(above),
                 )
-                .child(composer::view(app, main, dark, true).key("writing"))
+                .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0)),
         )
@@ -142,7 +136,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.choose_project(&id);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             })
     });
@@ -158,7 +152,8 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             stick_bottom: false,
         })
         .children(rows)
-        .children(starts_view::no_project(look, main));
+        .children(starts_view::no_project(look, main))
+        .children([starts_view::add_project(look)]);
     col().items_center().px(COLUMN_PAD).pb(16.0).child(list)
 }
 
@@ -194,7 +189,22 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     // Without git there is only the folder, and nothing to choose; a thread without a project
     // never has it.
     let git = draft.is_repo() && !main.draft_is_scratch();
+    // Several models each get a worktree of their own: there is nothing to choose.
+    let several = main.several_models().is_some();
     let env = git.then(|| {
+        if several {
+            return row()
+                .key("env-mode")
+                .label("Work in: New worktree")
+                .h(22.0)
+                .px(5.0)
+                .items_center()
+                .child(
+                    text(Mode::Worktree.words())
+                        .font(TINY_MEDIUM)
+                        .color(look.muted),
+                );
+        }
         let words = match draft.held() {
             Some(_) => "Current worktree",
             None => mode.words(),

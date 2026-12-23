@@ -137,15 +137,21 @@ impl Main {
         }
     }
 
-    /// Takes the line the keys are at: a model is chosen, a group is opened or closed.
-    pub(crate) fn take_model_line(&mut self) {
+    /// Takes the line the keys are at: a model is chosen, a group is opened or closed. `add`
+    /// (Shift) adds the model to those a new thread's message goes to, or takes it away, and the
+    /// list stays.
+    pub(crate) fn take_model_line(&mut self, add: bool) {
         let at = self.model_at();
         let lines = self.model_lines();
         let line = lines.into_iter().filter(takes).nth(at);
         match line {
             Some(Line::Model { entry, model, .. }) => {
                 let (instance, slug) = (entry.instance.clone(), model.slug.clone());
-                self.choose_model(&instance, &slug);
+                if add && self.offers_several() {
+                    self.toggle_model(&instance, &slug);
+                } else {
+                    self.choose_model(&instance, &slug);
+                }
             }
             Some(Line::Backend { key, .. } | Line::Older { key, .. }) => {
                 self.toggle_model_group(&key);
