@@ -263,6 +263,12 @@ is enough to report a problem**; the times in the log are UTC.
   `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
+  Or let talia make tunnel and DNS record: `talia tunnel setup --domain example.org --api-token-file
+  <file>` (Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit).
+- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+  switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
+  A guest sees the thread as you do, only not the text of file changes: also what every tool was given
+  and what every command printed, with any password or key in it, and the full paths on this machine.
 
 ## Downloads
 

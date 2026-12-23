@@ -239,6 +239,8 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
     let around = talia_tunnel::command::Around {
         state_dir,
         env: talia_server::system_env(),
+        random: Arc::new(talia_prims::SystemRandom),
+        cloudflare: talia_tunnel::cloudflare::ADDRESS.to_owned(),
         progress: |what| eprintln!("{what}"),
     };
     match runtime.block_on(talia_tunnel::command::run(command, &around)) {
