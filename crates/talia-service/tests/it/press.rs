@@ -61,6 +61,7 @@ impl Clock for Hours {
 struct Held {
     clock: Arc<dyn Clock>,
     wait: Duration,
+    waits: Arc<Notify>,
     go_on: CancellationToken,
 }
 
@@ -77,23 +78,25 @@ impl Clock for Held {
         if duration != self.wait {
             return self.clock.sleep(duration);
         }
+        self.waits.notify_one();
         let go_on = self.go_on.clone();
         Box::pin(async move { go_on.cancelled().await })
     }
 }
 
-fn held(machine: &Machine, wait: Duration) -> (Around, CancellationToken) {
-    let go_on = CancellationToken::new();
+fn held(machine: &Machine, wait: Duration) -> (Around, Arc<Notify>, CancellationToken) {
+    let (waits, go_on) = (Arc::new(Notify::new()), CancellationToken::new());
     let clock = Arc::new(Held {
         clock: Arc::clone(&machine.around.clock),
         wait,
+        waits: Arc::clone(&waits),
         go_on: go_on.clone(),
     });
     let around = Around {
         clock,
         ..machine.around.clone()
     };
-    (around, go_on)
+    (around, waits, go_on)
 }
 
 /// What the rest of a server has for the feature.
@@ -239,7 +242,7 @@ impl Server {
     /// The same, while the program outside does its part.
     async fn update(&self, machine: &Machine) -> (Vec<Value>, Result<(), String>) {
         // The two seconds in which the servers tell that they restart.
-        let (around, told) = held(machine, Duration::from_secs(2));
+        let (around, _, told) = held(machine, Duration::from_secs(2));
         let pressing = async {
             let pressed = self.press().await;
             told.cancel();
@@ -771,10 +774,8 @@ async fn without_python_nothing_is_stopped_for_a_way_back() {
     let server = Server::of(&machine).await;
     server.hour().await;
     let id = pressed(&machine, &server).await;
-    leave(&machine, "installed", None);
-    install(&machine, "2222222", "0.2.0", HEAD);
     machine.set("bad-version", "2222222");
-    std::fs::remove_file(machine.bin().join("python3")).unwrap();
+    machine.set("at-restart", "rm -f \"$here/python3\"\n");
     finish(&machine, &id).await.unwrap_err();
     assert_eq!(count(&machine, "stop talia.service"), 0);
     assert_eq!(journal(&machine)["status"], "installed");
@@ -854,12 +855,11 @@ async fn a_second_program_outside_leaves_the_journal_of_the_first_alone() {
     }
 
     // The first is done while the second waits for its turn.
-    let (around, go_on) = held(&machine, Duration::from_millis(500));
+    let (around, waits, go_on) = held(&machine, Duration::from_millis(500));
     let mut second = std::pin::pin!(finish_with(&around, &id));
     tokio::select! {
-        biased;
         done = &mut second => panic!("{done:?}"),
-        () = async { for _ in 0..1000 { tokio::task::yield_now().await } } => {}
+        () = waits.notified() => {}
     }
     leave(&machine, "committed", None);
     let calls = machine.calls().len();
@@ -938,8 +938,12 @@ async fn a_withdrawn_release_is_neither_offered_nor_installed() {
             let server = Server::of(&machine).await;
             server.hour().await;
             let press = json!({ "targetVersion": SPEAKS, "stageOnly": stage_only });
+            let refused = tokio::select! {
+                asked = server.ask(press) => asked.unwrap_err(),
+                id = handed(&machine) => panic!("{id} is installed"),
+            };
             assert_eq!(
-                server.ask(press).await.unwrap_err(),
+                refused,
                 "talia 0.2.0 was withdrawn by its makers. Nothing was changed."
             );
             assert_eq!(server.says(), None);
