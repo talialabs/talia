@@ -20,7 +20,6 @@ use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::{Millis, age, millis};
-use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
 use super::forwards::PortAct;
@@ -30,6 +29,7 @@ use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
+use crate::labs_view;
 use crate::surfaces::beside;
 
 /// The wake of the palette's wait before it searches messages.
@@ -109,6 +109,8 @@ pub enum Command {
     /// A theme's id; "" is the app's own look.
     Theme(String),
     ThemeEditor,
+    /// The list by project folders, on or off.
+    Folders(bool),
     WithoutProject,
     GoToFile,
     SearchFiles,
@@ -501,7 +503,7 @@ impl Main {
         let open = self.thread_row().map(|row| row.project_id.as_str());
         let project = open
             .and_then(|id| projects.iter().find(|project| project.id == id))
-            .or_else(|| projects.first())?;
+            .or_else(|| self.first_project())?;
         Some((project.id.clone(), project.title.clone()))
     }
 
@@ -825,6 +827,22 @@ impl Main {
             action(Command::ThemeEditor, "Toggle theme editor", &editor_terms)
                 .keys("themeEditor.toggle"),
         );
+        // Only on a device that has read what Labs is (`boringSidebarEnabled !== null`).
+        if self.device().on(labs_view::ACCEPTED) {
+            let on = folders::on(self);
+            let title = if on {
+                "Turn off boring sidebar"
+            } else {
+                "Turn on boring sidebar"
+            };
+            let terms = [
+                "toggle boring sidebar",
+                "group by project",
+                "project folders",
+                "Boring sidebar (group by project)",
+            ];
+            offers.push(action(Command::Folders(!on), title, &terms));
+        }
         offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,
@@ -1030,7 +1048,7 @@ impl Main {
         };
         // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`).
         let here = self.thread_row().map(|row| row.project_id.as_str());
-        let mut projects: Vec<&Arc<Project>> = self.view.shell.projects.iter().collect();
+        let mut projects = self.projects_in_order(&self.view.shell.projects);
         projects.sort_by_key(|one| (Some(one.id.as_str()) != here, !one.pinned));
         projects
             .into_iter()

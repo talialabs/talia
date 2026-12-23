@@ -5,7 +5,7 @@
 //! The folders are the window's: every server's screen holds the same [`Window`], inside the one
 //! the list's selection is in.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{PointerPress, Tx};
@@ -17,6 +17,7 @@ use talia_native_client::folders::{
 use talia_native_client::glance::Link;
 use talia_native_client::shell::Section;
 use talia_native_client::shell::groups::{Group, Member, grouped};
+use talia_native_client::wire::Project;
 
 use super::notices::Notice;
 use super::one_list::Listed;
@@ -24,7 +25,7 @@ use super::{App, Main};
 use crate::composer;
 
 /// This device shows the list by project (`boringSidebarEnabled`).
-const ON: &str = "boringSidebarEnabled";
+pub(crate) const ON: &str = "boringSidebarEnabled";
 /// A folder's rows have two lines (`boringSidebarMultilineRows`).
 const MULTILINE: &str = "boringSidebarMultilineRows";
 /// In which order the projects are (`sidebarProjectSortOrder`).
@@ -127,6 +128,30 @@ fn groups<'a>(screens: &Screens<'a>, main: &Main, kept: &Kept, shown: &str) -> V
         rows.map(move |row| (server, &**row))
     });
     ranked(grouped(members, shown, scratch), threads, order)
+}
+
+/// Where each project stands in the order the setting "Project order" says.
+fn places<'a>(screens: &Screens<'a>, main: &Main) -> HashMap<(&'a str, &'a str), usize> {
+    let kept = main.folder_window(|window| window.kept.clone());
+    let shown = screens.first().map_or("", |(server, _)| *server);
+    let groups = groups(screens, main, &kept, shown);
+    let members = groups.iter().flat_map(|group| &group.members);
+    let projects = members.map(|one| (one.server, one.project.id.as_str()));
+    projects.zip(0..).collect()
+}
+
+/// The groups of a list of projects in that order, as the palette and the pickers have them
+/// (`useSortedProjectGroups`).
+pub(crate) fn sort_groups<'a>(screens: &Screens<'a>, main: &Main, groups: &mut [Group<'a>]) {
+    let places = places(screens, main);
+    groups.sort_by_key(|group| {
+        let members = group.members.iter();
+        let found = members.filter_map(|one| {
+            let project = (one.server, one.project.id.as_str());
+            places.get(&project).copied()
+        });
+        found.min().unwrap_or(usize::MAX)
+    });
 }
 
 /// The list by folders: `all` is the list as `App::one_list` makes it, and `open` the thread that
@@ -465,6 +490,29 @@ impl App {
 }
 
 impl Main {
+    /// This server's projects in the order the setting "Project order" says.
+    pub(crate) fn projects_in_order<'a>(
+        &'a self,
+        projects: impl IntoIterator<Item = &'a Arc<Project>>,
+    ) -> Vec<&'a Arc<Project>> {
+        let server = self.quotes.environment.as_str();
+        let places = places(&[(server, self)], self);
+        let mut projects: Vec<_> = projects.into_iter().collect();
+        projects.sort_by_key(|one| places.get(&(server, one.id.as_str())).copied());
+        projects
+    }
+
+    /// The project a new thread is in when nothing says which (`resolveDefaultProjectRef`): the
+    /// first as the user put them, whatever the setting is.
+    pub(crate) fn first_project(&self) -> Option<&Arc<Project>> {
+        let server = self.quotes.environment.as_str();
+        let kept = self.folder_window(|window| window.kept.clone());
+        let all = self.view.shell.projects.iter();
+        let open = all.filter(|project| !project.archived);
+        let members = open.map(|project| Member { server, project }).collect();
+        kept.ordered(members).first().map(|one| one.project)
+    }
+
     /// The threads of this screen alone, in the order the folders list them.
     pub(super) fn folder_order(&self) -> Vec<String> {
         let server: Arc<str> = Arc::from(self.quotes.environment.as_str());

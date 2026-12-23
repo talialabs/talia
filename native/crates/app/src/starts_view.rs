@@ -121,7 +121,8 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
 
 /// The projects that have a row of their own: all but the one of threads without a project.
 pub(crate) fn listed(main: &Main) -> impl Iterator<Item = &Project> {
-    let all = main.view.shell.projects.iter().map(|project| &**project);
+    let all = main.projects_in_order(&main.view.shell.projects).into_iter();
+    let all = all.map(|project| &**project);
     all.filter(|project| !main.is_scratch(project))
 }
 

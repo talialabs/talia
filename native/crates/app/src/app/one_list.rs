@@ -206,10 +206,13 @@ impl App {
 
     /// The projects of every server, the copies of one repository as one.
     pub(crate) fn project_groups<'a>(&'a self, main: &'a Main) -> Vec<Group<'a>> {
-        let lists = self
-            .every_screen(main)
-            .map(|(server, screen)| (server, &screen.view.shell.projects[..]));
-        groups(lists, self.shown_server())
+        let screens: Vec<(&str, &Main)> = self.every_screen(main).collect();
+        let lists = screens
+            .iter()
+            .map(|&(server, screen)| (server, &screen.view.shell.projects[..]));
+        let mut found = groups(lists, self.shown_server());
+        folders::sort_groups(&screens, main, &mut found);
+        found
     }
 
     /// With one server each project keeps its own title.
