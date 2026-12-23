@@ -434,7 +434,8 @@ fn written(
     };
     let chips = Rc::new(chips);
     let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
-    let written = media::inline(written, &item.id, &sent.markdown, main.seen(), beside);
+    let markdown = &sent.markdown;
+    let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
     let written = code_blocks_view::frames(
         written,
         look,
@@ -477,9 +478,8 @@ fn written(
             main.want_answer_media_of(shown_beside.as_deref(), &id);
         }
     })
-    .children(media::played(
+    .children(media::unavailable(
         look,
-        &item.id,
         &sent.markdown,
         main.seen(),
         beside,
