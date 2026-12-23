@@ -85,6 +85,9 @@ pub struct DispatchOptions {
     /// `CanRememberProjectApproval`: the caller may change settings, so an
     /// answer of theirs may allow a tool for the whole project.
     pub can_remember_project_approval: bool,
+    /// What the caller waited to send was called off meanwhile: refuse it with
+    /// this as the cause, and record it as refused (`WorkspaceRetryStopped`).
+    pub called_off: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -819,6 +822,15 @@ pub trait RunPreparations: Send + Sync {
     /// with the reason. `command_id` committed the run and names the commands of
     /// the preparation; a second call with it does nothing.
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// What waits to act on a thread and gives up when the thread is stopped
+/// (`stopWorkspaceRetries`). The engine tells it of every `thread.stop` it
+/// accepts, whoever sent it, while it still holds the thread's lock: so what
+/// takes that lock and then looks cannot miss a Stop. Always `wants`.
+/// `talia-web`, for the retries of a preparation.
+pub trait StopListener: Send + Sync {
+    fn stopped(&self, thread_id: &ThreadId);
 }
 
 /// Brings back the worktree of a thread whose folder is gone, say after a cleanup
