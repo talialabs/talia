@@ -34,7 +34,7 @@ impl Drop for Started {
 }
 
 /// Waits a while for a killed process to be dead.
-fn dies(pid: u64) -> bool {
+pub(crate) fn dies(pid: u64) -> bool {
     let deadline = Instant::now() + Duration::from_secs(10);
     while runs(pid) && Instant::now() < deadline {
         std::thread::yield_now();
