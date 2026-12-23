@@ -63,6 +63,9 @@ fn state(state: State) -> (&'static str, bool) {
     }
 }
 
+/// The list's width where there is room for it.
+const WIDEST: f32 = 520.0;
+
 /// The list, over the element with the key `over`: the card of the field it is for.
 pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> El {
     let mut rows = Vec::new();
@@ -205,12 +208,18 @@ pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> 
             .py(6.0)
             .children(rows)
     };
+    // No wider than the field's box, as on the web page: a narrow pane would cut the rest off. The
+    // box is measured, so it has to have been drawn once.
+    let box_width = rune::memo::layout_with(&over, |rect| rect[2].to_bits()).map(f32::from_bits);
+    let width = box_width
+        .filter(|width| *width > 0.0)
+        .map_or(WIDEST, |width| width.min(WIDEST));
     col()
         .key("suggestions")
         .role("listbox")
         .label(name(shown.kind))
         .anchored_fit(over, rune::Side::Top, rune::Align::Start, 8.0)
-        .w(520.0)
+        .w(width)
         .radius(14.0)
         .fill(look.raised)
         .border(1.0, look.line)

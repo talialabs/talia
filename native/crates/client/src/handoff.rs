@@ -71,13 +71,20 @@ pub struct LinkOrigin {
     pub adopted: Option<bool>,
 }
 
+impl LinkOrigin {
+    /// Its agent may change only what that link started (`linkOriginIsFenced`).
+    #[must_use]
+    pub fn fenced(&self) -> bool {
+        self.access.as_deref() != Some("full-access") && self.adopted != Some(true)
+    }
+}
+
 /// The machine a thread was moved from over a link below full access, while nobody here has
 /// taken it over: its agent may change only what that link started (`threadAwaitsAdoption`).
 #[must_use]
 pub fn awaits_adoption<'a>(thread: &str, origin: Option<&'a LinkOrigin>) -> Option<&'a str> {
     let origin = origin?;
-    let fenced = origin.access.as_deref() != Some("full-access") && origin.adopted != Some(true);
-    (thread.starts_with("thread:import:") && fenced).then_some(origin.label.as_str())
+    (thread.starts_with("thread:import:") && origin.fenced()).then_some(origin.label.as_str())
 }
 
 /// The user takes a moved thread over as a normal one of this machine.

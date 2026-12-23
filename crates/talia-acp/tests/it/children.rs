@@ -438,6 +438,11 @@ async fn a_child_launched_anew_speaks_on_its_own_card() {
         _ => None,
     });
     assert_eq!(said.as_ref(), first.first());
+
+    // The new launch still worked when its turn ended: its end is told.
+    call("d2", "completed");
+    settle().await;
+    assert_eq!(states(&session.rest().await), ["completed"]);
 }
 
 /// What a child calls is named as the thread's own calls are
