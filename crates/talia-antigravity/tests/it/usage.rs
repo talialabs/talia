@@ -326,7 +326,12 @@ fn seen(world: &World, watched: &Value) -> Value {
         .collect();
     let home = env["HOME"].to_owned();
     let user = world.path("user").display().to_string();
-    let place = |text: &str| text.replace(&home, "<home>").replace(&user, "<user>");
+    // A Mac's temporary folders are behind a link, which `pwd` resolves.
+    let resolved = format!("/private{home}");
+    let place = |text: &str| {
+        let text = text.replace(&resolved, "<home>");
+        text.replace(&home, "<home>").replace(&user, "<user>")
+    };
     let args: Vec<String> = args.trim().lines().map(&place).collect();
     let env: serde_json::Map<String, Value> = watched
         .as_object()

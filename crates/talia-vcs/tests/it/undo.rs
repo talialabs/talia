@@ -320,9 +320,9 @@ async fn all_that_earlier_undos_set_aside_is_taken_up_the_newest_first() -> Resu
         let server = server().await?;
         let id = thread(&server)?.id;
         let old =
-            "echo oldest > .env; echo 1 > oldest; echo oldest > a.txt; touch -d @1000 ../thread";
+            "echo oldest > .env; echo 1 > oldest; echo oldest > a.txt; touch -d 1970-01-01T00:16:40Z ../thread";
         leave_aside(&server, "aaaa", id.as_str(), old)?;
-        let old = "echo older > .env; echo 2 > older; touch -d @2000 ../thread";
+        let old = "echo older > .env; echo 2 > older; touch -d 1970-01-01T00:33:20Z ../thread";
         leave_aside(&server, "zzzz", id.as_str(), old)?;
         match missing {
             MissingWorktree::Leftover => leave_files(&server)?,

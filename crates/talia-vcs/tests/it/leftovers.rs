@@ -478,7 +478,7 @@ async fn files_aside_are_named_as_that() -> Result<()> {
          three.removing-0a1b2c/d repo/four.removing-it .replaced-five-1/folder/d; \
          echo x > three.removing-0a1b2c/d/x; printf thread > .replaced-five-1/thread; \
          echo 'gitdir: /elsewhere' > repo/two.removing-3d4e5f/.git; \
-         find . -type d -exec touch -d '2 days ago' {} +",
+         find . -type d -exec touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {} +",
     )?;
     let found = server.cleanup.unused().await;
     let found = found.map_err(|error| anyhow!("{error}"))?.into_iter();
@@ -592,7 +592,7 @@ async fn a_note_alone_deletes_nothing() -> Result<()> {
 async fn an_empty_record_stops_no_later_cleanup() -> Result<()> {
     let server = server().await?;
     killed(&server)?;
-    sh(&server, "moved; touch -d '2 days ago' $aside")?;
+    sh(&server, "moved; touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) $aside")?;
     std::fs::write(file(&server), "")?;
     assert_eq!(finish(&server, false).await?, []);
     // Nothing is deleted for it, and the user is told of the files.
@@ -678,7 +678,7 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
              echo x > {changed}/changed/node_modules/x; \
              mkdir deep/er/.replaced-by-hand-1 repo/.replaced-by-hand-1 \
              deep/er/one-two.removing-0a1b2c; \
-             find . -type d -exec touch -d '2 days ago' {{}} +"
+             find . -type d -exec touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {{}} +"
         ))?;
         let thread = format!("thread-{index}");
         server
@@ -696,7 +696,7 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
     server.sh(&format!(
         "mkdir -p {other}/repo; cd {other}/repo; git -C {}/repo worktree add -q --detach $PWD/one-two; \
          mkdir -p .replaced-one-two-7/kept its/folder; printf thread > .replaced-one-two-7/thread; \
-         find .. -type d -exec touch -d '2 days ago' {{}} +",
+         find .. -type d -exec touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {{}} +",
         server.root
     ))?;
     let used = format!("{other}/repo/one-two");

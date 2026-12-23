@@ -565,7 +565,7 @@ async fn folders_of_no_thread_are_only_reported() -> Result<()> {
         "cd repo; git worktree add -q -b free {0}; git worktree add -q -b used {1}; \
          git worktree add -q -b new {2}; mkdir -p {3}/worktrees/repo/plain {3}/worktrees/empty; \
          echo x > {3}/worktrees/repo/plain/x; ln -s {4} {3}/worktrees/link; \
-         touch -d '2 days ago' {0} {1} {3}/worktrees/repo/plain {3}/worktrees/empty",
+         touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {0} {1} {3}/worktrees/repo/plain {3}/worktrees/empty",
         own(&server, "free"),
         own(&server, "used"),
         own(&server, "new"),

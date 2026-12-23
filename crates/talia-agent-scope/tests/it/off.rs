@@ -169,9 +169,11 @@ async fn the_agent_replaces_what_starts_it() {
     let pid = child.id().unwrap();
     let output = child.wait_with_output().await.unwrap();
     let said = String::from_utf8(output.stdout).unwrap();
+    // A Mac has no OOM score.
+    let score = if cfg!(target_os = "linux") { "300" } else { "" };
     assert_eq!(
         said,
-        format!("{pid}|/run/user/1|unset|300|a b||it's $HOME|")
+        format!("{pid}|/run/user/1|unset|{score}|a b||it's $HOME|")
     );
 }
 
