@@ -928,6 +928,10 @@ impl Main {
         };
         let id = id.clone();
         if !self.refuses_close() {
+            // Without the question the tab goes, and the shell with it.
+            if !self.device().on("confirmTerminalClose") {
+                return false;
+            }
             self.terminal.closing = Some(id);
         }
         true

@@ -53,6 +53,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Providers, &icons::AGENT),
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
+            (Page::Browser, &icons::GLOBE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -77,6 +78,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
         ],
@@ -153,7 +155,18 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
-        Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
+        Page::Maintenance => col()
+            .key("settings-maintenance-pages")
+            .gap(16.0)
+            .child(upkeep_view::maintenance(look, app, main, &mut layer))
+            .child(preferences_view::page(
+                look,
+                main,
+                &mut layer,
+                "maintenance",
+            )),
+        Page::Browser => preferences_view::page(look, main, &mut layer, "browser"),
+        Page::Labs => preferences_view::page(look, main, &mut layer, "labs"),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => {
             let rest = updates_view::page(look, app, main, &mut layer);
