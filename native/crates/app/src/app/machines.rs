@@ -143,6 +143,7 @@ impl App {
         };
         if let Some(main) = self.main_mut() {
             main.keep_unsent();
+            main.drop_link_forms();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {

@@ -34,8 +34,11 @@ pub(crate) fn offered(app: &mut App, dark: bool) {
     scenes::tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     let mut config = settings_scenes::config(20);
-    config["environment"] = json!({"capabilities": {"peerLinks": true}});
+    config["environment"] = json!({"label": "Desk", "capabilities": {"peerLinks": true}});
     main.set_config(&config);
+    if let Some(main) = app.main_mut() {
+        main.handoff.may_link = Some(true);
+    }
 }
 
 /// The question of where the thread goes on, with its answers.

@@ -43,13 +43,13 @@ pub struct State {
     /// The list of links under way.
     listed: u64,
     /// Moves this app sent that have no answer yet, by thread, with the machine's name.
-    moving: HashMap<String, String>,
+    pub(super) moving: HashMap<String, String>,
     /// Unanswered moves, by thread.
     unsure: HashMap<String, Unsure>,
     /// Whether this session may move threads, once the server has said.
     may_move: Option<bool>,
     /// And whether it may link and forget machines.
-    may_link: Option<bool>,
+    pub may_link: Option<bool>,
     /// Failed moves that were closed here, by their id.
     dismissed: HashSet<String>,
     /// Waiting moves being called off, by their id.
@@ -275,10 +275,10 @@ impl Main {
         unsure.is_some_and(|one| one.id.as_ref() == open)
     }
 
-    /// Linking and forgetting are shown, until the server says this session may not.
+    /// Linking and forgetting are shown once the server says this session may.
     #[must_use]
     pub fn may_link(&self) -> bool {
-        self.handoff.may_link != Some(false)
+        self.handoff.may_link == Some(true)
     }
 
     /// Asks what this session may do, on every configuration that offers links.

@@ -16,6 +16,10 @@ use super::settings::Page;
 /// question.
 const DOUBLE_CLICK: f64 = 500.0;
 
+/// Before this machine's name in the other one's list of clients (`LINK_CLIENT_NAME_PREFIX`,
+/// a string of the wire).
+const LISTED_AS: &str = "T3 Code · ";
+
 const NO_ANSWER: &str = "No answer came; it may have been done.";
 
 #[derive(Default)]
@@ -45,6 +49,10 @@ impl Form {
     }
 }
 
+fn secret() -> TextEdit {
+    TextEdit::new("").secure()
+}
+
 /// "Forget …?"
 pub struct Question {
     pub environment_id: String,
@@ -66,7 +74,7 @@ impl Main {
         self.handoff.link.number += 1;
         self.handoff.link.form = Some(Form {
             address: TextEdit::default(),
-            code: TextEdit::default(),
+            code: secret(),
             access: links::DEFAULT_ACCESS,
             busy: false,
             typed_for: String::new(),
@@ -94,7 +102,7 @@ impl Main {
         {
             form.typed_for = form.address.text.trim().to_owned();
             if !form.code.text.is_empty() {
-                form.code = TextEdit::default();
+                form.code = secret();
             }
         }
     }
@@ -112,8 +120,14 @@ impl Main {
         if !form.ready() {
             return;
         }
+        // However the address got to be another: the code is for the one it was typed for.
+        if form.typed_for != form.address.text.trim() {
+            form.typed_for = form.address.text.trim().to_owned();
+            form.code = secret();
+            return;
+        }
         let call = links::link(&form.address.text, &form.code.text, form.access);
-        form.code = TextEdit::default();
+        form.code = secret();
         form.busy = true;
         let number = form.number;
         self.call(call, move |main, answer| {
@@ -184,19 +198,35 @@ impl Main {
             return;
         };
         self.handoff.link.forgetting.insert(environment_id.clone());
+        // How the other machine lists this one, for when its session could not be ended.
+        let here = self.settings.config().value()["environment"]["label"].as_str();
+        let listed = here.map_or_else(
+            || "this machine".to_owned(),
+            |here| format!("“{LISTED_AS}{here}”"),
+        );
+        let alive = format!(
+            "Access there may still be alive: it is listed as {listed} in {label}'s Sharing & \
+             access. Revoke it there."
+        );
         let call = links::unlink(&environment_id);
         self.call(call, move |main, answer| {
             main.handoff.link.forgetting.remove(&environment_id);
             match answer {
                 Ok(answer) if links::left_there(&answer) => {
                     main.notify(
-                        Notice::warning(format!("{label} did not answer")).text(format!(
-                            "Revoke the connection in {label}'s Sharing & access to end the \
-                             session there too."
-                        )),
+                        Notice::warning(format!("{label} did not answer"))
+                            .text(alive)
+                            .stays(),
                     );
                 }
                 Ok(_) => {}
+                Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                    main.notify(
+                        Notice::warning(format!("No answer about forgetting {label}"))
+                            .text(format!("It may have been done. {alive}"))
+                            .stays(),
+                    );
+                }
                 Err(refusal) => {
                     main.notify(Notice::error("Could not forget the link").text(words(&refusal)));
                 }
@@ -205,11 +235,36 @@ impl Main {
         });
     }
 
+    /// The dialogs go, and the code with them.
+    pub(crate) fn drop_link_forms(&mut self) {
+        self.handoff.link.form = None;
+        self.handoff.link.question = None;
+    }
+
+    /// The thread on its way to this machine, if the app knows of one.
+    #[must_use]
+    pub fn moving_to(&self, environment_id: &str, label: &str) -> Option<&str> {
+        let rows = self.view.shell.threads.iter();
+        rows.filter(|row| {
+            let under_way = row.handoff.as_deref().is_some_and(|one| {
+                one.environment_id == environment_id
+                    && matches!(one.state.as_str(), "pending" | "departing")
+            });
+            under_way
+                || self
+                    .handoff
+                    .moving
+                    .get(&row.id)
+                    .is_some_and(|to| to == label)
+        })
+        .map(|row| row.title.as_str())
+        .next()
+    }
+
     /// The settings page was left: what was typed there goes.
     pub(super) fn links_left(&mut self) {
         if self.settings_page() != Some(Page::Links) {
-            self.handoff.link.form = None;
-            self.handoff.link.question = None;
+            self.drop_link_forms();
         }
     }
 }

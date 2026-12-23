@@ -41,6 +41,11 @@ pub const ACCESS: [(&str, &str, &str); 5] = [
     ),
 ];
 
+/// What holds whatever is picked (`LinkAccessPicker`).
+pub const ACCESS_LIMIT: &str = "An agent never gets more access there than its own mode here. \
+     Below full access, it can change only threads this link started, not that machine's own \
+     threads, projects or settings.";
+
 /// What a new link may do unless the user picks another.
 pub const DEFAULT_ACCESS: &str = "approval-required";
 

@@ -328,6 +328,8 @@ impl Main {
             self.usage_settings_arrived();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                // A new connection: an open page of links asks again.
+                self.links_opened();
             }
             self.follow_action_form();
         }

@@ -161,12 +161,15 @@ fn form(look: &Look, form: &Form) -> El {
             },
             Screen::Pairing(_) => &mut app.nowhere,
         })
-        .on_input_selection(|app: &mut App, _: &mut Tx| act(app, Main::link_address_changed))
+        .disabled(form.busy)
+        .on_change(|app: &mut App, _: &mut Tx| act(app, Main::link_address_changed))
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_link))
         .build(&look.kit)
         .key(ADDRESS)
         .autofocus();
     let code = TextInput::new(&form.code)
+        .secure()
+        .disabled(form.busy)
         .label("Pairing code")
         .placeholder("From Sharing & access there, or talia pair")
         .width(None)
@@ -246,7 +249,8 @@ fn form(look: &Look, form: &Form) -> El {
                         .color(look.muted),
                 )
                 .child(row().gap(6.0).flex_wrap().children(choices))
-                .child(said(meaning, look.muted)),
+                .child(said(meaning, look.muted))
+                .child(said(links::ACCESS_LIMIT, look.muted)),
         )
         .child(
             row()
@@ -260,8 +264,17 @@ fn form(look: &Look, form: &Form) -> El {
     over("link-over", card)
 }
 
-fn question(look: &Look, question: &Question) -> El {
+fn question(look: &Look, main: &Main, question: &Question) -> El {
     let label = &question.label;
+    let under_way = main
+        .moving_to(&question.environment_id, label)
+        .map(|title| {
+            said(
+                format!("The thread “{title}” is on its way to {label}."),
+                look.waiting,
+            )
+            .key("link-on-the-way")
+        });
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Neutral)
         .on_press(|app: &mut App| act(app, Main::keep_link))
@@ -297,8 +310,10 @@ fn question(look: &Look, question: &Question) -> El {
         ),
         look.muted,
     ))
+    .children(under_way)
     .child(
         row()
+            .key("link-question-buttons")
             .gap(8.0)
             .pt(6.0)
             .child(el().grow(1.0))
@@ -316,7 +331,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let state = &main.handoff.link;
     if let Some(asked) = &state.question {
-        return Some(question(look, asked));
+        return Some(question(look, main, asked));
     }
     state.form.as_ref().map(|open| form(look, open))
 }
