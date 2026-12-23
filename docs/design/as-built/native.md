@@ -2191,6 +2191,21 @@ style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
 chrome; the search of Open VSX and VS Code theme import.
 
+## Small pictures and signs (row 42, `favicons`)
+
+- A project's icon file (row 73's `project_setup/pictures.rs`) is kept on this device
+  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger rasters as a
+  thumbnail, at most 128 and 1 MiB), so it is there at the next start. It is asked for again after
+  30 minutes, on a new connection and when a clone moves on; the answer's file name carries the
+  version, so an unchanged file is not got again.
+- Other sites (links in the conversation, the browser's tabs): the public service the web app asks
+  (`faviconUrlForOrigin`), only for hosts `isPublicFaviconHost` lets out, and only in the app a
+  person runs (a scene or a test names its own address or asks nothing). Source-control hosts keep
+  their marks. SVG is drawn by Rune, which fetches nothing a file names.
+- `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
+  comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
+- Not built: the pill of a thread link has the project's letters also where it has an icon.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
@@ -2370,8 +2385,6 @@ A thread chip with a known project has the sidebar's two letters on the project'
 
 Missing:
 
-- Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
-- A project's favicon file: the app loads none anywhere, so the chip, like the sidebar, has the letters.
   A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
 ## Workflows page: what stands beside a run
