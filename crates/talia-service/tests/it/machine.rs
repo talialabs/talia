@@ -24,6 +24,11 @@ if [ "$2 $3" = "show talia.service" ] && [ -s "$here/silent" ]; then
   left=$(sed 's/.//' "$here/silent"); echo "$left" > "$here/silent"
   if [ -n "$left" ]; then echo "Connection timed out" >&2; exit 1; fi
 fi
+case "$1 $2" in
+  "show --property=Id,LoadState") cat "$here/remote"; exit ;;
+  "show --property=MainPID") echo 7; exit ;;
+  "show --property=OOMScoreAdjust") echo -900; exit ;;
+esac
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
@@ -81,6 +86,14 @@ case "$1" in
     cp "$here/next" "$here/job"
     cp "$here/record" "$(cat "$here/record-at")" ;;
 esac
+"#;
+
+/// Does it at once, as whoever runs the tests.
+const SUDO: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+echo sudo >> "$here/calls"
+if [ -e "$here/no-sudo" ]; then exit 1; fi
+exec "$@"
 "#;
 
 /// Says nothing of the service, but what `journal` has.
@@ -164,6 +177,7 @@ impl Machine {
             ("loginctl", LOGINCTL),
             ("journalctl", JOURNALCTL),
             ("launchctl", LAUNCHCTL),
+            ("sudo", SUDO),
         ] {
             let program = bin.join(name);
             std::fs::write(&program, script).unwrap();
@@ -171,7 +185,8 @@ impl Machine {
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
         for name in [
-            "dirname", "cat", "cp", "mv", "rm", "sleep", "ps", "grep", "sed", "python3",
+            "dirname", "cat", "cp", "mv", "rm", "sleep", "ps", "grep", "sed", "python3", "mkdir",
+            "rmdir",
         ] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
@@ -189,6 +204,7 @@ impl Machine {
                 config_home: None,
                 runtime_dir: None,
                 uid: 1000,
+                root: dir.path().join("root"),
                 sudo: false,
                 inside: false,
                 path: Some(bin.into()),

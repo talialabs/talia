@@ -7,6 +7,7 @@
 
 mod mac;
 mod machine;
+mod protect;
 mod up;
 mod update;
 

@@ -1,0 +1,112 @@
+[
+  {
+    "uid": 1000,
+    "units": "/home/somebody/.config/systemd/user",
+    "remote": [
+      "tailscaled.service",
+      "ssh.service"
+    ],
+    "system": [
+      [
+        "/etc/systemd/system/user.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=2G\n",
+        true
+      ],
+      [
+        "/etc/systemd/system/user-1000.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=2G\n",
+        false
+      ],
+      [
+        "/etc/systemd/system/user@1000.service.d/90-talia-protect.conf",
+        "[Service]\nMemoryLow=2G\nOOMScoreAdjust=-900\n",
+        false
+      ],
+      [
+        "/etc/systemd/system/system.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=512M\n",
+        true
+      ],
+      [
+        "/etc/systemd/system/tailscaled.service.d/90-talia-protect.conf",
+        "[Service]\nMemoryLow=256M\nOOMScoreAdjust=-900\n",
+        true
+      ],
+      [
+        "/etc/systemd/system/ssh.service.d/90-talia-protect.conf",
+        "[Service]\nMemoryLow=256M\nOOMScoreAdjust=-900\n",
+        true
+      ]
+    ],
+    "defaults": [
+      "/home/somebody/.config/systemd/user.conf.d/90-talia-protect.conf",
+      "[Manager]\nDefaultOOMScoreAdjust=200\n",
+      false
+    ],
+    "user": [
+      [
+        "/home/somebody/.config/systemd/user/app.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=1536M\n",
+        false
+      ],
+      [
+        "/home/somebody/.config/systemd/user/init.scope.d/90-talia-protect.conf",
+        "[Scope]\nMemoryLow=256M\n",
+        false
+      ],
+      [
+        "/home/somebody/.config/systemd/user/talia.service.d/90-talia-protect.conf",
+        "[Service]\nOOMScoreAdjust=-900\n",
+        false
+      ]
+    ],
+    "apply": "set -e\nmkdir -p '/etc/systemd/system/user.slice.d'\ncat >'/etc/systemd/system/user.slice.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Slice]\nMemoryLow=2G\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/user-1000.slice.d'\ncat >'/etc/systemd/system/user-1000.slice.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Slice]\nMemoryLow=2G\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/user@1000.service.d'\ncat >'/etc/systemd/system/user@1000.service.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Service]\nMemoryLow=2G\nOOMScoreAdjust=-900\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/system.slice.d'\ncat >'/etc/systemd/system/system.slice.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Slice]\nMemoryLow=512M\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/tailscaled.service.d'\ncat >'/etc/systemd/system/tailscaled.service.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Service]\nMemoryLow=256M\nOOMScoreAdjust=-900\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/ssh.service.d'\ncat >'/etc/systemd/system/ssh.service.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Service]\nMemoryLow=256M\nOOMScoreAdjust=-900\nTALIA_PROTECT\nsystemctl daemon-reload\nfor unit in 'user@1000.service' 'tailscaled.service' 'ssh.service'; do\n  pid=$(systemctl show --property=MainPID --value \"$unit\")\n  if [ \"${pid:-0}\" -gt 0 ]; then\n    systemctl show --property=OOMScoreAdjust --value \"$unit\" >\"/proc/$pid/oom_score_adj\" || true\n  fi\ndone\n",
+    "undo": "set -e\nrm -f '/etc/systemd/system/user-1000.slice.d/90-talia-protect.conf'\nrmdir '/etc/systemd/system/user-1000.slice.d' 2>/dev/null || true\nrm -f '/etc/systemd/system/user@1000.service.d/90-talia-protect.conf'\nrmdir '/etc/systemd/system/user@1000.service.d' 2>/dev/null || true\nset -- '/etc/systemd/system'/user@*.service.d/90-talia-protect.conf\nif [ ! -e \"$1\" ]; then\n  rm -f '/etc/systemd/system/user.slice.d/90-talia-protect.conf'\n  rmdir '/etc/systemd/system/user.slice.d' 2>/dev/null || true\n  rm -f '/etc/systemd/system/system.slice.d/90-talia-protect.conf'\n  rmdir '/etc/systemd/system/system.slice.d' 2>/dev/null || true\n  rm -f '/etc/systemd/system/tailscaled.service.d/90-talia-protect.conf'\n  rmdir '/etc/systemd/system/tailscaled.service.d' 2>/dev/null || true\n  rm -f '/etc/systemd/system/ssh.service.d/90-talia-protect.conf'\n  rmdir '/etc/systemd/system/ssh.service.d' 2>/dev/null || true\nfi\nsystemctl daemon-reload\nfor unit in 'user@1000.service' 'tailscaled.service' 'ssh.service'; do\n  pid=$(systemctl show --property=MainPID --value \"$unit\")\n  if [ \"${pid:-0}\" -gt 0 ]; then\n    systemctl show --property=OOMScoreAdjust --value \"$unit\" >\"/proc/$pid/oom_score_adj\" || true\n  fi\ndone\n"
+  },
+  {
+    "uid": 7,
+    "units": "/home/it's a/cfg/systemd/user",
+    "remote": [],
+    "system": [
+      [
+        "/etc/systemd/system/user.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=2G\n",
+        true
+      ],
+      [
+        "/etc/systemd/system/user-7.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=2G\n",
+        false
+      ],
+      [
+        "/etc/systemd/system/user@7.service.d/90-talia-protect.conf",
+        "[Service]\nMemoryLow=2G\nOOMScoreAdjust=-900\n",
+        false
+      ]
+    ],
+    "defaults": [
+      "/home/it's a/cfg/systemd/user.conf.d/90-talia-protect.conf",
+      "[Manager]\nDefaultOOMScoreAdjust=200\n",
+      false
+    ],
+    "user": [
+      [
+        "/home/it's a/cfg/systemd/user/app.slice.d/90-talia-protect.conf",
+        "[Slice]\nMemoryLow=1536M\n",
+        false
+      ],
+      [
+        "/home/it's a/cfg/systemd/user/init.scope.d/90-talia-protect.conf",
+        "[Scope]\nMemoryLow=256M\n",
+        false
+      ],
+      [
+        "/home/it's a/cfg/systemd/user/talia.service.d/90-talia-protect.conf",
+        "[Service]\nOOMScoreAdjust=-900\n",
+        false
+      ]
+    ],
+    "apply": "set -e\nmkdir -p '/etc/systemd/system/user.slice.d'\ncat >'/etc/systemd/system/user.slice.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Slice]\nMemoryLow=2G\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/user-7.slice.d'\ncat >'/etc/systemd/system/user-7.slice.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Slice]\nMemoryLow=2G\nTALIA_PROTECT\nmkdir -p '/etc/systemd/system/user@7.service.d'\ncat >'/etc/systemd/system/user@7.service.d/90-talia-protect.conf' <<'TALIA_PROTECT'\n[Service]\nMemoryLow=2G\nOOMScoreAdjust=-900\nTALIA_PROTECT\nsystemctl daemon-reload\nfor unit in 'user@7.service'; do\n  pid=$(systemctl show --property=MainPID --value \"$unit\")\n  if [ \"${pid:-0}\" -gt 0 ]; then\n    systemctl show --property=OOMScoreAdjust --value \"$unit\" >\"/proc/$pid/oom_score_adj\" || true\n  fi\ndone\n",
+    "undo": "set -e\nrm -f '/etc/systemd/system/user-7.slice.d/90-talia-protect.conf'\nrmdir '/etc/systemd/system/user-7.slice.d' 2>/dev/null || true\nrm -f '/etc/systemd/system/user@7.service.d/90-talia-protect.conf'\nrmdir '/etc/systemd/system/user@7.service.d' 2>/dev/null || true\nset -- '/etc/systemd/system'/user@*.service.d/90-talia-protect.conf\nif [ ! -e \"$1\" ]; then\n  rm -f '/etc/systemd/system/user.slice.d/90-talia-protect.conf'\n  rmdir '/etc/systemd/system/user.slice.d' 2>/dev/null || true\nfi\nsystemctl daemon-reload\nfor unit in 'user@7.service'; do\n  pid=$(systemctl show --property=MainPID --value \"$unit\")\n  if [ \"${pid:-0}\" -gt 0 ]; then\n    systemctl show --property=OOMScoreAdjust --value \"$unit\" >\"/proc/$pid/oom_score_adj\" || true\n  fi\ndone\n"
+  }
+]

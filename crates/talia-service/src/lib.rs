@@ -4,11 +4,12 @@
 //!
 //! **What this changes on the machine**: one unit file, that it is enabled, and
 //! whether it runs; `update` also the installed version, as `scripts/install`
-//! does. Nothing here uses `sudo`, and no unit of anybody else is
-//! touched.
+//! does. Only `protect` uses `sudo` and adds settings to units of others, after
+//! it has shown them.
 
 mod launchd;
 mod manager;
+mod protect;
 mod server;
 mod systemd;
 mod unit;
@@ -25,6 +26,7 @@ use std::time::Duration;
 use talia_prims::{Clock, DateTimeUtc};
 
 use crate::manager::{Manager, State};
+pub use crate::protect::Protect;
 use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
@@ -99,6 +101,8 @@ pub enum Command {
     Uninstall,
     /// To the package in this folder.
     Update(PathBuf),
+    /// Keep the server's memory when agents fill the machine's.
+    Protect(Protect),
     /// `talia up`: who can reach the service, and the service if there is none.
     Up(Up),
     /// `talia status`, for the data in this folder.
@@ -131,6 +135,8 @@ pub struct Around {
     /// `XDG_RUNTIME_DIR`. None: the usual one, if it is there.
     pub runtime_dir: Option<PathBuf>,
     pub uid: u32,
+    /// `/`, below which are the machine's units, `/proc` and `/sys`.
+    pub root: PathBuf,
     /// Run with `sudo` by another user.
     pub sudo: bool,
     /// Whether this process is part of the service.
@@ -213,6 +219,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Stop => service.stop().await,
         Command::Uninstall => service.uninstall().await,
         Command::Update(package) => service.update(&package).await,
+        Command::Protect(protect) => service.protect(protect).await,
     }
 }
 
@@ -872,9 +879,16 @@ impl Service<'_> {
             .map_err(|error| Refused(format!("Could not remove {}: {error}", path.display())))?;
         self.manager.reload().await?;
         self.manager.forget().await;
+        let protected = match self.is_protected() {
+            true => format!(
+                "\nThe settings of `service protect` are still there. `{}` removes them.\n",
+                self.command("service protect --undo")
+            ),
+            false => String::new(),
+        };
         Ok(format!(
             "The service is gone: talia is stopped and does not start by itself any more. Your \
-             data stays in {}. To start talia by hand:\n\n    {}\n",
+             data stays in {}. To start talia by hand:\n\n    {}\n{protected}",
             options.base_dir.display(),
             self.command(&format!("serve{}", self.words(&options)))
         ))
@@ -973,7 +987,8 @@ impl Service<'_> {
             );
         }
         said.push_str(&self.kept(&options));
-        if ours.is_some() {
+        if let Some(running) = &ours {
+            said.push_str(&self.protection(&options, running).await);
             said.push_str(&format!("Sign in a browser: {}\n", self.pair(&options)));
         }
         Ok(said)

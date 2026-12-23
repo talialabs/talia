@@ -1,5 +1,5 @@
 //! What is asked of systemd: always the user's own manager, never the
-//! machine's, and nothing with `sudo`.
+//! machine's, and nothing with `sudo` (but see `protect.rs`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -168,6 +168,15 @@ impl<'a> Systemd<'a> {
             restarts: take("NRestarts").parse().unwrap_or(0),
             enabled: take("UnitFileState") == "enabled",
         })
+    }
+
+    /// Where the service is in `/sys/fs/cgroup`, while it runs.
+    pub async fn control_group(&self) -> Option<String> {
+        let ask = ["show", UNIT, "--property=ControlGroup"];
+        let said = self.tell(&ask, SHORT).await.ok()?;
+        properties(&said)
+            .remove("ControlGroup")
+            .filter(|group| !group.is_empty())
     }
 
     /// `systemctl --user …`, and an error when that fails.

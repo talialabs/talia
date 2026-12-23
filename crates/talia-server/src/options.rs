@@ -44,6 +44,7 @@ Usage: talia [start|serve] [options] [cwd]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
        talia service update <package>
+       talia service protect [--undo] [--yes]
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
        talia tunnel setup --token-file <file> --address https://<host>
@@ -91,7 +92,9 @@ Usage: talia [start|serve] [options] [cwd]
   comes back after a crash. The options are those of `serve`; install again to
   change them. update installs a package that `scripts/package.sh` made and
   restarts with it; when that does not start, the version from before runs
-  again. restart takes what is installed.
+  again. restart takes what is installed. protect (Linux) keeps the server's
+  memory for it when agents fill the machine's: it shows what it adds to systemd's
+  settings, asks, and uses sudo; --undo removes that, --yes asks nothing.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
@@ -523,6 +526,7 @@ fn service(
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
         "update" => return update(&arguments, around),
+        "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
@@ -547,6 +551,25 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service protect`.
+fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let mut protect = talia_service::Protect {
+        undo: false,
+        yes: false,
+    };
+    for argument in arguments {
+        match argument.to_string_lossy().as_ref() {
+            "--undo" => protect.undo = true,
+            "--yes" => protect.yes = true,
+            "-h" | "--help" => return Ok(Command::Help),
+            other => {
+                return Err(UsageError(format!("service protect does not take {other}")));
+            }
+        }
+    }
+    Ok(Command::Service(talia_service::Command::Protect(protect)))
 }
 
 /// The arguments after `service update`.
@@ -1338,6 +1361,13 @@ mod tests {
                 yes,
             }))
         };
+        assert_eq!(
+            read("service protect --undo --yes"),
+            Ok(talia_service::Command::Protect(talia_service::Protect {
+                undo: true,
+                yes: true
+            }))
+        );
         assert_eq!(read("up"), up(None, false));
         assert_eq!(read("up --yes --lan"), up(Some(true), true));
         assert_eq!(read("up --no-lan"), up(Some(false), false));
@@ -1353,6 +1383,7 @@ mod tests {
             ("service update", "needs the folder of a package"),
             ("service update --port 5", "does not take --port"),
             ("service update a b", "unexpected argument b"),
+            ("service protect --port 5", "does not take --port"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),

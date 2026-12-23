@@ -66,6 +66,7 @@ pub fn run(command: Command) -> ExitCode {
         config_home: folder("XDG_CONFIG_HOME"),
         runtime_dir: folder("XDG_RUNTIME_DIR"),
         uid,
+        root: PathBuf::from("/"),
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
         // launchd names the job to its program, which leaves that to its own.
         inside: std::env::var("XPC_SERVICE_NAME").is_ok_and(|job| job == talia_service::LABEL)
