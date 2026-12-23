@@ -196,9 +196,8 @@ fn the_launcher_has_two_columns_and_the_arrows_go_through_them() {
     assert_eq!(go(&mut runtime, Key::Down), row(3));
     assert_eq!(go(&mut runtime, Key::Left), row(2));
     assert_eq!(go(&mut runtime, Key::Up), row(0));
-    // Enter is the row's own.
-    let second = go(&mut runtime, Key::Right);
-    assert_eq!(second, "open:t");
+    // Enter is the row's own. Without a browser to offer the terminal is the first.
+    assert_eq!(focused(&runtime), "open:t");
     press(&mut runtime, KeyEvent::from(Key::Enter));
     assert!(main_of(&runtime).held_terminal().is_some());
 }
