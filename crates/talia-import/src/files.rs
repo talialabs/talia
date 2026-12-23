@@ -29,6 +29,16 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("worktrees", "worktrees; they are used where they are"),
 ];
 
+/// What was read for the Usage page so far, and the price list: usage of
+/// transcripts that were deleted since is only here.
+const USAGE: &[&str] = &[
+    "usage-scan-cache-v21.json",
+    "usage-scan-cache-v21.json.changes",
+    "usage-antigravity-cache-v1.json",
+    "usage-opencode-cache-v1.json",
+    "usage-model-rates.json",
+];
+
 #[derive(Debug, Default)]
 pub(crate) struct Copied {
     pub attachments: usize,
@@ -92,6 +102,9 @@ pub(crate) fn copy(home: &Path, from: &Path, to: &Path) -> Result<Copied> {
     };
     copy_folder(&from.join("themes"), &to.join("themes"))?;
     copy_file(&from.join("keybindings.json"), &to.join("keybindings.json"))?;
+    for name in USAGE {
+        copy_file(&from.join(name), &to.join(name))?;
+    }
     let source = from.join("settings.json");
     match fs::read(&source) {
         Ok(bytes) => match talia_json::from_slice::<Value>(&bytes) {

@@ -93,6 +93,9 @@
     };
     dark.addEventListener("change", () => ask());
 
+    // The live count woke some of the wall, or put some to sleep. The canvas follows when their lids have moved.
+    addEventListener("wall", () => setTimeout(() => { place(); ask(); }, 400));
+
     let asked = 0;
     let moved = false;
     const frame = () => {

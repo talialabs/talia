@@ -38,7 +38,12 @@ impl Shared {
         await_closed: bool,
     ) -> Result<(), Failed> {
         let native = required_native_id(thread)?;
-        self.lock().allowed.remove(native);
+        {
+            let mut state = self.lock();
+            state.allowed.remove(native);
+            // Another writer can take the thread, and its goal with it.
+            state.events.goal_load_over(native);
+        }
         let closing = self.unsubscribe(native).await?;
         if await_closed {
             tokio::select! {

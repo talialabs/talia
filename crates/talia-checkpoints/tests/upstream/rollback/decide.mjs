@@ -89,6 +89,48 @@ const tasks = (where) =>
     pendingBackgroundTasks: `json('[{"taskId":"task:1","kind":"background_task","description":"Watching"}]')`,
   });
 
+const API = "/worktrees/task/api";
+const apiScope = `checkpoint-scope:thread:${encodeURIComponent(threadId)}:name:repository%3A%2Fapi`;
+/**
+ * The thread in the project folder of a task folder, which has a repository
+ * `api` beside it, with these checkpoints of it: `[ordinal, status, of a run?]`.
+ */
+const inTask = (projectIsWorktree, recorded = []) => [
+  ...base,
+  ...into(text("/worktrees/task/shop")),
+  {
+    sql: `INSERT INTO task_folders (root, real_root, project_id, project_root, anchor, project_path,
+        project_is_worktree, repositories_json, created_at)
+      VALUES ('/worktrees/task', '/worktrees/task', 'project:p', '/shop', '/shop', '/worktrees/task/shop',
+        ${projectIsWorktree ? 1 : 0}, '[{"name":"api","repositoryPath":"/api","worktreePath":"${API}"}]',
+        '1970-01-01T00:00:00.000Z')`,
+  },
+  {
+    sql: `INSERT INTO ${TABLES}_checkpoint_scopes
+      SELECT '${apiScope}', thread_id, run_id, node_id, scope_id, provider_thread_id, 'manual', 1, 0, created_at,
+        json_set(payload_json, '$.id', '${apiScope}', '$.parentScopeId', scope_id, '$.kind', 'manual',
+          '$.cwd', '${API}', '$.label', 'api', '$.repositoryPath', '/api')
+      FROM ${TABLES}_checkpoint_scopes WHERE scope_id = '${scopeId}'`,
+  },
+  ...recorded.map(([n, value, ofRun]) => {
+    const id = `checkpoint:api:${n}`;
+    const run = ofRun ? "json_extract(payload_json, '$.runId')" : "NULL";
+    return {
+      sql: `INSERT INTO ${TABLES}_checkpoints
+        SELECT '${id}', thread_id, '${apiScope}', ${run}, node_id, NULL, ordinal_within_scope, NULL, '${value}', captured_at,
+          json_set(payload_json, '$.id', '${id}', '$.scopeId', '${apiScope}', '$.status', '${value}',
+            '$.runId', ${run}, '$.appRunOrdinal', NULL)
+        FROM ${TABLES}_checkpoints WHERE checkpoint_id = '${checkpointId(n)}'`,
+    };
+  }),
+];
+const task = (name, prepare, extra = {}) => ({
+  name: `task-folder-${name}`,
+  tables: ["task_folders"],
+  prepare,
+  command: rollback(extra),
+});
+
 export default [
   { name: "restores-files", prepare: isolated, command: rollback() },
   { name: "restores-files-said", prepare: isolated, command: rollback({ restoreFiles: true }) },
@@ -163,6 +205,29 @@ export default [
     prepare: [...isolated, checkpoint(1, { appRunOrdinal: "null", runId: "null" }, "app_run_ordinal = NULL, run_id = NULL,")],
     command: rollback(extra),
   })),
+  task("ready", inTask(true, [[1, "ready"], [2, "ready", true]])),
+  task("missing", [...inTask(true, [[1, "ready"], [2, "ready", true]]), status(1, "missing")]),
+  task("linked", [...inTask(false, [[1, "ready"], [2, "ready", true]]), status(1, "missing")]),
+  task("linked-error", [...inTask(false, [[1, "ready"], [2, "ready", true]]), status(1, "error")]),
+  task("linked-own-run", [...inTask(false, [[1, "ready", true]]), status(1, "missing")]),
+  task("linked-later-run-only", [...inTask(false, [[2, "ready", true]]), status(1, "missing")]),
+  task("linked-later-baseline", [...inTask(false, [[2, "ready"]]), status(1, "missing")]),
+  task("linked-failed-between", [
+    ...inTask(false, [[1, "error", true], [2, "ready"]]),
+    status(0, "missing"),
+  ], { checkpointId: checkpointId(0) }),
+  task("linked-nothing-recorded", [...inTask(false), status(1, "missing")]),
+  task("linked-kept-files", [...inTask(false), status(1, "missing")], keep),
+  task("thread-in-the-repository", [
+    ...inTask(true, [[1, "ready"]]),
+    create(other),
+    ...into(text(`${API}/inner`), other),
+  ]),
+  task("thread-beside-the-repository", [
+    ...inTask(true, [[1, "ready"]]),
+    create(other),
+    ...into(text("/worktrees/task/web"), other),
+  ]),
   {
     name: "run-rolled-back",
     prepare: [

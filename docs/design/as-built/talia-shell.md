@@ -45,7 +45,8 @@ events with and without deltas and compact form.
 ## What is missing
 
 - Resume by change log (`resumeFrom`). The route always sends a snapshot; the
-  stream replays events for a gap of up to 1,000 and otherwise sends a snapshot.
+  stream replays events for a gap of up to 1,000 of which none is deleted, and
+  otherwise sends a snapshot.
 - Awareness, pull request snapshots, and reading a forge URL out of a legacy
   `linkedPullRequest` (the stored repository is used).
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.

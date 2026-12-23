@@ -100,6 +100,7 @@ async fn conduct(services: Arc<Services>, run: RootRun, accepted: oneshot::Sende
     let mut accepted = Accepted(Some(accepted));
     let records = RunRecords {
         checkpoint_scope: run.checkpoint_scope.id.clone(),
+        folder: run.checkpoint_scope.cwd.as_str().to_owned(),
         captures_checkpoints: services.checkpoints.get().is_some(),
         run: run.run.clone(),
         root_node: run.root_node.clone(),

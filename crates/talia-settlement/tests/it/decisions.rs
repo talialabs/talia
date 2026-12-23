@@ -14,6 +14,7 @@ use talia_kernel::{
 };
 use talia_model::{ClientCommand, Command, Run, ThreadRecords, Timestamp};
 use talia_prims::ManualClock;
+use talia_provider::{BackgroundCompactions, CompactionSource, CompactionStart};
 use talia_settlement::{AutoSettle, Waiting};
 
 use crate::support::{Database, Settings, WithEffects};
@@ -22,6 +23,14 @@ const CASES: &[(&str, &str)] = &[
     (
         "changed",
         include_str!("../fixtures/auto-settle/changed.json"),
+    ),
+    (
+        "delegate",
+        include_str!("../fixtures/auto-settle/delegate.json"),
+    ),
+    (
+        "delegate-with-a-copy",
+        include_str!("../fixtures/auto-settle/delegate-with-a-copy.json"),
     ),
     ("idle", include_str!("../fixtures/auto-settle/idle.json")),
     (
@@ -105,13 +114,44 @@ fn records(value: &Value) -> Result<ThreadRecords> {
 }
 
 async fn decide(answer: &Value, reads: WithEffects) -> Result<Plan, DispatchError> {
-    decide_by(&AutoSettle::default(), answer, reads).await
+    let auto = AutoSettle::default();
+    decide_by(&auto, answer, reads, Want::absent()).await
+}
+
+/// A background compaction that is being made of the thread's session, as the
+/// cases `…-with-a-copy` hold one.
+fn a_copy(reads: &WithEffects) -> Result<Want<BackgroundCompactions>> {
+    let records = reads.reads.threads.values().next().context("a thread")?;
+    let session = records.provider_sessions.last().context("a session")?;
+    let start = CompactionStart {
+        app_thread_id: records.thread.id.clone(),
+        provider_thread_id: records
+            .thread
+            .active_provider_thread_id
+            .clone()
+            .context("a provider thread")?,
+    };
+    let compactions = BackgroundCompactions::default();
+    let attempt = compactions.reserve(start.clone()).context("nothing held")?;
+    let source = CompactionSource {
+        app_thread_id: start.app_thread_id,
+        provider_thread_id: start.provider_thread_id,
+        provider_session_id: session.id.clone(),
+        provider_instance_id: session.provider_instance_id.clone(),
+        source_native_thread_id: "native".to_owned(),
+        model_selection: records.thread.model_selection.clone(),
+        requires_unpinned_head: true,
+        used_tokens_at_cut: 0,
+    };
+    ensure!(compactions.begin(attempt, source), "it was dropped");
+    Ok(Want::ready(Arc::new(compactions)))
 }
 
 async fn decide_by(
     auto: &AutoSettle,
     answer: &Value,
     reads: WithEffects,
+    compactions: Want<BackgroundCompactions>,
 ) -> Result<Plan, DispatchError> {
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).expect("a time");
     let env = Env {
@@ -130,6 +170,7 @@ async fn decide_by(
             handoffs: Want::absent(),
             sessions: Want::absent(),
             shells: Want::absent(),
+            compactions,
         })),
     );
     let reads: Arc<dyn Reads> = Arc::new(reads);
@@ -209,7 +250,12 @@ fn effects_of(plan: &Plan) -> Result<Vec<Value>> {
 async fn auto_settle_is_decided_as_upstream_decides_it() -> Result<()> {
     for (name, text) in CASES {
         let answer: Value = serde_json::from_str(text)?;
-        let decided = decide(&answer, reads(&answer)?).await;
+        let reads = reads(&answer)?;
+        let compactions = match name.ends_with("-with-a-copy") {
+            true => a_copy(&reads)?,
+            false => Want::absent(),
+        };
+        let decided = decide_by(&AutoSettle::default(), &answer, reads, compactions).await;
         if let Some(error) = answer["result"].get("error") {
             let Err(ours) = decided else {
                 anyhow::bail!("{name}: upstream refused: {error}");
@@ -278,7 +324,7 @@ async fn a_delegated_thread_that_waits_for_its_limit_stays() -> Result<()> {
                 imported: Want::absent(),
             }),
         };
-        let decided = decide_by(&auto, &answer, reads(&answer)?).await;
+        let decided = decide_by(&auto, &answer, reads(&answer)?, Want::absent()).await;
         match answer["result"].get("error") {
             Some(error) => {
                 let ours = decided.err().context("upstream refused it")?;

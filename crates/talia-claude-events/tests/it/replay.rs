@@ -603,6 +603,7 @@ macro_rules! recordings {
 
 recordings! {
     a_long_command_ends
+    organization_restricts_the_model
     gateway_503_cooldown
     gateway_503_overloaded
     gateway_429_beside_an_earlier_reset

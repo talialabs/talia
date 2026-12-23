@@ -41,11 +41,13 @@ talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
 tokio.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
+futures-util.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
 
