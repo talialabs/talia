@@ -589,7 +589,12 @@ fn providers(look: &Look, main: &Main) -> El {
     });
     col()
         .gap(10.0)
-        .child(heading(look, "Providers"))
+        .child(
+            row()
+                .items_center()
+                .child(heading(look, "Providers").grow(1.0))
+                .children(updates_view::update_all(look, main)),
+        )
         .children(empty)
         .children(picked.map(|picked| {
             row().gap(20.0).items_start().child(list).child(
@@ -598,7 +603,8 @@ fn providers(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, picked)),
+                    .child(detail(look, picked))
+                    .children(updates_view::provider(look, main, &picked.instance)),
             )
         }))
 }

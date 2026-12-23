@@ -600,6 +600,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= updates::tick(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {

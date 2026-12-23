@@ -23,6 +23,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::updates_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -112,6 +113,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
+        .children(updates_view::sidebar(look, main))
         .child(connection(look, &main.view.connection))
         .child(environments::switcher(app, main, dark))
         .child(pages_view::footer(look, main))

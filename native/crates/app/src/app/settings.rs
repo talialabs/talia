@@ -46,7 +46,6 @@ const NOT_BUILT: &[Page] = &[
     Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
-    Page::About,
     Page::Archived,
 ];
 
@@ -295,6 +294,7 @@ impl Main {
             self.aim_drafts();
             self.sync_sign_in();
             self.sync_browser();
+            self.sync_updates();
         }
     }
 
