@@ -25,6 +25,7 @@ use talia_native_client::{Action, Event, RunView, View, wire};
 
 use crate::actions_scenes;
 use crate::alerts_scenes;
+use crate::app::palette::Page as Listed;
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -618,6 +619,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
     ("palette-actions", |app| {
         palette_scenes::open(app, false, ">")
+    }),
+    ("palette-beside", |app| {
+        palette_scenes::list(app, Listed::OpenBeside)
+    }),
+    ("palette-layout", |app| {
+        palette_scenes::list(app, Listed::Layout)
     }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")

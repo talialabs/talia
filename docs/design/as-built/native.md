@@ -1330,14 +1330,29 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
 ## The palette's other entries
 
 After the web app's list, read from its sources (`client/tests/upstream/palette-entries.mjs`), with
-their words, order and keys: new thread without a project, go to file, search project contents,
-pull requests, workflows, copy (what is in front, and the thread's link), link a pull request,
-linked items, restart agent session. `app/tests/it/palette_rest.rs` holds every entry of the web app
-as present or named as absent. Absent because the app has no such function: find in the thread,
-prompt links, subagents panel, split terminal and panes, new project, choose workspace, triage,
-share with a guest, project pin, use in another app, custom frontend, the sidebar and focus
-entries. "Show linked items" asks for a linked pull request: the panel does not list issues.
-"Copy thread" gives the server's address, not the hosted app's, and no clipboard chip.
+their words, order and keys: new thread without a project, choose workspace (a new thread), go to
+file, search project contents, pull requests, workflows, copy (what is in front, and the thread's
+link), prompt links, link a pull request, linked items, restart agent session, snooze and wake,
+regenerate title, continue on another machine, "Copy other", "Open beside…", "Layout…", the focus
+of the window's next and previous part, pin project, every setting as a row. In a split window an
+entry acts on the pane with the keyboard. `app/tests/it/palette_rest.rs` holds every entry of the
+web app as present or named as absent.
+
+A prompt link is the web app's (`client/src/palette_rest.rs`, held against `promptLinks.ts` under
+Node) at the server's own address, not the hosted app's; so is "Copy thread". Which hosts may be
+named as a repository is the server's `provider` of the identity, not the web app's own reading of
+the address.
+
+Absent, each a row of its own (files under `apps/web/src`):
+
+- Find in the thread (`components/chat`), find on a browser page (`preview.find`).
+- Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
+- New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
+  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`).
+- Share with a guest, use in another app (`components/mcp`), port forward
+  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
+- Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
+- Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
 ## Links of answers
 
