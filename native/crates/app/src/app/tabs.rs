@@ -51,6 +51,8 @@ pub struct State {
     left_pane: Option<String>,
     /// The thread that came in its place, if any, until the person goes to a field.
     came: Option<Option<String>>,
+    /// The thread that had the keyboard on the screen this one takes the place of.
+    was_at: Option<String>,
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
     /// What fills the window while it has the keyboard, by [`Content::key`]. Not kept: a restart
@@ -769,7 +771,21 @@ impl Main {
     /// With the first list of threads: opens what was open the last time. True when that was a
     /// thread.
     pub(super) fn resume_tabs(&mut self) -> bool {
-        linked::State::keeping_gone_to(self, Self::resume_kept_tabs)
+        let pane = self.keyboard_key();
+        let was = self.tabs.was_at.take();
+        let was = self.keyboard_thread().map(str::to_owned).or(was);
+        let resumed = linked::State::keeping_gone_to(self, Self::resume_kept_tabs);
+        // It went while the app or its connection was away, and the person may be typing for it.
+        let went = was.is_some_and(|was| {
+            self.keyboard_thread() != Some(&was)
+                && !self.is_deleting(&was)
+                && !self.is_archiving(&was)
+        });
+        if went {
+            self.tabs.left_pane = Some(pane);
+            self.stay_with_gone();
+        }
+        resumed
     }
 
     fn resume_kept_tabs(&mut self) -> bool {
@@ -893,8 +909,21 @@ impl Main {
         }
         if let Some(pane) = taken {
             self.tabs.left_pane = Some(pane);
-            self.tabs.came = Some(self.keyboard_thread().map(str::to_owned));
+            self.stay_with_gone();
         }
+    }
+
+    /// What is typed is still meant for the thread that went, not for the one that is there now.
+    pub(super) fn stay_with_gone(&mut self) {
+        self.tabs.came = Some(self.keyboard_thread().map(str::to_owned));
+    }
+
+    /// The person was at a thread on the screen this one takes the place of, or at one that had
+    /// just gone from there.
+    pub(super) fn take_over_keyboard(&mut self, old: &mut Self) {
+        self.tabs.was_at = old.keyboard_thread().map(str::to_owned);
+        self.tabs.left_pane = old.tabs.left_pane.take();
+        self.tabs.came = old.tabs.came.take();
     }
 
     /// Takes the keyboard from the pane whose thread has just gone elsewhere, so that neither

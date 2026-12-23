@@ -850,6 +850,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            main.gone_while_away();
             changed |= main.hear_pictures();
         }
         changed
@@ -861,6 +862,7 @@ impl Main {
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        self.take_over_keyboard(&mut old);
         // A recording that still runs ends here, so that its words come with the rest.
         old.close_microphones();
         old.hear_closing();
@@ -1003,7 +1005,6 @@ impl Main {
         if let Some(view) = news {
             events = self.hear_refused(&view, events);
             self.show_at_once(view);
-            self.gone_while_away();
         }
         for event in events {
             self.heard(event);
