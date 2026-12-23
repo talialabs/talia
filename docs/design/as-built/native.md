@@ -205,6 +205,21 @@ stays with its thread's tab until it is added or thrown away, and goes into
 the message of that thread's pane; a chip taken out of the
 words leaves the picture among the attachments.
 
+**Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,
+`app/src/app/browser_record.rs`). The address row's round button records the
+tab's pictures as they come from the server, at the device's frame rate (30 or
+60 at most), and shows the time run; the movie goes into Downloads and the
+message that says so offers "Add to chat" and "Copy path". A recording goes on
+while its page is off the screen (the socket stays). The file is H.264
+(Constrained Baseline) in MP4, written by `rusty_h264-encoder` 0.19.0
+(BSD-2-Clause, pinned, the family of the decoder), encoded on a thread of its
+own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
+about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
+chrome-headless-shell reads its size and length; no Mac has played one. Missing:
+key and mouse presses drawn into the movie; a movie that is open when the
+program ends is left unfinished; a movie above the attachment limit is not
+offered as a path; no floating-page button to start one.
+
 ## Devices
 
 A tab beside its thread: a new tab → Device, as the web app's `components/device`: the
