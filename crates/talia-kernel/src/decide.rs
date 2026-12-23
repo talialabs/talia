@@ -131,7 +131,10 @@ impl<'a> Decide<'a> {
         fields: &[RecordField],
         filter: RecordFilter,
     ) -> Result<ThreadRecords, DispatchError> {
-        let read = self.reads.thread_records(thread_id, fields, filter).await;
+        let read = self
+            .reads
+            .records_as_stored(thread_id, fields, filter)
+            .await;
         read.map_err(|error| DispatchError::Projection {
             thread_id: thread_id.clone(),
             cause: Some(crate::error::cause(error)),

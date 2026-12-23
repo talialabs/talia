@@ -1,0 +1,156 @@
+//! What stands under a side chat's field: what its next message goes with, and its pictures.
+
+use rune::{Key, KeyEvent};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native_client::send::Picture;
+use talia_native_client::{Action, Event, News};
+
+use super::side_command::{list, offered};
+use super::side_faults::{ASIDE, hear, item, side_scene};
+use super::{answered, asked};
+use crate::window::{actions, main_of};
+use crate::{enter, settle};
+
+/// A thread with one side chat open beside it, and the chat's id.
+fn beside() -> (rune::Runtime<App>, String) {
+    let mut runtime = offered();
+    runtime.click("message");
+    enter(&mut runtime, "/side one");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime);
+    answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    let chat = payload["targetThreadId"].as_str().expect("an id");
+    let chat = chat.to_owned();
+    list(&mut runtime, &chat);
+    (runtime, chat)
+}
+
+#[test]
+fn what_is_chosen_under_a_side_field_is_that_chats_alone() {
+    let (mut runtime, chat) = beside();
+    let before = main_of(&runtime).access();
+    runtime.click("side-access");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu_of(), Some(chat.as_str()));
+    runtime.click("access:approval-required");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu(), None);
+    assert_eq!(main_of(&runtime).access(), before);
+
+    // Its list of models closes with Escape, and the thread's opens as its own.
+    runtime.click("side-model");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu_of(), Some(chat.as_str()));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu(), None);
+    runtime.click("access");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).menu_of(), None);
+    runtime.click("access");
+    settle(&mut runtime);
+
+    runtime.click(&format!("side-field-{chat}"));
+    enter(&mut runtime, "careful now");
+    settle(&mut runtime);
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { thread, message } if *thread == chat => {
+                Some((message.text.clone(), message.access))
+            }
+            _ => None,
+        });
+    assert_eq!(
+        sent,
+        Some(("careful now".to_owned(), Some("approval-required")))
+    );
+}
+
+#[test]
+fn a_picture_of_a_side_draft_is_previewed() {
+    let (mut runtime, chat) = beside();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let picture = Picture::new("side.png", b"\x89PNG\r\n\x1a\n".to_vec());
+        main.attach_to(&chat, picture.expect("a picture"));
+    });
+    settle(&mut runtime);
+    runtime.click("open-picture");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).viewer().is_some());
+}
+
+#[test]
+fn a_running_commands_output_grows_in_the_side_pane() {
+    let mut runtime = side_scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["commandOutputStreaming"] = json!(true);
+        main.set_config(&config);
+    });
+    hear(
+        &mut runtime,
+        &[item("run-it", "command_execution", json!({"input": "ls"}))],
+        &json!([]),
+    );
+    let followed = |runtime: &rune::Runtime<App>| {
+        actions(runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Follow { number, follow }
+                    if follow.method == "orchestration.subscribeCommandOutput" =>
+                {
+                    Some(*number)
+                }
+                _ => None,
+            })
+    };
+    assert_eq!(followed(&runtime), None);
+    let toggle = |runtime: &mut rune::Runtime<App>| {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").toggle("run-it"));
+        settle(runtime);
+    };
+    toggle(&mut runtime);
+    let number = followed(&runtime).expect("the output is followed");
+
+    let says = |runtime: &mut rune::Runtime<App>, kind: &str, text: &str| {
+        let frame = json!({"kind": kind, "text": text, "truncated": false, "running": true});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Streamed {
+                number,
+                news: News::Values(vec![frame]),
+            });
+        });
+        settle(runtime);
+    };
+    let printed = |runtime: &rune::Runtime<App>| {
+        let main = main_of(runtime);
+        let chat = main.side_chat(ASIDE).expect("the chat");
+        let shown = chat.rows.iter().find(|row| row.key() == "run-it");
+        let aside = main.side_aside(ASIDE, shown.expect("its row"));
+        let detail = aside
+            .details
+            .into_iter()
+            .flatten()
+            .next()
+            .expect("a detail");
+        detail.output.text.clone()
+    };
+    says(&mut runtime, "replace", "one\n");
+    assert_eq!(printed(&runtime).trim_end(), "one");
+    says(&mut runtime, "append", "two\n");
+    assert_eq!(printed(&runtime).trim_end(), "one\ntwo");
+
+    // Closed, it is let go.
+    toggle(&mut runtime);
+    let ended = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number));
+    assert!(ended);
+}

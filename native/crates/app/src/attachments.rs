@@ -66,21 +66,17 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         None => image,
     };
     let of = Arc::clone(&picture.bytes);
-    // The viewer, where it is drawn on, is for the pictures of the thread's own message.
-    let image = if main.thread_id() != Some(thread) {
-        image
-    } else {
-        image
-            .key("open-picture")
-            .role("button")
-            .focusable(true)
-            .label(format!("Preview {}", picture.name))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_draft_picture(index);
-                }
-            })
-    };
+    let shown_of = in_thread.clone();
+    let image = image
+        .key("open-picture")
+        .role("button")
+        .focusable(true)
+        .label(format!("Preview {}", picture.name))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_draft_picture(&shown_of, index);
+            }
+        });
     let remove = el()
         .key("remove-picture")
         .absolute(TILE - REMOVE - 4.0, 4.0)

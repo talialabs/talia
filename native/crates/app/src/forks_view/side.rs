@@ -15,7 +15,7 @@ use crate::app::pasted::Place;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{attachments, composer, icons, pane_view, pasted_view, thread};
+use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -208,7 +208,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     };
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
-        (None, _) | (_, Above::Side) => Some(field(look, main, chat, thread)),
+        (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread)),
         (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
         (Some(_), Above::Nothing) => None,
     };
@@ -221,6 +221,18 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
+}
+
+/// The field, and under it what the next message goes with: the composer's own line and lists.
+fn writing(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
+    let list = choose::menu(look, main).filter(|_| main.menu_of() == Some(thread));
+    col()
+        .key("side-writing")
+        .pb(6.0)
+        .child(field(look, main, chat, thread))
+        .child(choose::line(look, main, Some(thread), true, false).mx(INSET))
+        .children(list)
+        .on_key(choose::key)
 }
 
 /// Whose side chat this is, above what was said in it.
@@ -497,7 +509,6 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     row()
         .key("side-composer")
         .mx(INSET)
-        .mb(12.0)
         .mt(6.0)
         .pl(6.0)
         .pr(8.0)

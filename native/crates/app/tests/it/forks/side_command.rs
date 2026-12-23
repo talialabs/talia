@@ -150,9 +150,10 @@ fn a_side_chat_starts_none() {
     runtime.click(&field);
     enter(&mut runtime, "/side again");
     settle(&mut runtime);
+    let said = main_of(&runtime).notices_said();
     assert_eq!(
-        notice(&runtime),
-        "Side chat not started. Side chats cannot start side chats."
+        said.last().map(|(_, title, _)| title.as_str()),
+        Some("Side chat not started. Side chats cannot start side chats.")
     );
     let kept = main_of(&runtime).side_chat(&child).expect("the side chat");
     assert_eq!(kept.field.text, "/side again");
