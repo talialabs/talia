@@ -123,7 +123,7 @@ fn decode_text(value: &str) -> Option<String> {
         .collect();
     let bare = value.trim_end_matches('=');
     let padding = value.len() - bare.len();
-    if padding > 2 || (padding > 0 && value.len() % 4 != 0) {
+    if padding > 2 || (padding > 0 && !value.len().is_multiple_of(4)) {
         return None;
     }
     let bytes = LENIENT.decode(bare).ok()?;
