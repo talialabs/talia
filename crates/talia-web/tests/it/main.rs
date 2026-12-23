@@ -1,6 +1,7 @@
 //! talia-web against what upstream's server answered to the same requests
 //! (`tests/upstream/record.sh`).
 
+mod dev;
 mod files;
 mod host_media;
 mod icons;

@@ -41,6 +41,8 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
     let store = data(options.clone()).await?;
     let core = Core {
         options: Arc::new(options),
+        dev: None,
+        desktop: None,
         store: store.clone(),
         env: system_env(),
     };

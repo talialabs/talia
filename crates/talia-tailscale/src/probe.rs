@@ -1,7 +1,6 @@
 //! `probeTailscaleHttpsEndpoint` and `pair`'s `probeEnvironmentDescriptor`:
 //! who answers at an address.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Empty, Limited};
@@ -29,19 +28,16 @@ pub enum Answerer {
     Server(String),
 }
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 async fn ask(url: &str) -> Answerer {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for requests"));
-    let Ok(connector) = connector else {
+    let tls = talia_tls::client_config();
+    let Ok(tls) = tls.map_err(|error| tracing::warn!(%error, "no TLS for requests")) else {
         return Answerer::Nobody;
     };
-    let connector = connector.https_or_http().enable_http1().build();
+    let connector = HttpsConnectorBuilder::new()
+        .with_tls_config(tls)
+        .https_or_http()
+        .enable_http1()
+        .build();
     let client = Client::builder(TokioExecutor::new()).build::<_, Empty<Bytes>>(connector);
     let Ok(request) = Request::get(url).body(Empty::new()) else {
         return Answerer::Nobody;

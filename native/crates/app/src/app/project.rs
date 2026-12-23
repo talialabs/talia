@@ -256,6 +256,7 @@ impl Main {
             (Some(thread), _) => self.open_thread(&thread),
             (None, Some(project)) => self.new_thread_in(&project),
             (None, None) => {
+                self.forget_runs();
                 self.selected = None;
                 self.draft.replace_text(String::new());
                 self.refold();

@@ -103,6 +103,13 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
              is not published to the tailnet. Restart it without that variable.",
         ));
     }
+    // What would be published is this server, where the pairing page is not.
+    if line.switch("tailscale") && running.dev_url.is_some() {
+        return Err(Failure::new(
+            "The running server has its web app on a development server (--dev-url), which talia \
+             does not publish to the tailnet. Pair without --tailscale.",
+        ));
+    }
     let server = describe(around, &running.origin).await.ok_or_else(none)?;
     // Each protocol keeps sign-in in a database of its own.
     let protocol = server.orchestration_protocol_version.unwrap_or(1);
@@ -133,6 +140,9 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
             }
         }
         (reached.base, reached.notes)
+    } else if let Some(address) = running.dev_url.clone() {
+        // With a development server the app, and so the pairing page, is there.
+        (address, Vec::new())
     } else {
         let address = (around.address)(
             running.host.as_deref(),
