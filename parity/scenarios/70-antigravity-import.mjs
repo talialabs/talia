@@ -12,6 +12,7 @@ export default {
   ...antigravity,
   title: "an imported thread on antigravity",
   priority: 2,
+  racing: { "context-handoff.updated": "written by the run's start, which notes that the agent has the history, while its turn is stored" },
   async run(t) {
     // Yesterday, so that both sides read the same dates, within the 30 days.
     const when = new Date();

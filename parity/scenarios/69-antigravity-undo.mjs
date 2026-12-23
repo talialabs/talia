@@ -15,9 +15,8 @@ async function say(t, stream, threadId, name, text, ordinal) {
   return { run, checkpoint: payload };
 }
 
-async function undo(t, stream, threadId, name, checkpoint, ordinal, restoreFiles) {
-  const undone = stream.waitFor(runIs("rolled_back", ordinal), `run ${ordinal} to be taken back`);
-  await t.dispatch(`undo ${name}`, {
+const rollback = (t, threadId, name, checkpoint, restoreFiles) =>
+  t.dispatch(`undo ${name}`, {
     type: "checkpoint.rollback",
     commandId: t.id(`undo-${name}`),
     threadId,
@@ -25,6 +24,11 @@ async function undo(t, stream, threadId, name, checkpoint, ordinal, restoreFiles
     checkpointId: checkpoint.id,
     restoreFiles,
   });
+
+async function undo(t, stream, threadId, name, checkpoint, ordinal) {
+  const undone = stream.waitFor(runIs("rolled_back", ordinal), `run ${ordinal} to be taken back`);
+  const answer = await rollback(t, threadId, name, checkpoint, false);
+  if (!answer.ok) throw new Error(`the undo was refused: ${JSON.stringify(answer.exit)}`);
   await undone;
   await t.settle();
 }
@@ -34,7 +38,10 @@ export default {
   title: "undo and forks of an antigravity thread",
   priority: 2,
   // Upstream against itself differs in this too.
-  racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
+  racing: {
+    "provider-session.updated": "written by the session that opens again while the run's start stores its own events",
+    "context-handoff.updated": "written by the run's start, which notes that the agent has the history, while its turn is stored",
+  },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
@@ -56,14 +63,16 @@ export default {
     await say(t, forked, fork, "in-fork", "PARITY RECALL in the fork", 1);
     await forked.close();
 
-    await undo(t, thread, threadId, "the third", second.checkpoint, 3, false);
+    await undo(t, thread, threadId, "the third", second.checkpoint, 3);
     await say(t, thread, threadId, "recall", "PARITY RECALL", 4);
     await thread.close();
 
     await t.restart();
     await t.connect("reconnect");
     const again = await watchThread(t, threadId, "thread after restart");
-    await undo(t, again, threadId, "the rest", first.checkpoint, 2, true);
+    // Files are put back only in a worktree of the thread's own: refused here.
+    await rollback(t, threadId, "with its files", first.checkpoint, true);
+    await undo(t, again, threadId, "the rest", first.checkpoint, 2);
     await say(t, again, threadId, "recall-again", "PARITY RECALL", 5);
     await again.close();
     await t.call("thread projection", "orchestration.getThreadProjection", { threadId });
