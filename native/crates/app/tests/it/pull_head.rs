@@ -328,6 +328,17 @@ fn what_is_asked_of_another_pull_request_does_not_land_in_a_checkout() {
 }
 
 #[test]
+fn a_checkout_nobody_is_looking_at_has_a_way_back_to_its_thread() {
+    let mut runtime = scene("pull-head");
+    pick(&mut runtime, "pull-checkout-worktree");
+    let made = open_thread(&runtime);
+    turn_to(&mut runtime, 42, detail());
+    reply(&mut runtime, PREPARE, Ok(prepared(&detail()["url"])));
+    press(&mut runtime, "action");
+    assert_eq!(open_thread(&runtime), made);
+}
+
+#[test]
 fn a_viewer_checks_nothing_out_and_is_given_no_thread() {
     let mut runtime = scene("pull-head");
     press(&mut runtime, "pull-refresh");
