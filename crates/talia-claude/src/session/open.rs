@@ -6,10 +6,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
+use talia_agent_scope::{AgentScopes, Launch};
+use talia_claude_cli::command::is_script;
 use talia_claude_cli::{Env, Error, HookMatcher, Messages, Options, PermissionMode, Query};
 use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError, can_suggest_prompt};
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_kernel::{Cause, cause};
+use talia_model::ThreadId;
 use talia_prims::js;
 use talia_provider::failure::UserFacing;
 use talia_provider::{AdapterError, RuntimePolicy, StartTurn, find_cause};
@@ -556,7 +559,9 @@ impl Shared {
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
         let program = self.program().await;
-        let launched = self.launch(options, mcp.as_ref(), phase).await;
+        let launched = self
+            .launch(&input.thread_id, options, mcp.as_ref(), phase)
+            .await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
         }
@@ -739,6 +744,7 @@ impl Shared {
     /// what took too long (`ClaudeAgentSdkQueryRunner.open`).
     async fn launch(
         self: &Arc<Self>,
+        thread: &ThreadId,
         options: Options,
         mcp: Option<&Mcp>,
         phase: &str,
@@ -749,9 +755,13 @@ impl Shared {
         let mut tries = 0;
         let mut left_out = Vec::new();
         loop {
+            let unit = scoped(&host.scopes, thread, &mut attempt).await;
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+            if let Some(unit) = unit {
+                host.scopes.stop_after(unit, query.gone());
+            }
             let launched = |query, ended, left_out| Launched {
                 query,
                 messages,
@@ -945,6 +955,36 @@ fn read(instance: &Instance, cwd: Option<&str>, subagent: bool) -> Result<Reads,
         subagent_cache_ttl: subagent.then(|| instance.subagent_cache_ttl(cwd)).flatten(),
         launch_settings,
     })
+}
+
+/// Has the CLI start in a scope of its own, if there are scopes. A script goes
+/// through `node`, which has no place for it (`ClaudeAgentSdkQueryRunner.open`).
+async fn scoped(scopes: &AgentScopes, thread: &ThreadId, options: &mut Options) -> Option<String> {
+    if is_script(&options.executable) {
+        return None;
+    }
+    let everything;
+    let env = match &options.env {
+        Some(env) => env,
+        None => {
+            everything = talia_claude_cli::process_env();
+            &everything
+        }
+    };
+    let launched = scopes.wrap(Launch {
+        command: &options.executable,
+        args: &[],
+        name: "claude",
+        thread: Some(thread.as_str()),
+        env,
+        survives_restart: false,
+        shared: false,
+    });
+    let launched = launched.await;
+    let unit = launched.unit?;
+    options.executable = launched.command;
+    options.executable_args.splice(0..0, launched.args);
+    Some(unit)
 }
 
 fn set_default(env: &mut Env, name: &str, value: &str) {
