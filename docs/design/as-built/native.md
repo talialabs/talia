@@ -1605,9 +1605,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   A picked provider applies once a 1Password path is committed; "Value" takes the reference away
   at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
   secret; the app holds only the provider's id and the path.
-- Not built: the source select beside the other fields that can read from a provider (forge
-  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
-  is said as "Could not reach the server".
+- The same select and path, from one component (`secret_source_view.rs`), stand beside a
+  provider's server password and API key (the add-provider dialog and the card) and the GitHub
+  host token on Source Control. A session that lacks a right for `server.checkSecretSource` sees
+  the check disabled with "You cannot check secrets on this environment".
+- Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
+  inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
+  only against upstream's.
+- Not built: the select on text generators' API key. The native app has no dialog for a
+  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
+  it to. Voice keys are not here (the web app has no source select on them).
 
 ## Looking closely at pictures
 
