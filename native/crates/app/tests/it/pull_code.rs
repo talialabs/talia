@@ -3,6 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::notices::Kind;
+use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Main};
 use talia_native::{issues_scenes, pull_code_scenes, scenes};
 use talia_native_client::{NOT_REACHED, Refusal};
@@ -216,11 +217,6 @@ fn lamp_texts() -> Value {
 #[test]
 fn unchanged_lines_are_opened_from_the_files_texts_where_they_fit_the_patch() {
     let mut runtime = scene("pull-code");
-    for one in runtime.elements() {
-        if let Some(name) = one.accessible_name {
-            eprintln!("DBG {name}");
-        }
-    }
     let main = runtime.state.main_mut().expect("the main screen");
     let index = paths_of(main).iter().position(|path| path == "src/lamp.ts");
     let index = index.expect("the file");
@@ -250,4 +246,36 @@ fn unchanged_lines_are_opened_from_the_files_texts_where_they_fit_the_patch() {
     settle(&mut runtime);
     heard(&mut runtime, "pullRequests.diffFileContents", lamp_texts());
     assert!(opens(&runtime));
+}
+
+#[test]
+fn a_link_to_a_line_of_the_diff_opens_the_code_tab_at_it() {
+    let mut runtime = scene("pull-code");
+    let url = "https://github.com/Harbour/Lighthouse/pull/44";
+    let lamp = "8ef9b02870265d4273c30bf09c4410e886cfc5811830f427ddde9e551a94157c";
+    let follow = |runtime: &mut Runtime<App>, link: String| {
+        let mut taken = false;
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            taken = main.reveal_pull_link(&link);
+            main.answer_pull_reveal(tx);
+        });
+        settle(runtime);
+        taken
+    };
+    // Another pull request's, and a comment's, are left to the browser.
+    assert!(!follow(&mut runtime, format!("{url}4/files#diff-{lamp}R3")));
+    assert!(!follow(&mut runtime, format!("{url}#issuecomment-12")));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let index = paths_of(main).iter().position(|path| path == "src/lamp.ts");
+    let index = index.expect("the file");
+    main.toggle_pull_file(index);
+    main.choose_pull_tab(Tab::Conversation);
+    assert!(follow(&mut runtime, format!("{url}/files#diff-{lamp}R3")));
+    let main = main_of(&runtime);
+    assert_eq!(main.pull_tab(), Tab::Code);
+    let code = main.pull_code().expect("the code tab");
+    assert!(!code.files()[index].folded);
+    let selected = code.diff.selection().expect("the line is marked");
+    assert_eq!((selected.file, selected.start.line), (index, 3));
 }

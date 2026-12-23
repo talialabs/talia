@@ -1074,6 +1074,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
+        main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
     }
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();

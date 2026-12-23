@@ -98,7 +98,7 @@ fn spot(at: LineRef) -> Spot {
     }
 }
 
-fn line(spot: Spot) -> LineRef {
+pub(super) fn line(spot: Spot) -> LineRef {
     match spot {
         Spot::Old(line) => LineRef::new(Side::Old, line),
         Spot::New(line) => LineRef::new(Side::New, line),

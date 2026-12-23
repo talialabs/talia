@@ -52,6 +52,8 @@ pub struct File {
     pub patch: FileDiff,
 }
 
+mod link;
+
 /// The Code tab of one pull request.
 #[derive(Default)]
 pub struct Code {
@@ -77,6 +79,8 @@ pub struct Code {
     texts: HashMap<String, Arc<str>>,
     /// The file whose box was pressed last: a press with Shift marks up to it.
     marked: Option<String>,
+    /// The digest of the last link followed: its file is shown even while tests are hidden.
+    revealed: Option<String>,
     files: Vec<File>,
     hidden_tests: usize,
     /// Counts what changes the files that the view is given.
@@ -178,6 +182,8 @@ pub struct State {
     pub menu: Option<usize>,
     pub more: bool,
     loads: u64,
+    /// The page and the link that is still to be scrolled to.
+    reveal: Option<(String, String)>,
 }
 
 /// `git diff -w`: the lines of a hunk that differ only in white space are one line, the new one.
@@ -939,7 +945,8 @@ impl Main {
             };
             let path = patch.path().to_owned();
             let test = code::is_test(&path);
-            if hide && test {
+            let linked = code.revealed.as_deref();
+            if hide && test && !linked.is_some_and(|d| code::link::names(d, &path)) {
                 code.hidden_tests += 1;
                 continue;
             }

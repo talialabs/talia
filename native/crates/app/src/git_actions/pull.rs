@@ -88,6 +88,13 @@ pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
+            // A link into the diff of the page shown is followed here.
+            if let Some(main) = app.main_mut()
+                && main.reveal_pull_link(url)
+            {
+                main.answer_pull_reveal(tx);
+                return;
+            }
             if !(web(url) && crate::links_view::open_web(app, url, tx))
                 && let Some(main) = app.main_mut()
             {
