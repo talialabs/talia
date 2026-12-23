@@ -95,6 +95,7 @@ pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod thread_group_actions;
 pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;

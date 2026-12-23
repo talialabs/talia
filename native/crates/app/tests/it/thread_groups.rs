@@ -207,16 +207,7 @@ fn the_keys_pass_over_the_threads_of_a_closed_group() {
 #[test]
 fn a_group_is_taken_apart_from_its_heading() {
     let (mut runtime, _folder) = apart("thread-groups");
-    let [x, y, w, h] = runtime
-        .elements()
-        .iter()
-        .find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"))
-        .expect("the heading")
-        .rect;
-    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
-    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
-    settle(&mut runtime);
-    assert_eq!(entries(&runtime), ["Edit group", "Ungroup threads"]);
+    heading_menu(&mut runtime);
     choose(&mut runtime, "Ungroup threads");
     assert!(dialog_open(&runtime));
     runtime.click("thread-group-confirm");
@@ -261,4 +252,63 @@ fn labs_warns_once_and_then_has_the_switches_that_work() {
     settle(&mut runtime);
     let (_, change) = asked(&runtime, "server.updateSettings").expect("a change");
     assert_eq!(change.payload["patch"]["threadGroupsEnabled"], false);
+}
+
+/// The commands of a type, by the thread each is about.
+fn about(runtime: &Runtime<App>, kind: &str) -> Vec<String> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == kind => {
+            call.payload["threadId"].as_str().map(str::to_owned)
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+fn heading_menu(runtime: &mut Runtime<App>) {
+    let [x, y, w, h] = runtime
+        .elements()
+        .iter()
+        .find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"))
+        .expect("the heading")
+        .rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+#[test]
+fn a_heading_acts_on_every_thread_under_it() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    heading_menu(&mut runtime);
+    assert_eq!(
+        entries(&runtime),
+        [
+            "New thread in group",
+            "Pin group",
+            "Settle group",
+            "Snooze group",
+            "Edit group",
+            "Ungroup threads"
+        ]
+    );
+    choose(&mut runtime, "Pin group");
+    // Each pin goes to the top, so the last is pinned first.
+    assert_eq!(about(&runtime, "thread.pin"), ["t3", "t2"]);
+
+    heading_menu(&mut runtime);
+    choose(&mut runtime, "Settle group");
+    assert_eq!(about(&runtime, "thread.settle"), ["t2", "t3"]);
+}
+
+#[test]
+fn a_new_thread_from_a_heading_starts_in_its_group() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    heading_menu(&mut runtime);
+    choose(&mut runtime, "New thread in group");
+    settle(&mut runtime);
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let (_, launch) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    assert_eq!(launch.payload["group"]["id"], "g-lamps");
 }
