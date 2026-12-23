@@ -48,8 +48,6 @@ pub struct State {
     now: Millis,
     /// The Keybindings page of the settings.
     settings: settings::State,
-    /// The modifiers of `thread.jump` are held.
-    hints: Option<Hints>,
 }
 
 /// The end of the wait before the rows show the keys that open them.
@@ -62,6 +60,84 @@ struct Hints {
     keys: Vec<Option<String>>,
     due: Millis,
     shown: bool,
+}
+
+/// The keys that open the rows, while the modifiers of `thread.jump` are held. They are the
+/// app's and not a screen's: a jump can show another server.
+#[derive(Default)]
+pub struct JumpKeys(Option<Hints>);
+
+impl App {
+    /// The modifiers held changed. Those of a `thread.jump` command, held unchanged for a
+    /// moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
+    pub fn hold_modifiers(&mut self, mods: Mods, tx: &mut Tx) {
+        let now = self.time();
+        let mac = cfg!(target_os = "macos");
+        // Off macOS Rune reports Control as `cmd` too.
+        let held = Held {
+            meta: mods.logo || mac && mods.cmd,
+            ctrl: mods.ctrl || !mac && mods.cmd,
+            shift: mods.shift,
+            alt: mods.alt,
+        };
+        let keys = self.main_mut().and_then(|main| {
+            let context = main.key_context(tx, mac);
+            shortcuts::jump_hints(&main.rules(), context, held)
+        });
+        self.jump_keys.0 = keys.map(|keys| {
+            let due = now + HINTS_AFTER;
+            tx.wake_at_unix_key(HINTS, due);
+            Hints {
+                keys,
+                due,
+                shown: false,
+            }
+        });
+    }
+
+    /// Shows the keys once their modifiers were held long enough. True when that is now.
+    pub fn hints_due(&mut self, now: Millis) -> bool {
+        match &mut self.jump_keys.0 {
+            Some(hints) if !hints.shown && hints.due <= now => {
+                hints.shown = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The window is left: a key let go elsewhere is not heard of here.
+    pub(crate) fn drop_hints(&mut self) {
+        self.jump_keys.0 = None;
+    }
+
+    /// The keys as they are shown once ⌘ or Control was held, for a picture.
+    pub(crate) fn show_jump_hints(&mut self) {
+        let mac = cfg!(target_os = "macos");
+        let held = Held {
+            meta: mac,
+            ctrl: !mac,
+            ..Held::default()
+        };
+        let context = Context {
+            mac,
+            ..Context::default()
+        };
+        let keys = self
+            .main_mut()
+            .and_then(|main| shortcuts::jump_hints(&main.rules(), context, held));
+        self.jump_keys.0 = keys.map(|keys| Hints {
+            keys,
+            due: 0,
+            shown: true,
+        });
+    }
+
+    /// The keys of `thread.jump.1` to `9`, while they are shown.
+    pub(super) fn shown_jump_keys(&self) -> Option<&[Option<String>]> {
+        let hints = self.jump_keys.0.as_ref().filter(|hints| hints.shown)?;
+        Some(&hints.keys)
+    }
 }
 
 /// Where the keys of a command work.
@@ -560,54 +636,6 @@ impl Main {
         self.settings_page() == Some(SettingsPage::Keybindings)
             && self.binding_edit().is_some_and(|edit| edit.recording)
             && tx.focused() == Some(settings::CAPTURE)
-    }
-
-    /// The modifiers held changed, at `now`. Those of a `thread.jump` command, held unchanged
-    /// for a moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
-    pub fn hold_modifiers(&mut self, mods: Mods, now: Millis, tx: &mut Tx) {
-        let mac = cfg!(target_os = "macos");
-        // Off macOS Rune reports Control as `cmd` too.
-        let held = Held {
-            meta: mods.logo || mac && mods.cmd,
-            ctrl: mods.ctrl || !mac && mods.cmd,
-            shift: mods.shift,
-            alt: mods.alt,
-        };
-        let context = self.key_context(tx, mac);
-        let rules = self.rules();
-        self.shortcuts.hints = shortcuts::jump_hints(&rules, context, held).map(|keys| {
-            let due = now + HINTS_AFTER;
-            tx.wake_at_unix_key(HINTS, due);
-            Hints {
-                keys,
-                due,
-                shown: false,
-            }
-        });
-    }
-
-    /// Shows the keys once their modifiers were held long enough. True when that is now.
-    pub fn hints_due(&mut self, now: Millis) -> bool {
-        match &mut self.shortcuts.hints {
-            Some(hints) if !hints.shown && hints.due <= now => {
-                hints.shown = true;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// The window is left: a key let go elsewhere is not heard of here.
-    pub(crate) fn drop_hints(&mut self) {
-        self.shortcuts.hints = None;
-    }
-
-    /// The keys that open a thread's row, while they are shown.
-    #[must_use]
-    pub fn jump_hint(&self, thread: &str) -> Option<&str> {
-        let hints = self.shortcuts.hints.as_ref().filter(|hints| hints.shown)?;
-        let at = self.listed_order().iter().position(|id| id == thread)?;
-        hints.keys.get(at)?.as_deref()
     }
 
     /// The command of a key press.

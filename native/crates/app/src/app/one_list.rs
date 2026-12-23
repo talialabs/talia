@@ -268,12 +268,9 @@ impl App {
             .collect()
     }
 
-    /// With more than one server, `thread.next`, `thread.previous` and `thread.jump` go by the
-    /// list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
-    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
-        let Screen::Main(main) = &self.screen else {
-            return false;
-        };
+    /// The rows `thread.next`, `thread.previous` and `thread.jump` go by with more than one
+    /// server: the list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
+    fn gone_by(&self, main: &Main) -> Vec<Listed> {
         let all = self.one_list(main);
         let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let unfolded = |section, asked: Option<bool>| {
@@ -282,7 +279,7 @@ impl App {
         let working = unfolded(Section::Working, main.working_open);
         let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
         let settled = unfolded(Section::Settled, main.settled_open);
-        let listed: Vec<&Listed> = { all.iter() }
+        { all.into_iter() }
             .filter(|it| match it.row.section {
                 Section::Active => true,
                 Section::Working => working,
@@ -290,7 +287,32 @@ impl App {
                 Section::Settled => settled,
                 Section::Unlisted => false,
             })
-            .collect();
+            .collect()
+    }
+
+    /// The keys that open a row, while their modifiers are held: it is counted as the jump
+    /// counts.
+    #[must_use]
+    pub fn row_hint(&self, server: &str, thread: &str) -> Option<String> {
+        let keys = self.shown_jump_keys()?;
+        let main = self.main()?;
+        let at = if self.several_servers() {
+            (self.gone_by(main).iter())
+                .position(|it| *it.server == *server && it.row.id == thread)?
+        } else if server == self.shown_server() {
+            main.listed_order().iter().position(|id| id == thread)?
+        } else {
+            return None;
+        };
+        keys.get(at)?.clone()
+    }
+
+    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
+        let Screen::Main(main) = &self.screen else {
+            return false;
+        };
+        let listed = self.gone_by(main);
+        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let found = match to {
             Go::Number(number) => number.checked_sub(1).and_then(|at| listed.get(at)),
             Go::Next { back } => {

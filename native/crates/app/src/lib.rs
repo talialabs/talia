@@ -164,7 +164,6 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
-mod sounds;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -283,9 +282,8 @@ fn host_in(
     })
     .on_key_capture(keyboard_view::capture)
     .on_modifiers(|app: &mut App, mods, tx| {
-        let now = app.time();
+        app.hold_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
-            main.hold_modifiers(mods, now, tx);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }

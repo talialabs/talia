@@ -170,6 +170,8 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The keys that open the rows, while their modifiers are held.
+    pub jump_keys: shortcuts::JumpKeys,
     /// The server on this computer.
     pub here: first_run::Here,
     /// What a start from outside asked for.
@@ -475,6 +477,7 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            jump_keys: shortcuts::JumpKeys::default(),
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             away: false,
@@ -639,6 +642,9 @@ impl App {
     /// The window got the user's eyes, or lost them.
     pub(crate) fn window_focus(&mut self, focused: bool) {
         self.away = !focused;
+        if !focused {
+            self.drop_hints();
+        }
         let now = self.time();
         if let Some(main) = self.main_mut() {
             // The question of a merge ends where the window is left.
@@ -646,7 +652,6 @@ impl App {
                 main.disarm_pulls();
                 // A key let go elsewhere is not heard of here.
                 main.set_pull_speed(false);
-                main.drop_hints();
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -880,9 +885,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
-        changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    changed |= app.hints_due(heard);
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);

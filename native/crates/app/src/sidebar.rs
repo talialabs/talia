@@ -27,8 +27,8 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
-use crate::release_view;
 use crate::palette_view::keycap;
+use crate::release_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -312,7 +312,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     && app.can_drag()
                     && main.can_arrange()
                     && main.renaming().is_none_or(|it| it.thread != thread.id);
-                let hint = main.jump_hint(&thread.id);
+                let hint = app.row_hint(server, &thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -321,7 +321,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &counted,
                         &main.environment,
-                        (&marks, thread.glance.subagents, hint),
+                        (&marks, thread.glance.subagents, &hint),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -354,7 +354,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
-                            hint,
+                            hint: hint.as_deref(),
                         };
                         col()
                             .h(SLIM_PITCH)
@@ -366,7 +366,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
-                            hint,
+                            hint: hint.as_deref(),
                         };
                         let card = card(
                             look,
