@@ -1823,6 +1823,7 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
+                self.record_seen(number, &seen);
                 if !self.page_socket(number, &seen) {
                     self.every_pane(|main| main.browser_seen(number, &seen));
                 }

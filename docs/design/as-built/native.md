@@ -266,9 +266,20 @@ while its page is off the screen (the socket stays). The file is H.264
 own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
-key and mouse presses drawn into the movie; a movie that is open when the
+a movie that is open when the
 program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+**Pointers, presses and keys in the movie** (`client/src/browser_record/input.rs`,
+`app/src/browser_record_paint.rs`), as `RecordingCursor.ts`, `RecordingInput.ts` and
+`recordingCompositor.ts`: your pointer and the agent's always, the ring at a press and
+the pressed key where their settings are on. Held against that code by
+`client/tests/upstream/recording_input.mjs`. **A key that writes is never shown** (a
+letter, digit, sign, space, Alt or AltGr text): the web app's desktop window shows them
+except in a password field, a frame or a custom element, and this app cannot know what
+has the keyboard on the server's page. Not drawn: the agent's key presses (the server
+tells a viewer only where its pointer goes) and a modifier pressed alone (not sent to
+the page). The web app records no device screen with marks, and records none at all.
 
 A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches

@@ -333,6 +333,11 @@ const EXPECTED: &[(&str, &str)] = &[
         "the same beside the new thread",
     ),
     (
+        "button \"Record page\" after button \"Stop recording\"",
+        "the message about the stopped movie lies over the button for its five seconds, as the web \
+         app's toast does",
+    ),
+    (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
     ),
