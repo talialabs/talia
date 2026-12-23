@@ -572,11 +572,12 @@ mod tests {
         assert_eq!(found(0, "sshd", "sftp-server"), Some((8, true)));
     }
 
+    /// Its pid and parent, its name, how many seconds after the worktree it
+    /// started, and its folder beside the worktree when that is told.
+    type Shown = (i32, i32, &'static str, i64, Option<&'static str>);
+
     /// A Mac's processes beside a worktree, all of one user.
-    fn table(
-        worktree: &Path,
-        made: SystemTime,
-    ) -> impl Fn(&[(i32, i32, &str, i64, Option<&str>)]) -> Table {
+    fn table(worktree: &Path, made: SystemTime) -> impl Fn(&[Shown]) -> Table {
         let root = worktree.parent().expect("above").to_owned();
         move |programs| {
             let mut table = Table {
@@ -616,7 +617,7 @@ mod tests {
         std::fs::create_dir(&worktree).expect("a worktree");
         let made = std::fs::metadata(&worktree).and_then(|it| it.created());
         let table = table(&worktree, made.expect("a time"));
-        let found = |programs: &[(i32, i32, &str, i64, Option<&str>)]| {
+        let found = |programs: &[Shown]| {
             program_in_table(&table(programs), &worktree).map(|it| (it.pid, it.is_hidden))
         };
         // Seen there; seen elsewhere. One that is seen there is the one named.
