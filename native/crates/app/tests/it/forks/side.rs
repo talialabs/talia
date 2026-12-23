@@ -7,7 +7,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -451,6 +451,26 @@ fn a_side_chat_the_list_never_got_does_not_bar_the_next_one() {
     settle(&mut runtime);
     new(&mut runtime);
     assert_eq!(asked(&runtime).len(), 2);
+
+    // Only the answer is lost: that is not a failure, and bars no other.
+    let second = asked(&runtime)[1];
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number: second,
+            answer: Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: "The connection broke.".to_owned(),
+            }),
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("It is not known whether the side chat was started. The connection broke.")
+    );
+    new(&mut runtime);
+    assert_eq!(asked(&runtime).len(), 3);
 }
 
 /// A frame between the words and Return, so that the list of commands is the one of the words.
