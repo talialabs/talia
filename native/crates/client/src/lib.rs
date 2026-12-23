@@ -35,6 +35,7 @@ pub mod command_link;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+pub mod deliveries;
 pub mod details;
 pub mod details_card;
 mod device;

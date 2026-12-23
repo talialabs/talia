@@ -267,6 +267,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             ))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(crate::deliveries_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))
             .children(crate::linking_view::dialog(app, main, dark)),
     )

@@ -274,6 +274,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-webhook", |app| {
         scheduled_scenes::webhook(app, false)
     }),
+    ("scheduled-read-only", |app| {
+        let allowed = ["orchestration:read"];
+        scheduled_scenes::page_for(app, false, &scheduled_scenes::list(), &allowed)
+    }),
+    ("scheduled-deliveries", |app| {
+        scheduled_scenes::deliveries(app, false, false)
+    }),
+    ("scheduled-delivery", |app| {
+        scheduled_scenes::deliveries(app, true, true)
+    }),
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),

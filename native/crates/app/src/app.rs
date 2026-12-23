@@ -32,6 +32,7 @@ pub mod codex_setup;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
+pub mod deliveries;
 pub mod details_card;
 mod device;
 pub mod device_settings;

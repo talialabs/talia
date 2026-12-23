@@ -63,6 +63,7 @@ mod codex_setup_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+mod deliveries_view;
 mod details_card_scenes;
 mod details_card_view;
 mod device_settings_clouds_view;

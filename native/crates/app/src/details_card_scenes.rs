@@ -312,7 +312,7 @@ pub fn automations(app: &mut App, dark: bool) {
 }
 
 /// Answers what the session may do, if that was asked.
-fn allow(main: &mut Main, permissions: &[&str]) {
+pub(crate) fn allow(main: &mut Main, permissions: &[&str]) {
     let asked = last(main, |action| match action {
         Action::Fetch {
             number,
