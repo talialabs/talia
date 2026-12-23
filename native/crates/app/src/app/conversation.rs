@@ -175,11 +175,14 @@ impl Main {
         if !self.conversation.preparing.insert(run.to_owned()) {
             return;
         }
+        // Its button is off until the answer.
+        self.each_pane(Self::refold);
         let id = self.new_id("command");
         let command = retry::prepare_again(&id, &thread, run);
         let run = run.to_owned();
         self.call(Call::command(command), move |main, answer| {
             main.conversation.preparing.remove(&run);
+            main.each_pane(Self::refold);
             if let Err(refusal) = answer {
                 let why = commits::refusal_words(&refusal);
                 main.notify(Notice::error("Could not retry workspace preparation").text(why));

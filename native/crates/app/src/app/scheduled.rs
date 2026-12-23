@@ -87,6 +87,10 @@ impl Main {
         self.scheduled.list = Some(list);
         self.scheduled.lost = None;
         self.open_linked_task();
+        // A line that names a task is drawn again.
+        if self.shows_a_task() {
+            self.each_pane(Self::refold);
+        }
     }
 
     fn shows_a_task(&self) -> bool {
