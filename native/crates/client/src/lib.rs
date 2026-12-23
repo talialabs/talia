@@ -120,6 +120,7 @@ pub mod side;
 pub mod sign_in;
 pub mod snooze_options;
 pub mod spread;
+pub mod ssh;
 pub mod starts;
 pub mod store;
 pub(crate) use store::keys;
