@@ -112,7 +112,10 @@ fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
     assert!(runtime.find("suggestion:path:src/signal.rs").is_some());
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
-    assert_eq!(draft(&runtime), "Look at [signal](src/signal) ");
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "Look at [signal](src/signal) "
+    );
     assert!(runtime.find("suggestions").is_none());
 }
 
@@ -125,7 +128,10 @@ fn a_press_on_a_row_writes_it_and_the_field_keeps_the_keyboard() {
     runtime.click("suggestion:path:src/signal.rs");
     settle(&mut runtime);
     type_in(&mut runtime, "too");
-    assert_eq!(draft(&runtime), "[signal.rs](src/signal.rs) too");
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "[signal.rs](src/signal.rs) too"
+    );
 }
 
 #[test]
@@ -284,7 +290,7 @@ fn a_dollar_sign_lists_the_skills_and_the_folder_is_scanned_once() {
     assert_eq!(scans.len(), 1);
     assert_eq!(scans[0].1["cwd"], "/work/lighthouse");
     press(&mut runtime, Key::Tab);
-    assert_eq!(draft(&runtime), "Use $tide-tables ");
+    assert_eq!(main_of(&runtime).draft_words(), "Use $tide-tables ");
 }
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
@@ -330,7 +336,7 @@ fn a_real_server_finds_the_file_that_is_named() {
             && runtime.find("suggestion:path:src/lamp.rs").is_some()
     });
     press(&mut runtime, Key::Enter);
-    assert_eq!(draft(&runtime), "[lamp.rs](src/lamp.rs) ");
+    assert_eq!(main_of(&runtime).draft_words(), "[lamp.rs](src/lamp.rs) ");
     drop(runtime);
     tokio.block_on(server.kill());
 }
