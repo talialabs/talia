@@ -49,7 +49,7 @@ pub use decode::FileFailure;
 pub use error::ServerSettingsError;
 pub use schema::MissingSchema;
 pub use secret_store::{SecretError, SecretFiles};
-pub use service::{SettingsError, SettingsService, file_failure};
+pub use service::{SettingsError, SettingsService, file_failure, file_settings};
 pub use slots::SECRET_REDACTED;
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over

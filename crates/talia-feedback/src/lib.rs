@@ -7,11 +7,13 @@
 
 mod answer;
 mod card;
+mod list;
 mod scrub;
 mod subject;
 mod submit;
 mod trace;
 
+pub use list::{ListError, list};
 use std::sync::Arc;
 
 use serde_json::Value;

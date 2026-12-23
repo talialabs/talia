@@ -470,6 +470,56 @@ const BROWSER_COMMANDS: &[Spec] = &[
     ),
 ];
 
+const FEEDBACK_KINDS: &[&str] = &[
+    "bug",
+    "confusing",
+    "missing_capability",
+    "wrong_docs",
+    "other",
+];
+
+/// Runs without a subcommand too, as its required flags tell the parser.
+const FEEDBACK: Spec = Spec {
+    name: "feedback",
+    description: "Keep feedback about talia on this machine: talia sends nothing to anybody. Set Agent feedback to Automatic in Settings > Maintenance to save from the CLI. To review a report first, ask your agent in a thread.",
+    arguments: &[],
+    flags: &[
+        BASE_DIR,
+        Flag {
+            name: "kind",
+            kind: Kind::Choice(FEEDBACK_KINDS),
+            description: "What went wrong.",
+        },
+        Flag {
+            name: "subject",
+            kind: Kind::Text,
+            description: "The tool's name, a command written as `t3 thread send`, or `general`.",
+        },
+        Flag {
+            name: "expected",
+            kind: Kind::Text,
+            description: "What you expected.",
+        },
+        Flag {
+            name: "actual",
+            kind: Kind::Text,
+            description: "What happened instead.",
+        },
+        Flag {
+            name: "workaround",
+            kind: Kind::Text,
+            description: "What you did instead.",
+        },
+    ],
+    commands: &[leaf(
+        "list",
+        "List recent feedback reports saved on this machine, newest first.",
+        &[],
+        &[BASE_DIR, JSON],
+    )],
+    required: &["kind", "subject", "expected", "actual"],
+};
+
 const TRACE_COMMANDS: &[Spec] = &[leaf(
     "summary",
     "Summarize the local server trace file: counts, rates, and latency.",
@@ -796,6 +846,7 @@ pub(crate) static ROOT: Spec = group(
             "Open pages in talia's browser and set it up on this host.",
             BROWSER_COMMANDS,
         ),
+        FEEDBACK,
         group(
             "trace",
             "Inspect the local server trace file.",

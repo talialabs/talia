@@ -703,6 +703,24 @@ async fn doctor_does_not_rewrite_under_a_running_server() {
 }
 
 #[tokio::test]
+async fn feedback_commands_print_what_upstreams_print() {
+    for (mode, name) in [
+        ("auto", "feedback"),
+        ("on-request", "feedback-asks"),
+        ("off", "feedback-off"),
+    ] {
+        let home = Home::new();
+        folders(&home);
+        let settings = json!({ "agentFeedback": { "mode": mode } });
+        let server = server_with(&home, settings).await;
+        let scenario = format!("{name}.json");
+        let expected = format!("{name}.expected.json");
+        compare(&home, Some(&server), &scenario, &expected).await;
+        server.0.stop().await;
+    }
+}
+
+#[tokio::test]
 async fn theme_commands_print_and_write_what_upstreams_do() {
     let home = Home::new();
     folders(&home);

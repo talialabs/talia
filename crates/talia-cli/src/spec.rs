@@ -452,7 +452,8 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
     if let Some(error) = errors.into_iter().next() {
         return Read::Wrong { help: text, error };
     }
-    if !spec.commands.is_empty() {
+    // A group only has subcommands; one with required flags also runs itself.
+    if !spec.commands.is_empty() && spec.required.is_empty() {
         return Read::Help(text);
     }
     line.path = path.iter().skip(1).map(|spec| spec.name).collect();

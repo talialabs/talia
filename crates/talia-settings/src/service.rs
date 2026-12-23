@@ -91,6 +91,16 @@ pub fn file_failure(path: &Path) -> Result<Option<FileFailure>, SettingsError> {
     Ok(read_file(path)?.failure)
 }
 
+/// The settings the file at `path` says, or the defaults without one. Reads
+/// only (`talia feedback list`).
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub fn file_settings(path: &Path) -> Result<Value, SettingsError> {
+    Ok(read_file(path)?.settings)
+}
+
 /// Values written into the file beside their field move to the secret store.
 /// Environment variables stay as written.
 fn move_inline_secrets(settings: &mut Value, secrets: &SecretFiles) -> bool {
