@@ -18,7 +18,7 @@ use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
-use crate::{approval, ask, diff_stat, icons, plan, printed, tables};
+use crate::{approval, ask, diff_stat, forks_view, icons, plan, printed, quotes_view, tables};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -215,6 +215,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
     }
 }
 
@@ -229,12 +230,13 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
             .py(10.0)
             .radius(14.0)
             .fill(look.bubble)
-            .child(
+            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
                 text(words)
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()
-                    .selectable(true),
+                    .selectable(true)
+            }),
             )
     });
     col()
@@ -303,6 +305,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
             "Copy answer",
             words,
         ))
+        .children((shown.aside.fork).map(|busy| forks_view::button(look, &item.id, busy)))
         .children(at.map(|at| {
             text(clock(at, shown.now))
                 .font(TINY)

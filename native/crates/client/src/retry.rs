@@ -109,6 +109,7 @@ mod tests {
     fn thread(status: RunStatus) -> ThreadView {
         let message = Item {
             id: "ask".into(),
+            message: None,
             run: Some("run:1".into()),
             status: Status::Done,
             started: None,
@@ -124,6 +125,7 @@ mod tests {
             context: None,
             id: "t".into(),
             turns: Arc::default(),
+            origins: Arc::default(),
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),

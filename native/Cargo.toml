@@ -59,6 +59,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "webp",
     "x11",
 ] }
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "menu", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "raw_value"] }

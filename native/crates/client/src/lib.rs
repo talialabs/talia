@@ -34,6 +34,7 @@ pub mod output;
 pub mod pages;
 pub mod pairing;
 pub mod places;
+pub mod quotes;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;

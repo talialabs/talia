@@ -5,7 +5,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, composer, git_actions, right_panel, terminal_view};
+use crate::{ask, composer, git_actions, quotes_view, right_panel, terminal_view};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
 /// command and any other as text, so whatever matches a shortcut asks here.
@@ -39,6 +39,17 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         main.new_thread();
         composer::focus(tx);
+        return true;
+    }
+    // `chat.citeSelection`, while a part of an answer is selected.
+    if mods.cmd
+        && mods.shift
+        && !mods.alt
+        && typed == Some('l')
+        && let Some(main) = app.main_mut()
+        && main.citable().is_some()
+    {
+        quotes_view::cite(main, tx);
         return true;
     }
     // `thread.settle` and `thread.pin`, on the open thread.

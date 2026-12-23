@@ -302,6 +302,7 @@ mod tests {
         };
         Arc::new(Item {
             id: subject.into(),
+            message: None,
             run: None,
             status: Status::Done,
             started: None,

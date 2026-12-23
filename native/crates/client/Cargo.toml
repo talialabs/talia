@@ -17,6 +17,7 @@ workspace = true
 testing = []
 
 [dependencies]
+rune-markdown.workspace = true
 alacritty_terminal.workspace = true
 base64.workspace = true
 futures-util.workspace = true

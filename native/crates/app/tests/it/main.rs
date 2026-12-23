@@ -25,6 +25,7 @@ mod keys;
 mod machines;
 mod pages;
 mod places;
+mod quotes;
 mod read_aloud;
 mod requests;
 mod rewind;
