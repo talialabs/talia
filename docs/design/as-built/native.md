@@ -2284,7 +2284,6 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
-- Diffs: opening panels by itself, pull requests opened here.
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
 - Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74.
@@ -2293,11 +2292,25 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
   nowhere). The git fetch interval is in the dialog of background activity.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
-  settings); Devices, the whole page; Layout; SnapShots: no row, not built.
+  settings); Devices, the whole page; SnapShots: no row, not built.
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
 - About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
 - Connections: local and remote environments, load balancing, pull request sharing (78).
+
+## Settings, Layout and Diffs
+
+- Layout is the pane layout page: where a terminal and the other surfaces open and at which size,
+  drawn as a picture that is edited (`client/src/layout_template.rs`, whose edits are replayed
+  from the web app's, `tests/upstream/layout-template.mjs`; `client/src/layout_prefs.rs`;
+  `app/src/layout_editor_view.rs`, `app/src/app/layout_page.rs`). All of it is this device's.
+  Not drawn: "When it doesn't fit" and the three-finger swipe, as there is nothing to scroll. The
+  undo list is lost when the page is left, as in the web app.
+- Diffs has "Open subagents, pull requests, and changes panels proactively"
+  (`client/src/proactive.rs`, `app/src/app/proactive.rs`). What has been offered is remembered
+  while the app runs; the web app keeps it in the browser, so after a restart here a link that
+  was closed may open again once. Not ported: a pull request panel following the thread's link
+  when that changes, which the web app does also with the switch off.
 
 ## Settings: About
 

@@ -58,6 +58,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod layout_page;
 pub mod link;
 pub mod link_menu;
 pub mod linking;
@@ -85,6 +86,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod places;
 pub mod preferences;
+mod proactive;
 pub mod project;
 pub mod project_setup;
 pub mod provider_models;
@@ -426,6 +428,9 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    pub layout_editor: layout_page::Editor,
+    /// The panels that have opened by themselves, over all threads.
+    panels_offered: talia_native_client::proactive::Offers,
     drag: carry::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
@@ -1389,6 +1394,8 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            layout_editor: layout_page::Editor::default(),
+            panels_offered: Default::default(),
             drag: carry::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),
@@ -1596,6 +1603,7 @@ impl Main {
             main.name_relatives();
             main.load_card_pull();
             main.see_workflow_rows();
+            main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
         self.close_gone_tabs(&before);

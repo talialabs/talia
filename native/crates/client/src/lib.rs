@@ -67,6 +67,8 @@ pub mod issues;
 )]
 mod js;
 pub mod keyboard;
+pub mod layout_prefs;
+pub mod layout_template;
 pub mod limits;
 pub mod link_request;
 pub mod link_subject;
@@ -97,6 +99,7 @@ pub mod pdf;
 pub mod pictures;
 pub mod places;
 pub mod preferences;
+pub mod proactive;
 pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
