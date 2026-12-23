@@ -165,7 +165,8 @@ fn a_failed_commit_says_why_and_keeps_its_message() {
         text: r#"{"detail":"A hook said no."}"#.to_owned(),
     };
     hear(&mut runtime, number, News::Ended(Some(refusal)));
-    assert!(says(&runtime, "Commit failed. A hook said no."));
+    let said = crate::window::toast("Commit failed", "A hook said no.");
+    assert_eq!(crate::window::toasted(&runtime), said);
     assert!(runtime.find("git-progress").is_none());
     click(&mut runtime, "git-options");
     click(&mut runtime, "git-commit");

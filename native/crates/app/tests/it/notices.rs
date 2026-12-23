@@ -228,7 +228,14 @@ fn a_message_waits_while_the_keyboard_is_on_it_and_escape_closes_it() {
     runtime.key(KeyEvent::from(Key::Escape));
     pass(&mut runtime, 0);
     assert_eq!(labels(&runtime), ["one"]);
-    // The keyboard left with the message, so the time runs again.
+    // As in the web app, the keyboard goes on to the next one, which waits for it.
+    pass(&mut runtime, 60_000);
+    assert_eq!(labels(&runtime), ["one"]);
+    runtime.key(KeyEvent::from(Key::Escape));
+    pass(&mut runtime, 0);
+    assert!(labels(&runtime).is_empty());
+    // Nothing has the keyboard, so the time of the next one runs.
+    say(&mut runtime, Notice::success("three"));
     pass(&mut runtime, 5_000);
     assert!(labels(&runtime).is_empty());
 }
