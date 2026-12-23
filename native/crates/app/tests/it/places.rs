@@ -218,8 +218,11 @@ fn a_real_server_finds_the_file_that_is_named() {
         main.is_some_and(|main| main.thread().is_some())
     });
     writing(&mut runtime, "@lamp");
-    until(&mut runtime, "a found file", |runtime| {
-        runtime.find("suggestion:path:src/lamp.rs").is_some()
+    // The row an older search found stands while the newer one is under way, and Return leaves it.
+    until(&mut runtime, "the found file", |runtime| {
+        let list = runtime.state.main().and_then(|main| main.suggestions());
+        list.is_some_and(|list| !list.loading)
+            && runtime.find("suggestion:path:src/lamp.rs").is_some()
     });
     press(&mut runtime, Key::Enter);
     assert_eq!(draft(&runtime), "[lamp.rs](src/lamp.rs) ");

@@ -6131,8 +6131,7 @@ async function taskFolder(walk) {
 
 /**
  * What a turn changed in the repositories of the thread's folder, each by its
- * name. When the turn is taken back they keep it (upstream takes it back there
- * too), and the app names them.
+ * name. When the turn is taken back they all go back with it.
  */
 async function repositoryChanges(walk, folder) {
   const { page, settle, shoot } = walk;
@@ -6159,20 +6158,15 @@ async function repositoryChanges(walk, folder) {
   await LOOKS[walk.look].closePanel(page);
 
   writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
-  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
-    prompt: /PARITY WRITE in api a file/,
-    notice: /\bapi\b.* had no snapshot from before these turns/,
-  });
-  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
-  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
-  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
-  // The next turn has something to change again.
-  rmSync(join(folder, "api", "parity.txt"));
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", { prompt: /PARITY WRITE in api a file/ });
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the agent's file is gone from the repository");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "api\n", "the changed file is as it was");
+  assert.deepEqual(readdirSync(join(folder, "web")).toSorted(), [".git", "web.txt"], "the other repository is as it was");
 }
 
 /**
- * A repository that was checked out in the folder while the agent worked is named
- * too, though nobody knows it from before.
+ * A repository that was checked out in the folder while the agent worked: nobody
+ * knows it from before, so it keeps the changes, and the app names it.
  */
 async function repositoryFromTheMiddle(walk, shop, folder) {
   const { page, sandbox, settle, shoot } = walk;
@@ -6193,20 +6187,15 @@ async function repositoryFromTheMiddle(walk, shop, folder) {
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.getByRole("button", { name: "Revert repositories too" }).click();
   await page.getByText("Some repositories were not rewound").first().waitFor();
-  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  await page.getByText(/^\s*tools had no snapshot from before these turns, so it keeps the changes\./).first().waitFor();
   // Until it has slid in.
   await settle(500);
   await shoot("task-folder-not-rewound");
-  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the other repository keeps its file");
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the repository that is known goes back");
   assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
   await settle();
   await empty(page);
   git(tools, "worktree", "remove", "--force", late);
-  // Their worktrees do not go with the thread while they hold work.
-  for (const name of ["api", "web"]) {
-    git(join(folder, name), "checkout", "--quiet", ".");
-    git(join(folder, name), "clean", "--quiet", "--force");
-  }
 }
 
 /** A local page that says to its server what is done to it. */

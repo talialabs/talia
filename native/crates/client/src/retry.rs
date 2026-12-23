@@ -123,6 +123,7 @@ mod tests {
         };
         ThreadView {
             context: None,
+            workflows: Arc::default(),
             id: "t".into(),
             turns: Arc::default(),
             work: Arc::default(),
@@ -140,6 +141,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: Arc::default(),
+            rewind: Default::default(),
         }
     }
 
