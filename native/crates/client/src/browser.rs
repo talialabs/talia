@@ -312,7 +312,7 @@ pub fn list(thread: &str) -> Call {
 
 #[must_use]
 pub fn follow_events() -> Follow {
-    Follow::always("subscribePreviewEvents", json!({}))
+    Follow::retrying("subscribePreviewEvents", json!({}))
 }
 
 #[must_use]

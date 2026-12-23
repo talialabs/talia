@@ -509,7 +509,10 @@ impl Main {
             self.ask_what_is_allowed();
         }
         // Shown just now: nothing else would ask before the next time something happens.
-        if self.wants_load() && self.details_card.load.heard.is_none() {
+        // From then on the timer asks, so that one that was turned down is not asked for with
+        // every change.
+        let load = &self.details_card.load;
+        if load.heard.is_none() && load.due.is_none() && self.wants_load() {
             self.ask_load();
         }
     }

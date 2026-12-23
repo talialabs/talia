@@ -1811,6 +1811,7 @@ impl Main {
             self.access_extras_lost();
             self.forget_runs();
         } else if !was {
+            self.ask_refused_again();
             self.trackers_reconnected();
             self.forget_credit_question();
             self.pages_reconnected();

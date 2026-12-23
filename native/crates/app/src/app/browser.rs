@@ -19,7 +19,7 @@ use talia_native_client::browser_record::Tap;
 use talia_native_client::browser_settings;
 use talia_native_client::client::Action;
 use talia_native_client::time::Millis;
-use talia_native_client::{News, Refusal};
+use talia_native_client::{News, Refusal, STALLED};
 
 use super::Main;
 use super::right::Surface;
@@ -263,26 +263,24 @@ impl Main {
             return;
         }
         let call = browser::list(&thread);
-        self.call(call, move |main, answer| match answer {
-            Ok(answer) => {
-                let tabs = main.browser.threads.entry(thread.clone()).or_default();
-                let first = !tabs.listed;
-                tabs.list(&answer);
-                if first {
-                    // What is there when we first look is shown when it is asked for.
-                    for tab in tabs.all() {
-                        main.browser
-                            .seen
-                            .entry(tab.id.clone())
-                            .or_insert_with(|| tab.reveal.clone());
-                    }
+        // A list that was refused is asked for again over the next connection, not with the next
+        // change of the view.
+        self.call(call, move |main, answer| {
+            let Ok(answer) = answer else { return };
+            let tabs = main.browser.threads.entry(thread.clone()).or_default();
+            let first = !tabs.listed;
+            tabs.list(&answer);
+            if first {
+                // What is there when we first look is shown when it is asked for.
+                for tab in tabs.all() {
+                    main.browser
+                        .seen
+                        .entry(tab.id.clone())
+                        .or_insert_with(|| tab.reveal.clone());
                 }
-                main.place_browser_tabs(&thread);
-                main.sync_browser();
             }
-            Err(_) => {
-                main.browser.asked.remove(&thread);
-            }
+            main.place_browser_tabs(&thread);
+            main.sync_browser();
         });
     }
 
@@ -315,7 +313,10 @@ impl Main {
                 self.sync_browser();
                 self.marked_page_moved();
             }
-            News::Ended(_) => self.browser.following = false,
+            // The server failed it: the client asks again by itself, after longer and longer.
+            News::Ended(Some(why)) if why.tag == STALLED => {}
+            // Refused: not followed again over this connection.
+            News::Ended(_) => self.after_reconnect(|main| main.browser.following = false),
         }
     }
 

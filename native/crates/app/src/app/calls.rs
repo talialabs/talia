@@ -37,6 +37,8 @@ pub(super) struct Waiting {
     files: HashMap<u64, (Asker, Got)>,
     /// Who waits for the one question about the session that is under way.
     session: Vec<(Asker, Known)>,
+    /// What is done over the next connection, for what is not asked again over this one.
+    reconnect: Vec<(PaneId, fn(&mut Main))>,
     ids: u64,
 }
 
@@ -197,6 +199,20 @@ impl Main {
         self.waiting.streams.insert(number, heard);
         self.act(Action::Follow { number, follow });
         number
+    }
+
+    /// Something was turned down and is not asked for again over this connection: `then` runs when
+    /// there is a new one, and lets it be asked.
+    pub(super) fn after_reconnect(&mut self, then: fn(&mut Self)) {
+        let pane = self.pane();
+        self.waiting.reconnect.push((pane, then));
+    }
+
+    /// A new connection.
+    pub(super) fn ask_refused_again(&mut self) {
+        for (pane, then) in std::mem::take(&mut self.waiting.reconnect) {
+            self.hear_in(pane, then);
+        }
     }
 
     pub fn unfollow(&mut self, number: u64) {
