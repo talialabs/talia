@@ -109,6 +109,7 @@ fn a_list_that_cannot_be_read_offers_to_try_again() {
 fn a_filter_and_a_search_ask_the_server_again() {
     let mut runtime = scene("issues");
     press(&mut runtime, "issue-filters");
+    press(&mut runtime, "filter-state");
     press(&mut runtime, "state:Closed");
     assert_eq!(asked(&runtime, "issues.list")["state"], "closed");
     runtime.key(KeyEvent::from(Key::Escape));
@@ -172,6 +173,80 @@ fn a_linked_issue_opens_beside_its_thread() {
     let command = asked(&runtime, "orchestration.dispatchCommand");
     assert_eq!(command["type"], "thread.issue.unlink");
     assert_eq!(command["threadId"], "t1");
+}
+
+#[test]
+fn the_list_is_narrowed_by_labels_and_an_assignee() {
+    let mut runtime = scene("issues");
+    press(&mut runtime, "issue-filters");
+    press(&mut runtime, "filter-labels");
+    let wanted = asked(&runtime, "issues.candidates");
+    assert_eq!(wanted["scope"], "Harbour/Lighthouse");
+    assert_eq!(wanted["projectId"], "p1");
+    answer(
+        &mut runtime,
+        "issues.candidates",
+        Ok(issues_scenes::candidates()),
+    );
+    press(&mut runtime, "label:harbour");
+    press(&mut runtime, "label:bug");
+    let list = asked(&runtime, "issues.list");
+    assert_eq!(list["labels"], json!(["harbour", "bug"]));
+    // The menu stays for the next one.
+    press(&mut runtime, "filter-assignee");
+    answer(
+        &mut runtime,
+        "issues.candidates",
+        Ok(issues_scenes::candidates()),
+    );
+    enter(&mut runtime, "holm");
+    settle(&mut runtime);
+    assert!(runtime.find("person:juno").is_none());
+    press(&mut runtime, "person:mira");
+    assert_eq!(asked(&runtime, "issues.list")["assignee"], "mira");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("issue-menu").is_none());
+}
+
+#[test]
+fn picked_labels_and_people_are_written_when_the_picker_closes() {
+    let mut runtime = scene("issue");
+    press(&mut runtime, "issue-labels");
+    assert_eq!(asked(&runtime, "issues.candidates")["key"], Value::Null);
+    answer(
+        &mut runtime,
+        "issues.candidates",
+        Ok(issues_scenes::candidates()),
+    );
+    press(&mut runtime, "label:harbour");
+    press(&mut runtime, "label:bug");
+    let before = actions(&runtime).len();
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("issue-menu").is_none());
+    assert!(actions(&runtime).len() > before);
+    let written = asked(&runtime, "issues.update");
+    assert_eq!(written["labels"], json!(["lamp", "harbour"]));
+    assert_eq!(written["key"], "41");
+    assert!(written.get("assignees").is_none());
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Not yours."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "Could not change labels: Not yours."));
+    press(&mut runtime, "issue-assignees");
+    answer(
+        &mut runtime,
+        "issues.candidates",
+        Ok(issues_scenes::candidates()),
+    );
+    press(&mut runtime, "person:mira");
+    press(&mut runtime, "issue-assignees");
+    let written = asked(&runtime, "issues.update");
+    assert_eq!(written["assignees"], json!(["juno", "mira"]));
 }
 
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
@@ -252,6 +327,14 @@ fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
     if name.starts_with("POST /repos/") || name.starts_with("PATCH /repos/") {
         return Some(json!({}));
     }
+    if name == "IssueCandidates" {
+        let page = |nodes: Value| json!({"pageInfo": {"hasNextPage": false}, "nodes": nodes});
+        let labels = json!([{"name": "harbour", "color": "0e8a16", "description": null}]);
+        return Some(json!({"data": {"rateLimit": {"cost": 1}, "repository": {
+            "labels": page(labels),
+            "assignableUsers": page(json!([{"login": "mira", "name": "Mira", "avatarUrl": ""}])),
+        }}}));
+    }
     let recorded: Value = serde_json::from_str(RECORDED).expect("the recorded answers");
     let mut answer = recorded.get(name)?.clone();
     if name == "IssueDetailWithStatus" {
@@ -263,9 +346,16 @@ fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
                     "author": {"__typename": "User", "login": "octo"}, "body": body["body"],
                     "createdAt": "2026-01-03T10:00:00Z", "url": "", "reactionGroups": []}));
             }
-            if request.starts_with("PATCH ") && body["state"] == "closed" {
-                issue["state"] = json!("CLOSED");
-                issue["stateReason"] = json!("COMPLETED");
+            if request.starts_with("PATCH ") && body["labels"].is_array() {
+                let names = body["labels"].as_array()?.iter();
+                let nodes = names.map(|name| json!({"name": name, "color": "0e8a16"}));
+                issue["labels"]["nodes"] = nodes.collect();
+            }
+            if request.starts_with("PATCH ") && body["state"].is_string() {
+                let closed = body["state"] == "closed";
+                issue["state"] = json!(if closed { "CLOSED" } else { "OPEN" });
+                issue["stateReason"] = json!(closed.then_some("COMPLETED"));
+                issue["viewerCanReopen"] = json!(closed);
             }
         }
     }
@@ -343,6 +433,16 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     until(&mut runtime, "the entry", shows("open-issues"));
     runtime.click("open-issues");
     until(&mut runtime, "the list", shows(row));
+    // What is typed is searched for a moment after the last letter, without return.
+    runtime.click("issue-search");
+    for letter in "lamp".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    until(&mut runtime, "the search", |_| {
+        let sent = github.sent("IssueSearchWithStatus");
+        sent.is_some_and(|sent| sent["variables"].to_string().contains("lamp"))
+    });
+    until(&mut runtime, "what was found", shows(row));
     runtime.click(row);
     until(&mut runtime, "the issue", shows("comment:IC_1"));
 
@@ -359,6 +459,45 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     until(&mut runtime, "the choice", shows("move:Completed"));
     runtime.click("move:Completed");
     until(&mut runtime, "a closed issue", shows("issue-state"));
+    runtime.click("issue-actions");
+    runtime.frame(FRAME);
+    until(&mut runtime, "the way back", shows("move:Open"));
+    runtime.click("move:Open");
+    until(&mut runtime, "an open issue", |runtime| {
+        runtime.find("issue-state").is_none()
+    });
+    let patched = github.sent("PATCH /repos/Acme/App/issues/7");
+    assert_eq!(patched.expect("a change")["state"], "open");
+
+    // The labels: picked in the list, written when it closes.
+    runtime.click("issue-labels");
+    until(&mut runtime, "the labels", shows("label:harbour"));
+    runtime.click("label:harbour");
+    runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Escape));
+    until(&mut runtime, "the change", |_| {
+        let sent = github.sent("PATCH /repos/Acme/App/issues/7");
+        sent.is_some_and(|sent| sent["labels"] == json!(["bug", "harbour"]))
+    });
+    // The list closed, and the issue read again carries it.
+    until(&mut runtime, "the new label", |runtime| {
+        runtime.find("issue-menu").is_none() && says(runtime, "harbour")
+    });
+
+    // And the list narrowed to it is asked of the host.
+    runtime.click("issue-filters");
+    until(&mut runtime, "the filters", shows("filter-labels"));
+    runtime.click("filter-labels");
+    until(&mut runtime, "the labels to pick", shows("label:harbour"));
+    runtime.click("label:harbour");
+    until(&mut runtime, "a narrowed search", |_| {
+        let sent = github.sent("IssueSearchWithStatus");
+        sent.is_some_and(|sent| sent["variables"].to_string().contains("label:"))
+    });
+    runtime.key(KeyEvent::from(Key::Escape));
+    until(&mut runtime, "the menu gone", |runtime| {
+        runtime.find("issue-menu").is_none()
+    });
 
     runtime.click("issue-link");
     until(&mut runtime, "the threads", shows("link:one"));

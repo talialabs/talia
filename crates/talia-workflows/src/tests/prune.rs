@@ -94,7 +94,7 @@ async fn old_skipped_runs_are_deleted_and_no_live_waiting_invoked_or_invoking_on
     let Some(mut world) = world_of(OLD).await else {
         return;
     };
-    world.settings = Some(Arc::new(Keeps(true, 1)));
+    world.outside.settings = Some(Arc::new(Keeps(true, 1)));
     world.restart().await;
 
     let old = world.does("old", "skipped").await;
@@ -115,12 +115,12 @@ async fn old_skipped_runs_are_deleted_and_no_live_waiting_invoked_or_invoking_on
 
     world.clock.advance(Duration::from_secs(61 * 60)).await;
     // Nothing is deleted while the settings do not say workflows are on.
-    world.settings = Some(Arc::new(Keeps(false, 0)));
+    world.outside.settings = Some(Arc::new(Keeps(false, 0)));
     world.restart().await;
     world.engine.sweep().await.unwrap();
     assert_eq!(world.all().await.len(), 6);
 
-    world.settings = Some(Arc::new(Keeps(true, 1)));
+    world.outside.settings = Some(Arc::new(Keeps(true, 1)));
     world.restart().await;
     world.engine.sweep().await.unwrap();
     assert_eq!(
@@ -156,7 +156,7 @@ async fn old_skipped_runs_are_deleted_and_no_live_waiting_invoked_or_invoking_on
     assert!(gone.is_none());
 
     // Keeping none takes the newest too, and still nothing else.
-    world.settings = Some(Arc::new(Keeps(true, 0)));
+    world.outside.settings = Some(Arc::new(Keeps(true, 0)));
     world.restart().await;
     world.engine.sweep().await.unwrap();
     assert_eq!(
