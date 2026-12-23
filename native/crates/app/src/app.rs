@@ -2,30 +2,45 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod access;
 pub mod activity;
 pub mod alerts;
+pub mod appearance;
+pub mod archive;
 mod asked;
 pub mod background;
+pub mod browse;
 pub mod browser;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
 pub mod commits;
 pub mod conversation;
+pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod file_tools;
 pub mod find;
+pub mod first_run;
 mod fold;
+pub mod forges;
 pub mod forks;
+pub mod glance;
 mod going;
 pub mod issue_links;
 pub mod issues;
 pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod notices;
+pub mod offline;
+pub mod outside;
 pub mod pages;
 pub mod places;
+pub mod preferences;
 pub mod project;
+pub mod project_setup;
+pub mod providers;
 pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
@@ -35,14 +50,24 @@ pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
+pub mod shortcuts;
 pub mod sign_in;
+pub mod starts;
+pub mod tabs;
 pub mod terminal;
+pub mod thread_menu;
 pub mod threads;
+pub mod tidy;
+pub mod tools;
 mod trial;
 pub mod turns;
+pub mod updates;
+pub mod upkeep;
 pub mod usage;
+pub mod window_frame;
 pub mod workflows;
 
+use notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -52,6 +77,7 @@ use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::output::Detail;
+use talia_native_client::preferences::Device;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
@@ -216,6 +242,30 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
+    pub glance: glance::State,
+    pub tidy: tidy::State,
+    pub thread_menu: thread_menu::State,
+    pub archive: archive::State,
+    pub tabs: tabs::State,
+    pub appearance: appearance::State,
+    pub window_frame: window_frame::State,
+    pub shortcuts: shortcuts::State,
+    pub notices: notices::State,
+    pub offline: offline::State,
+    pub first_run: first_run::State,
+    pub outside: outside::State,
+    pub updates: updates::State,
+    pub starts: starts::State,
+    pub browse: browse::State,
+    pub file_tools: file_tools::State,
+    pub details_card: details_card::State,
+    pub preferences: preferences::State,
+    pub providers: providers::State,
+    pub project_setup: project_setup::State,
+    pub forges: forges::State,
+    pub access: access::State,
+    pub tools: tools::State,
+    pub upkeep: upkeep::State,
 }
 
 /// What was done on an approval card.
@@ -321,7 +371,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
-            looks: [Look::new(false), Look::new(true)],
+            looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -338,6 +388,11 @@ impl App {
     #[must_use]
     pub fn time(&self) -> Millis {
         (self.clock)()
+    }
+
+    /// The colours anew, after a choice of this device.
+    pub(crate) fn restyle(&mut self, device: &Device) {
+        self.looks = Look::both(device);
     }
 
     #[must_use]
@@ -400,6 +455,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id);
+                main.load_preferences(self.store.clone());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
                 main.watch_config();
@@ -547,6 +603,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_git(now);
     }
     changed |= alerts::tick(app, now, tx);
+    changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
@@ -630,6 +687,30 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
+            glance: glance::State::default(),
+            tidy: tidy::State::default(),
+            thread_menu: thread_menu::State::default(),
+            archive: archive::State::default(),
+            tabs: tabs::State::default(),
+            appearance: appearance::State::default(),
+            window_frame: window_frame::State::default(),
+            shortcuts: shortcuts::State::default(),
+            notices: notices::State::default(),
+            offline: offline::State::default(),
+            first_run: first_run::State::default(),
+            outside: outside::State::default(),
+            updates: updates::State::default(),
+            starts: starts::State::default(),
+            browse: browse::State::default(),
+            file_tools: file_tools::State::default(),
+            details_card: details_card::State::default(),
+            preferences: preferences::State::default(),
+            providers: providers::State::default(),
+            project_setup: project_setup::State::default(),
+            forges: forges::State::default(),
+            access: access::State::default(),
+            tools: tools::State::default(),
+            upkeep: upkeep::State::default(),
         }
     }
 
@@ -719,6 +800,7 @@ impl Main {
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.open_scratch();
         self.load_linked_issues();
         self.open_fork();
         self.name_relatives();
@@ -748,7 +830,9 @@ impl Main {
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
-            Event::Failed { reason } => self.notice = Some(reason),
+            Event::Failed { reason } => {
+                self.notify(Notice::error(reason));
+            }
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),

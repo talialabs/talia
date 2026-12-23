@@ -4,7 +4,7 @@ use serde_json::json;
 use talia_native_client::Refusal;
 
 use super::{answered, asked};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
 fn refusal() -> Refusal {
@@ -50,10 +50,7 @@ fn a_fork_is_merged_back_and_a_failure_is_said() {
     assert_eq!(actions(&runtime).len(), sent);
 
     answered(&mut runtime, number, Err(refusal()));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Could not merge back")
-    );
+    assert_eq!(toasted(&runtime), toast("Could not merge back", ""));
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
     runtime.click("merge-back");
     settle(&mut runtime);
@@ -77,10 +74,8 @@ fn every_session_is_disconnected_in_turn() {
     let (second, payload) = asked(&runtime);
     assert_eq!(payload["providerSessionId"], "s1");
     answered(&mut runtime, second, Err(refusal()));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Could not disconnect agent session")
-    );
+    let said = toast("Could not disconnect agent session", "");
+    assert_eq!(toasted(&runtime), said);
 }
 
 #[test]
