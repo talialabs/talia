@@ -33,6 +33,8 @@ pub mod machines;
 pub mod model_names;
 pub mod output;
 pub mod pages;
+pub mod pull_list;
+pub mod pull_query;
 pub mod pairing;
 pub mod places;
 pub mod quotes;
