@@ -2,7 +2,6 @@
 //! after a cancel.
 
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
@@ -138,18 +137,15 @@ async fn a_last_look_keeps_the_folder() {
         let last_look = |_| -> BoxFuture<'_, Option<String>> {
             Box::pin(async move { reason.map(str::to_owned) })
         };
-        let files_gone = AtomicBool::new(false);
         let unasked = Unasked {
             submodules: Some(CountToo {
                 ignored: false,
                 snapshots: true,
             }),
             last_look: &last_look,
-            files_gone: &files_gone,
         };
         let removed = git.remove_unasked(&removal, unasked).await;
         assert_eq!(removed.is_err(), stays, "{removed:?}");
-        assert_eq!(files_gone.into_inner(), !stays);
         assert_eq!(path.join("a.txt").exists(), stays);
     }
 }

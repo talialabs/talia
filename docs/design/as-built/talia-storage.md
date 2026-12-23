@@ -108,7 +108,8 @@ enough, in a folder that is no link and really inside the home, and the setting 
   when all rules are off by now, as upstream does for git's metadata (`retryLeftovers`). Upstream does nothing about files
   that a killed removal had moved.
 - Folders that no thread uses are reported as upstream does, in `<home>/worktrees`, in the folders that the settings name
-  or named, and in `scratch`. Nothing removes them.
+  or named, and in `scratch`. Nothing removes them. A `.removing-*` folder has a text of its own, which upstream lacks: it
+  can have files that are nowhere else.
 - Not built: correcting a thread's stored branch, and provider logs of deleted threads (talia writes none).
 
 ## Proof

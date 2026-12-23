@@ -16,7 +16,6 @@ mod shipped;
 mod task;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
@@ -31,6 +30,7 @@ use talia_kernel::{
     Cause, FinishedRemoval, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
     WorktreeRemoval, cause,
 };
+use talia_model::ThreadId;
 
 use crate::at_risk::{Loss, occupied, what_would_be_lost_with_submodules};
 use crate::broadcaster::real_folder;
@@ -248,12 +248,13 @@ impl Services {
         is_shared.then_some("also used by the server that this data was imported from")
     }
 
-    /// Projects, threads and tasks that have the folder or one inside it.
+    /// Projects, tasks and other than the `expected` threads that have the folder
+    /// or one inside it.
     async fn users_of(
         &self,
         real: &Path,
         named_so: &str,
-        request: &UnneededWorktree,
+        expected: &[ThreadId],
     ) -> Result<(), Stop> {
         let projects = records::projects(&self.store).await.map_err(failed)?;
         for project in projects.values() {
@@ -268,7 +269,7 @@ impl Services {
             }
         }
         let threads = threads_in(&self.store, named_so).await.map_err(failed)?;
-        let is_expected = |id: &String| request.threads.iter().any(|it| it.as_str() == id);
+        let is_expected = |id: &String| expected.iter().any(|it| it.as_str() == id);
         if !threads.iter().all(is_expected) {
             return Err(kept("a thread uses it"));
         }
@@ -310,7 +311,7 @@ impl Services {
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }
-        self.users_of(real, named_so, request).await
+        self.users_of(real, named_so, &request.threads).await
     }
 
     /// The checks before a removal take their time, git's own too, and somebody
@@ -326,7 +327,6 @@ impl Services {
         let stopped = Mutex::new(None);
         let noted = Mutex::new(None);
         let (slot, note) = (&stopped, &noted);
-        let files_gone = AtomicBool::new(false);
         let last_look = |removing: Removing| {
             let looked = async move {
                 if let Err(stop) = may_go().await {
@@ -347,12 +347,11 @@ impl Services {
         let unasked = Unasked {
             submodules,
             last_look: &last_look,
-            files_gone: &files_gone,
         };
         let removed = self.workflow.git.remove_unasked(removal, unasked).await;
         let noted = noted.into_inner().unwrap_or_else(PoisonError::into_inner);
         if let Some(removing) = noted
-            && let Err(error) = self.settle_note(&removing, files_gone.into_inner()).await
+            && let Err(error) = self.settle_note(&removing).await
         {
             tracing::warn!(%error, "could not settle the note of a removal");
         }
@@ -381,7 +380,8 @@ impl Services {
             WorktreePlace::Task { root, .. } => return self.remove_task(&root, request).await,
             WorktreePlace::Ours(real) => real,
         };
-        self.users_of(&real, &request.path, request).await?;
+        self.users_of(&real, &request.path, &request.threads)
+            .await?;
         let head = self.clean_head(&real, request).await?;
         let shipped = match request.only_if {
             Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
@@ -415,7 +415,8 @@ impl Services {
             return Err(kept("commit changed since check"));
         }
         let bytes = lost().await.map_err(at_risk)?;
-        self.users_of(&real, &request.path, request).await?;
+        self.users_of(&real, &request.path, &request.threads)
+            .await?;
         nobody_in(&real).await?;
         if request.dry_run {
             return Ok(WorktreeRemoval::WouldRemove { shipped });

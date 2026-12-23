@@ -13,6 +13,8 @@ use crate::fixture::Server;
 
 const METADATA_GONE: &str = "deleted git metadata an earlier cleanup left behind";
 const FINISHED: &str = "finished an interrupted removal";
+const CHANGES: &str = "which have changes since";
+const WORKED: &str = "which somebody has worked with since";
 const PUT_BACK: &str = "an interrupted removal had moved some of its files, which are put back";
 
 fn file(server: &Server) -> String {
@@ -62,7 +64,6 @@ fn killed(server: &Server) -> Result<Value> {
                 "head": std::fs::read_to_string(format!("{metadata}/HEAD"))?,
                 "index": [index.mtime(), index.mtime_nsec(), index.size()],
             },
-            "filesGone": false,
         },
     });
     std::fs::write(file(server), json!([note]).to_string())?;
@@ -70,14 +71,17 @@ fn killed(server: &Server) -> Result<Value> {
 }
 
 /// In the folder of the worktrees, with `$wt`, `$aside`, `$repo` and `$git`, the
-/// metadata.
+/// metadata. `moved` does what a removal does before it deletes: it moves all
+/// files into a new folder.
 fn sh(server: &Server, line: &str) -> Result<()> {
     let folder = own(server, "");
     let root = &server.root;
     server
         .sh(&format!(
             "cd {folder}; wt={folder}wt; aside=$wt.removing-0a1b2c; repo={root}/repo; \
-             git=$repo/.git/worktrees/wt; {line}"
+             git=$repo/.git/worktrees/wt; \
+             moved() {{ mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec mv -t $aside {{}} +; rmdir wt; }}; \
+             {line}"
         ))
         .with_context(|| line.to_owned())
 }
@@ -92,12 +96,12 @@ async fn metadata_that_git_could_not_delete_goes_with_the_next_cleanup() -> Resu
     assert!(matches!(outcome, WorktreeRemoval::Failed(_)), "{outcome:?}");
     sh(
         &server,
-        "test ! -e $wt; test -d $git; test $(ls | wc -l) = 0",
+        "test ! -e $wt; test -d $git; test $(ls | wc -l) = 1; \
+         test $(ls -A wt.removing-*) = .git",
     )?;
     let [note] = &notes(&server)?[..] else {
         panic!("{:?}", notes(&server));
     };
-    assert_eq!(note["mine"]["filesGone"], true);
     assert_eq!(note["entry"], json!({ "path": path }));
 
     let failed = finish(&server, false).await?;
@@ -112,7 +116,7 @@ async fn metadata_that_git_could_not_delete_goes_with_the_next_cleanup() -> Resu
     assert_eq!(finish(&server, false).await?, gone);
     sh(
         &server,
-        "test ! -e $git; git -C $repo rev-parse -q --verify feature",
+        "test ! -e $git; test $(ls | wc -l) = 0; git -C $repo rev-parse -q --verify feature",
     )?;
     assert_eq!(finish(&server, false).await?, []);
     assert!(!Path::new(&file(&server)).exists());
@@ -168,29 +172,64 @@ async fn a_killed_removal_is_finished_or_taken_back() -> Result<()> {
             "test -e wt/a; test ! -e $aside; test -z \"$(git -C wt status -s)\"",
         ),
         (
-            "mv wt $aside",
+            "moved",
             Some((Finishing::Removed, FINISHED)),
             "test ! -e wt; test ! -e $aside; test ! -e $git",
         ),
+        // Before git forgot the worktree, after it, and between the last two steps.
+        (
+            "moved; rm -r $aside/a $aside/.gitignore $aside/d",
+            Some((Finishing::Removed, METADATA_GONE)),
+            "test ! -e wt; test ! -e $aside; test ! -e $git",
+        ),
+        (
+            "moved; rm -r $aside/a $aside/.gitignore $aside/d $git",
+            None,
+            "test ! -e wt; test ! -e $aside",
+        ),
+        (
+            "moved; rm -r $aside $git; mkdir $aside",
+            None,
+            "test ! -e wt; test ! -e $aside",
+        ),
         // Some of it is deleted already.
         (
-            "mv wt $aside; rm -r $aside/a $aside/d",
+            "moved; rm -r $aside/a $aside/d",
             Some((Finishing::Removed, FINISHED)),
             "test ! -e wt; test ! -e $aside; test ! -e $git; \
              test $(git -C $repo worktree list | wc -l) = 1",
         ),
         // Another folder is there by now.
         (
-            "mv wt $aside; mkdir wt; echo new > wt/a",
+            "moved; mkdir wt; echo new > wt/a",
             Some((Finishing::Removed, FINISHED)),
             "test $(cat wt/a) = new; test ! -e $aside",
         ),
         // The user made a worktree there again, and git gave it the old name.
         (
-            "mv wt $aside; git -C $repo worktree prune; \
+            "moved; git -C $repo worktree prune; \
              git -C $repo worktree add -q $wt feature; echo new > wt/a",
             Some((Finishing::Removed, FINISHED)),
             "test $(cat wt/a) = new; test ! -e $aside; git -C wt status -s | grep -q a",
+        ),
+        // The same in the folder itself, which was still there.
+        (
+            "mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec mv -t $aside {} +; \
+             git -C $repo worktree prune; git -C $repo worktree add -q $wt feature",
+            Some((Finishing::Removed, FINISHED)),
+            "test ! -e $aside; test -e wt/a; test -z \"$(git -C wt status -s)\"",
+        ),
+        // The user put all back, from a copy.
+        (
+            "moved; cp -a $aside wt",
+            Some((Finishing::Removed, FINISHED)),
+            "test ! -e $aside; test -e wt/a; test -z \"$(git -C wt status -s)\"",
+        ),
+        // A repository of its own.
+        (
+            "moved; git init -q wt",
+            Some((Finishing::Removed, FINISHED)),
+            "test ! -e $aside; test ! -e $git; test -d wt/.git",
         ),
     ];
     for (state, says, after) in states {
@@ -234,13 +273,51 @@ async fn what_cannot_be_decided_stays() -> Result<()> {
             format!("{partly}; mv wt mine; mkdir wt"),
             "and the folder is not in its place",
         ),
-        // Nor is a file replaced that came since.
-        (format!("{partly}; echo new > wt/a"), "is there already"),
-        // Another worktree's files, or not a worktree's.
+        // The same when files were on their way back.
         (
-            "mv wt $aside; echo 'gitdir: /elsewhere' > $aside/.git".to_owned(),
+            "mkdir $aside; mv wt/a $aside; mv wt mine".to_owned(),
             "and the folder is not in its place",
         ),
+        // Nor is a file replaced that came since.
+        (format!("{partly}; echo new > wt/a"), "is there already"),
+        (
+            "mkdir $aside; mv wt/.gitignore wt/a $aside; echo new > wt/a".to_owned(),
+            "is there already",
+        ),
+        // Another worktree's files, or not a worktree's.
+        (
+            "moved; echo 'gitdir: /elsewhere' > $aside/.git".to_owned(),
+            "and the folder is not in its place",
+        ),
+        // Somebody worked in them there.
+        ("moved; echo work >> $aside/a".to_owned(), CHANGES),
+        ("moved; echo work > $aside/new".to_owned(), CHANGES),
+        (
+            "moved; echo work > $aside/ignored".to_owned(),
+            "a new file (",
+        ),
+        (
+            "moved; echo work >> $aside/a; git -C $aside add a".to_owned(),
+            WORKED,
+        ),
+        (
+            "moved; git -C $aside commit -q --allow-empty -m work; touch $git/index".to_owned(),
+            WORKED,
+        ),
+        (
+            "moved; git -C $aside checkout -q --detach".to_owned(),
+            WORKED,
+        ),
+        (
+            "moved; git -C $repo worktree repair $aside".to_owned(),
+            WORKED,
+        ),
+        // Git cannot say.
+        (
+            "moved; git -C $repo worktree prune".to_owned(),
+            "which git cannot compare",
+        ),
+        ("moved; mkdir -p wt/.git".to_owned(), "not_a_repository"),
         ("mv wt mine; ln -s mine $aside".to_owned(), "is no folder"),
         (
             "mv wt mine; ln -s mine wt".to_owned(),
@@ -269,61 +346,182 @@ async fn what_cannot_be_decided_stays() -> Result<()> {
 /// nobody has a use for it.
 #[tokio::test]
 async fn metadata_that_somebody_may_need_stays() -> Result<()> {
+    const COPY: &str = "cp -a wt copy; rm -r wt; mv copy wt";
+    // All the files are deleted, and `.git` says so.
+    let ended = |state: &str| format!("mkdir $aside; cp wt/.git $aside; {state}");
     let states = [
         // Killed before anything moved; then the user moved the worktree.
-        (false, "mv wt mine"),
+        "mv wt mine".to_owned(),
         // It was registered elsewhere, or belongs to another one by now.
-        (true, "mv wt mine; git -C $repo worktree repair $(pwd)/mine"),
-        (true, "mv wt mine; git -C $repo worktree lock $wt"),
-        (true, "mv wt mine; echo ref: refs/heads/other > $git/HEAD"),
-        (true, "mv wt mine; echo > $git/index"),
-        (
-            true,
-            "mv wt mine; cp -a $git copy; rm -r $git; mv copy $git",
-        ),
+        ended("mv wt mine; git -C $repo worktree repair $(pwd)/mine"),
+        ended("mv wt mine; git -C $repo worktree lock $wt"),
+        ended("mv wt mine; echo ref: refs/heads/other > $git/HEAD"),
+        ended("mv wt mine; echo > $git/index"),
+        ended("mv wt mine; cp -a $git copy; rm -r $git; mv copy $git"),
         // The user put the worktree back, from a copy.
-        (true, "cp -a wt copy; rm -r wt; mv copy wt"),
-        (
-            true,
-            "rm -r wt; git -C $repo worktree prune; git -C $repo worktree add -q $wt feature",
-        ),
-        (
-            true,
+        ended(COPY),
+        ended(&format!("{COPY}; rm $git/gitdir")),
+        ended(&format!("{COPY}; rm $git/index")),
+        ended(&format!("{COPY}; rm wt/.git; ln -s $git wt/.git")),
+        ended(&format!(
+            "{COPY}; echo \"gitdir: $(realpath --relative-to=wt $git)\" > wt/.git"
+        )),
+        ended(&format!(
+            "{COPY}; realpath --relative-to=$git wt/.git > $git/gitdir"
+        )),
+        ended("rm -r wt; git -C $repo worktree prune; git -C $repo worktree add -q $wt feature"),
+        ended(
             "rm -r wt $git; git -C $repo branch other; \
              git -C $repo worktree add -q $repo/../wt other",
         ),
     ];
-    for (files_gone, state) in states {
+    for state in states {
         let server = server().await?;
-        let mut note = killed(&server)?;
-        note["mine"]["filesGone"] = files_gone.into();
-        std::fs::write(file(&server), json!([note]).to_string())?;
+        killed(&server)?;
         sh(
             &server,
-            &format!("{state}; test -d $git; find . $git | sort > $repo/before"),
+            &format!(
+                "{state}; test -d $git; find . $git ! -path '*.removing-*' | sort > $repo/before"
+            ),
         )?;
         assert_eq!(finish(&server, false).await?, [], "{state}");
-        sh(&server, "find . $git | sort | cmp - $repo/before")?;
+        sh(
+            &server,
+            "find . $git | sort | cmp - $repo/before; test ! -e $aside",
+        )?;
         assert_eq!(notes(&server)?, Vec::<Value>::new(), "{state}");
     }
     Ok(())
 }
 
+/// Nor does a repository's own `.git` folder, whatever a note says.
 #[tokio::test]
-async fn a_program_in_the_files_keeps_them() -> Result<()> {
+async fn only_the_metadata_of_a_linked_worktree_goes() -> Result<()> {
+    let server = server().await?;
+    let mut note = killed(&server)?;
+    let repository = format!("{}/repo/.git", server.root);
+    let index = std::fs::symlink_metadata(format!("{repository}/index"))?;
+    note["adminDir"] = json!(repository);
+    note["mine"]["seen"] = json!({
+        "folder": note["mine"]["seen"]["folder"],
+        "metadata": identity(&repository)?,
+        "head": std::fs::read_to_string(format!("{repository}/HEAD"))?,
+        "index": [index.mtime(), index.mtime_nsec(), index.size()],
+    });
+    std::fs::write(file(&server), json!([note]).to_string())?;
+    sh(
+        &server,
+        "rm -r wt; mkdir $aside; echo \"gitdir: $repo/.git\" > $aside/.git",
+    )?;
+    assert_eq!(finish(&server, false).await?, []);
+    sh(&server, "git -C $repo rev-parse -q --verify feature")
+}
+
+/// Deleting the files takes its time. Git goes through them before that, and
+/// somebody makes the worktree anew then.
+#[tokio::test]
+async fn metadata_that_was_made_anew_meanwhile_stays() -> Result<()> {
     let server = server().await?;
     killed(&server)?;
-    sh(&server, "mv wt $aside")?;
-    let aside = format!("{}.removing-0a1b2c", own(&server, "wt"));
-    let mut sleeps = std::process::Command::new("sleep");
-    let mut child = sleeps.arg("60").current_dir(&aside).spawn()?;
-    let said = finish(&server, false).await;
-    child.kill().and_then(|()| child.wait())?;
-    let said = said?;
-    assert_eq!(said[0].0, Finishing::Kept);
-    assert!(said[0].1.contains("runs in it"), "{said:?}");
-    assert!(Path::new(&aside).join("a").exists());
+    let hook = "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX; if rm $top/wait; then \
+         git -C $top/repo worktree prune && git -C $top/repo worktree add -q $wt feature && \
+         echo staged > $wt/s && git -C $wt add s; fi >&2; cat";
+    sh(
+        &server,
+        &format!(
+            "moved; top=$repo/..; touch $top/wait; \
+             printf '%s\n' '#!/bin/sh' \"top=$top wt=$wt\" '{hook}' > $top/hook; \
+             chmod 755 $top/hook; git -C $repo config filter.hook.clean $top/hook; \
+             echo 'a filter=hook' > $repo/.git/info/attributes"
+        ),
+    )?;
     assert_eq!(finish(&server, false).await?[0].0, Finishing::Removed);
+    sh(
+        &server,
+        "test ! -e $repo/../wait; test ! -e $aside; git -C wt status -s | grep -q '^A  s'",
+    )
+}
+
+/// Who has the files aside for a project or a thread keeps them.
+#[tokio::test]
+async fn files_that_the_server_uses_stay() -> Result<()> {
+    for is_thread in [true, false] {
+        let server = server().await?;
+        killed(&server)?;
+        sh(&server, "moved")?;
+        let aside = format!("{}.removing-0a1b2c", own(&server, "wt"));
+        let reason = if is_thread {
+            let used = server.thread("t", "project", Some(&aside), "completed");
+            used.await?;
+            "a thread uses it"
+        } else {
+            let up = "../".repeat(server.root.matches('/').count());
+            let relative = format!("{up}{}", aside.trim_start_matches('/'));
+            server.project("second", &relative, &json!([])).await?;
+            "contains a project checkout"
+        };
+        let said = finish(&server, false).await?;
+        assert_eq!(said[0].0, Finishing::Kept, "{said:?}");
+        assert!(said[0].1.contains(reason), "{said:?}");
+        sh(&server, "test -e $aside/a; test -d $git")?;
+    }
+    Ok(())
+}
+
+/// The user is told of what stays, in words that do not invite to delete it.
+#[tokio::test]
+async fn files_aside_are_named_as_that() -> Result<()> {
+    let server = server().await?;
+    sh(
+        &server,
+        "rm -r wt; cd ..; mkdir -p repo/one.removing-0a1b2c repo/two.removing-3d4e5f \
+         three.removing-0a1b2c/d repo/four.removing-it; echo x > three.removing-0a1b2c/d/x; \
+         echo 'gitdir: /elsewhere' > repo/two.removing-3d4e5f/.git; \
+         find . -type d -exec touch -d '2 days ago' {} +",
+    )?;
+    let found = server.cleanup.unused().await;
+    let found = found.map_err(|error| anyhow!("{error}"))?.into_iter();
+    let is_aside = |reason: &str| reason.starts_with("A removal that was interrupted moved these");
+    let top = format!("{}/worktrees/", server.base);
+    let mut found: Vec<_> = found
+        .map(|it| (it.path.replace(&top, ""), is_aside(&it.reason)))
+        .collect();
+    found.sort();
+    let expected = [
+        ("repo/four.removing-it", false),
+        ("repo/one.removing-0a1b2c", true),
+        ("repo/two.removing-3d4e5f", true),
+        ("three.removing-0a1b2c", true),
+    ];
+    assert_eq!(found, expected.map(|(path, is)| (path.to_owned(), is)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_program_in_the_files_keeps_them() -> Result<()> {
+    // Nor does anything come back to a folder in which one runs by now.
+    for (state, runs_in, then) in [
+        ("moved", "wt.removing-0a1b2c", Finishing::Removed),
+        ("mkdir $aside; mv wt/a $aside", "wt", Finishing::Kept),
+    ] {
+        let server = server().await?;
+        killed(&server)?;
+        sh(&server, state)?;
+        let mut sleeps = std::process::Command::new("sleep");
+        let mut child = sleeps
+            .arg("60")
+            .current_dir(own(&server, runs_in))
+            .spawn()?;
+        let said = finish(&server, false).await;
+        child.kill().and_then(|()| child.wait())?;
+        let said = said?;
+        assert_eq!(said[0].0, Finishing::Kept);
+        assert!(said[0].1.contains("runs in it"), "{said:?}");
+        sh(&server, "test -e $aside/a")?;
+        let said = finish(&server, false).await?;
+        assert_eq!(said[0].0, then, "{said:?}");
+        sh(&server, "test ! -e $aside")?;
+    }
     Ok(())
 }
 
@@ -334,7 +532,7 @@ async fn a_note_alone_deletes_nothing() -> Result<()> {
     let note = killed(&server)?;
     sh(
         &server,
-        "mv wt $aside; mkdir ../../elsewhere; cp -r $aside ../../elsewhere/wt.removing-0a1b2c; \
+        "moved; mkdir ../../elsewhere; cp -r $aside ../../elsewhere/wt.removing-0a1b2c; \
          cp -r $aside notes; cp -r $aside shared.removing-0a1b2c",
     )?;
     let base = &server.base;
@@ -396,14 +594,17 @@ async fn finishing_can_end_half_way_as_well() -> Result<()> {
         "mkdir -p wt/z; echo z > wt/z/z; git -C wt add .; git -C wt commit -qm z",
     )?;
     killed(&server)?;
-    sh(&server, "mv wt $aside; chmod 555 $aside/z $git/..")?;
+    sh(&server, "moved; chmod 555 $aside/z $git/..")?;
     let said = finish(&server, false).await?;
     assert_eq!(said[0].0, Finishing::Failed, "{said:?}");
     // Still known as whole.
     sh(&server, "test -e $aside/.git; chmod 755 $aside/z")?;
     let said = finish(&server, false).await?;
     assert_eq!(said[0].0, Finishing::Failed, "{said:?}");
-    sh(&server, "test ! -e $aside; test -d $git; chmod 755 $git/..")?;
+    sh(
+        &server,
+        "test $(ls -A $aside) = .git; test -d $git; chmod 755 $git/..",
+    )?;
     let gone = vec![(Finishing::Removed, METADATA_GONE.to_owned())];
     assert_eq!(finish(&server, false).await?, gone);
     sh(&server, "test ! -e $git")

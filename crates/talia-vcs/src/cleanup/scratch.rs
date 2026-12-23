@@ -55,7 +55,7 @@ impl Services {
 
     /// Everything that keeps the folder, or how much removing it frees.
     async fn unneeded_scratch(&self, real: &Path, request: &UnneededWorktree) -> Result<u64, Stop> {
-        self.users_of(real, &request.path, request).await?;
+        self.users_of(real, &request.path, &request.threads).await?;
         let folder = real.to_owned();
         let looked = tokio::task::spawn_blocking(move || own_file(&folder)).await;
         if let Some(file) = looked.map_err(failed)?.map_err(failed)? {

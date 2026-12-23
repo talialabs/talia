@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use talia_git::is_aside;
 use talia_kernel::{Cause, UnusedFolder, cause};
 
 use crate::broadcaster::real_folder;
@@ -15,6 +16,9 @@ use crate::records;
 
 /// A worktree is made before its thread has it.
 const GRACE: Duration = Duration::from_secs(60 * 60);
+
+/// Of what [`is_aside`]: nothing deletes it if git cannot say that all of it is known.
+const ASIDE: &str = "A removal that was interrupted moved these files here. Some may exist nowhere else, so look before you delete them";
 
 /// Folders straight below, links left out, in the order of their names.
 fn folders_in(parent: &Path) -> Vec<PathBuf> {
@@ -32,6 +36,10 @@ fn candidates(root: &Path, is_theirs: impl Fn(&Path) -> bool) -> Vec<(PathBuf, b
     let mut found = Vec::new();
     for folder in folders_in(root) {
         if is_theirs(&folder) {
+            continue;
+        }
+        if is_aside(&folder) {
+            found.push((folder, true));
             continue;
         }
         let git = folder.join(".git");
@@ -108,6 +116,7 @@ impl Services {
             let measured = measure(&folder).await;
             let is_linked = tokio::fs::metadata(folder.join(".git")).await;
             let reason = match is_linked.is_ok_and(|git| git.is_file()) {
+                _ if is_aside(&folder) => ASIDE,
                 true => "No thread uses this worktree",
                 false => reason,
             };
