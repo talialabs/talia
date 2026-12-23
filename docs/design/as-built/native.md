@@ -533,8 +533,8 @@ saved views; in the page of one the checks, the comments to read and merging.
 Of the rest, in the web app's order:
 
 - quick actions on a row, the menu of forges: built here (below);
-- approve or ask for changes, reply and resolve: not there;
-- reactions: not there (the issues page has them, `reactions.rs`);
+- approve or ask for changes, reply and resolve: built here (below);
+- reactions: built here (below);
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
 - update the branch: not there; auto-merge: its state is said, not switched;
@@ -550,6 +550,18 @@ is said of a refusal; held against the web's code by
   reads the pull request and its stack first and sends the head it read.
 - Not built: the web's drag over "Close" to close several rows, and a forge that
   a project has but that no list has named yet is not in the menu.
+- Comment, approve, request changes, reply, resolve and react:
+  `client/src/pull_talk.rs`, `app/src/app/pull_talk.rs`,
+  `app/src/pull_talk_view.rs`, scenes `pull-talk*`. A verdict and the page's
+  merge button name the head that was first shown, until "Load new commits".
+  The composer's words stay until the host has them, also over a quit
+  (`pull-drafts.json`); an open reply does not. Return is a new line, with the
+  command key it sends. Without `source-control:write` nothing that writes on a
+  forge is offered. A lost answer, a 5xx, a 408 or a time-out is said as "it may
+  have been done". Which modes are offered is
+  inline in the web's components, so it is not held against its code.
+- Not built: comments on lines of the code from this page, editing a comment,
+  the web's two drafts (comment and review summary), "Close with comment".
 
 ## Project actions
 

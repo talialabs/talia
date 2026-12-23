@@ -216,6 +216,19 @@ impl App {
         !self.machines.known.is_empty()
     }
 
+    /// For tests, whose servers are scripted: puts the shown screen aside as server `id`'s.
+    #[doc(hidden)]
+    pub fn put_aside_scripted(&mut self, environment_id: &str) {
+        self.machines.current = Some(environment_id.to_owned());
+        self.park();
+    }
+
+    /// For tests: the screen that was put aside.
+    #[doc(hidden)]
+    pub fn scripted_aside(&mut self, environment_id: &str) -> Option<&mut Main> {
+        self.machines.parked_main(environment_id)
+    }
+
     /// Puts the shown server aside.
     pub(super) fn park(&mut self) {
         let Some(id) = self.machines.current.take() else {
@@ -226,6 +239,7 @@ impl App {
             main.dictation_parks();
             main.stop_reading();
             main.keep_unsent();
+            main.keep_pull_talk();
             main.drop_link_forms();
             main.write_all_files();
             main.close_row_menu();
@@ -608,6 +622,7 @@ impl App {
         }
         // What kept its drafts has ended with its screen, so nothing is written behind this.
         let forgotten = self.store.forget_unsent(environment_id);
+        let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
         if let_go {
             self.tell_menu_bar();
             if let Some(tx) = tx {
@@ -637,6 +652,7 @@ impl App {
     pub(super) fn flush_parked(&mut self) {
         for (_, main) in &mut self.machines.parked {
             main.flush_unsent();
+            main.keep_pull_talk();
         }
     }
 
@@ -692,6 +708,7 @@ impl Main {
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
+        let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);
@@ -702,6 +719,13 @@ impl Main {
         self.take_over_errors(&mut old.notices);
         if let Some(lost) = lost {
             self.notify(Notice::error(lost));
+        }
+        if talk_on_its_way {
+            self.notify(
+                Notice::warning("A comment or review was on its way").text(
+                    "It may have been done. Look at the pull request before sending it again.",
+                ),
+            );
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
@@ -755,6 +779,7 @@ impl Main {
         }
         if changed {
             self.keep_unsent();
+            self.keep_pull_talk();
         }
         changed
     }

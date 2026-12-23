@@ -141,6 +141,7 @@ mod publish_scenes;
 mod publish_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_talk_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;

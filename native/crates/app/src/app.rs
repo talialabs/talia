@@ -65,6 +65,7 @@ pub mod provider_models;
 pub mod providers;
 pub mod publish;
 pub mod pull_review;
+pub mod pull_talk;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -301,6 +302,7 @@ pub struct Main {
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub pull_review: pull_review::State,
+    pub pull_talk: pull_talk::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
@@ -643,6 +645,7 @@ impl App {
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
+        main.load_pull_drafts(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&session_of.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
@@ -862,6 +865,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
+        main.keep_pull_talk();
     }
     app.flush_parked();
     app.keep_before_quit();
@@ -1009,6 +1013,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
         changed |= main.keep_unsent();
+        changed |= main.keep_pull_talk();
     }
     if changed {
         app.now = now;
@@ -1077,6 +1082,7 @@ impl Main {
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             pull_review: pull_review::State::default(),
+            pull_talk: pull_talk::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),

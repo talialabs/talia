@@ -80,6 +80,7 @@ pub mod publish;
 pub mod pull_list;
 pub mod pull_query;
 pub mod pull_review;
+pub mod pull_talk;
 pub mod pullwork;
 pub mod quotes;
 pub mod reactions;
