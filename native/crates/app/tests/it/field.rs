@@ -373,3 +373,20 @@ fn a_large_picture_copied_with_words_is_brought_down() {
     assert_eq!(pictures.len(), 1, "the picture is gone");
     assert!(pictures[0].bytes.len() <= 10 * 1024 * 1024);
 }
+
+#[test]
+fn a_file_dropped_on_the_conversation_goes_to_its_message() {
+    let mut runtime = scene("tools");
+    let folder = tempfile::tempdir().expect("a folder");
+    let note = folder.path().join("note.txt");
+    std::fs::write(&note, "x").expect("written");
+    let shown = runtime.elements();
+    let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
+    let [x, y, w, _] = rows.expect("the conversation").rect;
+    runtime.drop_files(vec![note], Some((x + w / 2.0, y + 40.0)));
+    settle(&mut runtime);
+    let files: Vec<&str> = { main_of(&runtime).files().iter() }
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(files, ["note.txt"]);
+}
