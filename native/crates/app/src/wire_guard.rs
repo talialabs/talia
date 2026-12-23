@@ -142,9 +142,9 @@ fn paths_in(source: &str) -> Vec<String> {
     let base = (code.split("let base = \"").nth(1)).and_then(|rest| rest.split('"').next());
     let starts = ["/api/", "/ws", "/oauth", "/.well-known"];
     (code.split('"'))
-        .filter_map(|text| match (text.strip_prefix("{base}"), base) {
-            (Some(rest), Some(base)) => Some(format!("{base}{rest}")),
-            _ => Some(text.to_owned()),
+        .map(|text| match (text.strip_prefix("{base}"), base) {
+            (Some(rest), Some(base)) => format!("{base}{rest}"),
+            _ => text.to_owned(),
         })
         .filter(|text| starts.iter().any(|start| text.starts_with(start)))
         .filter(|text| !text.contains(char::is_whitespace))
