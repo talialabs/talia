@@ -523,6 +523,8 @@ static HEAD_MOVED: AtomicBool = AtomicBool::new(false);
 fn waiting_workflows_are_approved_on_a_real_server() {
     let mut real = Real::start_with(waits_says);
     real.opens_the_pull_request();
+    // As on the web page, what waits is said in the folded row, and let run in the open one.
+    real.press("pull-checks");
     real.press("pull-do:approve-workflows");
     real.reads("This lets 1 workflow run of feature/one at 1111111 run");
     assert!(real.github.sent(APPROVE).is_none());
@@ -542,6 +544,8 @@ fn waiting_workflows_are_approved_on_a_real_server() {
 fn workflows_are_not_approved_past_a_head_that_moved() {
     let mut real = Real::start_with(pushed_says);
     real.opens_the_pull_request();
+    // As on the web page, what waits is said in the folded row, and let run in the open one.
+    real.press("pull-checks");
     real.press("pull-do:approve-workflows");
     real.reads("at 1111111 run");
     HEAD_MOVED.store(true, Ordering::SeqCst);
