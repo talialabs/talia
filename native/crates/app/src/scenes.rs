@@ -1040,6 +1040,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
     ("approval-dark", |app| approval(app, true)),
+    ("approval-long", approval_of_a_long_command),
     ("approval-change", approval_of_a_change),
     ("question", |app| question(app, false)),
     ("question-dark", |app| question(app, true)),
@@ -2106,6 +2107,23 @@ pub(crate) fn approval(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// A long script that waits, with characters in it that a screen would not draw.
+fn approval_of_a_long_command(app: &mut App) {
+    let lines = "echo \"a line of the script\" >> run.log\n".repeat(3_000);
+    let command = format!(
+        "cat > run.sh <<'EOF'\n# tides \u{202e}only\u{2066}\u{200b}\n{lines}EOF\nrm -rf data/tides-2019"
+    );
+    let mut kind = asks_to("delete", "command", &command, waiting(Reply::LiveFeedback));
+    if let Kind::Approval(approval) = &mut kind {
+        approval.reason = "Removes the tables of 2019.".into();
+    }
+    let items = vec![
+        user("ask", "r1", "Write the script and run it."),
+        item("delete", "r1", Status::Running, kind),
+    ];
+    show(app, false, thread_of(items, &[("r1", RunStatus::Running)]));
 }
 
 /// A change to two files that waits, with its diff shown.
