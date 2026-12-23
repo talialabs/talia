@@ -457,6 +457,29 @@ fn a_subagent_on_a_linked_machine_has_its_rows_and_opens_there() {
     assert_eq!(open_thread(&runtime), Some("reef-thread"));
 }
 
+/// The configuration comes by its own stream, at times after the list. Nothing else may move on
+/// an idle server, so the families are read then too.
+#[test]
+fn an_open_thread_s_family_is_read_when_the_configuration_comes_after_the_list() {
+    const FAMILY: &str = "orchestration.getThreadFamily";
+    let mut runtime = scene("tools");
+    let offered = |runtime: &mut Runtime<App>, offered: bool| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("main");
+            let mut config = main.server_config().value().clone();
+            config["environment"]["capabilities"]["shellThreadFamilies"] = offered.into();
+            main.set_config(&config);
+        });
+        crate::settle(runtime);
+    };
+    offered(&mut runtime, false);
+    assert!(crate::threads::asked(&runtime, FAMILY).is_none());
+    offered(&mut runtime, true);
+    let (_, call) = crate::threads::asked(&runtime, FAMILY).expect("the family is asked for");
+    let open = runtime.state.main().and_then(|main| main.thread_id());
+    assert_eq!(call.payload["threadId"].as_str(), open);
+}
+
 /// The window as somebody has it who starts the app, on the store the last one left.
 fn started(home: &Home) -> Runtime<App> {
     let store = Store::in_home(&home.path().join("home"));
