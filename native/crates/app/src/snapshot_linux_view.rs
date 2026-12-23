@@ -15,7 +15,7 @@ use crate::app::snapshot_settings::{Choices, Step};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
-use crate::settings_page::{card, setting, switch};
+use crate::settings_page::{setting, switch};
 use crate::snapshot_settings_view::{recorder, said, section, sound};
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) -> El {

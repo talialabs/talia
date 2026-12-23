@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader};
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -154,11 +154,7 @@ struct StandIn {
 }
 
 impl StandIn {
-    fn new(
-        env: &Env,
-        names: &[&str],
-        serve: Vec<(&str, Box<dyn FnOnce(&Connection, &str)>)>,
-    ) -> Self {
+    fn new(env: &Env, names: &[&str], serve: Vec<(&str, Served)>) -> Self {
         let address = env.bus.as_deref().expect("the test's bus");
         let bus = Connection::connect_address(address, CALL).expect("connected");
         for (path, serve) in serve {
@@ -200,7 +196,13 @@ impl Drop for StandIn {
     }
 }
 
-fn serve(path: &str, iface: impl Interface) -> (&str, Box<dyn FnOnce(&Connection, &str)>) {
+/// Puts one interface on the stand-in's connection, at the path it is given.
+type Served = Box<dyn FnOnce(&Connection, &str)>;
+
+/// The session and the id of the shortcut that was bound.
+type BoundShortcut = Arc<Mutex<Option<(String, String)>>>;
+
+fn serve(path: &str, iface: impl Interface) -> (&str, Served) {
     (
         path,
         Box::new(move |bus, path| {
@@ -405,7 +407,7 @@ impl Interface for Shortcuts {
     }
 }
 
-fn portal_stand_in(env: &Env, portal: &Portal) -> (StandIn, Arc<Mutex<Option<(String, String)>>>) {
+fn portal_stand_in(env: &Env, portal: &Portal) -> (StandIn, BoundShortcut) {
     let bound = Arc::new(Mutex::new(None));
     let stand_in = StandIn::new(
         env,
