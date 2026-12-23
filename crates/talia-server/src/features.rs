@@ -30,6 +30,8 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         // `PATH` read again for the two methods that rescan.
         Box::new(crate::path_reread::LoginPathFeature),
         Box::new(talia_providers::ProvidersFeature),
+        // What `/mcp` lets clients outside a thread follow.
+        Box::new(talia_milestones::MilestonesFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_mcp::McpSignInFeature::default()),

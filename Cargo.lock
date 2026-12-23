@@ -3903,6 +3903,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-milestones"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-model"
 version = "0.0.0"
 dependencies = [
@@ -4560,6 +4577,7 @@ dependencies = [
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-milestones",
  "talia-muse",
  "talia-net",
  "talia-opencode",
