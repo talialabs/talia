@@ -430,6 +430,57 @@ async fn the_restart_after_stop_is_told_after_the_turn() {
     session.until(|event| is_phase(event, "launch")).await;
 }
 
+/// Nobody stopped the turn before, but its run is over: the next run of the
+/// thread ends it and sends its own prompt.
+#[tokio::test]
+async fn a_turn_nobody_ended_does_not_refuse_the_next() {
+    let agent = Agent::new(usual());
+    let (mut session, first) = running(&agent, Plain::default(), "full-access").await;
+    let next = session.next_turn("again");
+    let runtime = Arc::clone(&session.runtime);
+    let start = tokio::spawn(async move { runtime.start_turn(next).await });
+    agent.heard("session/cancel").await;
+    agent.reply(&first, json!({"stopReason": "cancelled"}));
+    soon("the next turn", start).await.unwrap().unwrap();
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Interrupted { .. }),
+        "{status:?}"
+    );
+    let second = agent.heard("session/prompt").await;
+    agent.reply(&second, json!({"stopReason": "end_turn"}));
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+    assert_eq!(agent.count("session/cancel"), 1);
+}
+
+/// What is not a later run of the thread leaves the running turn alone: the
+/// same run again, and a turn the agent is said to go on with by itself.
+#[tokio::test]
+async fn a_running_turn_is_not_taken_for_an_earlier_runs() {
+    let agent = Agent::new(usual());
+    let (mut session, _first) = running(&agent, Plain::default(), "full-access").await;
+    let mut same_run = session.next_turn("again");
+    same_run.run_id = "run-1".to_owned().try_into().unwrap();
+    let mut continuation = session.next_turn("go on");
+    "agent".clone_into(&mut continuation.message.created_by);
+    "provider".clone_into(&mut continuation.message.creation_source);
+    for input in [same_run, continuation] {
+        let refused = soon("the refusal", session.runtime.start_turn(input)).await;
+        assert!(matches!(
+            refused,
+            Err(AdapterError::Protocol {
+                reason: Some("previous_turn_active"),
+                ..
+            })
+        ));
+    }
+    assert_eq!(agent.count("session/cancel"), 0);
+}
+
 #[tokio::test]
 async fn stop_ends_an_agent_that_does_not_stop() {
     let agent = Agent::new(usual());

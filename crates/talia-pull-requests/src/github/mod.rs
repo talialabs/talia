@@ -351,6 +351,11 @@ where
     }
 }
 
+/// Whether the work this is called in is kept to a credential.
+pub(crate) fn is_kept() -> bool {
+    KEPT.try_with(|_| ()).is_ok()
+}
+
 /// `work` in a task of its own, which goes on when the caller's future is
 /// dropped. It is kept to the caller's credential as the caller was.
 pub(crate) fn detached<F>(work: F) -> tokio::task::JoinHandle<F::Output>
@@ -533,7 +538,7 @@ impl GitHub {
         let sent = self.send(context, resource, request, url.clone()).await?;
         // A credential that work is kept to is never handed on to another.
         if context.pinned.is_some()
-            || KEPT.try_with(|_| ()).is_ok()
+            || is_kept()
             || sent.credential.source != Source::App
             || !refused_to_app(&sent.response)
         {

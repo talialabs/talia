@@ -30,9 +30,11 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
             .push(update(steer, SteerStatus::Completed, true));
         return;
     }
-    // A prompt that carries steers the last turn did not read.
+    // A prompt that carries steers the last turn did not read. A subagent's
+    // turn has the input of the turn that started it.
     let message = &turn.input.message;
-    if turn.carried_recorded
+    if turn.subagent.is_some()
+        || turn.carried_recorded
         || message.carried_steers.is_empty()
         || message.message_id.as_str() != client_id
     {

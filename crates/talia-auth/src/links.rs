@@ -235,7 +235,7 @@ impl Core {
         let session = self.check_claims(conn, &claims)?;
         if session.subject != AGENT_SUBJECT
             || session.method != Method::BearerAccessToken
-            || session.bound
+            || session.proof_key.is_some()
         {
             return Err(AuthError::Invalid(
                 "only an MCP client's session is accepted here",

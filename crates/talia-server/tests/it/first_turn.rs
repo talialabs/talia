@@ -981,7 +981,7 @@ async fn a_message_with_an_image_or_a_file_mention_reaches_the_agent() {
 }
 
 /// The browser's upload of one file to a signed address.
-async fn upload(server: &Server, path: &str, bytes: &[u8]) {
+pub async fn upload(server: &Server, path: &str, bytes: &[u8]) {
     let host = server.origin.strip_prefix("http://").expect("an origin");
     let head = format!(
         "POST {path} HTTP/1.0\r\nHost: {host}\r\nAuthorization: Bearer {SECRET}\r\n\

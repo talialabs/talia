@@ -348,6 +348,9 @@ impl Shared {
         let loaded = loading.await;
         self.send_waiting_titles().await;
         let answer = loaded?;
+        if method == RESUME {
+            self.lock().archived.remove(native);
+        }
         if let Some(id) = answer["thread"]["id"].as_str() {
             self.loaded(id, load);
         }
@@ -365,6 +368,7 @@ impl Shared {
             Err(error) if error.is_archived() => {
                 let thread = json!({ "threadId": native });
                 self.request("thread/unarchive", thread).await?;
+                self.lock().archived.remove(native);
                 self.request(method, params).await
             }
             Err(error) if error.is_closing() => {
