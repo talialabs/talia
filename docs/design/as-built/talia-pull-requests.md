@@ -309,6 +309,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
+- Approving workflows says only that the waiting ones could not be determined, where upstream's
+  errors name why (more than one pull request with the head, a list too long).
 - GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
   Nothing done on one has run against a GitLab: a script plays `glab`.
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
@@ -390,6 +392,10 @@ Not as upstream:
 
 ## What surprised
 
+- Acting reads more than once on purpose (`record.sh act`). Merge, auto-merge and "update
+  branch" go on where GitHub has no `refs/pull/<n>/head` and fails only the comparison. Each
+  waiting workflow is approved after a fresh read of the head and the runs. A layer merged
+  without its stack follows the rules, every page of them, of the branch under the stack.
 - The page asks for the detail and its checks at once, and upstream makes one read of it. Without
   the same coalescing (`Listing::flight`) every opened page cost a second core read and two more.
 - Upstream's check of who may see another file's lines is the diff itself: a path that the diff
