@@ -7,7 +7,7 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, PROJECT, Server};
+use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::keyboard::{letter, step};
 use crate::machines::open;
@@ -228,6 +228,49 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     // The words stay in the field over there.
     let shown = runtime.state.main().expect("the screen");
     assert_eq!(&*shown.search.text, "Renamed");
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// Two servers may have a project of one id: a found thread has the icon of its own one.
+#[test]
+fn a_found_thread_has_the_icon_of_its_own_servers_project() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, session_a, link_a) = serve_signed_in(&tokio, &first, "one", "First thread");
+    let (b, session_b, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
+    tokio.block_on(async {
+        for (session, emoji) in [(&session_a, "🦀"), (&session_b, "🐝")] {
+            let change = serde_json::json!({
+                "type": "project.update", "commandId": "command-icon", "projectId": PROJECT,
+                "projectIcon": {"kind": "emoji", "emoji": emoji},
+            });
+            call(session, "projects.mutate", &change).await;
+        }
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    runtime.click("search");
+    settle(&mut runtime);
+    for letter in "thread".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    let drawn = |runtime: &Runtime<App>, row: &str, emoji: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.path.contains(row) && format!("{one:?}").contains(emoji))
+    };
+    until(&mut runtime, "both rows with their icons", |runtime| {
+        drawn(runtime, "found:one", "🦀") && drawn(runtime, "found:two", "🐝")
+    });
+    assert!(!drawn(&runtime, "found:one", "🐝"));
 
     drop(runtime);
     tokio.block_on(async {

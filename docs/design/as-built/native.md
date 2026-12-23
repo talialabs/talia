@@ -668,9 +668,6 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   other servers than the shown one.
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
-- Left of its review: `icon::of` takes the project of the server it is given: a
-  row of another server drawn with the shown one may carry the picture of a
-  project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test
   runs `git init`. A draft that holds an earlier worktree writes it into its row
   (`Draft::hold`), where the message field's lists read the folder.
