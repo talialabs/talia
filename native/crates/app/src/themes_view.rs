@@ -703,6 +703,30 @@ fn color_field(mode: Mode, role: &'static str) -> impl for<'a> Fn(&'a mut App) -
     move |app| app.theme_color(mode, role)
 }
 
+/// A colour's name, which points out where the colour is used.
+fn usage(look: &Look, editor: &Editor, role: &'static str, name: &str) -> El {
+    let on = editor.marked() == Some(role);
+    let verb = if on { "Hide" } else { "Show" };
+    row()
+        .key(format!("theme-usage-{role}"))
+        .role("button")
+        .label(format!("{verb} {name} usage"))
+        .checked(on)
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
+        .radius(4.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.theme_editor_mark(role))
+        .child(
+            text(name.to_owned())
+                .font(if on { SMALL_MEDIUM } else { SMALL })
+                .color(look.text)
+                .truncate()
+                .min_w(0.0),
+        )
+}
+
 /// A colour: its name, what it looks like and its number.
 fn color(look: &Look, editor: &Editor, mode: Mode, role: &'static str, name: &str) -> Option<El> {
     let edit = editor.field(mode, role)?;
@@ -727,16 +751,29 @@ fn color(look: &Look, editor: &Editor, mode: Mode, role: &'static str, name: &st
                     .border(1.0, look.text.alpha(0.12))
                     .fill(painted(colors, role)),
             )
-            .child(
-                text(name.to_owned())
-                    .font(SMALL)
-                    .color(look.text)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
+            .child(usage(look, editor, role, name))
             .child(field),
     )
+}
+
+fn minimize(look: &Look, minimized: bool) -> El {
+    let (sign, words) = if minimized {
+        (&icons::MAXIMIZE, "Expand the theme editor")
+    } else {
+        (&icons::MINIMIZE, "Minimize the theme editor")
+    };
+    row()
+        .key("theme-editor-minimize")
+        .role("button")
+        .label(words)
+        .focusable(true)
+        .size(24.0, 24.0)
+        .items_center()
+        .justify_center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| app.theme_editor_minimize())
+        .child(icon(sign).size(14.0, 14.0).color(look.muted))
 }
 
 /// The panel of the theme editor, over the window's right side.
@@ -886,6 +923,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
         .py(10.0)
         .items_center()
         .child(text(title).font(SMALL_MEDIUM).color(look.text).grow(1.0))
+        .child(minimize(look, editor.minimized))
         .child(act(
             look,
             "theme-editor-close".to_owned(),
@@ -918,7 +956,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             // could not be reached. A press beside it gives nothing up.
             .modal(false, |app: &mut App| app.close_theme_editor())
             .child(head)
-            .child(
+            .children((!editor.minimized).then(|| {
                 col()
                     .key("theme-editor-body")
                     .scroll(ScrollSpec::default())
@@ -926,9 +964,9 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
                     .px(14.0)
                     .py(4.0)
                     .gap(10.0)
-                    .children(body),
-            )
-            .children(problem)
-            .child(foot),
+                    .children(body)
+            }))
+            .children(problem.filter(|_| !editor.minimized))
+            .children((!editor.minimized).then_some(foot)),
     )
 }

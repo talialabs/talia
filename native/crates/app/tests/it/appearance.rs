@@ -779,3 +779,31 @@ fn themes_of_a_package_are_removed_by_ticking_them() {
     click(&mut runtime, "theme-remove-ebb");
     assert!(runtime.find("theme-remove-yes-ebb").is_some());
 }
+
+#[test]
+fn the_editor_is_minimized_and_points_out_where_a_colour_is_used() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-new");
+    let before = runtime.state.look(false).panel;
+    click(&mut runtime, "theme-usage-canvas");
+    assert_eq!(
+        named(&runtime, "theme-usage-canvas").as_deref(),
+        Some("Hide Background usage")
+    );
+    assert_ne!(runtime.state.look(false).panel, before);
+    click(&mut runtime, "theme-usage-canvas");
+    assert_eq!(runtime.state.look(false).panel, before);
+    // What is pointed out is not saved, and typing a colour ends it.
+    click(&mut runtime, "theme-usage-canvas");
+    write(&mut runtime, "theme-color-light-canvas", "#f0e0f0");
+    assert_eq!(
+        named(&runtime, "theme-usage-canvas").as_deref(),
+        Some("Show Background usage")
+    );
+    click(&mut runtime, "theme-editor-minimize");
+    assert!(runtime.find("theme-editor").is_some());
+    assert!(runtime.find("theme-name").is_none());
+    assert!(runtime.find("theme-save").is_none());
+    click(&mut runtime, "theme-editor-minimize");
+    assert!(runtime.find("theme-name").is_some());
+}

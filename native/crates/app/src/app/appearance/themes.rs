@@ -60,6 +60,9 @@ pub const GROUPS: [(&str, &[(&str, &str)]); 5] = [
     ("Status", &[("error", "Error"), ("warning", "Warning")]),
 ];
 
+/// What a role is painted in while its uses are pointed out.
+const MARK: &str = "#ff00ff";
+
 /// The theme that is being made or changed; the app wears its colours while it is.
 pub struct Editor {
     /// The installed theme that is changed; none makes a new one.
@@ -70,6 +73,10 @@ pub struct Editor {
     /// The appearance that was picked; until then the one on the screen.
     pub picked: Option<Mode>,
     pub advanced: bool,
+    /// Only the editor's head is shown, so that the app behind it can be seen.
+    pub minimized: bool,
+    /// The role whose uses are pointed out, and the colours that do it.
+    marked: Option<(&'static str, [Colors; 2])>,
     /// Light and dark.
     pub colors: [Colors; 2],
     /// The appearances the changed theme has, and the name it had.
@@ -113,6 +120,8 @@ impl Editor {
             picked: None,
             // A theme not made from two colours keeps the colours it has.
             advanced: source.is_some_and(|theme| !theme.managed),
+            minimized: false,
+            marked: None,
             colors,
             modes,
             fields: [BTreeMap::new(), BTreeMap::new()],
@@ -207,7 +216,22 @@ impl Editor {
     pub fn preview(&self) -> (&[Colors; 2], Option<Mode>) {
         let mut modes = Mode::BOTH.into_iter();
         let only = modes.find(|one| self.has(*one) && !self.has(one.other()));
-        (&self.colors, only.or(self.picked))
+        let colors = self.marked.as_ref().map_or(&self.colors, |one| &one.1);
+        (colors, only.or(self.picked))
+    }
+
+    /// The role whose uses are pointed out.
+    pub fn marked(&self) -> Option<&'static str> {
+        self.marked.as_ref().map(|one| one.0)
+    }
+
+    /// Points out the uses of a role by painting it, and those that go with it, in a colour
+    /// that no theme has; asked again, takes that back.
+    fn mark(&mut self, role: &'static str) {
+        self.marked = (self.marked() != Some(role)).then(|| {
+            let paint = |mode: Mode| themes::changed(&self.colors[at(mode)], mode, role, MARK);
+            (role, Mode::BOTH.map(paint))
+        });
     }
 
     fn typed(&mut self, mode: Mode, role: &str) {
@@ -229,6 +253,8 @@ impl Editor {
         if color::parse(value).is_none() {
             return;
         }
+        // The colour that is typed is to be seen, not the one that points out.
+        self.marked = None;
         let colors = &mut self.colors[at(mode)];
         if self.advanced {
             *colors = themes::changed(colors, mode, role, value);
@@ -725,9 +751,24 @@ impl App {
     pub fn theme_editor_advanced(&mut self) {
         if let Some(editor) = self.theme_editor.as_mut() {
             editor.advanced = !editor.advanced;
+            editor.marked = None;
             for mode in Mode::BOTH {
                 editor.fill(mode, None);
             }
+        }
+    }
+
+    pub fn theme_editor_minimize(&mut self) {
+        if let Some(editor) = self.theme_editor.as_mut() {
+            editor.minimized = !editor.minimized;
+        }
+    }
+
+    /// "Show {role} usage" and "Hide {role} usage".
+    pub fn theme_editor_mark(&mut self, role: &'static str) {
+        if let Some(editor) = self.theme_editor.as_mut() {
+            editor.mark(role);
+            self.wear();
         }
     }
 
