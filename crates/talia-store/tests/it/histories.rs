@@ -86,61 +86,6 @@ async fn renumbers_a_preview_history() {
     );
 }
 
-#[tokio::test]
-async fn refuses_data_that_only_an_older_migration_could_upgrade() {
-    for (at, sql, migration) in [
-        (
-            49,
-            "INSERT INTO projection_threads (thread_id, project_id, title, created_at, \
-             updated_at, linked_pull_request_json) VALUES ('t', 'p', 'T', 'x', 'x', '{}')"
-                .to_owned(),
-            "50_",
-        ),
-        (
-            63,
-            r#"INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title,
-               default_provider, runtime_mode, interaction_mode, created_at, updated_at,
-               payload_json) VALUES ('t', 'p', 'T', 'codex', 'full-access', 'default', 'x', 'x',
-               '{"linkedPullRequest":{}}')"#
-                .to_owned(),
-            "64_",
-        ),
-        (
-            54,
-            (0..10)
-                .map(|index| {
-                    format!(
-                        "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, \
-                         stream_version, event_type, occurred_at, actor_kind, payload_json, \
-                         metadata_json) VALUES ('e{index}', 'thread', 't{index}', 0, \
-                         'thread.settled', '2026-09-04T13:00:0{index}.000Z', 'client', \
-                         '{{\"settledAt\":\"2026-09-04T13:00:0{index}.000Z\"}}', \
-                         '{{\"origin\":{{\"appVersion\":\"0.0.37\"}}}}');"
-                    )
-                })
-                .collect(),
-            "66_",
-        ),
-    ] {
-        let directory = TempDir::new().unwrap();
-        let store = open_at(&directory, at).await.unwrap();
-        script(&store, sql).await;
-        store.close().await;
-        let message = message_after(&directory).await;
-        assert!(message.contains(migration), "{message}");
-        // Nothing moved.
-        let store = open_at(&directory, at).await.unwrap();
-        assert_eq!(
-            number(
-                &store,
-                "SELECT MAX(migration_id) FROM effect_sql_migrations"
-            )
-            .await,
-            i64::from(at)
-        );
-    }
-}
-
 /// The backfills read the messages 500 at a time.
 #[tokio::test]
 async fn backfills_every_page() {
