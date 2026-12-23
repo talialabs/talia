@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::{Clock, ManualClock};
-use talia_sign_ins::claude::ClaudeSignIn;
+use talia_sign_ins::claude::{ClaudeSignIn, NewWatcher, system_watcher};
 use talia_sign_ins::flow::{Callback, CallbackMode, Controls, Flow, Owner, Refused, States};
 use tokio::sync::mpsc;
 
@@ -64,6 +64,7 @@ struct Script<'a> {
     open: String,
     printed: &'a str,
     signed_in: &'a str,
+    watcher: NewWatcher,
 }
 
 impl Default for Script<'_> {
@@ -73,6 +74,7 @@ impl Default for Script<'_> {
             open: format!(r#""$BROWSER" '{OPENED}'"#),
             printed: PRINTED,
             signed_in: r#"touch "$dir/signed-in""#,
+            watcher: system_watcher,
         }
     }
 }
@@ -138,6 +140,7 @@ impl World {
                 counted.fetch_add(1, Ordering::Relaxed);
                 Box::pin(std::future::ready(()))
             }),
+            watcher: script.watcher,
         };
         let env = talia_kernel::Env {
             clock: told,
@@ -278,6 +281,54 @@ async fn the_browser_on_this_machine_returns_to_the_cli() {
         .unwrap();
     assert_eq!(world.finished().await["phase"], "succeeded");
     assert_eq!(world.read("method").trim(), "--claudeai");
+}
+
+/// As on a machine whose watchers are all taken.
+fn no_watcher(_: mpsc::Sender<()>) -> notify::Result<notify::RecommendedWatcher> {
+    Err(notify::Error::io(std::io::Error::from_raw_os_error(24)))
+}
+
+#[tokio::test]
+async fn a_link_that_cannot_be_watched_for_is_looked_for_at_intervals() {
+    // The link is printed before the browser is opened here, so that a sign-in
+    // that does not look again has nothing but the printed one.
+    let open = format!(
+        r#"echo "Visit: {PRINTED}"; read -r go < "$dir/open"; "$BROWSER" '{OPENED}'; echo > "$dir/opened""#
+    );
+    let mut world = World::new(Script {
+        open,
+        watcher: no_watcher,
+        ..Script::default()
+    })
+    .await;
+    for name in ["open", "opened", "callback"] {
+        world.fifo(name);
+    }
+    world.start(None, CallbackMode::Server).await;
+    let look = Duration::from_millis(200);
+    loop {
+        tokio::select! {
+            sleep = world.sleeps.recv() => if sleep == Some(look) { break },
+            state = world.states.recv() => assert_ne!(state.unwrap()["phase"], "waiting"),
+        }
+    }
+    let (open, opened) = (world.path("open"), world.path("opened"));
+    tokio::task::spawn_blocking(move || {
+        std::fs::write(open, "go\n")?;
+        std::fs::read(opened)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    world.clock.advance(look).await;
+    let prompt = world.phase(&["waiting"]).await;
+    assert_eq!(prompt["interaction"], interaction(OPENED, false));
+    let callback = world.path("callback");
+    tokio::task::spawn_blocking(move || std::fs::write(callback, "done\n"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(world.finished().await["phase"], "succeeded");
 }
 
 #[tokio::test]
