@@ -177,13 +177,16 @@ setup, the list, and one device's screen with its buttons, in a flat frame.
 input messages, the screen's sockets), `app/src/app/devices.rs`,
 `app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
 
-- Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
-  Android emulator's H.264 video, which comes on its input socket, decoded on a
-  thread of its own with `rusty_h264` (BSD-2-Clause, pinned: it is young). A
-  stream it cannot read, a panic in it or a cut-off stream leaves screenshots,
-  one a second, and a line that says why. A Simlock pool has screenshots only.
-  None are taken while the window is behind others. A picture equal to the last
-  one draws nothing.
+- Pictures: as in the web app, H.264 first. An iOS simulator and a pool's
+  device from serve-sim's `stream.avcc` (`client/src/devices/avcc.rs`, held
+  against the web app's demuxer), an Android emulator from serve-emu's input
+  socket; both decoded on a thread of its own with `rusty_h264` (BSD-2-Clause,
+  pinned: it is young). A simulator whose video is refused (409: WebRTC only) or
+  unreadable has `stream.mjpeg`; an emulator or a pool has screenshots, one a
+  second, with a line that says why. No WebRTC, so a simulator locked to it
+  (an Expo Simulator always is) has screenshots only. None are taken while the
+  window is behind others. A picture equal to the last one draws nothing. The
+  colours are read as BT.601; a stream that says it is BT.709 is not heeded.
 - The video, on a loaded 16-core x86 box, one thread: decoding takes 5 ms a
   picture at 720x1600 and 11 ms at 1080x2400, the colour conversion 5 to 11 ms
   more, so about 40 to 90 pictures a second and most of a core at a full 60.
