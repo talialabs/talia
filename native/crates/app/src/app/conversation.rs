@@ -107,6 +107,8 @@ pub struct State {
     pictures: HashMap<String, Loaded>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
+    /// The picture of the message field that is ready to be copied.
+    attached: Option<(Arc<[u8]>, Image)>,
     preview: Option<Preview>,
     /// Makes what the clipboard takes.
     images: Option<ImageCache>,
@@ -305,6 +307,25 @@ impl Main {
                 Loaded::Ready(one) => one.copyable.as_ref(),
                 _ => None,
             })
+    }
+
+    /// The same for a picture that goes with the message being written.
+    pub fn arm_attached(&mut self, file: &Arc<[u8]>) {
+        if self.armed_attached(file).is_some() {
+            return;
+        }
+        let conversation = &mut self.conversation;
+        let images = conversation
+            .images
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let image = images.load(Arc::clone(file));
+        conversation.attached = Some((Arc::clone(file), image));
+    }
+
+    #[must_use]
+    pub fn armed_attached(&self, file: &Arc<[u8]>) -> Option<&Image> {
+        let (of, image) = self.conversation.attached.as_ref()?;
+        Arc::ptr_eq(of, file).then_some(image)
     }
 
     pub fn preview_picture(&mut self, id: &str) {

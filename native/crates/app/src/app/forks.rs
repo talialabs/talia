@@ -65,9 +65,9 @@ impl Main {
             main.forks.under_way.remove(&item);
             match answer {
                 Err(refusal) if refusal.text.is_empty() => {
-                    main.notice = Some("Failed to fork this response.".to_owned());
+                    main.say(Some(&source), "Failed to fork this response.");
                 }
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(Some(&source), refusal.text),
                 // Unless the user has gone elsewhere since.
                 Ok(_) if main.thread_id() == Some(&source) => {
                     main.forks.arriving = Some((source, target));

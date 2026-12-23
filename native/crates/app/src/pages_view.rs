@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, pulls_view, settings_page, usage_view, workflows_view};
+use crate::{issues_view, notices_view, pulls_view, settings_page, usage_view, workflows_view};
 
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
@@ -45,10 +45,12 @@ pub fn footer(look: &Look, main: &Main) -> El {
     // A page that covers the whole window leaves the sidebar as it is, and so does a new tab.
     let stays = |page| matches!(page, Page::Usage | Page::NewTab);
     if main.page().is_some_and(|page| !stays(page)) {
-        return back(look);
+        return back(look).children(notices_view::undo(look, main));
     }
     let pages = ENTRIES.iter().filter(|&&page| available(main, page));
-    settings_page::footer(look).children(pages.map(|&page| entry(look, page)))
+    settings_page::footer(look)
+        .children(pages.map(|&page| entry(look, page)))
+        .children(notices_view::undo(look, main))
 }
 
 fn entry(look: &Look, page: Page) -> El {

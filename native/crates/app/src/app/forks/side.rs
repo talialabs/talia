@@ -146,15 +146,17 @@ impl Main {
             "sourcePoint": {"type": "latest_stable"}, "sideChat": true, "title": "Side chat",
         });
         self.notice = None;
+        let from = parent.clone();
         self.forks.side.making = Some(Making {
             parent,
             child: child.clone(),
             words,
         });
-        self.call(Call::command(payload), |main, answer| {
+        self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
                 main.forks.side.making = None;
-                main.notice = Some(format!("Could not start a side chat. {}", refusal.text));
+                let words = format!("Could not start a side chat. {}", refusal.text);
+                main.say(Some(&from), words);
             }
         });
         Some(child)

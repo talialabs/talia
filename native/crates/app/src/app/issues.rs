@@ -1175,7 +1175,8 @@ impl Main {
             let key = detail
                 .or(opened.seed.as_ref())
                 .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
-            self.notice = Some(format!("{key}: {words}"));
+            let words = format!("{key}: {words}");
+            self.say(None, words);
         }
     }
 

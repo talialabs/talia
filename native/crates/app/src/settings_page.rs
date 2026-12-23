@@ -27,6 +27,7 @@ use crate::sign_in_view;
 use crate::tools_view;
 use crate::updates_view;
 use crate::upkeep_view;
+use crate::window_frame_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -114,7 +115,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
     let body = match page {
-        Page::General => alerts_view::settings(look, app, main, &mut layer),
+        Page::General => col()
+            .gap(16.0)
+            .child(alerts_view::settings(look, app, main, &mut layer))
+            .child(window_frame_view::confirmations(
+                look, app, main, &mut layer,
+            )),
         Page::Appearance => appearance(look, app, main),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads(look, main, &mut layer),
