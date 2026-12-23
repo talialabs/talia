@@ -111,9 +111,8 @@ fn offers(detail: &Detail, act: Act) -> bool {
     }
     match act {
         Act::Merge => {
-            !queued
-                && detail.auto_merge_enabled != Some(true)
-                && pull_review::can_perform(detail, "merge")
+            let armed = may.stack_auto_merge && detail.auto_merge_enabled == Some(true);
+            !queued && !armed && pull_review::can_perform(detail, "merge")
         }
         Act::Arm => {
             !queued && may.stack_auto_merge && pull_review::can_perform(detail, "enable-auto-merge")
@@ -123,13 +122,7 @@ fn offers(detail: &Detail, act: Act) -> bool {
 }
 
 /// Why the stack as it is does not let `act` through `number`.
-fn held_back(detail: &Detail, stack: &Stack, act: Act, number: u64) -> Option<String> {
-    if act != Act::Rebase && detail.state == "open" && detail.mergeability == "conflicting" {
-        return Some(format!(
-            "Resolve the conflicts with {} before merging.",
-            detail.base_branch
-        ));
-    }
+fn held_back(stack: &Stack, act: Act, number: u64) -> Option<String> {
     let blocker = stack.blocker(act, number)?;
     let words = match blocker {
         Blocker::MissingRevisions => "The host did not say the commit of every layer.",
@@ -216,7 +209,7 @@ impl Main {
         if !self.pull_may_write() || !offers(detail, act) {
             return None;
         }
-        if let Some(why) = held_back(detail, stack, act, shown.number) {
+        if let Some(why) = held_back(stack, act, shown.number) {
             return Some(Some(why));
         }
         let unseen = page.seen_head() != head_in(stack, shown.number);
@@ -400,7 +393,7 @@ impl Main {
         let stack = Stack::read(answer);
         let holds = |stack: &Stack| {
             offers(detail, asked.act)
-                && held_back(detail, stack, asked.act, asked.number).is_none()
+                && held_back(stack, asked.act, asked.number).is_none()
                 && detail.head_sha == asked.head
                 && (asked.act == Act::Rebase
                     || detail.merge_methods().contains(&asked.method.as_str()))

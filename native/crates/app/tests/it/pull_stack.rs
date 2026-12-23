@@ -119,6 +119,15 @@ fn a_stack_is_merged_after_a_question_that_names_every_layer() {
     assert!(says(&runtime, "#43 Read the lamp's state from disk, Open"));
     assert!(says(&runtime, "3 pull requests"));
     reach(&mut runtime, "pull-stack-merge");
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-cancel");
+    // The second press of a double click on the button that opened it answers nothing.
+    runtime.click("pull-stack-merge");
+    runtime.frame(FRAME);
+    runtime.click("stack-confirm");
+    runtime.click("stack-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("stack-question").is_some());
     for words in [
         "Merge 2 pull requests?",
         "Merge #44 and its unmerged layers below into main using merge.",
@@ -129,9 +138,7 @@ fn a_stack_is_merged_after_a_question_that_names_every_layer() {
     ] {
         assert!(says(&runtime, words), "{words}");
     }
-    // The press that opened it does not answer it, and Return says no.
-    press(&mut runtime, "stack-confirm");
-    assert!(runtime.find("stack-question").is_some());
+    // Return says no.
     wait_out_a_double_click(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
