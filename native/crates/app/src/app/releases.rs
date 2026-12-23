@@ -1,6 +1,7 @@
 //! Whether there is a newer release of this program. The web app's desktop shell looks a moment
 //! after its start and then once an hour, and tries a failed look once more
-//! (`DesktopUpdates.ts`); so does this, and it only tells.
+//! (`DesktopUpdates.ts`); so does this. What comes of it is [`super::updater`]'s where this copy
+//! can be replaced by the app; else it is only told.
 
 use rune::{Latest, WakeKey, Waker};
 use talia_native_client::releases::{self, LookError, Newer};
@@ -145,6 +146,7 @@ impl App {
                     }
                 }
             }
+            self.update_looked();
         }
         let state = &mut self.releases;
         if state.this.is_none() || state.download.is_none() {
@@ -152,7 +154,10 @@ impl App {
         }
         let due = *state.due.get_or_insert(now + FIRST);
         if now >= due {
-            state.ask();
+            if !self.updater.is_busy() {
+                state.ask();
+                self.updater.look_started();
+            }
             state.due = Some(now + AGAIN);
         }
         (state.due, changed)
@@ -160,6 +165,10 @@ impl App {
 
     /// The user asks now.
     pub fn check_releases(&mut self) {
+        if self.updater.is_busy() {
+            return;
+        }
+        self.updater.look_started();
         self.releases.checking = true;
         self.releases.current = false;
         self.releases.ask();

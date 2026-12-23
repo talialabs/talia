@@ -2282,10 +2282,77 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - "Check for Updates…" in the Mac's menu bar (only with a release version, off without a server) opens the About page
   and looks at once. After a look that failed, and with no newer version to tell of, the sidebar's foot has a button
   that looks again, as the web app's desktop shell does.
-- Decided, not missing: the app downloads and installs nothing and does not restart itself, because we do not sign the
-  bundle; it opens the release's page. There is no update track: every release is in one list.
+- This notice is for a copy that the app cannot replace; the others update themselves (next section). There is no update
+  track to choose: nightlies are offered to nightlies alone.
 - Not as the web app: what was found stays told after a later look fails. Never tried against a real release: there is
   none.
+
+## The app updates itself (row 34)
+
+`client/src/updater/` does the work and is where the safety is; its head says the order of the checks.
+`app/src/app/updater.rs` says when, `app/src/updater_view.rs` draws it, `app/src/main.rs` has the two starts that are no
+app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release-question*`.
+
+| File | What it decides |
+| --- | --- |
+| `states.rs` | upstream's states, steps and words; compared with upstream's own code (`tests/upstream/updater.mjs`) |
+| `attempts.rs` | fetched unasked once, once more a day later, then only by a press |
+| `fetch.rs` | HTTPS and GitHub's servers only, also after a redirect; one line of SHA256SUMS; size limits |
+| `unpack.rs` | files and folders only, inside the target; the seal, a digest of all that was unpacked |
+| `signature.rs` | on a Mac: team, bundle id, notarized, and the version under the signature |
+| `place.rs` | whose folder it is; one updater at a time; the swap of two names in one step |
+| `swap.rs` | the watcher, the notes on the disk, going back |
+
+- What a look finds is fetched and checked by itself. Nothing is installed before "Restart to update" in the question,
+  which says how many threads are interrupted: those of the server that ends with the app. Others go on.
+- Beside the app lies `.<name>.update` (0700): `download`, `next/`, and after an update `before/`, the version before.
+- The restart: the app starts itself once more as the watcher and quits as at any quit (drafts written, unsaved files
+  asked about, its server stopped). A quit that is answered with no ends the watcher. The watcher waits for the end of
+  the app, checks everything again, swaps, starts the new version and waits a minute at most for its window. The new
+  version reports two seconds after its first frame, when the window still answers. If it does not, the watcher ends it,
+  swaps back and starts the version before, which says so once. That version is offered again, but not fetched unasked,
+  and the About page and the message lead to its page as well.
+- **A start by the person meanwhile** must not become the running app: the new version would hand over to it and end, and
+  files would be swapped under a running program. So the app hands its watcher a locked file (`watched`) as its output,
+  which the system frees when the watcher ends. A start that finds no app running and this file locked waits (three minutes
+  at most) and then becomes, by `exec`, the version under the app's name. What the watcher starts has the first argument
+  `--started-by-update` and does not wait.
+- A new version that **ends well** without having shown its window (it handed over to an app from another place, or was quit
+  within two seconds) is undecided: nothing is swapped back or noted, and its next two starts decide. On a Mac `open -W`
+  succeeds after a crash too, so there the app leaves a file `left` to say that it ended well.
+- When the watcher itself is gone (a power cut), the next start goes on from the notes: a new version has two starts
+  without a window, then the version before is put back and started in its place.
+- **Data and going back.** The app's own files are JSON. Drafts and sign-ins of a shape that the version before does not
+  know stay on the disk or are set aside; settings and the copies for reading offline count as not there. So far no
+  version has changed a shape. The database is the server's. On a Mac the server is in the app, so a new version starts its
+  server only after it has reported that it runs: before that nothing has touched the database, afterwards nothing goes
+  back by itself. Who goes back by hand after that needs the older database too ("How to go back" in docs/running.md).
+- On Linux only `talia-desktop` is swapped. The README and licences beside it follow when the README there is that of the
+  app's own download and of the version before; those of another download of talia in the same folder stay.
+- A copy that cannot be replaced keeps the notice with "Open downloads". The disk is tried for it too, with two small files
+  in the update's folder.
+- `TALIA_DISABLE_AUTO_UPDATE=1` (upstream's `T3CODE_DISABLE_AUTO_UPDATE`): nothing is looked for or told.
+- **What SHA256SUMS protects against on Linux**: a broken, cut or mixed-up download, and a mirror or cache that hands out
+  another file than the release has. **What not**: it comes from the same release over the same connection, so who can
+  change the release, or the account it is made with, changes both. There is no signature that would tell; on a Mac there is.
+- `scripts/update-end-to-end` runs it with two real builds, a release server on this machine and Xvfb, while a person who
+  cannot wait starts the app again and again.
+- Every later version has to keep `--release-version`, with which an update is asked before it is installed, and
+  `--started-by-update`.
+
+Missing or not tried:
+
+- **No Mac build updates itself yet**: `TEAM` in `client/src/store.rs` is empty, so every Mac copy keeps the notice. The
+  Mac's way was never run with a signed app; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
+- Upstream's managed policy for updates (`DesktopUpdatePolicy.ts`): talia's server has none.
+- On a Mac whose displays sleep the first frame may not count as shown. A good version would then be ended after 60 s and
+  the one before come back. To be tried on a Mac before `TEAM` is set.
+- A desktop that ends the app's whole cgroup when the app quits would end the watcher too. The next
+  start by the person decides then: before the swap it is still the old version, after it the new one has its two starts.
+  Nothing starts the app by itself in that case. Not seen anywhere yet, and not tried.
+- A new version that is quit within two seconds at both of its first two starts goes back at the third.
+- If the screen shows no frame of the new version within a minute (a locked Wayland session may not), it counts as not
+  starting and the version before comes back.
 
 ## Settings: general, chat, threads and diffs (row 67)
 

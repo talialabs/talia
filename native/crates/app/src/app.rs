@@ -139,6 +139,7 @@ pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
+pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
@@ -263,6 +264,8 @@ pub struct App {
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
+    /// The update of this app itself.
+    pub updater: updater::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -615,6 +618,7 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            updater: updater::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
@@ -1030,7 +1034,10 @@ impl App {
                     tx.close_window();
                 }
             }
-            Some(Parting::Quit) => tx.cancel_quit(),
+            Some(Parting::Quit) => {
+                self.updater.stays();
+                tx.cancel_quit();
+            }
             Some(Parting::Close) | None => {}
         }
     }
@@ -1052,6 +1059,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.keep_before_quit();
     app.ssh.shut();
     app.stop_here();
+    // Last: from here on nothing is written.
+    app.updater.leaves();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -1074,6 +1083,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.take_pairing();
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
+    changed |= app.updater_tick(tx);
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
