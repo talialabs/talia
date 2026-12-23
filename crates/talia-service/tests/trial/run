@@ -342,9 +342,11 @@ else:
     check("the command starts the installed version", said.returncode == 0 and ran.stdout.startswith("talia "), (said, ran))
     said = talia("uninstall")
     check("nothing is removed without a yes", said.returncode == 1 and "nothing was removed" in said.stderr, said)
+    said = talia("service", "install", "--base-dir", data, "--port", str(PORT + 1))
+    check("the service is there again", said.returncode == 0, said)
     said = talia("uninstall", "--yes")
     print(said.stdout, said.stderr, flush=True)
-    check("all of it is gone and the data is not", said.returncode == 0 and not os.path.lexists(made)
+    check("all of it is gone and the data is not", said.returncode == 0 and show("LoadState") == "not-found" and not os.path.lexists(made)
           and not os.listdir(f"{home}/.local/share") and os.path.exists(f"{data}/userdata/statev2.sqlite"), said)
     print("PASS")
 finally:
