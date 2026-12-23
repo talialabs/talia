@@ -508,6 +508,11 @@ Not as upstream:
 
 When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
+## The list over several hosts
+
+The hosts are asked side by side, GitHub among them: one that hangs holds up the asking of no
+other, and the answer takes as long as the slowest. Each keeps its own error.
+
 ## A pull request of a repository no project has
 
 As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,

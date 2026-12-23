@@ -126,3 +126,44 @@ async fn a_host_that_hangs_does_not_keep_another_from_being_asked() -> anyhow::R
     );
     Ok(())
 }
+
+/// GitHub was asked after all the others had answered.
+#[tokio::test]
+async fn nor_does_it_keep_github_from_being_asked() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let http = Arc::new(Hanging::default());
+    let clock = Arc::new(SystemClock::new());
+    let logins = Logins::new(
+        Arc::new(Tokens),
+        Arc::new(Tokens),
+        Arc::clone(&clock) as _,
+        "/work".to_owned(),
+    );
+    let api = Arc::new(Api {
+        http: Arc::clone(&http) as _,
+        logins,
+    });
+    let projects = vec![
+        serde_json::from_value(project("web", "gitcafe", "git.cafe"))?,
+        serde_json::from_value(project("app", "github", "github.com"))?,
+    ];
+    let shells: Arc<dyn ProjectShells> = Arc::new(Projects(projects));
+    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock) as _);
+    let git = GitDriver::new(GitSettings::new(Default::default()), Arc::new(uuids));
+    let listing = Listing::new(fake.github(), git, Want::ready(shells), clock).with_gitcafe(api);
+    let listing = Arc::new(listing);
+
+    let input = json!({ "state": "open" });
+    let asked = async {
+        while fake.server.seen().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        _ = listing.list(&input) => {}
+        () = asked => {}
+        () = tokio::time::sleep(Duration::from_secs(5)) => {}
+    }
+    assert!(!fake.server.seen().is_empty(), "GitHub was not asked");
+    Ok(())
+}
