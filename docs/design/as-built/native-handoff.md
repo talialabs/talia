@@ -11,6 +11,13 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   sends nothing while the thread moves or once it has left.
 - Settings, "Linked machines": `peerLinks.list` with each link's state, access and addresses.
 
-Missing: linking and forgetting a machine, "Add project and move", "Make it a normal thread"
+- A request that was sent and not answered is not called a failure. Move waits until the branch
+  and the changes are read (`localOnly`). The project the server found is sent with the start and
+  named where this app has opened that machine. A session without `orchestration:operate` is not
+  offered the entry.
+
+Missing: linking and forgetting a machine, "Add project and move", picking a project where the
+server offers none (the machine cannot be chosen then), "Make it a normal thread"
 (`threadHandoff.adopt`), the agent's request card, taking unsent drafts along, reading a moved
-thread over the link without being paired, adding over SSH, load balancing.
+thread over the link without being paired, following a moved thread by itself ("Open on …" is
+pressed), file names in the question, adding over SSH, load balancing.

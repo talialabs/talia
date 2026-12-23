@@ -267,7 +267,8 @@ fn action(look: &Look, main: &Main) -> El {
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
-    let can = has_text && connected && main.files_ready() && held.is_none() && !asked;
+    let moved = main.handoff_closes_composer();
+    let can = has_text && connected && main.files_ready() && held.is_none() && !asked && !moved;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -282,6 +283,7 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }

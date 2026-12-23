@@ -87,7 +87,7 @@ fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
         look,
         format!("handoff-machine:{id}"),
         &target.label,
-        target.reason.as_deref(),
+        target.about(),
         on,
         target
             .open()
@@ -123,6 +123,25 @@ fn projects(look: &Look, dialog: &Dialog) -> Option<El> {
             .gap(6.0)
             .child(said("Choose a project", look.muted))
             .children(rows),
+    )
+}
+
+/// The project the server found there, by its name, where this app knows that machine.
+fn found_project(app: &App, look: &Look, dialog: &Dialog) -> Option<El> {
+    let target = dialog.chosen()?;
+    let id = target
+        .project_id
+        .as_ref()
+        .filter(|_| !target.project_selection_required)?;
+    let there = app.machines.parked(&target.environment_id)?;
+    let project = there.view.shell.projects.iter().find(|one| one.id == *id)?;
+    let words = format!("Into the project {}", project.title);
+    Some(
+        col()
+            .key("handoff-into")
+            .role("status")
+            .label(words.clone())
+            .child(said(words, look.muted)),
     )
 }
 
@@ -194,8 +213,14 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .gap(6.0)
             .children(targets.iter().map(|target| machine(look, dialog, target))),
     };
-    let along = (!dialog.along.is_empty()).then(|| {
-        let words = dialog.along.join(" · ");
+    // Its place is kept, so that nothing below moves when the answer comes.
+    let along =
+        { Some(&dialog.along) }.filter(|along| !matches!(along, Some(said) if said.is_empty()));
+    let along = along.map(|along| {
+        let words = along.as_ref().map_or_else(
+            || "Reading the branch and changes…".to_owned(),
+            |along| along.join(" · "),
+        );
         col()
             .key("handoff-along")
             .role("status")
@@ -239,6 +264,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .children(along)
         .child(targets)
         .children(projects(look, dialog))
+        .children(found_project(app, look, dialog))
         .child(
             row()
                 .key("handoff-buttons")
@@ -264,10 +290,25 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
 
 /// Over the message field: a move that waits, is under way, is done or failed.
 pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
+    if let Some(machine) = main.asking_to_move() {
+        let words = format!("Asking {machine}…");
+        return Some(
+            row()
+                .key("handoff-banner")
+                .role("status")
+                .label(words.clone())
+                .px(14.0)
+                .py(8.0)
+                .child(text(words).font(SMALL_MEDIUM).color(look.title).wrap()),
+        );
+    }
     let handoff = main.open_handoff()?;
     let thread = main.thread_id()?.to_owned();
     let machine = handoff.label.clone();
-    let (title, about) = words(app, handoff);
+    let (title, mut about) = words(app, handoff);
+    if handoff.state == "departing" && main.move_unsure() {
+        about = Some(crate::app::handoff::UNSURE.to_owned());
+    }
     let failed = handoff.state == "failed";
     let mut buttons = Vec::new();
     let button = |words: &str, key: String, press: Pressed| {

@@ -68,6 +68,8 @@ pub struct Target {
     pub label: String,
     /// Why it cannot go there, or what has to be chosen first.
     pub reason: Option<String>,
+    /// The project there the server found for itself.
+    pub project_id: Option<String>,
     pub project_selection_required: bool,
     pub project_choices: Option<Vec<Project>>,
 }
@@ -76,14 +78,37 @@ impl Target {
     /// It can be chosen.
     #[must_use]
     pub fn open(&self) -> bool {
-        self.reason.is_none() || self.project_selection_required
+        if self.project_selection_required {
+            return !self.choices().is_empty();
+        }
+        self.reason.is_none()
+    }
+
+    #[must_use]
+    pub fn choices(&self) -> &[Project] {
+        self.project_choices.as_deref().unwrap_or_default()
+    }
+
+    /// What is said below its name.
+    #[must_use]
+    pub fn about(&self) -> Option<&str> {
+        if self.project_selection_required && self.choices().is_empty() {
+            return Some(
+                "No project there is offered for this thread. Add the repository as a project \
+                 there and try again, or move the thread in the web app.",
+            );
+        }
+        self.reason.as_deref()
     }
 }
 
 /// The answer of [`options`].
-#[must_use]
-pub fn targets(answer: &Value) -> Vec<Target> {
-    Vec::<Target>::deserialize(&answer["options"]).unwrap_or_default()
+///
+/// # Errors
+/// What to say of an answer that cannot be read: it does not mean that there is no machine.
+pub fn targets(answer: &Value) -> Result<Vec<Target>, String> {
+    Vec::<Target>::deserialize(&answer["options"])
+        .map_err(|_| "The list of machines could not be read.".to_owned())
 }
 
 /// The machine a move starts on (`defaultHandoffTarget`): the picked one while it can take the
@@ -125,16 +150,19 @@ pub fn cancel(thread: &str, handoff: &str) -> Call {
 /// The state of the folder that goes along.
 #[must_use]
 pub fn status(cwd: &str) -> Call {
-    Call::read("vcs.refreshStatus", json!({ "cwd": cwd }))
+    Call::read("vcs.refreshStatus", json!({"cwd": cwd, "localOnly": true}))
 }
 
 /// The branch and what of it is not committed, in words.
 #[must_use]
 pub fn goes_along(status: &Value) -> Vec<String> {
     if status["isRepo"] == json!(false) {
-        return Vec::new();
+        return vec!["Not a git repository".to_owned()];
     }
     let mut said = Vec::new();
+    if status["refName"].is_null() && status["hasWorkingTreeChanges"].is_null() {
+        said.push("No branch to take along".to_owned());
+    }
     if let Some(branch) = status["refName"].as_str() {
         said.push(format!("Branch {branch}"));
     }
@@ -234,9 +262,27 @@ pub fn list() -> Call {
 }
 
 /// The answer of [`list`].
+///
+/// # Errors
+/// What to say of an answer that cannot be read: it does not mean that nothing is linked.
+pub fn links(answer: &Value) -> Result<Vec<Link>, String> {
+    Vec::<Link>::deserialize(&answer["links"])
+        .map_err(|_| "The list of linked machines could not be read.".to_owned())
+}
+
+/// Whether this session may move threads (`canMoveThreadsAtom`), of `/api/auth/session`.
 #[must_use]
-pub fn links(answer: &Value) -> Vec<Link> {
-    Vec::<Link>::deserialize(&answer["links"]).unwrap_or_default()
+pub fn may_move(session: &Value) -> bool {
+    let holds = |key: &str| {
+        let list = session[key].as_array();
+        list.is_some_and(|list| list.iter().any(|one| one == "orchestration:operate"))
+    };
+    let held = if session["permissions"].is_array() {
+        "permissions"
+    } else {
+        "scopes"
+    };
+    session["authenticated"] == json!(true) && holds(held)
 }
 
 /// Whether the server says it links to other machines (`offersLinkedEnvironments`).
@@ -265,6 +311,39 @@ mod tests {
         assert_eq!(chosen(&two, Some("b")), Some(&two[1]));
         let one = [target("a", Some("off")), target("b", None)];
         assert_eq!(chosen(&one, Some("a")), Some(&one[1]));
+    }
+
+    #[test]
+    fn a_project_that_is_not_offered_closes_the_machine() {
+        let mut one = target("a", Some("Choose the destination project for this thread."));
+        one.project_selection_required = true;
+        assert!(!one.open());
+        assert_eq!(chosen(std::slice::from_ref(&one), Some("a")), None);
+        assert!(
+            one.about()
+                .is_some_and(|about| about.contains("Add the repository"))
+        );
+        one.project_choices = Some(vec![Project::default()]);
+        assert!(one.open());
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_read_is_not_no_machine() {
+        assert!(targets(&json!({"options": [{"label": 3}]})).is_err());
+        assert!(links(&json!({})).is_err());
+        assert_eq!(targets(&json!({"options": []})), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn only_a_session_that_operates_moves_threads() {
+        let session = |key: &str, scope: &str| {
+            let mut session = json!({"authenticated": true});
+            session[key] = json!([scope]);
+            may_move(&session)
+        };
+        assert!(session("scopes", "orchestration:operate"));
+        assert!(session("permissions", "orchestration:operate"));
+        assert!(!session("scopes", "orchestration:read"));
     }
 
     #[test]

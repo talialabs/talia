@@ -1,15 +1,25 @@
 //! "Continue on another machine": the question, the move and its notice over the message field,
 //! and the machines this server is linked with.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
+use talia_native_client::attached::Source;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::handoff::{self, Handoff, Link, Target};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::{NOT_REACHED, Refusal, usage};
 
+use super::notices::Notice;
 use super::settings::Page;
 use super::{App, Main, links};
+
+/// Of a request that was sent and not answered: nothing says whether it was done.
+pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
+
+fn unanswered(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && !refusal.never_sent()
+}
 
 #[derive(Default)]
 pub struct State {
@@ -22,8 +32,12 @@ pub struct State {
     asked: u64,
     /// The list of links under way.
     listed: u64,
-    /// Moves this app sent that have no answer yet, by thread.
-    moving: HashSet<String>,
+    /// Moves this app sent that have no answer yet, by thread, with the machine's name.
+    moving: HashMap<String, String>,
+    /// Threads whose move was sent and never answered.
+    unsure: HashSet<String>,
+    /// Whether this session may move threads, once the server has said.
+    may_move: Option<bool>,
     /// Failed moves that were closed here, by their id.
     dismissed: HashSet<String>,
     /// Waiting moves being called off, by their id.
@@ -41,8 +55,8 @@ pub struct Dialog {
     pub project: Option<String>,
     /// None while the other machines are asked.
     pub targets: Option<Result<Vec<Target>, String>>,
-    /// The branch and the changes that go with the thread.
-    pub along: Vec<String>,
+    /// The branch and the changes that go with the thread. None while they are read.
+    pub along: Option<Vec<String>>,
 }
 
 impl Dialog {
@@ -60,16 +74,15 @@ impl Dialog {
     }
 
     /// What a press of "Move" would send: the machine, and the project where one must be named.
-    /// None while something is left to choose.
+    /// None while something is left to choose, or what goes along is still being read.
     #[must_use]
     pub fn ready(&self) -> Option<(&Target, Option<&str>)> {
+        self.along.as_ref()?;
         let target = self.chosen()?;
         if !target.project_selection_required {
-            return Some((target, None));
+            return Some((target, target.project_id.as_deref()));
         }
-        let choices = target.project_choices.as_deref().unwrap_or_default();
-        let project = choices
-            .iter()
+        let project = { target.choices().iter() }
             .find(|one| Some(one.id.as_str()) == self.project.as_deref())?;
         Some((target, Some(&project.id)))
     }
@@ -89,8 +102,9 @@ impl Main {
         let offered = self.links_offered()
             && row.listed
             && row.runs_under.is_none()
+            && self.handoff.may_move != Some(false)
             && Handoff::may_start(row.handoff.as_deref());
-        offered.then(|| !row.state.is_running() && !self.handoff.moving.contains(&row.id))
+        offered.then(|| !row.state.is_running() && !self.handoff.moving.contains_key(&row.id))
     }
 
     pub fn ask_move(&mut self, thread: &str) {
@@ -108,21 +122,24 @@ impl Main {
             picked: None,
             project: None,
             targets: None,
-            along: Vec::new(),
+            along: cwd.is_empty().then(Vec::new),
         });
         self.call(handoff::options(thread), move |main, answer| {
             if let Some(dialog) = main.move_question(number) {
                 dialog.targets = Some(
                     answer
-                        .map(|answer| handoff::targets(&answer))
-                        .map_err(|refusal| refusal_words(&refusal)),
+                        .map_err(|refusal| refusal_words(&refusal))
+                        .and_then(|answer| handoff::targets(&answer)),
                 );
             }
         });
         if !cwd.is_empty() {
             self.call(handoff::status(&cwd), move |main, answer| {
-                if let (Some(dialog), Ok(status)) = (main.move_question(number), answer) {
-                    dialog.along = handoff::goes_along(&status);
+                if let Some(dialog) = main.move_question(number) {
+                    dialog.along = Some(match answer {
+                        Ok(status) => handoff::goes_along(&status),
+                        Err(_) => vec!["Could not read the branch and changes".to_owned()],
+                    });
                 }
             });
         }
@@ -165,27 +182,73 @@ impl Main {
         let label = dialog.chosen().map(|target| target.label.clone());
         let (title, label) = (dialog.title.clone(), label.unwrap_or_default());
         self.handoff.dialog = None;
-        self.notice = None;
-        self.handoff.moving.insert(thread.to_owned());
+        self.handoff.moving.insert(thread.to_owned(), label.clone());
+        self.handoff.unsure.remove(thread);
+        // A failed move that is tried again is still on the row until the new one is there.
+        let before = self.handoff_of(thread).map(|one| one.handoff_id.clone());
         let call = handoff::start(thread, environment, project);
         let thread = thread.to_owned();
         self.call(call, move |main, answer| {
             main.handoff.moving.remove(&thread);
             let Err(refusal) = answer else { return };
-            // The thread's own notice says it, where it has one.
-            let said = main
-                .view
-                .shell
-                .thread(&thread)
-                .and_then(|row| row.handoff.as_deref())
-                .is_some_and(|handoff| handoff.state == "failed");
-            if !said {
-                main.notice = Some(format!(
-                    "Could not move “{title}” to {label}: {}",
-                    refusal_words(&refusal)
-                ));
+            let row = main.handoff_of(&thread);
+            let state = row.map_or("", |one| one.state.as_str());
+            // It has arrived, or the thread's own notice says why not.
+            if state == "departed"
+                || state == "failed" && row.map(|one| &one.handoff_id) != before.as_ref()
+            {
+                return;
             }
+            if state == "departing" || unanswered(&refusal) {
+                main.handoff.unsure.insert(thread);
+                main.notify(
+                    Notice::warning(format!("No answer about moving “{title}” to {label}"))
+                        .text(UNSURE),
+                );
+                return;
+            }
+            main.notify(
+                Notice::error(format!("Could not move “{title}” to {label}"))
+                    .text(refusal_words(&refusal)),
+            );
         });
+    }
+
+    fn handoff_of(&self, thread: &str) -> Option<&Handoff> {
+        self.view.shell.thread(thread)?.handoff.as_deref()
+    }
+
+    /// The machine that is being asked to take the open thread, before the server says so.
+    #[must_use]
+    pub fn asking_to_move(&self) -> Option<&str> {
+        let label = self.handoff.moving.get(self.thread_id()?)?;
+        let under_way = self.open_handoff().is_some_and(|one| one.state != "failed");
+        (!under_way).then_some(label)
+    }
+
+    /// The open thread's move was sent and no answer came.
+    #[must_use]
+    pub fn move_unsure(&self) -> bool {
+        self.thread_id()
+            .is_some_and(|thread| self.handoff.unsure.contains(thread))
+    }
+
+    /// Asks what this session may do, on every configuration that offers links.
+    pub(super) fn check_move_session(&mut self) {
+        if !self.links_offered() {
+            return;
+        }
+        self.get_file(
+            Source::Own(usage::SESSION.to_owned()),
+            |_| None,
+            |main, file| {
+                // A check that failed says nothing, and the server refuses what may not be done.
+                let session = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice::<serde_json::Value>(&file.bytes).ok());
+                main.handoff.may_move = session.map(|session| handoff::may_move(&session));
+            },
+        );
     }
 
     /// The move of the open thread that has something to say.
@@ -216,11 +279,18 @@ impl Main {
         }
         self.call(handoff::cancel(thread, handoff), move |main, answer| {
             main.handoff.cancelling.remove(&id);
-            if let Err(refusal) = answer {
-                main.notice = Some(format!(
-                    "Could not cancel the move: {}",
-                    refusal_words(&refusal)
-                ));
+            match answer {
+                Ok(_) => {}
+                Err(refusal) if unanswered(&refusal) => {
+                    main.notify(
+                        Notice::warning("No answer about keeping the thread here").text(UNSURE),
+                    );
+                }
+                Err(refusal) => {
+                    main.notify(
+                        Notice::error("Could not cancel the move").text(refusal_words(&refusal)),
+                    );
+                }
             }
         });
     }
@@ -245,8 +315,8 @@ impl Main {
             }
             main.handoff.links = Some(
                 answer
-                    .map(|answer| handoff::links(&answer))
-                    .map_err(|refusal| refusal_words(&refusal)),
+                    .map_err(|refusal| refusal_words(&refusal))
+                    .and_then(|answer| handoff::links(&answer)),
             );
         });
     }
