@@ -56,7 +56,12 @@ Each of these is refused, never half accepted:
 - `/api/auth/connect-devices/approve` always fails with
   `connect_device_approve_failed`: no device can wait without cloud accounts.
   Known devices are listed and can be revoked.
-- Cloud accounts, development token, desktop mode, managed policy.
+- Cloud accounts, development token, managed policy.
+
+For `--mode desktop` and `--dev-url` (given by `talia-server` as the services
+`Desktop` and `DevWeb`): the policy, the cookie's name, the pages whose cookie
+counts, the day-long startup code and the desktop app's credential
+(`desktop.rs`), compared with upstream's recorded values.
 
 `queued-run.edit` with the text `/logout` and no `attachments` signs the
 provider out if the queued message has none. `authorize` cannot see that;

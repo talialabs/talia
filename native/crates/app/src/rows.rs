@@ -391,7 +391,7 @@ fn markdown(
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
-    code_blocks_view::frames(markdown, look, &key, words, code)
+    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)

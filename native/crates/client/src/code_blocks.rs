@@ -188,6 +188,29 @@ fn dot_file(word: &str) -> bool {
         && letters.all(|next| lettered(next) || "_.-".contains(next))
 }
 
+/// The command a block offers to run in a terminal, as the web app's `canRun` decides it: one
+/// line of a shell, written to its end, with nothing in it that would show otherwise than it runs.
+#[must_use]
+pub fn runnable<'a>(language: &str, code: &'a str) -> Option<&'a str> {
+    let shell = matches!(
+        language,
+        "sh" | "bash" | "zsh" | "fish" | "shell" | "powershell" | "pwsh"
+    );
+    let line = code.strip_suffix('\n')?;
+    let command = code.trim();
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}'
+                | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}'
+                | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{110bd}' | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}' | '\u{e0001}' | '\u{e0020}'..='\u{e007f}')
+    };
+    let can = shell && !command.is_empty() && !command.ends_with('\\') && !line.chars().any(hidden);
+    can.then_some(command)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,5 +249,21 @@ mod tests {
     #[test]
     fn inline_code_is_no_fence() {
         assert!(fences("```a` b\ntext\n").is_empty());
+    }
+
+    #[test]
+    fn only_a_whole_line_of_a_shell_can_be_run() {
+        assert_eq!(runnable("sh", "  cargo test -q\n"), Some("cargo test -q"));
+        for (language, code) in [
+            ("rust", "cargo test\n"),
+            ("sh", "cargo test"),
+            ("sh", "cd a\nmake\n"),
+            ("sh", "make \\\n"),
+            ("sh", "\n"),
+            ("bash", "echo \u{202e}txt\n"),
+            ("bash", "a\tb\n"),
+        ] {
+            assert_eq!(runnable(language, code), None, "{language} {code:?}");
+        }
     }
 }
