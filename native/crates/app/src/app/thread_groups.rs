@@ -12,6 +12,8 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::group_icon;
+use talia_native_client::project_setup::icon as project_icon;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
@@ -141,8 +143,8 @@ impl App {
         let icon = match &asks {
             Asks::Rename(group) => Some(IconEdit::new(
                 group.icon.as_ref(),
-                crate::sidebar::colour(&group.name),
-                crate::sidebar::monogram(&group.name),
+                group_icon::color_index(project_icon::color(&group.name)),
+                project_icon::monogram(&group.name),
             )),
             Asks::Add { .. } | Asks::Dissolve(_) => None,
         };
