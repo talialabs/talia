@@ -9,8 +9,8 @@
 //!    whoever else wants it.
 //!
 //! Do not read keys for a command anywhere else: what has no line here does nothing. A held key
-//! does not repeat a command. A condition of a binding that is not filled in yet (`previewFocus`,
-//! `assistantSelection`) belongs in [`Main::key_context`].
+//! does not repeat a command. A condition of a binding that [`Main::key_context`] does not fill in
+//! is false.
 
 use std::rc::Rc;
 
@@ -18,11 +18,12 @@ use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
 
+use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{composer, right_panel, terminal_view};
+use crate::{composer, quotes_view, right_panel, terminal_view};
 
 #[derive(Default)]
 pub struct State {
@@ -46,6 +47,11 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 
 /// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
+    // Bound while a part of an answer is selected.
+    ("chat.citeSelection", Reach::Thread, |main, tx| {
+        quotes_view::cite(main, tx);
+        true
+    }),
     ("chat.new", Reach::List, |main, tx| {
         main.new_thread();
         composer::focus(tx);
@@ -137,7 +143,6 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
-    "chat.citeSelection",
     "chat.find",
     "chat.newLocal",
     "chat.newWithoutProject",
@@ -256,12 +261,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
-    // While a terminal has the keyboard its keys are the program's, but for the thread before and
-    // after; what it leaves comes back here. Escape is first for whatever is open.
-    let in_terminal = tx
+    // While a terminal or a web page has the keyboard its keys are the program's, but for the
+    // thread before and after; what it leaves comes back here. Escape is first for whatever is open.
+    let in_program = tx
         .focused()
-        .is_some_and(|key| key.starts_with(&terminal_view::key("")));
-    let kept = in_terminal && !matches!(command.as_str(), "thread.previous" | "thread.next");
+        .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
+    let kept = in_program && !matches!(command.as_str(), "thread.previous" | "thread.next");
     if first && (kept || command == "thread.stop") {
         return false;
     }
@@ -320,6 +325,8 @@ impl Main {
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
             usage_page_open: self.page() == Some(Page::Usage),
+            preview_focus: focused.is_some_and(|key| key == PAGE || key == ADDRESS),
+            assistant_selection: self.citable().is_some(),
             ..Context::default()
         }
     }

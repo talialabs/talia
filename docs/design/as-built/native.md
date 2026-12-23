@@ -16,6 +16,10 @@ What `native/` does with a thread. The layout of the workspace is in
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
+| A code block | its file or language, a wrap switch (on at first), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
+| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`) | `client/src/code_blocks/table.rs` |
+| A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
+| A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 
 ## What surprised
@@ -29,6 +33,9 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
+- Rune's own drawing of a diagram it cannot draw is the bare source, with no
+  head, so the app gives it a renderer of its own. A renderer keeps Rune from
+  caching a text, so only a text with a diagram has one.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -46,7 +53,44 @@ What `native/` does with a thread. The layout of the workspace is in
 - A key press goes through the server's bindings (`config.keybindings`, so a key changed in the web app works at once) to a command
   (`client/src/shortcuts.rs`, the web app's matching, recorded from its code by `client/tests/upstream/keys.mjs`) and the command to
   its function (`DONE` in `app/src/app/shortcuts.rs`; the head of that file says how to add one). `WAITING` there names the commands
-  without a function. The menu bar's entries still show and take the default keys.
+  without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
+  only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
+
+Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
+
+- Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
+  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
+  (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
+  `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
+  `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
+  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
+  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+- `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
+  (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
+- `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
+- Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
+- The settings page "Keybindings" (take it out of `NOT_BUILT`): list, search, record, conflicts, remove, reset
+  (`server.upsertKeybinding`, `server.removeKeybinding`; `components/settings/KeybindingsSettings.tsx` and `.logic.ts`).
+  It is this row's alone.
+- The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
+- Then every one of the default commands gets its line here: works, or waits for which row of the audit.
+
+## Quoting an answer
+
+"Cite" over a selected part of an answer, its comment, and the card of a sent
+quote: `client/src/quotes.rs` and `quotes/stream.rs`, `app/src/app/quotes.rs`,
+`app/src/quotes_view.rs`. The words of a message carry a quote as its link; the
+field shows the link as a chip (a `TextEdit` pill whose id is the link), and the
+draft is kept as the words (`Main::draft_words`).
+
+- A quote's place is counted in the answer as the web app reads it off the page.
+  `stream.rs` builds the same text from the Markdown, compared with the web
+  app's own code on a page made of it (`client/tests/upstream/quotes.mjs`).
+- Which of two equal texts is selected comes from Rune's keys on its path
+  (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
+  the first of them win again.
+- Missing: the chip's pencil (a press on the chip opens the comment), a press on
+  the card of another thread only opens that thread, and dictating a comment.
 
 ## The terminal
 
@@ -64,6 +108,47 @@ A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
 - Not tried: a Mac, an input method, a screen reader over the grid.
+
+## The preview browser
+
+A tab of the panel: "+" → Browser, where the server has one. Rune has no web
+view, so the app does what the web app does in an ordinary browser: the server's
+headless Chrome draws the page and `/api/preview-stream/ws` sends pictures of it,
+with the pointer and the keys going back. `client/src/browser.rs` and
+`browser/stream.rs`, `app/src/app/browser.rs`, `app/src/browser_view.rs`, tests
+with a real page in `app/tests/it/browser.rs`.
+
+- A picture is read on the socket's task and put into the image (`rune::Pixels`),
+  which draws that image again and nothing else: a page that rests draws nothing.
+- Only the tab that is shown has a socket. A tab the agent opens gets a tab of
+  the panel, and opens the panel if it is put away.
+- The page takes its size from whoever moves it, so the size is said again when
+  control comes to you.
+- Missing: choosing files for the page, sound, input methods, the web app's
+  floating small player, its zoom and device sizes, screenshots and picking an
+  element for the agent.
+
+## Devices
+
+A tab of the panel: "+" → Device, as the web app's `components/device`: the
+setup, the list, and one device's screen with its buttons, in a flat frame.
+`client/src/devices.rs` and `devices/` (what the server says, the words, the
+input messages, the screen's sockets), `app/src/app/devices.rs`,
+`app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
+
+- Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
+  Android emulator's only stream is H.264, which the app does not decode, so it
+  takes screenshots while the tab is shown (up to four a second after a press,
+  one a second at rest, none while the window is behind others). A Simlock pool
+  is taken the same way. A picture
+  equal to the last one draws nothing.
+- Only the tab that is shown watches. A device that an agent opens gets a tab; a
+  tab you closed stays closed.
+- Tried only against made-up pictures: the iOS stream and turning it, Simlock
+  and EAS hosts.
+- Missing: the 3D phones and foldables, the floating player, device tools
+  (appearance, text size and the rest), the accessibility overlay, renaming a
+  tab, sound.
 
 ## The frame around it
 
@@ -148,9 +233,28 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
-- The web opens on its Limits tab; the native app has none yet and opens on Cost.
-- Not built: Limits, the filter of providers, a model's dialog, model prices,
-  several environments, keeping the chosen period and metric across starts.
+- The Limits tab (the one it opens on) pools every login of a provider:
+  `client/src/usage/pools.rs`, recorded from the web's code by
+  `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
+- The access question needs the session's scopes,
+  which only `GET /api/auth/session` says (`Source::Own`).
+- Not built: redeeming a reset credit (they are only counted), the filter of
+  providers, a model's dialog, model prices, several environments, keeping the
+  chosen period and metric across starts.
+
+## Keys, notifications, "looked at"
+
+- The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so
+  the user's own apply. ⌘K goes to the sidebar's search: there is no command
+  palette. The web's number badges on held ⌘ are not built.
+- When to tell of a thread (`client/src/alerts.rs`) is checked against the web
+  coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
+  under Settings, General, as there. Not built: "Sound only", in-app toasts.
+- macOS posts only from the `talia.app` bundle (`scripts/mac-app`), after the
+  user allows it; `cargo run` can post nothing. Not tried on a Mac with a
+  person at it.
+- `client/src/activity.rs` sends what the web app's activity reporter sends, so
+  the server fetches the open folder while the window is looked at.
 
 ## What is missing
 

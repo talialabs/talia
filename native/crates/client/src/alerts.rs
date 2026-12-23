@@ -1,1 +1,718 @@
-//! Notifications, the badge, the keys for threads and the search: the requests, and what their answers mean.
+//! Being told that a turn ended, failed, or waits for the user: when to say so, and what.
+//!
+//! The web app's `ThreadNotificationCoordinator` and its `.logic.ts`, with what they stand on:
+//! `resolveThreadListStatus`, `presentThreadShell`, the roll-up of what subagents and side chats
+//! ask (`pendingSubagentRequestsByThread`) and `effectiveSnoozed`. All of it is pure: the time is
+//! given, and nothing here shows anything.
+
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+
+use crate::shell::ThreadRow;
+use crate::store::Store;
+use crate::time::{Millis, millis, optional};
+use crate::wire::Thread;
+
+/// A completion by a progress wake waits this long: a final wake can start right after one
+/// (`RELEASED_COMPLETION_GRACE_MS`).
+pub const GRACE: Millis = 5_000;
+
+/// What of a thread decides whether it is worth telling.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Facts {
+    status: String,
+    latest_run: Option<String>,
+    activity_status: Option<Option<String>>,
+    blocked_on_wait: bool,
+    error_class: Option<String>,
+    request: Option<Request>,
+    /// Work in the background that holds the run's end (`backgroundWorkHoldsCompletion`).
+    held: bool,
+    /// Background work waits for something only the user can do.
+    user_action: bool,
+    /// When the newest of an open question and such a wait began.
+    asked_at: Option<Millis>,
+    /// A monitor, not a watch of a pull request, is running.
+    monitor: bool,
+    guests: u64,
+    requested_at: Option<Millis>,
+    completed_at: Option<Millis>,
+    updated_at: Option<Millis>,
+    visited_at: Option<Millis>,
+    stop_requested: bool,
+    quiet: bool,
+    background_wake: bool,
+    snoozed_until: Option<Millis>,
+    snoozed_at: Option<Millis>,
+    parent: Option<String>,
+    subagent: bool,
+    side_chat: bool,
+    workflow_step: bool,
+    /// A subagent that its provider runs, which asks on its parent.
+    provider_native: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Request {
+    id: String,
+    kind: String,
+    created_at: Option<Millis>,
+    user_only: bool,
+}
+
+impl Facts {
+    #[must_use]
+    pub fn of(thread: &Thread) -> Self {
+        let tasks = &thread.pending_background_tasks;
+        let request = thread.pending_runtime_request.as_ref().map(|one| Request {
+            id: one.id.clone(),
+            kind: one.kind.clone(),
+            created_at: optional(one.created_at.as_ref()),
+            user_only: one.user_only,
+        });
+        let asked_at = request
+            .as_ref()
+            .filter(|one| one.kind == "user_input")
+            .and_then(|one| one.created_at);
+        let waits = tasks.iter().filter(|task| task.needs_user_action);
+        let asked_at = waits
+            .filter_map(|task| optional(task.needs_user_action_at.as_ref()))
+            .fold(asked_at, |newest, at| newest.max(Some(at)));
+        let ended = matches!(
+            thread.status.as_str(),
+            "idle" | "completed" | "failed" | "interrupted" | "cancelled"
+        );
+        let updated_at = millis(&thread.updated_at);
+        let lineage = &thread.lineage;
+        let subagent = lineage.relationship_to_parent.as_deref() == Some("subagent");
+        Self {
+            status: thread.status.clone(),
+            latest_run: thread.latest_run_id.clone(),
+            activity_status: thread.activity_run_status.clone(),
+            blocked_on_wait: thread.blocked_on_thread_wait,
+            error_class: thread.last_error_class.clone(),
+            request,
+            held: tasks.iter().any(|task| {
+                task.awaited || matches!(task.kind.as_str(), "subagent" | "background_task")
+            }),
+            user_action: tasks.iter().any(|task| task.needs_user_action),
+            asked_at,
+            monitor: tasks.iter().any(|task| {
+                task.kind == "monitor" && !task.task_id.starts_with("pull-request-watch:")
+            }),
+            guests: thread.pending_guest_message_count,
+            requested_at: optional(thread.latest_run_requested_at.as_ref()),
+            completed_at: optional(thread.latest_run_completed_at.as_ref())
+                .or(updated_at.filter(|_| ended)),
+            updated_at,
+            visited_at: optional(thread.last_visited_at.as_ref()),
+            stop_requested: thread.latest_run_stop_requested,
+            quiet: thread.latest_run_quiet,
+            background_wake: thread.latest_run_background_wake,
+            snoozed_until: optional(thread.snoozed_until.as_ref()),
+            snoozed_at: optional(thread.snoozed_at.as_ref()),
+            parent: lineage.parent_thread_id.clone(),
+            subagent,
+            side_chat: lineage.side_chat == Some(true),
+            workflow_step: lineage.workflow_step == Some(true),
+            provider_native: subagent && thread.creation_source.as_deref() == Some("provider"),
+        }
+    }
+
+    /// Shown in thread lists, not inside a parent's view (`isListedThreadLineage`).
+    fn listed(&self) -> bool {
+        !self.subagent && !self.side_chat && !self.workflow_step
+    }
+
+    /// What the thread's own open card asks, where an expired login is no question of the agent's.
+    fn asks(&self) -> Option<Asks> {
+        match self.request.as_ref()?.kind.as_str() {
+            "auth_refresh" => None,
+            "user_input" => Some(Asks::Input),
+            _ => Some(Asks::Approval),
+        }
+    }
+
+    fn child_live(&self) -> bool {
+        match &self.activity_status {
+            Some(activity) => activity.is_some(),
+            None => matches!(
+                self.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting"
+            ),
+        }
+    }
+
+    /// `shellRuntime`'s status: work in the background parks the run at idle.
+    fn runtime(&self) -> Option<&str> {
+        let parked = self.held && self.status != "failed";
+        let activity = self.activity_status.as_ref().and_then(Option::as_deref);
+        if parked {
+            Some("idle")
+        } else if self.latest_run.is_some() {
+            activity.or(Some(&self.status))
+        } else {
+            activity
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Asks {
+    Input,
+    /// A question only the user may answer.
+    UserOnly,
+    Approval,
+}
+
+fn raise<'a>(flags: &mut HashMap<&'a str, Asks>, id: &'a str, asks: Asks) {
+    let flag = flags.entry(id).or_insert(asks);
+    *flag = (*flag).max(asks);
+}
+
+/// What subagents and side chats ask, by the thread that shows it.
+fn rolled_up(rows: &[Arc<ThreadRow>]) -> HashMap<&str, Asks> {
+    let by_id: HashMap<&str, &Facts> = rows
+        .iter()
+        .map(|row| (row.id.as_str(), &row.facts))
+        .collect();
+    let mut flags: HashMap<&str, Asks> = HashMap::new();
+    for row in rows {
+        let child = &row.facts;
+        let parent = child.parent.as_deref();
+        if child.side_chat {
+            let asks = child.asks().or(child.user_action.then_some(Asks::Input));
+            if let (Some(parent), Some(asks)) = (parent, asks) {
+                raise(&mut flags, parent, asks);
+            }
+            continue;
+        }
+        if !child.subagent || child.provider_native {
+            continue;
+        }
+        let user_only = child.request.as_ref().is_some_and(|one| one.user_only);
+        let open = (child.child_live() || user_only).then(|| child.asks());
+        let asks = open.flatten().or(child.user_action.then_some(Asks::Input));
+        let asks = match asks {
+            Some(Asks::Input) if user_only || child.user_action => Asks::UserOnly,
+            Some(asks) => asks,
+            None => continue,
+        };
+        // An idle parent that is about to be woken for the question still answers it itself.
+        let asked = child.request.as_ref().and_then(|one| one.created_at);
+        let above = parent.and_then(|parent| by_id.get(parent));
+        if let (Asks::Input, Some(above), Some(asked)) = (asks, above, asked) {
+            let after = |at: Option<Millis>| at.is_some_and(|at| at >= asked);
+            let stopped = matches!(above.status.as_str(), "interrupted" | "cancelled");
+            if above.status == "queued"
+                || !(after(above.requested_at) || stopped && after(above.completed_at))
+            {
+                continue;
+            }
+        }
+        let mut seen = HashSet::from([row.id.as_str()]);
+        let mut next = parent;
+        while let Some(id) = next {
+            if !seen.insert(id) {
+                break;
+            }
+            let above = by_id.get(id);
+            // A live coordinator can answer child questions.
+            if asks == Asks::Input && above.is_none_or(|above| above.child_live()) {
+                break;
+            }
+            raise(&mut flags, id, asks);
+            next = above
+                .filter(|above| above.subagent || above.side_chat)
+                .and_then(|above| above.parent.as_deref());
+        }
+    }
+    flags
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Approval,
+    Input,
+    /// The agent waits on work only the user can finish.
+    Action,
+    /// A guest is waiting on the owner.
+    Request,
+    Preparing,
+    Working,
+    Waiting,
+    Failed,
+    Limited,
+    Ready,
+}
+
+impl Status {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Approval => "approval",
+            Self::Input => "input",
+            Self::Action => "action",
+            Self::Request => "request",
+            Self::Preparing => "preparing",
+            Self::Working => "working",
+            Self::Waiting => "waiting",
+            Self::Failed => "failed",
+            Self::Limited => "limited",
+            Self::Ready => "ready",
+        }
+    }
+
+    fn needs_attention(self) -> bool {
+        matches!(
+            self,
+            Self::Approval
+                | Self::Input
+                | Self::Action
+                | Self::Request
+                | Self::Failed
+                | Self::Limited
+        )
+    }
+}
+
+/// What the coordinator looks at, of one thread at one moment (`ThreadNotificationObservation`).
+#[derive(Clone, Debug, PartialEq)]
+struct Observation {
+    status: Status,
+    /// The status and the request, or the status and the run, while the thread needs attention.
+    attention: Option<String>,
+    request_id: Option<String>,
+    /// The thread is idle and its latest run completed.
+    settled: bool,
+    completed_at: Option<Millis>,
+    background_wake: bool,
+}
+
+fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
+    let own = facts.asks();
+    let approval = own == Some(Asks::Approval);
+    let question = own == Some(Asks::Input) || facts.user_action;
+    let failure = || match facts.error_class.as_deref() {
+        Some("usage_limit") => Status::Limited,
+        _ => Status::Failed,
+    };
+    let status = if approval || below == Some(Asks::Approval) {
+        Status::Approval
+    } else if question || below.is_some() {
+        let card = own == Some(Asks::Input) || below == Some(Asks::Input);
+        if !card && facts.user_action {
+            Status::Action
+        } else {
+            Status::Input
+        }
+    } else if facts.guests > 0 {
+        Status::Request
+    } else {
+        match facts.runtime() {
+            Some("running") if facts.blocked_on_wait => Status::Waiting,
+            Some("preparing") => Status::Preparing,
+            Some("queued" | "starting" | "running" | "waiting") => Status::Working,
+            Some("idle") => Status::Waiting,
+            Some("failed") => failure(),
+            _ => Status::Ready,
+        }
+    };
+    let run_status = facts
+        .latest_run
+        .as_ref()
+        .map(|_| match facts.status.as_str() {
+            "idle" => "completed",
+            status => status,
+        });
+    let status = if status == Status::Ready && run_status == Some("failed") {
+        Status::Failed
+    } else {
+        status
+    };
+    let own_id = || facts.request.as_ref().map(|one| one.id.clone());
+    let request_id = status.needs_attention().then_some(()).and_then(|()| {
+        if approval {
+            own_id()
+        } else if below == Some(Asks::Approval) {
+            None
+        } else if question {
+            own_id()
+        } else {
+            None
+        }
+    });
+    let attention = status.needs_attention().then(|| match &request_id {
+        Some(id) => format!("{}:{id}", status.word()),
+        None => format!(
+            "{}:{}",
+            facts.latest_run.as_deref().unwrap_or_default(),
+            status.word()
+        ),
+    });
+    let completed = status == Status::Ready && run_status == Some("completed");
+    let settled = completed && !(facts.background_wake && facts.monitor);
+    Observation {
+        status,
+        attention,
+        request_id,
+        settled,
+        completed_at: facts.completed_at.filter(|_| settled),
+        background_wake: facts.background_wake,
+    }
+}
+
+/// `isSnoozedForNotification`: a completion that landed during the snooze stays quiet even when
+/// it is heard of after the thread woke.
+fn snoozed(facts: &Facts, below: Option<Asks>, completed: Option<Millis>, now: Millis) -> bool {
+    let at = |now: Millis| {
+        let asleep = facts.snoozed_until.is_some_and(|until| until > now);
+        asleep && !raised_hand(facts, below)
+    };
+    if at(now) {
+        return true;
+    }
+    let Some(completed) = completed else {
+        return false;
+    };
+    if facts.snoozed_at.is_some_and(|since| completed < since) {
+        return false;
+    }
+    at(completed)
+}
+
+/// Only a request for the user or a fresh failure ends a snooze early.
+fn raised_hand(facts: &Facts, below: Option<Asks>) -> bool {
+    let kind = facts.request.as_ref().map(|one| one.kind.as_str());
+    if kind.is_some_and(|kind| kind != "user_input") {
+        return true;
+    }
+    if kind.is_some() || facts.user_action {
+        let asked_before = matches!(
+            (facts.asked_at, facts.snoozed_at),
+            (Some(asked), Some(snoozed)) if asked <= snoozed
+        );
+        if !asked_before {
+            return true;
+        }
+    }
+    if below.is_some() || facts.guests > 0 {
+        return true;
+    }
+    if facts.runtime() != Some("failed") {
+        return false;
+    }
+    let failed_at = if facts.latest_run.is_some() && facts.status == "failed" {
+        facts.completed_at
+    } else {
+        facts.updated_at
+    };
+    match (facts.snoozed_at, failed_at) {
+        (None, _) => true,
+        (Some(snoozed), Some(failed)) => failed > snoozed,
+        (Some(_), None) => false,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Input,
+    Completion,
+}
+
+/// Something worth telling.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alert {
+    pub thread: String,
+    pub kind: Kind,
+    pub status: Status,
+    /// The thread's title.
+    pub body: String,
+    /// Until when the thread had been seen: a later visit, from anywhere, has read the alert.
+    pub visited_at: Option<Millis>,
+}
+
+impl Alert {
+    #[must_use]
+    pub fn title(&self) -> &'static str {
+        match (self.kind, self.status) {
+            (Kind::Completion, _) => "Thread completed",
+            (_, Status::Approval) => "Approval needed",
+            (_, Status::Limited) => "Usage limit reached",
+            (_, Status::Failed) => "Thread failed",
+            (_, Status::Request) => "Guest request",
+            _ => "Input needed",
+        }
+    }
+}
+
+struct Seen {
+    row: Arc<ThreadRow>,
+    below: Option<Asks>,
+    observation: Observation,
+}
+
+struct Release {
+    /// The completion it is for.
+    at: Millis,
+    /// None while the list is stale.
+    due: Option<Millis>,
+}
+
+/// The threads as last seen, and what has been told about them
+/// (`createThreadNotificationGate`).
+#[derive(Default)]
+pub struct Watch {
+    seen: HashMap<String, Seen>,
+    /// The newest completion already told, or deliberately skipped.
+    handled: HashMap<String, Millis>,
+    releases: HashMap<String, Release>,
+    /// Requests seen since the thread last stopped needing attention.
+    attended: HashMap<String, HashSet<String>>,
+}
+
+impl Watch {
+    /// The list is not live: what waits out its grace waits for the list too.
+    pub fn pause(&mut self) {
+        for release in self.releases.values_mut() {
+            release.due = None;
+        }
+    }
+
+    /// Takes the list as it is now.
+    pub fn list(&mut self, rows: &[Arc<ThreadRow>], now: Millis) -> Vec<Alert> {
+        let flags = rolled_up(rows);
+        let mut alerts = Vec::new();
+        let mut listed = HashSet::new();
+        for row in rows.iter().filter(|row| row.facts.listed()) {
+            let id = row.id.as_str();
+            listed.insert(id);
+            let below = flags.get(id).copied();
+            let prior = self.seen.get(id);
+            let unchanged =
+                prior.is_some_and(|seen| Arc::ptr_eq(&seen.row, row) && seen.below == below);
+            let waits = self
+                .releases
+                .get(id)
+                .is_some_and(|release| release.due.is_none());
+            if unchanged && !waits {
+                continue;
+            }
+            let prior = prior.map(|seen| seen.observation.clone());
+            let observation = observe(&row.facts, below);
+            let kind = self.observe(id, prior.as_ref(), &observation, &row.facts, below, now);
+            if let Some(kind) = kind {
+                alerts.push(alert(row, kind, observation.status));
+            }
+            let seen = Seen {
+                row: Arc::clone(row),
+                below,
+                observation,
+            };
+            self.seen.insert(id.to_owned(), seen);
+        }
+        self.seen.retain(|id, _| listed.contains(id.as_str()));
+        self.handled.retain(|id, _| listed.contains(id.as_str()));
+        self.releases.retain(|id, _| listed.contains(id.as_str()));
+        self.attended.retain(|id, _| listed.contains(id.as_str()));
+        alerts
+    }
+
+    fn observe(
+        &mut self,
+        id: &str,
+        prior: Option<&Observation>,
+        next: &Observation,
+        facts: &Facts,
+        below: Option<Asks>,
+        now: Millis,
+    ) -> Option<Kind> {
+        // Stopped and silent runs never tell of completion.
+        let silenced =
+            facts.stop_requested || facts.quiet || snoozed(facts, below, next.completed_at, now);
+        // The grace survives updates that keep the wake's completion; anything else ends it.
+        let pending = self.releases.remove(id);
+        if let Some(mut release) = pending
+            && Some(release.at) == next.completed_at
+            && !silenced
+        {
+            release.due.get_or_insert(now + GRACE);
+            self.releases.insert(id.to_owned(), release);
+            return None;
+        }
+        if (prior.is_none() || silenced)
+            && let Some(at) = next.completed_at
+        {
+            let handled = self.handled.entry(id.to_owned()).or_insert(at);
+            *handled = (*handled).max(at);
+        }
+        let fresh = self.attend(id, prior, next);
+        prior?;
+        if fresh {
+            return Some(Kind::Input);
+        }
+        let at = next.completed_at.filter(|_| next.settled)?;
+        if self.handled.get(id).is_some_and(|handled| at <= *handled) {
+            return None;
+        }
+        if next.background_wake {
+            let release = Release {
+                at,
+                due: Some(now + GRACE),
+            };
+            self.releases.insert(id.to_owned(), release);
+            return None;
+        }
+        self.handled.insert(id.to_owned(), at);
+        Some(Kind::Completion)
+    }
+
+    /// Whether the thread needs attention for something new. A request with an id is told once.
+    fn attend(&mut self, id: &str, prior: Option<&Observation>, next: &Observation) -> bool {
+        let Some(attention) = &next.attention else {
+            self.attended.remove(id);
+            return false;
+        };
+        if next.request_id.is_none() {
+            return prior.and_then(|prior| prior.attention.as_ref()) != Some(attention);
+        }
+        let seen = self.attended.entry(id.to_owned()).or_default();
+        seen.insert(attention.clone())
+    }
+
+    /// The completions whose grace is over.
+    pub fn due(&mut self, now: Millis) -> Vec<Alert> {
+        let over: Vec<String> = self
+            .releases
+            .iter()
+            .filter(|(_, release)| release.due.is_some_and(|due| due <= now))
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut alerts = Vec::new();
+        for id in over {
+            let Some(release) = self.releases.remove(&id) else {
+                continue;
+            };
+            self.handled.insert(id.clone(), release.at);
+            if let Some(seen) = self.seen.get(&id) {
+                alerts.push(alert(&seen.row, Kind::Completion, seen.observation.status));
+            }
+        }
+        alerts
+    }
+
+    /// When [`Watch::due`] has something next.
+    #[must_use]
+    pub fn next_due(&self) -> Option<Millis> {
+        self.releases
+            .values()
+            .filter_map(|release| release.due)
+            .min()
+    }
+
+    /// Until when a thread has been seen, from anywhere.
+    #[must_use]
+    pub fn visited_at(&self, thread: &str) -> Option<Millis> {
+        self.seen.get(thread)?.row.facts.visited_at
+    }
+
+    #[must_use]
+    pub fn lists(&self, thread: &str) -> bool {
+        self.seen.contains_key(thread)
+    }
+}
+
+fn alert(row: &ThreadRow, kind: Kind, status: Status) -> Alert {
+    Alert {
+        thread: row.id.clone(),
+        kind,
+        status,
+        body: row.title.clone(),
+        visited_at: row.facts.visited_at,
+    }
+}
+
+/// What the device does with alerts (`notificationMode`). The web app's "Sound only" is not here:
+/// this app plays no sounds of its own, only the system's with a notification.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Off,
+    Notifications,
+    WithSound,
+}
+
+impl Mode {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Notifications, Self::WithSound];
+
+    /// As the web app writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Notifications => "notifications",
+            Self::WithSound => "notifications-and-sound",
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Notifications => "Notifications only",
+            Self::WithSound => "Notifications with sound",
+        }
+    }
+}
+
+/// The two settings of the web app's "Notifications" that this app has. Off until chosen, as there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Preferences {
+    pub mode: Mode,
+    /// Finished turns stay quiet; approvals, questions and failures still tell.
+    pub only_when_needed: bool,
+}
+
+impl Preferences {
+    /// Whether an alert of this kind is told at all.
+    #[must_use]
+    pub fn tells(self, kind: Kind) -> bool {
+        self.mode != Mode::Off && !(self.only_when_needed && kind == Kind::Completion)
+    }
+}
+
+const FILE: &str = "notifications.json";
+
+impl Store {
+    #[must_use]
+    pub fn alerts(&self) -> Preferences {
+        let kept = std::fs::read_to_string(self.folder().join(FILE));
+        let kept: Value = kept
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        let mode = Mode::ALL
+            .into_iter()
+            .find(|mode| kept["notificationMode"] == mode.word());
+        Preferences {
+            mode: mode.unwrap_or_default(),
+            only_when_needed: kept["notificationsOnlyWhenNeeded"] == true,
+        }
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_alerts(&self, preferences: Preferences) -> io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        let value = json!({
+            "notificationMode": preferences.mode.word(),
+            "notificationsOnlyWhenNeeded": preferences.only_when_needed,
+        });
+        std::fs::write(self.folder().join(FILE), talia_json::stringify(&value))
+    }
+}
+
+#[cfg(test)]
+mod tests;

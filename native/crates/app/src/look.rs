@@ -6,6 +6,7 @@ use rune::tok::TextStyle;
 use rune::{Color, Shadow, hex};
 use rune_kit::syntax::Syntax;
 use rune_kit::{Kit, MarkdownStyle, PaletteSeed};
+use talia_native_client::preferences::Device;
 
 pub struct Look {
     pub kit: Kit,
@@ -43,7 +44,12 @@ pub struct Look {
     pub waiting: Color,
     pub done: Color,
     pub failed: Color,
+    /// Added and removed lines, and their counts.
+    pub added: Color,
+    pub removed: Color,
     pub markdown: MarkdownStyle,
+    /// Links, and the chips of quotes in the message field.
+    pub link: Color,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -105,6 +111,23 @@ fn color(text: &str) -> Color {
 }
 
 impl Look {
+    /// The light and the dark look, as this device chose.
+    #[must_use]
+    pub fn both(device: &Device) -> [Self; 2] {
+        [false, true].map(|dark| {
+            let mut look = Self::new(dark);
+            // Tailwind's blue and orange, as the web app's "Blue & orange" of the diff colours.
+            if device.value("diffColorScheme") == "blue-orange" {
+                let c = |light: &str, night: &str| color(if dark { night } else { light });
+                look.added = c("#155dfc", "#51a2ff");
+                look.removed = c("#f54900", "#ff8904");
+                look.kit.roles.added = Some(look.added);
+                look.kit.roles.removed = Some(look.removed);
+            }
+            look
+        })
+    }
+
     #[must_use]
     pub fn new(dark: bool) -> Self {
         let c = |light: &str, night: &str| color(if dark { night } else { light });
@@ -125,6 +148,10 @@ impl Look {
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(22.75))
             .link(link)
+            // Underlined only under the pointer, as in the web app.
+            .link_underline(link.alpha(0.0))
+            // A globe before a link to a web page, GitHub's mark for github.com.
+            .link_icons(14.0, 3.0)
             // Text in a list starts 20 in, as in the web app.
             .list(20.0, 4.0)
             // The bar and the outline are drawn around it, in `rows.rs`.
@@ -178,7 +205,10 @@ impl Look {
             waiting: c("#784b00", "#e6ac3d"),
             done: c("#006a0f", "#5ed56b"),
             failed: c("#ab0000", "#ff786c"),
+            added: c("#006a0f", "#5ed56b"),
+            removed: c("#ab0000", "#ff786c"),
             markdown,
+            link,
         }
     }
 
