@@ -32,7 +32,13 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
     let via = main.machine_name().to_owned();
     let working = read.view().is_some_and(linked::working);
     let body = match read.view() {
-        Some(_) => conversation(dark, read, machine, thread, main.linked_revision()),
+        Some(_) => conversation(
+            dark,
+            read,
+            machine,
+            thread,
+            broadcast_view::of_main(main, main.linked_revision()),
+        ),
         None => waiting(look, read, machine, thread),
     };
     let warning = read.view().and(read.failure()).map(|failure| {
@@ -245,7 +251,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 })
             }),
         )
-        .virtual_rows_version(broadcast_view::version(app, revision))
+        .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {
             let read = app.main()?.linked(&of_height.0, &of_height.1)?;
             Some(thread::estimate(read.rows.get(index)?))
