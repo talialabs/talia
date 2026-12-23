@@ -4,7 +4,7 @@
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
-use crate::app::places::{Adding, SOURCES, Step};
+use crate::app::places::{Adding, Step};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -31,7 +31,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         })
         .on_key(key)
         .child(head(look, adding))
-        .child(body(look, adding))
+        .child(body(look, main, adding))
         .children(adding.error.as_ref().map(|error| {
             row()
                 .key("add-error")
@@ -173,7 +173,7 @@ fn line(look: &Look, key: String, name: String, on: bool) -> El {
     if on { line.fill(look.hover) } else { line }
 }
 
-fn body(look: &Look, adding: &Adding) -> El {
+fn body(look: &Look, main: &Main, adding: &Adding) -> El {
     let body = col()
         .key("add-rows")
         .role("listbox")
@@ -186,31 +186,7 @@ fn body(look: &Look, adding: &Adding) -> El {
             .px(10.0)
             .items_center()
             .child(text("Sources").font(TINY).color(look.muted));
-        let sources = SOURCES.iter().enumerate();
-        let sources = sources.map(|(index, (step, key, title, said))| {
-            let on = adding.highlighted() == Some(index);
-            let sign = match step {
-                Step::Folder => &icons::FOLDER_PLUS,
-                _ => &icons::BRANCH,
-            };
-            let row = line(look, (*key).to_owned(), (*title).to_owned(), on)
-                .py(5.0)
-                .child(icon(sign, 16.0).color(look.muted))
-                .child(
-                    col()
-                        .gap(2.0)
-                        .child(text(*title).font(SMALL_MEDIUM).color(look.text))
-                        .child(text(*said).font(TINY).color(look.muted)),
-                )
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.choose_source(step.clone());
-                        focus(main, tx);
-                    }
-                });
-            // The dialog opens on the first.
-            if index == 0 { row.autofocus() } else { row }
-        });
+        let sources = crate::starts_view::sources(look, main, adding.highlighted());
         return body.child(title).children(sources);
     }
     let mut rows = Vec::new();

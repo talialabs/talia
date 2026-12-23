@@ -1,0 +1,100 @@
+//! Held against the web app's own code (`tests/upstream/links.mjs`).
+
+use serde_json::{Value, json};
+
+use super::*;
+
+fn expected() -> Value {
+    let text = include_str!("../../tests/upstream/expected/links.json");
+    serde_json::from_str(text).unwrap()
+}
+
+#[test]
+fn a_thread_link_is_read_as_the_web_app_reads_it() {
+    let expected = expected();
+    let origins: Vec<&str> = expected["origins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|origin| origin.as_str().unwrap())
+        .collect();
+    for case in expected["links"].as_array().unwrap() {
+        let href = case["href"].as_str().unwrap();
+        let link = thread_link(href, &origins);
+        let read = link.as_ref().map_or(Value::Null, |link| {
+            json!({"environment": link.environment, "thread": link.thread, "hosted": link.hosted})
+        });
+        assert_eq!(read, case["link"], "{href}");
+        let candidates = link.map_or(Value::Null, |link| json!(link.candidates("own")));
+        assert_eq!(candidates, case["candidates"], "{href}");
+    }
+}
+
+#[test]
+fn change_requests_and_issues_open_where_the_web_app_opens_them() {
+    let expected = expected();
+    let identities: Vec<Option<Identity>> =
+        serde_json::from_value(expected["identities"].clone()).unwrap();
+    let ids: Vec<String> = (0..identities.len()).map(|at| format!("p{at}")).collect();
+    let mut wrong = Vec::new();
+    for case in expected["cases"].as_array().unwrap() {
+        let url = case["url"].as_str().unwrap();
+        let listed: Vec<Project> = case["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|at| {
+                let at = usize::try_from(at.as_u64().unwrap()).unwrap();
+                Project {
+                    id: &ids[at],
+                    identity: identities[at].as_ref(),
+                }
+            })
+            .collect();
+        let current = case["current"].as_str();
+        let pull = |pull: Option<Pull>| {
+            pull.map_or(Value::Null, |pull| {
+                json!({"project": pull.project, "host": pull.host,
+                       "repository": pull.repository, "number": pull.number})
+            })
+        };
+        let lend = case["lend"].as_bool().unwrap();
+        let open = pull(pull_target(url, &listed, current, lend));
+        let card = pull(preview_target(url, &listed, current));
+        let issue = issue_target(url, &listed, current).map_or(Value::Null, |issue| {
+            json!({"project": issue.project_id, "tracker": issue.tracker,
+                   "host": issue.host, "scope": issue.scope, "key": issue.key})
+        });
+        for (name, got) in [("open", open), ("card", card), ("issue", issue)] {
+            if got != case[name] {
+                wrong.push(format!(
+                    "{name} {url} {:?} {current:?} lend={lend}: {got} instead of {}",
+                    case["projects"], case[name]
+                ));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{}: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(12)]
+    );
+}
+
+#[test]
+fn a_thread_link_says_what_the_chip_says_and_code_is_left_alone() {
+    let words = "See [old name](t3-thread://v1/a) and <t3-thread://v1/b>, \
+                 also https://app.t3.codes/threads/e/c.\n\n\
+                 `[x](t3-thread://v1/code)`\n\n```\nhttps://app.t3.codes/threads/e/d\n```\n\
+                 [PR](https://github.com/a/b/pull/1)";
+    let said = relabel(words, &[], |link, written| {
+        format!("{} [{}]", link.thread, written.unwrap_or("-"))
+    });
+    let expected = "See [a \\[old name\\]](<t3-thread://v1/a>) and [b \\[\\-\\]](<t3-thread://v1/b>), \
+                    also [c \\[\\-\\]](<https://app.t3.codes/threads/e/c>).\n\n\
+                    `[x](t3-thread://v1/code)`\n\n```\nhttps://app.t3.codes/threads/e/d\n```\n\
+                    [PR](https://github.com/a/b/pull/1)";
+    assert_eq!(said, expected);
+    assert_eq!(thread_links(words, &[]).len(), 3);
+}

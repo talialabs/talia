@@ -61,6 +61,7 @@ fn worker() -> (
         commands: Vec::new(),
         followed: Vec::new(),
         watches: Default::default(),
+        dictation: Default::default(),
         kept: None,
     };
     (worker, actions, said)

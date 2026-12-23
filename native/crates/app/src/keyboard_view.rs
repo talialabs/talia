@@ -25,12 +25,12 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Enter if plain && !main.thread_query().is_empty() => {
             if main.open_found() {
-                composer::focus(tx);
+                composer::focus(main, tx);
                 find_view::show(main, tx);
             }
         }
         // The first Escape empties the field, the next one leaves it.
-        Key::Escape if main.thread_query().is_empty() => composer::focus(tx),
+        Key::Escape if main.thread_query().is_empty() => composer::focus(main, tx),
         Key::Escape => main.end_search(),
         _ => return false,
     }

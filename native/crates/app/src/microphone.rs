@@ -1,0 +1,157 @@
+//! This machine's microphone, through Rune. It is open while a [`Recording`] lives, and no longer.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use rune::{
+    AudioInputConfig, AudioInputError, AudioInputState, AudioInputStream, MicPermission, Recorder,
+    Waker,
+};
+use talia_native_client::dictation::RATE;
+
+/// Takes the sound, one channel, from the thread that records.
+pub type Hear = Box<dyn FnMut(&[f32]) + Send>;
+
+/// An open microphone.
+pub struct Recording {
+    /// Samples a second.
+    pub rate: u32,
+    /// Whether the input went away while it recorded. Dropping this closes the microphone.
+    pub lost: Box<dyn Fn() -> bool>,
+}
+
+// The web app's words.
+const NONE: &str = "No microphone found.";
+pub(crate) const REFUSED: &str = if cfg!(target_os = "macos") {
+    "Microphone access is required for voice input. Allow it in System Settings → Privacy & \
+     Security → Microphone."
+} else {
+    "Microphone access is required for voice input."
+};
+const FAILED: &str = "Could not start voice recording.";
+
+/// What the system says to a wish to record.
+pub enum Opened {
+    Recording(Recording),
+    /// The person is being asked. Answers nothing until they have said whether it may.
+    Asking(Box<dyn Fn() -> Option<bool>>),
+}
+
+/// Records this machine's default input. `waker` is told of new sound and of its end.
+///
+/// # Errors
+/// What to tell the user.
+pub fn open(hear: Hear, waker: Option<Waker>) -> Result<Opened, String> {
+    // Asked of a microphone it refuses, macOS gives silence and no error.
+    let permission = Recorder::permission();
+    if matches!(
+        permission,
+        MicPermission::Denied | MicPermission::Restricted
+    ) {
+        return Err(REFUSED.to_owned());
+    }
+    // A stream opened before the person has answered records nothing and says nothing of it.
+    if permission == MicPermission::Undetermined {
+        let answer = Arc::new(Mutex::new(None));
+        let kept = Arc::clone(&answer);
+        Recorder::request_permission(move |said| {
+            *kept.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(said == MicPermission::Granted);
+            if let Some(waker) = waker {
+                waker();
+            }
+        });
+        return Ok(Opened::Asking(Box::new(move || {
+            *answer.lock().unwrap_or_else(PoisonError::into_inner)
+        })));
+    }
+    record(hear, waker, AudioInputStream::open).map(Opened::Recording)
+}
+
+fn record(
+    hear: Hear,
+    waker: Option<Waker>,
+    stream: impl FnOnce(AudioInputConfig) -> Result<AudioInputStream, AudioInputError>,
+) -> Result<Recording, String> {
+    let hear = Mutex::new(hear);
+    let mut config = AudioInputConfig::new(RATE, 1).on_samples(move |samples| {
+        (hear.lock().unwrap_or_else(PoisonError::into_inner))(samples);
+    });
+    if let Some(waker) = waker {
+        config = config.waker(waker);
+    }
+    let stream = stream(config).map_err(|error| {
+        let words = match error {
+            AudioInputError::DeviceNotFound(_) => NONE,
+            AudioInputError::PermissionDenied(_) => REFUSED,
+            _ => FAILED,
+        };
+        words.to_owned()
+    })?;
+    Ok(Recording {
+        rate: stream.sample_rate(),
+        lost: Box::new(move || matches!(stream.state(), AudioInputState::DeviceLost(_))),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use rune::AudioInputFeeder;
+
+    use super::*;
+
+    /// A stream that a test feeds: no device is opened.
+    fn made_up() -> (Recording, AudioInputFeeder, Arc<Mutex<Vec<f32>>>) {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&heard);
+        let hear: Hear = Box::new(move |samples| {
+            let mut kept = kept.lock().expect("a lock");
+            kept.extend_from_slice(samples);
+        });
+        let feeder = Rc::new(RefCell::new(None));
+        let fed = Rc::clone(&feeder);
+        let recording = record(hear, None, move |config| {
+            let (stream, feeder) = AudioInputStream::open_synthetic(config)?;
+            *fed.borrow_mut() = Some(feeder);
+            Ok(stream)
+        });
+        let feeder = feeder.borrow_mut().take().expect("a feeder");
+        (recording.expect("a stream"), feeder, heard)
+    }
+
+    #[test]
+    fn the_sound_is_heard_until_the_recording_is_dropped() {
+        let (recording, feeder, heard) = made_up();
+        assert_eq!(recording.rate, 16_000);
+        feeder.push_samples(&[0.5, -0.5]);
+        assert_eq!(*heard.lock().expect("a lock"), [0.5, -0.5]);
+        assert!(feeder.is_active());
+        assert!(!(recording.lost)());
+        drop(recording);
+        assert!(!feeder.is_active());
+        feeder.push_samples(&[0.25]);
+        assert_eq!(heard.lock().expect("a lock").len(), 2);
+    }
+
+    #[test]
+    fn an_input_that_goes_away_is_noticed() {
+        let (recording, feeder, _) = made_up();
+        feeder.disconnect("unplugged");
+        assert!((recording.lost)());
+    }
+
+    #[test]
+    fn what_goes_wrong_is_said_in_the_web_apps_words() {
+        for (error, words) in [
+            (AudioInputError::DeviceNotFound(String::new()), NONE),
+            (AudioInputError::PermissionDenied(String::new()), REFUSED),
+            (AudioInputError::Unsupported, FAILED),
+        ] {
+            let failed = record(Box::new(|_| {}), None, |_| Err(error));
+            assert_eq!(failed.err().as_deref(), Some(words));
+        }
+    }
+}

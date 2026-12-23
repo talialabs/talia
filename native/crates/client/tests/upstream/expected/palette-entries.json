@@ -1,0 +1,555 @@
+{
+ "actions": [
+  {
+   "value": "action:add-project:${environmentId}:new",
+   "title": "New project",
+   "terms": [
+    "new project",
+    "create",
+    "empty",
+    "repository",
+    "git init"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:add-project:${environmentId}:${source}:not-ready",
+   "title": null,
+   "terms": [
+    "clone",
+    "remote",
+    "repository",
+    "repo",
+    "git",
+    "setup required"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:add-project:${environmentId}:${source}",
+   "title": null,
+   "terms": [
+    "clone",
+    "remote",
+    "repository",
+    "repo",
+    "git"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:add-project:connect-environment",
+   "title": "Connect an environment",
+   "terms": [
+    "connect",
+    "environment",
+    "connection",
+    "settings"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:choose-workspace",
+   "title": "Choose workspace",
+   "terms": [
+    "branch",
+    "worktree",
+    "checkout",
+    "workspace"
+   ],
+   "keys": "composer.workspace"
+  },
+  {
+   "value": "action:new-thread",
+   "title": null,
+   "terms": [
+    "new thread",
+    "chat",
+    "create",
+    "draft"
+   ],
+   "keys": "chat.newLocal"
+  },
+  {
+   "value": "action:new-thread-in",
+   "title": "New thread in...",
+   "terms": [
+    "new thread",
+    "project",
+    "pick",
+    "choose",
+    "select"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:new-thread-without-project",
+   "title": "New thread without a project",
+   "terms": [
+    "new thread",
+    "no project",
+    "without project",
+    "none",
+    "chat"
+   ],
+   "keys": "chat.newWithoutProject"
+  },
+  {
+   "value": "action:new-thread-without-project",
+   "title": "New thread without a project",
+   "terms": [
+    "new thread",
+    "no project",
+    "without project",
+    "none",
+    "chat"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:triage",
+   "title": "Triage an issue",
+   "terms": [
+    "triage",
+    "bug",
+    "issue",
+    "report",
+    "broken",
+    "debug",
+    "help",
+    "support"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:custom-frontend",
+   "title": "Custom frontend",
+   "terms": [
+    "custom frontend",
+    "development server",
+    "build folder",
+    "fork",
+    "bundled"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:use-custom-frontend",
+   "title": "Configure…",
+   "terms": [
+    "configure",
+    "use",
+    "choose",
+    "development server",
+    "build folder"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:restore-bundled-frontend",
+   "title": "Restore bundled frontend",
+   "terms": [
+    "restore",
+    "bundled",
+    "default",
+    "reset"
+   ],
+   "keys": null
+  },
+  {
+   "value": "find-current-thread",
+   "title": "Find in current thread",
+   "terms": [
+    "find",
+    "search",
+    "messages",
+    "plans"
+   ],
+   "keys": "chat.find"
+  },
+  {
+   "value": "find-in-browser-page",
+   "title": "Find on page in browser",
+   "terms": [
+    "find",
+    "search",
+    "browser",
+    "preview",
+    "page"
+   ],
+   "keys": "preview.find"
+  },
+  {
+   "value": "action:copy-prompt-link",
+   "title": "Copy prompt link",
+   "terms": [
+    "copy",
+    "share",
+    "prompt",
+    "link"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:copy-prompt-link-with-context",
+   "title": "Copy prompt link with repo and model",
+   "terms": [
+    "copy",
+    "share",
+    "prompt",
+    "link",
+    "repository",
+    "model"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:copy-thread-reference",
+   "title": null,
+   "terms": [],
+   "keys": "thread.copyReference"
+  },
+  {
+   "value": "action:copy-thread-link",
+   "title": null,
+   "terms": [],
+   "keys": null
+  },
+  {
+   "value": "action:link-pull-request",
+   "title": "Link pull request to thread",
+   "terms": [
+    "link",
+    "pull request",
+    "pr",
+    "attach",
+    "stack"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:open-thread-pull-requests",
+   "title": "Show linked items",
+   "terms": [
+    "pull requests",
+    "issues",
+    "linked",
+    "stack",
+    "prs"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:open-thread-subagents",
+   "title": "Show subagents",
+   "terms": [
+    "subagents",
+    "agents",
+    "lineage",
+    "delegated",
+    "children",
+    "panel"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:share-thread-with-guest",
+   "title": "Share with guest",
+   "terms": [
+    "share",
+    "guest",
+    "invite",
+    "link",
+    "teammate"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:restart-agent-session",
+   "title": "Restart agent session",
+   "terms": [
+    "restart",
+    "reset",
+    "reload",
+    "agent",
+    "session",
+    "skills",
+    "plugins",
+    "mcp"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:terminal-split",
+   "title": "Split terminal",
+   "terms": [
+    "split terminal",
+    "terminal",
+    "split",
+    "horizontal"
+   ],
+   "keys": "terminal.split"
+  },
+  {
+   "value": "action:terminal-split-vertical",
+   "title": "Split terminal vertically",
+   "terms": [
+    "split terminal vertically",
+    "terminal",
+    "split",
+    "vertical"
+   ],
+   "keys": "terminal.splitVertical"
+  },
+  {
+   "value": "action:open-file-picker",
+   "title": "Go to file",
+   "terms": [
+    "go to file",
+    "open file",
+    "file picker",
+    "find file",
+    "quick open"
+   ],
+   "keys": "filePicker.toggle"
+  },
+  {
+   "value": "action:search-project-contents",
+   "title": "Search project contents",
+   "terms": [
+    "search project",
+    "find in files",
+    "grep",
+    "content search",
+    "text search"
+   ],
+   "keys": "projectSearch.toggle"
+  },
+  {
+   "value": "action:new-project",
+   "title": "New project",
+   "terms": [
+    "new project",
+    "create project",
+    "empty",
+    "repository",
+    "repo",
+    "git init"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:add-project",
+   "title": "Add project",
+   "terms": [
+    "add project",
+    "folder",
+    "directory",
+    "browse",
+    "clone",
+    "remote",
+    "repository",
+    "repo",
+    "git",
+    "url",
+    "environment"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:add-project:wsl-folder",
+   "title": "Open WSL folder",
+   "terms": [
+    "add project",
+    "open",
+    "wsl",
+    "linux",
+    "folder",
+    "directory"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:toggle-boring-sidebar",
+   "title": null,
+   "terms": [
+    "toggle boring sidebar",
+    "group by project",
+    "project folders"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:pull-requests",
+   "title": null,
+   "terms": [],
+   "keys": null
+  },
+  {
+   "value": "action:issues",
+   "title": null,
+   "terms": [],
+   "keys": null
+  },
+  {
+   "value": "action:use-in-another-app",
+   "title": "Use T3 Code in another app (MCP)",
+   "terms": [
+    "mcp",
+    "connector",
+    "another app",
+    "poke",
+    "claude",
+    "chatgpt",
+    "grok",
+    "muse",
+    "instinct",
+    "openclaw",
+    "hermes"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:workflows",
+   "title": null,
+   "terms": [],
+   "keys": null
+  },
+  {
+   "value": "action:usage",
+   "title": null,
+   "terms": [],
+   "keys": "usage.open"
+  },
+  {
+   "value": "action:workspace-focus:${direction}",
+   "title": null,
+   "terms": [
+    "accessibility",
+    "navigation",
+    "focus",
+    "F6"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:settings",
+   "title": null,
+   "terms": [],
+   "keys": null
+  },
+  {
+   "value": "action:design-system",
+   "title": "Open design system",
+   "terms": [
+    "design system",
+    "ds",
+    "primitives",
+    "components",
+    "catalog",
+    "ui"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:project-pin",
+   "title": null,
+   "terms": [
+    "pin",
+    "unpin",
+    "project",
+    "favorite"
+   ],
+   "keys": null
+  },
+  {
+   "value": "action:project-settings",
+   "title": "Project settings",
+   "terms": [
+    "project",
+    "settings",
+    "name",
+    "icon",
+    "scripts",
+    "model",
+    "workspace",
+    "grouping",
+    "checkout",
+    "remove",
+    "t3.json"
+   ],
+   "keys": null
+  }
+ ],
+ "pages": {
+  "settings": {
+   "title": "Open settings",
+   "terms": [
+    "settings",
+    "preferences",
+    "configuration",
+    "keybindings"
+   ]
+  },
+  "usage": {
+   "title": "Open usage",
+   "terms": [
+    "usage",
+    "use",
+    "tokens",
+    "cost",
+    "spend",
+    "limits",
+    "stats",
+    "analytics"
+   ]
+  },
+  "pull-requests": {
+   "title": "Open pull requests",
+   "terms": [
+    "pull requests",
+    "prs",
+    "pr",
+    "github",
+    "cursor",
+    "origin",
+    "merge requests",
+    "mrs",
+    "mr",
+    "gitlab",
+    "gitcafe",
+    "tanstack",
+    "source",
+    "forgejo",
+    "bitbucket",
+    "azure",
+    "devops",
+    "review",
+    "merge",
+    "branch"
+   ]
+  },
+  "issues": {
+   "title": "Open issues",
+   "terms": [
+    "issues",
+    "issue",
+    "bugs",
+    "tracker",
+    "github",
+    "triage"
+   ]
+  },
+  "workflows": {
+   "title": "Open workflows",
+   "terms": [
+    "workflows",
+    "workflow",
+    "runs",
+    "automation",
+    "definitions",
+    "schedule"
+   ]
+  }
+ }
+}
