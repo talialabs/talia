@@ -216,7 +216,9 @@ async fn needs_session(
     if request.extensions().get::<ViaTunnel>().is_none() {
         return next.run(request).await;
     }
-    let (parts, body) = request.into_parts();
+    let (mut parts, body) = request.into_parts();
+    // The route asks again, and a bound token's proof counts once.
+    talia_auth::checked_twice(&mut parts.extensions);
     if let Err(refusal) = sessions.authenticate(&parts).await {
         return refusal;
     }

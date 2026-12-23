@@ -189,7 +189,8 @@ impl Server {
             clock: clock.clone(),
             dev,
         };
-        let mut web = WebFeature::with(Arc::new(SeededRandom::from_text("key")), facts());
+        let mut web = WebFeature::with(Arc::new(SeededRandom::from_text("key")), facts())
+            .document_reader(document_reader());
         if let Some(free) = free_disk {
             web = web.free_disk(free);
         }
@@ -321,4 +322,31 @@ impl Answer {
         }
         out
     }
+}
+
+/// This test program as the reader of documents: a shell starts it on one test,
+/// with what that test says on a descriptor of its own.
+fn document_reader() -> talia_documents::Reader {
+    let script = r#"TALIA_TEST_DOCUMENT="$1" exec "$0" --exact support::a_document_is_read_here \
+        --nocapture 3>&1 >/dev/null"#;
+    let tests = std::env::current_exe().expect("this program");
+    talia_documents::Reader {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), script.into(), tests.into()],
+    }
+}
+
+/// Not a test: what [`document_reader`] starts.
+#[test]
+fn a_document_is_read_here() {
+    let Ok(extension) = std::env::var("TALIA_TEST_DOCUMENT") else {
+        return;
+    };
+    let output = std::fs::File::options()
+        .write(true)
+        .open("/dev/fd/3")
+        .expect("where the text goes");
+    let input = std::io::stdin().lock();
+    let keep = std::os::fd::AsRawFd::as_raw_fd(&output);
+    std::process::exit(talia_documents::child::read(&extension, input, output, Some(keep)).into());
 }
