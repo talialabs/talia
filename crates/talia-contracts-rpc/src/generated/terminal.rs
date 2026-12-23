@@ -83,6 +83,8 @@ pub struct TerminalAttachStreamEventActivity {
     pub r#type: lit::Activity,
     #[serde(rename = "hasRunningSubprocess")]
     pub has_running_subprocess: bool,
+    #[serde(rename = "lastCommandExitCode", default, skip_serializing_if = "Option::is_none")]
+    pub last_command_exit_code: Option<i64>,
     pub label: String,
     #[serde(default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
     pub cols: Option<Option<u64>>,
@@ -557,6 +559,8 @@ pub struct TerminalSummary {
     pub exit_signal: Option<i64>,
     #[serde(rename = "hasRunningSubprocess")]
     pub has_running_subprocess: bool,
+    #[serde(rename = "lastCommandExitCode", default, skip_serializing_if = "Option::is_none")]
+    pub last_command_exit_code: Option<i64>,
     pub label: String,
     #[serde(rename = "updatedAt")]
     pub updated_at: String,

@@ -24,7 +24,8 @@ const ACTED: &str = "acted";
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
     let mut prompts = play.as_array().into_iter().flatten();
-    let mut script = Script::new();
+    // The pin does not ask what fills the window; the redesign does.
+    let mut script = Script::new().answering("get_context_usage", json!({}));
     let mut asked = 0;
     let mut after_interrupt: Option<&Value> = None;
     let mut after_move: Option<&Value> = None;
@@ -415,7 +416,7 @@ async fn play(case: &Value) -> Result<(), String> {
     // What follows an answer, such as a change of the model that waited for it.
     let all: usize = runs.iter().map(|run| sent_lines(run).count()).sum();
     let waits = async {
-        while scripts.played.lines().len() < all {
+        while upstreams(scripts.played.lines(), runs).len() < all {
             tokio::task::yield_now().await;
         }
     };
@@ -602,11 +603,28 @@ async fn turn_of(
     result
 }
 
+/// What the CLI got that upstream's pin also sends. The redesign asks what fills
+/// the window before each result; the pin asks only where a recording says so.
+fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
+    let asks = |line: &Value| line["request"]["subtype"] == "get_context_usage";
+    let mut wanted = runs.iter().flat_map(sent_lines).peekable();
+    let mut kept = lines;
+    kept.retain(|line| {
+        let ours: Value = serde_json::from_str(line).unwrap_or_default();
+        if asks(&ours) && !wanted.peek().is_some_and(|next| asks(next)) {
+            return false;
+        }
+        wanted.next();
+        true
+    });
+    kept
+}
+
 fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Result<(), String> {
     let runs = case["runs"].as_array().unwrap();
     let played = &scripts.played;
     let commands = played.commands();
-    let mut lines = played.lines().into_iter();
+    let mut lines = upstreams(played.lines(), runs).into_iter();
     let mut stable = Stable {
         dir: dir.display().to_string(),
         ids: Vec::new(),
@@ -875,7 +893,9 @@ async fn with_compaction_in_the_background_off_nothing_more_happens() {
         .map(|line| serde_json::from_str::<Value>(line).unwrap())
         .filter_map(|line| line["request"]["subtype"].as_str().map(str::to_owned))
         .collect();
-    assert_eq!(asked, ["initialize"]);
+    // The pin asks nothing more; the redesign asks what fills the window before
+    // the result.
+    assert_eq!(asked, ["initialize", "get_context_usage"]);
 }
 
 /// A message that waits behind a turn is looked at with the skills the turn

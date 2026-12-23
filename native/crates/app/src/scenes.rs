@@ -268,6 +268,7 @@ const FIRST: &[(&str, Scene)] = &[
         background_scenes::open(app, true)
     }),
     ("background-stopping", background_scenes::stopping),
+    ("background-unanswered", background_scenes::unanswered),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
@@ -284,6 +285,12 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::diagram(app, false, true)
     }),
     ("diagram-wrong", code_blocks_scenes::wrong_diagram),
+    ("diagram-arriving", code_blocks_scenes::arriving_diagram),
+    ("diagram-large", |app| {
+        code_blocks_scenes::large_diagram(app, false)
+    }),
+    ("diff-block", |app| code_blocks_scenes::diff(app, false)),
+    ("diff-block-dark", |app| code_blocks_scenes::diff(app, true)),
     ("table", |app| code_blocks_scenes::table(app, false, false)),
     ("table-menu", |app| {
         code_blocks_scenes::table(app, false, true)
