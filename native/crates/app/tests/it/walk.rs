@@ -432,7 +432,7 @@ const EXPECTED: &[(&str, &str)] = &[
 
 /// As much as the main thread of the app has on macOS and Linux. The 2 MB of a thread are too few
 /// without optimisations: "Connect" on the pairing screen needed between 2.25 and 2.5 MB.
-const STACK: usize = 8 << 20;
+pub(crate) const STACK: usize = 8 << 20;
 
 #[test]
 fn every_control_does_something_or_says_that_it_cannot() {

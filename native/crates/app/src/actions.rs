@@ -635,9 +635,11 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
     let mut rows = vec![head(look, main, primary.map(|at| &listed[at]))];
     if main.actions_open {
         let all = listed.iter().enumerate();
-        rows.extend(all.map(|(index, action)| other(look, index, action)));
-        rows.extend(offers(look, &main.offered_actions(false), false));
-        rows.push(
+        let mut list: Vec<El> = all
+            .map(|(index, action)| other(look, index, action))
+            .collect();
+        list.extend(offers(look, &main.offered_actions(false), false));
+        list.push(
             entry(
                 look,
                 sign(look, &icons::PLUS),
@@ -653,6 +655,18 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
                     pane_view::focus_now(main, tx, NAME, true);
                 }
             }),
+        );
+        rows.push(
+            col()
+                .key("actions-list")
+                .role("menu")
+                .label("Choose project action")
+                .children(list)
+                .on_escape(|app: &mut App, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.actions_open = false;
+                    }
+                }),
         );
     }
     if let Some(typed) = main.shown_form() {

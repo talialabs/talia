@@ -94,6 +94,12 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
             .children(rows.into_iter().map(|one| language(look, one)));
         col()
             .key("language-list")
+            .on_escape(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.close_languages();
+                    composer::focus(main, tx);
+                }
+            })
             // A press on a row leaves the caret in the search field.
             .preserve_focus_on_press(true)
             .gap(4.0)

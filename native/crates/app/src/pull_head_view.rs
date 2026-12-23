@@ -281,7 +281,7 @@ fn more(main: &Main) -> Option<Menu> {
     let mut menu = Menu::new(pane_view::way_back(main, MORE))
         .label("More actions")
         .open(true)
-        .on_toggle(|app: &mut App| act(app, |main| main.show_pull_more(false)))
+        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)))
         .item(
             item(
                 "pull-ask-question",
@@ -447,11 +447,10 @@ fn linked(look: &Look, main: &Main, linked: Threads) -> El {
 
 /// The list under the count of linked threads.
 fn threads(main: &Main, linked: Threads) -> Menu {
-    let page = linked.page;
     let mut menu = Menu::new(pane_view::way_back(main, THREADS))
         .label("Linked threads")
         .open(linked.listing)
-        .on_toggle(move |app: &mut App| act(app, |main| main.press_pull_threads(&page)));
+        .on_close(|app: &mut App| act(app, Main::close_pull_threads));
     for (id, title) in linked.threads {
         menu = menu.item(
             MenuItem::new(title)

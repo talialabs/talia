@@ -2,14 +2,18 @@
 //! (`useChatShortcuts.ts`, `ESCAPE_LAYER_SELECTOR`).
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
+use talia_native_client::shell::ThreadState;
+use talia_native_client::thread::{RunStatus, RunTimes};
 
-use crate::walk::{controls, name};
+use crate::walk::{STACK, controls, name};
 use crate::window::stops_of;
-use crate::{scene_in, settle};
+use crate::{scene_in, settle, still};
 
 /// What lies over the window: a menu, a list, a dialog, or whatever else is new on its outermost
 /// level. A notice and the words about a button stop nothing in the web app either.
@@ -26,9 +30,8 @@ fn layers(runtime: &Runtime<App>) -> BTreeSet<String> {
 }
 
 fn stops(runtime: &Runtime<App>) -> usize {
-    let main = runtime.state.main().expect("a screen");
-    main.thread_id()
-        .map_or(0, |thread| stops_of(runtime, thread).len())
+    let thread = runtime.state.main().and_then(|main| main.thread_id());
+    thread.map_or(0, |thread| stops_of(runtime, thread).len())
 }
 
 /// The scene with one control pressed.
@@ -88,6 +91,162 @@ fn escape_closes_what_a_press_opened_and_the_turn_goes_on() {
         let wrong = stopped_under_something("queue", size);
         assert!(wrong.is_empty(), "{} wide: {wrong:#?}", size.0);
     }
+}
+
+/// The open lists, menus and dialogs. In the web app too Escape stops the turn beside the
+/// questions of a page in the browser, a card under the pointer and what the search of the threads
+/// found: none of them is in `ESCAPE_LAYER_SELECTOR`.
+fn lists_of(runtime: &Runtime<App>) -> BTreeSet<String> {
+    let beside = |path: &str| {
+        let last = path.rsplit('/').next().unwrap_or_default();
+        path.contains("/browser-page/") && last.starts_with("browser-")
+            || path.contains("-card-card")
+            || path.ends_with("/thread-list/found")
+    };
+    { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .filter(|one| matches!(one.role, "menu" | "listbox" | "dialog" | "alertdialog"))
+        .map(|one| one.path)
+        .filter(|path| !beside(path))
+        .collect()
+}
+
+/// A turn of the open thread runs, whatever the scene shows. False where no thread is open.
+fn run_a_turn(runtime: &mut Runtime<App>) -> bool {
+    runtime.update(|app, _| {
+        let Some(main) = app.main_mut() else { return };
+        let Some(thread) = &mut main.view.thread else {
+            return;
+        };
+        Arc::make_mut(thread).runs = [RunTimes {
+            id: "r1".into(),
+            status: RunStatus::Running,
+            started: Some(scenes::NOW - 83_000),
+            completed: None,
+            stop_asked: false,
+            limited: false,
+            retry_preparation: false,
+        }]
+        .into();
+        let id = thread.id.clone();
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            if row.id == id {
+                let row = Arc::make_mut(row);
+                row.state = ThreadState::Working;
+                row.turn_over = false;
+            }
+        }
+    });
+    settle(runtime);
+    let main = runtime.state.main();
+    main.is_some_and(|main| main.is_running() && main.new_draft().is_none())
+}
+
+/// Presses what has not been pressed in another scene, then Escape: the presses after which the
+/// turn was stopped although a list, menu or dialog stood open, how many had opened one, and
+/// whether Escape stopped the turn before any press, with nothing open.
+fn stopped_under_a_list(
+    screen: &str,
+    taken: &Mutex<BTreeSet<String>>,
+) -> (BTreeSet<String>, usize, bool) {
+    // Whether controls keep their places is asked by other tests.
+    let settled = |runtime: &mut Runtime<App>| {
+        still::forget();
+        settle(runtime);
+        still::forget();
+    };
+    let escape = |runtime: &mut Runtime<App>| {
+        let asked = stops(runtime);
+        runtime.key(KeyEvent::from(Key::Escape));
+        settled(runtime);
+        stops(runtime) > asked
+    };
+    let open = || {
+        still::forget();
+        let mut runtime = scene_in(screen, SIZE, || scenes::NOW);
+        still::forget();
+        run_a_turn(&mut runtime).then_some(runtime)
+    };
+    let mut wrong = BTreeSet::new();
+    let mut lists = 0;
+    let Some(mut first) = open() else {
+        return (wrong, lists, false);
+    };
+    let before = lists_of(&first);
+    let all = controls(&first);
+    let stopped = escape(&mut first);
+    if stopped && !before.is_empty() {
+        wrong.insert(format!("{screen}: as it stands, under {before:?}"));
+    } else if !stopped && before.is_empty() {
+        // A page or the settings stand in front of the thread: Escape is not for its turn there.
+        return (wrong, lists, false);
+    }
+    for control in all.iter().filter(|one| !one.disabled) {
+        // The third thread's button opens the same as the first one's.
+        let kind = name(control).replace(|one: char| one.is_ascii_digit(), "");
+        if !taken.lock().expect("no sweep fails with it").insert(kind) {
+            continue;
+        }
+        let Some(mut runtime) = open() else { continue };
+        if runtime.try_click(&control.path).is_err() {
+            continue;
+        }
+        settled(&mut runtime);
+        let opened: Vec<_> = lists_of(&runtime).difference(&before).cloned().collect();
+        if opened.is_empty() {
+            continue;
+        }
+        lists += 1;
+        if escape(&mut runtime) {
+            let said = format!("{screen}: {} opened {opened:?}", name(control));
+            println!("WRONG {said}");
+            wrong.insert(said);
+        }
+    }
+    println!("{screen}: {lists}");
+    (wrong, lists, stopped && before.is_empty())
+}
+
+/// Every scene, so that a new list cannot be forgotten: what is open hears Escape with
+/// `El::on_escape`, wherever the keyboard is.
+#[test]
+fn whatever_list_is_open_escape_does_not_stop_the_turn() {
+    let taken = &Mutex::new(BTreeSet::new());
+    let next = &AtomicUsize::new(0);
+    let screens: Vec<_> = { scenes::ALL.iter() }
+        .map(|(screen, _)| *screen)
+        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
+        .collect();
+    let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
+    let found: Vec<_> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..workers)
+            .map(|_| {
+                let sweep = || {
+                    let mut found = (BTreeSet::new(), 0, 0);
+                    while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let (wrong, lists, bare) = stopped_under_a_list(screen, taken);
+                        found.0.extend(wrong);
+                        found.1 += lists;
+                        found.2 += usize::from(bare);
+                    }
+                    found
+                };
+                let thread = std::thread::Builder::new().stack_size(STACK);
+                thread.spawn_scoped(scope, sweep).expect("a thread")
+            })
+            .collect();
+        { threads.into_iter() }
+            .map(|thread| thread.join().expect("a sweep"))
+            .collect()
+    });
+    let lists: usize = found.iter().map(|(_, lists, _)| lists).sum();
+    let bare: usize = found.iter().map(|(_, _, bare)| bare).sum();
+    let wrong: BTreeSet<_> = found.into_iter().flat_map(|(wrong, ..)| wrong).collect();
+    println!("{lists} lists, menus and dialogs were opened; {bare} scenes stop with nothing open");
+    assert!(lists > 100, "{lists}");
+    assert!(bare > 20, "{bare}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Escape, with the keyboard in the message field first when `writing`. Whether it stopped the
