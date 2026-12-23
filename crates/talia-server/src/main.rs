@@ -173,6 +173,8 @@ fn main() -> ExitCode {
         login_path::take_up,
     );
     start_log(&options, &version);
+    // As Node does: the certificates are those of the start.
+    talia_tls::load();
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
     }
