@@ -255,9 +255,12 @@ async fn run(spec: &Value) -> (Value, String) {
         std::fs::write(&registration, info.to_string()).unwrap();
     }
 
-    let process_env = [
+    let mut process_env = vec![
         ("HOME", folder.display().to_string()),
-        ("PATH", "/usr/bin:/bin".to_owned()),
+        (
+            "PATH",
+            format!("{}:/usr/bin:/bin", folder.join("bin").display()),
+        ),
         ("XDG_STATE_HOME", folder.join("state").display().to_string()),
         (
             "XDG_CONFIG_HOME",
@@ -267,6 +270,20 @@ async fn run(spec: &Value) -> (Value, String) {
         ("PARITY", folder.display().to_string()),
         ("SERVICE_URL", url.clone()),
     ];
+    // Without the folder nothing asks the systemd of the machine.
+    if let Some(answer) = spec["systemd_run"].as_str() {
+        std::fs::create_dir(folder.join("bin")).unwrap();
+        let program = folder.join("bin/systemd-run");
+        let script = format!("#!/bin/sh\necho \"$*\" >>\"$PARITY/scopes\"\n{answer}\n");
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process_env.push(("XDG_RUNTIME_DIR", folder.join("run").display().to_string()));
+    }
+    if let Some(pid) = spec["unit"].as_str() {
+        process_env.push(("INVOCATION_ID", "made-up".to_owned()));
+        let own = std::process::id().to_string();
+        process_env.push(("SYSTEMD_EXEC_PID", pid.replace("own", &own)));
+    }
     let clock = ManualClock::at(0);
     let factory = OpenCodeFactory::new(Host {
         env: talia_kernel::Env {
@@ -304,6 +321,9 @@ async fn run(spec: &Value) -> (Value, String) {
         .with_writer(move || written.clone())
         .finish();
     let logged = tracing::subscriber::set_default(subscriber);
+    if spec["closed"] == true {
+        factory.shut_down().await;
+    }
     passing(&clock, status.after_update()).await;
     drop(logged);
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -343,7 +363,7 @@ async fn run(spec: &Value) -> (Value, String) {
         }
     });
     let posts = api.posts.lock().unwrap_or_else(PoisonError::into_inner);
-    let seen = json!({
+    let mut seen = json!({
         "asked": *api.asked.lock().unwrap_or_else(PoisonError::into_inner),
         "posts": *posts,
         "old": became,
@@ -359,6 +379,11 @@ async fn run(spec: &Value) -> (Value, String) {
         "env": env,
         "record": record.map(|record| record["handoff"].clone()),
     });
+    if let Ok(scopes) = std::fs::read_to_string(folder.join("scopes")) {
+        let shown = folder.display().to_string();
+        let scopes = scopes.lines().map(|line| line.replace(&shown, "FOLDER"));
+        seen["scopes"] = scopes.collect();
+    }
 
     for (pid, _) in &started {
         if !state(*pid).is_empty() {
@@ -432,4 +457,53 @@ cases! {
 fn every_case_is_run() {
     let cases: Value = serde_json::from_str(include_str!("../fixtures/service2.json")).unwrap();
     assert_eq!(cases.as_array().unwrap().len(), 13);
+}
+
+const MAKES: &str = "while [ \"$1\" != -- ]; do shift; done; shift; exec \"$@\"";
+const MADE: &str = "--user --scope --quiet --collect --no-ask-password -- echo made";
+
+/// talia's own, as upstream always has scopes: as a service of systemd talia
+/// would take the new service along when it ends.
+#[tokio::test]
+async fn the_new_service_has_a_scope_of_its_own() {
+    let (seen, log) = run(&json!({ "systemd_run": MAKES, "unit": "own" })).await;
+    assert_eq!(seen["old"], "SIGTERM", "{log}");
+    assert_eq!(seen["registered"], NEW, "{log}");
+    assert_eq!(
+        seen["started"],
+        json!([{ "args": "serve --service", "alive": true }])
+    );
+    let scopes = seen["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 2, "{scopes:?}");
+    assert_eq!(scopes[0], MADE);
+    let start = scopes[1].as_str().unwrap();
+    assert!(
+        start.contains("--unit=talia-opencode-service-")
+            && start.ends_with(" -- FOLDER/opencode serve --service"),
+        "{start}"
+    );
+}
+
+#[tokio::test]
+async fn a_service_that_would_end_with_talia_is_not_started() {
+    let fails = json!({ "systemd_run": "exit 1", "unit": "own" });
+    for spec in [&fails, &json!({ "unit": "own" })] {
+        let (seen, log) = run(spec).await;
+        assert_eq!(seen["old"], "alive", "{log}");
+        assert_eq!(seen["posts"], json!([]));
+        assert_eq!(seen["started"], json!([]));
+        assert_eq!(seen["registered"], "the old one");
+        assert!(log.contains("no scope of its own"), "{log}");
+    }
+    // What a unit's process started is not the unit's process.
+    let (seen, log) = run(&json!({ "systemd_run": "exit 1", "unit": "own0" })).await;
+    assert_eq!(seen["registered"], NEW, "{log}");
+}
+
+#[tokio::test]
+async fn a_server_that_ends_replaces_nothing_any_more() {
+    let (seen, log) = run(&json!({ "closed": true })).await;
+    assert_eq!(seen["old"], "alive", "{log}");
+    assert_eq!(seen["posts"], json!([]));
+    assert_eq!(seen["started"], json!([]));
 }

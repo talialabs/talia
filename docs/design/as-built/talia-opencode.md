@@ -181,10 +181,20 @@ program is found. Then the old one hands its persistent terminals over (or is
 told to end them), gets SIGTERM, after 5s SIGKILL, and `serve --service` is
 started with the instance's environment and what `service.json` of the
 configuration adds. If it does not stop, nothing is started; if the new one
-does not come up within 2 minutes, none runs. The person is told nothing
+does not come up within 2 minutes, that is given up; what was started is left
+to itself. The person is told nothing
 either way (it is logged); the check that follows reports what runs. What
 differs: the new service has a process group but not a session of its own, and
 gets no variable of talia's own run that the instance's programs do not get.
+Where agents have no scopes (they are switched on by hand) the service still
+asks for one, or it would end with talia's unit; if systemd gives none and
+talia is a unit, nothing is replaced. Once talia ends, nothing is replaced
+any more, and a replacement that runs is waited for.
+As upstream, and worth knowing: whatever is registered at the moment of the
+stop is stopped, also one that somebody replaced a moment before; versions are
+only compared for being the same, so a service newer than the program is
+replaced too; the registration's password goes to the address it names before
+anything proves who listens there.
 There is no Windows, so no refusal of a shell shim.
 
 Differences in the watch: a list published by it is not written to the status

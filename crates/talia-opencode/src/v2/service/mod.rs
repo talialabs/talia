@@ -8,6 +8,7 @@
 
 mod client;
 mod handoff;
+mod scope;
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt as _;
@@ -54,7 +55,6 @@ pub(crate) async fn replace_outdated(instance: &Arc<Instance>) -> Result<(), Str
     let Some(program) = resolve(&instance.settings.binary_path, env) else {
         return Ok(());
     };
-    // A scope of its own keeps the service up when the server's unit stops.
     let args = ["serve".to_owned(), "--service".to_owned()];
     let launched = instance
         .host
@@ -75,12 +75,19 @@ pub(crate) async fn replace_outdated(instance: &Arc<Instance>) -> Result<(), Str
     let mut env = env.clone();
     env.extend(configured(&env, &home).await);
     env.remove(OsStr::new("ELECTRON_RUN_AS_NODE"));
-    if service.discover(Some(&release)).await.is_some() {
-        return Ok(());
-    }
     // Between the stop and the start no service runs, so who gives up waiting
     // for this does not end it, and the end of the server waits for it.
     let replacing = Arc::clone(&instance.replacing).lock_owned().await;
+    if service.discover(Some(&release)).await.is_some() {
+        return Ok(());
+    }
+    let command = match launched.unit {
+        Some(_) => command,
+        None => scope::apart(instance, command, &env).await?,
+    };
+    if *replacing {
+        return Ok(());
+    }
     let replaced = tokio::spawn(async move {
         let _replacing = replacing;
         service.stop().await?;
