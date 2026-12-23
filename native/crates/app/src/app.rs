@@ -43,6 +43,7 @@ pub mod places;
 pub mod preferences;
 pub mod project;
 pub mod project_setup;
+pub mod provider_models;
 pub mod providers;
 pub mod pulls;
 pub mod quotes;

@@ -522,9 +522,16 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   instance waits, is made on the entry the server then has
   (`providers::rebase`), and is dropped, saying so, if the connection broke or
   the settings were closed. Nothing is sent for an instance being removed.
-- Not built here: the models list and own models, models for titles, install
-  and update, the ACP Registry, choosing a secret provider (a reference is shown
-  and kept), managed Codex, per-project overrides.
+- "Models" of the shown instance: show and hide, all at once, favourites,
+  order, filter, add and remove an own model (`client/src/provider_models.rs`,
+  compared with the web app's code; `app/provider_models.rs`,
+  `provider_models_view.rs`). What is hidden, the order and the stars are shown
+  with what is still on its way; an own model is part of the instance's entry.
+  Not built: an own model's name and options (the web app's pencil), moving a
+  legacy browser's favourites into the settings.
+- Not built here: models for titles, install and update, the ACP Registry,
+  choosing a secret provider (a reference is shown and kept), managed Codex,
+  per-project overrides.
 
 ## Keys, notifications, "looked at"
 

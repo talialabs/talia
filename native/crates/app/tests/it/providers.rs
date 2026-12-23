@@ -15,14 +15,20 @@ use crate::{FRAME, enter, settle};
 
 /// Tall enough for a provider's whole card.
 const TALL: (f32, f32) = (1360.0, 1800.0);
+/// And for the list of its models.
+pub(crate) const WHOLE: (f32, f32) = (1360.0, 2600.0);
 
 /// Nothing like any word the app says itself.
 const TYPED: &str = "zq-lantern-7731";
 
-fn tall(name: &str) -> Runtime<App> {
+pub(crate) fn tall(name: &str) -> Runtime<App> {
+    sized(name, TALL)
+}
+
+pub(crate) fn sized(name: &str, size: (f32, f32)) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
     let host = host_with(Store::new(folder), || scenes::NOW);
-    let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");
@@ -31,13 +37,13 @@ fn tall(name: &str) -> Runtime<App> {
     runtime
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
 }
 
-fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
+pub(crate) fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
     press(runtime, key);
     let mut all = KeyEvent::from(Key::Text("a".to_owned()));
     all.mods = Mods {
@@ -51,13 +57,13 @@ fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
     settle(runtime);
 }
 
-fn return_key(runtime: &mut Runtime<App>) {
+pub(crate) fn return_key(runtime: &mut Runtime<App>) {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(runtime);
 }
 
 /// The last change that was asked of the server, with its number.
-fn asked(runtime: &Runtime<App>) -> (u64, Value) {
+pub(crate) fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     match actions(runtime).last() {
         Some(Action::Call { number, call }) => {
             assert_eq!(call.method, "server.updateSettings");
@@ -67,7 +73,7 @@ fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     }
 }
 
-fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, &str>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, &str>) {
     let answer = answer.map_err(|text| Refusal {
         tag: String::new(),
         text: text.into(),
@@ -82,7 +88,7 @@ fn all_said(runtime: &Runtime<App>) -> String {
     format!("{:?} {:?}", runtime.elements(), actions(runtime))
 }
 
-fn words_of(runtime: &Runtime<App>, scope: Scope, which: Text) -> String {
+pub(crate) fn words_of(runtime: &Runtime<App>, scope: Scope, which: Text) -> String {
     let edit = main_of(runtime).provider_text(scope, which);
     edit.expect("a field").text.clone()
 }
@@ -271,17 +277,7 @@ fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
     type_in(runtime, &format!("provider-var-name-{id}"), "PASS");
     type_in(runtime, &format!("provider-var-value-{id}"), TYPED);
     let (first, _) = asked(runtime);
-    for a in actions(runtime) {
-        if let Action::Call { number, call } = a {
-            eprintln!("DBG before {number} {}", call.payload);
-        }
-    }
     return_key(runtime);
-    for a in actions(runtime) {
-        if let Action::Call { number, call } = a {
-            eprintln!("DBG after {number} {}", call.payload);
-        }
-    }
     let (number, _) = asked(runtime);
     assert_ne!(first, number);
     answer(runtime, first, Ok(as_it_is(runtime)));
@@ -289,7 +285,7 @@ fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
 }
 
 /// The settings the server has, as an answer says them.
-fn as_it_is(runtime: &Runtime<App>) -> Value {
+pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()
 }
 
@@ -580,7 +576,8 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     });
     let store = Store::in_home(&home.path().join("home"));
     let host = host_with(store.clone(), talia_native::clock);
-    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
+    // Tall enough for the list of models under the card.
+    let mut runtime = host.headless_runtime_with_on_ready(WHOLE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
@@ -637,20 +634,54 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     // The message that it was added lies over the corner.
     press(&mut runtime, "close");
+
+    // The server takes an own model and each wish about the list.
+    const OWN: &str = "claude-lantern-preview";
+    const SONNET: &str = "claude-sonnet-5-5";
+    let work_of = |key: &str| {
+        let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();
+        stored["providerModelPreferences"]["claudeAgent_work"][key].to_string()
+    };
+    press(&mut runtime, "models-add");
+    type_in(&mut runtime, "models-new", OWN);
+    return_key(&mut runtime);
+    until(&mut runtime, "the own model", |runtime| {
+        read(&settings).contains(OWN)
+            && runtime.find("models-new").is_none()
+            && runtime.find(&format!("model-{OWN}")).is_some()
+    });
+    press(&mut runtime, &format!("model-star-{OWN}"));
+    until(&mut runtime, "the star", |_| {
+        let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();
+        stored["favorites"].to_string().contains(OWN)
+    });
+    press(&mut runtime, &format!("model-down-{SONNET}"));
+    until(&mut runtime, "the order", |_| {
+        work_of("modelOrder").contains(SONNET)
+    });
+    press(&mut runtime, &format!("model-shown-{SONNET}"));
+    until(&mut runtime, "the hidden model", |_| {
+        work_of("hiddenModels").contains(SONNET)
+    });
+    press(&mut runtime, &format!("model-shown-{SONNET}"));
+    until(&mut runtime, "the model shown again", |_| {
+        !work_of("hiddenModels").contains(SONNET)
+    });
     press(&mut runtime, "close-settings");
     assert!(runtime.find("settings").is_none());
     press(&mut runtime, "model");
     let model = "model:claudeAgent_work:claude-sonnet-5-5";
+    let added = format!("model:claudeAgent_work:{OWN}");
     until(&mut runtime, "the new account's models", |runtime| {
-        runtime.find(model).is_some()
+        runtime.find(model).is_some() && runtime.find(&added).is_some()
     });
     // The list is longer than the menu: down to the model.
     for _ in 0..40 {
         let (x, y) = runtime.find(model).expect("the model");
-        if y < 1700.0 {
+        if y < WHOLE.1 - 100.0 {
             break;
         }
-        runtime.wheel(x, 1600.0, -60.0);
+        runtime.wheel(x, WHOLE.1 - 200.0, -60.0);
         settle(&mut runtime);
     }
     press(&mut runtime, model);
@@ -666,6 +697,10 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
 
     press(&mut runtime, "open-settings");
     press(&mut runtime, "nav-providers");
+    press(&mut runtime, &format!("model-remove-{OWN}"));
+    until(&mut runtime, "the own model gone", |_| {
+        !read(&settings).contains(OWN)
+    });
     press(&mut runtime, "enable-claudeAgent_work");
     until(&mut runtime, "the switch off", |_| {
         let stored: Value = serde_json::from_str(&read(&settings)).unwrap_or_default();

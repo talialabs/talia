@@ -46,6 +46,7 @@ mod palette;
 mod places;
 mod preferences;
 mod project_setup;
+mod provider_models;
 mod providers;
 mod pulls;
 mod quotes;

@@ -285,6 +285,11 @@ impl Main {
     pub(crate) fn settings_saved(&mut self, settings: Value) {
         if self.settings.config.saved(settings) {
             self.settings.reread();
+            // The stream's word for the same change then changes nothing, so the models that can
+            // be chosen follow here.
+            if self.settings.config.value()["providers"].is_array() {
+                self.view.catalog = Arc::new(self.settings.config.catalog());
+            }
             self.aim_drafts();
             self.follow_action_form();
         }
