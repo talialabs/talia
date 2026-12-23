@@ -170,6 +170,26 @@
         { "undo": true },
         { "sh": "cat \"$ROOT/shop/log.txt\"" }
       ]
+    },
+    {
+      "name": "an undo after an ignored dependency was replaced by its own clone",
+      "setup": [
+        "mkdir shop",
+        "repository shop/api api.txt",
+        "repository shop/dep dep.txt"
+      ],
+      "root": "shop",
+      "tracked": ["shop/api", "shop/dep"],
+      "steps": [
+        { "create": {"refName": "main", "newRefName": "cloned"} },
+        { "sh": "printf '%s' '{\"ignoreRepositories\": [\"dep\"]}' > \"$ROOT/shop/t3.json\"; rm -rf \"$WORKTREE/dep\"; git clone -q \"$ROOT/shop/dep\" \"$WORKTREE/dep\"; rm -rf \"$WORKTREE/api\"" },
+        { "undo": true },
+        { "read": "project" },
+        { "track": ["shop/api"] },
+        { "undo": true },
+        { "read": "project" },
+        { "sh": "cat \"$WORKTREE/dep/dep.txt\"" }
+      ]
     }
   ]
 }

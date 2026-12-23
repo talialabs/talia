@@ -1,7 +1,10 @@
 //! Task folders: over the repositories of `upstream/tasks.json`, talia leaves
 //! what upstream's `TaskFolders` left (`upstream/tasks.sh` records it).
 
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
 use regex::Regex;
@@ -432,6 +435,64 @@ async fn what_somebody_put_beside_the_worktrees_stays() -> Result<()> {
 #[tokio::test]
 async fn an_undo_where_the_project_lays_its_folder_out() -> Result<()> {
     plays("an undo where the project lays its folder out by a command").await
+}
+
+#[tokio::test]
+async fn an_undo_after_an_ignored_dependency_was_replaced_by_its_own_clone() -> Result<()> {
+    plays("an undo after an ignored dependency was replaced by its own clone").await
+}
+
+/// The undo holds the folder while the command runs, and a command that a
+/// stopped undo started is ended with all it started.
+#[tokio::test]
+async fn a_stopped_undo_ends_the_projects_command() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    // What it starts holds the pipe open, and so does the shell.
+    let command = "exec 3>\"$T3_PROJECT_ROOT/alive\"; sleep 60 & echo up >&3; wait";
+    let file = json!({ "worktreeLayout": { "create": command } });
+    server.sh("git init -q shop/api && git -C shop/api commit -q --allow-empty -m first")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let create = json!({
+        "cwd": format!("{}/shop", server.root),
+        "refName": "main", "newRefName": "task", "path": null,
+    });
+    let made = server.call("vcs.createWorktree", create).await;
+    let made = made["value"]["worktree"]["path"].as_str().context("made")?;
+    std::fs::write(format!("{}/shop/t3.json", server.root), file.to_string())?;
+    let approve = json!({
+        "projectId": PROJECT,
+        "approvals": [{ "kind": "create", "command": command }],
+    });
+    let approved = server.call("workspace.approveLayoutCommands", approve);
+    assert_eq!(approved.await["_tag"], "Success");
+    server.sh(&format!("rm -rf '{made}' && mkfifo shop/alive"))?;
+
+    let mut thread = thread_at("project", Some("task"), made)?;
+    thread.project_id = ProjectId::new(PROJECT)?;
+    let pipe = format!("{}/shop/alive", server.root);
+    let (up, is_up) = tokio::sync::oneshot::channel();
+    let read = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+        let mut said = BufReader::new(std::fs::File::open(pipe)?);
+        let mut line = String::new();
+        said.read_line(&mut line)?;
+        let _ = up.send(());
+        // Ends when nobody holds the pipe.
+        said.read_to_string(&mut line)?;
+        Ok(line)
+    });
+    let lease = Arc::new(server.leases.undo(made, true).await);
+    let missing = MissingWorktree::OfTask { is_own_gone: true };
+    let undo = server
+        .restores
+        .make_again_for_undo(&thread, missing, Some(lease));
+    tokio::select! {
+        ended = undo => ended.map(drop).map_err(|error| anyhow!("{error}"))?,
+        up = is_up => up?,
+    }
+    let said = tokio::time::timeout(Duration::from_secs(20), read).await;
+    assert_eq!(said.context("the command still runs")???, "up\n");
+    assert!(!Path::new(made).join("api").exists());
+    Ok(())
 }
 
 /// A link paired below full access grants the server's tools, never a person's

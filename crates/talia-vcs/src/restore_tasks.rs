@@ -174,6 +174,8 @@ impl Services {
             path: path.to_owned(),
             source: talia_kernel::cause(detail),
         };
+        let kept = self.without_replaced_clones(folder).await;
+        let folder = &kept.map_err(|error| failed(&folder.root, error.detail))?;
         let project = Path::new(&folder.project_path);
         let mut is_all_there = exists_or(project, true).await;
         for repository in &folder.repositories {
@@ -183,6 +185,10 @@ impl Services {
             let laid_out = self.lay_out_again(folder, branch, commands, git.cancel());
             let laid_out = laid_out.await;
             laid_out.map_err(|error| failed(&folder.root, error.to_string()))?;
+            // Stopped while the command waited or ran: nothing else is made.
+            if git.cancel().is_cancelled() {
+                return Err(failed(&folder.root, "stopped".to_owned()));
+            }
         }
         if !folder.project_is_worktree && !exists_or(project, true).await {
             let plan = self.plan_task_folder(&folder.project_id, Chosen::default());

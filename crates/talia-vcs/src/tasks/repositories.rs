@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use talia_contracts::ProjectTrackedFolder;
 
-use crate::scan;
+use super::{Folder, Operation, TaskError, store};
+use crate::feature::Services;
+use crate::{records, scan};
 
 /// `PROJECT_TRACKED_FOLDERS_MAX`.
 const MOST_FOLDERS: usize = 128;
@@ -125,4 +127,58 @@ pub async fn project_folders(
     stored: Vec<ProjectTrackedFolder>,
 ) -> Vec<ProjectTrackedFolder> {
     merge_project_folders(discover_folders(project_root).await, stored)
+}
+
+impl Services {
+    /// The folder without the ignored dependencies whose worktree a package
+    /// manager replaced with its own clone, and its record forgets them: the
+    /// thread goes on without them, unless a person tracks the repository by
+    /// hand (`TaskFolders.restore`). What is on disk is not touched.
+    pub(crate) async fn without_replaced_clones(
+        &self,
+        folder: &Folder,
+    ) -> Result<Folder, TaskError> {
+        let root = Path::new(&folder.project_root);
+        let ignored: Vec<PathBuf> = project_file(root)
+            .map(|file| file.ignored)
+            .unwrap_or_default()
+            .iter()
+            .map(|entry| talia_git::resolve_path(root, entry))
+            .collect();
+        let mut cloned = Vec::new();
+        for repository in &folder.repositories {
+            let source = Path::new(&repository.repository_path);
+            let worktree = Path::new(&repository.worktree_path);
+            if ignored.iter().any(|it| source.starts_with(it))
+                && source.starts_with(root)
+                && worktree.starts_with(&folder.project_path)
+                && tokio::fs::symlink_metadata(worktree.join(".git"))
+                    .await
+                    .is_ok_and(|it| it.is_dir())
+            {
+                cloned.push(repository.repository_path.clone());
+            }
+        }
+        let mut kept = folder.clone();
+        if cloned.is_empty() {
+            return Ok(kept);
+        }
+        let failed = |detail: String| TaskError::new(Operation::Create, detail);
+        let tracked = records::tracked_folders(&self.store, &folder.project_id).await;
+        let tracked = tracked
+            .map_err(|error| failed(error.to_string()))?
+            .ok_or_else(|| failed("Could not read the project".to_owned()))?;
+        let by_hand: Vec<PathBuf> = tracked
+            .iter()
+            .filter(|it| it.discovered != Some(Some(true)))
+            .map(|it| talia_git::resolve_path(Path::new(it.path.as_str()), ""))
+            .collect();
+        cloned.retain(|source| !by_hand.contains(&talia_git::resolve_path(Path::new(source), "")));
+        if !cloned.is_empty() {
+            kept.repositories
+                .retain(|it| !cloned.contains(&it.repository_path));
+            store::put(&self.store, &kept, self.env.now().to_string()).await?;
+        }
+        Ok(kept)
+    }
 }

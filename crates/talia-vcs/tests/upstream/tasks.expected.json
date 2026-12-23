@@ -1298,5 +1298,213 @@
         ]
       }
     }
+  ],
+  "an undo after an ignored dependency was replaced by its own clone": [
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/shop/cloned-{hash}",
+          "refName": "cloned"
+        }
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "error": "failed",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/shop/cloned-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}/shop",
+        "projectPath": "{worktrees}/shop/cloned-{hash}",
+        "projectIsWorktree": false,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/shop/api",
+            "worktreePath": "{worktrees}/shop/cloned-{hash}/api",
+            "name": "api"
+          },
+          {
+            "repositoryPath": "{root}/shop/dep",
+            "worktreePath": "{worktrees}/shop/cloned-{hash}/dep",
+            "name": "dep"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/shop/cloned-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}/shop",
+        "projectPath": "{worktrees}/shop/cloned-{hash}",
+        "projectIsWorktree": false,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/shop/api",
+            "worktreePath": "{worktrees}/shop/cloned-{hash}/api",
+            "name": "api"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "dep.txt\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    }
   ]
 }
