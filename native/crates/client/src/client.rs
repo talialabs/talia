@@ -331,8 +331,7 @@ impl Client {
 
 type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
-/// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
-/// id and does it once.
+/// A request without an answer yet. It is sent once, unless it may be asked again.
 struct Command {
     method: &'static str,
     payload: serde_json::Value,
@@ -574,12 +573,10 @@ impl Worker {
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
                     Action::Stop { .. }
                     | Action::Queued { .. }
-                    | Action::Branches { .. }
                     | Action::Switch { .. }
-                    | Action::LoadOlder
                     | Action::Run(_)
-                    | Action::SaveScripts { .. }
-                    | Action::RetryNow => {}
+                    | Action::SaveScripts { .. } => self.fail("Not connected."),
+                    Action::Branches { .. } | Action::LoadOlder | Action::RetryNow => {}
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -646,6 +643,11 @@ impl Worker {
         self.details.forget_requests();
         if let Some(run) = &mut self.run {
             run.request = None;
+            // Its terminal was not opened, and is not asked for again.
+            if !run.opened {
+                run.failed("The connection broke before the server answered.");
+                self.publish_run();
+            }
         }
         if let Some(thread) = &mut self.thread
             && thread.view().older == crate::thread::Older::Loading

@@ -1,6 +1,6 @@
 //! What the user does, on an open socket.
 
-use super::calls::not_reached;
+use super::calls::{Call, not_reached};
 use super::*;
 
 impl Worker {
@@ -53,7 +53,7 @@ impl Worker {
             Action::Branches { cwd } => {
                 let payload = json!({"cwd": cwd, "limit": 200});
                 let origin = Origin::Branches { cwd };
-                self.call(link, "vcs.listRefs", payload, origin).await
+                self.call_again(link, "vcs.listRefs", payload, origin).await
             }
             Action::Switch {
                 thread,
@@ -176,18 +176,8 @@ impl Worker {
                 Ok(())
             }
             Action::Call { number, call } => {
-                let call = call.ready();
-                let mut command = Command {
-                    method: call.method,
-                    payload: call.payload,
-                    request: None,
-                    deadline: Instant::now() + call.timeout,
-                    origin: Origin::Called { number },
-                    again: call.again,
-                };
-                let sent = command.send(link).await;
-                self.commands.push(command);
-                sent
+                let origin = Origin::Called { number };
+                self.start(link, call.ready(), origin).await
             }
             Action::Follow { number, follow } => self.follow(link, number, follow).await,
             Action::Unfollow { number } => match self.unfollow(number) {
@@ -215,9 +205,11 @@ impl Worker {
     ) -> Result<(), Ended> {
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
-        self.call(link, method, payload, origin).await
+        // Every step of a message may arrive twice: the server takes each once, by its id.
+        self.call_again(link, method, payload, origin).await
     }
 
+    /// A command of `orchestration.dispatchCommand`, sent once.
     pub(super) async fn command(
         &mut self,
         link: &mut Link,
@@ -228,6 +220,7 @@ impl Worker {
         self.call(link, method, payload, origin).await
     }
 
+    /// Sent once: if the connection ends first, it has failed.
     pub(super) async fn call(
         &mut self,
         link: &mut Link,
@@ -235,13 +228,36 @@ impl Worker {
         payload: Value,
         origin: Origin,
     ) -> Result<(), Ended> {
-        let mut command = Command {
+        let timeout = COMMAND_TIMEOUT;
+        let call = Call {
             method,
             payload,
+            again: false,
+            timeout,
+        };
+        self.start(link, call, origin).await
+    }
+
+    /// [`Worker::call`] for a read, and for a step of a message.
+    pub(super) async fn call_again(
+        &mut self,
+        link: &mut Link,
+        method: &'static str,
+        payload: Value,
+        origin: Origin,
+    ) -> Result<(), Ended> {
+        let call = Call::read(method, payload);
+        self.start(link, call, origin).await
+    }
+
+    async fn start(&mut self, link: &mut Link, call: Call, origin: Origin) -> Result<(), Ended> {
+        let mut command = Command {
+            method: call.method,
+            payload: call.payload,
             request: None,
-            deadline: Instant::now() + COMMAND_TIMEOUT,
+            deadline: Instant::now() + call.timeout,
             origin,
-            again: true,
+            again: call.again,
         };
         let sent = command.send(link).await;
         self.commands.push(command);

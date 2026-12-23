@@ -54,7 +54,7 @@ impl Worker {
                     if changed {
                         let payload = vcs::preview_request(&cwd);
                         let origin = Origin::Diff { cwd };
-                        self.call(link, "review.getDiffPreview", payload, origin)
+                        self.call_again(link, "review.getDiffPreview", payload, origin)
                             .await?;
                     }
                 }

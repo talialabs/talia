@@ -32,7 +32,7 @@ impl Refusal {
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
-    /// Sent again when the connection broke before the answer.
+    /// Sent again when the connection broke before the answer: [`Call::repeatable`], and a read.
     pub(super) again: bool,
     pub(super) timeout: Duration,
 }
@@ -49,8 +49,9 @@ impl Call {
         }
     }
 
-    /// Something that changes something: never done twice. If the connection breaks before the
-    /// answer, the answer is a refusal with [`NOT_REACHED`], and it may have been done.
+    /// Something that changes something: sent once, and never later by itself. If the connection
+    /// breaks before the answer, the answer is a refusal with [`NOT_REACHED`], and it may have been
+    /// done.
     #[must_use]
     pub fn change(method: &'static str, payload: Value) -> Self {
         Self {
@@ -59,14 +60,24 @@ impl Call {
         }
     }
 
-    /// A command of `orchestration.dispatchCommand`. It gets a `commandId` if it has none; the server
-    /// does it once however often it arrives, so it is sent again after a broken connection.
+    /// A command of `orchestration.dispatchCommand`: a [`Call::change`]. It gets a `commandId` if it
+    /// has none.
     #[must_use]
     pub fn command(mut payload: Value) -> Self {
         if payload.get("commandId").is_none() {
             payload["commandId"] = json!(null);
         }
-        Self::read(DISPATCH, payload)
+        Self::change(DISPATCH, payload)
+    }
+
+    /// May be sent again after a broken connection, within the time it waits for its answer. Only
+    /// for a message of a person, which the server knows by its id and takes once, and for what is
+    /// no press of a person at all. Everything else a person does is sent once: sent later, it could
+    /// act on what has changed in between.
+    #[must_use]
+    pub fn repeatable(mut self) -> Self {
+        self.again = true;
+        self
     }
 
     /// Waits this long for the answer instead of a minute.

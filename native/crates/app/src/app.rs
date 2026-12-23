@@ -692,7 +692,6 @@ impl Main {
         }
         self.view = view;
         self.forget_started();
-        self.launch_again();
         self.watch_setup();
         self.settle_requests();
         self.load_pictures();

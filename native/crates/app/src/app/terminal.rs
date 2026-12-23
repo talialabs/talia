@@ -301,22 +301,25 @@ impl Main {
         self.terminal.terms.insert(id.clone(), Term::new(size));
         // Opened first: only that brings back a terminal of an id that was closed before.
         let payload = wire::open(&id.0, &id.1, &place, size);
-        self.call(Call::read("terminal.open", payload), move |main, answer| {
-            let Some(term) = main.term_mut(&id) else {
-                // Its tab was closed meanwhile.
-                if answer.is_ok() {
-                    main.end_shell(&id);
+        self.call(
+            Call::change("terminal.open", payload),
+            move |main, answer| {
+                let Some(term) = main.term_mut(&id) else {
+                    // Its tab was closed meanwhile.
+                    if answer.is_ok() {
+                        main.end_shell(&id);
+                    }
+                    return;
+                };
+                if let Err(refusal) = answer {
+                    term.problem = Some(refusal.text);
+                    return;
                 }
-                return;
-            };
-            if let Err(refusal) = answer {
-                term.problem = Some(refusal.text);
-                return;
-            }
-            term.opened = true;
-            let size = term.told;
-            main.attach_terminal(id, &place, size);
-        });
+                term.opened = true;
+                let size = term.told;
+                main.attach_terminal(id, &place, size);
+            },
+        );
     }
 
     fn attach_terminal(&mut self, id: Id, place: &Place, size: Size) {
@@ -419,7 +422,7 @@ impl Main {
 
     fn resize_shell(&mut self, id: &Id, size: Size) {
         let payload = wire::resize(&id.0, &id.1, size);
-        self.call(Call::read("terminal.resize", payload), |_, _| {});
+        self.call(Call::change("terminal.resize", payload), |_, _| {});
     }
 
     /// Sends what goes to the program, one part after the other when there are several.

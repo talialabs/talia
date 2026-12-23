@@ -53,15 +53,9 @@ pub enum Menu {
 }
 
 impl State {
-    /// The new threads of a screen this one takes the place of. A launch that was not answered is
-    /// sent again.
+    /// The new threads of a screen this one takes the place of.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
-        for draft in &mut self.drafts {
-            if let Some(launching) = &mut draft.launching {
-                launching.asked = false;
-            }
-        }
     }
 }
 
@@ -88,10 +82,6 @@ pub struct Draft {
 struct Launching {
     launch: Launch,
     pictures: Vec<Picture>,
-    /// Sent again as it is, with its `commandId`: the server starts the thread once.
-    payload: Value,
-    /// It is on its way; else it waits for the connection.
-    asked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,7 +187,8 @@ impl Main {
                 let command = self.new_id("command");
                 let payload = actions::visit(&command, &row.id, &visited_at, opened);
                 let thread = row.id.clone();
-                self.call(Call::command(payload), move |main, answer| {
+                // No press of a person: it may arrive twice.
+                self.call(Call::command(payload).repeatable(), move |main, answer| {
                     if answer.is_err() {
                         main.threads.visits.lost(&thread);
                     }
@@ -467,56 +458,20 @@ impl Main {
         let id = launch.thread.clone();
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.storing = None;
-            draft.launching = Some(Launching {
-                launch,
-                pictures,
-                payload,
-                asked: false,
-            });
+            draft.launching = Some(Launching { launch, pictures });
         }
-        self.ask_launch(&id);
-    }
-
-    fn ask_launch(&mut self, id: &str) {
-        let Some(launching) = { self.threads.find_mut(id) }.and_then(|one| one.launching.as_mut())
-        else {
-            return;
-        };
-        launching.asked = true;
-        // Not `Call::change`: the same payload may arrive twice, so a broken connection sends it
-        // again.
-        let call = Call::read("orchestration.launchThread", launching.payload.clone());
-        let id = id.to_owned();
+        // A message of the user's, so it is sent again after a broken connection, with its
+        // `commandId`: the server starts the thread once. After the minute that a call waits, it
+        // is never sent again by itself.
+        let call = Call::change("orchestration.launchThread", payload).repeatable();
         self.call(call, move |main, answer| match answer {
             Ok(_) => main.launched(&id),
-            Err(refusal) if refusal.tag == NOT_REACHED => {
-                // The server may have the thread. It is not known before there is a connection.
-                let draft = main.threads.find_mut(&id);
-                if let Some(launching) = draft.and_then(|one| one.launching.as_mut()) {
-                    launching.asked = false;
-                }
+            // The server may have it, and the list says so.
+            Err(refusal) if refusal.tag == NOT_REACHED && main.view.shell.thread(&id).is_some() => {
+                main.launched(&id);
             }
             Err(refusal) => main.launch_refused(&id, &refusal.text),
         });
-    }
-
-    /// With a connection again, what was not answered is asked once more, unless the list shows
-    /// that it was done.
-    pub(super) fn launch_again(&mut self) {
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
-            return;
-        }
-        let waiting: Vec<String> = { self.threads.drafts.iter() }
-            .filter(|draft| draft.launching.as_ref().is_some_and(|one| !one.asked))
-            .map(|draft| draft.row.id.clone())
-            .collect();
-        for id in waiting {
-            if self.view.shell.thread(&id).is_some() {
-                self.launched(&id);
-            } else {
-                self.ask_launch(&id);
-            }
-        }
     }
 
     fn launched(&mut self, id: &str) {
@@ -538,14 +493,15 @@ impl Main {
         }
     }
 
-    /// Nothing goes by itself to an address the user has not sent it to: a launch that was not
-    /// answered goes back into its field.
-    pub(super) fn hold_launches(&mut self) {
+    /// A launch that was not answered goes back into its field: its answer is gone with the
+    /// screen that asked, and it is not sent again by itself.
+    pub(super) fn return_unanswered(&mut self) {
         let waiting: Vec<Launching> = { self.threads.drafts.iter_mut() }
             .filter_map(|draft| draft.launching.take())
             .collect();
         for one in waiting {
-            let reason = "The server has another address now.";
+            let reason =
+                "The server had not confirmed it. Look at the list before you send it again.";
             self.launch_failed(&one.launch, one.pictures, reason);
         }
     }

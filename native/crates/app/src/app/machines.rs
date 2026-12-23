@@ -140,7 +140,6 @@ impl App {
 
     /// Keeps a new session and shows its server, with what was written there before.
     pub(super) fn take_session(&mut self, session: Session) {
-        let origin = session.origin.clone();
         let kept = self.store.save(&session);
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
@@ -152,11 +151,7 @@ impl App {
             return;
         };
         if let Some(old) = old {
-            let moved = old.origin != origin;
             main.take_over(*old);
-            if moved {
-                main.hold_launches();
-            }
         }
         if let Err(error) = kept {
             main.notice = Some(format!("You will have to pair again: {error}"));
@@ -261,6 +256,7 @@ impl Main {
             self.switch(&open);
         }
         self.return_unstored();
+        self.return_unanswered();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;
