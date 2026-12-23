@@ -403,6 +403,59 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
 }
 
 #[test]
+fn selected_output_is_added_to_the_message_as_a_chip() {
+    let mut runtime = scene("tools");
+    let history: String = (1..=200)
+        .map(|line| format!("line {line} of it\r\n"))
+        .collect();
+    runtime.update(|app, _| terminal_scenes::open(app, false, &history));
+    settle(&mut runtime);
+    answer(&mut runtime);
+    let line = first_line(&runtime);
+    let top: u32 = { line.split(' ').nth(1) }
+        .and_then(|word| word.parse().ok())
+        .expect("a numbered line");
+    let from = point(&runtime, SCREEN, 0, 0, false);
+    let to = point(&runtime, SCREEN, 3, 1, true);
+    drag(&mut runtime, from, to);
+
+    runtime.secondary_down(from.0, from.1);
+    runtime.secondary_up(from.0, from.1);
+    settle(&mut runtime);
+    runtime.click("terminal-menu-add");
+    settle(&mut runtime);
+    assert!(runtime.find("terminal-menu-add").is_none());
+    // The chip says which lines of all that the shell wrote.
+    let words = runtime.state.main().expect("main").draft_words();
+    let chip = format!(
+        "[Terminal 1 lines {top}-{}](t3-context://v1/terminal/terminal_context-",
+        top + 1
+    );
+    assert!(words.contains(&chip), "{words}");
+    // What was added is not selected any more.
+    assert_eq!(copied(&mut runtime), None);
+
+    runtime.click("send");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let sent = actions.iter().rev().find_map(|one| match one {
+        Action::Send { message, .. } => Some(message),
+        _ => None,
+    });
+    let context = sent.and_then(|message| message.context.as_ref());
+    let record = &context.expect("context goes with it")["records"][0];
+    assert_eq!(record["kind"], "terminal");
+    assert_eq!(record["terminalId"], "term-1");
+    assert_eq!(record["lineStart"], top);
+    assert_eq!(record["lineEnd"], top + 1);
+    let text = format!("line {top} of it\nline");
+    assert_eq!(record["text"], text.as_str());
+}
+
+#[test]
 fn several_terminals_have_numbers_and_each_its_own_shell() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);

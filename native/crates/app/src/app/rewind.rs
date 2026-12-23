@@ -117,17 +117,28 @@ impl Main {
     /// Whether the open thread is being rewound: nothing is sent into it meanwhile.
     #[must_use]
     pub fn rewinding(&self) -> bool {
-        let tries = self.thread_id().and_then(|id| self.rewind.pending.get(id));
+        self.thread_id().is_some_and(|id| self.is_rewinding(id))
+    }
+
+    pub(super) fn is_rewinding(&self, thread: &str) -> bool {
+        let tries = self.rewind.pending.get(thread);
         tries.is_some_and(|tries| {
             let given_up = |one: &Pending| one.sent.as_ref().is_some_and(|sent| sent.given_up);
             !tries.iter().all(given_up)
         })
     }
 
+    /// Draws the rows of a thread again where they are on the screen.
+    fn refold_thread(&mut self, thread: &str) {
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, Self::refold);
+        }
+    }
+
     pub(super) fn message_sent_off(&mut self, thread: &str) {
         let way = self.rewind.on_way.entry(thread.to_owned()).or_default();
         way.unanswered += 1;
-        self.refold();
+        self.refold_thread(thread);
     }
 
     /// The server has answered: with its place in the log, or with none when it did not take it.
@@ -135,7 +146,7 @@ impl Main {
         if let Some(way) = self.rewind.on_way.get_mut(thread) {
             way.unanswered = way.unanswered.saturating_sub(1);
             way.sequence = way.sequence.max(sequence.unwrap_or_default());
-            self.refold();
+            self.refold_thread(thread);
         }
     }
 
@@ -192,8 +203,8 @@ impl Main {
 
     /// Shows a failure where it belongs: now, or when the thread is open again.
     fn rewind_failed(&mut self, thread: &str, why: String) {
-        if self.thread_id() == Some(thread) {
-            self.notice = Some(why);
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| main.notice = Some(why));
         } else {
             self.rewind.errors.insert(thread.to_owned(), why);
         }
@@ -218,10 +229,16 @@ impl Main {
         });
     }
 
-    /// The confirmation of the open thread, and whether the files can go back too.
+    /// The confirmation of a thread on the screen, and whether the files can go back too.
     #[must_use]
     pub fn rewind_question(&self) -> Option<bool> {
         let confirm = self.rewind.confirm.as_ref()?;
+        self.with_pane(self.pane_of(&confirm.thread)?, |main| {
+            main.rewind_question_here(confirm)
+        })?
+    }
+
+    fn rewind_question_here(&self, confirm: &Confirm) -> Option<bool> {
         let open = self.thread()?;
         (confirm.thread == open.id).then(|| {
             let worktree = self.thread_row().is_some_and(|row| row.worktree);
@@ -245,8 +262,14 @@ impl Main {
         let Some(confirm) = self.rewind.confirm.take() else {
             return;
         };
+        if let Some(pane) = self.pane_of(&confirm.thread) {
+            self.in_pane(pane, |main| main.rewind_confirmed(&confirm, restore_files));
+        }
+    }
+
+    fn rewind_confirmed(&mut self, confirm: &Confirm, restore_files: bool) {
         let thread = confirm.thread.clone();
-        match self.rewind_of(&confirm, restore_files) {
+        match self.rewind_of(confirm, restore_files) {
             Ok(mut pending) => {
                 self.notice = None;
                 self.rewind.attempts += 1;
@@ -501,7 +524,8 @@ impl Main {
             if !said.is_empty() {
                 self.notice = Some(said.join(" "));
             }
-            self.rewind.focus = true;
+            // Not out of the hands of somebody who types in another pane.
+            self.rewind.focus = self.is_front();
         }
     }
 
@@ -601,7 +625,7 @@ impl Main {
         }
         for thread in late {
             self.rewind_failed(&thread, rewind::TIMED_OUT.to_owned());
-            self.refold();
+            self.refold_thread(&thread);
         }
         next
     }

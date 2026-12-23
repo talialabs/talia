@@ -392,7 +392,9 @@ impl Vt {
                 } else {
                     Column(columns - 1)
                 };
-                let text = self.term.bounds_to_string(Point::new(line, from), Point::new(line, to));
+                let text = self
+                    .term
+                    .bounds_to_string(Point::new(line, from), Point::new(line, to));
                 text.trim_end_matches('\n').trim_end().to_owned()
             })
             .collect();

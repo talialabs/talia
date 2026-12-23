@@ -1,13 +1,22 @@
 //! Where the things that go along with a message are picked up: the menu of a terminal
 //! (`terminalContextMenuItems`).
 
-use rune::{El, Tx};
+use rune::{El, Icon, Tx};
 use rune_kit::{Menu, MenuItem};
 
 use crate::app::{App, Main};
-use crate::terminal_view;
+use crate::{icons, terminal_view};
 
 const KEY: &str = "terminal-menu";
+
+/// The sign on a chip of the message field, where its kind has one.
+pub(crate) fn chip_icon(link: &str) -> Option<&'static Icon> {
+    if link.starts_with("[Assistant quote](") {
+        return Some(&icons::QUOTE);
+    }
+    link.contains("](t3-context://v1/terminal/")
+        .then_some(&icons::TERMINAL)
+}
 
 /// What an entry does.
 type Act = Box<dyn Fn(&mut App, &mut Tx)>;

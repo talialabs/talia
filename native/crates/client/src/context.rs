@@ -159,8 +159,7 @@ pub fn with<'a>(
 ) -> Option<Value> {
     let mut all = context.unwrap_or_else(|| serde_json::json!({"version": 1, "records": []}));
     let list = all["records"].as_array_mut()?;
-    let named =
-        { records.into_iter() }.filter(|one| words.contains(&format!("]({})", one.href())));
+    let named = { records.into_iter() }.filter(|one| words.contains(&format!("]({})", one.href())));
     for record in named {
         if list.len() == RECORDS_MAX {
             break;
@@ -221,7 +220,10 @@ mod tests {
             let output = "a".repeat(usize::try_from(units).expect("units"));
             let record = terminal("a", "t", "Terminal 1", (1, 1), &output).expect("a record");
             let Of::Terminal { text, .. } = record.of;
-            assert_eq!(text.encode_utf16().count() as u64, case["length"].as_u64().expect("a length"));
+            assert_eq!(
+                text.encode_utf16().count() as u64,
+                case["length"].as_u64().expect("a length")
+            );
             assert!(text.ends_with(word(&case["end"])), "{case}");
         }
     }

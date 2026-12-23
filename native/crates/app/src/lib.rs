@@ -42,6 +42,7 @@ mod code_blocks_scenes;
 mod code_blocks_view;
 pub mod compaction;
 pub mod composer;
+mod context_scenes;
 mod context_view;
 mod delete_dialog;
 mod details_card_scenes;
@@ -98,6 +99,7 @@ pub mod pages_view;
 pub mod pairing;
 mod palette_scenes;
 pub mod palette_view;
+mod pane_view;
 pub mod panel;
 pub mod plan;
 mod preferences_scenes;
@@ -162,12 +164,14 @@ mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
 mod waits_scenes;
+mod ways_scenes;
+mod ways_view;
 mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
 mod workflows_view;
 
-use app::{App, Screen};
+use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
 
@@ -210,6 +214,7 @@ fn host_in(
         on_key: Some(keys::key),
         ..AppSpec::new("talia", SIZE, || unreachable!("the state is given"), view)
     };
+    let frame = store.window().frame;
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
@@ -219,7 +224,14 @@ fn host_in(
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_quit(app::quit)
-    .titlebar(Titlebar::new(44.0));
+    .titlebar(Titlebar::new(44.0))
+    .on_placement(app::window_frame::placed)
+    .on_quit_key(app::window_frame::quit_key);
+    // The window comes back where and as it was left.
+    let host = match frame {
+        Some(frame) => host.window_placement(app::window_frame::placement(frame)),
+        None => host,
+    };
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
@@ -277,15 +289,18 @@ pub fn clock() -> Millis {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    // Before anything reads the window's size, which is in the app's points.
+    cx.zoom(app.window_frame.zoom());
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
         Screen::Pairing(form) => {
-            let pairing = pairing::view(app, form, dark);
-            return match workflows_view::parting(app, look, cx.window_size()) {
-                None => pairing,
-                Some(dialog) => col().w_full().h_full().child(pairing).child(dialog),
-            };
+            let page = pairing::view(app, form, dark).grow(1.0);
+            let quit = window_frame_view::quit_hint(app, dark);
+            return (col().w_full().h_full().child(page))
+                .children(file_tools_view::quit_dialog(app, dark))
+                .children(workflows_view::parting(app, look, cx.window_size()))
+                .children(quit);
         }
         Screen::Main(main) => main,
     };
@@ -298,13 +313,42 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = page.unwrap_or_else(|| match new {
+    let shown = |main: &Main, beside: bool| match main.new_draft() {
+        Some(draft) => new_thread::view(app, main, draft, dark),
+        None => thread::view(app, main, dark, beside),
+    };
+    let thread = page.unwrap_or_else(|| match &main.panes()[..] {
         // Keyed, as the columns beside it are: they come and go.
-        Some(draft) => new_thread::view(app, main, draft, dark).key("main-column"),
-        None => thread::view(app, main, dark, details || open).key("main-column"),
+        [_] => pane_view::own(main.pane(), shown(main, details || open)).key("main-column"),
+        panes => {
+            let drawn = panes.iter().filter_map(|pane| {
+                let drawn = main.with_pane(*pane, |main| {
+                    let beside = main.is_front() && (details || open);
+                    pane_view::own(*pane, shown(main, beside))
+                });
+                // Its key is the tabs' own, which stays over a restart.
+                let place = main.pane_ref(*pane)?.place();
+                Some(
+                    col()
+                        .key(format!("pane:{place}"))
+                        .grow(1.0)
+                        .flex_basis(0.0)
+                        .min_w(0.0)
+                        .h_full()
+                        .child(drawn?),
+                )
+            });
+            row()
+                .key("main-column")
+                .grow(1.0)
+                .min_w(0.0)
+                .h_full()
+                .children(drawn.collect::<Vec<_>>())
+        }
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
@@ -317,6 +361,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
+    questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
@@ -330,8 +375,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| right_panel::column(app, main, dark, wide).key("side-column")))
-        .children(details.then(|| panel::column(app, main, dark).key("details-column")))
+        .children(right.map(|wide| {
+            pane_view::own(main.pane(), right_panel::column(app, main, dark, wide))
+                .key("side-column")
+        }))
+        .children(details.then(|| {
+            pane_view::own(main.pane(), panel::column(app, main, dark)).key("details-column")
+        }))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
@@ -363,4 +413,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(notices_view::view(app, main, dark, width))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
+        .children(window_frame_view::quit_hint(app, dark))
 }

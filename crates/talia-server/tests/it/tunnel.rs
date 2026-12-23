@@ -16,7 +16,7 @@ use tokio::process::Command;
 
 use crate::server::{Home, PATIENCE, Server, command_on, mode};
 
-const HOST: &str = "talia.example.org";
+pub const HOST: &str = "talia.example.org";
 
 const PROGRAM: &str = r#"#!/bin/sh
 if [ "$1" = version ]; then echo "cloudflared version 2026.12.2 (built today)"; exit 0; fi
@@ -52,19 +52,19 @@ async fn metrics(service: Arc<Mutex<String>>) -> String {
     address
 }
 
-struct Answer {
-    status: u16,
-    head: String,
-    body: String,
+pub struct Answer {
+    pub status: u16,
+    pub head: String,
+    pub body: String,
 }
 
 /// Cloudflare and `cloudflared`, on their way to a server.
-struct Tunnel {
-    to: String,
+pub struct Tunnel {
+    pub to: String,
 }
 
 impl Tunnel {
-    async fn ask(&self, line: &str, headers: &[(&str, &str)], body: &str) -> Answer {
+    pub async fn ask(&self, line: &str, headers: &[(&str, &str)], body: &str) -> Answer {
         let mut request = format!("{line} HTTP/1.1\r\nConnection: close\r\nHost: {HOST}\r\n");
         for (name, value) in headers {
             request += &format!("{name}: {value}\r\n");
@@ -90,15 +90,15 @@ impl Tunnel {
     }
 }
 
-struct Bench {
-    home: Home,
+pub struct Bench {
+    pub home: Home,
     program: PathBuf,
     /// Where the tunnel leads to at Cloudflare.
     service: Arc<Mutex<String>>,
 }
 
 impl Bench {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let home = Home::new();
         let service = Arc::default();
         let address = metrics(Arc::clone(&service)).await;
@@ -119,7 +119,7 @@ impl Bench {
     }
 
     /// A server with real sign-in, and its way out for the pairing links.
-    async fn start(&self) -> (Server, Tunnel) {
+    pub async fn start(&self) -> (Server, Tunnel) {
         let mut command = command_on(&self.home, "0");
         command
             .env_remove("TALIA_TEST_SESSION")
@@ -154,7 +154,7 @@ impl Bench {
         (output.status.success(), String::from_utf8(said).unwrap())
     }
 
-    async fn set_up(&self) -> (bool, String) {
+    pub async fn set_up(&self) -> (bool, String) {
         let address = format!("https://{HOST}");
         self.tunnel(&["setup", "--token-file", "key", "--address", &address])
             .await
@@ -184,14 +184,14 @@ fn runs(pid: &str, expected: bool) -> bool {
     state.is_some_and(|state| state != 'Z')
 }
 
-async fn connected(server: &Server) {
+pub async fn connected(server: &Server) {
     let mut log = server.log.clone();
     let registered = log.wait(|line| line.contains("connection registered").then_some(()));
     let registered = tokio::time::timeout(PATIENCE, registered).await;
     registered.expect("in time").expect("a tunnel");
 }
 
-async fn public_link(server: &mut Server) -> String {
+pub async fn public_link(server: &mut Server) -> String {
     let mut lines = BufReader::new(server.take_stdout()).lines();
     let link = async {
         while let Some(line) = lines.next_line().await.unwrap() {

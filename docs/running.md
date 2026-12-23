@@ -77,7 +77,8 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. A database of 5 GB took 15 to
+  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. From a T3 Code so old that it only
+  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
@@ -263,6 +264,12 @@ is enough to report a problem**; the times in the log are UTC.
   `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
+  Or let talia make tunnel and DNS record: `talia tunnel setup --domain example.org --api-token-file
+  <file>` (Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit).
+- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+  switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
+  A guest sees the thread as you do, only not the text of file changes: also what every tool was given
+  and what every command printed, with any password or key in it, and the full paths on this machine.
 
 ## Downloads
 
@@ -338,6 +345,10 @@ in what both work with:
   - Scheduled tasks: Settings → Scheduled tasks.
   - The webhooks of scheduled tasks: edit the task there, enter its secret if it had one, and save. It
     gets a new address, and whoever calls it needs that one.
+
+- Issue trackers (Linear, Jira): their keys are not copied. Enter each again under
+  Settings → Source control → Issue trackers; the import names them. Added accounts and which project
+  reads what are kept, so the projects list their issues as soon as the key is in.
 
 `--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
 
@@ -420,6 +431,12 @@ installs of the development tools.)
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
   then comes back as plain checkouts.
+- **What the server says of itself** has one thing more: it was installed as `talia`
+  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
+  Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
+  version talia names still offers that command, which would install T3 Code beside talia: do not
+  run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
+  version talia names and offers nothing.
 
 ## What does not work yet
 

@@ -1,0 +1,845 @@
+{
+ "a pause saves": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    499
+   ],
+   [
+    "wait",
+    1
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 499",
+   "> wait 1",
+   "write a",
+   "> answer ok",
+   "saved a",
+   "pending false"
+  ]
+ },
+ "typing puts the write off": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    300
+   ],
+   [
+    "type",
+    "ab"
+   ],
+   [
+    "wait",
+    300
+   ],
+   [
+    "wait",
+    200
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 300",
+   "> type ab",
+   "pending true",
+   "> wait 300",
+   "> wait 200",
+   "write ab",
+   "> answer ok",
+   "saved ab",
+   "pending false"
+  ]
+ },
+ "typing during a write": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "type",
+    "ab"
+   ],
+   [
+    "answer",
+    "ok"
+   ],
+   [
+    "wait",
+    499
+   ],
+   [
+    "wait",
+    1
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> type ab",
+   "pending true",
+   "> answer ok",
+   "> wait 499",
+   "> wait 1",
+   "write ab",
+   "> answer ok",
+   "saved ab",
+   "pending false"
+  ]
+ },
+ "typing long before the answer": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "type",
+    "ab"
+   ],
+   [
+    "wait",
+    900
+   ],
+   [
+    "answer",
+    "ok"
+   ],
+   [
+    "wait",
+    0
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> type ab",
+   "pending true",
+   "> wait 900",
+   "> answer ok",
+   "> wait 0",
+   "write ab",
+   "> answer ok",
+   "saved ab",
+   "pending false"
+  ]
+ },
+ "a failed write waits for the next letter": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "wait",
+    5000
+   ],
+   [
+    "type",
+    "ab"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer fail",
+   "failure shown",
+   "> wait 5000",
+   "> type ab",
+   "pending true",
+   "> wait 500",
+   "write ab",
+   "> answer ok",
+   "failure gone",
+   "saved ab",
+   "pending false"
+  ]
+ },
+ "two failures are shown once": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "type",
+    "ab"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "type",
+    "abc"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer fail",
+   "failure shown",
+   "> type ab",
+   "pending true",
+   "> wait 500",
+   "write ab",
+   "> answer fail",
+   "> type abc",
+   "pending true",
+   "> wait 500",
+   "write abc",
+   "> answer ok",
+   "failure gone",
+   "saved abc",
+   "pending false"
+  ]
+ },
+ "leaving writes at once": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> leave",
+   "write a",
+   "> answer ok",
+   "saved a",
+   "pending false",
+   "closed"
+  ]
+ },
+ "leaving with nothing typed": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "leave"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> leave",
+   "closed"
+  ]
+ },
+ "leaving during a write": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "leave"
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> leave",
+   "> answer ok",
+   "saved a",
+   "pending false",
+   "closed"
+  ]
+ },
+ "leaving during a write that fails": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "leave"
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> leave",
+   "> answer fail",
+   "failure shown",
+   "write a",
+   "> answer ok",
+   "failure gone",
+   "saved a",
+   "pending false",
+   "closed"
+  ]
+ },
+ "leaving during a write with newer text": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "type",
+    "ab"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "answer",
+    "ok"
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> type ab",
+   "pending true",
+   "> leave",
+   "> answer ok",
+   "write ab",
+   "> answer ok",
+   "saved ab",
+   "pending false",
+   "closed"
+  ]
+ },
+ "a write that fails after leaving": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "wait",
+    5000
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> leave",
+   "write a",
+   "> answer fail",
+   "failure shown",
+   "closed",
+   "> wait 5000"
+  ]
+ },
+ "coming back before the flush answers": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "open"
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> leave",
+   "write a",
+   "> open",
+   "pending true",
+   "> answer ok",
+   "saved a",
+   "pending false"
+  ]
+ },
+ "coming back and the flush fails": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "open"
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> leave",
+   "write a",
+   "> open",
+   "pending true",
+   "> answer fail",
+   "failure shown",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer ok",
+   "failure gone",
+   "saved a",
+   "pending false"
+  ]
+ },
+ "coming back after a failed flush": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "answer",
+    "fail"
+   ],
+   [
+    "open"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> leave",
+   "write a",
+   "> answer fail",
+   "failure shown",
+   "closed",
+   "> open",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer ok",
+   "failure gone",
+   "saved a",
+   "pending false"
+  ]
+ },
+ "typing where nobody holds the file": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "leave"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    1000
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> leave",
+   "closed",
+   "> type a",
+   "> wait 1000"
+  ]
+ },
+ "no right to write": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "writable",
+    false
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    1000
+   ],
+   [
+    "writable",
+    true
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> writable false",
+   "> type a",
+   "pending true",
+   "> wait 1000",
+   "> writable true",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer ok",
+   "saved a",
+   "pending false"
+  ]
+ },
+ "no right to write and leaving": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "writable",
+    false
+   ],
+   [
+    "leave"
+   ],
+   [
+    "writable",
+    true
+   ],
+   [
+    "open"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> writable false",
+   "> leave",
+   "closed",
+   "> writable true",
+   "> open",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer ok",
+   "saved a",
+   "pending false"
+  ]
+ },
+ "the right back with nothing unsaved": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ],
+   [
+    "writable",
+    false
+   ],
+   [
+    "writable",
+    true
+   ],
+   [
+    "wait",
+    1000
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> answer ok",
+   "saved a",
+   "pending false",
+   "> writable false",
+   "> writable true",
+   "> wait 1000"
+  ]
+ },
+ "the right back while writing": {
+  "steps": [
+   [
+    "open"
+   ],
+   [
+    "type",
+    "a"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "writable",
+    false
+   ],
+   [
+    "writable",
+    true
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ],
+   [
+    "wait",
+    500
+   ],
+   [
+    "answer",
+    "ok"
+   ]
+  ],
+  "trace": [
+   "> open",
+   "> type a",
+   "pending true",
+   "> wait 500",
+   "write a",
+   "> writable false",
+   "> writable true",
+   "pending true",
+   "> wait 500",
+   "> answer ok",
+   "saved a",
+   "> wait 500",
+   "write a",
+   "> answer ok"
+  ]
+ }
+}

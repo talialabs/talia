@@ -3,6 +3,8 @@
 //! whose programs are scripts that note how they were called: nothing of the
 //! real one is asked or changed.
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use serde_json::Value;
 use talia_prims::SystemClock;
 
@@ -383,6 +385,82 @@ async fn t3_codes_profile_is_loaded_rather_than_a_second_one() {
     assert!(!ran.asked[0].contains("write "), "{}", ran.asked[0]);
 }
 
+/// A browser that is a link to another user's file, root's here: it runs as
+/// whoever's folder the link is in, who can point it anywhere, and not as whose
+/// file it leads to.
+#[tokio::test]
+async fn a_link_runs_as_who_can_change_it() {
+    let uid = rustix::process::getuid().as_raw();
+    let top = tempfile::tempdir().unwrap();
+    let link = top.path().join("chrome-headless-shell");
+    std::os::unix::fs::symlink("/usr/bin/true", &link).unwrap();
+    std::fs::create_dir_all(top.path().join("usr/bin")).unwrap();
+    let getent = format!("#!/bin/sh\necho 'me:x:{uid}:1::/home/me:/bin/sh'\n");
+    write(&top.path().join("usr/bin/getent"), &getent, 0o755);
+    let clock = SystemClock::default();
+    let host = Host {
+        linux: true,
+        root: true,
+        terminal: false,
+        env: Vec::new(),
+        top: top.path().to_owned(),
+        executable: "/opt/talia".into(),
+        clock: &clock,
+    };
+    for account in [host.runs_as(&link).await, host.data_owner(&link).await] {
+        assert_eq!(account.ok().flatten().map(|account| account.uid), Some(uid));
+    }
+}
+
+/// The way to a program, part by part, on a made-up machine.
+#[test]
+fn the_first_part_that_is_not_roots_names_the_user() {
+    // What is not listed is not there.
+    let parts: &[(&str, u32, u32, Option<&str>)] = &[
+        ("/", 0, 0o040_755, None),
+        ("/usr", 0, 0o040_755, None),
+        ("/usr/true", 0, 0o100_755, None),
+        ("/tmp", 0, 0o041_777, None),
+        ("/tmp/roots", 0, 0o100_755, None),
+        ("/tmp/link", 1000, 0o120_777, Some("/home/other/program")),
+        ("/home", 0, 0o040_755, None),
+        ("/home/me", 1000, 0o040_755, None),
+        ("/home/other", 1001, 0o040_755, None),
+        ("/opt", 0, 0o040_755, None),
+        ("/opt/out", 0, 0o120_777, Some("../home/other/program")),
+        ("/opt/round", 0, 0o120_777, Some("round")),
+        ("/srv", 0, 0o040_777, None),
+        ("/var", 0, 0o040_775, None),
+    ];
+    let look = |path: &Path| {
+        let found = parts.iter().find(|(known, ..)| Path::new(known) == path);
+        let &(_, uid, mode, link) = found.ok_or(std::io::ErrorKind::NotFound)?;
+        let link = link.map(PathBuf::from);
+        Ok(owner::Part { uid, mode, link })
+    };
+    let of = |path: &str| owner::first_user(Path::new(path), look);
+    assert_eq!(of("/usr/true"), Ok(None));
+    assert_eq!(of("/tmp/roots"), Ok(None));
+    // Nothing below the user's folder is looked at.
+    assert_eq!(of("/home/me/anything/at/all"), Ok(Some(1000)));
+    // A user's link is theirs, wherever it leads; root's is followed.
+    assert_eq!(of("/tmp/link"), Ok(Some(1000)));
+    assert_eq!(of("/opt/out"), Ok(Some(1001)));
+    assert_eq!(of("/usr/../home/me"), Ok(Some(1000)));
+    assert!(
+        of("/srv/program")
+            .unwrap_err()
+            .starts_with("others can write in /srv,")
+    );
+    assert!(
+        of("/var/program")
+            .unwrap_err()
+            .starts_with("others can write in /var,")
+    );
+    assert!(of("/opt/round").unwrap_err().ends_with("too many links"));
+    assert!(of("/usr/gone").is_err());
+}
+
 /// The browser lies where its owner can write: root runs it as that owner, in
 /// a session of its own.
 #[tokio::test]
@@ -441,8 +519,12 @@ async fn a_root_owned_program_runs_only_from_where_root_alone_writes() {
         executable: "/opt/talia".into(),
         clock: &clock,
     };
-    let refused = host.runs_as(&link).await.err().unwrap().to_string();
-    assert_eq!(refused, "it is root's, but others can write where it is");
+    // Root's way, but anybody can write in it.
+    let refused = host.runs_as(Path::new("/tmp")).await.err().unwrap();
+    assert_eq!(
+        refused.to_string(),
+        "it is root's, but others can write where it is"
+    );
     let system = host.runs_as(Path::new("/usr/bin/true")).await;
     assert_eq!(system.ok().unwrap().map(|account| account.uid), Some(0));
 }

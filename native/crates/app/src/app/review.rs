@@ -219,8 +219,7 @@ impl Main {
         if !before.is_empty() && !before.ends_with(char::is_whitespace) {
             self.draft.insert(" ");
         }
-        self.draft
-            .insert_pill(link, &quotes::chip(label));
+        self.draft.insert_pill(link, &quotes::chip(label));
         self.draft.insert(" ");
     }
 
