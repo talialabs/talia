@@ -23,6 +23,8 @@ use talia_native_client::{News, Refusal};
 use super::Main;
 use super::right::Surface;
 
+mod history;
+
 /// The address field.
 pub const ADDRESS: &str = "browser-address";
 /// The page, when it has the keyboard.
@@ -31,6 +33,8 @@ pub const PAGE: &str = "browser-page";
 const MOST: (f32, f32) = (7680.0, 4320.0);
 /// While the pane is dragged, the page is not sized more often than this.
 const RESIZE_EVERY: Millis = 150;
+/// `NO_FRAME_TIMEOUT_MS`.
+const NO_PICTURE_AFTER_MS: Millis = 10_000;
 /// A JPEG of this size is the largest that is read.
 const DECODE: u32 = 8192;
 
@@ -72,6 +76,10 @@ pub struct Live {
     pub control: Option<Control>,
     /// Why there is no picture and will be none.
     pub over: Option<(u16, String)>,
+    /// Connected, without a picture, since when: the server answers a new viewer with one within
+    /// seconds, so a silence means its Chromium is not painting.
+    waiting_since: Option<Millis>,
+    pub stalled: bool,
     /// Where the agent's pointer went last, and whether it pressed.
     pub pointer: Option<(f64, f64, bool)>,
     pub select: Option<SelectMenu>,
@@ -301,6 +309,10 @@ impl Main {
                     };
                     let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
                     tabs.apply(event);
+                    if let Some(tab) = event["tabId"].as_str().and_then(|tab| tabs.get(tab)) {
+                        let tab = tab.clone();
+                        self.record_title(thread, &tab);
+                    }
                     if event["type"] == "closed"
                         && let Some(tab) = event["tabId"].as_str()
                     {
@@ -393,6 +405,21 @@ impl Main {
         };
         let said = |refusal: &Refusal| Notice::error(refused(refusal));
         self.new_browser_tab_with(thread, None, Some(profile), said);
+    }
+
+    /// A new tab at the page another one shows, in its profile.
+    pub(crate) fn duplicate_browser_tab(&mut self, thread: &str, tab: &str) {
+        let tabs = self.browser.threads.get(thread);
+        let Some(tab) = tabs.and_then(|tabs| tabs.get(tab)) else {
+            return;
+        };
+        let url = Some(tab.url.clone()).filter(|url| !url.is_empty());
+        let profile = match tab.shown.profile {
+            Some("Incognito") => Some("incognito".to_owned()),
+            Some(_) => None,
+            None => tab.shown.made_profile.clone(),
+        };
+        self.reopen_browser_tab(thread.to_owned(), url, profile.as_deref());
     }
 
     /// A page that was closed opens again, as a new tab in the profile it had: never with other
@@ -530,6 +557,8 @@ impl Main {
             page: None,
             control: None,
             over: None,
+            waiting_since: None,
+            stalled: false,
             pointer: None,
             select: None,
             unavailable: None,
@@ -626,6 +655,7 @@ impl Main {
 
     /// Goes to an address in the tab that is shown.
     pub fn browse_to(&mut self, url: String) {
+        self.record_visit(&url);
         let Some(tab) = self.watched_tab().map(str::to_owned) else {
             self.new_browser_tab(Some(url));
             return;
@@ -751,7 +781,16 @@ impl Main {
 
     /// When a size that was held back is to go, or the agent's pointer is to fade.
     pub(super) fn browser_due(&self) -> Option<Millis> {
-        let due = [self.page.due, self.browser_extras_due(), self.pick_due()];
+        let drawn = (self.page.live.as_ref())
+            .filter(|live| !live.stalled)
+            .and_then(|live| live.waiting_since)
+            .map(|since| since + NO_PICTURE_AFTER_MS);
+        let due = [
+            self.page.due,
+            drawn,
+            self.browser_extras_due(),
+            self.pick_due(),
+        ];
         due.into_iter().flatten().min()
     }
 
@@ -760,6 +799,14 @@ impl Main {
         self.give_up_pick(now);
         if self.page.due.is_some_and(|due| due <= now) {
             self.size_page(now);
+        }
+        if let Some(live) = &mut self.page.live {
+            if !live.connected || live.size.is_some() {
+                live.waiting_since = None;
+                live.stalled = false;
+            } else if now - *live.waiting_since.get_or_insert(now) >= NO_PICTURE_AFTER_MS {
+                live.stalled = true;
+            }
         }
     }
 

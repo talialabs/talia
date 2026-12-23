@@ -4,6 +4,7 @@
 //! brings its pictures and takes the pointer and the keys back, as the web app does in an ordinary
 //! browser (`ServerBrowserSurface.tsx`, `serverBrowserStream.ts`).
 
+pub mod history;
 pub mod stream;
 
 use std::collections::BTreeMap;

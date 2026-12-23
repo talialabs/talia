@@ -27,16 +27,16 @@ annotating of a tab it hosts itself) do not apply to a server's tab.
 | Profiles, new tab in a profile | same | `app/src/surfaces.rs:297` |
 | Page dialogs and the select menu | same | `app/src/browser_view.rs:671`, `:725` |
 | "This browser tab is closed", "not available" | same | `app/src/browser_view.rs:519` |
-| Host needs `t3 browser setup` | missing: we wait for close code 4501, the server sends 4503, so we reconnect for ever | `client/src/browser/stream.rs:61` |
-| Page loaded but not drawn (10 s without a picture) | missing | |
+| Host needs `t3 browser setup` | same | `app/src/browser_view.rs` (`host`) |
+| Page loaded but not drawn (10 s without a picture) | same | `app/src/app/browser.rs` (`send_due_size`) |
 | Page that does not answer: Retry | same | `app/src/browser_view.rs:519` |
-| Same page: "Open in system browser", error in words | missing | `app/src/browser_view.rs:519` |
-| Loading bar under the address row | missing | `app/src/browser_view.rs:143` |
+| Same page: "Open in system browser", error in words | same | `app/src/browser_view.rs` |
+| Loading bar under the address row | same (ours does not move) | `app/src/browser_view.rs` |
 | Empty tab: hero, "Open URL", local servers | same | `app/src/browser_view.rs:574` |
-| Empty tab: "Recently used" and removing from it | missing | `app/src/browser_view.rs:574` |
-| Empty tab: the project scripts' preview addresses among the servers | missing | `app/src/browser_view.rs:574` |
+| Empty tab: "Recently used" and removing from it | same (kept per project of one machine; no time of the visit) | `client/src/browser/history.rs` |
+| Empty tab: the project scripts' preview addresses among the servers | same (first in the list) | `app/src/browser_view.rs` (`empty`) |
 | Tab favicon and title | same | `app/src/tabs_view.rs` |
-| Tab menu: Duplicate | missing | `app/src/tabs_view.rs` |
+| Tab menu: Duplicate | same | `app/src/tabs_view.rs` |
 | Closed tab opened again | same | `app/src/app/tabs.rs:1069` |
 | Tab lost to a server restart | missing: web opens it again at its page, we drop it | `app/src/app/browser.rs:325` |
 | Frames paused while the window is hidden | missing (no visible effect) | |
@@ -47,7 +47,7 @@ annotating of a tab it hosts itself) do not apply to a server's tab.
 | Keys and paste to the page, Shift+Escape leaves | same | `app/src/app/browser.rs:1013` |
 | Copy in the page | same | `app/src/app.rs:1668` |
 | Mouse, wheel, right click to the page | same | `app/src/browser_view.rs:400` |
-| Mouse thumb buttons go back and forward | missing | `app/src/browser_view.rs:400` |
+| Mouse thumb buttons go back and forward | same | `app/src/browser_view.rs` |
 | Links opened in the app or outside | same | `app/src/app/links.rs:190` |
 | The agent opens a page, popups | same | `app/src/app/browser.rs:325` |
 | The agent's pointer | same | `app/src/browser_extras.rs:428` |
@@ -63,8 +63,8 @@ annotating of a tab it hosts itself) do not apply to a server's tab.
 | Picture, touch, keys, input method | same | `app/src/devices_view.rs:1099` |
 | "Input disconnected, reconnecting…" | same | `app/src/devices_view.rs:1061` |
 | "Stream failed" and Reconnect | same | `app/src/devices_view.rs:1035` |
-| Loading: "Step 1 of 2: open device", "Step 2 of 2: connect video" | missing | `app/src/devices_view.rs:115` |
-| "Waiting for device video…" after two silent seconds | missing | `app/src/devices_view.rs:1035` |
+| Loading: "Step 1 of 2: open device", "Step 2 of 2: connect video" | same | `app/src/devices_view.rs` (`loading_step`) |
+| "Waiting for device video…" after two silent seconds | differs: ours says the video was cut off and shows a picture a second | `client/src/devices/screen.rs` |
 | Controls rail, screenshot, screen recording | same | `app/src/devices_view.rs:1265` |
 | Device tools, fold and Duo controls | same | `app/src/devices_tools_view.rs`, `devices_fold_view.rs` |
 | 3D phone, flat view, Magic Keyboard | missing on purpose: flat frame only | `app/src/devices_view.rs:1035` |

@@ -194,6 +194,7 @@ impl Main {
             && self.thread_id().is_some()
             && self.browser_supported();
         if here {
+            self.record_visit(url);
             self.new_browser_tab(Some(url.to_owned()));
         }
         here

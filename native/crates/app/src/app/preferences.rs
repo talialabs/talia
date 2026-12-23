@@ -140,6 +140,11 @@ impl Main {
         self.apply_preferences();
     }
 
+    /// Where this device keeps what it keeps; nowhere in scenes.
+    pub(super) fn kept_store(&self) -> Option<&Store> {
+        self.preferences.store.as_ref()
+    }
+
     #[must_use]
     pub fn device(&self) -> &Device {
         &self.preferences.device

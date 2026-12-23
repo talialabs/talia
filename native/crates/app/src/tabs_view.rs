@@ -302,10 +302,23 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
     let mut menu = menu;
     let held = main.held_of(tab);
-    if tab.is_ghost() || held.is_some_and(|held| main.is_preview(&held)) {
+    if tab.is_ghost() || held.as_ref().is_some_and(|held| main.is_preview(held)) {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
             move |app: &mut App, _: &mut Tx| {
                 act(app, |main| main.keep_tab(&keep));
+            },
+        ));
+    }
+    let page = held.and_then(|held| match held.surface {
+        Surface::Browser(page) => Some((held.thread, page)),
+        _ => None,
+    });
+    if let Some((thread, page)) = page
+        && main.browser_supported()
+    {
+        menu = menu.item(MenuItem::new("Duplicate").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.duplicate_browser_tab(&thread, &page));
             },
         ));
     }
