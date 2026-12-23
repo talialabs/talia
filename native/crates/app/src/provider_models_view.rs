@@ -11,6 +11,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::model_editor_view;
+use crate::opened::opened;
 use crate::providers_view::lens;
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::button;
@@ -365,8 +366,8 @@ fn form(look: &Look, main: &Main, driver: &str) -> Option<El> {
         })
         .build(&look.kit)
         .key("models-new")
-        .autofocus()
         .invalid(adding.error.is_some());
+    let field = opened(field, "models-new");
     let add = button(
         look,
         "models-new-add",

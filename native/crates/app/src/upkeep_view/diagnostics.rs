@@ -139,6 +139,8 @@ fn cells(columns: &[Column], cells: Vec<El>) -> El {
     let cells = columns.iter().zip(cells).map(|((name, width), cell)| {
         let held = col().key((*name).to_owned()).min_w(0.0).child(cell);
         match width {
+            // Numbers and times stand to the right; the names of spans do not.
+            Some(width) if *name == "Span" => held.w(*width),
             Some(width) => held.w(*width).items_end(),
             None => held.grow(1.0),
         }
@@ -774,12 +776,16 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
 fn trace_id(look: &Look, key: &str, id: &str) -> El {
     let whole = id.to_owned();
     row()
+        .min_w(0.0)
         .gap(6.0)
         .items_center()
+        // In a narrow column the id is cut, as in the web app; its help has all of it.
         .child(
             text(figures::short_trace(id))
                 .font(TINY)
                 .color(look.muted)
+                .truncate()
+                .min_w(0.0)
                 .help(id.to_owned()),
         )
         .child(sign(
