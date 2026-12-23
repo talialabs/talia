@@ -37,8 +37,6 @@ pub enum Page {
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
-    Page::Chat,
-    Page::Diffs,
     Page::Keybindings,
     Page::Tools,
     Page::Projects,
@@ -119,6 +117,8 @@ pub enum Choice {
     FallbackEffort,
     Access,
     Workspace,
+    /// A select of the settings' table, by the setting's id.
+    Setting(&'static str),
 }
 
 /// A thread counts as recent for this long, when a provider to switch to is chosen.
@@ -184,6 +184,7 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
+        self.unmark_setting();
         self.settings.page = Some(page);
         self.settings.choosing = None;
         self.settings.problem = None;
@@ -193,6 +194,8 @@ impl Main {
     }
 
     pub fn close_settings(&mut self) {
+        self.clear_search();
+        self.unmark_setting();
         self.settings.page = None;
         self.settings.choosing = None;
         self.close_sign_in();
@@ -215,6 +218,11 @@ impl Main {
     #[must_use]
     pub fn settings_problem(&self) -> Option<&str> {
         self.settings.problem.as_deref()
+    }
+
+    /// Why a change of the settings page was not made.
+    pub(super) fn settings_failed(&mut self, why: String) {
+        self.settings.problem = Some(why);
     }
 
     #[must_use]
@@ -286,6 +294,7 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            self.sync_browser();
         }
     }
 
