@@ -25,6 +25,7 @@ rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-claude-events = { path = "../talia-claude-events" }

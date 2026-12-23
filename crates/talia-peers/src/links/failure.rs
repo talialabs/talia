@@ -10,6 +10,25 @@ pub struct Failure {
     pub message: String,
     /// Who answered at the address of the environment the user picked.
     pub answered_as: Option<String>,
+    /// What went wrong here, for who has no server log to read. Never sent.
+    pub cause: Option<String>,
+    /// The session at the other environment that a failure here left without
+    /// its token. Never sent.
+    pub there: Option<There>,
+}
+
+/// What became of a session at the other environment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum There {
+    Ended,
+    /// It did not answer: the session is still good.
+    Left,
+}
+
+impl There {
+    pub(crate) fn of(ended: bool) -> Self {
+        if ended { Self::Ended } else { Self::Left }
+    }
 }
 
 impl Failure {
@@ -18,15 +37,19 @@ impl Failure {
             reason,
             message: message.into(),
             answered_as: None,
+            cause: None,
+            there: None,
         }
     }
 
     pub(crate) fn storage(cause: impl std::fmt::Display) -> Self {
         tracing::warn!(%cause, "Peer link storage failed");
-        Self::new(
+        let mut failure = Self::new(
             Reason::Storage,
             "Linked environments could not be read or saved here. The server log has details.",
-        )
+        );
+        failure.cause = Some(cause.to_string());
+        failure
     }
 
     pub(crate) fn encoded(&self) -> Value {
