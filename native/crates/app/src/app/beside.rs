@@ -693,7 +693,7 @@ impl Main {
         // One that waits to try again does so now.
         self.act(Action::RetryNow);
         self.dictation_returns();
-        self.sync_browser();
+        self.follow_drawn_pages();
         // One never shown has yet to open what was open the last time.
         if self.view.shell.loaded {
             self.resume_tabs();

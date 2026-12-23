@@ -263,7 +263,7 @@ impl Main {
     pub(super) fn follow_width(&mut self, window: f32) {
         self.drawn_in(window);
         if self.tabs.narrow.get() != self.tabs.followed_narrow {
-            self.sync_browser();
+            self.follow_drawn_pages();
         }
     }
 
@@ -290,7 +290,7 @@ impl Main {
         } else {
             self.tabs.filled.remove(&key);
         }
-        self.sync_browser();
+        self.follow_drawn_pages();
     }
 
     /// `rightPanel.toggleMaximized` (`toggleThreadSidePaneFill`): what stands beside the
@@ -434,7 +434,7 @@ impl Main {
         });
         self.follow_turned();
         // The keyboard may have gone to a pane that is drawn alone.
-        self.sync_browser();
+        self.follow_drawn_pages();
     }
 
     /// [`Main::rearrange`] for the user going to a tab: a conversation that comes to the front

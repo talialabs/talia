@@ -834,9 +834,9 @@ fn a_recorded_page_that_is_left_gives_up_control_and_is_recorded_on() {
     press(&mut runtime, "browser-record");
     fill_conversation(&mut runtime, true);
     let main = runtime.state.main().expect("the main screen");
-    let released = { done(main).iter() }.any(|one| {
-        matches!(one, Action::Tell { message, .. } if message.contains("releaseControl"))
-    });
+    let released = { done(main).iter() }.any(
+        |one| matches!(one, Action::Tell { message, .. } if message.contains("releaseControl")),
+    );
     assert!(released);
     assert_eq!(sockets(&runtime), 1);
 }
