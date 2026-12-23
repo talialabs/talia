@@ -25,6 +25,8 @@ pub enum Surface {
     Files,
     /// A pull request of the thread's project.
     PullRequest {
+        /// The project it is read through, where that is not the thread's.
+        project: Option<String>,
         /// Where it is, where that is known: one project may have repositories on several hosts.
         host: Option<String>,
         repository: String,
@@ -51,6 +53,7 @@ impl Surface {
             Self::File(path) => format!("file:{path}"),
             Self::Files => "files".to_owned(),
             Self::PullRequest {
+                project: _,
                 host,
                 repository,
                 number,
@@ -320,6 +323,9 @@ impl Main {
         }
         if let Surface::File(path) = surface {
             self.forget_file(path);
+        }
+        if let Surface::Side(side) = surface {
+            self.delete_unused_side(thread, side);
         }
         if let Surface::Browser(tab) = surface {
             self.closed_browser(thread, tab);
