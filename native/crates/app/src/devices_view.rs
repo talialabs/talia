@@ -157,6 +157,7 @@ fn alert(look: &Look, words: &str, key: &'static str, press: impl Fn(&mut Main) 
         }
     });
     row()
+        .key(format!("{key}-line"))
         .role("alert")
         .label(words.to_owned())
         .w_full()
@@ -280,7 +281,11 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
             !enabled || locked || checking,
             Main::refresh_devices,
         );
-        body.push(row().child(check.key("device-check")));
+        body.push(
+            row()
+                .key("device-checking")
+                .child(check.key("device-check")),
+        );
     }
     if step == 2 {
         body.push(strong(look, "Allow agent control"));
@@ -372,6 +377,8 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
         .children(error)
         .child(
             col()
+                // A key, as for all below that follows a part that is only sometimes there.
+                .key("device-setup-page")
                 .w_full()
                 .max_w(520.0)
                 .gap(14.0)
@@ -510,6 +517,7 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
             let rows = devices.iter().map(|device| entry(look, main, device, pool));
             children.push(
                 col()
+                    .key(format!("device-group:{label}"))
                     .gap(4.0)
                     .child(text(label).font(TINY).color(look.section))
                     .child(
@@ -553,6 +561,7 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
         });
         children.push(
             row()
+                .key("device-list-buttons")
                 .gap(8.0)
                 .child(refresh.key("device-refresh"))
                 .children(all),
@@ -623,6 +632,7 @@ fn notices(look: &Look, main: &Main, service: &Service) -> Vec<El> {
             .child(icon(&icons::CLOSE, 12.0).color(look.muted));
         notices.push(
             col()
+                .key(format!("device-notice:{}", host.id))
                 .role("status")
                 .label(title.clone())
                 .gap(4.0)
@@ -682,7 +692,9 @@ fn hosts(look: &Look, main: &Main, service: &Service, shown: &Host, layer: &mut 
                 .color(look.text),
         );
     if service.hosts.len() < 2 {
-        return row().child(name.role("group").label(shown.label.clone()));
+        return row()
+            .key("device-hosts")
+            .child(name.role("group").label(shown.label.clone()));
     }
     let trigger = name
         .key("device-host")
@@ -710,7 +722,9 @@ fn hosts(look: &Look, main: &Main, service: &Service, shown: &Host, layer: &mut 
                 }),
         );
     }
-    row().child(menu.build(&look.kit, layer))
+    row()
+        .key("device-hosts")
+        .child(menu.build(&look.kit, layer))
 }
 
 fn toggle(app: &mut App, which: MenuOf) {
@@ -809,6 +823,7 @@ fn entry(look: &Look, main: &Main, device: &Device, pool: bool) -> El {
         .label(label)
     };
     row()
+        .key(format!("device-row:{}", device.id))
         .px(14.0)
         .py(8.0)
         .gap(12.0)
@@ -907,6 +922,7 @@ fn workspace(
         .children(saved)
         .child(
             row()
+                .key("device-work")
                 .grow(1.0)
                 .w_full()
                 .min_h(0.0)
@@ -997,11 +1013,15 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
                     .children(extra),
             )
     };
-    room.child(screen).children(match (&live.error, lost) {
-        (Some(error), _) => Some(over(error.clone(), Some(reconnect(look)))),
-        (None, Some(lost)) => Some(over(lost, None)),
-        (None, None) => None,
-    })
+    let slow = live.slow.as_deref();
+    let slow = slow.map(|why| format!("One picture a second: {why}."));
+    room.child(screen)
+        .children(match (&live.error, lost, slow) {
+            (Some(error), ..) => Some(over(error.clone(), Some(reconnect(look)))),
+            (None, Some(lost), _) => Some(over(lost, None)),
+            (None, None, Some(slow)) => Some(over(slow, Some(reconnect(look)))),
+            (None, None, None) => None,
+        })
 }
 
 fn reconnect(look: &Look) -> El {

@@ -176,3 +176,13 @@ pub fn screen(app: &mut App, dark: bool) {
         Seen::Said(json!({"type": "input", "connected": true})),
     );
 }
+
+/// The same, its video given up: screenshots, and the line that says why.
+pub fn slow(app: &mut App, dark: bool) {
+    screen(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    seen(
+        main,
+        Seen::Said(json!({"type": "video", "slow": "the video could not be read"})),
+    );
+}
