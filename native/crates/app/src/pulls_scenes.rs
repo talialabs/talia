@@ -1,5 +1,6 @@
 //! Made-up pull requests, for pictures and tests.
 
+use rune::PointerPress;
 use serde_json::{Value, json};
 use talia_native_client::pull_breakdown::BREAKDOWN;
 use talia_native_client::{Action, Event};
@@ -243,6 +244,17 @@ pub fn breakdown(additions: u64, deletions: u64) -> Value {
         |additions: u64, deletions: u64| json!({"additions": additions, "deletions": deletions});
     json!({"code": lines(additions - additions / 3, deletions), "tests": lines(additions / 3, 0),
         "mocks": lines(0, 0), "generated": lines(0, 0), "docs": lines(0, 0)})
+}
+
+/// The page with the menu of a row's number open.
+pub fn number_menu(app: &mut App) {
+    stack(app, false, false);
+    let Some(main) = app.main_mut() else { return };
+    let groups = main.pulls.groups();
+    let row = { groups.iter().flat_map(|group| &group.entries) }.find(|one| one.number == 42);
+    if let Some(row) = row.cloned() {
+        main.open_pull_number_menu(&row, PointerPress { x: 618.0, y: 154.0 });
+    }
 }
 
 /// The page with the pointer resting on the size of a folded stack or of a row alone.

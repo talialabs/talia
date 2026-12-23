@@ -464,6 +464,7 @@ const FIRST: &[(&str, Scene)] = &[
         pulls_scenes::stack(app, true, true)
     }),
     ("pulls-stack-layers", pulls_scenes::stack_layers),
+    ("pulls-number-menu", pulls_scenes::number_menu),
     ("pulls-size", |app| pulls_scenes::sizes(app, false, false)),
     ("pulls-size-stack", |app| {
         pulls_scenes::sizes(app, true, false)
