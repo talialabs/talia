@@ -118,9 +118,14 @@ fn offering(
     field: El,
     layer: &mut Vec<El>,
 ) -> El {
-    // As it came: a field in a row of its own has no width.
+    // The field stands at the same place in the tree with a list and without one.
+    let cell = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(field));
     if names.is_empty() {
-        return field;
+        return cell;
     }
     let id = one.id.clone();
     let key = format!("price-{id}-{part:?}-names");
@@ -170,12 +175,7 @@ fn offering(
             }
         })
         .build(&look.kit, layer);
-    row()
-        .grow(1.0)
-        .min_w(0.0)
-        .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(field))
-        .child(trigger)
+    cell.child(trigger)
 }
 
 fn said(look: &Look, main: &Main, editor: &Editor) -> Option<El> {
