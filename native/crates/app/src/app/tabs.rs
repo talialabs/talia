@@ -252,6 +252,12 @@ impl Main {
         self.is_filled() || self.tabs.narrow.get() && self.focused_tab().is_some()
     }
 
+    /// The window is narrow, and the tab with the keyboard has it whole.
+    #[must_use]
+    pub(super) fn is_narrow(&self) -> bool {
+        self.tabs.narrow.get()
+    }
+
     /// Before anything is drawn in a window this wide.
     pub(crate) fn drawn_in(&self, window: f32) {
         self.tabs.narrow.set(window < NARROW);
@@ -307,7 +313,7 @@ impl Main {
     }
 
     /// The tab with the keyboard, whichever pane is worked for, if there are other panes.
-    fn focused_tab(&self) -> Option<&Tab> {
+    pub(super) fn focused_tab(&self) -> Option<&Tab> {
         let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)?;
         layout
             .tab()

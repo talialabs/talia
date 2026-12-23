@@ -48,6 +48,7 @@ mod dialog_errors;
 mod dictation;
 mod diff_comments;
 mod drag;
+mod escape;
 mod events;
 mod favicons;
 mod field;

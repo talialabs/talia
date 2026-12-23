@@ -655,6 +655,28 @@ impl Main {
         true
     }
 
+    /// The tab that stands beside the thread's conversation, in front in its pane.
+    fn beside_talk(&self, thread: &ThreadRef) -> Option<&Tab> {
+        const KIND: Companion = Companion::Panel;
+        let prefs = self.layout_prefs();
+        let layout = self.layout()?;
+        let shown = front(layout, &tabs_of(layout, thread, KIND))?;
+        let chat = layout.chat_of(thread, None)?;
+        (prefs.holds(layout, shown, chat, KIND) && is_shown(layout, shown))
+            .then(|| layout.tab_at(shown))
+    }
+
+    /// In a narrow window what stands beside the conversation lies over all of it, as the web
+    /// app's sheet does.
+    #[must_use]
+    pub(crate) fn panel_covers(&self) -> bool {
+        let thread = self.thread_id().map(|id| self.thread_ref(id));
+        self.is_narrow()
+            && thread
+                .and_then(|thread| self.beside_talk(&thread).map(|tab| &tab.id))
+                .is_some_and(|side| self.focused_tab().is_some_and(|tab| tab.id == *side))
+    }
+
     /// ⌥⌘B: what stands beside the conversation goes away, or comes back as it was left
     /// (`toggleThreadSidePane`). False when the thread has nothing to show there.
     pub(crate) fn toggle_side_tabs(&mut self) -> bool {
@@ -664,13 +686,9 @@ impl Main {
         };
         let mut done = true;
         // A browser's page in front floats; set first, so that its socket goes on through the fold.
-        let prefs = self.layout_prefs();
-        let put_away = self.layout().and_then(|layout| {
-            let shown = front(layout, &tabs_of(layout, &thread, KIND))?;
-            let chat = layout.chat_of(&thread, None)?;
-            (prefs.holds(layout, shown, chat, KIND) && is_shown(layout, shown))
-                .then(|| surface_of(layout.tab_at(shown)).map(str::to_owned))?
-        });
+        let put_away = self
+            .beside_talk(&thread)
+            .and_then(|tab| surface_of(tab).map(str::to_owned));
         self.float_on_close(&thread.thread, put_away.as_deref());
         self.arrange_companions(|companions, layout, ids| {
             let tabs = tabs_of(layout, &thread, KIND);
