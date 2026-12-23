@@ -6,7 +6,7 @@
 - One pty per terminal, with upstream's choice of shell, folder, environment (provider instance included) and size. `BROWSER` is a script in `<state>/bin` that runs `talia browser open` (not on macOS), unless someone chose a browser. PTY reads have their own thread. Output is batched and bounded as `terminalOutputStream` does it; the acknowledgement window is in `talia-rpc`.
 - History on disk under `<state>/logs/terminals`, upstream's file names, limits (5000 lines, 8 MiB) and escape-sequence filter. After a restart a terminal comes back with its history when it is opened.
 - At the end of `PATH`: the folders of the agents this server installed, in every terminal, and in a sign-in terminal of Claude, Antigravity or a Codex of the machine's `~/.local/bin`, where the vendors' install scripts put them.
-- `terminal.cleanup` (thread deleted or archived) closes the thread's terminals and deletes their histories. A settled thread loses its idle shells. Removing a worktree closes nothing, as upstream.
+- `terminal.cleanup` (thread deleted or archived) closes the thread's terminals and deletes their histories, and releases its device claims (`ThreadDeviceClaims`, `talia-devices`); either failing tries the effect again. A settled thread loses its idle shells. Removing a worktree closes nothing, as upstream.
 - Opening holds the worktree (`FolderLeases::open_terminal`, `talia-vcs`) until the shell runs: it waits for a removal and then says that the folder is gone. A stopping server does not wait.
 - The kernel's `ScriptTerminals`: open, watch, write, close, delete and close-if-idle for another crate's project script.
 
