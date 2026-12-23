@@ -453,6 +453,16 @@ fn a_side_chat_the_list_never_got_does_not_bar_the_next_one() {
     assert_eq!(asked(&runtime).len(), 2);
 }
 
+/// A frame between the words and Return, so that the list of commands is the one of the words.
+fn type_then_enter(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
 #[test]
 fn an_archived_fork_is_still_in_the_lineage_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -476,7 +486,7 @@ fn an_archived_fork_is_still_in_the_lineage_on_the_real_server() {
     });
     runtime.click("message");
     // `/fork` with nothing to fork from says so and keeps the words.
-    enter(&mut runtime, "/fork");
+    type_then_enter(&mut runtime, "/fork");
     assert_eq!(
         main_of(&runtime).notice.as_deref(),
         Some("Cannot fork from the last response.")
@@ -493,7 +503,7 @@ fn an_archived_fork_is_still_in_the_lineage_on_the_real_server() {
     settle(&mut runtime);
     runtime.click("message");
     // The list of commands offers it, and Enter takes the row; a second sends nothing.
-    enter(&mut runtime, "/fork");
+    type_then_enter(&mut runtime, "/fork");
     until(&mut runtime, "the fork", |runtime| {
         let main = runtime.state.main();
         let row = main.and_then(|main| main.thread_row());
