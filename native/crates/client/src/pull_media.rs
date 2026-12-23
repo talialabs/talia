@@ -302,12 +302,12 @@ fn tags(html: &str, offset: usize, found: &mut Vec<(Range<usize>, String)>) {
 /// words (`attachmentFromLine`).
 fn lone(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
-    if line.starts_with('[') {
+    if let Some(inner) = line.strip_prefix('[') {
         let mut events = Parser::new_ext(line, Options::all()).into_offset_iter();
         let whole = events.any(|(event, range)| {
             matches!(event, Event::Start(Tag::Link { .. })) && range == (0..line.len())
         });
-        let (words, rest) = line[1..].rsplit_once("](")?;
+        let (words, rest) = inner.rsplit_once("](")?;
         let address = rest.split([' ', ')']).next()?;
         let address = address.strip_prefix('<').unwrap_or(address);
         let address = address.strip_suffix('>').unwrap_or(address);
