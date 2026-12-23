@@ -55,6 +55,11 @@ for a hit while the file is there, 1 for a miss.
   the file locked (`flock`), so of two such saves at once one is refused; a program that writes between that look and the write, a moment
   later, is still overwritten. Upstream's schema drops the field, so `talia-server` (`keep_added`)
   carries it past the decoding.
+- A save writes over the file and cuts it to length, where upstream empties it first.
+  When the write fails (a full disk), the old bytes are put back; if that fails too
+  the error says that the file is damaged. Stricter than upstream. A file that can
+  be written and not read cannot be put back, and a new file that fails stays,
+  empty.
 - `git grep` gets `LC_ALL=C.UTF-8` when the server's locale is not UTF-8.
   Upstream passes its own on, and then `\p{…}` finds nothing and `-i` misses
   accented letters until the index is ready.
