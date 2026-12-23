@@ -53,6 +53,7 @@ pub struct Shown<'a> {
     pub code: &'a code_blocks::State,
     /// The pictures of shown pages, and whether the window is dark.
     pub html: &'a html::State,
+    pub apps: &'a crate::app::mcp_frame::State,
     pub dark: bool,
     /// Where these rows stand, which is how wide a shown page is.
     pub place: html::Place,
@@ -306,6 +307,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 place: shown.place,
             };
             html_view::row(look, page, shown.html, spot, shown.dark)
+        }
+        Kind::App(app) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
+            };
+            let (apps, live) = (shown.apps, &shown.html.live);
+            let mut app = (**app).clone();
+            app.side = shown.beside.map(str::to_owned);
+            crate::mcp_frame_view::row_of(look, &app, apps, live, spot, shown.dark)
         }
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
         Kind::Compaction { words, failure, .. } => {

@@ -64,13 +64,19 @@ pub struct Run {
     /// The server ended it and it was followed again at once: the next time it waits.
     refollowed: bool,
     follow_due: Option<Millis>,
-    /// The server has said how far it is, so it took the request.
-    progressed: bool,
+    /// The last that the server said of how far it is, so it took the request.
+    progress: Option<Value>,
     deadline: Option<Millis>,
     nudge: Option<Millis>,
     commits: u8,
     /// The message that says why it failed.
     notice: Option<u64>,
+}
+
+impl Run {
+    fn unheard(&self) -> Accepted {
+        Accepted::unheard(&self.to, self.progress.as_ref().unwrap_or(&Value::Null))
+    }
 }
 
 #[derive(Default)]
@@ -384,7 +390,7 @@ impl Main {
             lifecycle: Some(lifecycle),
             refollowed: false,
             follow_due: None,
-            progressed: false,
+            progress: None,
             deadline: None,
             nudge: None,
             commits: 0,
@@ -452,19 +458,15 @@ impl Main {
         let number = run.number;
         let unheard = run.failed.is_none() && run.accepted.is_none();
         // What the old connection was asked to say is lost with it.
-        let taken = run.method != Method::Desktop && (run.progressed || !run.reports);
+        let taken = run.method != Method::Desktop && (run.progress.is_some() || !run.reports);
         let running = run.failed.is_none();
-        let method = match run.method {
-            Method::BootService => "boot-service",
-            Method::Respawn | Method::Desktop => "respawn",
-        };
-        let result = json!({"targetVersion": run.to, "method": method});
+        let accepted = run.unheard();
         self.updates.run = Some(run);
         if running {
             self.follow_again(number);
         }
         if unheard && taken {
-            self.server_accepted(number, &result);
+            self.accept(number, accepted);
         } else if unheard {
             let why = "The connection was replaced before the server accepted the update.";
             self.server_failed(number, why.to_owned());
@@ -485,19 +487,19 @@ impl Main {
                     if event["type"] == "complete" {
                         self.server_accepted(number, &event["result"]);
                     } else if let Some(run) = self.run_of(number) {
-                        run.progressed = true;
                         if event["stage"] == "installing" {
                             run.stage = Stage::Installing;
                         } else {
                             run.stage = Stage::Downloading;
                         }
+                        run.progress = Some(event);
                     }
                 }
             }
             // After the last event nothing that the stream says matters.
             News::Ended(_) if run.accepted.is_some() => {}
             News::Ended(Some(refusal)) => {
-                let progressed = run.progressed;
+                let progressed = run.progress.is_some();
                 self.server_refused(number, &refusal, progressed);
             }
             News::Ended(None) => {
@@ -518,25 +520,25 @@ impl Main {
         };
         let gone = update::lost(refusal) || update::interrupted(refusal);
         if handed && gone && run.method != Method::Desktop {
-            let method = match run.method {
-                Method::BootService => "boot-service",
-                Method::Respawn | Method::Desktop => "respawn",
-            };
-            let result = json!({"targetVersion": run.to, "method": method});
-            self.server_accepted(number, &result);
+            let accepted = run.unheard();
+            self.accept(number, accepted);
         } else {
             self.server_failed(number, update::words(refusal));
         }
     }
 
     fn server_accepted(&mut self, number: u64, result: &Value) {
-        let now = self.updates.now;
-        let Some(run) = self.run_of(number) else {
-            return;
-        };
-        let Some(accepted) = Accepted::read(result) else {
+        if let Some(accepted) = Accepted::read(result) {
+            self.accept(number, accepted);
+        } else {
             let why = "The server's answer to the update could not be read.".to_owned();
             self.server_failed(number, why);
+        }
+    }
+
+    fn accept(&mut self, number: u64, accepted: Accepted) {
+        let now = self.updates.now;
+        let Some(run) = self.run_of(number) else {
             return;
         };
         run.stage = Stage::Resuming;
@@ -904,7 +906,7 @@ mod tests {
             lifecycle: Some(7),
             refollowed: false,
             follow_due: None,
-            progressed: true,
+            progress: Some(json!({})),
             deadline: None,
             nudge: None,
             commits: 0,

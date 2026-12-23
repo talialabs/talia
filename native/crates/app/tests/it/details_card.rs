@@ -1050,6 +1050,16 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
     // One that the thread changed cannot be removed.
     press(&mut runtime, "repository:|work|api/repository-head");
     assert!(!has(&runtime, "Remove from this thread"));
+
+    // A thread that has changed none yet can add one all the same.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let thread = std::sync::Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+        std::sync::Arc::make_mut(&mut thread.rewind).scopes.clear();
+    });
+    settle(&mut runtime);
+    assert!(!has(&runtime, "Repository api"));
+    assert!(runtime.find("repositories-other").is_some());
 }
 
 #[test]

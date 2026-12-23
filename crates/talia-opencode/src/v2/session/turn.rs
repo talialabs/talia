@@ -2,6 +2,7 @@
 //! (`emitText`, `emitTool`, `showRequest`, `finishTurn` and `onTurnEvent` of
 //! `v2/adapter.ts`).
 
+mod missed;
 mod recovered;
 
 use std::collections::{HashMap, HashSet};
@@ -75,6 +76,15 @@ impl End {
     }
 }
 
+/// Where the history of a turn begins (`before`).
+#[derive(Clone)]
+pub(crate) enum Since {
+    /// With the first message there is.
+    Start,
+    After(String),
+    With(String),
+}
+
 pub(crate) struct Turn {
     pub place: Arc<Place>,
     /// The thread the run planned, which its end names.
@@ -121,6 +131,10 @@ pub(crate) struct Turn {
     pub settled_inbox: HashSet<String>,
     /// How an execution ended that the turn outlasts.
     pub held_end: Option<End>,
+    /// Where its history begins, when that is not its prompt.
+    pub began: Option<Since>,
+    /// The events were lost for a while, and what it used with them.
+    pub missed_events: bool,
 }
 
 impl Deref for Turn {
@@ -168,23 +182,41 @@ impl Turn {
             steers: IndexMap::new(),
             settled_inbox: HashSet::new(),
             held_end: None,
+            began: None,
+            missed_events: false,
         }
     }
 
     /// `emitText` of a block: what the event adds, replaces or ends.
     fn text(&mut self, out: &mut Out, kind: &'static str, data: &Value, ended: bool) {
         let message = data["assistantMessageID"].as_str().unwrap_or_default();
-        let native = format!("{message}:{kind}:{}", data["ordinal"].as_i64().unwrap_or(0));
+        let ordinal = data["ordinal"].as_i64().unwrap_or(0);
+        self.block(out, kind, message, ordinal, ended, |shown| {
+            if let Some(delta) = data["delta"].as_str() {
+                shown.push_str(delta);
+            } else if let Some(text) = data["text"].as_str() {
+                text.clone_into(shown);
+            }
+        });
+    }
+
+    /// `change` is made to what the block says.
+    fn block(
+        &mut self,
+        out: &mut Out,
+        kind: &'static str,
+        message: &str,
+        ordinal: i64,
+        ended: bool,
+        change: impl FnOnce(&mut String),
+    ) {
+        let native = format!("{message}:{kind}:{ordinal}");
         let block = self.texts.entry(native.clone()).or_insert_with(|| Block {
             kind,
             started: out.now,
             text: String::new(),
         });
-        if let Some(delta) = data["delta"].as_str() {
-            block.text.push_str(delta);
-        } else if let Some(text) = data["text"].as_str() {
-            text.clone_into(&mut block.text);
-        }
+        change(&mut block.text);
         let (started, text) = (block.started, block.text.clone());
         if ended {
             self.texts.shift_remove(&native);
@@ -324,6 +356,12 @@ impl Turn {
     /// The name of the tool a permission request names.
     pub fn tool_name(&self, id: &str) -> Option<&str> {
         self.tools.get(id).map(|tool| tool.name.as_str())
+    }
+
+    /// The call `id` is over.
+    pub fn end_call(&mut self, out: &mut Out, id: &str, status: &'static str, result: &Value) {
+        self.tool(out, id, status, result);
+        self.tools.shift_remove(id);
     }
 
     /// `emitTool`. `result` is the event that ended the call.
@@ -490,7 +528,7 @@ impl Turn {
 
     /// `turnTokenUsage`
     fn turn_usage(&self, status: &str) -> Value {
-        let missed = self.steps > self.started_steps;
+        let missed = self.missed_events || self.steps > self.started_steps;
         let mut usage = json!({});
         if !self.models.is_empty() && !missed {
             usage["models"] = json!(self.models.iter().collect::<Vec<_>>());
@@ -499,7 +537,8 @@ impl Turn {
         if self.steps == 0 {
             usage["usageStatus"] = "unavailable".into();
         } else {
-            let complete = status == "completed" && self.steps >= self.started_steps;
+            let complete =
+                status == "completed" && !self.missed_events && self.steps >= self.started_steps;
             usage["usageStatus"] = if complete { "complete" } else { "partial" }.into();
             usage["inputTokens"] = self.usage.input.into();
             usage["cachedInputTokens"] = self.usage.cached.into();
@@ -574,6 +613,30 @@ impl Turn {
             retry_model: None,
             session_scoped: false,
         });
+    }
+
+    /// `updateRetry`: OpenCode asks the model again in `delay` milliseconds.
+    fn retries(&mut self, out: &mut Out, data: &Value, delay: i64) {
+        let attempt = data["attempt"].as_i64().unwrap_or(1);
+        let retry = ProviderRetry {
+            // OpenCode counts the first request as attempt 1.
+            attempt: u64::try_from(attempt - 1).unwrap_or(0).max(1),
+            max_attempts: None,
+            retry_delay_ms: Some(u64::try_from(delay).unwrap_or(0)),
+        };
+        let started = self.retry.as_ref().map_or(out.now, |it| it.started);
+        self.retry = Some(Retry {
+            retry,
+            failure: failure_of(&data["error"], Some(true)),
+            started,
+        });
+        self.emit_retry(out, "running", None);
+    }
+
+    /// The model answers again.
+    fn retried(&mut self, out: &mut Out) {
+        self.emit_retry(out, "completed", None);
+        self.retry = None;
     }
 
     /// The root node of a subagent's turn, which no run of talia's has.
@@ -745,8 +808,7 @@ impl Turn {
                 "session.text.started" | "session.reasoning.started" | "session.tool.input.started"
             )
         {
-            self.emit_retry(out, "completed", None);
-            self.retry = None;
+            self.retried(out);
         }
         let id = data["id"].as_str().unwrap_or_default();
         match kind {
@@ -786,8 +848,7 @@ impl Turn {
                 }
             }
             "session.tool.success" => {
-                self.tool(out, id, "completed", data);
-                self.tools.shift_remove(id);
+                self.end_call(out, id, "completed", data);
             }
             "session.tool.failed" => {
                 let status = if data["error"]["type"] == "aborted" {
@@ -795,8 +856,7 @@ impl Turn {
                 } else {
                     "failed"
                 };
-                self.tool(out, id, status, data);
-                self.tools.shift_remove(id);
+                self.end_call(out, id, status, data);
             }
             "session.compaction.started" => {
                 let native = format!("{}:compaction:{}", self.id, self.compactions);
@@ -837,22 +897,8 @@ impl Turn {
                 }
             }
             "session.retry.scheduled" => {
-                let attempt = data["attempt"].as_i64().unwrap_or(1);
                 let delay = data["at"].as_i64().unwrap_or(created) - created;
-                let error = &data["error"];
-                let retry = ProviderRetry {
-                    // OpenCode counts the first request as attempt 1.
-                    attempt: u64::try_from(attempt - 1).unwrap_or(0).max(1),
-                    max_attempts: None,
-                    retry_delay_ms: Some(u64::try_from(delay).unwrap_or(0)),
-                };
-                let started = self.retry.as_ref().map_or(out.now, |it| it.started);
-                self.retry = Some(Retry {
-                    retry,
-                    failure: failure_of(error, Some(true)),
-                    started,
-                });
-                self.emit_retry(out, "running", None);
+                self.retries(out, data, delay);
             }
             "session.execution.succeeded" => {
                 return Some(if self.interrupted {

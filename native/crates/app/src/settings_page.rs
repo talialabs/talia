@@ -188,7 +188,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         .box_shadow(look.raised_shadow)
         .modal(true, |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.close_settings();
+                // Escape leaves an action's form before it leaves the page.
+                if main.page_form().is_some() {
+                    main.action_form = None;
+                } else {
+                    main.close_settings();
+                }
             }
         })
         .child(nav(look, main, page))

@@ -49,7 +49,7 @@ pub(crate) fn flags(arguments: impl Iterator<Item = OsString>) -> Result<Option<
 /// Every call of the contract, by name, and what answers it.
 pub fn calls() -> Vec<(&'static str, Answered)> {
     let mut registry = Registry::new();
-    for feature in crate::features(false) {
+    for feature in crate::features(false, false) {
         registry.add(&*feature);
     }
     let table = registry.into_calls();
