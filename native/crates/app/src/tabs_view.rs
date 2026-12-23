@@ -286,34 +286,79 @@ fn device_name_field(look: &Look, name: &TextEdit) -> El {
         .autofocus()
 }
 
-/// What the menu of a thread begins with when it is its tab's.
+/// What the menu of a thread begins with when it is its tab's: what the tab shows offers its own,
+/// then what is done with the tab (`showLayoutTabMenu`).
 pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
     let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
-    let mut menu = menu;
     let held = main.held_of(tab);
-    if tab.is_ghost() || held.is_some_and(|held| main.is_preview(&held)) {
-        menu = menu.item(MenuItem::new("Keep open").on_select_tx(
-            move |app: &mut App, _: &mut Tx| {
-                act(app, |main| main.keep_tab(&keep));
-            },
-        ));
+    let ghost = tab.is_ghost();
+    let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
+    let keep = MenuItem::new("Keep open").key("tab-keep").on_select_tx(
+        move |app: &mut App, _: &mut Tx| {
+            act(app, |main| main.keep_tab(&keep));
+        },
+    );
+    let mut keep = Some(keep);
+    let mut menu = menu;
+    // What is shown in the tab has these; a chat and a launcher have none.
+    let mut own = false;
+    match held.as_ref().map(|held| &held.surface) {
+        Some(Surface::Side(thread)) => {
+            let (id, thread) = (tab.id.clone(), thread.clone());
+            own = true;
+            menu = menu.item(
+                MenuItem::new("Open in main view")
+                    .key("tab-main-view")
+                    .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                        act_there(app, tx, |main| main.tab_to_main_view(&id, &thread));
+                    }),
+            );
+        }
+        _ if preview && !ghost => {
+            own = true;
+            menu = menu.items(keep.take());
+        }
+        _ => {}
     }
-    let device = main.held_of(tab);
-    if device.is_some_and(|held| matches!(held.surface, Surface::Device(Some(_)))) {
-        let id = tab.id.clone();
-        menu = menu.item(MenuItem::new("Rename").key("tab-rename").on_select_tx(
-            move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| {
-                    main.close_tab_menu();
-                    main.show_tab(&id);
-                    main.rename_device_tab(&id);
-                });
-                tx.focus_when_shown("device-rename", false);
-            },
-        ));
+    match held.as_ref().map(|held| &held.surface) {
+        Some(Surface::Device(Some(_))) => {
+            let id = tab.id.clone();
+            own = true;
+            menu = menu.item(MenuItem::new("Rename").key("tab-rename").on_select_tx(
+                move |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| {
+                        main.close_tab_menu();
+                        main.show_tab(&id);
+                        main.rename_device_tab(&id);
+                    });
+                    tx.focus_when_shown("device-rename", false);
+                },
+            ));
+        }
+        Some(Surface::File(path)) => {
+            let thread = held.as_ref().map(|held| held.thread.clone());
+            if let Some(whole) = main.path_of(thread.as_deref(), path) {
+                own = true;
+                menu = menu.item(
+                    MenuItem::new("Copy path")
+                        .key("tab-copy-path")
+                        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                            tx.copy(whole.clone());
+                            act(app, Main::close_tab_menu);
+                        }),
+                );
+            }
+        }
+        _ => {}
+    }
+    if own {
+        menu = menu.separator();
+    }
+    if ghost {
+        menu = menu.items(keep.take());
     }
     menu = menu
         .item(
@@ -352,19 +397,21 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
             }),
         );
     }
-    if main.can_close_tab(&tab.id) {
-        menu = menu.item(
-            MenuItem::new("Close").on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.close_tab(&close));
-            }),
-        );
-    }
+    // Of the picked tabs, all together and not the one.
     if main.is_tab_picked(&tab.id) {
-        menu = menu.item(MenuItem::new("Close selected tabs").on_select_tx(
-            |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| {
-                    main.close_picked();
-                });
+        menu = menu
+            .separator()
+            .item(MenuItem::new("Close selected tabs").on_select_tx(
+                |app: &mut App, tx: &mut Tx| {
+                    act_there(app, tx, |main| {
+                        main.close_picked();
+                    });
+                },
+            ));
+    } else if main.can_close_tab(&tab.id) {
+        menu = menu.separator().item(MenuItem::new("Close").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.close_tab(&close));
             },
         ));
     }
