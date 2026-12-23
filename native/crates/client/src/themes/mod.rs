@@ -8,6 +8,8 @@
 pub mod color;
 mod derive;
 mod import;
+pub mod open_vsx;
+mod published;
 mod vscode;
 
 use std::sync::OnceLock;
@@ -25,6 +27,7 @@ pub use import::{
     humanized, numbered_name, oversized, paired, parse_import, truncated_name, unclashed,
     versioned_copy,
 };
+pub use published::{Defaults, PUBLISHED, published, to_keep};
 
 /// Where this device keeps the themes it installed, and which one each appearance has.
 pub const LIBRARY: &str = "themes";
@@ -533,7 +536,9 @@ pub fn installed(device: &Device) -> Vec<Theme> {
 #[must_use]
 pub fn find(device: &Device, id: &str) -> Option<Theme> {
     let built = built_in().iter().find(|one| one.id == id).cloned();
-    built.or_else(|| installed(device).into_iter().find(|one| one.id == id))
+    built
+        .or_else(|| installed(device).into_iter().find(|one| one.id == id))
+        .or_else(|| published::one(device, id))
 }
 
 /// Where the choice for an appearance is kept.

@@ -436,10 +436,10 @@ impl Listing {
         let (mut advance, mut more) = (0, false);
         for page in first.. {
             let path = listed_path(repository, input, viewer, size, page);
+            let observed = self.clock.now_millis();
             let listed = glab.api(&repository.root, &repository.host, &path).await?;
             let listed = listed.as_array().ok_or(GlabError::Unreadable)?;
             let skip = if page == first { delivered % size } else { 0 };
-            let observed = self.clock.now_millis();
             let mut found = listed
                 .iter()
                 .enumerate()
@@ -594,6 +594,7 @@ impl Listing {
             encoded(&repository.name)
         );
         let one = json!({ "fullPath": repository.name, "iids": [number.to_string()] });
+        let observed = self.clock.now_millis();
         let (raw, stats) = join(
             glab.api(root, host, &path),
             glab.graphql(root, host, STATS_QUERY, one),
@@ -610,7 +611,6 @@ impl Listing {
             operation: "summary",
         };
         let raw = raw.map_err(failed)?;
-        let observed = self.clock.now_millis();
         let mut row =
             entry(repository, &raw, "", observed).ok_or_else(|| failed(GlabError::Unreadable))?;
         let stats = stats.unwrap_or_default();
@@ -765,6 +765,7 @@ impl Listing {
         );
         let one = json!({ "fullPath": repository.name, "iid": number.to_string() });
         let some = json!({ "fullPath": repository.name, "iids": [number.to_string()] });
+        let observed_at = self.clock.now_millis();
         let (raw, named, stats, settings) = join4(
             glab.api(root, host, &path),
             glab.graphql(root, host, LABELS_QUERY, one),
@@ -833,7 +834,7 @@ impl Listing {
         put("baseBranch", json!(base));
         put("createdAt", raw["created_at"].clone());
         put("updatedAt", raw["updated_at"].clone());
-        put("observedAt", json!(self.clock.now_millis()));
+        put("observedAt", json!(observed_at));
         put("mergedAt", json!(trimmed(&raw["merged_at"])));
         put("closedAt", json!(trimmed(&raw["closed_at"])));
         put("reviewers", json!(reviewers));

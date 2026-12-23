@@ -179,6 +179,8 @@ pub(crate) fn swatch(look: &Look, theme: &Theme) -> El {
 pub(crate) enum Frame {
     System,
     Light,
+    /// Light, with the window and the sidebar black.
+    BlackChrome,
     Dark,
 }
 
@@ -203,18 +205,22 @@ fn tone(dark: bool) -> Tone {
     }
 }
 
-/// A picture of a window, `width` wide, in the measures of the web app's 188 points.
-fn window(dark: bool, width: f32) -> El {
-    let tone = tone(dark);
+/// A picture of a window, `width` wide, in the measures of the web app's 188 points: `around` is
+/// the tone of the window and its sidebar, `dark` that of the pane. A dark window around a light
+/// pane is black chrome, whose tab is a notch cut into the pane.
+fn window(around: bool, dark: bool, width: f32) -> El {
+    let (chrome, pane) = (tone(around), tone(dark));
+    let notch = around && !dark;
     let k = width / 188.0;
     let height = width * 120.0 / 188.0;
-    let ink = move |alpha: f32| tone.ink.alpha(alpha);
-    let bar = move |x: f32, y: f32, w: f32, h: f32, alpha: f32| {
+    let ink = move |alpha: f32| pane.ink.alpha(alpha);
+    let shape = move |tone: Tone, x: f32, y: f32, w: f32, h: f32, alpha: f32| {
         el().absolute(x, y)
             .size(w, h)
             .radius((h / 2.0).min(4.0 * k))
-            .fill(ink(alpha))
+            .fill(tone.ink.alpha(alpha))
     };
+    let bar = move |x, y, w, h, alpha| shape(chrome, x, y, w, h, alpha);
     // The sidebar: the window's buttons, a search field, a project, threads, the foot.
     let side = 0.21 * width;
     let (left, inner) = (6.0 * k, side - 12.0 * k);
@@ -229,55 +235,91 @@ fn window(dark: bool, width: f32) -> El {
     }
     drawn.push(bar(left, height - 22.0 * k, inner * 0.6, 2.0 * k, 0.20));
     drawn.push(bar(left, height - 15.0 * k, inner, 8.0 * k, 0.10).radius(2.0 * k));
-    // The pane, with its tab on the chrome above it.
     let (x, y) = (side, 3.0 * k);
     let pane_width = width - side - 3.0 * k;
     let (tab_width, tab_height) = (0.42 * pane_width, 12.0 * k);
-    let ear = 3.0 * k;
-    drawn.push(
-        el().absolute(x, y)
-            .size(tab_width, tab_height)
-            .corners([ear, ear, 0.0, 0.0])
-            .fill(tone.pane),
-    );
-    drawn.push(
-        el().absolute(x + tab_width, y + tab_height - ear)
-            .size(ear, ear)
-            .radial_gradient(
-                [1.0, 0.0],
-                ear + 0.5,
-                [
-                    ((ear - 0.5) / (ear + 0.5), tone.pane.alpha(0.0)),
-                    (1.0, tone.pane),
-                ],
-            ),
-    );
-    drawn.push(bar(x + 5.0 * k, y + 4.0 * k, 4.0 * k, 4.0 * k, 0.40));
-    drawn.push(bar(
-        x + 13.0 * k,
-        y + 5.0 * k,
-        tab_width - 18.0 * k,
-        2.0 * k,
-        0.35,
-    ));
-    let sign = |glyph, at: f32| {
-        el().absolute(at, y + 3.0 * k)
-            .child(icon(glyph, 6.0 * k).color(ink(0.45)))
-    };
-    drawn.push(sign(&icons::PLUS, x + tab_width + 5.0 * k));
-    drawn.push(sign(&icons::FILTER, x + pane_width - 10.0 * k));
     let top = y + tab_height;
     let pane_height = height - 3.0 * k - top;
     let round = 6.0 * k;
-    drawn.push(
-        el().absolute(x, top)
-            .size(pane_width, pane_height)
-            .corners([0.0, round, round, round])
-            .fill(tone.pane),
-    );
+    // A corner rounded from outside: `color` beyond a circle of `radius` around `center`.
+    let corner = |x: f32, y: f32, radius: f32, center: [f32; 2], color: Color| {
+        el().absolute(x, y).size(radius, radius).radial_gradient(
+            center,
+            radius + 0.5,
+            [
+                ((radius - 0.5) / (radius + 0.5), color.alpha(0.0)),
+                (1.0, color),
+            ],
+        )
+    };
+    if notch {
+        // The pane reaches the top, and the tab is the window's colour cut into it.
+        drawn.push(
+            el().absolute(x, y)
+                .size(pane_width, tab_height + pane_height)
+                .corners([0.0, round, round, round])
+                .fill(pane.pane),
+        );
+        drawn.push(
+            el().absolute(x, y)
+                .size(tab_width, tab_height)
+                .corners([0.0, 0.0, 4.0 * k, 0.0])
+                .fill(chrome.chrome),
+        );
+        let cut = 6.0 * k;
+        drawn.push(corner(x + tab_width, y, cut, [1.0, 1.0], chrome.chrome));
+        drawn.push(corner(x, top, cut, [1.0, 1.0], chrome.chrome));
+        drawn.push(bar(x + 5.0 * k, y + 4.0 * k, 4.0 * k, 4.0 * k, 0.40));
+        drawn.push(bar(
+            x + 13.0 * k,
+            y + 5.0 * k,
+            tab_width - 18.0 * k,
+            2.0 * k,
+            0.35,
+        ));
+    } else {
+        // The pane, with its tab on the chrome above it.
+        let ear = 3.0 * k;
+        drawn.push(
+            el().absolute(x, y)
+                .size(tab_width, tab_height)
+                .corners([ear, ear, 0.0, 0.0])
+                .fill(pane.pane),
+        );
+        drawn.push(corner(x + tab_width, top - ear, ear, [1.0, 0.0], pane.pane));
+        drawn.push(shape(
+            pane,
+            x + 5.0 * k,
+            y + 4.0 * k,
+            4.0 * k,
+            4.0 * k,
+            0.40,
+        ));
+        drawn.push(shape(
+            pane,
+            x + 13.0 * k,
+            y + 5.0 * k,
+            tab_width - 18.0 * k,
+            2.0 * k,
+            0.35,
+        ));
+        let sign = |glyph, at: f32| {
+            el().absolute(at, y + 3.0 * k)
+                .child(icon(glyph, 6.0 * k).color(chrome.ink.alpha(0.45)))
+        };
+        drawn.push(sign(&icons::PLUS, x + tab_width + 5.0 * k));
+        drawn.push(sign(&icons::FILTER, x + pane_width - 10.0 * k));
+        drawn.push(
+            el().absolute(x, top)
+                .size(pane_width, pane_height)
+                .corners([0.0, round, round, round])
+                .fill(pane.pane),
+        );
+    }
     // What the pane holds (`LayoutPaneSkeleton`, a chat).
     let (pad, body) = (x + 10.0 * k, pane_width - 20.0 * k);
     let mut at = top + 8.0 * k;
+    let bar = move |x, y, w, h, alpha| shape(pane, x, y, w, h, alpha);
     drawn.push(bar(pad + body * 0.5, at, body * 0.5, 16.0 * k, 0.08).radius(round));
     at += 30.0 * k;
     for (part, alpha) in [(0.6, 0.14), (0.5, 0.11), (0.56, 0.11)] {
@@ -299,21 +341,25 @@ fn window(dark: bool, width: f32) -> El {
         8.0 * k,
         0.60,
     ));
-    col().size(width, height).fill(tone.chrome).children(drawn)
+    col()
+        .size(width, height)
+        .fill(chrome.chrome)
+        .children(drawn)
 }
 
 /// The picture of a tile of "Appearance mode": "System" is half light, half dark.
 pub(crate) fn wireframe(frame: Frame, width: f32) -> El {
     let height = width * 120.0 / 188.0;
     let shown = match frame {
-        Frame::Light => window(false, width),
-        Frame::Dark => window(true, width),
-        Frame::System => window(true, width).child(
+        Frame::Light => window(false, false, width),
+        Frame::BlackChrome => window(true, false, width),
+        Frame::Dark => window(true, true, width),
+        Frame::System => window(true, true, width).child(
             col()
                 .absolute(0.0, 0.0)
                 .size(width / 2.0, height)
                 .clip_x()
-                .child(window(false, width)),
+                .child(window(false, false, width)),
         ),
     };
     // Light frames are rimmed in black and the others in white.
