@@ -33,6 +33,7 @@ icons! {
     ATTACH r#"<path d="M13 7.5l-5 5a3 3 0 0 1-4.25-4.25l5.5-5.5a2 2 0 0 1 2.85 2.85L6.75 11a1 1 0 0 1-1.45-1.4l4.95-4.95"/>"#
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
+    WRAP r#"<path d="M2 4h12M2 8h10a2 2 0 0 1 0 4H9.5M11 10.5L9.5 12l1.5 1.5M2 12h4.5"/>"#
     CHEVRON r#"<path d="M6.25 4.25L10 8l-3.75 3.75"/>"#
     CHEVRON_LEFT r#"<path d="M9.75 4.25L6 8l3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
@@ -96,6 +97,15 @@ icons! {
     PARENT r#"<path d="M11.5 13.5V6.75a2 2 0 0 0-2-2H3.25M6 2L3.25 4.75 6 7.5"/>"#
     MERGE r#"<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10" r="1.5"/><path d="M4.5 5.5v5M4.5 5.5c0 3 2.5 4.5 5.5 4.5"/>"#
     UNPLUG r#"<path d="M2 14l2.5-2.5M11.5 4.5L14 2M5 8.5l2.5 2.5-1 1a1.77 1.77 0 0 1-2.5-2.5zM11 7.5L8.5 5l1-1a1.77 1.77 0 0 1 2.5 2.5zM6 7.5l1.5-1.5M8.5 10l1.5-1.5"/>"#
+    CIRCLE_DOT r#"<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="1" fill="currentColor"/>"#
+    CIRCLE_CHECK r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.5 8.25l1.75 1.75 3.25-3.75"/>"#
+    CIRCLE_SLASH r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.75 10.25l4.5-4.5"/>"#
+    COMMENT r#"<path d="M13.5 10a1.25 1.25 0 0 1-1.25 1.25H5.5L2.5 14V4a1.25 1.25 0 0 1 1.25-1.25h8.5A1.25 1.25 0 0 1 13.500 4z"/>"#
+    SORT r#"<path d="M5 3v10M2.5 10.5L5 13l2.500-2.500M11 13V3M8.500 5.500L11 3l2.500 2.500"/>"#
+    PLUG r#"<path d="M6 2v3.500M10 2v3.500M4 5.500h8v2a4 4 0 0 1-8 0zM8 11.500V14"/>"#
+    EXTERNAL r#"<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>"#
+    LINK r#"<path d="M6.5 11.5H5a3.500 3.500 0 0 1 0-7h1.500M9.5 4.5H11a3.500 3.500 0 0 1 0 7H9.500M5.500 8h5"/>"#
+    UNLINK r#"<path d="M6.5 11.5H5a3.500 3.500 0 0 1 0-7h1.500M9.5 4.5H11a3.500 3.500 0 0 1 0 7H9.500M2.500 2.500l11 11"/>"#
     FORK r#"<circle cx="8" cy="12.25" r="1.5"/><circle cx="4.25" cy="3.75" r="1.5"/><circle cx="11.75" cy="3.75" r="1.5"/><path d="M4.25 5.25v1a1.5 1.5 0 0 0 1.5 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5v-1M8 7.75v3"/>"#
     RESET r#"<path d="M3 8a5 5 0 1 0 1.6-3.65M3 2.75v2.5h2.5"/>"#
 }

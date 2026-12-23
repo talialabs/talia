@@ -463,16 +463,19 @@ impl ServerBrowser {
 
     async fn follow(self: &Arc<Self>, event: Event) {
         match event.body {
+            // Waited for, as upstream does: tabs opened together are made
+            // one after another, so they are listed in the order they were
+            // asked for, and what happens to one next finds its page.
             EventBody::Opened { snapshot } => {
+                let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
                 // An agent's tab is made by the call that opens it.
-                if snapshot.runtime == Some(Runtime::Server) && snapshot.automation_owner.is_none()
+                let made_here =
+                    snapshot.automation_owner.is_none() || self.tabs().contains_key(&key);
+                if snapshot.runtime == Some(Runtime::Server)
+                    && made_here
+                    && let Err(error) = self.ensure(&snapshot).await
                 {
-                    let browser = Arc::clone(self);
-                    tokio::spawn(async move {
-                        if let Err(error) = browser.ensure(&snapshot).await {
-                            tracing::warn!(%error, "server preview tab failed to start");
-                        }
-                    });
+                    tracing::warn!(%error, "server preview tab failed to start");
                 }
             }
             EventBody::Closed => self.drop_tab(&(event.thread_id, event.tab_id)).await,
@@ -625,6 +628,16 @@ impl ServerBrowser {
         }
         held.tabs += 1;
         Some(Arc::clone(&held.browser))
+    }
+
+    /// What an agent's page is drawn with: the same install and environment,
+    /// none of the profiles.
+    pub(crate) fn installer(&self) -> &Installer {
+        &self.installer
+    }
+
+    pub(crate) fn environment(&self) -> &[(std::ffi::OsString, std::ffi::OsString)] {
+        &self.config.environment
     }
 
     /// The running browser of a home, started if need be, counted as used by
