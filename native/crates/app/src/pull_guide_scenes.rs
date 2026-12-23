@@ -101,7 +101,7 @@ pub fn read(main: &mut Main) {
         "pullRequests.filesViewed",
         Ok(pull_code_scenes::marks()),
     );
-    issues_scenes::answer(main, "pullRequests.diff", Ok(page));
+    issues_scenes::answer(main, talia_native_client::pull_code::DIFF, Ok(page));
 }
 
 pub fn guide(app: &mut App, dark: bool) {
