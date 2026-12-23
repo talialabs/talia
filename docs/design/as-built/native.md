@@ -851,13 +851,19 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
 - A message of an agent or a scheduled task is one line until it is opened; one of the server or a guest says who
   sent it; a long one of the user is cut, with "Show full message" (by its count of lines: the height is not known
   before it is drawn).
-- Context is a chip in the words. A file, a thread and a pull request open; a terminal excerpt and a part of a page
-  show under the message.
+- Context is a chip in the words. A file, a thread, a pull request and an image open; a terminal excerpt, a part
+  of a page and a skill (what it is for, "View instructions") show under the message, all together, where the web
+  app has a popover for each. A machine's chip opens nothing, as in the web app.
+- A line of a scheduled task names the task, and "Open automation" opens it; the list of tasks is followed while
+  such a line is shown. A task that is gone says "Task unavailable".
+- Warnings of a running turn are a chip on the "Working" line, which opens their list.
+- A run whose workspace could not be prepared has "Retry" on its error or interrupted line, and the failed
+  banner's "Retry" prepares it again instead of sending the message again. A refused retry says "Could not retry
+  workspace preparation" with the server's words (the web app only logs it).
 
-Not as the web app: warnings of a running turn stand where they were said, not on the "Working" line; a skill, an
-environment, an image and a file chip open nothing; "Open automation" opens the list of scheduled tasks, and the
-line of an automation shows its first words, not the task's name; the sign-in of an MCP notice and "Retry" of a
-failed workspace preparation are not there.
+Not as the web app: a file chip opens nothing (the web app shows the attached file in the right panel, which has
+no surface for attachments here; the card of a file above a message opens nothing either); the sign-in of an MCP
+notice is not there.
 
 ## What is missing
 
