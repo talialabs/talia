@@ -180,6 +180,7 @@ mod publish_scenes;
 mod publish_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
+pub mod pull_guide_scenes;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
