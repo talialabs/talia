@@ -111,7 +111,7 @@ fn field(value: &str) -> String {
 }
 
 /// The host's short and long word for a pull request, from its address.
-fn words(url: &str) -> (&'static str, &'static str) {
+pub(crate) fn words(url: &str) -> (&'static str, &'static str) {
     if url.contains("/-/merge_requests/") {
         ("MR", "merge request")
     } else {

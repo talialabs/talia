@@ -18,6 +18,8 @@ pub struct Options {
     pub translate: bool,
     pub remove_fillers: bool,
     pub silence_filtering: bool,
+    /// The correction cue; empty for none.
+    pub cue: String,
 }
 
 impl Default for Options {
@@ -29,6 +31,7 @@ impl Default for Options {
             translate: false,
             remove_fillers: true,
             silence_filtering: true,
+            cue: String::new(),
         }
     }
 }
@@ -42,6 +45,8 @@ struct Wire {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     speech_hints: Vec<String>,
     speech_remove_filler_words: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    speech_correction_word: String,
     speech_silence_filtering: bool,
 }
 
@@ -57,6 +62,7 @@ impl From<Options> for Wire {
             speech_custom_words: options.words,
             speech_hints: options.hints,
             speech_remove_filler_words: options.remove_fillers,
+            speech_correction_word: options.cue,
             speech_silence_filtering: options.silence_filtering,
         }
     }

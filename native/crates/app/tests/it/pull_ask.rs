@@ -1,7 +1,9 @@
 //! From a pull request's page into a thread.
 
 use rune::Runtime;
+use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::pull_code::Tab;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
@@ -26,6 +28,10 @@ fn reach(runtime: &mut Runtime<App>, key: &str) {
 
 /// A thread with its pull request open beside it, a comment and all.
 fn beside() -> Runtime<App> {
+    beside_with(talk_activity())
+}
+
+fn beside_with(activity: serde_json::Value) -> Runtime<App> {
     let mut runtime = scene("pull-fix");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_pull();
@@ -34,7 +40,7 @@ fn beside() -> Runtime<App> {
     for (method, answer) in [
         ("pullRequests.invalidate", serde_json::Value::Null),
         ("pullRequests.detail", talk_detail()),
-        ("pullRequests.activity", talk_activity()),
+        ("pullRequests.activity", activity),
     ] {
         issues_scenes::answer(main, method, Ok(answer));
     }
@@ -97,5 +103,26 @@ fn check_out_opens_the_dialog_with_the_address() {
         dialog.field.text.ends_with("/pull/44"),
         "{}",
         dialog.field.text
+    );
+}
+
+#[test]
+fn a_review_of_the_timeline_and_a_conversation_of_the_code_go_to_the_chat() {
+    let mut said = talk_activity();
+    let review = json!({"id": "r1", "kind": "review", "author": {"login": "oskar"},
+        "reviewState": "APPROVED", "body": "Reads well.",
+        "createdAt": "2026-12-21T13:00:00.000Z"});
+    if let Some(comments) = said["comments"].as_array_mut() {
+        comments.push(review);
+    }
+    let mut runtime = beside_with(said);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_pull_tab(Tab::Timeline);
+    settle(&mut runtime);
+    let before = words(&runtime);
+    reach(&mut runtime, "pull-chat:r1");
+    assert_eq!(
+        words(&runtime).matches("](").count(),
+        before.matches("](").count() + 2
     );
 }
