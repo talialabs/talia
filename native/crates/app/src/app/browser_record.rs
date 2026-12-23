@@ -9,8 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use talia_native_client::browser_record::{Clock, Decode, Finishing, Tap};
+use talia_native_client::browser::{Act, Controller as Moving, Input};
+use talia_native_client::browser_record::input::{
+    Controller, Input as Happened, Options, Pressed, shown_key,
+};
+use talia_native_client::browser_record::{Clock, Decode, Finishing, Over, Tap};
+use talia_native_client::browser_settings::{KEY_PRESSES, MOUSE_PRESSES};
 use talia_native_client::time::Millis;
+
+use talia_native_client::browser::{self, Said, Seen};
 
 use super::devices::Live as Screened;
 use super::notices::Notice;
@@ -36,6 +43,10 @@ pub struct State {
     screens: HashMap<u64, (String, Tap)>,
     /// Movies being finished, with their thread.
     ending: Vec<(String, Finishing)>,
+    /// The page each watched socket is of, by its number.
+    sockets: HashMap<u64, Page>,
+    /// The colours a recording that begins draws with.
+    colors: Option<(rune::Color, rune::Color)>,
     due: Option<Millis>,
     now: Millis,
 }
@@ -44,6 +55,16 @@ impl State {
     pub(super) fn tap(&mut self, thread: &str, tab: &str) -> Tap {
         let page = (thread.to_owned(), tab.to_owned());
         self.taps.entry(page).or_default().clone()
+    }
+
+    /// A socket was opened for a tab.
+    pub(super) fn watches(&mut self, number: u64, thread: &str, tab: &str) {
+        let page = (thread.to_owned(), tab.to_owned());
+        self.sockets.insert(number, page);
+    }
+
+    fn tap_of(&self, thread: &str, tab: &str) -> Option<&Tap> {
+        self.taps.get(&(thread.to_owned(), tab.to_owned()))
     }
 
     /// The pane that watched the socket goes on to something else. `false` when nothing wants it.
@@ -74,6 +95,29 @@ fn base36(mut number: u64) -> String {
         }
     }
     digits.iter().rev().collect()
+}
+
+/// The key's place, or its name where no place is known.
+fn key_code(key: &str, code: &str) -> String {
+    if code.is_empty() { key } else { code }.to_owned()
+}
+
+/// A key that went down on the page, with its modifiers as the DevTools protocol counts them.
+fn key_down(key: &str, code: &str, modifiers: u8, held: bool) -> Happened {
+    let mac = cfg!(target_os = "macos");
+    let pressed = Pressed {
+        key,
+        alt: modifiers & 1 != 0,
+        ctrl: modifiers & 2 != 0,
+        meta: modifiers & 4 != 0,
+        shift: modifiers & 8 != 0,
+    };
+    Happened::KeyDown {
+        code: key_code(key, code),
+        label: shown_key(pressed, code, mac),
+        // macOS says nothing about the release of a key that was pressed with ⌘.
+        held: held && !(mac && pressed.meta),
+    }
 }
 
 /// A name no file in `folder` has.
@@ -140,9 +184,13 @@ impl App {
     /// Starts recording a tab of the open thread into the downloads folder, or ends it.
     pub fn toggle_page_recording(&mut self, tab: &str) {
         let (clock, folder) = (self.clock, self.downloads.clone());
+        // One that follows the system is painted in the light theme's colours.
+        let look = self.look(self.dark.unwrap_or(false));
+        let colors = (look.working, look.panel);
         let Some(main) = self.main_mut() else {
             return;
         };
+        main.browser.records.colors = Some(colors);
         let Some(thread) = main.thread_id().map(str::to_owned) else {
             return;
         };
@@ -174,12 +222,21 @@ impl Main {
         let now = clock();
         let chosen = self.device().value("browserRecordingFrameRate");
         let frame_rate = if chosen == 60 { 60 } else { 30 };
+        let options = Options {
+            keys: self.device().value(KEY_PRESSES) == true,
+            mouse: self.device().value(MOUSE_PRESSES) == true,
+        };
+        let over = self.browser.records.colors.map(|(primary, ground)| Over {
+            options,
+            stamp: crate::browser_record_paint::stamp(primary, ground),
+        });
         let tap = self.browser.records.tap(thread, tab);
-        match tap.start(
+        match tap.start_over(
             &file_in(folder, "browser", now),
             decode(),
             frame_rate,
             clock,
+            over,
         ) {
             Ok(()) => {
                 let records = &mut self.browser.records;
@@ -191,6 +248,99 @@ impl Main {
                 let notice = Notice::error("Unable to start recording").text(error.to_string());
                 self.notify(notice.in_thread(thread));
             }
+        }
+    }
+
+    /// What was sent to the watched page, for its recording.
+    pub(super) fn record_sent(&self, input: &Input) {
+        let Some((_, thread, tab)) = self.browser_watched() else {
+            return;
+        };
+        let Some(tap) = self.browser.records.tap_of(thread, tab) else {
+            return;
+        };
+        match input {
+            Input::Mouse(mouse) => {
+                let (x, y) = mouse.at;
+                tap.input(match mouse.act {
+                    Act::Move => Happened::Move(x, y),
+                    Act::Down => Happened::Down(x, y),
+                    // The ring stays while another button is held.
+                    Act::Up if mouse.held == 0 => Happened::Up(x, y),
+                    Act::Up => Happened::Move(x, y),
+                });
+            }
+            Input::Key {
+                down: true,
+                key,
+                code,
+                modifiers,
+                ..
+            } => tap.input(key_down(key, code, *modifiers, true)),
+            Input::Key {
+                down: false,
+                key,
+                code,
+                ..
+            } => tap.input(Happened::KeyUp {
+                code: key_code(key, code),
+            }),
+            _ => {}
+        }
+    }
+
+    /// ⌘V or Ctrl+V: the page gets the words, not the key, and the movie the key alone.
+    pub(super) fn record_paste(&self, modifiers: u8) {
+        let Some((_, thread, tab)) = self.browser_watched() else {
+            return;
+        };
+        if self.browser_holds()
+            && let Some(tap) = self.browser.records.tap_of(thread, tab)
+        {
+            tap.input(key_down("v", "KeyV", modifiers, false));
+        }
+    }
+
+    /// The pointer left the page, or the page is no longer in front of this person.
+    pub(crate) fn record_left(&self) {
+        if let Some((_, thread, tab)) = self.browser_watched()
+            && let Some(tap) = self.browser.records.tap_of(thread, tab)
+        {
+            tap.input(Happened::Left);
+        }
+    }
+
+    /// What a page's socket says that a movie shows: the page's size, who moves it and where the
+    /// agent's pointer goes. Also of a socket that stays open only for its recording.
+    pub(crate) fn record_seen(&mut self, number: u64, seen: &Seen) {
+        let records = &self.browser.records;
+        let Some((thread, tab)) = records.sockets.get(&number) else {
+            return;
+        };
+        let Some(tap) = records.tap_of(thread, tab) else {
+            return;
+        };
+        let value = match seen {
+            Seen::Said(value) => value,
+            Seen::Lost | Seen::Over { .. } => {
+                tap.input(Happened::Left);
+                return;
+            }
+            Seen::Open | Seen::Size(..) => return,
+        };
+        match browser::said(value) {
+            Some(Said::Viewport(width, height)) => tap.input(Happened::Page(width, height)),
+            Some(Said::Control(control)) => {
+                tap.input(Happened::Control(match control.controller {
+                    Moving::You => Controller::Human,
+                    Moving::Agent => Controller::Agent,
+                    Moving::Another | Moving::Nobody => Controller::Nobody,
+                }));
+            }
+            Some(Said::Pointer { x, y, click, .. }) => {
+                tap.input(Happened::Agent { x, y, click });
+            }
+            _ => {}
         }
     }
 

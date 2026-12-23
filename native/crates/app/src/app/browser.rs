@@ -494,6 +494,7 @@ impl Main {
         if wanted == watched {
             return;
         }
+        self.record_left();
         if let Some(live) = self.page.live.take() {
             let number = live.number;
             if !self.browser.records.keeps(&live.thread, &live.tab, number) {
@@ -508,6 +509,7 @@ impl Main {
 
     fn watch_tab(&mut self, thread: String, tab: String, area: Area) {
         let number = self.watch_number();
+        self.browser.records.watches(number, &thread, &tab);
         let picture = Pixels::new();
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
@@ -654,10 +656,24 @@ impl Main {
             return;
         }
         let number = live.number;
+        self.record_sent(input);
         self.act(Action::Tell {
             number,
             message: input.message().into(),
         });
+    }
+
+    /// The pointer went off the page. While a button is held the page goes on hearing it.
+    pub(crate) fn browser_pointer_left(&self) {
+        if self.page.live.as_ref().is_some_and(|live| live.held == 0) {
+            self.record_left();
+        }
+    }
+
+    /// Whether what is done to the watched page reaches it.
+    pub(super) fn browser_holds(&self) -> bool {
+        let live = self.page.live.as_ref();
+        live.is_some_and(|live| live.connected && live.control.as_ref().is_some_and(Control::yours))
     }
 
     /// The room for the page was laid out.
@@ -951,6 +967,7 @@ impl Main {
                 }));
             }
         }
+        self.record_left();
     }
 
     /// Any message of the protocol, for the parts of the pane that have their own.
@@ -978,7 +995,13 @@ impl Main {
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
-            Err(pressed) => return pressed,
+            Err(pressed) => {
+                if matches!(pressed, Pressed::Paste) {
+                    let mods = event.mods;
+                    self.record_paste(modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift));
+                }
+                return pressed;
+            }
         };
         if let Some(live) = &mut self.page.live {
             live.keys

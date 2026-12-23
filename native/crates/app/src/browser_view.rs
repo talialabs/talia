@@ -426,6 +426,13 @@ fn takes_input(room: El, live: &Live) -> El {
                 main.browser_mouse(Act::Move, (event.x, event.y), Mouse::None, 0, 0);
             }
         })
+        .on_hover_change(|app: &mut App, inside, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !inside
+            {
+                main.browser_pointer_left();
+            }
+        })
         .on_wheel(|app: &mut App, event: WheelEvent, _: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
