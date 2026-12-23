@@ -1,0 +1,496 @@
+[
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "system_prompt",
+     "tokens": 3100.4,
+     "kind": "used"
+    },
+    {
+     "id": "system_tools",
+     "tokens": 12000.5,
+     "kind": "used"
+    },
+    {
+     "id": "mcp_tools",
+     "tokens": 900,
+     "kind": "used"
+    },
+    {
+     "id": "memory_files",
+     "tokens": 400,
+     "kind": "used"
+    },
+    {
+     "id": "skills",
+     "tokens": 0,
+     "kind": "used"
+    },
+    {
+     "id": "custom_agents",
+     "tokens": 0.2,
+     "kind": "used"
+    },
+    {
+     "id": "messages",
+     "tokens": 51000,
+     "kind": "used"
+    },
+    {
+     "id": "something_new",
+     "tokens": 40,
+     "kind": "used"
+    },
+    {
+     "tokens": 2,
+     "kind": "used"
+    },
+    {
+     "id": "autocompact_buffer",
+     "tokens": 33000,
+     "kind": "buffer"
+    },
+    {
+     "id": "free_space",
+     "tokens": 90000,
+     "kind": "free"
+    },
+    {
+     "id": "system_tools_deferred",
+     "tokens": 5000,
+     "kind": "deferred"
+    }
+   ],
+   "mcpTools": []
+  },
+  "breakdown": [
+   {
+    "kind": "system_prompt",
+    "tokens": 3100
+   },
+   {
+    "kind": "system_tools",
+    "tokens": 12001
+   },
+   {
+    "kind": "mcp_tools",
+    "tokens": 900
+   },
+   {
+    "kind": "memory_files",
+    "tokens": 400
+   },
+   {
+    "kind": "messages",
+    "tokens": 51000
+   },
+   {
+    "kind": "other",
+    "tokens": 42
+   }
+  ]
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "system_prompt",
+     "tokens": 3100.4,
+     "kind": "used"
+    },
+    {
+     "id": "system_tools",
+     "tokens": 12000.5,
+     "kind": "used"
+    },
+    {
+     "id": "mcp_tools",
+     "tokens": 900,
+     "kind": "used"
+    },
+    {
+     "id": "memory_files",
+     "tokens": 400,
+     "kind": "used"
+    },
+    {
+     "id": "skills",
+     "tokens": 0,
+     "kind": "used"
+    },
+    {
+     "id": "custom_agents",
+     "tokens": 0.2,
+     "kind": "used"
+    },
+    {
+     "id": "messages",
+     "tokens": 51000,
+     "kind": "used"
+    },
+    {
+     "id": "something_new",
+     "tokens": 40,
+     "kind": "used"
+    },
+    {
+     "tokens": 2,
+     "kind": "used"
+    },
+    {
+     "id": "autocompact_buffer",
+     "tokens": 33000,
+     "kind": "buffer"
+    },
+    {
+     "id": "free_space",
+     "tokens": 90000,
+     "kind": "free"
+    },
+    {
+     "id": "system_tools_deferred",
+     "tokens": 5000,
+     "kind": "deferred"
+    }
+   ],
+   "mcpTools": [
+    {
+     "name": "t",
+     "serverName": "t3-code",
+     "tokens": 300.6
+    },
+    {
+     "name": "t",
+     "serverName": "t3-code",
+     "tokens": 100,
+     "isLoaded": true
+    },
+    {
+     "name": "t",
+     "serverName": "other",
+     "tokens": 50
+    }
+   ]
+  },
+  "breakdown": [
+   {
+    "kind": "system_prompt",
+    "tokens": 3100
+   },
+   {
+    "kind": "system_tools",
+    "tokens": 12001
+   },
+   {
+    "kind": "mcp_tools",
+    "tokens": 499
+   },
+   {
+    "kind": "memory_files",
+    "tokens": 400
+   },
+   {
+    "kind": "messages",
+    "tokens": 51000
+   },
+   {
+    "kind": "other",
+    "tokens": 42
+   },
+   {
+    "kind": "t3_tools",
+    "tokens": 401
+   }
+  ]
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "system_prompt",
+     "tokens": 3100.4,
+     "kind": "used"
+    },
+    {
+     "id": "system_tools",
+     "tokens": 12000.5,
+     "kind": "used"
+    },
+    {
+     "id": "mcp_tools",
+     "tokens": 900,
+     "kind": "used"
+    },
+    {
+     "id": "memory_files",
+     "tokens": 400,
+     "kind": "used"
+    },
+    {
+     "id": "skills",
+     "tokens": 0,
+     "kind": "used"
+    },
+    {
+     "id": "custom_agents",
+     "tokens": 0.2,
+     "kind": "used"
+    },
+    {
+     "id": "messages",
+     "tokens": 51000,
+     "kind": "used"
+    },
+    {
+     "id": "something_new",
+     "tokens": 40,
+     "kind": "used"
+    },
+    {
+     "tokens": 2,
+     "kind": "used"
+    },
+    {
+     "id": "autocompact_buffer",
+     "tokens": 33000,
+     "kind": "buffer"
+    },
+    {
+     "id": "free_space",
+     "tokens": 90000,
+     "kind": "free"
+    },
+    {
+     "id": "system_tools_deferred",
+     "tokens": 5000,
+     "kind": "deferred"
+    }
+   ],
+   "mcpTools": [
+    {
+     "name": "t",
+     "serverName": "t3-code",
+     "tokens": 5000
+    }
+   ]
+  },
+  "breakdown": [
+   {
+    "kind": "system_prompt",
+    "tokens": 3100
+   },
+   {
+    "kind": "system_tools",
+    "tokens": 12001
+   },
+   {
+    "kind": "memory_files",
+    "tokens": 400
+   },
+   {
+    "kind": "messages",
+    "tokens": 51000
+   },
+   {
+    "kind": "other",
+    "tokens": 42
+   },
+   {
+    "kind": "t3_tools",
+    "tokens": 900
+   }
+  ]
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "system_prompt",
+     "tokens": 3100.4,
+     "kind": "used"
+    },
+    {
+     "id": "system_tools",
+     "tokens": 12000.5,
+     "kind": "used"
+    },
+    {
+     "id": "mcp_tools",
+     "tokens": 900,
+     "kind": "used"
+    },
+    {
+     "id": "memory_files",
+     "tokens": 400,
+     "kind": "used"
+    },
+    {
+     "id": "skills",
+     "tokens": 0,
+     "kind": "used"
+    },
+    {
+     "id": "custom_agents",
+     "tokens": 0.2,
+     "kind": "used"
+    },
+    {
+     "id": "messages",
+     "tokens": 51000,
+     "kind": "used"
+    },
+    {
+     "id": "something_new",
+     "tokens": 40,
+     "kind": "used"
+    },
+    {
+     "tokens": 2,
+     "kind": "used"
+    },
+    {
+     "id": "autocompact_buffer",
+     "tokens": 33000,
+     "kind": "buffer"
+    },
+    {
+     "id": "free_space",
+     "tokens": 90000,
+     "kind": "free"
+    },
+    {
+     "id": "system_tools_deferred",
+     "tokens": 5000,
+     "kind": "deferred"
+    }
+   ],
+   "mcpTools": [
+    {
+     "name": "t",
+     "serverName": "t3-code",
+     "tokens": 300,
+     "isLoaded": false
+    }
+   ]
+  },
+  "breakdown": [
+   {
+    "kind": "system_prompt",
+    "tokens": 3100
+   },
+   {
+    "kind": "system_tools",
+    "tokens": 12001
+   },
+   {
+    "kind": "mcp_tools",
+    "tokens": 900
+   },
+   {
+    "kind": "memory_files",
+    "tokens": 400
+   },
+   {
+    "kind": "messages",
+    "tokens": 51000
+   },
+   {
+    "kind": "other",
+    "tokens": 42
+   }
+  ]
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "messages",
+     "tokens": 10,
+     "kind": "used"
+    }
+   ],
+   "mcpTools": [
+    {
+     "name": "t",
+     "serverName": "t3-code",
+     "tokens": 300
+    }
+   ]
+  },
+  "breakdown": [
+   {
+    "kind": "messages",
+    "tokens": 10
+   }
+  ]
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "tokens": 10,
+     "kind": "used"
+    }
+   ],
+   "mcpTools": []
+  },
+  "breakdown": null
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "messages",
+     "tokens": -4,
+     "kind": "used"
+    }
+   ],
+   "mcpTools": []
+  },
+  "breakdown": []
+ },
+ {
+  "reply": {
+   "categories": [],
+   "mcpTools": []
+  },
+  "breakdown": null
+ },
+ {
+  "reply": {
+   "categories": [
+    {
+     "id": "other_one",
+     "tokens": 1,
+     "kind": "used"
+    },
+    {
+     "id": "messages",
+     "tokens": 2,
+     "kind": "used"
+    },
+    {
+     "id": "system_prompt",
+     "tokens": 3,
+     "kind": "used"
+    }
+   ],
+   "mcpTools": []
+  },
+  "breakdown": [
+   {
+    "kind": "other",
+    "tokens": 1
+   },
+   {
+    "kind": "messages",
+    "tokens": 2
+   },
+   {
+    "kind": "system_prompt",
+    "tokens": 3
+   }
+  ]
+ }
+]

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::Connection;
 use serde::Serialize;
+use talia_app::Refusals;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode,
     ServerAuthSessionMethod as Method,
@@ -77,6 +78,10 @@ pub(crate) struct Core {
     pub changes: Changes,
     /// How often "revoke all others" ran: a sign-in approved before it fails.
     pub revocations: AtomicU64,
+    /// Bad credentials, for the log.
+    pub refused: Refusals,
+    /// Pairing codes that let nobody in, for the log.
+    pub unpaired: Refusals,
 }
 
 /// A session a request showed a good token for.

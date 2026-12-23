@@ -4,7 +4,8 @@ use rune::{El, Tx, col, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Pairing, Phase, Screen};
-use crate::look::{HEADING, SMALL, TINY};
+use crate::environments;
+use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 
 pub const FIELD: &str = "link";
 
@@ -37,15 +38,43 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         .build(&look.kit)
         .key(FIELD);
     let problem = match &pairing.phase {
-        Phase::Refused(reason) => Some(
-            text(reason.as_str())
-                .role("alert")
-                .font(TINY)
-                .color(look.failed)
-                .wrap(),
-        ),
-        Phase::Editing | Phase::Asking | Phase::Replace { .. } => None,
+        Phase::Refused(reason) => Some(alert(look, reason)),
+        Phase::Editing
+        | Phase::Asking
+        | Phase::Opening
+        | Phase::Unopened { .. }
+        | Phase::Replace { .. } => None,
     };
+    let saved = match &pairing.phase {
+        Phase::Opening => Some(
+            text("Opening…")
+                .role("status")
+                .font(SMALL)
+                .color(look.muted),
+        ),
+        Phase::Unopened {
+            environment_id,
+            label,
+            words,
+        } => Some(unopened(app, dark, environment_id, label, words)),
+        _ => None,
+    };
+    let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    let unsaved = app.machines.unsaved_words().map(|words| {
+        col()
+            .key("unkept")
+            .gap(8.0)
+            .child(alert(look, &words))
+            .child(
+                Button::new("Save again")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(|app: &mut App| app.save_again())
+                    .build(&look.kit)
+                    .key("save-again"),
+            )
+    });
+    // A server that cannot be opened is not gone back to.
+    let cancel = more && !matches!(pairing.phase, Phase::Unopened { .. });
     let question = match &pairing.phase {
         Phase::Replace { was, session, .. } => Some(replace(app, dark, was, &session.origin)),
         _ => None,
@@ -78,17 +107,70 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .box_shadow(look.raised_shadow)
                 .child(text(title).role("heading").font(HEADING).color(look.text))
                 .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
+                .children(saved)
+                .children(said)
+                .children(unsaved)
                 .child(field)
                 .children(problem)
                 .children(question)
                 .children(connect)
-                .children((more && connect_shown).then(|| {
+                .children((cancel && connect_shown).then(|| {
                     Button::new("Cancel")
                         .variant(ButtonVariant::Ghost)
                         .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
                         .build(&look.kit)
                         .key("cancel-pairing")
                 })),
+        )
+}
+
+fn alert(look: &Look, words: &str) -> El {
+    text(words)
+        .role("alert")
+        .font(TINY)
+        .color(look.failed)
+        .wrap()
+}
+
+/// A paired server that cannot be opened: why, what to do about it, and the other servers.
+fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &str) -> El {
+    let look = app.look(dark);
+    let (again, ask) = (environment_id.to_owned(), environment_id.to_owned());
+    let known = app.machines.known.iter();
+    let question = (app.machines.removing.as_deref() == Some(environment_id)).then(|| {
+        let machine =
+            { app.machines.known.iter() }.find(|one| one.environment_id == environment_id);
+        machine.map(|machine| environments::confirm(look, machine))
+    });
+    col()
+        .key("unopened")
+        .gap(8.0)
+        .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+        .child(alert(look, words))
+        .child(
+            Button::new("Try again")
+                .variant(ButtonVariant::Contrast)
+                .on_press(move |app: &mut App, tx: &mut Tx| app.try_again(&again, tx))
+                .build(&look.kit)
+                .key("try-again"),
+        )
+        .child(
+            Button::new("Remove from this device")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
+                .build(&look.kit)
+                .key("forget"),
+        )
+        .children(question.flatten())
+        .children(
+            { known.filter(|one| one.environment_id != environment_id) }.map(|machine| {
+                let id = machine.environment_id.clone();
+                Button::new(format!("Open {}", machine.label))
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(move |app: &mut App, tx: &mut Tx| app.switch_machine(&id, tx))
+                    .build(&look.kit)
+                    .key(format!("open:{}", machine.environment_id))
+            }),
         )
 }
 
