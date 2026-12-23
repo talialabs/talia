@@ -7,13 +7,15 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
+use talia_agent_scope::AgentScopes;
+use talia_agent_scope::scripted::{Scripted, Unit};
 use talia_claude::ClaudeModels;
 use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
-use talia_prims::ManualClock;
+use talia_prims::{ManualClock, SystemClock, SystemRandom, Uuids};
 use talia_provider::{AdapterError, AwaitTasks, PreparedCompaction, UnmatchedTasks};
 
 use crate::session::{SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
@@ -866,6 +868,75 @@ async fn a_copy_is_not_applied_while_a_turn_runs() {
         .runtime
         .apply_prepared_compaction(&session.thread, &copy, &selection);
     assert_eq!(soon("the apply", applying).await.unwrap(), None);
+}
+
+/// The CLI that compacts a copy has a scope of its own, and the thread's agent
+/// stays the one that a force stop ends.
+#[tokio::test]
+async fn a_copy_of_the_session_does_not_take_the_threads_scope() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "a copy that is not used")
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    std::fs::create_dir(dir.join("systemd")).unwrap();
+    let systemd = Scripted::new(&dir.join("systemd")).unwrap();
+    let clock = Arc::new(SystemClock::new());
+    let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
+    let host = systemd.host(clock, uuids);
+    let scopes = AgentScopes::on(move || host.clone());
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    scripts.push(script(&case["runs"][1], &case["play"][1]));
+    let setup = Setup {
+        background_compaction: true,
+        config: json!({ "binaryPath": systemd.program("claude", "").unwrap() }),
+        scopes: scopes.clone(),
+        ..Setup::default()
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let saved = &case["steps"][1]["prepare"]["transcript"];
+    session.write_transcript(saved.as_array().unwrap());
+    let selection = crate::session::selection(&case["selection"]);
+    let preparing = session
+        .runtime
+        .prepare_compaction(&session.thread, &selection);
+    soon("the copy", preparing).await.unwrap().unwrap();
+
+    let commands = scripts.played.commands();
+    let units: Vec<&str> = commands
+        .iter()
+        .filter_map(|it| it.args.iter().find_map(|it| it.strip_prefix("--unit=")))
+        .collect();
+    let [agent, copy] = units[..] else {
+        panic!("{units:?}")
+    };
+    let asked = |verb: &str, unit: &str| {
+        let calls = systemd.calls().unwrap();
+        let has = |call: &Vec<String>, it: &str| call.iter().any(|word| word == it);
+        calls.iter().any(|call| has(call, verb) && has(call, unit))
+    };
+    // The copy's scope goes with its CLI, the agent's stays.
+    soon("the end of the copy's scope", async {
+        while !asked("stop", copy) {
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+    })
+    .await;
+    assert!(!asked("stop", agent));
+    // Without the file the kernel has for it, systemd is asked.
+    let running = Unit {
+        kill_file: false,
+        ..Unit::default()
+    };
+    systemd.unit(agent, &running).unwrap();
+    systemd.unit(copy, &running).unwrap();
+    assert!(scopes.kill("thread-1").await);
+    assert!(asked("kill", agent) && !asked("kill", copy));
 }
 
 /// Off means off: with `backgroundCompactionEnabled` false, as it is unless a
