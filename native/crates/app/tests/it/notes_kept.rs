@@ -268,7 +268,7 @@ fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
     main_do(&mut runtime, |main| main.open_thread("t2"));
     assert_eq!(main_of(&runtime).panes().len(), 2);
     assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
-    main_do(&mut runtime, |main| main.set_draft_words("beside"));
+    main_do(&mut runtime, |main| main.draft.insert("beside"));
 
     // Its thread's words come back while the other pane has the keyboard.
     main_do(&mut runtime, |main| {
