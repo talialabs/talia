@@ -58,17 +58,60 @@ pub enum BrowserError {
     #[error("T3 is installing its headless browser ({0}). Try again in a minute.")]
     Installing(String),
     #[error(
-        "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `talia browser setup` on the host once to allow it, then try again."
+        "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `{command}` on the host once to allow it, then try again."
     )]
-    Sandbox,
-    #[error("This host is missing libraries T3's browser needs ({}). Run `talia browser setup` on the host to install them, then try again.", .0.join(", "))]
-    Libraries(Vec<String>),
+    Sandbox { command: String },
+    #[error("This host is missing libraries T3's browser needs ({}). Run `{command}` on the host to install them, then try again.", .libraries.join(", "))]
+    Libraries {
+        libraries: Vec<String>,
+        command: String,
+    },
     #[error(
         "T3 server is running as root; Chrome's sandbox cannot start. Run T3 as a nonroot user. Otherwise set `T3CODE_SERVER_BROWSER_SANDBOX=0` in the T3 server's environment and restart the server; this disables Chrome's sandbox. Manual: `T3CODE_SERVER_BROWSER_SANDBOX=0 talia serve`. Systemd: add `Environment=T3CODE_SERVER_BROWSER_SANDBOX=0` under `[Service]`, reload systemd, then restart the service. `talia browser setup` cannot fix root sandboxing."
     )]
     Root,
     #[error("The preview browser did not start: {0}")]
     Failed(String),
+}
+
+/// The command that sets this machine up for the server's browser
+/// (`setupCommand`). `sudo` resets the environment, so a home that is not the
+/// default one of the server's user is on the command line.
+#[must_use]
+pub fn setup_command(
+    executable: &Path,
+    environment: &[(OsString, OsString)],
+    base_dir: &Path,
+) -> String {
+    let var = |name: &str| {
+        let found = environment.iter().find(|(known, _)| known == name);
+        found.and_then(|(_, value)| value.to_str())
+    };
+    let default = var("HOME").map(|home| Path::new(home).join(".talia"));
+    let folder = base_dir.to_string_lossy();
+    let args: &[&str] = if default.as_deref() == Some(base_dir) {
+        &[]
+    } else {
+        &["--base-dir", &folder]
+    };
+    talia_app::browser_setup_command(executable, var("PATH").unwrap_or_default(), args)
+}
+
+/// Whether the machine whose files are under `top` is known to refuse the
+/// browser's sandbox (`sandboxBlocked`): Ubuntu 23.10+ without a profile for
+/// it. A profile that is there may still not be loaded, which only a failed
+/// start shows.
+#[must_use]
+pub fn sandbox_blocked(top: &Path) -> bool {
+    let restricted =
+        std::fs::read_to_string(top.join("proc/sys/kernel/apparmor_restrict_unprivileged_userns"))
+            .is_ok_and(|value| value.trim() == "1");
+    // `talia browser setup` leaves T3 Code's profile to cover talia's browser.
+    restricted
+        && !["talia", "t3"].iter().any(|whose| {
+            top.join(format!("etc/apparmor.d/{whose}-chrome-headless-shell"))
+                .exists()
+        })
 }
 
 /// The first library the loader could not find.
@@ -98,8 +141,9 @@ async fn output_of(program: &Path, argument: &Path) -> String {
     }
 }
 
-/// What the browser printed, as a reason a person can act on.
-pub async fn diagnose(executable: &Path, output: &str) -> BrowserError {
+/// What the browser printed, as a reason a person can act on. `setup` is the
+/// command that reason names.
+pub async fn diagnose(executable: &Path, output: &str, setup: &str) -> BrowserError {
     if output.contains("Running as root without --no-sandbox") {
         return BrowserError::Root;
     }
@@ -107,7 +151,9 @@ pub async fn diagnose(executable: &Path, output: &str) -> BrowserError {
         return if rustix::process::geteuid().is_root() {
             BrowserError::Root
         } else {
-            BrowserError::Sandbox
+            BrowserError::Sandbox {
+                command: setup.to_owned(),
+            }
         };
     }
     if cfg!(target_os = "linux")
@@ -119,11 +165,14 @@ pub async fn diagnose(executable: &Path, output: &str) -> BrowserError {
             .filter_map(|line| line.trim().strip_suffix(" => not found"))
             .map(str::to_owned)
             .collect();
-        return BrowserError::Libraries(if missing.is_empty() {
-            vec![first.to_owned()]
-        } else {
-            missing
-        });
+        return BrowserError::Libraries {
+            libraries: if missing.is_empty() {
+                vec![first.to_owned()]
+            } else {
+                missing
+            },
+            command: setup.to_owned(),
+        };
     }
     let last = output.lines().rev().find(|line| !line.trim().is_empty());
     BrowserError::Failed(last.unwrap_or("it ended without a word").trim().to_owned())

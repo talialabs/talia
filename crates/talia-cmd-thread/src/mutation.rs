@@ -16,7 +16,7 @@ use talia_rules::is_active_run;
 
 use crate::helpers::{load_thread, refuse, unbuilt_what, value};
 use crate::updates::{self, Computed};
-use crate::{Services, archive, checks, group, model, tools};
+use crate::{Services, archive, checks, group, guest, model, tools};
 
 /// Who asked: the client, or an archive that takes a side chat with it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -97,10 +97,9 @@ pub(crate) async fn mutate(
         EventDraft::new(thread_id.clone(), now, event_of(client, &thread, &updated))
             .instance(updated.provider_instance_id.clone()),
     );
-    // Upstream releases the files waiting in a guest share; that is not built.
-    if matches!(client, ClientCommand::ThreadArchive(_)) && value(&thread.guest_share).is_some() {
-        return Err(unbuilt_what(cx, command, "Archiving a shared thread"));
-    }
+    // Archiving ends the guest share, so its waiting files go too.
+    let shared = talia_rules::guest_share;
+    guest::release_files(cx, command, shared(&thread), shared(&updated));
 
     if let Some(apply) = detach.apply_model_selection {
         cx.effect(command, "provider-session.apply-model-selection", apply);
