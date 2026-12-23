@@ -41,12 +41,21 @@ pub(super) struct Aimed {
     pane: PaneId,
     /// A read of the host took the field: the words are still written down, and said.
     pub(super) lost: bool,
+    /// Its server lost the keyboard: what comes of the recording is kept wherever the field is.
+    parted: bool,
+    /// The message that offers to write the recording down again.
+    offered: Option<u64>,
 }
 
 impl Aimed {
     /// Drops the Send that waits for the words. True when one did.
     pub(super) fn forget_send(&mut self) -> bool {
         self.then.take().is_some()
+    }
+
+    /// The message with "Try again", which is nothing once the recording is gone.
+    pub(super) fn take_offer(&mut self) -> Option<u64> {
+        self.offered.take()
     }
 }
 
@@ -236,10 +245,8 @@ impl Main {
             Some(Phase::Transcribing) if cleaning => self.skip_cleanup(),
             Some(Phase::Transcribing) => {}
             Some(Phase::Failed { again: true, .. }) => {
-                if let Some(run) = &mut self.dictation.run {
-                    run.phase = Phase::Transcribing;
-                    let number = run.number;
-                    self.act(Action::Voice(Ask::Again { number }));
+                if let Some(number) = self.dictation.run.as_ref().map(|run| run.number) {
+                    self.try_field_again(number);
                 }
             }
             _ => self.start_field_dictation(field),
@@ -277,6 +284,8 @@ impl Main {
             project,
             pane: self.pane(),
             lost: false,
+            parted: false,
+            offered: None,
         };
         self.begin(thread, way, captured.clone(), captured, None, Some(aimed));
     }
@@ -328,6 +337,38 @@ impl Main {
         if self.field_pane().is_some_and(|pane| pane != here) {
             self.field_send_dropped("you went to another pane. The words go into the field.");
         }
+    }
+
+    /// Writes a field's recording down once more, if it is still the one that failed.
+    fn try_field_again(&mut self, number: u64) {
+        let Some(run) = &mut self.dictation.run else {
+            return;
+        };
+        if run.number != number || !matches!(run.phase, Phase::Failed { again: true, .. }) {
+            return;
+        }
+        run.phase = Phase::Transcribing;
+        if let Some(offer) = run.aimed.as_mut().and_then(Aimed::take_offer) {
+            self.dismiss_notice(offer);
+        }
+        self.act(Action::Voice(Ask::Again { number }));
+    }
+
+    /// The field's server loses the keyboard: the recording ends, and its words are still for its
+    /// field. Nothing is sent from there.
+    pub(super) fn field_server_left(&mut self) {
+        self.field_send_dropped("you left this server.");
+        let run = self.dictation.run.as_mut();
+        if let Some(aimed) = run.and_then(|run| run.aimed.as_mut()) {
+            aimed.parted = true;
+        }
+    }
+
+    /// Whether the recording was ended that way. It is not dropped with its field.
+    pub(in crate::app) fn field_server_was_left(&self) -> bool {
+        let run = self.dictation.run.as_ref();
+        let aimed = run.and_then(|run| run.aimed.as_ref());
+        aimed.is_some_and(|aimed| aimed.parted)
     }
 
     /// The tab whose page is drawn: where guides are switched off, the summary stands in for
@@ -467,6 +508,10 @@ impl Main {
         let run = self.dictation.run.as_mut();
         let aimed = run.and_then(|run| run.aimed.as_mut());
         let unsent = aimed.is_some_and(Aimed::forget_send);
+        if self.field_server_was_left() {
+            self.field_lost_after_leaving(message, unsent);
+            return;
+        }
         let hidden = self.field_recording_hidden();
         if hidden {
             self.cancel_dictation();
@@ -477,6 +522,36 @@ impl Main {
             )));
         } else if hidden {
             self.notify(Notice::error(format!("Voice input was lost: {message}")));
+        }
+    }
+}
+
+impl Main {
+    /// Writing down failed for a recording whose server was left: nobody may be looking at the
+    /// field, so a message says it and offers the same recording again.
+    fn field_lost_after_leaving(&mut self, message: &str, unsent: bool) {
+        let Some(run) = &self.dictation.run else {
+            return;
+        };
+        let again = matches!(run.phase, Phase::Failed { again: true, .. });
+        let number = run.number;
+        let title = if unsent {
+            "Not sent: voice input was lost"
+        } else {
+            "Voice input was lost"
+        };
+        let mut notice = Notice::error(title).text(message).stays();
+        if again {
+            notice = notice.action("Try again", move |main| main.try_field_again(number));
+        }
+        let said = self.notify(notice);
+        if again {
+            let run = self.dictation.run.as_mut();
+            if let Some(aimed) = run.and_then(|run| run.aimed.as_mut()) {
+                aimed.offered = Some(said);
+            }
+        } else if self.field_recording_hidden() {
+            self.cancel_dictation();
         }
     }
 }
@@ -527,6 +602,8 @@ mod tests {
                 project: "p1".to_owned(),
                 pane: Main::new(Server::Scripted(Vec::new())).pane(),
                 lost: false,
+                parted: false,
+                offered: None,
             }),
             clean: None,
             raw: None,

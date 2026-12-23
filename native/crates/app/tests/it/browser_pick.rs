@@ -119,7 +119,7 @@ pub(crate) fn start(runtime: &mut Runtime<App>) {
     assert!(picking(runtime));
 }
 
-fn selection(count: usize) -> Value {
+pub(crate) fn selection(count: usize) -> Value {
     let elements: Vec<Value> = (0..count).map(|n| json!({"id": format!("e{n}")})).collect();
     json!({"type": "selection", "elements": elements, "view": [500, 600], "changes": 0})
 }
