@@ -570,6 +570,30 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
     assert_eq!(first_line(&runtime), end);
 }
 
+/// Chosen in the panel's list, it opens below the thread and has the keyboard.
+#[test]
+fn a_terminal_from_the_panel_s_list_has_the_keyboard() {
+    let mut runtime = scene("light");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Diff);
+        main.right.adding = true;
+    });
+    settle(&mut runtime);
+    runtime.click("open:terminal:");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let shown: Vec<_> = { main.panes().into_iter() }
+        .map(|pane| main.with_pane(pane, |main| main.held_terminal().map(str::to_owned)))
+        .collect();
+    assert_eq!(main.panes().len(), 2, "{shown:?}");
+    assert!(main.held_terminal().is_some(), "{shown:?}");
+    key(&mut runtime, Key::Text("a".to_owned()), Mods::default());
+    answer(&mut runtime);
+    key(&mut runtime, Key::Text("b".to_owned()), Mods::default());
+    assert!(typed(&runtime).ends_with('b'), "{:?}", typed(&runtime));
+}
+
 #[test]
 fn several_terminals_have_numbers_and_each_its_own_shell() {
     let mut runtime = scene("terminal");

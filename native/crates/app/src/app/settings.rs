@@ -341,6 +341,7 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            self.aim_new_task();
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
