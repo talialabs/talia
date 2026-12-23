@@ -31,6 +31,8 @@ pub(crate) struct Setup {
     pub host: PathBuf,
     /// The entry of the binding, as a `file:` URL.
     pub module_url: String,
+    /// The library the binding loads: with this it looks for no other.
+    pub library: PathBuf,
     pub model: String,
     pub path: PathBuf,
     /// The model that finds silence, where it is installed.
@@ -376,11 +378,11 @@ impl Recognizer {
         child::put_host(&setup.host).map_err(stopped)?;
         // Registering a backend can start its driver even for a model on the
         // CPU.
-        let variables: &[(&str, &str)] = match acceleration {
-            "cpu" => &[("TRANSCRIBE_BACKENDS", "cpu")],
-            _ => &[],
-        };
-        let child = Child::start(&setup.node, &setup.host, SCRIPT, variables).map_err(stopped)?;
+        let mut variables = vec![("TRANSCRIBE_LIBRARY", setup.library.as_os_str())];
+        if acceleration == "cpu" {
+            variables.push(("TRANSCRIBE_BACKENDS", "cpu".as_ref()));
+        }
+        let child = Child::start(&setup.node, &setup.host, SCRIPT, &variables).map_err(stopped)?;
         let mut loaded = Loaded {
             child,
             model: setup.model.clone(),

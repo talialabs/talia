@@ -16,11 +16,12 @@ use crate::catalog::Catalog;
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::cloud::sign_in::SignIns;
-use crate::engine::install::Installer;
+use crate::engine::install::{self, Installer};
 use crate::engine::node::Node;
 use crate::fetch::Fetcher;
 use crate::http::{self, Speech};
 use crate::local::LocalModels;
+use crate::platform;
 use crate::slot::Slot;
 use crate::socket;
 use crate::store::Corrupt;
@@ -32,6 +33,7 @@ pub struct SpeechFeature {
     providers: Option<String>,
     engine: bool,
     engine_root: Option<PathBuf>,
+    packages: Option<String>,
     node: Option<OsString>,
     catalog: Option<String>,
     home: Option<PathBuf>,
@@ -56,6 +58,22 @@ impl SpeechFeature {
     pub fn with_engine(mut self) -> Self {
         self.engine = true;
         self
+    }
+
+    /// For tests: the dictation engine is made of these archives, a list of
+    /// `{into, url, size, sha256}`.
+    #[must_use]
+    pub fn with_engine_packages(mut self, packages: String) -> Self {
+        self.packages = Some(packages);
+        self
+    }
+
+    /// For tests: the folder below `speech/engine` the reading library of this
+    /// machine is installed into.
+    #[must_use]
+    pub fn reading_engine_folder() -> Option<String> {
+        let library = install::library(platform::os(), platform::arch())?;
+        Some(http::reading_folder(&[library.archive]))
     }
 
     /// For tests: an engine installed in `root`, whose packages may be made
@@ -125,6 +143,7 @@ impl Feature for SpeechFeature {
             catalogs: Catalogs::default(),
             engine: self.engine,
             engine_root: self.engine_root.clone(),
+            packages: self.packages.as_deref().map(install::made_up),
             recognizer: Arc::default(),
             silence_retry: AtomicI64::new(i64::MIN),
             cleanup: app.wants::<dyn TranscriptCleanup>(),

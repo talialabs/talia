@@ -247,8 +247,9 @@ impl Store {
     }
 
     /// Installs the files of `models` found at or below `source` as links, and
-    /// says which, by their place in `models`. It blocks.
-    fn link_now(&self, models: &[ModelFile], source: &str) -> io::Result<Vec<usize>> {
+    /// says which, by their place in `models`. With `held` it also names those
+    /// found there that are installed already. It blocks.
+    fn link_now(&self, models: &[ModelFile], source: &str, held: bool) -> io::Result<Vec<usize>> {
         let Some(mut root) = resolve(source, &self.home) else {
             return Ok(Vec::new());
         };
@@ -272,10 +273,15 @@ impl Store {
                 // Pointing at this server's own folder must not put a link to
                 // itself where the file is.
                 let real = |path: &Path| std::fs::canonicalize(path).ok();
-                if real(&path).is_some_and(|there| real(&file) == Some(there)) {
+                let same = real(&path).is_some_and(|there| real(&file) == Some(there));
+                if self.verified(model, &path, &|| {}).is_some() {
+                    let digest = || Digest::Sha256(model.sha256.clone());
+                    if held && (same || fetch::hashes_to(&file, &digest())) {
+                        linked.push(index);
+                    }
                     continue;
                 }
-                if self.verified(model, &path, &|| {}).is_some() {
+                if same {
                     continue;
                 }
                 let Some(info) = Self::expected(model, &file) else {
@@ -312,9 +318,10 @@ impl Store {
         &self,
         models: Vec<ModelFile>,
         source: String,
+        held: bool,
     ) -> io::Result<Vec<usize>> {
         let store = self.clone();
-        let linked = tokio::task::spawn_blocking(move || store.link_now(&models, &source));
+        let linked = tokio::task::spawn_blocking(move || store.link_now(&models, &source, held));
         linked.await.map_err(io::Error::other)?
     }
 
@@ -362,7 +369,7 @@ impl Store {
             }
             for copy in store.known_copies(&owned) {
                 let Some(copy) = copy.to_str() else { continue };
-                let linked = store.link_now(std::slice::from_ref(&owned), copy);
+                let linked = store.link_now(std::slice::from_ref(&owned), copy, false);
                 if linked.is_ok_and(|linked| !linked.is_empty()) {
                     return Ok(Some(path));
                 }

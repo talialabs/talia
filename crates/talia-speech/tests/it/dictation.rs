@@ -29,7 +29,7 @@ struct Setup {
 
 /// The Node.js the host runs under: `node` on `PATH`, or else the one the
 /// upstream checkout runs on, which a build machine may have alone.
-fn node() -> OsString {
+pub(crate) fn node() -> OsString {
     let path = std::env::var_os("PATH").unwrap_or_default();
     if std::env::split_paths(&path).any(|folder| folder.join("node").is_file()) {
         return "node".into();

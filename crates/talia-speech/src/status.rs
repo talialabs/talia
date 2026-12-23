@@ -51,9 +51,16 @@ pub(crate) struct Looked<'a> {
 }
 
 impl Looked<'_> {
+    /// Whether `model` can be used: its file is here, and the engine that
+    /// runs it. Without either it is offered for download, which fetches what
+    /// is missing.
+    fn installed(&self, model: &Model) -> bool {
+        self.engine == 0 && self.store.is_ready(&model.file())
+    }
+
     /// What getting `model` takes: its file, and the engine until it is here.
-    fn size(&self, model: &Model, ready: bool) -> u64 {
-        model.size + if ready { 0 } else { self.engine }
+    fn size(&self, model: &Model) -> u64 {
+        model.size + self.engine
     }
 }
 
@@ -75,7 +82,7 @@ pub(crate) fn status(
         SpeechAcceleration::Cpu(_) | SpeechAcceleration::Auto(_) => "cpu",
         SpeechAcceleration::String(_) => "accelerated",
     };
-    let ready = looked.store.is_ready(&model.file());
+    let ready = looked.installed(model);
     serde_json::to_value(Supported {
         supported: true,
         state: if looked.recognizer.is_transcribing() {
@@ -87,7 +94,7 @@ pub(crate) fn status(
         },
         model_id: &model.id,
         model: &model.name,
-        size: looked.size(model, ready),
+        size: looked.size(model),
         supports_streaming: model.supports_streaming,
         supports_buffered_streaming: true,
         supports_model_linking: true,
@@ -147,7 +154,7 @@ pub(crate) fn models<'a>(looked: &Looked<'a>, benchmarks: bool, paths: bool) -> 
     let transfer = looked.dictation.transfer();
     let listed = |model: &'a Model| {
         let file = model.file();
-        let ready = looked.store.is_ready(&file);
+        let ready = looked.installed(model);
         let downloading = transfer.as_ref().filter(|t| t.model == model.id);
         Listed {
             id: &model.id,
@@ -155,7 +162,7 @@ pub(crate) fn models<'a>(looked: &Looked<'a>, benchmarks: bool, paths: bool) -> 
             description: &model.description,
             size: match downloading {
                 Some(transfer) => model.size + transfer.engine_size,
-                None => looked.size(model, ready),
+                None => looked.size(model),
             },
             languages: &model.languages,
             accuracy: 0,

@@ -51,7 +51,11 @@ impl Speech {
             store: &store,
             runtime: runtime.as_ref(),
             transfer: self.synthesis.transfer(),
-            unavailable: self.silent_reason().await,
+            unavailable: match self.unwritten() {
+                Some(reason) => Some(reason.to_owned()),
+                None => self.silent_reason().await,
+            },
+            offered: self.unwritten().is_none(),
             paths: session.has_scope(Scope::FilesystemRead.as_str()),
         };
         looked.catalog()
@@ -67,6 +71,7 @@ impl Speech {
             runtime: runtime.as_ref(),
             transfer: self.synthesis.transfer(),
             unavailable: None,
+            offered: self.unwritten().is_none(),
             paths: false,
         };
         looked.word_timing()
@@ -239,7 +244,7 @@ async fn fetch(speech: &Speech, id: &str) -> Result<(), Refusal> {
     let files = speech.local.files(id).ok_or_else(unknown)?;
     let unavailable = || Refusal::Invalid("speech_unavailable");
     let runtime = speech.runtime().ok_or_else(unavailable)?;
-    if speech.silent_reason().await.is_some() {
+    if speech.unwritten().is_some() || speech.silent_reason().await.is_some() {
         return Err(unavailable());
     }
     let job = local::Job {
@@ -329,11 +334,14 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
     require(&session, Scope::FilesystemRead)?;
     let unavailable = || Refusal::Invalid("speech_unavailable");
     let runtime = speech.runtime().ok_or_else(unavailable)?;
+    if speech.unwritten().is_some() {
+        return Err(unavailable());
+    }
     let claim = speech.synthesis.claim(|_| true);
     let claim = claim.ok_or(Refusal::Invalid("speech_busy"))?;
     let store = speech.store();
     let files = speech.local.all_files();
-    let linked = store.link(files.clone(), request.path).await;
+    let linked = store.link(files.clone(), request.path, false).await;
     let linked = linked.map_err(Refusal::internal)?;
     let linked = linked.iter().filter_map(|&index| files.get(index));
     let linked = linked.map(|file| file.filename.clone()).collect::<Vec<_>>();

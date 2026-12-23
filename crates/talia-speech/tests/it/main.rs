@@ -5,6 +5,7 @@
 mod cleanup;
 mod cloud;
 mod dictation;
+mod engine;
 mod models;
 mod replay;
 mod server;

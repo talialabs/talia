@@ -294,7 +294,7 @@ async fn removing_a_linked_model_leaves_the_file() -> anyhow::Result<()> {
     let store = store(home.path());
     let model = model(&bytes);
     let linked = store
-        .link(vec![model.clone()], " ~/downloads ".to_owned())
+        .link(vec![model.clone()], " ~/downloads ".to_owned(), false)
         .await?;
     assert_eq!(linked, [0]);
     assert_eq!(
@@ -318,7 +318,10 @@ async fn linking_the_store_to_itself_changes_nothing() -> anyhow::Result<()> {
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("m.gguf"), &bytes)?;
     let source = folder.to_string_lossy().into_owned();
-    assert_eq!(store.link(vec![model.clone()], source).await?, [0; 0]);
+    assert_eq!(
+        store.link(vec![model.clone()], source, false).await?,
+        [0; 0]
+    );
     assert!(!std::fs::symlink_metadata(folder.join("m.gguf"))?.is_symlink());
     Ok(())
 }

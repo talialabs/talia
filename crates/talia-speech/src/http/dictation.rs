@@ -22,7 +22,7 @@ use talia_prims::{clock, js};
 use super::{Answered, Call, Refusal, Speech, ok, require, route};
 use crate::catalog::{self, Model};
 use crate::dictation::Job;
-use crate::engine::install::Engine;
+use crate::engine::install::{self, Engine};
 use crate::post_process::{self, Failure, Request};
 use crate::recognizer::{self, Recording, Setup};
 use crate::slot::Outcome;
@@ -87,14 +87,22 @@ impl Speech {
         let missing = || Refusal::Invalid("invalid_command");
         let path = store.installed_path(&model.file()).await;
         let path = path.ok_or_else(missing)?;
+        if self.engine_missing() {
+            return Err(missing());
+        }
         let none = || Refusal::Internal("no speech engine is installed here".to_owned());
-        let entry = self.engine_root().ok_or_else(none)?;
-        let entry = entry.join("node_modules/transcribe-cpp/dist/index.js");
+        let root = self.engine_root().ok_or_else(none)?;
+        let packages = self.dictation_packages();
+        let library = packages.as_deref().and_then(install::dictation_library);
+        let library = root.join(library.ok_or_else(none)?);
+        let entry = root.join("node_modules/transcribe-cpp/dist/index.js");
         let module_url = url::Url::from_file_path(entry).map_err(|()| none())?;
+        let node = self.node_program().await;
         Ok(Setup {
-            node: self.node.program().to_owned(),
+            node: node.map_err(|_| Refusal::Invalid("speech_unavailable"))?,
             host: self.options.get().state_dir.join("speech").join("host"),
             module_url: module_url.into(),
+            library,
             model: model.id.clone(),
             path,
             vad: store.installed_path(&catalog::silero()).await,
@@ -112,6 +120,11 @@ impl Speech {
             recognizer: &self.recognizer,
             engine: self.engine().map_or(0, |engine| engine.missing()),
         }
+    }
+
+    /// Whether there is an engine to install before a model can run.
+    fn engine_missing(&self) -> bool {
+        self.engine().is_some_and(|engine| !engine.installed())
     }
 
     async fn status(&self) -> Answered {
@@ -209,7 +222,7 @@ async fn select(speech: Arc<Speech>, call: Call) -> Answered {
     let claim = speech.dictation.claim(|downloading| downloading == id);
     let _claim = claim.ok_or_else(busy)?;
     let model = speech.known(&id)?;
-    if !speech.store().is_ready(&model.file()) {
+    if !speech.store().is_ready(&model.file()) || speech.engine_missing() {
         return Err(Refusal::Invalid("invalid_command"));
     }
     speech.recognizer.unload(None).await;
@@ -298,7 +311,10 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
     let store = speech.store();
     let models = speech.catalog.models();
     let files = models.iter().map(Model::file).collect();
-    let linked = store.link(files, request.path).await;
+    // Without the engine, a model that is linked already is named again, so
+    // that linking it again installs the engine.
+    let again = speech.engine_missing();
+    let linked = store.link(files, request.path, again).await;
     let linked = linked.map_err(Refusal::internal)?;
     let first = linked.first().and_then(|&index| models.get(index));
     let first = first.ok_or(Refusal::Invalid("invalid_command"))?;

@@ -97,6 +97,13 @@ pub(crate) fn put_host(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The server's environment as the engine gets it.
+pub(crate) fn environment() -> Vec<(OsString, OsString)> {
+    std::env::vars_os()
+        .filter(|(name, _)| passed(name))
+        .collect()
+}
+
 fn passed(name: &OsStr) -> bool {
     name.to_str().is_some_and(|name| {
         PASSED.contains(&name) || PASSED_FAMILIES.iter().any(|f| name.starts_with(f))
@@ -127,11 +134,8 @@ impl Child {
         node: &OsStr,
         folder: &Path,
         script: &str,
-        variables: &[(&str, &str)],
+        variables: &[(&str, &OsStr)],
     ) -> io::Result<Self> {
-        let environment: Vec<(OsString, OsString)> = std::env::vars_os()
-            .filter(|(name, _)| passed(name))
-            .collect();
         // The answers go out on descriptor 3, which a shell makes of the pipe
         // that was stdout; whatever a library prints goes to stderr.
         let mut process = Command::new("/bin/sh")
@@ -140,7 +144,7 @@ impl Child {
             .arg(folder.join("host.mjs"))
             .arg(script)
             .env_clear()
-            .envs(environment)
+            .envs(environment())
             .envs(variables.iter().copied())
             .current_dir(folder)
             .stdin(Stdio::piped())
@@ -274,5 +278,74 @@ async fn keep_tail(mut errors: ChildStderr, tail: Arc<Mutex<Vec<u8>>>) {
         tail.extend_from_slice(&chunk[..read]);
         let over = tail.len().saturating_sub(TAIL);
         tail.drain(..over);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::process::ExitStatusExt as _;
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// `node` on `PATH`, or else the one the upstream checkout runs on, which
+    /// a build machine may have alone.
+    fn node() -> OsString {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        if std::env::split_paths(&path).any(|folder| folder.join("node").is_file()) {
+            return "node".into();
+        }
+        let kept = std::env::home_dir().map(|home| home.join(".local/share/talia"));
+        let kept = kept.and_then(|kept| std::fs::read_dir(kept).ok());
+        let mut found = kept
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path().join("bin/node"))
+            .filter(|program| program.is_file());
+        found.next().map_or_else(|| "node".into(), Into::into)
+    }
+
+    #[test]
+    fn the_engine_gets_no_secrets() {
+        for name in [
+            "PATH",
+            "HOME",
+            "GGML_VK_VISIBLE_DEVICES",
+            "VK_ICD_FILENAMES",
+        ] {
+            assert!(passed(name.as_ref()), "{name}");
+        }
+        let kept = [
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "GH_TOKEN",
+            "SSH_AUTH_SOCK",
+            "NODE_OPTIONS",
+            "LD_PRELOAD",
+            "TALIA_NODE",
+            "TRANSCRIBE_LIBRARY",
+        ];
+        for name in kept {
+            assert!(!passed(name.as_ref()), "{name}");
+        }
+    }
+
+    /// A server that is killed closes the pipe to the engine, and no more.
+    #[tokio::test]
+    async fn the_engine_ends_when_the_pipe_to_the_server_closes() -> anyhow::Result<()> {
+        let folder = tempfile::tempdir()?;
+        put_host(folder.path())?;
+        let mut child = Child::start(&node(), folder.path(), "upstream-dictation.mjs", &[])?;
+        // It is up, and waits for the next message.
+        let message = json!({ "kind": "words", "text": "", "dictionary": [] });
+        child.request(message, None).await?;
+        let other = Command::new("/bin/true").stdin(Stdio::piped()).spawn()?;
+        let other = other.stdin.ok_or_else(|| anyhow::anyhow!("no pipe"))?;
+        drop(std::mem::replace(&mut child.input, other));
+        let status = child.process.wait().await?;
+        assert_eq!(status.signal(), Some(Signal::KILL.as_raw()), "{status}");
+        Ok(())
     }
 }

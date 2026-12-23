@@ -28,17 +28,18 @@ pub(crate) struct Job {
 }
 
 impl Job {
+    /// The model and the engine come side by side; the failure of one ends the
+    /// other and is told at once.
     pub(crate) async fn run(self, transfer: Transfer) -> Outcome {
         let model = async {
             let found = self
                 .store
                 .download(&self.model, &self.fetcher, &transfer.progress)
                 .await;
-            if found.is_ok() {
-                let size = self.model.size;
-                transfer.progress.downloaded.store(size, Ordering::Relaxed);
-            }
-            found
+            found.map_err(|error| Outcome::Failed(error.detail(), error.to_string()))?;
+            let size = self.model.size;
+            transfer.progress.downloaded.store(size, Ordering::Relaxed);
+            Ok(())
         };
         // A model works without it, so its failure is not one.
         let silence = async {
@@ -48,22 +49,21 @@ impl Job {
             if !matches!(fetched, Some(Ok(_))) {
                 tracing::warn!("the model that finds silence could not be downloaded");
             }
+            Ok(())
         };
         let engine = async {
-            match &self.engine {
-                Some(engine) => {
-                    self.installer
-                        .install(engine, &self.fetcher, &transfer.engine)
-                        .await
-                }
-                None => Ok(()),
-            }
+            let Some(engine) = &self.engine else {
+                return Ok(());
+            };
+            let installed = self
+                .installer
+                .install(engine, &self.fetcher, &transfer.engine);
+            let installed = installed.await;
+            installed.map_err(|error| Outcome::Failed(error.engine_detail(), error.to_string()))
         };
-        let (model, (), engine) = tokio::join!(model, silence, engine);
-        match (model, engine) {
-            (Ok(_), Ok(())) => Outcome::Installed,
-            (Err(error), _) => Outcome::Failed(error.detail(), error.to_string()),
-            (_, Err(error)) => Outcome::Failed(error.engine_detail(), error.to_string()),
+        match tokio::try_join!(model, silence, engine) {
+            Ok(_) => Outcome::Installed,
+            Err(failed) => failed,
         }
     }
 }

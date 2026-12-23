@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use anyhow::Context as _;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{Request, State};
@@ -278,17 +279,13 @@ async fn a_linked_model_is_used_where_it_lies() -> anyhow::Result<()> {
 
 /// The library of this machine, as if it had been installed.
 fn pretend_library(state: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
-    let (os, arch) = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => ("darwin", "arm64"),
-        ("linux", "aarch64") => ("linux", "arm64"),
-        _ => ("linux", "x64"),
-    };
-    let library = if os == "darwin" {
+    let library = if cfg!(target_os = "macos") {
         "libs/libaudiocpp.0.1.0.dylib"
     } else {
         "libs/libaudiocpp.so.0.1.0"
     };
-    let root = state.join(format!("speech/engine/audio-cpp-t3-2026.11.30-{os}-{arch}"));
+    let folder = SpeechFeature::reading_engine_folder().context("no library here")?;
+    let root = state.join("speech/engine").join(folder);
     std::fs::create_dir_all(root.join("libs"))?;
     std::fs::write(root.join(library), "")?;
     std::fs::write(root.join(".talia-complete"), "")?;
@@ -346,5 +343,35 @@ async fn a_local_voice_is_downloaded_linked_and_removed() -> anyhow::Result<()> 
         elsewhere.path().join("any-name").to_string_lossy().as_ref()
     );
     assert_eq!(body.get("wordTimingModel"), None);
+    Ok(())
+}
+
+/// Until something here reads a text aloud, no model for it is offered.
+#[tokio::test]
+async fn no_local_voice_is_offered_until_one_can_read() -> anyhow::Result<()> {
+    let (_, origin) = serve().await?;
+    let server = Server::of(
+        SpeechFeature::with_providers_at(origin),
+        talia_kernel::testing::env(),
+    )?;
+    let path = "/api/voice/synthesis/local/models";
+    let (status, body) = call(&server, "GET", path, "full", None).await?;
+    assert_eq!(status, 200, "{body}");
+    let models = body["models"].as_array().context("no models")?;
+    assert!(models.iter().all(|model| model.get("install").is_none()));
+    assert_eq!(body.get("wordTimingModel"), None);
+    assert!(body["error"].is_string(), "{body}");
+
+    let folder = server.home.path().to_string_lossy().into_owned();
+    let changes = [
+        ("download", json!({ "modelId": "kokoro-82m" })),
+        ("link", json!({ "path": folder })),
+    ];
+    for (route, body) in changes {
+        let path = format!("{path}/{route}");
+        let (status, body) = call(&server, "POST", &path, "full", Some(body)).await?;
+        assert_eq!(status, 400, "{route}: {body}");
+        assert_eq!(body["reason"], "speech_unavailable", "{route}: {body}");
+    }
     Ok(())
 }

@@ -52,10 +52,9 @@ impl Transfer {
     /// Waits for the download to end.
     pub(crate) async fn outcome(mut self) -> Outcome {
         let ended = self.done.wait_for(Option::is_some).await;
-        ended
-            .ok()
-            .and_then(|outcome| outcome.clone())
-            .unwrap_or(Outcome::Cancelled)
+        let ended = ended.ok().and_then(|outcome| outcome.clone());
+        // Nothing was told: the task that ran it panicked.
+        ended.unwrap_or_else(|| Outcome::Failed(None, "the download broke off".to_owned()))
     }
 
     /// Stops it and waits until it has. What it received is kept for later.
@@ -75,6 +74,15 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Slot {
     state: Mutex<State>,
+}
+
+/// Frees the slot of the download that runs, however its task ends.
+struct Release(Arc<Slot>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        self.0.state().download = None;
+    }
 }
 
 /// The one operation that may run; another is refused until this is dropped.
@@ -147,11 +155,13 @@ impl Slot {
         let (this, cancel) = (Arc::clone(self), transfer.cancel.clone());
         let running = run(transfer.clone());
         tokio::spawn(async move {
+            // Dropped in a panic too, which must not keep the slot.
+            let release = Release(this);
             let outcome = tokio::select! {
                 () = cancel.cancelled() => Outcome::Cancelled,
                 outcome = running => outcome,
             };
-            this.state().download = None;
+            drop(release);
             let _ = tell.send(Some(outcome));
         });
         Some(transfer)
@@ -164,5 +174,21 @@ impl Slot {
         if let Some(download) = &state.download {
             download.cancel.cancel();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_download_that_panics_leaves_the_slot_free() -> anyhow::Result<()> {
+        let slot = Arc::new(Slot::default());
+        let broken = slot.download("one", 0, |_| async { panic!("made up") });
+        let broken = broken.ok_or_else(|| anyhow::anyhow!("not started"))?;
+        assert!(matches!(broken.outcome().await, Outcome::Failed(None, _)));
+        assert!(slot.transfer().is_none());
+        assert!(slot.claim(|_| true).is_some());
+        Ok(())
     }
 }

@@ -212,6 +212,9 @@ pub(crate) struct Looked<'a> {
     pub transfer: Option<Transfer>,
     /// Why no model runs here, if none does.
     pub unavailable: Option<String>,
+    /// Whether the models are offered to be installed at all; without this the
+    /// page lists none.
+    pub offered: bool,
     /// Whether the client may see where a linked model is.
     pub paths: bool,
 }
@@ -246,7 +249,7 @@ impl Looked<'_> {
     /// The install of the model that times words, where there is an engine for
     /// it.
     pub(crate) fn word_timing(&self) -> Option<Value> {
-        self.runtime?;
+        self.runtime.filter(|_| self.offered)?;
         let aligner = self.models.aligner()?;
         Some(self.install(WORD_TIMING_MODEL_ID, std::slice::from_ref(&aligner), None))
     }
@@ -271,6 +274,9 @@ impl Looked<'_> {
         }
         if !listed.contains_key("install") {
             listed.insert("install".to_owned(), install);
+        }
+        if !self.offered {
+            listed.shift_remove("install");
         }
         Some(Value::Object(listed))
     }

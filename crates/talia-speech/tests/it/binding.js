@@ -16,6 +16,8 @@ export const TranscribeModel = {
       accepts: () => false,
       createSession: () => ({
         async run(pcm, options) {
+          if (script.includes("names its library"))
+            return { text: process.env.TRANSCRIBE_LIBRARY ?? "none" };
           if (script.includes("breaks on graphics") && backend !== "cpu")
             throw new Error("the device is lost");
           const stray = Object.keys(process.env).filter((name) => name.startsWith("CARGO")).length;

@@ -10,12 +10,17 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   written through `talia_kernel::SettingsWriter` into the secret files.
 - `/ws/voice` (`live.rs`, `socket.rs`): live dictation on the same worker.
 - Models on this machine (`store.rs`, `slot.rs`, `local.rs`): download with progress, pause, go
-  on, remove and link, for dictation and for reading aloud. A file is used only when its SHA-256
-  is the catalog's. A linked model is a symbolic link; removing it never touches the file.
+  on, remove and link. A file is used only when its SHA-256 is the catalog's. A linked model is a
+  symbolic link; removing it never touches the file. A dictation model is installed only with the
+  engine that runs it: without that it is offered for download, which fetches what is missing, and
+  linking it again installs the engine too.
 - Dictation with a downloaded model, from an upload or while the person speaks (`recognizer.rs`, `engine/`, `host/`):
   upstream's own worker runs under the machine's Node.js as a child process and loads upstream's
   native packages. It gets a few variables of the environment and no others, and its process
-  group is killed with it. The model stays loaded for the time the person set.
+  group is killed with it; it ends by itself when the server is killed. The model stays loaded for
+  the time the person set. The Node.js is asked what it is with the same environment, and the
+  program it names is the one that runs. The binding is told which library to load
+  (`TRANSCRIBE_LIBRARY`).
 - Dictation through OpenAI, xAI, OpenRouter or ElevenLabs with the user's key (`cloud/`), with the
   user's spellings and without filler words (`text.rs`), and their catalogs for reading aloud.
 - The clean-up of a dictation by a model (`post_process.rs`, `POST /api/voice/post-process`), asked
@@ -34,8 +39,9 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 ## What is missing
 
-- Reading aloud with a local model: the models and their library download, and nothing reads with
-  them.
+- Reading aloud with a local model. Until something reads with them, the local models are listed
+  without an `install` (the page offers none), and their download and link answer
+  `speech_unavailable` (`Speech::unwritten`).
 - Graphics devices are not listed, so none can be chosen; `auto` may still use one.
 - M4A is not decoded, so a model on this machine refuses it (`invalid_audio`).
 - English filler words are removed by the word list; upstream has a tagger model as well.
@@ -62,8 +68,15 @@ Sizes are bytes.
 
 The engine of dictation is 23.9 MB (linux x64), 19.5 MB (linux arm64), 3.7 MB (macOS arm64) or
 2.8 MB (macOS x64), fetched with the first model and counted in its progress. Node.js 22 or newer
-is not downloaded: the person installs it or names it with `TALIA_NODE`. The linux builds need
-glibc 2.28 or newer, which talia does not check.
+is not downloaded: the person installs it or names it with `TALIA_NODE`. An engine's folder has a
+digest of its pins in its name, so a new pin is a new folder, and it counts only once all of it
+is on disk.
+
+Left as they are:
+
+- Downloads do not go through a proxy (`HTTPS_PROXY` is not read).
+- The linux builds need glibc 2.28 or newer, which talia does not check.
+- A linked file that was checked is known again by its size, times and inode, not hashed each time.
 
 ## What surprised
 

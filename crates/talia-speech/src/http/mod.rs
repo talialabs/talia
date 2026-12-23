@@ -29,7 +29,7 @@ use crate::catalog::Catalog;
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::cloud::sign_in::SignIns;
-use crate::engine::install::{self, Engine, Installer};
+use crate::engine::install::{self, Archive, Engine, Installer};
 use crate::engine::node::Node;
 use crate::fetch::Fetcher;
 use crate::local::{self, LocalModels, Runtime};
@@ -41,6 +41,13 @@ use crate::streams::Streams;
 
 /// The most a request that is JSON may be.
 const JSON_LIMIT: usize = 1 << 20;
+
+/// The name of the folder the reading library is installed into.
+pub(crate) fn reading_folder(archives: &[Archive]) -> String {
+    let (os, arch) = (platform::os(), platform::arch());
+    let name = format!("audio-cpp-{}-{os}-{arch}", install::AUDIO_VERSION);
+    install::named(&name, archives)
+}
 
 /// What the routes and the socket work with.
 pub(crate) struct Speech {
@@ -55,6 +62,8 @@ pub(crate) struct Speech {
     pub engine: bool,
     /// The folder a test gave as the installed engine.
     pub engine_root: Option<PathBuf>,
+    /// A test's packages of the dictation engine.
+    pub(crate) packages: Option<Vec<Archive>>,
     pub recognizer: Arc<Recognizer>,
     /// When the model that finds silence may be asked for again.
     pub silence_retry: AtomicI64,
@@ -187,14 +196,20 @@ impl Speech {
 
     /// The engine of dictation, where this server installs one.
     pub(crate) fn engine(&self) -> Option<Engine> {
-        let packages = install::dictation().filter(|_| !self.engine)?;
+        let packages = self.dictation_packages().filter(|_| !self.engine)?;
         let name = format!("dictation-0.6.0-{}-{}", platform::os(), platform::arch());
+        let name = install::named(&name, &packages);
         Some(Engine::new(
             &self.options.get().state_dir,
             name,
             packages,
             Arc::clone(&self.env.get().uuids),
         ))
+    }
+
+    /// What the dictation engine is made of on this machine.
+    pub(crate) fn dictation_packages(&self) -> Option<Vec<Archive>> {
+        self.packages.clone().or_else(install::dictation)
     }
 
     /// Where the dictation engine's packages are once they are installed.
@@ -236,6 +251,12 @@ impl Speech {
         platform::unsupported_reason().is_none() && (self.engine || self.node.present())
     }
 
+    /// The Node.js that runs a model here, or why there is none.
+    pub(crate) async fn node_program(&self) -> Result<std::ffi::OsString, String> {
+        let folder = &self.options.get().state_dir;
+        self.node.check(self.env.get().clock.as_ref(), folder).await
+    }
+
     /// Why this server does not write speech down itself, if it does not: its
     /// machine, as upstream says, or that it has no Node.js to run a model.
     pub(crate) async fn unsupported_reason(&self) -> Option<String> {
@@ -245,29 +266,30 @@ impl Speech {
         if self.engine {
             return None;
         }
-        self.node.unfit(self.env.get().clock.as_ref()).await
+        self.node_program().await.err()
     }
 
     /// The library local models read aloud on, where there is one.
     pub(crate) fn runtime(&self) -> Option<Runtime> {
         local::unsupported_platform().is_none().then_some(())?;
         let library = install::library(platform::os(), platform::arch())?;
-        let name = format!(
-            "audio-cpp-{}-{}-{}",
-            install::AUDIO_VERSION,
-            platform::os(),
-            platform::arch()
-        );
+        let archives = vec![library.archive];
         let engine = Engine::new(
             &self.options.get().state_dir,
-            name,
-            vec![library.archive],
+            reading_folder(&archives),
+            archives,
             Arc::clone(&self.env.get().uuids),
         );
         Some(Runtime {
             engine,
             library: library.path,
         })
+    }
+
+    /// Why no local model reads aloud yet: nothing runs the library. A test
+    /// that says its engine is there gets to the routes behind this.
+    pub(crate) fn unwritten(&self) -> Option<&'static str> {
+        (!self.engine).then_some("Local speech models cannot read aloud here yet.")
     }
 
     /// Why no local model can read aloud here, if none can.
@@ -278,7 +300,7 @@ impl Speech {
         if self.engine {
             return None;
         }
-        let unfit = self.node.unfit(self.env.get().clock.as_ref()).await;
+        let unfit = self.node_program().await.err();
         unfit.map(|reason| format!("Local speech models cannot run here: {reason}."))
     }
 

@@ -12,13 +12,15 @@
 //! holds only files and folders, and the library also the links between its
 //! own version names, each to a file beside it.
 
+use std::fmt::Write as _;
 use std::io::{self, Read as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use flate2::read::GzDecoder;
+use sha2::{Digest as _, Sha256};
 use talia_prims::UuidSource;
 
 use crate::fetch::{Digest, FetchError, Fetcher, Progress, Remote};
@@ -45,6 +47,28 @@ pub(crate) struct Archive {
     pub into: String,
     pub remote: Remote,
     pub layout: Layout,
+}
+
+/// A test's packages: a list of `{into, url, size, sha256}`.
+pub(crate) fn made_up(json: &str) -> Vec<Archive> {
+    #[derive(serde::Deserialize)]
+    struct Listed {
+        into: String,
+        url: String,
+        size: u64,
+        sha256: String,
+    }
+    let listed: Vec<Listed> = serde_json::from_str(json).unwrap_or_default();
+    let archive = |one: Listed| Archive {
+        into: one.into,
+        remote: Remote {
+            url: one.url,
+            size: one.size,
+            digest: Digest::Sha256(one.sha256),
+        },
+        layout: Layout::Package,
+    };
+    listed.into_iter().map(archive).collect()
 }
 
 /// One package of the registry.
@@ -159,6 +183,35 @@ pub(crate) fn dictation() -> Option<Vec<Archive>> {
         _ => return None,
     };
     Some([BINDING, KOFFI, library, koffi].map(Archive::from).to_vec())
+}
+
+/// The library of dictation below the engine's folder: the one the binding is
+/// told to load.
+pub(crate) fn dictation_library(packages: &[Archive]) -> Option<String> {
+    let name = match crate::platform::os() {
+        "darwin" => "libtranscribe.dylib",
+        _ => "libtranscribe.so",
+    };
+    let own = packages
+        .iter()
+        .find(|one| one.into.starts_with("node_modules/@transcribe-cpp/"))?;
+    Some(format!("{}/{name}", own.into))
+}
+
+/// `name` with a short digest of everything that is in the folder, so that a
+/// new pin of any part is a new folder.
+pub(crate) fn named(name: &str, archives: &[Archive]) -> String {
+    let mut hash = Sha256::new();
+    for archive in archives {
+        match &archive.remote.digest {
+            Digest::Sha256(digest) | Digest::Sha512(digest) => hash.update(digest),
+        }
+    }
+    let mut named = format!("{name}-");
+    for byte in hash.finalize().iter().take(4) {
+        let _ = write!(named, "{byte:02x}");
+    }
+    named
 }
 
 /// The release of `github.com/pingdotgg/audio.cpp` upstream pins.
@@ -293,17 +346,16 @@ impl Engine {
         let staging = self
             .directory
             .join(format!("{}.{}.part", self.name, self.ids.v4()));
-        let installed = self.fill(&staging, fetcher, progress).await;
+        // Also when the download is given up, which drops this.
+        let staged = Staged::new(staging);
+        let installed = self.fill(&staged, fetcher, progress).await;
         progress.verifying.store(false, Ordering::Relaxed);
-        if installed.is_err() {
-            let _ = std::fs::remove_dir_all(&staging);
-        }
         installed
     }
 
     async fn fill(
         &self,
-        staging: &Path,
+        staged: &Staged,
         fetcher: &Fetcher,
         progress: &Progress,
     ) -> Result<(), FetchError> {
@@ -313,43 +365,69 @@ impl Engine {
             progress.before.store(start + before, Ordering::Relaxed);
             let file = self.directory.join(format!("{}-{index}.tgz", self.name));
             fetcher.download(&archive.remote, &file, progress).await?;
-            let (into, layout) = (staging.join(&archive.into), archive.layout);
-            let from = file.clone();
-            let unpacked = tokio::task::spawn_blocking(move || unpack(&from, &into, layout));
+            let (into, layout) = (staged.folder.join(&archive.into), archive.layout);
+            let (from, folder) = (file.clone(), staged.folder.clone());
+            let given_up = Arc::clone(&staged.given_up);
+            let unpacked = tokio::task::spawn_blocking(move || {
+                let unpacked = unpack(&from, &into, layout, &given_up);
+                // Whoever gave up has removed the folder already, and this
+                // thread may have made some of it again.
+                if given_up.load(Ordering::SeqCst) {
+                    let _ = std::fs::remove_dir_all(folder);
+                }
+                unpacked
+            });
             let unpacked = unpacked.await.map_err(io::Error::other)?;
             let _ = std::fs::remove_file(&file);
             unpacked?;
             before += archive.remote.size;
         }
-        std::fs::write(staging.join(COMPLETE), &self.name)?;
-        let root = self.root();
-        if root.exists() {
-            std::fs::remove_dir_all(&root)?;
-        }
-        std::fs::rename(staging, &root)?;
+        // The mark says that all is there, so all is on disk before it.
+        let folder = staged.folder.clone();
+        let synced = tokio::task::spawn_blocking(move || sync_tree(&folder));
+        synced.await.map_err(io::Error::other)??;
+        let mark = staged.folder.join(COMPLETE);
+        std::fs::write(&mark, &self.name)?;
+        std::fs::File::open(&mark)?.sync_all()?;
+        std::fs::File::open(&staged.folder)?.sync_all()?;
+        self.remove()?;
+        std::fs::rename(&staged.folder, self.root())?;
+        std::fs::File::open(&self.directory)?.sync_all()?;
         self.remove_older();
         Ok(())
     }
 
-    /// Removes it.
+    /// Removes it. It stops counting as installed before any of it goes.
     pub(crate) fn remove(&self) -> io::Result<()> {
-        match std::fs::remove_dir_all(self.root()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        let gone = self
+            .directory
+            .join(format!("{}.{}.part", self.name, self.ids.v4()));
+        match std::fs::rename(self.root(), &gone) {
+            Ok(()) => match std::fs::remove_dir_all(gone) {
+                // An install that sweeps may be at the same folder.
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
         }
     }
 
-    /// Removes folders an unpacking that did not finish left.
+    /// Removes folders an unpacking or a removal that did not finish left.
+    /// What was downloaded of an archive stays, to go on from.
     fn sweep(&self) {
         self.remove_others(|name| name.ends_with(".part") && !name.contains(".tgz"));
     }
 
-    /// Removes the engines of earlier versions; nothing loads them again.
+    /// Removes the engines of earlier versions, and what was downloaded of
+    /// them; nothing loads them again.
     fn remove_older(&self) {
         let Some((kind, _)) = self.name.split_once('-') else {
             return;
         };
-        self.remove_others(|name| name.starts_with(&format!("{kind}-")) && name != self.name);
+        self.remove_others(|name| {
+            name.starts_with(&format!("{kind}-")) && !name.starts_with(&self.name)
+        });
     }
 
     fn remove_others(&self, remove: impl Fn(&str) -> bool) {
@@ -357,12 +435,53 @@ impl Engine {
             return;
         };
         for entry in entries.flatten() {
-            let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-            if folder && entry.file_name().to_str().is_some_and(&remove) {
+            if !entry.file_name().to_str().is_some_and(&remove) {
+                continue;
+            }
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 let _ = std::fs::remove_dir_all(entry.path());
+            } else {
+                let _ = std::fs::remove_file(entry.path());
             }
         }
     }
+}
+
+/// The folder an engine is unpacked into before it has its name. Dropped, it
+/// takes the folder with it, if it is still there.
+struct Staged {
+    folder: PathBuf,
+    given_up: Arc<AtomicBool>,
+}
+
+impl Staged {
+    fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            given_up: Arc::default(),
+        }
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        self.given_up.store(true, Ordering::SeqCst);
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+/// Writes every file and folder below `folder` to disk.
+fn sync_tree(folder: &Path) -> io::Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            sync_tree(&entry.path())?;
+        } else if kind.is_file() {
+            std::fs::File::open(entry.path())?.sync_all()?;
+        }
+    }
+    std::fs::File::open(folder)?.sync_all()
 }
 
 fn refused(what: &str) -> io::Error {
@@ -397,13 +516,16 @@ fn beside(target: &Path) -> bool {
 }
 
 /// Unpacks a `.tar.gz` into `into`, which it makes.
-fn unpack(archive: &Path, into: &Path, layout: Layout) -> io::Result<()> {
+fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<()> {
     let mut archive = tar::Archive::new(GzDecoder::new(std::fs::File::open(archive)?));
     let mut folders = std::fs::DirBuilder::new();
     folders.recursive(true).mode(0o700);
     folders.create(into)?;
     let mut total = 0_u64;
     for entry in archive.entries()? {
+        if given_up.load(Ordering::SeqCst) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
         let mut entry = entry?;
         let kind = entry.header().entry_type();
         let path = place(&entry.path()?, into, layout)?;
