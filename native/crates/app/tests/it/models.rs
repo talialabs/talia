@@ -285,6 +285,42 @@ fn the_keys_open_the_list_walk_its_tabs_and_take_a_numbered_model() {
 }
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
+/// Where the search field of each open list is drawn.
+fn searches(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let found = elements
+        .iter()
+        .filter(|one| one.key.as_deref() == Some("model-search"));
+    found.map(|one| one.path.to_string()).collect()
+}
+
+#[test]
+fn the_list_stays_in_its_pane_and_closes_when_the_keyboard_leaves_it() {
+    let mut runtime = scene("beside-streaming");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let right = main.pane_of("t3").expect("a second pane");
+    let place = main.pane_ref(right).expect("the pane").place().to_owned();
+    main.open_menu(Menu::Model);
+    settle(&mut runtime);
+    assert_eq!(searches(&runtime).len(), 1);
+    assert!(!searches(&runtime)[0].contains(&format!("pane:{place}/")));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.focus_pane(right);
+    settle(&mut runtime);
+    assert!(searches(&runtime).is_empty());
+    assert!(!open(&runtime));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_menu(Menu::Model);
+    settle(&mut runtime);
+    let found = searches(&runtime);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].contains(&format!("pane:{place}/")), "{found:?}");
+    assert!(!rows(&runtime).is_empty());
+    press(&mut runtime, "model-search");
+    type_in(&mut runtime, "zzz");
+    assert!(rows(&runtime).is_empty());
+}
+
 fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
     let start = Instant::now();
     while !done(runtime) {

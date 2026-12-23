@@ -1,12 +1,12 @@
 //! The open list of models: a search, the favourites and the providers in a rail beside it, and
 //! the lines of the tab that is shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::model_list::{Entry, Line, Listed};
 
 use crate::app::settings::Page;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{composer, icons};
 
@@ -96,14 +96,8 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn search_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => &mut main.models.search,
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 fn search(look: &Look, main: &Main) -> El {
+    let pane = main.pane();
     let field = TextInput::new(&main.models.search)
         .label("Search models")
         .placeholder("Search models...")
@@ -117,7 +111,7 @@ fn search(look: &Look, main: &Main) -> El {
                 main.models_searched();
             }
         })
-        .on_edit(search_text)
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.models.search)))
         .build(&look.kit)
         .key(SEARCH)
         .on_key_preview(search_key);
