@@ -5609,7 +5609,8 @@ async function mcpAgentSignIn(walk) {
 }
 
 /** "Add project" finds a repository on GitLab through `glab`, and says when there is none. */
-async function addFromGitLab({ page, origin, sandbox, settle, shoot }) {
+async function addFromGitLab(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
   const glab = join(sandbox.bin, "glab");
   const project = {
     path_with_namespace: "acme/app",
@@ -5629,7 +5630,13 @@ esac
 `,
     { mode: 0o755 },
   );
+  // The app offers GitHub alone until Settings offer a forge too.
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(file, "utf8");
+  const offered = { ...JSON.parse(before), offeredSourceControlProviders: { gitlab: true } };
   try {
+    writeFileSync(file, JSON.stringify(offered));
+    await walk.restart();
     await page.goto(origin);
     await page.getByRole("combobox", { name: "Search threads" }).waitFor();
     await settle();
@@ -5649,6 +5656,7 @@ esac
     await shoot("gitlab-project-found");
     await page.keyboard.press("Escape");
   } finally {
+    writeFileSync(file, before);
     rmSync(glab);
   }
 }
