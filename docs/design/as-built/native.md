@@ -2485,8 +2485,12 @@ and browser.
   one, as "New thread" does, so a new thread's words stay). It asks before it switches to
   another server, loads a web address, makes the folder for threads without a project,
   writes over a draft (the question names the thread; "Replace draft" takes its pictures
-  and files too), or leaves Settings with something being written there. It sends nothing.
-  One question stands at a time.
+  and files too), or takes typed words away. It sends nothing. One question stands at a time.
+- That last question is one rule for a folder, a second window, a link and a notification
+  (`Main::being_written`, `app/outside.rs`): Settings forms, the project action, the commit
+  dialog, "Add a secret", a card's environment dialog and secret request, a page's sign-in
+  and prompt. A new field that leaving would empty belongs there. Not asked: with a terminal
+  pane in front, the cards of its thread's conversation pane.
 - A link's prompt never answers an agent's question: while one has the field, it goes to
   the message beside it.
 - Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
