@@ -104,6 +104,7 @@ mod page_panel;
 mod pages;
 mod palette;
 mod palette_rest;
+mod pane_fields;
 mod panes;
 mod pasted;
 mod pdf;
