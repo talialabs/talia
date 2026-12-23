@@ -562,7 +562,7 @@ fn a_workspaces_limit_gives_the_words_for_the_admin() {
     runtime.click("limit-admin");
     settle(&mut runtime);
     let words = board.text().expect("copied");
-    assert!(words.contains("Go to admin.openai.com"), "{words}");
+    assert!(words.contains("Go to admin.openai.com"), "{}", *words);
 }
 
 /// A real server with the stand-in `claude`.
