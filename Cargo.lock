@@ -5453,6 +5453,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-settings",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",
