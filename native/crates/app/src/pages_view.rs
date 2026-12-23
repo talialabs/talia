@@ -1,25 +1,28 @@
-//! The pages that take the place of the thread, and their entries at the bottom of the sidebar
+//! The pages, each in the pane of its tab, and their entries at the bottom of the sidebar
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
 //! only the way back.
 
-use rune::{El, Icon, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::issues_view::tool;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, notices_view, pulls_view, settings_page, usage_view, workflows_view};
+use crate::{
+    drag_view, issues_view, notices_view, pulls_view, settings_page, tabs_view, usage_view,
+    workflows_view,
+};
 
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
 
-/// The page in the thread's place, if one is open.
-pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
-    match main.page()? {
-        Page::Issues => Some(issues_view::view(app, main, dark, window)),
-        Page::Pulls => Some(pulls_view::view(app, main, dark, window)),
+/// The page that the pane shows, if it shows one. The pane is `wide` points across.
+pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> Option<El> {
+    match main.tab_page()? {
+        Page::Issues => Some(issues_view::view(app, main, dark, wide)),
+        Page::Pulls => Some(pulls_view::view(app, main, dark, wide)),
         Page::Workflows => Some(workflows_view::page(app, main, dark)),
-        // A new tab is drawn in its pane.
         Page::NewTab | Page::Usage => None,
     }
 }
@@ -32,8 +35,147 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     }
 }
 
+/// The signs of the pages.
+pub fn sign(page: Page) -> &'static Icon {
+    match page {
+        Page::Issues => &icons::CIRCLE_DOT,
+        Page::Pulls => &icons::PULL_REQUEST,
+        Page::Workflows => &workflows_view::WORKFLOW,
+        Page::Usage => &icons::CHART,
+        Page::NewTab => &icons::PLUS,
+    }
+}
+
+/// In a narrower pane what is chosen stands in the list's place.
+const SPLIT: f32 = 720.0;
+/// Of the pane, and the least.
+const BESIDE: (f32, f32) = (0.45, 360.0);
+
+/// How wide what is beside the list of a page is drawn.
+pub fn beside_width(wide: f32) -> f32 {
+    if wide < SPLIT {
+        wide
+    } else {
+        (wide * BESIDE.0).max(BESIDE.1)
+    }
+}
+
+/// What is chosen in the list of a page.
+pub struct Beside {
+    pub key: &'static str,
+    pub title: String,
+    /// The key of the button that closes it, and its names in the list's place and beside it.
+    pub close: (&'static str, &'static str, &'static str),
+    pub on_close: fn(&mut Main),
+    pub shown: El,
+}
+
+/// How high the row over a pane is.
+pub fn bar(main: &Main) -> f32 {
+    if main.is_at_top() { 44.0 } else { 36.0 }
+}
+
+/// A page with a list under the pane's tabs, and what is chosen in it beside that. The keys are
+/// those of the page and of the list's column.
+pub fn with_beside(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    wide: f32,
+    (key, column, page): (&'static str, &'static str, Page),
+    listed: impl Iterator<Item = El>,
+    beside: Option<Beside>,
+) -> El {
+    let look = app.look(dark);
+    let narrow = wide < SPLIT;
+    let panel = |corners| {
+        col()
+            .grow(1.0)
+            .min_h(0.0)
+            .corners(corners)
+            .fill(look.panel)
+            .clip_rounded(12.0)
+    };
+    let list = |shown: Vec<El>| {
+        col()
+            .key(column)
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .child(tabs_view::top(app, main, dark))
+            .child(
+                panel(tabs_view::corners(main))
+                    .key("panel")
+                    .role("main")
+                    .label(page.title())
+                    .items_center()
+                    .children(shown),
+            )
+    };
+    let close = |one: &Beside| {
+        let (key, back, close) = one.close;
+        let on_close = one.on_close;
+        let button = if narrow {
+            tool(look, key, &icons::CHEVRON_LEFT, back)
+        } else {
+            tool(look, key, &icons::CLOSE, close)
+        };
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                on_close(main);
+            }
+        })
+    };
+    let drawn = row().key(key).grow(1.0).min_w(0.0).h_full();
+    match beside {
+        None => drawn.child(list(listed.collect())),
+        Some(one) if narrow => {
+            let bar = row()
+                .h(40.0)
+                .px(8.0)
+                .gap(6.0)
+                .items_center()
+                .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+                .child(close(&one))
+                .child(text(one.title.clone()).font(SMALL_MEDIUM).color(look.text));
+            let shown = col().key(one.key).w_full().grow(1.0).min_h(0.0);
+            drawn.child(list(vec![shown.child(bar).child(one.shown)]))
+        }
+        Some(one) => drawn.child(list(listed.collect())).child(
+            col()
+                .key(one.key)
+                .w_frac(BESIDE.0)
+                .min_w(BESIDE.1)
+                .h_full()
+                .pl(8.0)
+                .child(
+                    row()
+                        .h(bar(main))
+                        .items_end()
+                        .window_drag()
+                        .child(heading(look, one.title.clone(), sign(page)))
+                        .child(close(&one).mb(4.0).ml(6.0)),
+                )
+                .child(panel([0.0, 12.0, 12.0, 12.0]).child(one.shown)),
+        ),
+    }
+}
+
+/// What stands over what is chosen, as a tab does.
+fn heading(look: &Look, words: String, sign: &'static Icon) -> El {
+    row()
+        .h(36.0)
+        .px(12.0)
+        .gap(7.0)
+        .items_center()
+        .corners([9.0, 9.0, 0.0, 0.0])
+        .fill(look.panel)
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(text(words).font(SMALL_MEDIUM).color(look.text))
+}
+
 /// A page whose feature the server has switched off has no button.
-fn available(main: &Main, page: Page) -> bool {
+pub fn available(main: &Main, page: Page) -> bool {
     match page {
         Page::Pulls | Page::Issues | Page::Usage | Page::NewTab => true,
         Page::Workflows => main.workflows_on(),
@@ -42,9 +184,8 @@ fn available(main: &Main, page: Page) -> bool {
 
 /// Whether the foot of the sidebar is only the way back from a page.
 pub(crate) fn covered(main: &Main) -> bool {
-    // A page that covers the whole window leaves the sidebar as it is, and so does a new tab.
-    let stays = |page| matches!(page, Page::Usage | Page::NewTab);
-    main.page().is_some_and(|page| !stays(page))
+    // What covers the whole window leaves the sidebar as it is, and so does a new tab.
+    main.tab_page().is_some()
 }
 
 /// The bottom row of the sidebar.
@@ -54,19 +195,21 @@ pub fn footer(app: &App, look: &Look, main: &Main) -> El {
     }
     let pages = ENTRIES.iter().filter(|&&page| available(main, page));
     settings_page::footer(look, main.mcp_failing() > 0)
-        .children(pages.map(|&page| entry(look, page)))
+        .children(pages.map(|&page| entry(look, main, page)))
         .children(notices_view::undo(app, look, main))
 }
 
-fn entry(look: &Look, page: Page) -> El {
-    let (key, sign, name): (&str, &'static Icon, &str) = match page {
-        Page::Issues => ("open-issues", &icons::CIRCLE_DOT, "Issues"),
-        Page::Pulls => ("open-pulls", &icons::PULL_REQUEST, "Pull requests"),
-        Page::Workflows => ("open-workflows", &workflows_view::WORKFLOW, "Workflows"),
-        Page::Usage => ("open-usage", &icons::CHART, "Usage"),
-        Page::NewTab => ("open-new-tab", &icons::PLUS, "New tab"),
+fn entry(look: &Look, main: &Main, page: Page) -> El {
+    let key = match page {
+        Page::Issues => "open-issues",
+        Page::Pulls => "open-pulls",
+        Page::Workflows => "open-workflows",
+        Page::Usage => "open-usage",
+        Page::NewTab => "open-new-tab",
     };
-    el().key(key)
+    let name = page.title();
+    let drawn = el()
+        .key(key)
         .size(32.0, 32.0)
         .radius(8.0)
         .center()
@@ -75,7 +218,7 @@ fn entry(look: &Look, page: Page) -> El {
         .label(name)
         .help(name)
         .hover_fill(look.hover)
-        .child(icon(sign, 16.0).color(look.muted))
+        .child(icon(sign(page), 16.0).color(look.muted))
         .on_press(move |app: &mut App| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -85,7 +228,12 @@ fn entry(look: &Look, page: Page) -> El {
                     Page::NewTab => main.new_tab(),
                 }
             }
-        })
+        });
+    if page.kind().is_some() {
+        drag_view::page(main, page, drawn)
+    } else {
+        drawn
+    }
 }
 
 fn back(look: &Look) -> El {
@@ -104,9 +252,10 @@ fn back(look: &Look) -> El {
             .hover_fill(look.hover)
             .child(icon(&icons::BACK, 16.0).color(look.muted))
             .child(text("Back").font(SMALL_MEDIUM).color(look.text))
-            .on_press(|app: &mut App| {
+            .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.close_page();
+                    main.back_from_page();
+                    tabs_view::focus(main, tx);
                 }
             }),
     )

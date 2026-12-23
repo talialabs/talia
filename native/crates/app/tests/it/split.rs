@@ -306,14 +306,20 @@ fn a_pane_fills_the_window_until_every_pane_is_asked_for() {
 }
 
 #[test]
-fn behind_a_page_the_keyboard_stays_in_its_pane() {
+fn from_a_page_the_keyboard_goes_to_the_pane_beside_it() {
     let mut runtime = scene("beside-streaming");
     let front = main_of(&runtime).pane();
     runtime.update(|app, _| app.main_mut().expect("main").open_page(Page::Issues));
     settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!((main.pane(), main.page()), (front, Some(Page::Issues)));
     go(&mut runtime, Key::Right);
+    let main = main_of(&runtime);
+    assert_ne!(main.pane(), front);
+    assert_eq!(main.page(), None);
+    go(&mut runtime, Key::Left);
     key(&mut runtime, Key::Text("f".to_owned()), true, false);
     let main = main_of(&runtime);
     assert_eq!((main.pane(), main.page()), (front, Some(Page::Issues)));
-    assert!(!main.is_filled());
+    assert!(main.is_filled());
 }

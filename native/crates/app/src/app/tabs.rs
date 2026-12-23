@@ -19,6 +19,7 @@ use talia_native_client::thread::agent;
 
 use super::companions::{self, Held};
 use super::notices::Notice;
+use super::pages::Page;
 use super::right::Surface;
 use super::*;
 
@@ -386,13 +387,15 @@ impl Main {
     fn rearrange_with(&mut self, change: impl FnOnce(&mut companions::State, &mut Layout, Ids)) {
         self.close_tab_menu();
         self.close_page();
-        self.arrange_with(change);
-        if self.is_front() || self.keeps_keyboard().is_some() {
-            self.follow_tab();
-        } else {
-            // The keyboard has left the pane in which this was done.
-            self.follow_front();
-        }
+        self.leading(|main| {
+            main.arrange_with(change);
+            if main.is_front() || main.keeps_keyboard().is_some() {
+                main.follow_tab();
+            } else {
+                // The keyboard has left the pane in which this was done.
+                main.follow_front();
+            }
+        });
         self.follow_turned();
     }
 
@@ -467,7 +470,8 @@ impl Main {
                 }
             }
             Some(Content::Surface { .. }) => self.follow_held(),
-            _ => {}
+            // `sync_panes` has left the thread.
+            Some(Content::Page { .. }) | None => {}
         }
     }
 
@@ -600,13 +604,20 @@ impl Main {
                 draft: false,
             };
         }
-        let Content::Chat(target) = &tab.content else {
-            return Name {
-                title: "New tab".into(),
-                project: None,
-                project_id: None,
-                draft: false,
-            };
+        let target = match &tab.content {
+            Content::Chat(target) => target,
+            other => {
+                let page = match other {
+                    Content::Page { kind, .. } => Page::of(*kind),
+                    _ => None,
+                };
+                return Name {
+                    title: page.unwrap_or(Page::NewTab).title().into(),
+                    project: None,
+                    project_id: None,
+                    draft: false,
+                };
+            }
         };
         let id = id_of(target);
         let row = { self.view.shell.thread(id) }.map(|row| &**row);
@@ -670,7 +681,7 @@ impl Main {
                 self.held_of(tab).is_none() || !self.is_there(&Target::Thread(thread.clone()))
             }
             // Of a later version.
-            Content::Page { .. } => true,
+            Content::Page { kind, .. } => Page::of(*kind).is_none(),
         };
         let gone: Vec<String> = { self.tabs.layout.iter() }
             .flat_map(Layout::tabs)
@@ -1001,10 +1012,12 @@ impl Main {
         self.tabs.closed.remember(closed);
     }
 
-    /// A closed surface can be opened again.
+    /// A closed surface or page can be opened again.
     fn is_openable(&self, content: &Content) -> bool {
-        let Content::Surface { thread, surface } = content else {
-            return false;
+        let (thread, surface) = match content {
+            Content::Surface { thread, surface } => (thread, surface),
+            Content::Page { kind, .. } => return Page::of(*kind).is_some(),
+            _ => return false,
         };
         let known = match self.tabs.companions.held_in(content) {
             Some(held) => !matches!(held.surface, Surface::Terminal(_)),
@@ -1024,7 +1037,7 @@ impl Main {
             return;
         };
         let content = layout.tab_at(at).content.clone();
-        if matches!(content, Content::Chat(_)) {
+        if matches!(content, Content::Chat(_) | Content::Page { .. }) {
             self.tabs.closed.remember(Closed {
                 content,
                 pane: layout.pane_at(at).id.clone(),
@@ -1113,7 +1126,7 @@ fn focus(layout: &mut Layout, pane: &str, ids: Ids) {
     }
 }
 
-fn id_of(target: &Target) -> &str {
+pub(super) fn id_of(target: &Target) -> &str {
     match target {
         Target::Thread(thread) => &thread.thread,
         Target::Draft(draft) => draft,

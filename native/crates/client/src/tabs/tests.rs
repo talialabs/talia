@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -400,4 +400,73 @@ fn a_saved_layout_is_read_as_the_web_app_reads_it() {
         plain(&mut expected);
         assert_eq!(read, expected, "{}", case[0]);
     }
+}
+
+#[test]
+fn what_is_chosen_on_a_page_is_read_from_its_address() {
+    let chosen = [
+        ("repository", Value::from("Harbour/Lighthouse & more")),
+        ("number", Value::from(44)),
+        ("key", Value::from("12")),
+        ("view", Value::Null),
+        ("file", Value::from("")),
+    ];
+    let page = Content::page(PageKind::PullRequests, &chosen);
+    let Content::Page { href, .. } = &page else {
+        panic!("a page");
+    };
+    assert_eq!(
+        href.as_deref(),
+        Some("/pull-requests?repository=Harbour%2FLighthouse+%26+more&number=44&key=%2212%22")
+    );
+    let read = page.chosen();
+    let read: Vec<_> = { read.iter() }
+        .map(|(name, value)| (&**name, &**value))
+        .collect();
+    let wanted = [
+        ("repository", "Harbour/Lighthouse & more"),
+        ("number", "44"),
+        ("key", "12"),
+    ];
+    assert_eq!(read, wanted);
+    let read = Content::read(&page.json(), &mut |kind| kind.to_owned());
+    assert_eq!(read, Some(page));
+    let alone = Content::page(PageKind::Issues, &[]);
+    assert_eq!(
+        alone,
+        Content::Page {
+            kind: PageKind::Issues,
+            href: None
+        }
+    );
+    assert_eq!(alone.chosen(), Vec::new());
+}
+
+/// The web app starts anew then; here the other tabs stay.
+#[test]
+fn a_tab_of_an_unknown_kind_takes_none_of_the_others_along() {
+    let ids: Ids = &mut |kind| format!("{kind}:new");
+    let pane = |id: &str, tabs: Value, active: &str| {
+        let pane = json!({"id": id, "tabs": tabs, "activeTabId": active, "size": 1});
+        json!({"id": format!("column:{id}"), "panes": [pane], "width": 1})
+    };
+    let issues = json!({"id": "tab:issues", "content": {"kind": "issues"}});
+    let later = |id: &str| json!({"id": id, "content": {"kind": "calendar", "month": 3}});
+    let layout = |columns: Vec<Value>| {
+        json!({"focusedWorkspaceId": "one", "workspaces": [{
+            "id": "one", "name": null, "columns": columns, "focusedPaneId": "right",
+            "cameraWidth": null
+        }]})
+    };
+    let left = pane("left", json!([issues, later("tab:later")]), "tab:later");
+    let right = pane("right", json!([later("tab:last")]), "tab:last");
+    let read = Layout::read(&layout(vec![left, right.clone()]), ids);
+    let tabs: Vec<_> = read.tabs().map(|tab| &*tab.id).collect();
+    assert_eq!(tabs, ["tab:issues"]);
+    let shown = read.pane().expect("a pane");
+    assert_eq!(shown.active.as_deref(), Some("tab:issues"));
+    // Where none can be read there is a new one.
+    let read = Layout::read(&layout(vec![right]), ids);
+    assert_eq!(read.tabs().count(), 1);
+    assert!(read.tabs().all(|tab| tab.content.is_launcher()));
 }

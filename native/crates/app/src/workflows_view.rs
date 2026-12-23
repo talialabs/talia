@@ -23,6 +23,7 @@ use crate::app::{App, Main, Parting, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::sign_in_view::{button, over_window, strong, words};
+use crate::tabs_view;
 
 /// The list beside the picked run.
 const LIST: f32 = 420.0;
@@ -41,16 +42,17 @@ pub(crate) static WORKFLOW: Icon = Icon {
     ),
 };
 
-/// The page, in the thread's place.
+/// The page in its pane.
 pub fn page(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
+    // At the right of the tabs, in the window's bar where the pane is an upper one.
     let header = row()
-        .h(44.0)
-        .px(12.0)
+        .key("workflows-bar")
+        .h(crate::pages_view::bar(main))
+        .px(4.0)
         .gap(8.0)
         .items_center()
-        .window_drag()
-        .child(icon(&WORKFLOW, 14.0).color(look.text));
+        .window_drag();
     // The lists of the pickers, which lie over the page.
     let mut layer = Vec::new();
     let header = if main.workflows_on() && main.definitions_shown() {
@@ -62,8 +64,6 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
             })
         });
         header
-            .child(text("Workflows").font(SMALL_MEDIUM).color(look.title))
-            .child(el().grow(1.0))
             .children(pickers::servers(app, look, main, &mut layer))
             .children(main.workflows().map(|_| scopes(look, main)))
             .children(definitions)
@@ -74,7 +74,7 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .label("Workflows")
         .grow(1.0)
         .min_h(0.0)
-        .radius(12.0)
+        .corners(tabs_view::corners(main))
         .fill(look.panel)
         .clip_rounded(12.0)
         .child(content(app, main, dark, &mut layer));
@@ -82,9 +82,11 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .h_full()
         .grow(1.0)
         .min_w(0.0)
-        .pr(8.0)
-        .pb(8.0)
-        .child(header)
+        .child(
+            row()
+                .child(tabs_view::top(app, main, dark).grow(1.0).shrink())
+                .child(header),
+        )
         .child(panel)
         .children(layer)
 }

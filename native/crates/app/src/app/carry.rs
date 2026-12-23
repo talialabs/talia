@@ -13,6 +13,7 @@ use talia_native_client::tabs::{
     Content, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, Target, under,
 };
 
+use super::pages::Page;
 use super::*;
 use crate::sidebar::ThreadDrag;
 
@@ -312,6 +313,15 @@ impl Main {
         self.carry(Load::New(content, self.place.clone()));
     }
 
+    /// A page from the foot of the list. Its tab is moved, if it has one.
+    pub fn carry_page(&mut self, page: Page) {
+        let there = self.page_tab(page).map(|(_, content)| content);
+        let Some(content) = there.or_else(|| Some(Content::page(page.kind()?, &[]))) else {
+            return;
+        };
+        self.carry(Load::New(content, self.place.clone()));
+    }
+
     pub fn carry_thread(&mut self, thread: &str) {
         // A side chat is a tab of its thread's panel.
         if self.side_parent(thread).is_none() {
@@ -354,7 +364,7 @@ impl Main {
         let takes = |main: &Self| {
             let shown = main.tab_pane().and_then(|pane| pane.active.as_ref());
             // Something else than a conversation has no field, and its place is an old one.
-            let has_field = main.held().is_none() && !main.on_new_tab() && { main.thread_row() }
+            let has_field = main.held().is_none() && main.page().is_none() && { main.thread_row() }
                 .is_none_or(|row| row.runs_under.is_none());
             has_field
                 && filled.is_none_or(|only| only == main.place())

@@ -271,7 +271,7 @@ impl Main {
     /// The forge may have something new to say of this one.
     fn pull_was_changed(&mut self, entry: &Entry) {
         self.forget_pull_page(entry);
-        if self.page() == Some(Page::Pulls) {
+        if self.shows_page(Page::Pulls) {
             self.refresh_pulls();
         }
     }

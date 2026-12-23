@@ -15,6 +15,7 @@ use rune_kit::MenuItem;
 use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
 
 use crate::app::carry::{Edge, Guide, Load};
+use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::sidebar::ThreadDrag;
@@ -129,6 +130,11 @@ pub fn tab(look: &Look, main: &Main, id: &str, drawn: El) -> El {
 /// The "+" after the tabs: a new tab is dragged from it to where it should be.
 pub fn plus(main: &Main, drawn: El) -> El {
     carries(drawn, main, Main::carry_new_tab)
+}
+
+/// The entry of a page that is a tab, which can be put where that should be.
+pub fn page(main: &Main, page: Page, drawn: El) -> El {
+    carries(drawn, main, move |main| main.carry_page(page))
 }
 
 /// The row of tabs of a pane. While some are chosen, Escape lets them go.
