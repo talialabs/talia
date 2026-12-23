@@ -7,6 +7,7 @@ use crate::shell::ThreadRow;
 use crate::threads::{Mode, Ref, Workspace};
 use crate::time::{Millis, millis};
 
+pub mod approval;
 pub mod projects;
 pub mod pull;
 pub mod repositories;

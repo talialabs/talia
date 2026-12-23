@@ -1,9 +1,8 @@
 //! What a row of the thread list says at a glance beyond its word: its pull request, its issues and
 //! its running terminals. What the server has to be asked for them, and what a press does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use talia_native_client::Call;
 use talia_native_client::glance::Link;
 use talia_native_client::glance::marks::{
     Badge, IssueBadge, SUMMARY, SUMMARY_EVERY, State as PullState, Summary, issue_badge,
@@ -11,6 +10,7 @@ use talia_native_client::glance::marks::{
 use talia_native_client::issues::{self, Detail, IssueState};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
+use talia_native_client::{Call, NOT_REACHED};
 
 use super::right::Surface;
 use crate::app::Main;
@@ -24,6 +24,8 @@ pub struct State {
     pulls: HashMap<String, (Millis, Option<Summary>)>,
     /// By issue: where it stands, once somebody has said. An issue is asked for once.
     issues: HashMap<String, Option<IssueState>>,
+    /// The issues whose question got no answer: they are asked again on a new connection.
+    unanswered: HashSet<String>,
 }
 
 /// The marks of one row.
@@ -135,18 +137,32 @@ impl Main {
                 }
                 self.glance.issues.insert(key.clone(), None);
                 let call = issues::detail(&link.reference(), false);
-                self.call(call, move |main, answer| {
-                    let read = answer.ok().and_then(|answer| Detail::read(answer).ok());
-                    if let Some(read) = read {
-                        main.glance.issues.insert(key, Some(read.entry.state));
+                self.call(call, move |main, answer| match answer {
+                    Ok(answer) => {
+                        if let Ok(read) = Detail::read(answer) {
+                            main.glance.issues.insert(key, Some(read.entry.state));
+                        }
                     }
+                    Err(refusal) if refusal.tag == NOT_REACHED => {
+                        main.glance.unanswered.insert(key);
+                    }
+                    // The server's own no stands.
+                    Err(_) => {}
                 });
             }
         }
         due.filter(|&due| due > now)
     }
 
-    /// A press on the pull request of a row: the thread, with its page beside it.
+    /// The connection is there anew: what got no answer is asked again.
+    pub(super) fn glance_reconnected(&mut self) {
+        for key in self.glance.unanswered.drain() {
+            self.glance.issues.remove(&key);
+        }
+    }
+
+    /// A press on the pull request of a row: the thread, with its page beside it, or with the list
+    /// of all that is linked to it where the badge stands for several.
     pub fn open_row_pull(&mut self, thread: &str) {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
@@ -155,24 +171,28 @@ impl Main {
             return;
         };
         self.open_thread(thread);
+        if badge.several {
+            self.open_pulls();
+            return;
+        }
         let target = badge.target;
-        self.open_surface(Surface::PullRequest {
+        let surface = Surface::PullRequest {
             project: None,
             host: target.host,
             repository: target.repository,
             number: target.number,
-        });
+        };
+        self.open_surface_of(thread, &surface, None);
     }
 
-    /// A press on the issues of a row: the thread, with the first of them beside it.
+    /// A press on the issues of a row: the thread, with the list of all that is linked to it beside
+    /// it, as for one issue too (`ThreadLinkedIssueBadgeControl`).
     pub fn open_row_issue(&mut self, thread: &str) {
-        let Some(row) = self.view.shell.thread(thread).cloned() else {
+        if self.view.shell.thread(thread).is_none() {
             return;
-        };
-        self.open_thread(thread);
-        if let Some(first) = row.issues.first() {
-            self.open_linked_issue(first);
         }
+        self.open_thread(thread);
+        self.open_pulls();
     }
 
     /// A press on the terminal of a row: the thread, with the first that runs beside it.
@@ -181,6 +201,6 @@ impl Main {
             return;
         };
         self.open_thread(thread);
-        self.open_surface(Surface::Terminal(first));
+        self.show_terminal(&first);
     }
 }

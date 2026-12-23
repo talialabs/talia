@@ -1,0 +1,398 @@
+{
+ "cloud": [
+  [
+   "ar",
+   "Arabic"
+  ],
+  [
+   "bg",
+   "Bulgarian"
+  ],
+  [
+   "ca",
+   "Catalan"
+  ],
+  [
+   "cs",
+   "Czech"
+  ],
+  [
+   "da",
+   "Danish"
+  ],
+  [
+   "de",
+   "German"
+  ],
+  [
+   "el",
+   "Greek"
+  ],
+  [
+   "en",
+   "English"
+  ],
+  [
+   "es",
+   "Spanish"
+  ],
+  [
+   "fa",
+   "Persian"
+  ],
+  [
+   "fi",
+   "Finnish"
+  ],
+  [
+   "fr",
+   "French"
+  ],
+  [
+   "hi",
+   "Hindi"
+  ],
+  [
+   "hr",
+   "Croatian"
+  ],
+  [
+   "hu",
+   "Hungarian"
+  ],
+  [
+   "id",
+   "Indonesian"
+  ],
+  [
+   "it",
+   "Italian"
+  ],
+  [
+   "ja",
+   "Japanese"
+  ],
+  [
+   "ko",
+   "Korean"
+  ],
+  [
+   "mk",
+   "Macedonian"
+  ],
+  [
+   "ms",
+   "Malay"
+  ],
+  [
+   "nl",
+   "Dutch"
+  ],
+  [
+   "pl",
+   "Polish"
+  ],
+  [
+   "pt",
+   "Portuguese"
+  ],
+  [
+   "ro",
+   "Romanian"
+  ],
+  [
+   "ru",
+   "Russian"
+  ],
+  [
+   "sk",
+   "Slovak"
+  ],
+  [
+   "sv",
+   "Swedish"
+  ],
+  [
+   "th",
+   "Thai"
+  ],
+  [
+   "tr",
+   "Turkish"
+  ],
+  [
+   "uk",
+   "Ukrainian"
+  ],
+  [
+   "ur",
+   "Urdu"
+  ],
+  [
+   "vi",
+   "Vietnamese"
+  ],
+  [
+   "zh",
+   "Chinese"
+  ]
+ ],
+ "cases": [
+  {
+   "languages": [],
+   "supportsLanguageDetection": false,
+   "intent": "auto",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": false,
+   "intent": "de",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": false,
+   "intent": "en",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": false,
+   "intent": "ja",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": true,
+   "intent": "auto",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": true,
+   "intent": "de",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": true,
+   "intent": "en",
+   "means": "auto"
+  },
+  {
+   "languages": [],
+   "supportsLanguageDetection": true,
+   "intent": "ja",
+   "means": "auto"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "auto",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "de",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "en",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "ja",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "auto",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "de",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "en",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "ja",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "auto",
+   "means": "en"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "de",
+   "means": "en"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "en",
+   "means": "en"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "ja",
+   "means": "en"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "auto",
+   "means": "auto"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "de",
+   "means": "auto"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "en",
+   "means": "en"
+  },
+  {
+   "languages": [
+    "fr",
+    "en"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "ja",
+   "means": "auto"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "auto",
+   "means": "fr"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "de",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "en",
+   "means": "fr"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": false,
+   "intent": "ja",
+   "means": "fr"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "auto",
+   "means": "auto"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "de",
+   "means": "de"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "en",
+   "means": "auto"
+  },
+  {
+   "languages": [
+    "fr",
+    "de"
+   ],
+   "supportsLanguageDetection": true,
+   "intent": "ja",
+   "means": "auto"
+  }
+ ]
+}

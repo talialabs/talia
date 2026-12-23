@@ -186,6 +186,7 @@ fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing()
         facts.scopes.push(rewind::Scope {
             id: "lib".to_owned(),
             repository_path: Some("lib".to_owned()),
+            ..rewind::Scope::default()
         });
         facts.marks.push(lib);
         thread.rewind = Arc::new(facts);
@@ -555,7 +556,8 @@ fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
     );
     assert_eq!(main_of(&runtime).draft.pills().count(), 2);
 
-    runtime.click("message");
+    // Not a click: a chip can stand in the middle of the field, and a click on it shows it.
+    runtime.focus_by_role("textbox", "Message");
     enter(&mut runtime, "");
     settle(&mut runtime);
     let message = { actions(&runtime).iter().rev() }.find_map(|one| match one {
@@ -1081,7 +1083,7 @@ fn a_rewind_cut_off_by_a_broken_connection_is_not_sent_again() {
 }
 
 /// The same server is paired again while this screen is shown.
-fn pair_the_same_again(runtime: &mut Runtime<App>) {
+pub(crate) fn pair_the_same_again(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         app.machines.current = Some("lighthouse".into());
         app.add_machine();

@@ -60,6 +60,7 @@ pub(crate) struct Instance {
     /// The version of an OpenCode 2 found to have no route for a workspace's
     /// budgets, which is not asked again.
     pub budgetless: Mutex<Option<String>>,
+    pub workspaces: v2::usage::Workspaces,
 }
 
 impl Instance {
@@ -156,6 +157,7 @@ impl OpenCodeFactory {
             owner,
             v2,
             budgetless: Mutex::default(),
+            workspaces: Default::default(),
             loader: Default::default(),
             scans: Default::default(),
             probed,

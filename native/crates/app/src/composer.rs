@@ -17,20 +17,22 @@ use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, icons, keys, limits, mentions, pasted_view,
-    queue_view, terminal_view,
+    queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
-/// (`useFocusComposerOnThreadOpen`), or the terminal where the pane shows one.
+/// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    let terminal = main.keyboard_terminal().map(terminal_view::key);
-    let field = terminal.unwrap_or_else(|| FIELD.to_owned());
+    let field = main.with_pane(main.keyboard_pane(), |main| {
+        main.surface().map(|surface| surfaces::field(main, surface))
+    });
+    let field = field.flatten().unwrap_or_else(|| FIELD.to_owned());
     tx.focus_when_shown_in(main.keyboard_key(), field, false);
 }
 
@@ -98,7 +100,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 main.send(tx);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -170,7 +172,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             col()
                 .key("composer")
                 .w_full()
-                .max_w(COLUMN)
+                .max_w(look.column)
                 .radius(18.0)
                 .fill(look.strip)
                 .box_shadow(look.raised_shadow)
@@ -373,7 +375,8 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let moved = main.handoff_closes_composer();
     let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
     let blocked = main.keys_block();
-    let can = can && !main.sending_is_held() && !main.rewinding() && blocked.is_none();
+    let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
+    let can = can && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -388,6 +391,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match blocked.or(held) {
         Some(why) => send.help(why),
+        None if main.asks_commands() => send.help("Waiting for this project's worktree commands."),
         None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")

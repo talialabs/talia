@@ -290,7 +290,10 @@ async function turn(sessionID, inboxID, words) {
     const input = { command: "echo parity" };
     step("session.tool.input.started", { id, name: "shell" });
     step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    // Apart, so that what is published of each does not depend on the load.
+    await delay(100);
     step("session.tool.called", { id, input, executed: false });
+    await delay(100);
     let decision = "once";
     if (session.permissions?.some((rule) => rule.action === "shell" && rule.effect === "ask")) {
       const request = `per_parity${messages}`;
@@ -481,7 +484,9 @@ function sessionRoute(method, path, body, query) {
   if (added) {
     // A body without its `config` is refused, as OpenCode refuses it.
     if (method === "PUT" && !body.config) return undefined;
-    if (method === "PUT") tools = { name: decodeURIComponent(added[1]), url: body.config.url, headers: body.config.headers };
+    // The user's own servers begin `t3u-`; only T3's is called.
+    const name = decodeURIComponent(added[1]);
+    if (method === "PUT" && name.startsWith("t3-code-")) tools = { name, url: body.config.url, headers: body.config.headers };
     return null;
   }
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);

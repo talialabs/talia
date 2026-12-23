@@ -4,14 +4,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, poll};
-use talia_native::updates_scenes::config;
+use talia_native::updates_scenes::{config, installation};
+use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::connection::State;
+use talia_native_client::updates::install;
 use talia_native_client::updates::{
     UPDATE_PROVIDER, UPDATE_SERVER, UPDATE_SERVER_PROGRESS, may_maintain, provider_payload,
     server_payload, words,
@@ -310,21 +312,14 @@ fn a_session_without_the_right_cannot_press() {
         let main = app.main_mut().expect("main");
         main.set_config(&config("respawn"));
     });
-    let asked = actions(&runtime).iter().rev().find_map(|one| match one {
-        Action::Fetch {
-            number,
-            source: Source::Own(_),
-            ..
-        } => Some(*number),
-        _ => None,
-    });
     let session = json!({"authenticated": true, "permissions": []});
-    let file = Ok(File {
-        bytes: session.to_string().into_bytes().into(),
-        decoded: None,
-    });
-    let number = asked.expect("the session is asked about");
-    hear(&mut runtime, Event::Fetched { number, file });
+    for number in sessions_asked(main_of(&runtime)) {
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        hear(&mut runtime, Event::Fetched { number, file });
+    }
     runtime.update(|app, _| app.main_mut().expect("main").update_server());
     assert!(nothing_was_started(&runtime));
     assert!(main_of(&runtime).updates.run().is_none());
@@ -470,29 +465,297 @@ fn a_session_that_could_not_be_read_is_read_again() {
         let main = app.main_mut().expect("main");
         main.set_config(&config("respawn"));
     });
-    let asked = |runtime: &Runtime<App>| -> Vec<u64> {
-        let actions = actions(runtime).iter();
-        let sessions = actions.filter_map(|one| match one {
-            Action::Fetch {
-                number,
-                source: Source::Own(_),
-                ..
-            } => Some(*number),
-            _ => None,
-        });
-        sessions.collect()
-    };
+    let asked = |runtime: &Runtime<App>| sessions_asked(main_of(runtime));
     let before = asked(&runtime);
-    let number = *before.last().expect("the session is asked about");
-    let file = Err(Refusal {
-        tag: talia_native_client::NOT_REACHED.to_owned(),
-        text: "Not connected.".to_owned(),
-    });
-    hear(&mut runtime, Event::Fetched { number, file });
+    assert!(!before.is_empty(), "the session is asked about");
+    for &number in &before {
+        let file = Err(Refusal {
+            tag: talia_native_client::NOT_REACHED.to_owned(),
+            text: "Not connected.".to_owned(),
+        });
+        hear(&mut runtime, Event::Fetched { number, file });
+    }
     assert!(says(&runtime, "Could not read what this session may do."));
     pass(&mut runtime, 0);
     pass(&mut runtime, 11_000);
     assert_eq!(asked(&runtime).len(), before.len() + 1);
+}
+
+/// Nothing has asked for a program to be installed or removed.
+fn nothing_was_installed(runtime: &Runtime<App>) -> bool {
+    [install::START, install::CANCEL, install::REMOVE]
+        .iter()
+        .all(|method| called(runtime, method).is_empty())
+}
+
+#[test]
+fn a_program_is_installed_by_a_press_followed_and_cancelled() {
+    let mut runtime = scene("update-install");
+    assert!(says(&runtime, "Not installed (47 MB download)."));
+    assert!(nothing_was_installed(&runtime));
+    assert!(runtime.find("install-remove").is_none());
+    press(&mut runtime, "install-start");
+    press(&mut runtime, "install-start");
+    let calls = called(&runtime, install::START);
+    assert_eq!(calls.len(), 1, "one while it is under way");
+    assert_eq!(calls[0].1.payload, json!({"instanceId": "antigravity"}));
+    let (number, _) = calls[0].clone();
+    let answer = Ok(installation("downloading"));
+    hear(&mut runtime, Event::Answered { number, answer });
+    says_to(
+        &mut runtime,
+        install::SUBSCRIBE,
+        installation("downloading"),
+    );
+    assert!(says(
+        &runtime,
+        "Downloading Antigravity. 18.4 / 46.1 MB  40%"
+    ));
+    assert!(runtime.find("install-start").is_none());
+    press(&mut runtime, "install-cancel");
+    let cancelled = called(&runtime, install::CANCEL);
+    assert_eq!(cancelled.len(), 1);
+    assert_eq!(
+        cancelled[0].1.payload,
+        json!({"instanceId": "antigravity", "operationId": "install-1"})
+    );
+    let (number, _) = cancelled[0].clone();
+    let answer = Ok(installation("cancelled"));
+    hear(&mut runtime, Event::Answered { number, answer });
+    says_to(&mut runtime, install::SUBSCRIBE, installation("failed"));
+    assert!(says(&runtime, "There is not enough space on the disk."));
+    assert_eq!(
+        label(&runtime, "install-start").as_deref(),
+        Some("Retry installation")
+    );
+}
+
+#[test]
+fn a_refused_installation_says_why() {
+    let mut runtime = scene("update-install");
+    press(&mut runtime, "install-start");
+    let (number, _) = called(&runtime, install::START)[0].clone();
+    let refusal = Refusal {
+        tag: "ProviderSetupError".to_owned(),
+        text: json!({"instanceId": "antigravity", "operation": "install",
+            "detail": "Another installation is running."})
+        .to_string(),
+    };
+    let answer = Err(refusal);
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(
+        label(&runtime, "install-problem").as_deref(),
+        Some("Another installation is running.")
+    );
+}
+
+#[test]
+fn a_runtime_is_removed_only_after_the_question() {
+    let mut runtime = scene_timed("update-remove-runtime", || scenes::NOW + PASSED.get());
+    assert!(runtime.find("remove-question").is_some());
+    press(&mut runtime, "remove-question-cancel");
+    assert!(runtime.find("remove-question").is_none());
+    press(&mut runtime, "install-remove");
+    assert!(says(
+        &runtime,
+        "Google sign-in and thread history are kept."
+    ));
+    // The second press of a double press has not read it.
+    press(&mut runtime, "remove-question-confirm");
+    assert!(nothing_was_installed(&runtime));
+    PASSED.set(PASSED.get() + 600);
+    press(&mut runtime, "remove-question-confirm");
+    let calls = called(&runtime, install::REMOVE);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1.payload, json!({"instanceId": "antigravity"}));
+}
+
+/// The shortcuts of the app are heard above a modal question, so the app itself holds them back.
+#[test]
+fn no_key_reaches_the_page_beneath_the_removal_question() {
+    let mut runtime = scene("update-remove-runtime");
+    let rule = |command: &str, key: &str| {
+        json!({"command": command, "shortcut": {"key": key, "metaKey": false, "ctrlKey": false,
+            "shiftKey": false, "altKey": false, "modKey": true}})
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["keybindings"] = json!([
+            rule("sidebar.toggle", "b"),
+            rule("navigation.back", "["),
+            rule("commandPalette.toggle", "k"),
+            rule("chat.new", "n"),
+        ]);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    let before = actions(&runtime).len();
+    let hidden = main_of(&runtime).sidebar_hidden;
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    for letter in ['b', '[', 'k', 'n'] {
+        let key = Key::Command(letter);
+        runtime.key(KeyEvent { key, mods });
+        settle(&mut runtime);
+    }
+    for _ in 0..3 {
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(&mut runtime);
+        let focused = { runtime.elements().into_iter() }
+            .find(|element| element.focused)
+            .and_then(|element| element.key);
+        assert!(
+            focused
+                .as_deref()
+                .is_some_and(|key| key.contains("remove-question")),
+            "{focused:?}"
+        );
+    }
+    assert_eq!(main_of(&runtime).sidebar_hidden, hidden);
+    assert!(main_of(&runtime).palette().is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert_eq!(actions(&runtime).len(), before);
+    assert!(runtime.find("remove-question").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("remove-question").is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert!(nothing_was_installed(&runtime));
+}
+
+#[test]
+fn an_installation_is_followed_after_the_page_and_holds_the_restart() {
+    let mut runtime = scene("update-installing");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    let (number, _) = followed(&runtime, install::SUBSCRIBE).expect("followed");
+    let dropped = |runtime: &Runtime<App>| {
+        { actions(runtime).iter() }
+            .any(|one| matches!(one, Action::Unfollow { number: n } if *n == number))
+    };
+    assert!(!dropped(&runtime), "it runs");
+    assert!(says(&runtime, "Wait for the installation of Antigravity"));
+    press(&mut runtime, "update-server");
+    assert!(nothing_was_started(&runtime), "the restart kills it");
+    // Once it has ended and nobody looks at it, it is left alone.
+    says_to(&mut runtime, install::SUBSCRIBE, installation("succeeded"));
+    assert!(dropped(&runtime));
+    press(&mut runtime, "update-server");
+    assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+}
+
+#[test]
+fn an_installation_nobody_looks_at_outlives_a_lost_connection() {
+    let mut runtime = scene("update-installing");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    let (number, _) = followed(&runtime, install::SUBSCRIBE).expect("followed");
+    let news = News::Again;
+    hear(&mut runtime, Event::Streamed { number, news });
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|one| matches!(one, Action::Unfollow { number: n } if *n == number))
+    );
+    assert!(says(&runtime, "Wait for the installation of Antigravity"));
+}
+
+#[test]
+fn the_answer_to_a_start_holds_until_the_stream_tells() {
+    let mut runtime = scene("update-install");
+    press(&mut runtime, "install-start");
+    let (number, _) = called(&runtime, install::START)[0].clone();
+    let answer = Ok(installation("downloading"));
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(runtime.find("install-start").is_none(), "it runs");
+    assert!(runtime.find("install-cancel").is_some());
+}
+
+#[test]
+fn nothing_is_installed_while_the_server_is_updated() {
+    let mut runtime = scene("update-install");
+    runtime.update(|app, _| app.main_mut().expect("main").update_server());
+    settle(&mut runtime);
+    press(&mut runtime, "install-start");
+    assert!(nothing_was_installed(&runtime));
+    runtime.update(|app, _| app.main_mut().expect("main").update_provider("claudeAgent"));
+    assert!(called(&runtime, UPDATE_PROVIDER).is_empty());
+}
+
+#[test]
+fn a_grey_install_button_says_why() {
+    let mut runtime = scene("update-install");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").view.connection = State::Waiting {
+            failures: 3,
+            reason: "gone".to_owned(),
+        };
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        label(&runtime, "install-why").as_deref(),
+        Some("Not connected to the server.")
+    );
+}
+
+#[test]
+fn a_removal_that_cannot_be_asked_for_says_so() {
+    let mut runtime = scene("update-remove-runtime");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").view.connection = State::Waiting {
+            failures: 3,
+            reason: "gone".to_owned(),
+        };
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "remove-question-confirm");
+    assert!(nothing_was_installed(&runtime));
+    assert_eq!(
+        label(&runtime, "install-problem").as_deref(),
+        Some("Not connected to the server. Nothing was removed.")
+    );
+}
+
+#[test]
+fn a_slow_answer_is_not_called_a_lost_connection() {
+    let mut runtime = scene("update-install");
+    press(&mut runtime, "install-start");
+    let (number, _) = called(&runtime, install::START)[0].clone();
+    let slow = Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The server did not confirm it in time.".to_owned(),
+    };
+    let answer = Err(slow);
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(
+        label(&runtime, "install-problem").as_deref(),
+        Some("The server did not answer. The installation may still be running.")
+    );
+}
+
+#[test]
+fn the_card_says_what_an_installer_runs_and_where_the_program_lies() {
+    let mut runtime = scene("update-providers");
+    let mut missing = config("respawn");
+    missing["providers"][0]["installed"] = json!(false);
+    missing["providers"][0]["setup"] = json!({"canAuthenticate": true, "canInstall": true});
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&missing));
+    settle(&mut runtime);
+    let command = label(&runtime, "install-command").expect("the command");
+    assert!(command.ends_with("curl -fsSL https://claude.ai/install.sh | bash"));
+    let mut there = installation("succeeded");
+    there["executablePath"] = json!("/home/keeper/.local/bin/claude");
+    says_to(&mut runtime, install::SUBSCRIBE, there);
+    assert_eq!(
+        label(&runtime, "install-path").as_deref(),
+        Some("/home/keeper/.local/bin/claude")
+    );
 }
 
 /// What talia's own server says: who may update it, and that it never replaces itself. No
@@ -535,6 +798,7 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
         for (method, payload) in [
             (UPDATE_SERVER, server_payload("0.1.17")),
             (UPDATE_PROVIDER, provider_payload("codex", "nobody", None)),
+            (install::START, install::payload("nobody")),
         ] {
             let sink = Rc::clone(&refused);
             main.call(Call::change(method, payload), move |_, answer| {
@@ -545,7 +809,7 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
     });
     let (asked, heard) = (Rc::clone(&may), Rc::clone(&refused));
     until(&mut runtime, "the answers", move |_| {
-        asked.borrow().is_some() && heard.borrow().len() == 2
+        asked.borrow().is_some() && heard.borrow().len() == 3
     });
     assert_eq!(*may.borrow(), Some(true));
     let mut said = refused.borrow().clone();
@@ -553,6 +817,7 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
     assert_eq!(
         said,
         [
+            "Installation is not available for this provider instance.",
             "Provider update failed for codex: This provider does not support one-click updates.",
             "Server update failed: talia cannot update itself. Update it on the server machine.",
         ]

@@ -16,7 +16,8 @@ a browser does more.
   there, `ssh -L 4773:127.0.0.1:4773 <machine>`, and paste the link after `Pairing URL:`.
 - **Data:** the app keeps its sign-in in `~/Library/Application Support/talia desktop`. Threads and
   projects are the server's.
-- **Update:** the app does not update itself. Quit it and replace it with the newer one.
+- **Update:** the app does not update itself, and `talia update` leaves it and the server inside it
+  as they are. Quit it and replace it with the newer one.
 - **Remove:** delete talia.app and that folder.
 
 Licences: LICENSE (talia), LICENSE-upstream (T3 Code), THIRD-PARTY*.txt, and in the app
