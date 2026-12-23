@@ -364,8 +364,8 @@ mod review {
             }
             app.signed_in_here(session(1));
             let token = |id: &str| app.store.open(id).expect("kept").expect("a token").token;
-            assert_eq!(token("elsewhere"), "of the one elsewhere");
-            assert_eq!(token("here"), "made up");
+            assert_eq!(token("elsewhere"), "of the one elsewhere".into());
+            assert_eq!(token("here"), "made up".into());
             let current = app.store.load().expect("one is current").environment_id;
             assert_eq!(current, "elsewhere", "pairing screen: {paired_screen}");
         }

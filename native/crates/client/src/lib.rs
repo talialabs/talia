@@ -117,6 +117,7 @@ pub mod sign_in;
 pub mod spread;
 pub mod starts;
 pub mod store;
+pub(crate) use store::keys;
 pub mod tabs;
 mod term;
 pub mod terminal;
