@@ -13,6 +13,7 @@ use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
+use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::glance::Marks;
@@ -27,7 +28,6 @@ use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TIT
 use crate::pages_view;
 use crate::tidy_view;
 
-pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
@@ -43,13 +43,17 @@ const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Arc<ThreadRow>]>;
 
-/// What it takes of the window's width now.
+/// What it takes of the width of a window this wide.
 #[must_use]
-pub fn width(main: &Main) -> f32 {
-    if main.sidebar_hidden { RAIL } else { WIDTH }
+pub fn width(main: &Main, window: f32) -> f32 {
+    if main.sidebar_hidden {
+        RAIL
+    } else {
+        tidy::list_width(main.list_wanted(), window)
+    }
 }
 
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
         return rail(main, look);
@@ -91,9 +95,10 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .flatten(),
         )
     });
+    let wide = width(main, window);
     col()
         .key("sidebar")
-        .w(WIDTH)
+        .w(wide)
         .h_full()
         .role("navigation")
         .label("Threads")
@@ -114,6 +119,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .children(shelves)
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(pages_view::footer(look, main).key("footer"))
+        .child(tidy_view::handle(wide, window))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -384,6 +390,16 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
         .any(|row| main.thread_id() == Some(row.id.as_str()));
     let open = asked.unwrap_or(chosen);
     let count = threads.len();
+    // The settled ones come a page at a time.
+    let threads = match which {
+        Shelf::Settled => {
+            let all: Vec<&Arc<ThreadRow>> = threads.iter().collect();
+            let listed = main.settled_listed(&all).into_iter();
+            listed.map(Arc::clone).collect()
+        }
+        Shelf::Working | Shelf::Snoozed => threads,
+    };
+    let more = tidy_view::show_more(look, count - threads.len());
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
@@ -417,7 +433,8 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let height = (count as f32 * pitch).min(SHELF);
+        let height = threads.len() as f32 * pitch + if more.is_some() { SLIM_PITCH } else { 0.0 };
+        let height = height.min(SHELF);
         col()
             .key(format!("{name}-threads"))
             .h(height)
@@ -425,6 +442,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
                 stick_bottom: false,
             })
             .child(cards(name, threads, dark))
+            .children(more)
     } else {
         el()
     };

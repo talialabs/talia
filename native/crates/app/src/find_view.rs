@@ -10,7 +10,7 @@ use talia_native_client::wire::Project;
 use crate::app::find::Found;
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{icons, sidebar};
+use crate::{icons, sidebar, tidy_view};
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -156,7 +156,10 @@ fn project_line(look: &Look, main: &Main, project: &Project) -> El {
                 }
             })
     };
+    let pin = tidy_view::project_pin(look, main, project);
     choice(look, format!("scope:{id}"), &project.title, sign, Some(on))
+        .hover_group()
+        .children(pin)
         .child(settings)
         .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &id))
 }
@@ -215,7 +218,7 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             ),
         );
     }
-    let found: Vec<El> = { main.view.shell.projects.iter() }
+    let found: Vec<El> = { main.projects_in_order().into_iter() }
         .filter(|project| find::fold(&project.title).contains(&query))
         .map(|project| project_line(look, main, project))
         .collect();

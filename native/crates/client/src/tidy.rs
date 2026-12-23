@@ -1,8 +1,82 @@
 //! Tidying the thread list: selecting several threads and what is done with them at once
-//! (`threadSelectionStore.ts`, `handleMultiSelectContextMenu`).
+//! (`threadSelectionStore.ts`, `handleMultiSelectContextMenu`), the list's width
+//! (`threadSidebarWidth.ts`), the pages of the Settled shelf and the pin of a project.
 
+use std::io;
+
+use serde_json::{Value, json};
+
+use crate::Call;
 use crate::shell::ThreadRow;
+use crate::store::Store;
 use crate::time::Millis;
+
+/// The list's width until it is dragged, its least, and what the thread beside it keeps.
+pub const LIST_WIDTH: f32 = 256.0;
+const LEAST_WIDTH: f32 = 208.0;
+const THREAD_WIDTH: f32 = 640.0;
+/// A drag that goes this far in from the window's edge hides the list.
+pub const HIDES_UNDER: f32 = LEAST_WIDTH / 4.0;
+
+/// The settled threads the shelf shows before "Show more", and how many more that brings.
+pub const SETTLED_FIRST: usize = 10;
+pub const SETTLED_MORE: usize = 25;
+
+/// The first `limit` of a shelf, and the open one if it is further down
+/// (`deriveThreadListShelves`).
+#[must_use]
+pub fn page<T: Clone>(all: &[T], open: impl Fn(&T) -> bool, limit: usize) -> Vec<T> {
+    let mut shown: Vec<T> = all.iter().take(limit).cloned().collect();
+    shown.extend(all.iter().skip(limit).find(|one| open(one)).cloned());
+    shown
+}
+
+/// The width the list has in a window of this width, when the user wants `wanted`.
+#[must_use]
+pub fn list_width(wanted: f32, window: f32) -> f32 {
+    let most = (window.floor() - THREAD_WIDTH).max(LEAST_WIDTH);
+    wanted.clamp(LEAST_WIDTH, most)
+}
+
+const FILE: &str = "list.json";
+
+impl Store {
+    /// The width the user last dragged the list to.
+    #[must_use]
+    pub fn list_width(&self) -> Option<f32> {
+        let kept = std::fs::read_to_string(self.folder().join(FILE)).ok()?;
+        let kept: Value = serde_json::from_str(&kept).ok()?;
+        #[expect(clippy::cast_possible_truncation, reason = "a width in points")]
+        let width = kept["width"].as_f64()? as f32;
+        width.is_finite().then(|| width.max(LEAST_WIDTH))
+    }
+
+    /// `None` forgets it.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn keep_list_width(&self, width: Option<f32>) -> io::Result<()> {
+        let file = self.folder().join(FILE);
+        let Some(width) = width else {
+            return match std::fs::remove_file(file) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            };
+        };
+        std::fs::create_dir_all(self.folder())?;
+        std::fs::write(file, talia_json::stringify(&json!({"width": width})))
+    }
+}
+
+/// Lists a project first, or no longer (`useProjectPin`).
+#[must_use]
+pub fn pin_project(command: &str, project: &str, pinned: bool) -> Call {
+    let payload = json!({
+        "type": "project.update", "commandId": command, "projectId": project, "pinned": pinned,
+    });
+    Call::change("projects.mutate", payload)
+}
 
 /// The threads that are selected, in the order in which they were picked, and the one a range
 /// begins at.
@@ -236,7 +310,6 @@ pub fn titles_failed(failed: usize, asked: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
 
     fn said(selection: &Selection) -> Value {
         let mut ids = selection.ids().to_vec();
@@ -273,6 +346,36 @@ mod tests {
                 assert_eq!(said(&selection), one["after"], "walk {walk}, step {step}");
             }
         }
+    }
+
+    #[test]
+    fn a_shelf_shows_a_page_and_the_open_thread() {
+        let all = [1, 2, 3, 4, 5];
+        assert_eq!(page(&all, |_| false, 2), [1, 2]);
+        assert_eq!(page(&all, |one| *one == 4, 2), [1, 2, 4]);
+        assert_eq!(page(&all, |one| *one == 2, 9), all);
+    }
+
+    #[test]
+    fn the_list_keeps_the_thread_wide_enough() {
+        assert_eq!(list_width(LIST_WIDTH, 1440.0).to_bits(), 256f32.to_bits());
+        assert_eq!(list_width(100.0, 1440.0).to_bits(), 208f32.to_bits());
+        assert_eq!(list_width(900.0, 1440.5).to_bits(), 800f32.to_bits());
+        // A window too narrow for both keeps the list's least.
+        assert_eq!(list_width(400.0, 700.0).to_bits(), 208f32.to_bits());
+    }
+
+    #[test]
+    fn a_width_is_kept_over_a_restart_and_forgotten() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("talia"));
+        assert_eq!(store.list_width(), None);
+        store.keep_list_width(None).expect("nothing to forget");
+        store.keep_list_width(Some(320.0)).expect("kept");
+        let again = Store::new(folder.path().join("talia"));
+        assert_eq!(again.list_width(), Some(320.0));
+        again.keep_list_width(None).expect("forgotten");
+        assert_eq!(store.list_width(), None);
     }
 
     #[test]

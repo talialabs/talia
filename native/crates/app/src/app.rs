@@ -548,6 +548,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id.clone());
+                main.load_tidy(self.store.clone());
                 main.load_tabs(self.store.clone(), environment_id.clone());
                 main.load_file_views(self.store.clone());
                 main.set_file_waker(self.waker.clone());

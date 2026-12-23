@@ -4,11 +4,13 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use rune::Mods;
+use talia_native_client::Store;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, Selection, Several};
 use talia_native_client::time::Millis;
+use talia_native_client::wire::Project;
 
 use crate::app::Main;
 use crate::app::notices::Notice;
@@ -26,6 +28,11 @@ pub struct State {
     /// The threads the question about deleting several is about.
     asked: Vec<String>,
     deletion: Option<Deletion>,
+    /// The width the list was dragged to, and where it is kept.
+    width: Option<f32>,
+    store: Option<Store>,
+    /// Settled threads shown besides the first ten.
+    settled_more: usize,
 }
 
 /// Several threads one thing was done to at once.
@@ -49,6 +56,103 @@ struct Deletion {
 }
 
 impl Main {
+    /// Takes up what the list was like last time.
+    pub fn load_tidy(&mut self, store: Store) {
+        self.tidy.width = store.list_width();
+        self.tidy.store = Some(store);
+    }
+
+    /// The width the user wants the list to have; a small window gives it less.
+    #[must_use]
+    pub fn list_wanted(&self) -> f32 {
+        self.tidy.width.unwrap_or(tidy::LIST_WIDTH)
+    }
+
+    /// The list's edge is dragged: `to` is where the pointer asks for it, in a window of this
+    /// width. Far enough in, the list hides, as the web app's does.
+    pub fn resize_list(&mut self, to: f32, window: f32) {
+        self.sidebar_hidden = to < tidy::HIDES_UNDER;
+        if !self.sidebar_hidden {
+            self.tidy.width = Some(tidy::list_width(to, window));
+        }
+    }
+
+    /// The drag has ended.
+    pub fn keep_list_width(&mut self) {
+        let Some(store) = &self.tidy.store else {
+            return;
+        };
+        if let Err(error) = store.keep_list_width(self.tidy.width) {
+            let notice = Notice::error("The list's width was not saved");
+            self.notify(notice.text(error.to_string()));
+        }
+    }
+
+    /// A double click on the edge: as wide as it was before it was ever dragged.
+    pub fn reset_list_width(&mut self) {
+        self.sidebar_hidden = false;
+        self.tidy.width = None;
+        self.keep_list_width();
+    }
+
+    /// The filter by project has changed: the list starts over.
+    pub(in crate::app) fn list_scope_changed(&mut self) {
+        self.clear_picks();
+        self.tidy.settled_more = 0;
+    }
+
+    pub fn show_more_settled(&mut self) {
+        self.tidy.settled_more += tidy::SETTLED_MORE;
+    }
+
+    /// The settled threads the shelf lists: the first ones, and the open one if it is further
+    /// down.
+    #[must_use]
+    pub fn settled_listed<'a>(&self, all: &[&'a Arc<ThreadRow>]) -> Vec<&'a Arc<ThreadRow>> {
+        let open = |row: &&Arc<ThreadRow>| self.thread_id() == Some(row.id.as_str());
+        let limit = tidy::SETTLED_FIRST + self.tidy.settled_more;
+        tidy::page(all, open, limit)
+    }
+
+    /// The projects, the pinned ones first (`pickable`).
+    #[must_use]
+    pub fn projects_in_order(&self) -> Vec<&Arc<Project>> {
+        let mut projects: Vec<&Arc<Project>> = self.view.shell.projects.iter().collect();
+        projects.sort_by_key(|project| project.pinned_at.is_none());
+        projects
+    }
+
+    /// The server can pin projects (`projectOrganization`).
+    #[must_use]
+    pub fn pins_projects(&self) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        capabilities["projectOrganization"].as_bool() == Some(true)
+    }
+
+    pub fn toggle_project_pin(&mut self, project: &str) {
+        let found = self
+            .view
+            .shell
+            .projects
+            .iter()
+            .find(|one| one.id == project);
+        let Some(pinned) = found.map(|one| one.pinned_at.is_some()) else {
+            return;
+        };
+        let command = self.new_id("command");
+        let call = tidy::pin_project(&command, project, !pinned);
+        self.call(call, move |main, answer| {
+            if let Err(refusal) = answer {
+                let said = if pinned {
+                    "Failed to unpin project"
+                } else {
+                    "Failed to pin project"
+                };
+                main.notify(Notice::error(said).text(refusal.text));
+            }
+        });
+    }
+
     #[must_use]
     pub fn picked(&self) -> &[String] {
         self.tidy.picked.ids()
@@ -71,17 +175,20 @@ impl Main {
         let rows = |section| {
             { self.view.shell.threads.iter() }
                 .filter(move |row| row.section == section && self.in_scope(&row.project_id))
-                .map(|row| row.id.as_str())
         };
-        let mut order: Vec<&str> = rows(Section::Active).collect();
+        let mut order: Vec<&str> = rows(Section::Active).map(|row| row.id.as_str()).collect();
         for (section, asked) in [
             (Section::Working, self.working_open),
             (Section::Snoozed, self.snoozed_open),
             (Section::Settled, self.settled_open),
         ] {
-            let chosen = rows(section).any(|id| self.thread_id() == Some(id));
+            let chosen = rows(section).any(|row| self.thread_id() == Some(row.id.as_str()));
             if asked.unwrap_or(chosen) {
-                order.extend(rows(section));
+                let mut shelf: Vec<&Arc<ThreadRow>> = rows(section).collect();
+                if section == Section::Settled {
+                    shelf = self.settled_listed(&shelf);
+                }
+                order.extend(shelf.into_iter().map(|row| row.id.as_str()));
             }
         }
         order
