@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent};
 use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
@@ -770,8 +771,9 @@ impl Main {
     }
 
     /// Closing this tab of the panel would end a shell, or one that is being opened, and clear its
-    /// history: it is asked first. True when it is asked.
-    pub(super) fn asks_before_closing(&mut self, thread: &str, surface: &str) -> bool {
+    /// history: it is asked first. Without a connection it is refused, as the shell could not be
+    /// ended and the tab is the way back to it. True when the tab is to stay.
+    pub(super) fn keeps_tab(&mut self, thread: &str, surface: &str) -> bool {
         let mut held = self.terminal.terms.iter();
         let open = held.find(|((of, id), term)| {
             let ends = term.opened || term.problem.is_none();
@@ -780,13 +782,29 @@ impl Main {
         let Some((id, _)) = open else {
             return false;
         };
-        self.terminal.closing = Some(id.clone());
+        let id = id.clone();
+        if !self.refuses_close() {
+            self.terminal.closing = Some(id);
+        }
         true
+    }
+
+    /// Says why, when a shell cannot be ended now.
+    fn refuses_close(&mut self) -> bool {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if !connected {
+            self.notice = Some(
+                "Not connected: the terminal stays open until its shell can be ended.".to_owned(),
+            );
+        }
+        !connected
     }
 
     /// "Confirm" of the question whether to close a terminal.
     pub fn confirm_close_terminal(&mut self) {
-        if let Some((thread, terminal)) = self.terminal.closing.take() {
+        if let Some((thread, terminal)) = self.terminal.closing.take()
+            && !self.refuses_close()
+        {
             self.drop_surface(&thread, &Surface::Terminal(terminal).id());
         }
     }

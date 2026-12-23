@@ -15,6 +15,8 @@ pub enum RowAction {
     MarkUnread,
     Rename,
     Archive,
+    /// Asked first; what it does is in [`delete`].
+    Delete,
 }
 
 impl RowAction {
@@ -29,6 +31,7 @@ impl RowAction {
             Self::MarkUnread => "Mark unread",
             Self::Rename => "Rename…",
             Self::Archive => "Archive",
+            Self::Delete => "Delete…",
         }
     }
 
@@ -43,10 +46,11 @@ impl RowAction {
             Self::MarkUnread => "Failed to mark thread unread",
             Self::Rename => "Failed to rename thread",
             Self::Archive => "Failed to archive thread",
+            Self::Delete => "Failed to delete thread",
         }
     }
 
-    /// The command that does it; a rename needs its title first.
+    /// The command that does it; a rename needs its title first, a deletion its question.
     #[must_use]
     pub fn command(self, command: &str, thread: &str) -> Option<Value> {
         Some(match self {
@@ -56,7 +60,7 @@ impl RowAction {
             Self::Unsettle => unsettle(command, thread),
             Self::MarkUnread => mark_unread(command, thread),
             Self::Archive => archive(command, thread),
-            Self::Rename => return None,
+            Self::Rename | Self::Delete => return None,
         })
     }
 }
@@ -94,6 +98,7 @@ pub fn entries(row: &ThreadRow) -> Vec<Entry> {
     }
     all.push(entry(RowAction::Rename, true, true));
     all.push(entry(RowAction::Archive, row.can_archive, true));
+    all.push(entry(RowAction::Delete, true, false));
     all
 }
 
@@ -202,7 +207,8 @@ mod tests {
                 ("Settle", true),
                 ("Mark unread", true),
                 ("Rename…", true),
-                ("Archive", true)
+                ("Archive", true),
+                ("Delete…", true)
             ]
         );
         let mut running =
@@ -214,7 +220,8 @@ mod tests {
                 ("Unpin", true),
                 ("Un-settle", true),
                 ("Rename…", true),
-                ("Archive", false)
+                ("Archive", false),
+                ("Delete…", true)
             ]
         );
     }

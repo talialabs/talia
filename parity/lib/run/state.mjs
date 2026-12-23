@@ -176,9 +176,7 @@ function codexRecords(sandbox) {
     processes.get(pid).push(entry);
   }
   const conversations = [...processes.values()]
-    .filter((entries) => entries.some((entry) => entry.method?.startsWith("thread/")))
-    // Upstream asks the model for prompt suggestions; talia does not yet.
-    .map((entries) => entries.filter((entry) => entry.method !== "thread/sample"));
+    .filter((entries) => entries.some((entry) => entry.method?.startsWith("thread/")));
   return [{ label: "codex conversations", kind: "claude", scope: "codex", value: conversations }];
 }
 
