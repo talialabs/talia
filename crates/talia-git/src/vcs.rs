@@ -228,6 +228,9 @@ pub(crate) struct VcsProcess {
     pub settings: Arc<GitSettings>,
     permits: Arc<Semaphore>,
     pub cancel: CancellationToken,
+    /// Where git takes hooks from, when that is not for the configuration to
+    /// say.
+    hooks_path: Option<OsString>,
 }
 
 impl VcsProcess {
@@ -236,6 +239,7 @@ impl VcsProcess {
             settings: Arc::new(settings),
             permits: Arc::new(Semaphore::new(CONCURRENCY)),
             cancel: CancellationToken::new(),
+            hooks_path: None,
         }
     }
 
@@ -252,15 +256,21 @@ impl VcsProcess {
 
     /// Git takes the repository's hook files from `folder`.
     pub(crate) fn with_hooks_path(mut self, folder: &OsStr) -> Self {
-        let mut settings = (*self.settings).clone();
-        let off = [("core.hooksPath", folder.to_owned())];
-        let entries = git_config_entries(&settings.env, &off);
-        let entries = entries.into_iter();
-        settings
-            .env
-            .extend(entries.map(|(key, value)| (key.into(), value)));
-        self.settings = Arc::new(settings);
+        self.hooks_path = Some(folder.to_owned());
         self
+    }
+
+    /// What goes before a command's own arguments. On the command line, which
+    /// every git reads and which wins over all other configuration: the
+    /// environment's entries are unknown before 2.31 and lose to an inherited
+    /// `GIT_CONFIG_PARAMETERS`.
+    pub(crate) fn overrides(&self) -> impl Iterator<Item = OsString> {
+        let set = self.hooks_path.as_ref().map(|folder| {
+            let mut entry = OsString::from("core.hooksPath=");
+            entry.push(folder);
+            [OsString::from("-c"), entry]
+        });
+        set.into_iter().flatten()
     }
 
     /// Turns off configured hooks by name. Git reads these from the
@@ -329,6 +339,7 @@ impl VcsProcess {
         };
         let env = self.environment(&invoke.env);
         let mut args = vec![OsString::from("-C"), invoke.cwd.as_os_str().to_owned()];
+        args.extend(self.overrides());
         args.append(&mut invoke.args);
         // Checkpoint captures lose races with a user's own git commands.
         let retries =
@@ -364,7 +375,8 @@ impl VcsProcess {
                 operation: invoke.operation,
                 command: "git".to_owned(),
                 cwd: invoke.cwd.to_owned(),
-                argument_count: args.len(),
+                // The command's own, without what was put before them.
+                argument_count: args.len() - self.overrides().count(),
             })
         };
         let spec = process::Spec {

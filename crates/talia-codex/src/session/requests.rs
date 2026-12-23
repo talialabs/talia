@@ -313,8 +313,8 @@ impl Shared {
         };
         // The person's answer in the app is what talia's own tool goes by, so
         // it is left with the request before Codex carries a reply back.
-        if let Some((thread, _)) = &own {
-            approvals.answer(thread, message, response["action"] == "accept");
+        if let Some((thread, own)) = &own {
+            approvals.answer(thread, own, response["action"] == "accept");
         }
         if let (true, Some(kept)) = (lasting, kept) {
             self.keep_approval(&turn, &kept, &native).await;

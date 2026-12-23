@@ -404,8 +404,6 @@ cases!(
     worktree_remove,
     worktree_annexed,
     worktree_force_remove,
-    push_hook_files,
-    push_hook_configuration,
     worktree_submodules,
     worktree_branches,
     worktree_no_repository,
@@ -441,6 +439,8 @@ cases!(
     list_refs_missing_folder,
     switch_ref,
     create_ref,
+    push_hook_files,
+    push_hook_configuration,
 );
 
 #[test]

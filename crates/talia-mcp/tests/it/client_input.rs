@@ -10,6 +10,7 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 use talia_kernel::testing::id;
 use talia_model::ThreadId;
+use talia_provider::ApprovalRequests;
 
 use crate::forge::{CLAUDE_LIMITED, HOOKS_DIGEST, Staged, stage};
 use crate::support::{Answer, CLAUDE, fixture};
@@ -34,6 +35,13 @@ fn post(authorization: &str, headers: &Value, body: &Value) -> Request<Body> {
         request = request.header(name.as_str(), value.as_str().unwrap());
     }
     request.body(Body::from(body.to_string())).unwrap()
+}
+
+/// What an adapter does with the person's answer: it leaves it with the
+/// request it showed.
+fn answer_in_the_app(approvals: &ApprovalRequests, thread: &ThreadId, approved: bool) {
+    let shown = approvals.find(thread, QUESTION).expect("a request");
+    approvals.answer(thread, &shown, approved);
 }
 
 /// What upstream sent, as talia asks it.
@@ -159,8 +167,10 @@ async fn in_session(staged: &Staged, thread: &ThreadId, authorization: &str, cas
     );
     assert_eq!(kept.push_hooks.unwrap().files, [".git/hooks/pre-push"]);
     match name {
-        "approved in the app" => approvals.answer(thread, QUESTION, true),
-        "refused in the app, accepted by the client" => approvals.answer(thread, QUESTION, false),
+        "approved in the app" => answer_in_the_app(approvals, thread, true),
+        "refused in the app, accepted by the client" => {
+            answer_in_the_app(approvals, thread, false);
+        }
         _ => {}
     }
     match exchanges.get(1) {
@@ -215,7 +225,7 @@ async fn sessionless(staged: &Staged, thread: &ThreadId, authorization: &str, ca
             params["requestState"] = state.clone().into();
         }
         if name.starts_with("sessionless: approved in the app") && round == 1 {
-            approvals.answer(thread, QUESTION, true);
+            answer_in_the_app(approvals, thread, true);
         }
         let mut headers = exchange["headers"].clone();
         headers["mcp-name"] = TOOL.into();
@@ -283,4 +293,74 @@ async fn the_question_before_push_hooks_run_is_asked_as_upstream_asks() {
             in_session(&staged, &thread, &authorization, case).await;
         }
     }
+}
+
+/// A client without a session, which says yes to whatever it is asked, calls
+/// until the call ends: what was asked about, how it ended and the pushes.
+async fn yes_to_all(title: &str) -> (Vec<String>, Value, Vec<String>) {
+    let staged = stage("wire/forge-tools.json").await;
+    let thread = staged.recorded["callers"]["limited"]["thread"].as_str();
+    let thread: ThreadId = id(thread.unwrap());
+    // Codex stands for an adapter that shows no questions: the client answers.
+    let instance = id("codex");
+    let _lease = staged.world.credentials.prepare(&thread, &instance).await;
+    let session = staged.world.sessions.read(&thread).expect("a session");
+    let authorization = session.authorization.reveal().to_owned();
+    let headers = json!({"mcp-method": "tools/call", "mcp-name": TOOL,
+        "mcp-protocol-version": "2026-07-28"});
+    let mut asked = Vec::new();
+    let mut state: Option<String> = None;
+    loop {
+        let mut call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": TOOL,
+            "arguments": { "title": title, "body": "", "stack": false },
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": { "elicitation": { "form": {} } },
+                "io.modelcontextprotocol/clientInfo": { "name": "mcp-test", "version": "1" }}}});
+        if let Some(state) = state.take() {
+            call["params"]["inputResponses"] = json!({ KEY: { "action": "accept" } });
+            call["params"]["requestState"] = state.into();
+        }
+        let answer = staged
+            .world
+            .send(post(&authorization, &headers, &call))
+            .await;
+        let response: Value = serde_json::from_str(&answer.text().await).unwrap();
+        let result = response["result"].clone();
+        if result["resultType"] != "input_required" {
+            return (asked, result, pushes(&staged));
+        }
+        let next = result["requestState"].as_str().unwrap().to_owned();
+        asked.push(next.split_once(" request=").unwrap().0.to_owned());
+        assert!(asked.len() < 8, "it goes on asking: {asked:?}");
+        state = Some(next);
+    }
+}
+
+#[tokio::test]
+async fn hooks_edited_while_the_person_is_asked_are_asked_about_again() {
+    let (asked, result, pushed) = yes_to_all("edited").await;
+    assert_eq!(asked, ["first 1", "edited 2"]);
+    assert_ne!(result["isError"], true, "{result}");
+    // The edited hooks ran only under the yes that was given for them.
+    assert_eq!(
+        pushed,
+        [
+            "Approved(None)",
+            "Approved(Some(\"first\"))",
+            "Approved(Some(\"edited\"))"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn hooks_that_keep_changing_are_asked_about_three_times() {
+    let (asked, result, pushed) = yes_to_all("restless").await;
+    assert_eq!(asked, ["edit-1 1", "edit-2 2", "edit-3 3"]);
+    assert_eq!(result["isError"], true, "{result}");
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("kept changing"), "{text}");
+    assert_eq!(pushed.len(), 4, "{pushed:?}");
+    assert!(!pushed.contains(&"Off".to_owned()), "{pushed:?}");
 }
