@@ -5,7 +5,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
+use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view};
 
@@ -92,7 +92,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(COLUMN + 2.0 * COLUMN_PAD)
+        .max_w(look.column + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
         .pb(16.0)
         // One selection across messages, as on a page.

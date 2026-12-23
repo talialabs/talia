@@ -1,7 +1,7 @@
 //! What a row of the thread list says at a glance: state, pull request, terminal, worktree, drafts.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
@@ -48,9 +48,86 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
         surface(&runtime),
         Some(Surface::PullRequest { number: 12, .. })
     ));
+    // The list of what is linked, for one issue too, with the issue in it.
+    runtime.click("m0/card/row-issue");
+    settle(&mut runtime);
+    assert!(matches!(surface(&runtime), Some(Surface::PullRequests)));
+    assert!(
+        { runtime.elements().into_iter() }.any(|one| one.path.contains("linked-issues")),
+        "the issue is in the list"
+    );
     runtime.click("m3/card/row-issue");
     settle(&mut runtime);
-    assert!(matches!(surface(&runtime), Some(Surface::Issue { key, .. }) if key == "#8"));
+    assert!(matches!(surface(&runtime), Some(Surface::PullRequests)));
+    assert_eq!(
+        runtime.state.main().and_then(Main::thread_id),
+        Some("m3"),
+        "of the thread whose row was pressed"
+    );
+    // A badge that stands for several pull requests has no page to open: a stack, and two apart.
+    for (row, thread) in [("m4/card/row-pull", "m4"), ("m5/card/row-pull", "m5")] {
+        runtime.click("m0/card/row-pull");
+        settle(&mut runtime);
+        runtime.click(row);
+        settle(&mut runtime);
+        assert!(matches!(surface(&runtime), Some(Surface::PullRequests)));
+        assert_eq!(runtime.state.main().and_then(Main::thread_id), Some(thread));
+    }
+}
+
+#[test]
+fn an_issue_whose_question_got_no_answer_is_asked_again_on_a_new_connection() {
+    let mut runtime = scene("marks");
+    // The rows are drawn, so their issues have been asked for.
+    let first = asked(&runtime, "issues.detail").len();
+    assert!(first > 1, "{first}");
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    reply(&mut runtime, "issues.detail", Err(lost));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "issues.detail").len(), first);
+    change(&mut runtime, |main| main.set_config(&json!({})));
+    let again = asked(&runtime, "issues.detail");
+    assert_eq!(again.len(), first + 1, "{again:?}");
+    // And no more than once, however often the connection is new.
+    change(&mut runtime, |main| main.set_config(&json!({})));
+    assert_eq!(asked(&runtime, "issues.detail").len(), first + 1);
+}
+
+#[test]
+fn a_card_and_a_draft_show_the_kind_of_machine_of_their_server() {
+    let mut runtime = scene("drafts");
+    let signs = |runtime: &Runtime<App>, kind: &str| -> Vec<String> {
+        let end = format!("/machine-{kind}");
+        { runtime.elements().into_iter() }
+            .filter(|one| one.path.ends_with(&end))
+            .map(|one| one.path.clone())
+            .collect()
+    };
+    // The server says nothing of its machine.
+    let drawn = signs(&runtime, "server");
+    assert!(
+        drawn.iter().any(|path| path.contains("/draft-")),
+        "{drawn:?}"
+    );
+    assert!(
+        drawn.iter().any(|path| !path.contains("/draft-")),
+        "{drawn:?}"
+    );
+    change(&mut runtime, |main| {
+        main.set_config(&json!({ "settings": { "environmentIcon": "mac-mini" } }));
+    });
+    assert_eq!(signs(&runtime, "server"), Vec::<String>::new());
+    let changed = signs(&runtime, "mac-mini");
+    assert!(
+        drawn.iter().all(|path| {
+            let card = path.trim_end_matches("/machine-server");
+            changed.iter().any(|now| now.starts_with(card))
+        }),
+        "{drawn:?} {changed:?}"
+    );
 }
 
 #[test]

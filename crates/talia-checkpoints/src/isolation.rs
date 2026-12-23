@@ -85,7 +85,11 @@ impl Isolation {
             paths.extend(user.other_folders.iter().cloned());
             if user.worktree_path.is_none() {
                 let root = match self.projects.get() {
-                    Some(projects) => projects.workspace_root(&user.project_id).await?,
+                    Some(projects) => {
+                        projects
+                            .workspace_root_also_deleted(&user.project_id)
+                            .await?
+                    }
                     None => None,
                 };
                 let Some(root) = root else { return Ok(false) };
