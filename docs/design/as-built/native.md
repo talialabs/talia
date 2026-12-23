@@ -41,6 +41,9 @@ What `native/` does with a thread. The layout of the workspace is in
 - The web app connects to every saved environment at once and lists their
   threads together. This app shows one server at a time; one that was opened
   stays connected, with what was written there, until the app is closed.
+  Notifications and the Dock number count every connected server (a click
+  switches to it); one not opened since the app started tells nothing, where
+  the web app would.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
@@ -214,6 +217,13 @@ task).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
+- A launch and a message's steps are sent again after a broken connection, with
+  the same ids, for a minute by the wall clock. A launch without an answer then
+  gives its words back and is said to be unknown; so is a message whose last
+  step had gone. A read whose answer changes something (before a deletion,
+  before a branch is checked out) is asked once.
+- The access and model chosen in the field stay chosen until the thread's row
+  has them.
 - Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
   mark unread, rename, regenerate title, copy link, copy other (thread id,
   branch, path), archive, delete. On the pointer's arrival a row has buttons:
@@ -403,7 +413,9 @@ ended.
 - Nothing that was pressed goes out later by itself. After a restart a message
   that was not answered is in its field again, and so is a new thread's, unless
   the server lists the thread. If the server took a message and the app was
-  killed before it heard so, the message is both sent and in the field.
+  killed before it heard so, the message is both sent and in the field, and the
+  window says that this is not known. A doubt that was said before the quit is
+  not kept.
 - There is no lock. Two apps on one folder: the last to write a thread's file
   wins, what one has sent can still be a draft of the other, and a picture can
   go from disk when one removes bytes the other still names.
