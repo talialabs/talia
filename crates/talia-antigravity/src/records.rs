@@ -310,7 +310,7 @@ pub(crate) fn managed(root: &Path, parts: &[&str], file: bool) -> Option<(PathBu
 }
 
 /// Opens a file, not what a link put there since it was looked at names.
-fn open(path: &Path) -> io::Result<File> {
+pub(crate) fn open(path: &Path) -> io::Result<File> {
     let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
     OpenOptions::new()
         .read(true)
@@ -374,6 +374,11 @@ impl Records {
             root: fs::canonicalize(profile).ok()?,
             zone: Zone::system(),
         })
+    }
+
+    /// The profile's folder.
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     /// `Date.parse` in milliseconds, or `missing` when there is no time.
