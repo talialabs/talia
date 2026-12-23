@@ -1,13 +1,18 @@
 //! Pictures and videos of GitHub that it gives only to a request with a login
 //! (`packages/source-control-github/src/server/gitHubMediaFetch.ts` and
-//! `shared/gitHubMedia.ts`).
+//! `shared/gitHubMedia.ts`). GitLab's uploads are in [`gitlab`].
 //!
-//! The token goes to GitHub's own media hosts over https and to nothing else:
+//! GitHub's token goes to GitHub's own media hosts over https and to nothing else:
 //! redirects are followed here, one request each, and every one is asked anew
 //! whether it gets the token. What a redirect leads to authorizes with its own
 //! signature.
 
+mod gitlab;
+mod glab;
+
+use std::collections::HashMap;
 use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -117,12 +122,19 @@ fn raw_file(fetch_url: String) -> Option<HostMediaUrl> {
     media(fetch_url, commit)
 }
 
-/// What of `url` this server fetches under `settings`: nothing while GitHub is
-/// switched off.
+/// What of `url` this server fetches under `settings`: nothing of a host that
+/// is switched off.
 pub(crate) fn claimed(settings: &ServerSettings, url: &str) -> Option<HostMediaUrl> {
-    let github = serde_json::to_value(settings.source_control_hosts.get("github"));
-    let off = github.is_ok_and(|github| github["enabled"] == Value::Bool(false));
-    media_url(url).filter(|_| !off)
+    let on = |kind: &str| {
+        let host = serde_json::to_value(settings.source_control_hosts.get(kind));
+        !host.is_ok_and(|host| host["enabled"] == Value::Bool(false))
+    };
+    // GitHub's addresses first: a file of a repository can lie under a folder
+    // that is named as GitLab's uploads are.
+    match media_url(url) {
+        Some(media) => on("github").then_some(media),
+        None => gitlab::media_url(url).filter(|_| on("gitlab")),
+    }
 }
 
 /// `gitHubMediaUrl`: the one address of the file `url` names, when GitHub may
@@ -167,6 +179,14 @@ fn credentialed(url: &Url) -> bool {
     url.scheme() == "https"
         && url.port().is_none()
         && (WEB_HOSTS.contains(&host.as_str()) || host == RAW_HOST || host == LFS_HOST)
+}
+
+/// GitHub's `Authorization` for a target: the token where it may go.
+fn carried(token: Option<&str>) -> impl Fn(&Url) -> Option<String> + Send {
+    move |target| {
+        let token = token.filter(|_| credentialed(target))?;
+        Some(format!("Bearer {token}"))
+    }
 }
 
 /// The repository an upload has to be rendered in; `None` when `url` is not an
@@ -224,6 +244,8 @@ pub(crate) struct Fetcher {
     pub clock: Arc<dyn Clock>,
     /// The signed links of uploads that needed rendering, the oldest first.
     signed: Mutex<Vec<Signed>>,
+    /// The logins that read GitLab's uploads.
+    uploads: Option<Arc<dyn gitlab::Logins>>,
 }
 
 fn content_type(answer: &HostMediaAnswer) -> String {
@@ -249,16 +271,24 @@ impl Fetcher {
             account,
             clock,
             signed: Mutex::default(),
+            uploads: None,
         }
     }
 
+    /// Reads GitLab's uploads too, with these logins.
+    pub(crate) fn with_gitlab(mut self, logins: Arc<dyn gitlab::Logins>) -> Self {
+        self.uploads = Some(logins);
+        self
+    }
+
     /// Asks for `url`, following redirects; `None` for a redirect that leads
-    /// nowhere it may go.
+    /// nowhere it may go. `authorization` says of each address what its request
+    /// carries.
     async fn follow(
         &self,
         url: &str,
         forwarded: &[(String, String)],
-        token: Option<&str>,
+        authorization: impl Fn(&Url) -> Option<String> + Send,
     ) -> Result<Option<HostMediaAnswer>, Cause> {
         let Ok(mut target) = Url::parse(url) else {
             return Ok(None);
@@ -276,8 +306,8 @@ impl Fetcher {
             // The bytes are streamed straight through, so no encoding.
             headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
             headers.remove(AUTHORIZATION);
-            if let Some(token) = token.filter(|_| credentialed(&target))
-                && let Ok(mut value) = HeaderValue::try_from(format!("Bearer {token}"))
+            if let Some(authorization) = authorization(&target)
+                && let Ok(mut value) = HeaderValue::try_from(authorization)
             {
                 value.set_sensitive(true);
                 headers.insert(AUTHORIZATION, value);
@@ -339,6 +369,12 @@ impl Fetcher {
         &self,
         request: &HostMediaRequest,
     ) -> Result<Option<HostMediaAnswer>, Cause> {
+        if let Some(logins) = &self.uploads
+            && media_url(&request.url).is_none()
+            && gitlab::media_url(&request.url).is_some()
+        {
+            return self.fetch_upload(logins.as_ref(), request).await;
+        }
         let asked = request.repository.as_deref();
         let upload = upload_repository(&request.url, asked);
         let account = upload.clone().or_else(|| asked.map(str::to_owned));
@@ -359,7 +395,7 @@ impl Fetcher {
         let token = login.as_ref().map(|login| login.token.as_str());
         let response = match (&key, cached) {
             (Some(key), Some(url)) => {
-                let response = self.follow(&url, &request.headers, None).await?;
+                let response = self.follow(&url, &request.headers, |_| None).await?;
                 if response.as_ref().is_none_or(|answer| answer.status >= 400) {
                     forget(key);
                 }
@@ -374,13 +410,15 @@ impl Fetcher {
                 if let Some(key) = &key {
                     forget(key);
                 }
-                let response = self.follow(&request.url, &request.headers, token).await?;
+                let response = self
+                    .follow(&request.url, &request.headers, carried(token))
+                    .await?;
                 if let Some(lfs) = lfs_url(&request.url)
                     && response
                         .as_ref()
                         .is_some_and(|answer| content_type(answer) == "text/plain")
                 {
-                    let lfs = self.follow(&lfs, &request.headers, token).await?;
+                    let lfs = self.follow(&lfs, &request.headers, carried(token)).await?;
                     if let Some(lfs) = lfs
                         && (lfs.status == 304 || complete(&lfs) && is_media(&content_type(&lfs)))
                     {
@@ -402,7 +440,7 @@ impl Fetcher {
         let Some(signed) = self.render_signed(&request.url, &repository).await else {
             return Ok(response);
         };
-        let media = self.follow(&signed, &request.headers, None).await?;
+        let media = self.follow(&signed, &request.headers, |_| None).await?;
         if let Some(media) = &media
             && complete(media)
             && is_media(&content_type(media))
@@ -505,10 +543,16 @@ impl Account for FromGitHub {
     }
 }
 
-/// The fetcher of a running server.
-pub(crate) fn of(github: GitHub, clock: Arc<dyn Clock>) -> Fetcher {
+/// The fetcher of a running server. `glab` runs with `env`, in `cwd`.
+pub(crate) fn of(
+    github: GitHub,
+    env: HashMap<String, String>,
+    cwd: PathBuf,
+    clock: Arc<dyn Clock>,
+) -> Fetcher {
     let hop = Arc::new(Https(Transport::default()));
-    Fetcher::new(hop, Arc::new(FromGitHub(github)), clock)
+    let logins = glab::Tokens::new(env, cwd, Arc::clone(&clock));
+    Fetcher::new(hop, Arc::new(FromGitHub(github)), clock).with_gitlab(Arc::new(logins))
 }
 
 #[cfg(test)]

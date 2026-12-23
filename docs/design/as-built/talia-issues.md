@@ -73,5 +73,6 @@ offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstre
 - The order of `nextCursors` follows which project answered first, upstream too.
 - Of the reads a detail makes side by side, how many have started when one fails differs run to
   run; the replay allows it.
-- An import of a home keeps which project is bound to what, and neither the keys nor the list of
-  added accounts: the key is entered again, and a project bound to an added account is bound again.
+- An import of a home keeps which project is bound to what and the list of added accounts, but no
+  key: the import says which sign-ins to repeat. Until then an added account shows as not
+  connected.
