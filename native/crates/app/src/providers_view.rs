@@ -1013,7 +1013,6 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         "Environment",
         vec![variables(look, main, layer, &sources, editor)],
     ));
-    sections.extend(crate::provider_models_view::section(look, main, layer, one));
     sections
 }
 
@@ -1608,6 +1607,9 @@ fn question(look: &Look, main: &Main) -> Option<El> {
 
 /// Over the settings.
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    if main.providers_read_only() {
+        return Vec::new();
+    }
     wizard(look, main, window)
         .into_iter()
         .chain(question(look, main))

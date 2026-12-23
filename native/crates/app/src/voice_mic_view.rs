@@ -191,6 +191,7 @@ fn order_list(look: &Look, main: &Main) -> El {
         let label = name.clone();
         let line = row()
             .key(format!("microphone-row:{key}"))
+            .role("listitem")
             .label(mark.map_or_else(|| name.clone(), |(words, _)| format!("{name}, {words}")))
             .px(10.0)
             .py(4.0)
