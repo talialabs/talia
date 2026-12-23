@@ -136,7 +136,8 @@ fn chips(
                     .color(if on { look.text } else { look.muted }),
             )
             .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
+                // A choice that is already made changes nothing, as with a select.
+                if let Some(main) = app.main_mut().filter(|_| !on) {
                     main.set_style(field, value);
                 }
             })

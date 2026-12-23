@@ -199,9 +199,11 @@ impl Main {
         if let Some((other, words)) = &made.other {
             panel.write(*other, words);
         }
-        if swatch(field).is_some()
+        // A colour in words shows on the swatch where the words are one it takes. The picker keeps
+        // its own hue where the words are what it holds: a grey has none to read back.
+        if let Some(at) = swatch(field)
             && let Some(colour) = hex(value.trim())
-            && let Some(at) = swatch(field)
+            && colour.hex() != self.browser_style.swatches[at].hex()
         {
             self.browser_style.swatches[at] = colour;
         }

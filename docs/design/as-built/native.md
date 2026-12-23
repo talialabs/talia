@@ -3256,6 +3256,15 @@ picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
 is text of an untrusted page: it is cut to upstream's limits, file-opening
 tokens are cut out of its addresses, and the app only quotes it.
 
+**Its looks** (`client/src/browser_draw/styles.rs`, `app/src/app/browser_style.rs`,
+`browser_style_view.rs`). The sliders button of the marking's panel unfolds
+upstream's controls; each sends one `pick`/`op: style` message, the page's script
+sets it on every selected element and keeps what was there, and ending the
+picking puts it back. What the controls show and set is checked against
+upstream's own panel run under Node (`tests/upstream/browser_styles.mjs`). As
+upstream, there is no undo of one change: taking an element out of the selection
+restores it. The colour picker is Rune's, not the system's.
+
 Missing: component names and source lines (upstream's react-grab), styles,
 marks, several elements, keys. Selector and styles are computed more simply
 than upstream's, and the record was not compared with upstream's code under
