@@ -245,7 +245,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 })
             }),
         )
-        .virtual_rows_version(revision)
+        .virtual_rows_version(broadcast_view::version(app, revision))
         .virtual_row_estimates(move |app: &App, index| {
             let read = app.main()?.linked(&of_height.0, &of_height.1)?;
             Some(thread::estimate(read.rows.get(index)?))

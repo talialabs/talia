@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use rune::{Color, El, TextHighlight, el};
 use talia_native_client::broadcast::Found;
 
-use crate::app::App;
+use crate::app::{App, Main};
 
 /// The key of the web app's client settings.
 pub(crate) const ON: &str = "broadcastMode";
@@ -33,6 +33,18 @@ pub(crate) enum Mask {
 /// Whether this device hides what looks secret.
 pub(crate) fn on(app: &App) -> bool {
     app.device_on(ON)
+}
+
+/// The version of a long list's rows: another one while the switch is on, or the list would go on
+/// showing the rows it built before.
+pub(crate) fn version(app: &App, rows: u64) -> u64 {
+    rows.wrapping_mul(2).wrapping_add(u64::from(on(app)))
+}
+
+/// The same where only the server's screen is at hand.
+pub(crate) fn of_main(main: &Main, rows: u64) -> u64 {
+    rows.wrapping_mul(2)
+        .wrapping_add(u64::from(main.device().on(ON)))
 }
 
 /// `drawn` as it is shown: for what is built after the frame's elements.

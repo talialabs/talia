@@ -1,6 +1,7 @@
 //! Broadcast mode: what looks secret is painted over, and nothing else changes.
 
 use rune::{Runtime, clipboard};
+use serde_json::json;
 use talia_native::app::App;
 
 use crate::{scene, settle};
@@ -34,7 +35,7 @@ fn what_looks_secret_is_painted_over_while_the_switch_is_on() {
         "name@example.com",
         "192.0.2.7",
         "sk-xxxxxxxxxxxxxxxx",
-        "$12.50 ",
+        "$12.50",
     ] {
         under("rows/", words);
     }
@@ -42,6 +43,25 @@ fn what_looks_secret_is_painted_over_while_the_switch_is_on() {
     under("composer", "name@example.com");
     // The web app draws its terminal on a canvas, which is not masked.
     assert!(!marks.iter().any(|(path, _)| path.contains("screen:term-1")));
+}
+
+#[test]
+fn the_switch_takes_hold_of_what_is_already_drawn() {
+    let mut runtime = scene("broadcast-off");
+    let mut switch = |runtime: &mut Runtime<App>, on: bool| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a window");
+            main.keep_preference("broadcastMode", json!(on));
+        });
+        settle(runtime);
+        painted(runtime)
+    };
+    let marks = switch(&mut runtime, true);
+    for place in ["rows/", "sidebar", "composer"] {
+        let under = marks.iter().any(|(path, _)| path.contains(place));
+        assert!(under, "{place} is not masked: {marks:#?}");
+    }
+    assert_eq!(switch(&mut runtime, false), []);
 }
 
 #[test]

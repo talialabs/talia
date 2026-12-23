@@ -460,11 +460,12 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                 })
             }),
         )
-        .virtual_rows_version(
+        .virtual_rows_version(broadcast_view::of_main(
+            main,
             revision
                 .wrapping_mul(1_000_003)
                 .wrapping_add(main.viewer_version()),
-        )
+        ))
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))

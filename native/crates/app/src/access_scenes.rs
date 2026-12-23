@@ -123,7 +123,7 @@ fn open(app: &mut App, dark: bool, origin: &str) {
 }
 
 /// The page with a link just made.
-fn page(app: &mut App, dark: bool, origin: &str) {
+pub(crate) fn page(app: &mut App, dark: bool, origin: &str) {
     open(app, dark, origin);
     if let Some(main) = app.main_mut() {
         main.access_event(&snapshot());
