@@ -16,7 +16,6 @@ fn key(runtime: &mut Runtime<App>, key: Key, alt: bool, shift: bool) {
         logo: cfg!(target_os = "macos"),
         alt,
         shift,
-        ..Mods::default()
     };
     runtime.key(KeyEvent { key, mods });
     settle(runtime);
