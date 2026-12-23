@@ -9,7 +9,7 @@ use talia_native_client::sign_in::Phase as SignIn;
 use talia_native_client::time::Millis;
 use talia_native_client::updates::{
     self as update,
-    install::{self, Install, Shown, Subject},
+    install::{self, Install, Kind, Shown, Subject},
 };
 use talia_native_client::{Call, Follow, News};
 
@@ -89,6 +89,8 @@ pub struct Part {
     pub off: bool,
     /// A sign-in or an update of the server runs: only a cancel is taken.
     pub held: bool,
+    /// Why something cannot be pressed.
+    pub why: Option<&'static str>,
 }
 
 impl Main {
@@ -122,6 +124,24 @@ impl Main {
                 SignIn::Starting | SignIn::Waiting | SignIn::Verifying
             )
         });
+        let off_switch = subject.kind == Kind::Codex && !subject.enabled;
+        let why = if !connected {
+            Some("Not connected to the server.")
+        } else if self.server_updating() {
+            Some("Wait for the update of the server.")
+        } else if !self.updates.session_read() {
+            Some(if self.updates.unread {
+                "Could not read what this session may do. Trying again."
+            } else {
+                "Checking what this session may do…"
+            })
+        } else if signing_in {
+            Some("Wait for the sign-in to finish.")
+        } else if off_switch {
+            Some("Enable Codex first.")
+        } else {
+            None
+        };
         Some(Part {
             off: pending.is_some() || lost.is_some() || !self.updates.may_manage() || !connected,
             error: followed.and_then(|one| one.error.clone()),
@@ -130,7 +150,8 @@ impl Main {
             read_only,
             pending,
             lost,
-            held: signing_in || self.server_updating(),
+            held: signing_in || off_switch || self.server_updating(),
+            why,
         })
     }
 

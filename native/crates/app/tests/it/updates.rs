@@ -644,6 +644,22 @@ fn nothing_is_installed_while_the_server_is_updated() {
     assert!(called(&runtime, UPDATE_PROVIDER).is_empty());
 }
 
+#[test]
+fn a_grey_install_button_says_why() {
+    let mut runtime = scene("update-install");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").view.connection = State::Waiting {
+            failures: 3,
+            reason: "gone".to_owned(),
+        };
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        label(&runtime, "install-why").as_deref(),
+        Some("Not connected to the server.")
+    );
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]

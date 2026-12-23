@@ -113,7 +113,7 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 .child(words(
                     look,
                     format!(
-                        "Enable {} on {} to install and sign in.",
+                        "Enable {} on {} to sign in.",
                         part.subject.name,
                         main.machine_name()
                     ),
@@ -152,6 +152,11 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 .children(buttons(look, &part)),
         )
         .children(shown.progress.as_ref().map(|one| bar(look, one)));
+    let grey = (shown.cancel.is_some() && part.off)
+        || ((shown.install.is_some() || shown.remove) && (part.off || part.held));
+    if let Some(why) = part.why.filter(|_| grey) {
+        block = block.child(words(look, why).key("install-why").label(why));
+    }
     if let Some((message, failed)) = &shown.message {
         let line = text(message.clone())
             .font(TINY)
