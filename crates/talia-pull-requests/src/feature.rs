@@ -70,6 +70,7 @@ use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
     decoded_settings, detached, web_address,
 };
+use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::media::{self, Fetcher};
@@ -132,6 +133,7 @@ impl WatchHost for Shared {
             || listing.on_forgejo(reference).await.is_some()
             || listing.on_bitbucket(reference).await.is_some()
             || listing.on_azure(reference).await.is_some()
+            || listing.on_tanstack(reference).await.is_some()
             || listing.on_origin(reference).await.is_some()
         {
             return;
@@ -454,7 +456,8 @@ impl Shared {
         self.0.branches.forget(&root);
         if method == "runAction" {
             if input["action"] == "merge" {
-                self.0.settlement.confirm_merge(&input).await;
+                let settlement = &self.0.settlement;
+                settlement.confirm_merge_on(&self.0.listing, &input).await;
             }
             self.sync(&input).await;
         }
@@ -620,6 +623,16 @@ impl Hosts {
     }
 }
 
+impl LoginSettings for Hosts {
+    fn host(&self, kind: &str) -> (Value, Value) {
+        self.of(kind)
+    }
+
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        self.1.get().cloned()
+    }
+}
+
 impl HostSettings for Hosts {
     fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
         self.1.get().cloned()
@@ -658,7 +671,8 @@ impl Needs {
         let options = self.options.get();
         let base = options.base_dir.clone();
         let hosts = Hosts(Arc::clone(self.settings.get()), self.secrets);
-        let settings: Arc<dyn HostSettings> = Arc::new(hosts);
+        let hosts = Arc::new(hosts);
+        let settings: Arc<dyn HostSettings> = Arc::clone(&hosts) as _;
         let mut github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
@@ -688,13 +702,25 @@ impl Needs {
             .filter_map(|(name, value)| Some((name.to_str()?.into(), value.to_str()?.into())))
             .collect();
         let forge_env = self.environment.clone();
+        // GitCafe and TanStack Source are asked over this.
+        let logins = Logins::new(
+            Arc::new(Processes),
+            hosts,
+            Arc::clone(&env.clock),
+            options.cwd.to_string_lossy().into_owned(),
+        );
+        let hosted = Arc::new(Api {
+            http: Network::shared(),
+            logins,
+        });
         let discovery = Discovery::new(
             github.clone(),
             Arc::clone(&settings),
             self.environment.clone(),
             options.cwd.clone(),
             Arc::clone(&env.clock),
-        );
+        )
+        .with_hosted(Arc::clone(&hosted));
         let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it.
@@ -723,7 +749,8 @@ impl Needs {
         )
         .with_clock(Arc::clone(&env.clock))
         .with_gitlab(variables.clone())
-        .with_hosts(variables.clone(), Arc::clone(&settings));
+        .with_hosts(variables.clone(), Arc::clone(&settings))
+        .with_hosted(Arc::clone(&hosted));
         let sign_in = Arc::new(SignIn::new(github.clone()));
         let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
@@ -739,7 +766,8 @@ impl Needs {
         let branches = BranchLookup::new(git.clone(), github.clone(), variables.clone())
             .with_origin(origin.clone())
             .with_bitbucket(variables.clone(), Arc::clone(&settings))
-            .with_azure(variables);
+            .with_azure(variables)
+            .with_hosted(Arc::clone(&hosted));
         let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
         // Upstream keeps them in `caches/pull-requests` of the state.
         let kept = options.base_dir.join("caches").join("pull-requests");
@@ -753,6 +781,7 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
+        .with_hosted(hosted)
         .with_origin(origin)
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))

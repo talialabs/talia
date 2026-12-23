@@ -664,6 +664,33 @@ pub fn detail(issue: &Reference, refresh: bool) -> Call {
     Call::read("issues.detail", payload)
 }
 
+/// The issues one summary read may ask about (`ISSUE_SUMMARY_BATCH_LIMIT`).
+pub const SUMMARY_BATCH: usize = 64;
+
+/// Where several issues of one tracker project stand, in one read (`IssueSummariesInput`): the
+/// first says which project.
+#[must_use]
+pub fn summaries(scope: &Reference, keys: &[String]) -> Call {
+    let mut payload = scope.payload();
+    if let Some(payload) = payload.as_object_mut() {
+        payload.remove("key");
+    }
+    payload["keys"] = json!(keys);
+    Call::read("issues.summaries", payload)
+}
+
+/// Each key that was found, with where it stands.
+#[must_use]
+pub fn read_summaries(value: &Value) -> Vec<(String, IssueState)> {
+    let items = value.as_array().into_iter().flatten();
+    items
+        .filter_map(|item| {
+            let key = item["key"].as_str()?.to_owned();
+            Some((key, IssueState::deserialize(&item["state"]).ok()?))
+        })
+        .collect()
+}
+
 /// The comments before the ones that are here.
 #[must_use]
 pub fn comments(issue: &Reference, cursor: &str) -> Call {

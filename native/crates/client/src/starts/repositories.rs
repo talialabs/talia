@@ -58,7 +58,7 @@ pub fn read(answer: &Value, root: &str) -> Folders {
 }
 
 /// `path` from `root`, when it is below it.
-fn inside(root: &str, path: &str) -> Option<String> {
+pub(crate) fn inside(root: &str, path: &str) -> Option<String> {
     fn parts(path: &str) -> impl Iterator<Item = &str> {
         path.split(['/', '\\']).filter(|part| !part.is_empty())
     }

@@ -1,6 +1,7 @@
 //! How a thread's row is arranged: what is read for drawing it, and what the settings' editor
 //! changes. The choice is this device's, as the web app keeps it in the browser.
 
+use rune::Key;
 use serde_json::Value;
 use talia_native_client::row_layout::{Form, KEPT, KEPT_AT, Layout, Line, edited_at, newest_agent};
 use talia_native_client::shell::ThreadRow;
@@ -29,13 +30,34 @@ impl App {
     }
 }
 
+pub(crate) fn line_name(line: Line) -> &'static str {
+    match line {
+        Line::Top => "Top",
+        Line::Middle => "Middle",
+        Line::Bottom => "Bottom",
+        Line::Hidden => "Hidden",
+    }
+}
+
 /// The editor of the settings' "Sidebar thread rows".
 #[derive(Default)]
 pub struct Editor {
     open: bool,
     /// The item whose options are shown, by its key.
     picked: Option<String>,
+    /// What is dragged: an item's key, or [`NEW_SPACER`].
+    carried: Option<String>,
+    /// Where it would land: a line, and how many of the line's other items stand before it.
+    mark: Option<(Line, usize)>,
+    /// What the last move did, for a screen reader.
+    said: String,
 }
+
+/// The spacer of the shelf, which adds one where it is let go.
+pub const NEW_SPACER: &str = "new-spacer";
+
+/// What an item of the editor carries while it is dragged; which one is kept in the editor.
+pub(crate) struct RowItem;
 
 impl Main {
     #[must_use]
@@ -49,8 +71,49 @@ impl Main {
     }
 
     pub fn toggle_row_editor(&mut self) {
-        self.glance.editor.open = !self.glance.editor.open;
-        self.glance.editor.picked = None;
+        self.glance.editor = Editor {
+            open: !self.glance.editor.open,
+            ..Editor::default()
+        };
+    }
+
+    #[must_use]
+    pub(crate) fn row_editor_carried(&self) -> Option<&str> {
+        self.glance.editor.carried.as_deref()
+    }
+
+    #[must_use]
+    pub(crate) fn row_editor_mark(&self) -> Option<(Line, usize)> {
+        self.glance.editor.mark
+    }
+
+    #[must_use]
+    pub(crate) fn row_editor_said(&self) -> &str {
+        &self.glance.editor.said
+    }
+
+    pub(crate) fn lift_row_item(&mut self, key: &str) {
+        let editor = &mut self.glance.editor;
+        editor.carried = Some(key.to_owned());
+        editor.picked = None;
+        editor.mark = None;
+    }
+
+    pub(crate) fn aim_row_item(&mut self, mark: Option<(Line, usize)>) {
+        let editor = &mut self.glance.editor;
+        if editor.carried.is_some() {
+            editor.mark = mark;
+        }
+    }
+
+    pub(crate) fn end_row_item(&mut self) {
+        self.glance.editor.carried = None;
+        self.glance.editor.mark = None;
+    }
+
+    /// True when there were options to close.
+    pub(crate) fn close_row_options(&mut self) -> bool {
+        self.glance.editor.picked.take().is_some()
     }
 
     pub fn pick_row_item(&mut self, key: &str) {
@@ -64,7 +127,7 @@ impl Main {
 pub enum Edit {
     Move(String, Line, usize),
     Form(String, Form),
-    Spacer(Line),
+    Spacer(Line, usize),
     Keep(bool),
     Reset,
 }
@@ -78,7 +141,7 @@ impl App {
         let next = match edit {
             Edit::Move(key, line, at) => layout.moved(key, *line, *at),
             Edit::Form(key, form) => layout.with_form(key, *form),
-            Edit::Spacer(line) => layout.with_spacer(*line, usize::MAX),
+            Edit::Spacer(line, at) => layout.with_spacer(*line, *at),
             Edit::Keep(kept) => layout.with_kept(*kept),
             Edit::Reset => Layout::default(),
         };
@@ -92,6 +155,96 @@ impl App {
         let set_at = edited_at(set_at.as_str().unwrap_or(""), now);
         main.keep_preference(KEPT, next.stored());
         main.keep_preference(KEPT_AT, set_at.into());
+    }
+
+    /// The dragged item was let go at a place of the editor.
+    pub(crate) fn drop_row_item(&mut self, line: Line, at: usize) {
+        let carried = self.main().and_then(Main::row_editor_carried);
+        let Some(key) = carried.map(str::to_owned) else {
+            return;
+        };
+        if let Some(main) = self.main_mut() {
+            main.end_row_item();
+        }
+        if key == NEW_SPACER {
+            self.add_row_spacer(line, at);
+        } else {
+            self.place_row_item(&key, line, at);
+        }
+    }
+
+    /// Puts an item at a place and says so. The key is what now holds the keyboard: the item, or
+    /// for a spacer that was taken away what stands in its place.
+    pub(crate) fn place_row_item(&mut self, key: &str, line: Line, at: usize) -> Option<String> {
+        let layout = self.main()?.row_layout();
+        let (from, index, token) = layout.find(key)?;
+        let next = layout.moved(key, line, at);
+        if next == layout {
+            return None;
+        }
+        self.edit_rows(&Edit::Move(key.to_owned(), line, at));
+        // Saving numbers the spacers by where they stand.
+        let saved = self.main()?.row_layout();
+        let item = token.item.label();
+        let (said, held) = match next.find(key) {
+            Some((line, index, _)) => {
+                let (name, of) = (line_name(line), saved.line(line).len());
+                let said = format!("{item} moved to {name}, position {} of {of}.", index + 1);
+                (said, saved.line(line).get(index))
+            }
+            None => {
+                let tokens = saved.line(from);
+                let held = tokens.get(index);
+                let held = held.or_else(|| tokens.get(index.checked_sub(1)?));
+                (format!("Removed {item}."), held)
+            }
+        };
+        let held = held.map(|token| token.key());
+        self.main_mut()?.glance.editor.said = said;
+        held
+    }
+
+    /// A spacer from the shelf, at this place of a card's line.
+    pub(crate) fn add_row_spacer(&mut self, line: Line, at: usize) -> Option<String> {
+        if line == Line::Hidden {
+            return None;
+        }
+        let index = at.min(self.main()?.row_layout().line(line).len());
+        self.edit_rows(&Edit::Spacer(line, index));
+        let saved = self.main()?.row_layout();
+        let held = saved.line(line).get(index)?.key();
+        let (name, of) = (line_name(line), saved.line(line).len());
+        let said = format!("Spacer moved to {name}, position {} of {of}.", index + 1);
+        self.main_mut()?.glance.editor.said = said;
+        Some(held)
+    }
+
+    /// The keyboard on an item of the editor (`moveWithKey`): left and right within its line, up
+    /// and down to another, Delete to hide. None for a key that is not the editor's; else what
+    /// takes the keyboard next.
+    pub(crate) fn key_row_item(&mut self, key: &str, pressed: &Key) -> Option<Option<String>> {
+        if key == NEW_SPACER {
+            let up = *pressed == Key::Up;
+            return up.then(|| self.add_row_spacer(Line::Bottom, usize::MAX));
+        }
+        let layout = self.main()?.row_layout();
+        let (line, index, _) = layout.find(key)?;
+        let lines = Line::ALL;
+        let at = lines.iter().position(|one| *one == line)?;
+        let other = |to: usize| {
+            lines
+                .get(to)
+                .map(|to| (*to, index.min(layout.line(*to).len())))
+        };
+        let target = match pressed {
+            Key::Backspace | Key::Delete => Some((Line::Hidden, usize::MAX)),
+            Key::Left => index.checked_sub(1).map(|to| (line, to)),
+            Key::Right => (index + 1 < layout.line(line).len()).then_some((line, index + 1)),
+            Key::Up => at.checked_sub(1).and_then(other),
+            Key::Down => other(at + 1),
+            _ => return None,
+        };
+        Some(target.and_then(|(line, at)| self.place_row_item(key, line, at)))
     }
 
     /// Takes a layout that an agent set on one of the servers since this device's last changed
