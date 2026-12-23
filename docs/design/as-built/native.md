@@ -148,6 +148,17 @@ pane opens none. Rune keeps no parsed document for words with such a link, so it
 where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
 `notes.md:12` or a name with its folder.
 
+## A sent message's words
+
+Drawn as Markdown, by the web app's rules for a user (`USER_MESSAGE_MARKDOWN`).
+Rune has a switch for a new line that stays and for tags that stay letters; the
+rest `client/src/sent.rs` writes into the Markdown: a single `~` stays, spaces
+before a line stay, a chip that takes a press is a `t3-context://` link drawn as
+a pill and one that takes none is code. Copy, edit and going back take the words
+as sent. Unlike the web app: a list whose numbers do not go up by one shows as
+typed lines (Rune cannot set an item's number); spaces before a line inside a
+list or a quote are dropped; the chip of a pasted key takes no press.
+
 ## The terminal
 
 A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
