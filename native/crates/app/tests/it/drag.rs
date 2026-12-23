@@ -3,8 +3,8 @@
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::Value;
-use talia_native::app::{App, Main};
 use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::Section;
 use talia_native_client::tabs::{Content, Frame, PaneFrame, Tab, Target};
@@ -992,7 +992,9 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
         assert_eq!(left.matches("terminal:").count(), 2, "{left}");
         let asks = |runtime: &Runtime<App>| {
             let elements = runtime.elements();
-            let mut names = elements.iter().filter_map(|one| one.accessible_name.clone());
+            let mut names = elements
+                .iter()
+                .filter_map(|one| one.accessible_name.clone());
             names.any(|name| name == "Close 2 terminals?")
         };
         assert!(asks(&runtime));

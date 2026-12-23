@@ -77,6 +77,8 @@ pub struct Chat {
     ask: Option<Ask>,
     /// What opened steps have, by item, with the state of the step it was asked in.
     steps: HashMap<String, (String, Arc<Detail>)>,
+    /// The commands whose output is followed while their rows are open.
+    printing: HashMap<String, steps::Followed>,
     /// A message has been sent from this pane, whether or not the server shows it yet.
     wrote: bool,
     /// It is a subagent and no side chat, kept for a thread that has left the list.
@@ -98,6 +100,7 @@ impl Chat {
             field: TextEdit::new(""),
             ask: None,
             steps: HashMap::new(),
+            printing: HashMap::new(),
             wrote: false,
             agent: false,
         }
@@ -441,7 +444,7 @@ impl Main {
             } else {
                 "Side chats cannot start side chats."
             };
-            self.notice = Some(format!("Side chat not started. {why}"));
+            self.notify(Notice::error(format!("Side chat not started. {why}")));
             return;
         }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
@@ -626,10 +629,11 @@ impl Main {
         shown.extend(beside.map(|thread| (self.pane(), thread)));
         let following = &mut self.forks.side.following;
         let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
-        let left: Vec<u64> = following
-            .extract_if(|thread, _| !is_shown(thread))
-            .map(|(_, number)| number)
-            .collect();
+        let (gone, left): (Vec<String>, Vec<u64>) =
+            following.extract_if(|thread, _| !is_shown(thread)).unzip();
+        for thread in gone {
+            self.stop_side_printing(&thread);
+        }
         if !left.is_empty() {
             // Out of sight, a key is not left in the clear.
             self.hide_keys();

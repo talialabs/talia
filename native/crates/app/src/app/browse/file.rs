@@ -115,6 +115,9 @@ impl Main {
     /// Whether the file at `path` is shown as its lines, not as a picture or rendered.
     #[must_use]
     pub fn shows_lines(&self, path: &str) -> bool {
+        if talia_native_client::pdf::is_pdf(path) {
+            return false;
+        }
         match file_tools::form(path) {
             Form::Picture => false,
             Form::Markdown => !self.renders_markdown(path),

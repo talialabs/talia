@@ -60,6 +60,9 @@ pub const BUILT: &[&str] = &[
     "side-thread-open-target",
     // Threads
     "add-project-starts-in",
+    "ghq-clone-layout",
+    "snooze-options",
+    "prompt-suggestions",
     "new-threads",
     "default-model",
     "fallback-model",
@@ -464,6 +467,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "ghq-clone-layout",
+        page: "threads",
+        section: "New projects",
+        key: "ghqCloneLayout",
+        held: Held::Server,
+        about: "Clones go to github.com/owner/repo under the folder above, like ghq.",
+        label: "Clone into host folders",
+        reset: "Reset clone into host folders to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "auto-resume-limited-threads",
         page: "threads",
         section: "Usage limits",
@@ -547,6 +563,22 @@ pub const TABLE: &[Setting] = &[
         control: Control::Switch,
         default: Val::Bool(false),
         with: Some("sidebarAutoSettleAfterDays"),
+    },
+    Setting {
+        id: "prompt-suggestions",
+        page: "threads",
+        section: "Text generation",
+        key: "promptSuggestionsEnabled",
+        held: Held::Server,
+        about: "Show a predicted next message in the empty composer after a turn, for providers \
+                that support it. Tab uses it on web and desktop, Space on mobile. Each is an \
+                extra cached request on your plan. Open threads may need a restart to pick up a \
+                change.",
+        label: "Suggest next prompt",
+        reset: "Reset suggest next prompt to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
     },
     Setting {
         id: "thread-title-instructions",

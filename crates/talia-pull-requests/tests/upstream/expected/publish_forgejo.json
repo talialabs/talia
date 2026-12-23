@@ -1,0 +1,287 @@
+[
+ {
+  "name": "the account's own",
+  "repository": "octo/made",
+  "visibility": "private",
+  "login": "octo",
+  "published": {
+   "ok": {
+    "nameWithOwner": "octo/made",
+    "url": "https://forgejo.example.test/octo/made.git",
+    "sshUrl": "git@forgejo.example.test:octo/made.git"
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "user/repos",
+    "body": {
+     "name": "made",
+     "private": true,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 201,
+     "body": {
+      "full_name": "octo/made",
+      "clone_url": "https://forgejo.example.test/octo/made.git",
+      "ssh_url": "git@forgejo.example.test:octo/made.git"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the account's own in other letters, public",
+  "repository": "Octo/made",
+  "visibility": "public",
+  "login": "octo",
+  "published": {
+   "ok": {
+    "nameWithOwner": "octo/made",
+    "url": "https://forgejo.example.test/octo/made.git",
+    "sshUrl": "git@forgejo.example.test:octo/made.git"
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "user/repos",
+    "body": {
+     "name": "made",
+     "private": false,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 201,
+     "body": {
+      "full_name": "octo/made",
+      "clone_url": "https://forgejo.example.test/octo/made.git",
+      "ssh_url": "git@forgejo.example.test:octo/made.git"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an organisation's",
+  "repository": "acme+co/made",
+  "visibility": "private",
+  "login": "octo",
+  "published": {
+   "ok": {
+    "nameWithOwner": "octo/made",
+    "url": "https://forgejo.example.test/octo/made.git",
+    "sshUrl": "git@forgejo.example.test:octo/made.git"
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "orgs/acme%2Bco/repos",
+    "body": {
+     "name": "made",
+     "private": true,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 201,
+     "body": {
+      "full_name": "octo/made",
+      "clone_url": "https://forgejo.example.test/octo/made.git",
+      "ssh_url": "git@forgejo.example.test:octo/made.git"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the name is taken",
+  "repository": "acme/made",
+  "visibility": "private",
+  "login": "octo",
+  "refused": 409,
+  "published": {
+   "refused": true
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "orgs/acme/repos",
+    "body": {
+     "name": "made",
+     "private": true,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 409,
+     "body": {
+      "message": "no"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the organisation is not the account's",
+  "repository": "acme/made",
+  "visibility": "private",
+  "login": "octo",
+  "refused": 403,
+  "published": {
+   "refused": true
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "orgs/acme/repos",
+    "body": {
+     "name": "made",
+     "private": true,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 403,
+     "body": {
+      "message": "no"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the server fails",
+  "repository": "octo/made",
+  "visibility": "private",
+  "login": "octo",
+  "refused": 500,
+  "published": {
+   "refused": true
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "user/repos",
+    "body": {
+     "name": "made",
+     "private": true,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an answer that cannot be read",
+  "repository": "octo/made",
+  "visibility": "private",
+  "login": "octo",
+  "text": "<html>",
+  "published": {
+   "refused": true
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "body": {
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "user/repos",
+    "body": {
+     "name": "made",
+     "private": true,
+     "auto_init": false
+    },
+    "reply": {
+     "status": 201,
+     "text": "<html>"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the account cannot be read",
+  "repository": "octo/made",
+  "visibility": "private",
+  "login": "octo",
+  "userRefused": 401,
+  "published": {
+   "refused": true
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "user",
+    "reply": {
+     "status": 401,
+     "body": {}
+    }
+   }
+  ]
+ }
+]
