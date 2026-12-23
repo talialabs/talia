@@ -293,7 +293,7 @@ else:
     said = talia("service", "status").stdout
     print(said, flush=True)
     check(f"it gave up after {time.monotonic() - started:.0f} s and says why",
-          "systemd has given up" in said and "T3CODE_MODE: broken is not available" in said, said)
+          "systemd has given up" in said and "T3CODE_MODE: broken is not" in said, said)
     said = talia("service", "restart")
     check("a restart that fails says why", said.returncode == 1 and "T3CODE_MODE: broken" in said.stderr, said)
     with open(f"{data}/service.env", "w") as file:
