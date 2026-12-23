@@ -7,6 +7,7 @@
 use std::cell::{Cell, RefCell};
 
 use rune::{Color, El, TextHighlight, el};
+use rune_kit::syntax::Highlighter;
 use rune_kit::{InlineDecorations, Markdown};
 use talia_native_client::broadcast::Found;
 
@@ -54,10 +55,13 @@ pub(crate) fn written(markdown: Markdown) -> Markdown {
         return markdown;
     }
     let captured = true;
-    markdown.on_inline_text(move |_, _| {
+    let markdown = markdown.on_inline_text(move |_, _| {
         std::hint::black_box(captured);
         InlineDecorations::new()
-    })
+    });
+    // The memo of a code block ends only with a highlighter of the app's own. This one colours
+    // as the kit does.
+    markdown.highlight(|lang, code| Highlighter::builtin().highlight(lang, code).to_vec())
 }
 
 /// The version of a long list's rows: another one while the switch is on, or the list would go on

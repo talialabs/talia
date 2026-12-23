@@ -3,12 +3,13 @@
 use rune::{Runtime, clipboard};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::scenes;
 
 use std::fs;
 use std::path::Path;
 
 use crate::wake_keys::sources;
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 /// The words of the message of the scene, as they were sent.
 const ASKED: &str = "Mail name@example.com when the server at 192.0.2.7 is up. Its key is \
@@ -43,6 +44,15 @@ fn what_looks_secret_is_painted_over_while_the_switch_is_on() {
     ] {
         under("rows/", words);
     }
+    // The answer's list, table, code block and diff.
+    for words in [
+        "ops@example.com",
+        "198.51.100.4",
+        "203.0.113.9",
+        "203.0.113.10",
+    ] {
+        under("rows/", words);
+    }
     under("sidebar", "name@example.com");
     under("composer", "name@example.com");
     // The web app draws its terminal on a canvas, which is not masked.
@@ -70,7 +80,8 @@ fn the_switch_takes_hold_of_what_is_already_drawn() {
 
 #[test]
 fn a_message_that_is_painted_over_is_copied_and_read_as_it_is() {
-    let mut runtime = scene("broadcast");
+    // Tall enough for the whole message to stand above its answer.
+    let mut runtime = scene_in("broadcast", (1360.0, 1400.0), || scenes::NOW);
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
     let copy = { runtime.elements().into_iter() }

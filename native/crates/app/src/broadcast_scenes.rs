@@ -35,7 +35,7 @@ fn scene(app: &mut App, dark: bool, on: bool) {
             "I will write to **name**@example.com.\n\n\
 - Then ask ops@example.com.\n\n\
 | Server | Address |\n| --- | --- |\n| Lamp | 198.51.100.4 |\n\n\
-```sh\nping 203.0.113.9\n```",
+```sh\nping 203.0.113.9\n```\n\n```diff\n+ping 203.0.113.10\n```",
         ),
     ];
     let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
