@@ -10,13 +10,13 @@ stacks are other builders'.
 | Upstream | Ours | State |
 |---|---|---|
 | Markdown with its pictures and links | `pull_media_view.rs:44` | same |
-| "No description provided." | `pull_edit_view.rs:182` | same |
+| "No description provided." | `pull_description_view.rs` | same |
 | Edit, save, cancel; a change on the host is shown first | `pull_edit_view.rs:164` | same |
 | Reactions under it | `git_actions/pull.rs:253` | same |
-| A long one is cut short, "Read more" / "Show less" | | missing |
-| Task boxes can be ticked | | missing |
-| The section folds under its heading | a heading only | missing |
-| "Attachments": its pictures and videos in a row, with captions | | missing |
+| A long one is cut short, "Read more" / "Show less" | `pull_description_view.rs`: at 12 lines, not at the room left | differs |
+| Task boxes can be ticked | `app/pull_description.rs` (below) | differs |
+| The section folds under its heading | `pull_description_view.rs` | same |
+| "Attachments": its pictures and videos in a row, with captions | pictures only, clipped to the box, three a line | differs |
 
 ## Conversation
 
@@ -29,7 +29,7 @@ stacks are other builders'.
 | Unresolved threads lead | by time only | missing |
 | Ten newest, "Show N more conversations", "Show only 10" | all are shown | missing |
 | Resolved, dismissed and bot talk folded at the end, with who spoke | | missing |
-| A resolved thread is one closed row | `pull_talk_view.rs:299` | same |
+| A resolved thread is one closed row | `pull_comment_view.rs` | same |
 | "No comments yet.", loading | `pull_talk_view.rs:400` | same |
 | A read that failed offers "Retry" | the reason, `pull_talk_view.rs:394` | differs |
 | "Only partially loaded" warning | | missing |
@@ -39,18 +39,18 @@ stacks are other builders'.
 
 | Upstream | Ours | State |
 |---|---|---|
-| Author's picture and name, how long ago, a link to the host | login and day, `pull_talk_view.rs:198` | differs |
-| Review badge: approved, changes requested, dismissed, other states | two of them in words | differs |
-| A review or bot entry is one line with a preview until opened | whole | missing |
-| File, line, "Outdated" | `pull_talk_view.rs:259` | same |
-| A long comment is cut short, "Show full comment" | | missing |
+| Author's picture and name, how long ago, a link to the host | a letter for the picture, no link on the name, `pull_comment_view.rs` | differs |
+| Review badge: approved, changes requested, dismissed, other states | `pull_comment_view.rs` | same |
+| A review or bot entry is one line with a preview until opened | reviews; not bot comments | differs |
+| File, line, "Outdated" | `pull_comment_view.rs` | same |
+| A long comment is cut short, "Show full comment" | cut at 12 lines of the source, `pull_comment_view.rs` | same |
 | Edit one's own, kept when the host's changed | `pull_talk_view.rs:62` | same |
 | Reactions | `pull_talk_view.rs:175` | same |
 | "Add to chat" | `pull_ask_view.rs:74` | same |
-| "Fix" hands a finding to an agent | | missing |
-| Replies indented under the first remark | cards one under another | differs |
+| "Fix" hands a finding to an agent | `app/pull_comment.rs`; a thread goes as the chip of "Add to chat" | differs |
+| Replies indented under the first remark | `pull_comment_view.rs` | same |
 | Reply, Resolve, Unresolve | `pull_talk_view.rs:346` | same |
-| "N more replies · View on host", load more | "N more on the host", no link | differs |
+| "N more replies · View on host", load more | the link; no loading more here | differs |
 
 ## Writing
 
@@ -64,7 +64,7 @@ stacks are other builders'.
 | Close or reopen with comment, close asks twice | `pull_talk_view.rs:555` | same |
 | The field's hint says whether a summary is required | the shorter hint | differs |
 | Command+Return sends, shown on the button | sends, not shown | differs |
-| "@" and "#" completion, dictation | `feat/native2-comment-help` | same once merged |
+| "@" and "#" completion, dictation | `comment_help_view.rs` | same |
 
 ## The issue page, where it shares these
 
@@ -76,4 +76,11 @@ stacks are other builders'.
 
 ## Counts
 
-44 parts: 19 same (one once `feat/native2-comment-help` is in), 9 differ, 16 missing.
+44 parts: 23 same, 12 differ, 9 missing.
+
+## Ticking a task box
+
+It writes on the host. Here the description becomes a field while it is saved and the other
+boxes wait for that; the web app ticks at once and takes several presses. A box is ticked
+only in the body it was drawn from: where the host's body changed, or the save did not go
+through, the host's is shown and the box is ticked again.
