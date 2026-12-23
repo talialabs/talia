@@ -16,11 +16,11 @@ use talia_pull_requests::Api;
 use url::form_urlencoded;
 
 use super::Forge;
-use talia_pull_requests::tanstack_listing::{Listing, Place, Read, Row};
 use crate::tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,
 };
+use talia_pull_requests::tanstack_listing::{Listing, Place, Read, Row};
 
 const MAX_PAGES: usize = 5;
 const STATES: [(&str, &str); 2] = [("open", "Open"), ("closed", "Closed")];

@@ -33,8 +33,7 @@ fn found(body: &str) -> Result<Found, ApiError> {
     let answer: Answer = decoded(body)?;
     let name = format!("{}/{}", answer.owner, answer.name);
     let name = tanstack::named(&name).filter(|served| *served == name);
-    let name =
-        name.ok_or_else(|| failed("TanStack Source returned an unreadable response."))?;
+    let name = name.ok_or_else(|| failed("TanStack Source returned an unreadable response."))?;
     Ok(Found {
         url: clone_url(&name),
         name,

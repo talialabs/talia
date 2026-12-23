@@ -66,11 +66,11 @@ use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
-use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
     decoded_settings, detached, web_address,
 };
+use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::media::{self, Fetcher};

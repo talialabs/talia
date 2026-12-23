@@ -143,9 +143,8 @@ async fn viewer(api: &Api, saved: bool) -> Auth {
     } else {
         "SRC_TOKEN"
     };
-    let unchecked = |why: &str| {
-        Auth::new("unknown").detail(format!("Could not check {source}: {why}"))
-    };
+    let unchecked =
+        |why: &str| Auth::new("unknown").detail(format!("Could not check {source}: {why}"));
     match api
         .request(Forge::TanStackSource, HOST, "GET", "/user", None)
         .await
@@ -213,9 +212,9 @@ impl Discovery {
             .map(|api| api.logins.settings().host(KIND))
             .unwrap_or_default();
         if settings["hosts"][HOST]["enabled"] == Value::Bool(false) {
-            let auth = Auth::new("unauthenticated").host(HOST).detail(
-                "source.tanstack.com is turned off in Settings → Source control & issues.",
-            );
+            let auth = Auth::new("unauthenticated")
+                .host(HOST)
+                .detail("source.tanstack.com is turned off in Settings → Source control & issues.");
             return item(installed, auth, &accounts);
         }
         if let Some(api) = api {
@@ -268,9 +267,7 @@ impl Discovery {
             "unknown"
         };
         let detail = failed.and_then(|entry| entry.error.as_deref());
-        let auth = Auth::new(status)
-            .host(HOST)
-            .detail(detail.unwrap_or(LOGIN));
+        let auth = Auth::new(status).host(HOST).detail(detail.unwrap_or(LOGIN));
         item(true, auth, &accounts)
     }
 }

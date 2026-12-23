@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use futures_util::future::join3;
+use futures_util::future::try_join3;
 use futures_util::stream::{self, StreamExt};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -213,9 +213,7 @@ impl Client<'_> {
         body: &Value,
     ) -> Result<(), ApiError> {
         let forge = Forge::TanStackSource;
-        let sent = self
-            .api
-            .request(forge, self.host, method, path, Some(body));
+        let sent = self.api.request(forge, self.host, method, path, Some(body));
         sent.await.map(drop)
     }
 
@@ -256,17 +254,17 @@ impl Client<'_> {
             .finish();
         let runs = format!("{}/check-runs?{query}", self.base()?);
         let rules = format!("{}/checks", self.pull_path(number)?);
-        let (runs, jobs, rules) = join3(
+        // Without its run a job still shows; it just links to no log.
+        let jobs =
+            async { Ok::<_, ApiError>(self.ci_jobs(number, head).await.unwrap_or_default()) };
+        // A refused read ends the others (`Effect.all`).
+        let (runs, jobs, rules) = try_join3(
             self.read::<Vec<wire::CheckRun>>(&runs),
-            self.ci_jobs(number, head),
+            jobs,
             self.read::<MergeChecks>(&rules),
         )
-        .await;
-        let (runs, rules) = (runs?, rules?);
-        // Without its run a job still shows; it just links to no log.
-        let jobs = jobs.unwrap_or_default();
-        let required: HashSet<String> =
-            rules.checks.iter().map(|one| one.name.clone()).collect();
+        .await?;
+        let required: HashSet<String> = rules.checks.iter().map(|one| one.name.clone()).collect();
         Ok((wire::checks(&runs, &jobs, &required), Some(rules)))
     }
 
@@ -337,8 +335,14 @@ mod tests {
             assert_eq!(served(given).as_deref(), path, "{given}");
         }
         for (given, of) in [
-            ("https://source.tanstack.com/@acme/app/pull/5/files", Some(5)),
-            ("https://Source.TanStack.com/acme/app.private/pull/5", Some(5)),
+            (
+                "https://source.tanstack.com/@acme/app/pull/5/files",
+                Some(5),
+            ),
+            (
+                "https://Source.TanStack.com/acme/app.private/pull/5",
+                Some(5),
+            ),
             ("https://source.tanstack.com/%40acme/app/pull/5", Some(5)),
             ("https://source.tanstack.com/@acme/app/pull/05", None),
             ("https://source.tanstack.com/@acme/app/issues/5", None),

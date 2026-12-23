@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use futures_util::future::{join, join_all, join3, join4};
+use futures_util::future::{join, join_all, join3};
 use futures_util::stream::{self, StreamExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -236,11 +236,7 @@ pub(crate) struct TanStackListed {
 impl Listing {
     /// Who the server is signed in as, held for the credential that was asked
     /// with.
-    pub(crate) async fn tanstack_viewer(
-        &self,
-        api: &Api,
-        host: &str,
-    ) -> Result<String, ApiError> {
+    pub(crate) async fn tanstack_viewer(&self, api: &Api, host: &str) -> Result<String, ApiError> {
         let client = Client {
             api,
             host,
@@ -482,11 +478,10 @@ impl Listing {
             repository: &repository.name,
         };
         let pull = client.pull(number).await?;
-        let (checks, files, viewer, stack) = join4(
+        let (checks, files, viewer) = join3(
             client.checks(number, pull.head_sha.as_deref()),
             client.files(number),
             self.tanstack_viewer(api, &repository.host),
-            client.stack(number),
         )
         .await;
         let (checks, rules) = checks?;
@@ -546,9 +541,6 @@ impl Listing {
         if let Some(by) = wire::actor(pull.merged_by.as_deref(), &repository.host) {
             detail["mergedBy"] = by;
         }
-        if let Some(state) = wire::checks_state(&checks) {
-            detail["checksState"] = json!(state);
-        }
         if let Some(method) = auto_merge_method(&pull) {
             detail["autoMergeMethod"] = json!(method);
         }
@@ -557,18 +549,6 @@ impl Listing {
         }
         if let Some(viewer) = viewer {
             detail["viewer"] = json!(viewer);
-        }
-        let stack = stack.ok().filter(|stack| stack.members.len() > 1);
-        if let Some(stack) = stack
-            && let Some(at) = stack.members.iter().position(|m| m.number == number)
-            && let Some(bottom) = stack.members.first()
-        {
-            detail["stack"] = json!({
-                "number": bottom.number,
-                "position": at + 1,
-                "size": stack.members.len(),
-                "base": bottom.base_ref,
-            });
         }
         Ok(detail)
     }
@@ -762,6 +742,11 @@ impl Listing {
             repository: &repository.name,
         };
         let read = async {
+            if !input["path"].is_null() {
+                return Err(failed(
+                    "This host cannot read one file of a change request's diff.",
+                ));
+            }
             if input["commit"].as_str().is_some() {
                 return Err(failed(
                     "TanStack Source cannot show one commit's diff here yet.",
@@ -846,7 +831,9 @@ impl Listing {
             let (pull, files) = (pull?, files?);
             let (Some(old_commit), Some(new_commit)) = (files.merge_base_sha, files.head_sha)
             else {
-                return Err(failed("TanStack Source has not reported the diff's commits."));
+                return Err(failed(
+                    "TanStack Source has not reported the diff's commits.",
+                ));
             };
             let kind = input["changeType"].as_str();
             let old_path = input["oldPath"].as_str().unwrap_or_default();

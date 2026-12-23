@@ -106,11 +106,7 @@ impl BranchLookup {
     }
 
     /// Where the checkout's pull requests are: the public repository.
-    async fn tanstack_target(
-        &self,
-        cwd: &str,
-        repo: &Repo<'_>,
-    ) -> Option<(&Api, String)> {
+    async fn tanstack_target(&self, cwd: &str, repo: &Repo<'_>) -> Option<(&Api, String)> {
         let api = self.hosted.as_deref()?;
         let (repository, _) = self.tanstack_checkout(cwd, repo).await?;
         Some((api, tanstack::public_repository(&repository).to_owned()))
@@ -232,9 +228,7 @@ impl BranchLookup {
         reference: &str,
     ) -> Result<NamedPullRequest, ForgeFailure> {
         const OPERATION: &str = "getChangeRequest";
-        let named = self
-            .tanstack_named(cwd, repo, reference, OPERATION)
-            .await?;
+        let named = self.tanstack_named(cwd, repo, reference, OPERATION).await?;
         let found = record(&named.pull, &named.repository).ok_or_else(|| {
             let detail = "TanStack Source returned an unreadable response.";
             refused(OPERATION, Some(reference), detail)
@@ -368,9 +362,8 @@ impl BranchLookup {
         let folder = Path::new(cwd);
         let failed_git = |error: talia_git::Error| not_checked_out(reference, &error);
         let failed = |detail: &str| refused(CHECKOUT, Some(reference), detail);
-        let Named { pull, repository } = self
-            .tanstack_named(cwd, repo, reference, CHECKOUT)
-            .await?;
+        let Named { pull, repository } =
+            self.tanstack_named(cwd, repo, reference, CHECKOUT).await?;
         let found = record(&pull, &repository).ok_or_else(|| failed(NOT_CHECKED_OUT))?;
         let number = found.number;
         let remote = self
@@ -493,7 +486,9 @@ mod tests {
         for name in ["main", "feature/4", "a.b_c-d"] {
             assert!(plain(name), "{name}");
         }
-        for name in ["", "-x", "+a", "a:b", "a b", "a..b", "a*", "a^", "a~1", "a@{1}", "/a", "a/"] {
+        for name in [
+            "", "-x", "+a", "a:b", "a b", "a..b", "a*", "a^", "a~1", "a@{1}", "/a", "a/",
+        ] {
             assert!(!plain(name), "{name}");
         }
     }

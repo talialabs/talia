@@ -320,7 +320,9 @@ impl Repositories {
             "github" => self.github_urls(asked, cwd).await?,
             "tanstack-source" => {
                 let api = self.api.as_deref().ok_or(None)?;
-                let found = tanstack_repository::looked_up(api, asked).await.ok_or(None)?;
+                let found = tanstack_repository::looked_up(api, asked)
+                    .await
+                    .ok_or(None)?;
                 Urls {
                     name_with_owner: found.name,
                     url: found.url.clone(),

@@ -80,9 +80,8 @@ impl Written<'_> {
     }
 
     fn thread(&self, input: &Value) -> Result<u64, Refused> {
-        thread_number(input).ok_or_else(|| {
-            Refused::say(self.operation, "TanStack Source thread ids are numbers.")
-        })
+        thread_number(input)
+            .ok_or_else(|| Refused::say(self.operation, "TanStack Source thread ids are numbers."))
     }
 
     async fn run(&self, input: &Value, pull: &Pull) -> Result<(), Refused> {

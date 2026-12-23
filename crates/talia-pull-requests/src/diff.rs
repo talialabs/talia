@@ -11,7 +11,6 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
-use crate::detail::ref_key;
 use crate::github::{Context, GitHubError, RestRequest, RestResponse, carrying};
 use crate::list::{Listing, Repository};
 use crate::summary::ReadFailure;
@@ -182,20 +181,21 @@ impl Listing {
     pub(crate) async fn changes_file(&self, input: &Value) -> Result<bool, Value> {
         let wanted = json!([input["oldPath"], input["newPath"]]);
         // TanStack Source lists the files whole, apart from the patch, which
-        // may leave some out.
+        // may leave some out. A diff already read is answered from its patch.
         if let Some((api, repository)) = self.on_tanstack(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
-            let key = ref_key("paths", &repository, number);
-            let paths = match self.held(&key, TTL_MS, TTL_MS) {
-                Some(paths) => paths,
+            let key = paths_key(input, &repository.login);
+            let slice = match self.held(&key, TTL_MS, TTL_MS) {
+                Some(slice) => slice,
                 None => {
                     let listed = self.tanstack_changed_paths(api, &repository, number);
-                    let paths = json!(listed.await?);
-                    self.hold_about(key, About::of(&repository, number), paths.clone());
-                    paths
+                    let slice = json!({ "files": listed.await?, "nextCursor": null });
+                    self.hold_about(key, About::of(&repository, number), slice.clone());
+                    slice
                 }
             };
-            return Ok(paths.as_array().is_some_and(|paths| paths.contains(&wanted)));
+            let files = slice["files"].as_array();
+            return Ok(files.is_some_and(|files| files.contains(&wanted)));
         }
         let mut page = Map::new();
         for field in ["projectId", "repository", "host", "number", "commit"] {

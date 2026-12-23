@@ -587,7 +587,11 @@ pub(crate) fn patch_sections(patch: &str) -> IndexMap<String, String> {
         }
         at += line.len();
     }
-    let ends = starts.iter().skip(1).map(|(at, _)| *at).chain([patch.len()]);
+    let ends = starts
+        .iter()
+        .skip(1)
+        .map(|(at, _)| *at)
+        .chain([patch.len()]);
     let ends: Vec<usize> = ends.collect();
     starts
         .into_iter()
