@@ -18,7 +18,10 @@ use crate::host::Env;
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use serde_json::{Map, Value, json};
 use talia_prims::{Clock, UuidSource, timeout};
-use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use talia_provider::NativeLog;
+use tokio::io::{
+    AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, BufReader,
+};
 use tokio::sync::{mpsc, oneshot, watch};
 
 /// How long a request is waited for unless the caller says otherwise.
@@ -322,11 +325,15 @@ impl Connection {
             })
         })?;
         talia_prims::descriptors::give_back(child.id());
-        let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
+        let (Some(stdin), Some(stdout), Some(mut stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             return Err(MspError::Failed("a pipe is missing".to_owned()));
         };
+        let native = NativeLog::current();
+        native.environment(command.env);
+        let mut stdin = native.writer("muse.msp", Box::new(stdin));
+        let stdout = native.reader("muse.msp", Box::new(stdout));
         // Never 1 or less: `kill(-1, …)` would reach every process.
         let group = child
             .id()
@@ -600,7 +607,7 @@ fn how_it_ended(status: &std::process::ExitStatus) -> String {
 }
 
 /// Reads stdout to its end. A line that is too long is dropped whole.
-async fn read(stdout: tokio::process::ChildStdout, shared: &Shared) {
+async fn read(stdout: Box<dyn AsyncRead + Send + Unpin>, shared: &Shared) {
     let mut reader = BufReader::new(stdout);
     let mut line = Vec::new();
     let mut dropping = false;

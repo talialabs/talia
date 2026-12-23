@@ -34,6 +34,7 @@ mod lookup;
 pub mod manifest;
 pub mod mcp;
 pub mod models;
+mod native;
 pub mod online;
 pub mod policy;
 pub mod prompt;
@@ -52,3 +53,4 @@ pub use apps::{Source as McpAppSource, Stored as StoredMcpApp, snapshot as snaps
 pub use feature::ClaudeFeature;
 pub use host::{Host, Spawners};
 pub use models::ClaudeModels;
+pub use native::recorded;

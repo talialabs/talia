@@ -42,7 +42,7 @@ impl Main {
                     draft.tracks = git;
                 }
             }
-            Err(refusal) => main.notice = Some(refusal.text),
+            Err(refusal) => main.say_here(refusal.text),
         });
     }
 

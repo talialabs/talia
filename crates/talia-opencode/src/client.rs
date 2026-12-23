@@ -8,8 +8,12 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper::{Method, Request, Response};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_prims::js;
+use talia_provider::NativeLog;
+
+/// What the native provider log calls this.
+const PROTOCOL: &str = "opencode.http";
 
 /// The connections of every server talia speaks to.
 #[derive(Clone)]
@@ -46,6 +50,14 @@ impl Http {
     }
 }
 
+/// The log of the session, which never shows the server's password, should a
+/// tool print it.
+fn recording(password: &str) -> NativeLog {
+    let native = NativeLog::current();
+    native.environment([(&"OPENCODE_SERVER_PASSWORD".into(), &password.into())]);
+    native
+}
+
 /// A request that did not get a usable answer. It reads as the SDK's error.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{message}")]
@@ -75,6 +87,8 @@ pub struct Client {
     base: String,
     authorization: Option<HeaderValue>,
     directory: String,
+    /// That of the session this client is made for.
+    native: NativeLog,
 }
 
 impl Client {
@@ -87,6 +101,17 @@ impl Client {
             base: base.trim_end_matches('/').to_owned(),
             authorization,
             directory: directory.to_owned(),
+            native: recording(password),
+        }
+    }
+
+    /// Records an event of the stream.
+    pub(crate) fn heard(&self, event: &Value) {
+        if self.native.is_recording() {
+            // As upstream's logger sees one, which is how its passing updates
+            // are known (`shouldPersistProviderEvent`).
+            let named = json!({ "type": event["type"], "payload": event });
+            self.native.received(PROTOCOL, &named);
         }
     }
 
@@ -112,12 +137,16 @@ impl Client {
             let joint = if url.contains('?') { '&' } else { '?' };
             url = format!("{url}{joint}directory={folder}");
         }
-        let mut request = Request::builder().method(method).uri(&url);
+        let mut request = Request::builder().method(method.clone()).uri(&url);
         if !read {
             request = request.header("x-opencode-directory", folder);
         }
         if let Some(authorization) = &self.authorization {
             request = request.header(AUTHORIZATION, authorization);
+        }
+        if self.native.is_recording() {
+            let asked = json!({ "method": method.as_str(), "path": path, "body": body });
+            self.native.sent(PROTOCOL, &asked);
         }
         let bytes = match body {
             Some(body) => {
@@ -152,6 +181,17 @@ impl Client {
         let bytes = bytes
             .map_err(|_| ClientError::without_answer("fetch failed"))?
             .to_bytes();
+        if self.native.is_recording() {
+            let answered = serde_json::from_slice::<Value>(&bytes)
+                .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).into());
+            let answered = json!({
+                "method": method.as_str(),
+                "path": path,
+                "status": status.as_u16(),
+                "body": answered,
+            });
+            self.native.received(PROTOCOL, &answered);
+        }
         if html {
             return Err(ClientError {
                 message: HTML.to_owned(),
@@ -308,5 +348,33 @@ mod tests {
         assert_eq!(parse_block(&ping), None);
         assert_eq!(take_block(&mut buffer), None);
         assert_eq!(buffer, b"data: 2");
+    }
+}
+
+#[cfg(test)]
+mod recording_tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Hidden(Mutex<Vec<Value>>);
+
+    impl talia_provider::SessionLog for Hidden {
+        fn frame(&self, _: &str, _: bool, _: bool, _: Value) {}
+
+        fn hide(&self, value: &Value) {
+            self.0.lock().unwrap().push(value.clone());
+        }
+    }
+
+    #[tokio::test]
+    async fn the_servers_password_is_named_to_the_log() {
+        let hidden = Arc::new(Hidden::default());
+        let log = NativeLog::new(hidden.clone());
+        let opening = async { Client::new(Http::default(), "http://127.0.0.1:1", "made-up", "/") };
+        log.during(opening).await;
+        let named = serde_json::json!({ "env": { "OPENCODE_SERVER_PASSWORD": "made-up" } });
+        assert_eq!(*hidden.0.lock().unwrap(), [named]);
     }
 }

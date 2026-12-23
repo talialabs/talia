@@ -76,11 +76,12 @@ pub fn force_stop(thread: &str, run: &str) -> Value {
     json!({"threadId": thread, "runId": run})
 }
 
-/// What the web app says of a Force stop that did not simply kill the agent.
+/// What the web app says of a Force stop that did not simply kill the agent: a title, and for one
+/// that is shared more under it.
 #[must_use]
-pub fn forced(answer: &Value) -> Option<String> {
+pub fn forced(answer: &Value) -> Option<(&'static str, Option<String>)> {
     match answer["outcome"].as_str()? {
-        "releasing" => Some("Turn stopped; the agent is still shutting down".to_owned()),
+        "releasing" => Some(("Turn stopped; the agent is still shutting down", None)),
         "shared" => {
             let others = answer["sharedWithThreadIds"].as_array();
             let shared = match others.map_or(0, Vec::len) {
@@ -90,9 +91,7 @@ pub fn forced(answer: &Value) -> Option<String> {
                     format!("It is shared with {others} working threads. Stop those to free it.")
                 }
             };
-            Some(format!(
-                "Turn stopped; the agent process kept running. {shared}"
-            ))
+            Some(("Turn stopped; the agent process kept running", Some(shared)))
         }
         _ => None,
     }

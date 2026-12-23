@@ -155,6 +155,16 @@ impl Config {
     pub fn catalog(&self) -> Catalog {
         Catalog::read(&self.value)
     }
+
+    /// The same configuration with other settings: those that hold for one project.
+    #[must_use]
+    pub fn with_settings(&self, settings: Value) -> Self {
+        let mut other = self.clone();
+        if let Some(value) = other.value.as_object_mut() {
+            value.insert("settings".to_owned(), settings);
+        }
+        other
+    }
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -390,6 +400,13 @@ fn provider(value: &Value) -> Provider {
     }
 }
 
+/// The model that writes titles and the like when none was chosen (the schema's default).
+#[must_use]
+pub fn text_generation_default() -> Value {
+    json!({"instanceId": "codex", "model": "gpt-6-luna",
+        "options": [{"id": "reasoningEffort", "value": "low"}]})
+}
+
 /// The payload that switches a provider on or off: its whole entry, changed. When the provider
 /// that writes titles and the like goes off, that choice goes back to its default.
 #[must_use]
@@ -402,11 +419,9 @@ pub fn enable(config: &Config, instance: &str, driver: &str, on: bool) -> Value 
     entry.insert("enabled".to_owned(), on.into());
     let mut patch = Map::new();
     if !on && settings["textGenerationModelSelection"]["instanceId"] == instance {
-        // The schema's default.
         patch.insert(
             "textGenerationModelSelection".to_owned(),
-            json!({"instanceId": "codex", "model": "gpt-6-luna",
-                "options": [{"id": "reasoningEffort", "value": "low"}]}),
+            text_generation_default(),
         );
     }
     json!({
