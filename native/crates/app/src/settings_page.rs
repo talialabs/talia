@@ -21,6 +21,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
+use crate::restore_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
@@ -212,7 +213,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
-                .child(header(look, main, page, &mut layer))
+                .child(header(look, app, main, page, &mut layer))
                 .children(problem)
                 .child(
                     col()
@@ -265,7 +266,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     )
 }
 
-fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
+fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
     row()
         .h(52.0)
         .pl(20.0)
@@ -283,6 +284,8 @@ fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
         )
         .child(el().grow(1.0))
         .children(preferences_view::scope_picker(look, main, page, layer))
+        // Appearance has it beside its first heading.
+        .children((page == Page::General).then(|| restore_view::button(look, app, main)))
         .child(
             el().key("close-settings")
                 .size(28.0, 28.0)
@@ -613,7 +616,13 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     };
     let modes = col()
         .gap(10.0)
-        .child(heading(look, "Appearance mode"))
+        .child(
+            row()
+                .items_center()
+                .child(heading(look, "Appearance mode"))
+                .child(el().grow(1.0))
+                .child(restore_view::button(look, app, main)),
+        )
         .child(
             row()
                 .role("radiogroup")
