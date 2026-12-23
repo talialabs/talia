@@ -64,6 +64,7 @@ pub const BUILT: &[&str] = &[
     "font-smoothing",
     "effort-display",
     "math-rendering",
+    "surface-style",
     "panel-animations",
     "word-wrap",
     // General

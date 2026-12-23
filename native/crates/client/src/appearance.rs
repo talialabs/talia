@@ -20,6 +20,8 @@ pub const PANEL_ANIMATION_STEP: u16 = 25;
 /// The light appearance with a black window and sidebar. The web app keeps it beside its settings
 /// (`t3code:theme-black-chrome`).
 pub const BLACK_CHROME: &str = "themeBlackChrome";
+/// The finish of buttons, surfaces and the message field: the web app's "Style".
+pub const SURFACE_STYLE: &str = "surfaceStyle";
 /// Thinner grayscale text in place of the Mac's own smoothing; on unless switched off.
 pub const FONT_SMOOTHING: &str = "fontSmoothing";
 
@@ -103,6 +105,62 @@ impl Width {
             Self::Full => None,
         }
     }
+}
+
+/// How buttons, surfaces and the message field are finished (`SURFACE_STYLES`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Style {
+    #[default]
+    Standard,
+    Flat,
+    Soft,
+    Gloss,
+    AccentGloss,
+    Outline,
+}
+
+impl Style {
+    pub const ALL: [Self; 6] = [
+        Self::Standard,
+        Self::Flat,
+        Self::Soft,
+        Self::Gloss,
+        Self::AccentGloss,
+        Self::Outline,
+    ];
+
+    #[must_use]
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Standard => "gradient-rim",
+            Self::Flat => "flat",
+            Self::Soft => "soft-gradient",
+            Self::Gloss => "aqua-gloss-full",
+            Self::AccentGloss => "aqua-blue",
+            Self::Outline => "gradient-rim-everywhere",
+        }
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard",
+            Self::Flat => "Flat",
+            Self::Soft => "Soft",
+            Self::Gloss => "Gloss",
+            Self::AccentGloss => "Accent gloss",
+            Self::Outline => "Outline",
+        }
+    }
+}
+
+#[must_use]
+pub fn style(device: &Device) -> Style {
+    let value = device.value(SURFACE_STYLE);
+    Style::ALL
+        .into_iter()
+        .find(|style| value == style.value())
+        .unwrap_or_default()
 }
 
 /// The "HTML preview width" that was chosen; `None` is "Match chat".
@@ -222,6 +280,7 @@ pub fn kept(key: &str, value: Value) -> Value {
         (Some(face), _) => Value::from(face.sizes().2),
         (None, CONTRAST) => Value::from(CONTRAST_RANGE.2),
         (None, CHAT_WIDTH) => Value::from(Width::Comfortable.value()),
+        (None, SURFACE_STYLE) => Value::from(Style::Standard.value()),
         (None, HTML_PREVIEW_WIDTH) => Value::from("chat"),
         (None, PANEL_ANIMATION) => Value::from(PANEL_ANIMATION_RANGE.2),
         (None, SEPARATE | BLACK_CHROME) => Value::from(false),
@@ -374,6 +433,15 @@ mod tests {
     }
 
     #[test]
+    fn a_style_is_the_one_chosen_and_the_standard_one_for_anything_else() {
+        for one in Style::ALL {
+            assert_eq!(style(&device(&[(SURFACE_STYLE, json!(one.value()))])), one);
+        }
+        let odd = device(&[(SURFACE_STYLE, json!("liquid"))]);
+        assert_eq!(style(&odd), Style::Standard);
+    }
+
+    #[test]
     fn a_size_out_of_range_is_held_to_it() {
         let d = device(&[
             ("fontSizeInterface", json!(40)),
@@ -396,5 +464,7 @@ mod tests {
         assert_eq!(kept("chatWidth", json!("comfortable")), Value::Null);
         assert_eq!(kept(SEPARATE, json!(false)), Value::Null);
         assert_eq!(kept("fontFamilySans", json!("")), Value::Null);
+        assert_eq!(kept(SURFACE_STYLE, json!("gradient-rim")), Value::Null);
+        assert_eq!(kept(SURFACE_STYLE, json!("flat")), json!("flat"));
     }
 }

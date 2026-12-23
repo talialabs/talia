@@ -7,7 +7,7 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native_client::appearance::{
-    CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
+    CONTRAST, Face, Style, Width, black_chrome, chat_width, contrast, size, style,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::{HIDE_WINDOW_CONTROLS, effort_bars};
@@ -692,6 +692,33 @@ fn font_smoothing_is_a_switch_on_a_mac_only() {
     assert_eq!(runtime.font_smoothing(), FontSmoothing::On);
     click(&mut runtime, "reset-font-smoothing");
     assert_eq!(runtime.font_smoothing(), FontSmoothing::Off);
+}
+
+#[test]
+fn a_style_is_chosen_by_its_picture_and_restored_with_the_rest() {
+    let (_home, mut runtime) = alone();
+    let standard = runtime.state.look(false).raised;
+    click(&mut runtime, "style-flat");
+    assert_eq!(style(main_of(&runtime).device()), Style::Flat);
+    assert_ne!(runtime.state.look(false).raised, standard);
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = said
+        .split("This will reset: ")
+        .nth(1)
+        .expect("the question");
+    assert!(
+        listed
+            .split('.')
+            .next()
+            .expect("its list")
+            .contains("Style")
+    );
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-confirm");
+    settle(&mut runtime);
+    assert_eq!(style(main_of(&runtime).device()), Style::Standard);
+    assert_eq!(runtime.state.look(false).raised, standard);
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::appearance::{self, Face, Width};
+use crate::appearance::{self, Face, Style, Width};
 use crate::details_card::items;
 use crate::layout_prefs;
 use crate::preferences::{self, Device};
@@ -134,6 +134,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     );
     list.device("Effort display", "effortDisplay");
     list.device("Render math", "mathRenderingEnabled");
+    list.add(
+        appearance::style(device) != Style::default(),
+        "Style",
+        Put::Forget(vec![appearance::SURFACE_STYLE]),
+    );
     list.device("Panel animations", appearance::PANEL_ANIMATION);
     list.device("Show usage consumed", "usageLimitsShowUsed");
     list.device("Time format", "timestampFormat");
