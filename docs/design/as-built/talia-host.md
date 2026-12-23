@@ -11,9 +11,10 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   no agent is run.
 - `server.getProcessDiagnostics`: the processes below the server, read from `/proc`
   when asked and named as upstream's monitor names them (never by command line).
-- `server.getHostResources`: CPU since the last asking, memory, the free room of
-  the disk with the server's files, and the local volumes (`mounts.rs`, checked
-  against upstream's parser by `tests/upstream/make-mounts.mjs`).
+- `server.getHostResources`: CPU over 200 ms, memory, the free room of the disk
+  with the server's files, and the local volumes. An answer holds for 5 s, as in
+  upstream (`tests/upstream/make-load.mjs`). The volumes (`mounts.rs`) are checked
+  against upstream's parser by `tests/upstream/make-mounts.mjs`.
 - `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
