@@ -167,7 +167,7 @@ pub struct Listing {
     bitbucket: Option<Bitbucket>,
     /// What reads those on Azure DevOps.
     azure: Option<AzurePages>,
-    gitcafe: Option<GitCafe>,
+    pub(crate) gitcafe: Option<GitCafe>,
     /// What reads those on TanStack Source.
     hosted: Option<Arc<Api>>,
     /// What reads those on Cursor Origin.
@@ -492,7 +492,9 @@ pub(crate) fn entry(repository: &Repository, row: &ListRow, viewer: &str, observ
 
 /// The repositories read over GitHub's API, and how many are on each host that
 /// is not.
-fn partition(found: Vec<(String, Repository)>) -> (Vec<Repository>, Vec<(String, String, usize)>) {
+pub(crate) fn partition(
+    found: Vec<(String, Repository)>,
+) -> (Vec<Repository>, Vec<(String, String, usize)>) {
     let mut supported = Vec::new();
     let mut unimplemented: Vec<(String, String, usize)> = Vec::new();
     for (kind, repository) in found {

@@ -527,17 +527,22 @@ Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` aga
 the network. No real host was asked.
 
 Acting: merge, close, reopen, draft, ready, landing and restacking a stack, and a review's verdict
-(`tests/upstream/gitcafe_write.mjs`); editing title, body and comments, labels, reviewers and
-reactions. A review takes no line comments, as upstream's. Unlike upstream: a write without an
-answer says it may have been done, a stack operation that stops says that lower layers may have
-landed, and a stack without a revision is not acted on.
+(`tests/upstream/gitcafe_write.mjs`). A review takes no line comments, as upstream's. Unlike
+upstream: a write without an answer says it may have been done, a stack operation that stops says
+that lower layers may have landed, and a stack without a revision is not acted on.
 
+- Capabilities name only what is built: no line comments in a review, as upstream has none.
+- Edits (`gitcafe_edit.rs`: title, body, a comment), labels, reviewers and reactions
+  (`gitcafe_people.rs`) and the menus of labels, authors and reviewers (those two and
+  `gitcafe_options.rs`, which `filterOptions` asks beside GitHub) are compared with upstream in
+  `tests/upstream/gitcafe_editing.mjs`. Unlike upstream: reviewers or labels cut short after ten
+  pages are not written back, which would take off the ones not read, and a reaction not found in a
+  list cut short is not said to be taken back.
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
 - Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
-  request, one opened as a thread ("Check out" says so), `ci_logs` and `ci_rerun`, and the label
-  and author menus, though the filters work.
+  request, one opened as a thread ("Check out" says so), `ci_logs` and `ci_rerun`.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
 
 ## TanStack Source: pull request pages, acting and publishing

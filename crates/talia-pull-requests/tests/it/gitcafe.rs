@@ -21,7 +21,7 @@ use crate::bitbucket::comparable;
 use crate::fake::Fake;
 use crate::list::Projects;
 
-const TOKEN: &str = "test-token";
+pub(crate) const TOKEN: &str = "test-token";
 
 /// The hosts, the CLI and Settings: every request is answered with what
 /// upstream was answered for it.
@@ -34,16 +34,16 @@ pub(crate) struct Stand {
 pub(crate) struct Asked {
     pub(crate) method: String,
     pub(crate) url: String,
-    authorization: String,
+    pub(crate) authorization: String,
     pub(crate) body: Option<Value>,
 }
 
 /// A request as one line. The order of the fields of a body does not matter.
-fn line(method: &str, url: &str, body: Option<&Value>) -> String {
+pub(crate) fn line(method: &str, url: &str, body: Option<&Value>) -> String {
     format!("{method} {url} {}", body.unwrap_or(&Value::Null))
 }
 
-fn sent(asked: &Value) -> Option<Value> {
+pub(crate) fn sent(asked: &Value) -> Option<Value> {
     let text = asked["sent"].as_str()?;
     Some(serde_json::from_str(text).unwrap())
 }

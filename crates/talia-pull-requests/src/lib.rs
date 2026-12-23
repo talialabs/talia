@@ -36,6 +36,7 @@ mod forgejo_page;
 mod gitcafe;
 mod gitcafe_edit;
 mod gitcafe_json;
+mod gitcafe_options;
 mod gitcafe_page;
 mod gitcafe_people;
 mod gitcafe_write;
