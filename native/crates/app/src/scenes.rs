@@ -124,6 +124,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
+    crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -912,6 +913,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("release-about", |app| {
         release_scenes::about(app, false, false)
     }),
+    ("release-about-dark", |app| {
+        release_scenes::about(app, true, false)
+    }),
     ("release-about-newer", |app| {
         release_scenes::about(app, false, true)
     }),
@@ -1045,14 +1049,18 @@ const FIRST: &[(&str, Scene)] = &[
         let thread = thread_of(Vec::new(), &[]);
         show(app, false, thread);
     }),
-    ("pairing", |app| {
-        app.dark = Some(false);
-        app.screen = Screen::Pairing(Box::new(Pairing::refused(
-            "http://127.0.0.1:4773/pair",
-            "There is no code in this link. Paste the whole line after “Pairing URL:”.",
-        )));
-    }),
+    ("pairing", |app| pairing(app, false)),
+    ("pairing-dark", |app| pairing(app, true)),
 ];
+
+/// The screen that asks for a server, with a link that was refused.
+fn pairing(app: &mut App, dark: bool) {
+    app.dark = Some(dark);
+    app.screen = Screen::Pairing(Box::new(Pairing::refused(
+        "http://127.0.0.1:4773/pair",
+        "There is no code in this link. Paste the whole line after “Pairing URL:”.",
+    )));
+}
 
 /// A real server, for the comparison with the web app (`native/looks`): the session of this home
 /// folder, the thread `TALIA_LOOKS_THREAD` open, and the time stopped at `TALIA_LOOKS_NOW`
@@ -1331,6 +1339,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
     }

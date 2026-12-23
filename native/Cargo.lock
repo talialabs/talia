@@ -3168,6 +3168,7 @@ name = "talia-native"
 version = "0.0.0"
 dependencies = [
  "arboard",
+ "base64",
  "hayro",
  "png",
  "qrcodegen",

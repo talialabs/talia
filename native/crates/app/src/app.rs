@@ -322,7 +322,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -1433,6 +1433,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     device_settings::tick(app, now, tx);
+    changed |= snapshot_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);

@@ -34,12 +34,24 @@ pub(crate) enum FileError {
     UnknownWorkspace(Value),
     /// Talia's own: the file is not as the client last read it.
     Changed,
+    /// Talia's own: git did not finish the worktree that the file is in. The
+    /// sentence for the user.
+    Unfinished(String),
 }
 
 impl FileError {
     /// The wire error. `verb` is "read" or "write", `cwd` and `relative_path`
     /// are the request's.
     pub(crate) fn wire(self, tag: &str, verb: &str, cwd: &str, relative_path: &str) -> Value {
+        if let Self::Unfinished(why) = self {
+            return json!({
+                "_tag": tag,
+                "cwd": cwd,
+                "relativePath": relative_path,
+                "failure": "operation_failed",
+                "message": why,
+            });
+        }
         if self == Self::Changed {
             return json!({
                 "_tag": "ProjectFileChangedError",
@@ -123,7 +135,7 @@ impl FileError {
                 )
             }
             // Returned above.
-            Self::Changed => Value::Null,
+            Self::Changed | Self::Unfinished(_) => Value::Null,
             Self::UnknownWorkspace(refusal) => {
                 put("failure", "workspace_path_outside_root");
                 refusal
