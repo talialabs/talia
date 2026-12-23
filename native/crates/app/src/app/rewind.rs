@@ -117,7 +117,11 @@ impl Main {
     /// Whether the open thread is being rewound: nothing is sent into it meanwhile.
     #[must_use]
     pub fn rewinding(&self) -> bool {
-        let tries = self.thread_id().and_then(|id| self.rewind.pending.get(id));
+        self.thread_id().is_some_and(|id| self.is_rewinding(id))
+    }
+
+    pub(super) fn is_rewinding(&self, thread: &str) -> bool {
+        let tries = self.rewind.pending.get(thread);
         tries.is_some_and(|tries| {
             let given_up = |one: &Pending| one.sent.as_ref().is_some_and(|sent| sent.given_up);
             !tries.iter().all(given_up)

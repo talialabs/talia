@@ -71,6 +71,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod ways;
 pub mod window_frame;
 pub mod workflows;
 
@@ -275,6 +276,7 @@ pub struct Main {
     pub threads: threads::State,
     pub turns: turns::State,
     pub unsent: unsent::State,
+    pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub thread_menu: thread_menu::State,
@@ -777,7 +779,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
+        main.note_ways_time(heard);
         changed |= main.take_news(tx);
+        changed |= main.send_held(tx);
+        changed |= main.follow_suggestion();
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
@@ -941,6 +946,7 @@ impl Main {
             threads: threads::State::default(),
             turns: turns::State::default(),
             unsent: unsent::State::default(),
+            ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             thread_menu: thread_menu::State::default(),
