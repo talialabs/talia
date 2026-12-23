@@ -97,6 +97,8 @@ pub mod thread;
 mod thread_pulls_scenes;
 pub mod thread_pulls_view;
 mod threads_scenes;
+pub mod trackers_scenes;
+pub mod trackers_view;
 pub mod turns_scenes;
 mod usage_chart;
 mod usage_limits_view;

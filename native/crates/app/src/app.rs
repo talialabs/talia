@@ -39,6 +39,7 @@ pub mod sign_in;
 pub mod terminal;
 pub mod thread_pulls;
 pub mod threads;
+pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod usage;
@@ -218,6 +219,7 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
+    pub trackers: trackers::State,
 }
 
 /// What was done on an approval card.
@@ -633,6 +635,7 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
+            trackers: trackers::State::default(),
         }
     }
 

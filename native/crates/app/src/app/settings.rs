@@ -20,6 +20,7 @@ pub enum Page {
     Providers,
     Threads,
     Scheduled,
+    SourceControl,
 }
 
 impl Page {
@@ -32,6 +33,7 @@ impl Page {
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
+            Self::SourceControl => "source-control",
         }
     }
 
@@ -43,6 +45,7 @@ impl Page {
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
+            Self::SourceControl => "Source control",
         }
     }
 }
@@ -129,6 +132,7 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_trackers();
     }
 
     pub fn close_settings(&mut self) {
@@ -136,6 +140,7 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_trackers();
     }
 
     #[must_use]

@@ -17,6 +17,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::sign_in_view;
+use crate::trackers_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -60,6 +61,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::SourceControl => trackers_view::page(look, main),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -124,6 +126,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(sign_in_view::dialogs(look, main, window))
+            .children(trackers_view::question(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now)),
     )
@@ -219,6 +222,7 @@ fn nav(look: &Look, page: Page) -> El {
         .child(item(Page::Providers, &icons::AGENT))
         .child(item(Page::Threads, &icons::THREADS))
         .child(item(Page::Scheduled, &icons::TIMER))
+        .child(item(Page::SourceControl, &icons::BRANCH))
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {

@@ -28,13 +28,32 @@ impl Refusal {
 }
 
 /// One request with one answer.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
     /// Sent again when the connection broke before the answer.
     pub(super) again: bool,
     pub(super) timeout: Duration,
+}
+
+/// A payload that carries a secret is not printed.
+impl std::fmt::Debug for Call {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let secret = self.payload["token"].is_string()
+            || self.payload["patch"]["sourceControlHosts"].is_object();
+        let mut shown = f.debug_struct("Call");
+        shown.field("method", &self.method);
+        if secret {
+            shown.field("payload", &"[redacted]");
+        } else {
+            shown.field("payload", &self.payload);
+        }
+        shown
+            .field("again", &self.again)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 impl Call {

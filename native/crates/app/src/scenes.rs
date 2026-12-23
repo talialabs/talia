@@ -48,6 +48,7 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 
@@ -187,6 +188,16 @@ pub const ALL: &[(&str, Scene)] = &[
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
+    }),
+    ("source-control", |app| trackers_scenes::page(app, false)),
+    ("source-control-dark", |app| {
+        trackers_scenes::page(app, true)
+    }),
+    ("source-control-token", |app| {
+        trackers_scenes::host(app, false)
+    }),
+    ("source-control-remove", |app| {
+        trackers_scenes::removal(app, false)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
