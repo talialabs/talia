@@ -493,7 +493,8 @@ impl Main {
             self.refold();
         }
         let thread = self.held().map(|held| held.thread.clone());
-        if self.is_front() && left {
+        // After a start, or from a tab without a thread, nobody has asked for this one yet.
+        if self.is_front() && (left || self.own_thread().is_none()) {
             let streamed = thread.and_then(|id| self.streamed_thread(&id));
             self.act(Action::Open(streamed));
         }

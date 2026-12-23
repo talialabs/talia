@@ -55,6 +55,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "a page's number is its own, and it can be over the window",
     ),
     ("tidy_view.rs", 1, "the pane is in the key"),
+    (
+        "tabs_view.rs",
+        2,
+        "one device's tab is renamed at a time: leaving the field ends it",
+    ),
     ("row_menu.rs", 1, "the list of threads is there once"),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
