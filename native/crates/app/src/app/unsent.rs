@@ -236,8 +236,9 @@ impl Main {
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
         self.restore_line_comments(&thread, one.comments);
+        // What was on its way may have arrived.
         if !one.sending.is_empty() {
-            self.notice = Some(format!("Not sent. {CLOSED}"));
+            self.say_not_sent(&thread, CLOSED, true);
         }
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
@@ -317,6 +318,7 @@ impl Main {
             self.set_draft_words("");
         }
         self.drafts.remove(thread);
+        self.doubts.remove(thread);
         self.forget_line_comments(thread);
         self.field.forget(thread);
         self.field.take(thread);
