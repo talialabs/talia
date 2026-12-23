@@ -67,8 +67,6 @@ upstream. What covers a target is never told: it can be a password field with it
 
 Less than upstream:
 
-- A frame in a process of its own: its console and network entries are not recorded, and a drag
-  inside one was not tried.
 - An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
 
 ## Frames in a process of their own
@@ -78,18 +76,32 @@ with no site isolation flag, nor do we), where the tab's session reaches it. A f
 when its answer asks for that (`Origin-Agent-Cluster: ?1`, as sign-in pages send it), which is
 also how the tests get one. `browser/frames.rs` has the browser attach a session to each, nested
 ones too, holds it until it is set up, and forgets it when the frame leaves that process.
-Its file picker, the person's and the agent's, and copy and cut in it work as in the page.
+Its file picker, the person's and the agent's, and copy and cut in it work as in the page, and so
+do the agent's `upload` with a locator and a drag inside it, the mouse's and HTML's own. Its
+console and network entries are recorded with the page's, as upstream's Playwright records them.
 
 - A snapshot reads each frame's tree and its hidden values in one world, so both are of the same
   document. A frame whose content would be in the tree without its hidden values having been read
   fails the snapshot ("didn't answer"), one that answers nothing stays empty, and a frame that came
   after the capture began is not shown.
+  The call that reads a tree, and the one that reads the page's visible text, also return the
+  hidden values, which are masked with the rest: a password filled in and cleared between the two
+  other readings is not shown (upstream shows it). A value of one frame that another frame shows
+  and that is gone before either is read for it is still a gap.
 - Element boxes are each frame's own, not the page's, as upstream's Playwright gives them.
 - To point into a frame, the places of the frames above it are added up (`way_to`), each of them is
   asked whether something lies over the next one, and typing focuses them from the top. A turned or
   scaled frame is not asked; in one that is apart nothing is clicked, as the browser tells places
-  within it as if it were not. A page that moves a frame between the last look and the press can
-  still make the click miss (upstream guards the press in the target's document; we do not).
+  within it as if it were not.
+- A click, a hover and a drag's press are guarded in the target's document by Playwright's hit
+  target interceptor, in frames and in the page: when the first event would arrive on something
+  else, none of them gets through and the action is tried again. A press that lands in another
+  document, as when a frame moves from under the pointer altogether, is not seen by it, and is
+  reported as done, as upstream. All events of a click are sent before the first answer is waited
+  for, as Playwright's click, so an action given up leaves no release to follow once the guard is
+  gone; a dialog that opens on the press can then have Chromium drop the release. A guard set up
+  after that stops itself when the action would have ended. What the interceptor says about an
+  element in the way stays in the page.
 
 ## Recordings
 
@@ -213,7 +225,12 @@ While a page moves (four pictures in 300 ms) a viewer's screencast is half the s
 quality 50, and 200 ms after the last picture it is full size again with a sharp still
 (`motion.rs`, its counting held against the timings of upstream's two tests). A still is taken
 whole and shrunk in the page to what the viewer takes: with a clip scale Chromium laid the page
-out at the picture's size, for good when two were taken at once. A service worker is
+out at the picture's size, for good when two were taken at once. The sharp still of a page at
+rest is taken beside the live pictures, and taken again after the next rest when a newer one beat
+it. A still, a snapshot and a recording's two single pictures of a tab are taken one at a time, as
+upstream's capture lock has them; upstream also pauses the screencasts for a snapshot and holds the
+lock over the whole start and stop of a recording, talia does neither. With a dialog open the
+headless shell answers no capture, so a viewer that joins then gets no still. A service worker is
 given a `setAppBadge` that does nothing before it starts, as the headless shell would end it for
 asking (upstream's `stubWorkerBadges`).
 To be that early the browser holds what is new until it is resumed, and it holds a window a script
@@ -231,6 +248,10 @@ Not built:
 
 Less than upstream:
 
+- A drag whose press was held back is given up with the guard stopped before the button is let go.
+  Whether the page can then see a click of it is suspected only.
+- The network entries forget all requests in flight once 2,000 are remembered, so a request that
+  was begun before and fails after that has no entry.
 - A download begun by a frame inside another site's frame, which Chromium runs apart, finds no tab
   and is stopped. All tabs together may keep 20 files of 1 GiB each, as upstream.
 - The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle

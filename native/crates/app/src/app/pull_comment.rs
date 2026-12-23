@@ -1,5 +1,5 @@
 //! "Fix" on a remark of a pull request: its words and chips into the thread beside the page, else
-//! into a new one in the project. Nothing is sent: the person reads it over first.
+//! into a new one on the request's own checkout. Nothing is sent: the person reads it over first.
 
 use talia_native_client::pull_comment::{self, Finding};
 use talia_native_client::pull_talk::{Item, Remark, Talk, Thread};
@@ -25,7 +25,7 @@ fn remark_of<'a>(talk: &'a Talk, id: &str) -> Option<&'a Remark> {
 impl Main {
     /// "Fix" on the remark `id`, of the thread named: one on a line goes as a whole.
     pub fn fix_pull_finding(&mut self, page: &str, thread: Option<&str>, id: &str) {
-        let Some((project, number)) = self.pull_asked(page) else {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
             return;
         };
         let here = self.hands_off();
@@ -42,21 +42,20 @@ impl Main {
                 None => return,
             },
         };
-        let Some((prompt, records)) = pull_comment::fix(detail, number, finding, here) else {
+        let Some((prompt, records)) = pull_comment::fix(detail, shown.number, finding, here) else {
             return;
         };
-        let into = if here {
-            self.thread_id().map(str::to_owned)
-        } else {
-            self.asked_thread(&project)
-        };
-        let Some(into) = into else { return };
-        self.write_for_thread(
-            &into,
-            &prompt,
-            records,
-            "Added to the composer",
-            "The task is in the composer. Read it over, then send.",
-        );
+        if !here {
+            let url = detail.url.clone();
+            self.hand_to_checkout(&shown, &url, prompt, records);
+        } else if let Some(into) = self.thread_id().map(str::to_owned) {
+            self.write_for_thread(
+                &into,
+                &prompt,
+                records,
+                "Added to the composer",
+                "The task is in the composer. Read it over, then send.",
+            );
+        }
     }
 }
