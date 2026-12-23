@@ -113,8 +113,9 @@ Upstream has bodies in its own process; a second process adds ways for a step to
   never returns holds it until the switch is turned off.
 - Requests go on descriptor 3 (`/bin/sh` moves them there); a step's program has no stdin.
 - A new server ends the process group its predecessor's host left, when a process of it carries
-  that host's mark (`workflow-host/group` in the state folder). It needs `/proc`, so on macOS
-  nothing does this yet.
+  that host's mark (`workflow-host/group` in the state folder). On macOS the mark is read through
+  `sysinfo`; macOS does not show the environment of its own programs, so a group of which only
+  those are left (the `node` host gone) stays.
 - A step under way is not interrupted: a saved definition, the switch and a server stop let it
   end and keep its result, as upstream's uninterruptible activities do. What can still run it, and
   what it wrote, a second time: the switch or a stop while it takes more than 10 s longer (its host
