@@ -12,6 +12,8 @@ pub mod open_vsx;
 mod published;
 mod vscode;
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use icu_normalizer::ComposingNormalizerBorrowed;
@@ -519,25 +521,56 @@ pub fn parse_value(value: &Value) -> Result<Theme, Refused> {
     })
 }
 
+type Read = Option<(Value, Rc<[Theme]>)>;
+
+thread_local! {
+    /// The library as it was last read: one drawing asks for it many times, and reading a theme
+    /// costs some milliseconds.
+    static READ: RefCell<Read> = const { RefCell::new(None) };
+    static READS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How often a library was read on this thread, for a test.
+#[must_use]
+pub fn reads() -> u64 {
+    READS.get()
+}
+
+fn library(device: &Device) -> Rc<[Theme]> {
+    let Some(held) = device.kept(LIBRARY) else {
+        return Rc::default();
+    };
+    READ.with_borrow_mut(|read| {
+        if let Some((of, themes)) = read
+            && of == held
+        {
+            return Rc::clone(themes);
+        }
+        READS.set(READS.get() + 1);
+        let mut themes: Vec<Theme> = Vec::new();
+        let all = held.as_array().into_iter().flatten();
+        for theme in all.filter_map(|one| parse_value(one).ok()) {
+            if themes.len() < MOST_THEMES && themes.iter().all(|one| one.id != theme.id) {
+                themes.push(theme);
+            }
+        }
+        let themes: Rc<[Theme]> = themes.into();
+        *read = Some((held.clone(), Rc::clone(&themes)));
+        themes
+    })
+}
+
 /// The themes this device installed; what of them does not read is left out.
 #[must_use]
 pub fn installed(device: &Device) -> Vec<Theme> {
-    let held = device.value(LIBRARY);
-    let all = held.as_array().into_iter().flatten();
-    let mut themes: Vec<Theme> = Vec::new();
-    for theme in all.filter_map(|one| parse_value(one).ok()) {
-        if themes.len() < MOST_THEMES && themes.iter().all(|one| one.id != theme.id) {
-            themes.push(theme);
-        }
-    }
-    themes
+    library(device).to_vec()
 }
 
 #[must_use]
 pub fn find(device: &Device, id: &str) -> Option<Theme> {
     let built = built_in().iter().find(|one| one.id == id).cloned();
     built
-        .or_else(|| installed(device).into_iter().find(|one| one.id == id))
+        .or_else(|| library(device).iter().find(|one| one.id == id).cloned())
         .or_else(|| published::one(device, id))
 }
 

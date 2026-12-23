@@ -3106,9 +3106,17 @@ app does not.
 as the web app asks from the page: up to eight openly licensed extensions, the
 package checked against its SHA-256 and the ZIP limits, read in memory only.
 `include` and `.tmTheme` files of a package are read. An installed package is
-replaced as a whole, after a question. A download cannot be stopped; closing the
-dialog drops its result. `tests/upstream/open_vsx.mjs` records the web app's own
-answers. No test asks the real registry.
+replaced as a whole, after a question. An import ends after two minutes (the web
+app waits on) and when its dialog closes. The registry's name, publisher and
+description are one line of at most 100, 100 and 300 letters, without control and
+direction characters; "Source" says its host in its hover text. The library of
+themes is parsed once for each change of it (`themes::reads` counts it for a test).
+`tests/upstream/open_vsx.mjs` records the web app's own answers. No test asks the
+real registry.
+
+A theme whose `menu.background` or list backgrounds are as light as its text stays
+unreadable on menus and chosen rows: the web app takes those colours the same way
+and writes on them with the theme's text colour, so this is left as it is there.
 
 #### How a theme looks before it is chosen
 
