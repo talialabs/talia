@@ -12,12 +12,11 @@ use talia_contracts_rpc::{
     VcsUnsupportedOperationError,
 };
 use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings, resolve_path};
+use talia_kernel::FolderLease;
 
-use crate::broadcaster::real_folder;
 use crate::error::{self, Result, VcsError};
 use crate::feature::Services;
 use crate::guard::assert_checkout_idle;
-use crate::leases::CheckoutLease;
 use crate::rpc::encode;
 use crate::settings;
 use crate::tasks;
@@ -35,14 +34,14 @@ impl Services {
 
     /// The right to move the checkout of `cwd`. Projects inside one repository
     /// and other names of its folder share it.
-    async fn checkout_lease(&self, operation: &str, cwd: &str) -> Result<CheckoutLease> {
+    async fn checkout_lease(&self, operation: &str, cwd: &str) -> Result<FolderLease> {
         let repository = self.workflow.repository(operation, cwd).await?;
-        let root = real_folder(&repository.root_path.to_string_lossy()).await;
+        let root = repository.root_path.to_string_lossy();
         Ok(self.leases.checkout(&root).await)
     }
 
     /// The same, refused while a thread works there.
-    async fn idle_checkout(&self, operation: &str, cwd: &str) -> Result<CheckoutLease> {
+    async fn idle_checkout(&self, operation: &str, cwd: &str) -> Result<FolderLease> {
         let lease = self.checkout_lease(operation, cwd).await?;
         assert_checkout_idle(&self.store, &self.workflow, operation, cwd).await?;
         Ok(lease)
@@ -177,7 +176,7 @@ impl Services {
         let hold = first
             .as_ref()
             .map_or(target.clone(), |it| it.project_path.clone().into());
-        let _one = self.restores.hold(&hold).await;
+        let _one = self.leases.folder(&hold).await;
         // Read again: another add or removal may have changed the folder while
         // this waited.
         let found = match first {

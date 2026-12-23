@@ -4,21 +4,22 @@
 
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value, json};
 use talia_prims::Clock;
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::install::{behind, which};
 use crate::{
-    Install, Maintenance, Program, Update, installed_version, latest, machine_lock, runs, semver,
-    update_to,
+    Action, Install, Maintenance, Program, Source, Update, installed_version, latest, machine_lock,
+    runs, semver, update_to,
 };
 
 const RESTART: &str =
@@ -54,12 +55,67 @@ pub trait Instances: Send + Sync {
     async fn close_idle(&self, instances: &[String]);
     /// The list as clients are shown it.
     fn list(&self) -> Vec<Value>;
+    /// Checks every instance again and returns the list.
+    async fn refresh(&self) -> Vec<Value>;
     /// Puts `state` on the instances as their `updateState`.
     fn show(&self, instances: &[String], state: Option<Value>);
     /// Checks the instance again and returns its snapshot.
     async fn check(&self, instance: &str) -> Option<Value>;
     /// Whether an agent of any of these instances is working.
     async fn working(&self, instances: &[String]) -> bool;
+    /// Whether the model manifest rates `version` of `driver` as broken or
+    /// unsupported.
+    fn incompatible(&self, _driver: &str, _version: &str) -> bool {
+        false
+    }
+}
+
+/// What an update that nobody asked for is for: it goes on only while `gate`
+/// is open and `release` is still the newest one, and otherwise leaves the
+/// instances as it found them.
+struct Unattended {
+    release: String,
+    gate: Arc<dyn Gate>,
+    /// The `updateState` to put back.
+    before: Option<Value>,
+}
+
+impl Unattended {
+    /// An installer that names no release before it installs is trusted with
+    /// the one that was waited for.
+    async fn may_start(&self, latest: Option<&str>) -> bool {
+        let plain = |version: &str| version.strip_prefix('v').unwrap_or(version).to_owned();
+        latest.is_none_or(|latest| plain(latest) == plain(&self.release)) && self.gate.open().await
+    }
+}
+
+/// Whether the server may update a provider now without anybody asking.
+#[async_trait]
+pub trait Gate: Send + Sync {
+    async fn open(&self) -> bool;
+}
+
+/// The installers that run, by process group.
+#[derive(Default)]
+struct Installers {
+    /// The server is stopping: none may start.
+    stopping: bool,
+    running: HashSet<Pid>,
+}
+
+/// One installer's processes, killed if their command is given up.
+struct Installing<'a> {
+    runner: &'a Runner,
+    group: latest::Group,
+}
+
+impl Drop for Installing<'_> {
+    fn drop(&mut self) {
+        // Still set, so not waited for: the group kills as it is dropped.
+        if let Some(pid) = self.group.0 {
+            lock(&self.runner.installers).running.remove(&pid);
+        }
+    }
 }
 
 pub struct Runner {
@@ -70,6 +126,7 @@ pub struct Runner {
     /// The installations whose update has been asked for and not ended.
     asked: Mutex<HashSet<String>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    installers: Mutex<Installers>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -81,6 +138,20 @@ fn key(driver: &str, update: &Update) -> String {
     let mut key = vec![driver, &update.lock_key, &update.executable];
     key.extend(update.args.iter().map(String::as_str));
     key.join("\0")
+}
+
+/// The installation an update would replace: its lock, and what tells it
+/// apart. None where the server updates nothing.
+fn target(driver: &str, install: &Install) -> Option<(String, String)> {
+    match &install.action {
+        Action::Run(update) => Some((update.lock_key.clone(), key(driver, update))),
+        Action::Download { .. } => {
+            let lock = format!("{driver}-managed");
+            let key = [driver, &lock].join("\0");
+            Some((lock, key))
+        }
+        Action::Manual { .. } => None,
+    }
 }
 
 /// The mark of an asked update, taken back however the update ends.
@@ -101,6 +172,7 @@ struct Run {
     lock_key: String,
     shown_on: Vec<String>,
     started: Option<String>,
+    unattended: Option<Unattended>,
 }
 
 impl Runner {
@@ -125,6 +197,7 @@ impl Runner {
             drain,
             asked: Mutex::default(),
             locks: Mutex::default(),
+            installers: Mutex::default(),
         })
     }
 
@@ -148,9 +221,27 @@ impl Runner {
         );
     }
 
+    /// Leaves the instances as they were before an update that nobody asked
+    /// for and that is dropped.
+    fn put_back(&self, run: &Run) {
+        let before = run.unattended.as_ref().and_then(|it| it.before.clone());
+        self.instances.show(&run.shown_on, before);
+    }
+
+    /// The installation that the instance runs, as one name. Instances that
+    /// share a program share it.
+    pub(crate) async fn installation(&self, instance: &str) -> Option<String> {
+        let (program, install) = self.install(instance).await?;
+        target(&program.driver, &install).map(|(_, key)| key)
+    }
+
+    pub(crate) fn instances(&self) -> &dyn Instances {
+        &*self.instances
+    }
+
     async fn install(&self, instance: &str) -> Option<(Program, Install)> {
         let program = self.instances.program(instance)?;
-        let install = self.maintenance.resolve(&program).await?;
+        let install = self.maintenance.resolve_now(&program).await?;
         Some((program, install))
     }
 
@@ -189,28 +280,53 @@ impl Runner {
         instance: &str,
         target_version: Option<&str>,
     ) -> Result<Vec<Value>, &'static str> {
+        let targeted = target_version.is_some();
+        self.start(instance, targeted, None).await?;
+        Ok(self.instances.list())
+    }
+
+    /// The update that nobody asked for, of `release` and of no other.
+    pub(crate) async fn update_unattended(
+        self: &Arc<Self>,
+        instance: &str,
+        release: &str,
+        gate: Arc<dyn Gate>,
+    ) -> Result<(), &'static str> {
+        let list = self.instances.list();
+        let shown = list.iter().find(|it| it["instanceId"] == instance);
+        let unattended = Unattended {
+            release: release.to_owned(),
+            gate,
+            before: shown.and_then(|it| it.get("updateState")).cloned(),
+        };
+        self.start(instance, false, Some(unattended)).await
+    }
+
+    async fn start(
+        self: &Arc<Self>,
+        instance: &str,
+        targeted: bool,
+        unattended: Option<Unattended>,
+    ) -> Result<(), &'static str> {
         let (program, install) = self.install(instance).await.ok_or(UNSUPPORTED)?;
-        let target = key(&program.driver, &install.update);
-        if !lock(&self.asked).insert(target.clone()) {
+        let (lock_key, asked_for) = target(&program.driver, &install).ok_or(UNSUPPORTED)?;
+        if !lock(&self.asked).insert(asked_for.clone()) {
             return Err(RUNNING);
         }
         let asked = Asked {
             runner: Arc::clone(self),
-            key: target.clone(),
+            key: asked_for.clone(),
         };
         let mut run = Run {
             instance: instance.to_owned(),
             driver: program.driver.clone(),
-            lock_key: install.update.lock_key.clone(),
+            lock_key,
             shown_on: Vec::new(),
             started: None,
+            unattended,
         };
-        // Node's `os.tmpdir()`, so that T3 Code looks where talia does.
-        let temporary = program.server.get(std::ffi::OsStr::new("TMPDIR"));
-        let temporary = temporary.filter(|folder| !folder.is_empty());
-        let temporary = temporary.map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+        let temporary = crate::temporary(&program.server);
         let runner = Arc::clone(self);
-        let targeted = target_version.is_some();
         // Nothing is awaited between the mark and the task: a caller that stops
         // waiting must not leave the mark behind.
         let task = tokio::spawn(async move {
@@ -218,7 +334,7 @@ impl Runner {
             let others = runner.instances.enabled();
             run.shown_on = runner
                 .sharing(&run, others, |other, its| {
-                    key(&other.driver, &its.update) == target
+                    target(&other.driver, its).is_some_and(|(_, key)| key == asked_for)
                 })
                 .await;
             let shared = Arc::clone(lock(&runner.locks).entry(run.lock_key.clone()).or_default());
@@ -234,22 +350,43 @@ impl Runner {
                 }
             };
             let folder = machine_lock::folder(&temporary, &run.lock_key);
-            let _machine = machine_lock::acquire(folder, &runner.clock, || queued(&run)).await;
+            let machine = machine_lock::acquire(folder, &runner.clock, || queued(&run)).await;
+            // Upstream goes on without the lock; an update that nobody asked
+            // for does not.
+            if machine.is_none() && run.unattended.is_some() {
+                return runner.put_back(&run);
+            }
             runner.run(&mut run, &temporary, targeted).await;
         });
         if let Err(error) = task.await {
             tracing::error!(%error, "a provider update ended badly");
         }
-        Ok(self.instances.list())
+        Ok(())
     }
 
-    /// Why `latest` is not installed, for a provider that talia runs only up to
-    /// some release.
-    fn refused(install: &Install, latest: Option<&str>) -> Option<&'static str> {
+    /// Running work did not end. An update that nobody asked for is dropped
+    /// without a word.
+    fn busy(&self, run: &Run) {
+        match run.unattended {
+            Some(_) => self.put_back(run),
+            None => self.state(run, "failed", BUSY, None),
+        }
+    }
+
+    /// Why `latest` is not installed: the manifest says that it does not work,
+    /// or nobody can say which release a provider would get that talia runs
+    /// only up to some one.
+    fn refused(&self, run: &Run, install: &Install, latest: Option<&str>) -> Option<&'static str> {
+        if latest.is_some_and(|latest| self.instances.incompatible(&run.driver, latest)) {
+            return Some(INCOMPATIBLE);
+        }
         match latest {
-            _ if !limited(install) => None,
+            _ if !limited(install) && install.source != Source::Antigravity => None,
             None => Some(UNVERIFIED),
-            Some(latest) => (!runs(install.package, latest)).then_some(INCOMPATIBLE),
+            Some(latest) => {
+                let runs = install.package.is_none_or(|package| runs(package, latest));
+                (!runs).then_some(INCOMPATIBLE)
+            }
         }
     }
 
@@ -258,16 +395,29 @@ impl Runner {
         self.state(run, "running", "Checking for the latest version", None);
         // The program may have changed while another update ran.
         let fresh = self.install(&run.instance).await;
-        let Some((_, install)) = fresh.filter(|(_, it)| it.update.lock_key == run.lock_key) else {
+        let same = |it: &(Program, Install)| {
+            target(&run.driver, &it.1).is_some_and(|(lock, _)| lock == run.lock_key)
+        };
+        let Some((_, install)) = fresh.filter(same) else {
             return self.state(run, "failed", CHANGED, None);
         };
         if targeted {
             let why = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
             return self.state(run, "failed", why, None);
         }
+        let Some(planned) = install.update().cloned() else {
+            return self.download(run, &install).await;
+        };
         let latest = self.maintenance.latest.of(&install, true).await;
-        if let Some(why) = Self::refused(&install, latest.as_deref()) {
+        if let Some(why) = self.refused(run, &install, latest.as_deref()) {
             return self.state(run, "failed", why, None);
+        }
+        // The wait for another installer can outlast the reason the update was
+        // started, and a newer release can have landed.
+        if let Some(unattended) = &run.unattended
+            && !unattended.may_start(latest.as_deref()).await
+        {
+            return self.put_back(run);
         }
         let before = self.instances.check(&run.instance).await;
         if let (Some(snapshot), Some(latest)) = (&before, &latest)
@@ -289,18 +439,20 @@ impl Runner {
             "Waiting for running provider work to finish.",
             None,
         );
-        let lock_key = install.update.lock_key.clone();
+        let lock_key = planned.lock_key.clone();
         // Those that are off too: they may still have an agent running.
         let others = self.instances.configured();
         let users = self
-            .sharing(run, others, |_, its| its.update.lock_key == lock_key)
+            .sharing(run, others, |_, its| {
+                its.update().is_some_and(|it| it.lock_key == lock_key)
+            })
             .await;
         // Before the wait, so that no turn starts from here to the end.
         let _held = self.instances.hold(&users);
         let mut waited = Duration::ZERO;
         while self.instances.working(&users).await {
             if waited >= self.drain {
-                return self.state(run, "failed", BUSY, None);
+                return self.busy(run);
             }
             let step = Duration::from_millis(250);
             tokio::time::sleep(step).await;
@@ -308,17 +460,52 @@ impl Runner {
         }
         // The wait can be long: whose installation is it now?
         let now = self.install(&run.instance).await;
-        let same = |it: &Install| key(&run.driver, &it.update) == key(&run.driver, &install.update);
+        let same = |it: &Install| {
+            let now = it.update().map(|update| key(&run.driver, update));
+            now == Some(key(&run.driver, &planned))
+        };
         if !now.is_some_and(|(_, it)| same(&it)) {
             return self.state(run, "failed", CHANGED, None);
+        }
+        // `agy update` takes whatever its channel names by now.
+        if install.source == Source::Antigravity {
+            self.state(run, "running", "Checking for the latest version", None);
+            if self.maintenance.latest.of(&install, true).await.is_none() {
+                return self.state(run, "failed", UNVERIFIED, None);
+            }
+        }
+        // The wait can also outlast the newest release. A refresh meanwhile
+        // moves what `brew upgrade` installs, so Homebrew is asked again and
+        // kept from being refreshed until it has run.
+        let brew = self.maintenance.latest.held_brew(&install).await;
+        let held = brew.as_ref().map(|(_, version)| version.clone());
+        if let Some(version) = &held
+            && let Some(why) = self.refused(run, &install, version.as_deref())
+        {
+            return self.state(run, "failed", why, None);
+        }
+        // Or the reason for an update that nobody asked for.
+        if let Some(unattended) = &run.unattended {
+            let again = match &held {
+                Some(version) => version.clone(),
+                None => self.maintenance.latest.of(&install, true).await,
+            };
+            if !unattended.may_start(again.as_deref()).await {
+                return self.put_back(run);
+            }
+            // Where talia runs a provider only up to some release, one that
+            // cannot be named is not taken.
+            if let Some(why) = self.refused(run, &install, again.as_deref()) {
+                return self.state(run, "failed", why, None);
+            }
         }
         // An idle agent reads files of the program that is replaced.
         self.instances.close_idle(&users).await;
         // One that a turn took meanwhile was not ended.
         if self.instances.working(&users).await {
-            return self.state(run, "failed", BUSY, None);
+            return self.busy(run);
         }
-        let mut update = update_to(&install, latest.as_deref());
+        let mut update = update_to(&planned, install.package, latest.as_deref());
         // OpenCode's installer takes the newest release of any major unless one
         // is named.
         if update.lock_key == "opencode-native"
@@ -327,7 +514,10 @@ impl Runner {
         {
             update.args.insert(at + 1, latest.clone());
         }
-        let said = match self.command(run, temporary, &update).await {
+        let ran = self.command(run, temporary, &update).await;
+        // The check that follows asks Homebrew again.
+        drop(brew);
+        let said = match ran {
             Ok(said) => said,
             Err(why) => return self.state(run, "failed", &why, None),
         };
@@ -336,24 +526,81 @@ impl Runner {
             tracing::warn!(command = %describe(&update), code = ?said.code, "a provider update failed");
             return self.state(run, "failed", &said.failure(), output);
         }
+        self.verify(run, output).await;
+    }
+
+    /// The server's download lands beside the release that open sessions hold,
+    /// so nothing stops for it (`managedUpdate`).
+    async fn download(&self, run: &Run, planned: &Install) {
+        if let Some(unattended) = &run.unattended
+            && let Action::Download { newest, .. } = &planned.action
+            && !unattended.may_start(newest.as_deref()).await
+        {
+            return self.put_back(run);
+        }
+        if let Action::Download {
+            newest: Some(newest),
+            ..
+        } = &planned.action
+            && self.instances.incompatible(&run.driver, newest)
+        {
+            return self.state(run, "failed", INCOMPATIBLE, None);
+        }
+        let snapshot = self.instances.check(&run.instance).await;
+        let works = snapshot.is_some_and(|it| it["installed"] == true && it["status"] != "error");
+        let found = self.install(&run.instance).await;
+        if let Some((_, install)) = &found
+            && let Action::Download {
+                installed: Some(installed),
+                newest: Some(newest),
+                versions,
+            } = &install.action
+            && !behind(installed, newest, *versions)
+            && works
+        {
+            return self.state(run, "succeeded", "Already up to date.", None);
+        }
+        self.state(run, "running", "Installing the latest version", None);
+        let Some(downloads) = self.maintenance.latest.downloads() else {
+            return self.state(run, "failed", UNSUPPORTED, None);
+        };
+        let told = |step: String| self.state(run, "running", &step, None);
+        if let Err(why) = downloads.install(&run.driver, &told).await {
+            return self.state(run, "failed", &why, None);
+        }
+        self.verify(run, None).await;
+    }
+
+    /// What the update left behind.
+    async fn verify(&self, run: &Run, output: Option<String>) {
         self.state(run, "running", "Verifying the installed version", None);
+        let snapshot = self.instances.check(&run.instance).await;
         let after = self.install(&run.instance).await;
         let latest = match &after {
             Some((_, install)) => self.maintenance.latest.of(install, true).await,
             None => None,
         };
-        let snapshot = self.instances.check(&run.instance).await;
+        let behind_its_download = after.as_ref().is_some_and(|(_, install)| {
+            matches!(
+                &install.action,
+                Action::Download { installed, newest: Some(newest), versions }
+                    if installed
+                        .as_ref()
+                        .is_none_or(|installed| behind(installed, newest, *versions))
+            )
+        });
         let broken = snapshot.as_ref().is_none_or(|snapshot| {
             snapshot["installed"] != true
                 || snapshot["status"] == "error"
                     && (snapshot["auth"]["status"] != "unauthenticated"
                         || snapshot["version"].as_str().is_none())
         });
-        let outdated = snapshot.as_ref().is_some_and(|snapshot| {
-            installed_version(snapshot)
-                .zip(latest.as_deref())
-                .is_some_and(|(version, latest)| semver::compare(version, latest).is_lt())
-        });
+        let outdated = behind_its_download
+            || snapshot.as_ref().is_some_and(|snapshot| {
+                installed_version(snapshot)
+                    .zip(latest.as_deref())
+                    .is_some_and(|(version, latest)| semver::compare(version, latest).is_lt())
+            });
         let cannot_start = snapshot
             .as_ref()
             .filter(|snapshot| snapshot["status"] == "error")
@@ -389,6 +636,17 @@ impl Runner {
         self.state(run, status, &message, output);
     }
 
+    /// Kills the installers that run and lets no other start, as upstream's
+    /// server does when it stops.
+    pub fn stop_installers(&self) {
+        let mut installers = lock(&self.installers);
+        installers.stopping = true;
+        for pid in &installers.running {
+            // Gone already when the installer ended by itself.
+            let _ = kill_process_group(*pid, Signal::KILL);
+        }
+    }
+
     /// Runs the update with nothing on its input, showing its last line.
     async fn command(
         &self,
@@ -403,9 +661,14 @@ impl Runner {
             None,
         );
         // By the whole environment's `PATH`, not this process's.
-        let program = talia_claude_cli::executable::find_on_path(&update.executable, &update.env)
+        let program = which(&update.executable, &update.env)
             .unwrap_or_else(|| update.executable.clone().into());
         let mut env = update.env.clone();
+        if update.lock_key == "homebrew" {
+            // `brew upgrade` would refresh first and install another release
+            // than the one that was checked.
+            env.insert("HOMEBREW_NO_AUTO_UPDATE".into(), "1".into());
+        }
         let brew_limits = std::ffi::OsString::from("HOMEBREW_CURLRC");
         // Removed when the command has ended.
         let _limits = if update.lock_key == "homebrew" && !env.contains_key(&brew_limits) {
@@ -426,12 +689,28 @@ impl Runner {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
-        let mut child = command.spawn().map_err(|error| {
-            format!(
-                "Failed to run update command {}: {error}",
-                update.executable
-            )
-        })?;
+        let (mut child, mut installing) = {
+            // Held while it starts, so that a stop kills it or keeps it from
+            // starting.
+            let mut installers = lock(&self.installers);
+            if installers.stopping {
+                return Err("The server is stopping.".to_owned());
+            }
+            let child = command.spawn().map_err(|error| {
+                format!(
+                    "Failed to run update command {}: {error}",
+                    update.executable
+                )
+            })?;
+            let pid = child.id().and_then(|id| i32::try_from(id).ok());
+            let pid = pid.and_then(Pid::from_raw);
+            installers.running.extend(pid);
+            let installing = Installing {
+                runner: self,
+                group: latest::Group(pid),
+            };
+            (child, installing)
+        };
         let (send, mut chunks) = mpsc::channel(64);
         if let Some(stdout) = child.stdout.take() {
             tokio::spawn(pipe(stdout, false, send.clone()));
@@ -465,6 +744,9 @@ impl Runner {
             }
         }
         let status = child.wait().await.map_err(|error| error.to_string())?;
+        if let Some(pid) = installing.group.0.take() {
+            lock(&self.installers).running.remove(&pid);
+        }
         said.code = status.code();
         Ok(said)
     }
@@ -488,7 +770,9 @@ fn server_is_older(run: &Run, snapshot: &Value) -> bool {
 
 /// Whether talia runs this provider's releases only up to some one.
 fn limited(install: &Install) -> bool {
-    !runs(install.package, "2.0.0")
+    install
+        .package
+        .is_some_and(|package| !runs(package, "2.0.0"))
 }
 
 async fn pipe(mut from: impl AsyncRead + Unpin, error: bool, to: mpsc::Sender<(bool, Vec<u8>)>) {

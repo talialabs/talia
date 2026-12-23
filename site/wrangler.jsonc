@@ -1,0 +1,9 @@
+{
+  // `wrangler deploy` in this folder puts public/ online. The domains belong to the worker already and are not listed here.
+  "name": "talialabs-site",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" }
+}

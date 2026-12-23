@@ -246,6 +246,7 @@ pub(crate) async fn open(
         lifecycle: Default::default(),
         changed: Notify::new(),
         ended: CancellationToken::new(),
+        copies: Default::default(),
         instance: Arc::clone(&instance),
     });
     // Nothing is missed of what happens after this.

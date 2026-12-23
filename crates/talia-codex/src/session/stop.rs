@@ -21,7 +21,8 @@ type Ended = HashSet<(String, String)>;
 struct Stop {
     shared: Arc<Shared>,
     targets: Vec<StopTarget>,
-    /// What was to be stopped. Every subagent below goes with it.
+    /// The turns of the run that was to be stopped. Every subagent below goes
+    /// with them.
     roots: Vec<String>,
     /// All turns it ends, so far.
     turns: Vec<String>,
@@ -51,15 +52,11 @@ impl Drop for Stop {
 }
 
 impl Stop {
-    fn new(shared: &Arc<Shared>, targets: Vec<StopTarget>) -> Self {
-        let turns = |own: bool| {
-            let of = targets.iter().filter(move |it| !own || !it.child);
-            of.map(|it| it.turn.clone()).collect()
-        };
+    fn new(shared: &Arc<Shared>, roots: Vec<String>, targets: Vec<StopTarget>) -> Self {
         Self {
             shared: Arc::clone(shared),
-            roots: turns(true),
-            turns: turns(false),
+            roots,
+            turns: targets.iter().map(|it| it.turn.clone()).collect(),
             told: HashSet::new(),
             ended: Ended::new(),
             queued: targets.iter().any(|it| it.queued),
@@ -246,11 +243,26 @@ impl Drop for Marked<'_> {
 impl Shared {
     /// `interruptTurn`. `false` when Codex did not confirm it in time.
     pub(super) async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, Failed> {
+        let starting = self.lock().events.stop_starting(&input.provider_turn_id);
+        let native = super::native_id(&input.provider_thread);
+        let _stop = native.map(|native| self.stops_goal(native));
+        let goal = match native {
+            Some(native) => self.pause_for_stop(native, &input.provider_turn_id).await,
+            None => (Vec::new(), false),
+        };
+        let (of_goal, was_held) = goal;
+        let mut input = input.clone();
+        // A run that only waited for its goal is over by now.
+        input.request_runtime_restart |= was_held;
         let restart = input.request_runtime_restart;
-        let targets = self.lock().events.stopping(
+        if let Some(run) = starting {
+            return self.interrupt_starting(&input, run).await;
+        }
+        let (roots, targets) = self.lock().events.stopping(
             &input.provider_turn_id,
             &input.provider_thread.id,
             restart,
+            &of_goal,
         );
         if targets.is_empty() {
             if restart {
@@ -262,15 +274,16 @@ impl Shared {
             ))
             .into());
         }
-        self.stop_all(targets).await
+        self.stop_all(roots, targets).await
     }
 
-    /// Ends these turns and everything below them.
+    /// Ends these turns and everything below the `roots`.
     pub(super) async fn stop_all(
         self: &Arc<Self>,
+        roots: Vec<String>,
         targets: Vec<StopTarget>,
     ) -> Result<bool, Failed> {
-        let stop = Stop::new(self, targets);
+        let stop = Stop::new(self, roots, targets);
         if !stop.queued {
             return stop.run().await;
         }
@@ -285,12 +298,14 @@ impl Shared {
 
     /// Asks Codex to interrupt a turn. It refuses one that ended on its own
     /// meanwhile, which is as good.
-    async fn tell(&self, target: &StopTarget, limited: bool) -> Result<(), Failed> {
+    async fn tell(self: &Arc<Self>, target: &StopTarget, limited: bool) -> Result<(), Failed> {
         let is_active = || self.lock().events.is_active(&target.turn);
         if target.queued {
             self.while_open(|state| !state.events.is_queued(&target.turn))
                 .await;
         }
+        // Codex has ended a turn that waits for its second try.
+        self.update(|state, now| state.events.end_waiting(&target.turn, now));
         if !is_active() {
             return Ok(());
         }

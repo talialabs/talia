@@ -363,6 +363,7 @@ impl State {
         self.background.generation += 1;
         self.background.parked_at = None;
         self.end_released(out, now, "interrupted");
+        self.end_carried(out, now);
         let idle = std::mem::take(&mut self.background.idle);
         let mut emit = Emit {
             names: &self.names,

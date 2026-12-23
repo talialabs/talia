@@ -23,6 +23,7 @@ serde_json.workspace = true
 talia-acp-registry = { path = "../talia-acp-registry" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
+talia-claude-cli = { path = "../talia-claude-cli" }
 talia-claude-events = { path = "../talia-claude-events" }
 talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
@@ -30,6 +31,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -37,7 +39,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -19,13 +19,44 @@ does a method the contract does not have, or has as the other kind.
   `{status:"starting", migration}` or a page; during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
 - A request's body has 300 s to arrive, else 408 and the connection closes
-  (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
-  50 MB on a direct connection; `talia-web` takes none that large.
+  (`deadline.rs`, Node's `requestTimeout`). As upstream, an upload over 50 MB
+  taken on a direct connection is exempt: `talia-web` lifts the request's
+  `talia_app::BodyDeadline`.
+- A connection is closed when its first request's head is not whole within 60 s
+  (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
+  the next head is not there 100 s after an answer (upstream drops an idle one
+  after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
+  closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
+  second small write waits for the client's answer to the first.
+- At start the soft limit on open files is raised to the hard one
+  (`open_files.rs`), as Node does; what the server runs inherits it, as under
+  Node. A limit that stays says so in one line of the log.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+- **The public tunnel** (`tunnel.rs`, `talia-tunnel`): what arrives through it is
+  told apart from this machine's own requests, and every route that is not on its
+  list asks for a session first. Who gets in without one, and why:
+  `talia-tunnel.md`.
+- **`--lan`** (`private_network.rs`, upstream's `startupAccess.ts`): without a
+  `--host` of one's own the server listens on 0.0.0.0 and closes, before a byte is
+  read, each connection whose near or far end is not loopback or a private range of
+  IPv4 (LAN, tailnet, CGNAT; not link-local), logged at most once a minute. The
+  address printed for other devices is the first such one of the interfaces that
+  are up and not virtual, the tailnet's last; of several on one interface the
+  lowest, not the kernel's first as upstream. A test of the whole only comes from
+  this machine. Upstream's service launcher, which turns it on by itself, is not
+  built.
+  `--lan` without a named host also reaches `talia-config`, so a cloud machine's
+  private network is not offered to other devices.
+- **`--tailscale-serve`** (`talia-tailscale`): once ready, `run.rs` starts
+  `Serving`, which publishes with `tailscale serve` (another live server's route is
+  left alone, a dead one is taken, repaired every 30 s) and on the way out turns
+  off only the route that still leads here. The https address is one more of the
+  config's `directEndpoints` while it answers as this server, and the address
+  `serve` prints; the print waits for it (five tries, a second apart).
 - **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
   hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.
@@ -45,7 +76,11 @@ does a method the contract does not have, or has as the other kind.
   record for each call of a client with how long it took and how it ended
   (`ws.rpc.<method>`, a failure as its tag and message with secrets cut out,
   never the payload), 10 MB and ten older files, 0600. The diagnostics page's own
-  calls are left out, as upstream leaves them.
+  calls are left out, as upstream leaves them. What the server logs while it
+  answers a unary call (info and up) is an event of that record; a warning or
+  error from anywhere else is a record of its own, named after the module. So
+  the page's warnings and errors are filled. The lines that say a call failed are
+  left out, the record says so.
 - **Log file** (`logfile.rs`): `<state-dir>/logs/talia.log`, info and up whatever the
   terminal shows, rotated as upstream's sinks are (`.1` newest), five files of 10 MB,
   0600.
@@ -72,8 +107,7 @@ method is missing and fails when a built one answers wrongly:
 
 `first_turn.rs` goes the main path with a scripted `claude` (the program
 `fake-claude` of this package, `tests/programs/`). It fails on every refusal,
-failed effect and warning that `KNOWN_GAPS` does not name. `defaults.rs` lists
-the port methods whose service still keeps the trait's default. One test uses
+failed effect and warning that `KNOWN_GAPS` does not name. One test uses
 the installed `claude` and runs by hand only; `TALIA_TEST_CLAUDE_CONFIG_DIR`
 names the folder with the login, and nothing else of its owner is loaded.
 
@@ -95,7 +129,7 @@ prevent.
 
 T3 Code marks its Claude CLI with `T3CODE_CLAUDE_CLI` and kills what still has the marker when
 the CLI ends. `shell.rs` runs talia again without it, `T3CODE_*` and the variables of the
-agent's thread. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
+agent's thread, and, marker or not, without the `T3_ACP_MCP_*` of an ACP agent's. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
 whole scope: talia cannot leave that, so `docs/running.md` gives it a tmux server of its own.
 
 How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
@@ -130,8 +164,9 @@ beside it.
 
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--lan`, Tailscale: refused by
-  name. No subcommands but `start` and `serve`.
+- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--log-websocket-events`:
+  refused by name, and so are their variables. Of upstream's other subcommands, `thread`, `project` and
+  `browser open` are `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,
@@ -139,7 +174,7 @@ beside it.
   that serves it. The log's last line names the methods nobody answers.
 - An unbuilt stream stays open and silent, so the app waits instead of retrying;
   it is logged as missing.
-- Log lines inside trace records; the check for servers older than the ownership lock.
+- The check for servers older than the ownership lock.
 - Migrations are not interrupted by a signal; a second one ends the process.
 
 ## Proof

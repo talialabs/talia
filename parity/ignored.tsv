@@ -16,5 +16,3 @@ rpc:server.updateServer	exit.cause.*.error.reason	talia gives its own reason: up
 stream:server.updateServerWithProgress	exit.cause.*.error.reason	The same as for server.updateServer.
 db:provider_session_runtime	**.importedTranscripts.*.inode	The inode of the session file, which no two copies share.
 db:provider_session_runtime	**.importedTranscripts.*.birthtimeMs	When the session file was made, which is when each side wrote its own.
-rpc:server.refreshProviders	exit.value.providers.*.setup.canInstall	Written before talia installed agents; to be looked at again and taken out.
-rpc:server.refreshProviders	exit.value.providers.*.workspaceSnapshots.*.slashCommands	The commands /goal and /feedback of Codex are not built yet.

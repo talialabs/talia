@@ -100,6 +100,13 @@ fn program(name: &str) -> PathBuf {
     program
 }
 
+/// The machine's `PATH` with a test's own programs before it: a scripted `gh` in `<home>/bin`.
+fn path_with(programs: &Path) -> std::ffi::OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let folders = std::iter::once(programs.to_owned()).chain(std::env::split_paths(&path));
+    std::env::join_paths(folders).unwrap_or(path)
+}
+
 pub struct Server {
     child: Child,
     pub origin: String,
@@ -119,7 +126,7 @@ impl Server {
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("PATH", path_with(&home.path().join("bin")))
             .env("HOME", home.path().join("home"))
             .arg("serve")
             .arg(format!("--port={port}"))

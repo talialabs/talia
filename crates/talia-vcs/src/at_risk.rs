@@ -4,7 +4,7 @@
 //! to "Delete the worktree too?". That question does not say what is lost, and
 //! here a second server may work on the same machine, so talia looks first.
 //!
-//! [`what_would_be_lost`] is the one answer to "can something here be lost?":
+//! [`what_would_be_lost_beside`] is the one answer to "can something here be lost?":
 //! for the removal after that question, and for the storage cleanup. Whatever
 //! else can hold work belongs in there, not in one of the two.
 
@@ -14,7 +14,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use talia_git::{GitDriver, UnsavedWork};
+use talia_git::{CountToo, GitDriver, SubmoduleWork, UnsavedWork};
 use talia_prims::Clock;
 
 use crate::measure::{Keep, measure_beside};
@@ -200,6 +200,8 @@ async fn look(folder: &Path) -> Option<Program> {
 #[derive(Debug)]
 pub(crate) enum Loss {
     Work(UnsavedWork),
+    /// Why its submodules cannot go, when they were looked into.
+    Submodule(String),
     Folder(Keep),
     /// That could not be found out.
     Unknown(talia_git::Error),
@@ -207,13 +209,8 @@ pub(crate) enum Loss {
 
 /// How many bytes removing the worktree frees, if nothing is lost with it.
 /// Ignored files count as nothing, except repositories. `worktree` is its real
-/// path. Programs that run in it are another question: [`occupied`].
-pub(crate) async fn what_would_be_lost(git: &GitDriver, worktree: &Path) -> Result<u64, Loss> {
-    what_would_be_lost_beside(git, worktree, &[]).await
-}
-
-/// [`what_would_be_lost`] without what is at `nested`, paths below `worktree`
-/// of checkouts that the caller asks about themselves.
+/// path. Programs that run in it are another question: [`occupied`]. The caller
+/// asks about the checkouts at `nested`, paths below `worktree`, themselves.
 pub(crate) async fn what_would_be_lost_beside(
     git: &GitDriver,
     worktree: &Path,
@@ -228,10 +225,35 @@ pub(crate) async fn what_would_be_lost_beside(
         return Err(Loss::Work(work));
     }
     let beside: Vec<PathBuf> = nested.iter().map(|it| worktree.join(it)).collect();
-    let measured = measure_beside(worktree, &beside).await;
+    in_the_folder(worktree, &beside, &[]).await
+}
+
+async fn in_the_folder(
+    worktree: &Path,
+    beside: &[PathBuf],
+    submodules: &[PathBuf],
+) -> Result<u64, Loss> {
+    let measured = measure_beside(worktree, beside, submodules).await;
     match measured.keep {
         Some(keep) => Err(Loss::Folder(keep)),
         None => Ok(measured.bytes),
+    }
+}
+
+/// [`what_would_be_lost_beside`] where submodules may go that have nothing of
+/// their own by this `count`.
+pub(crate) async fn what_would_be_lost_with_submodules(
+    git: &GitDriver,
+    worktree: &Path,
+    count: CountToo,
+) -> Result<u64, Loss> {
+    match what_would_be_lost_beside(git, worktree, &[]).await {
+        Err(Loss::Work(UnsavedWork::Submodule)) => {}
+        known => return known,
+    }
+    match git.submodules(worktree, count).await {
+        SubmoduleWork::Clean(all) => in_the_folder(worktree, &[], &all).await,
+        SubmoduleWork::Keep(reason) => Err(Loss::Submodule(reason)),
     }
 }
 
@@ -291,6 +313,7 @@ pub(crate) async fn reason_to_keep_beside(
         Err(Loss::Folder(Keep::NotInspected)) => {
             return Some("The worktree could not be fully inspected, so it stays.".to_owned());
         }
+        Err(Loss::Submodule(reason)) => reason,
         Err(Loss::Folder(Keep::Repository)) => {
             "another repository or worktree inside it".to_owned()
         }
@@ -299,7 +322,9 @@ pub(crate) async fn reason_to_keep_beside(
             UnsavedWork::IndexLocked => {
                 "a git command that is not finished (its `index.lock` is there)".to_owned()
             }
-            UnsavedWork::HalfDone => "a merge, rebase or bisect that is not finished".to_owned(),
+            UnsavedWork::HalfDone => {
+                "a merge, rebase, cherry-pick, revert or bisect that is not finished".to_owned()
+            }
             UnsavedWork::Changes { unreachable: 0, .. } => {
                 "changes that are not committed".to_owned()
             }
@@ -310,6 +335,9 @@ pub(crate) async fn reason_to_keep_beside(
                 )
             }
             UnsavedWork::Commits(count) => commits(count),
+            UnsavedWork::LeftBehind(count) => {
+                format!("{}, only in `git reflog`", commits(count))
+            }
             UnsavedWork::Unchecked(file) => {
                 format!("a file whose changes git was told to ignore ({file})")
             }

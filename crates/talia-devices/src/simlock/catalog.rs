@@ -20,7 +20,7 @@ pub(super) struct Wanted {
 }
 
 /// `encodeURIComponent`.
-pub(super) fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     let mut encoded = String::new();
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
@@ -33,7 +33,7 @@ pub(super) fn encode(text: &str) -> String {
 }
 
 /// `decodeURIComponent`; `None` where that throws.
-pub(super) fn decode(text: &str) -> Option<String> {
+pub(crate) fn decode(text: &str) -> Option<String> {
     let mut bytes = Vec::new();
     let mut rest = text.bytes();
     while let Some(byte) = rest.next() {

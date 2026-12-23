@@ -18,6 +18,7 @@ mod read;
 mod rows;
 mod search;
 mod send;
+mod starting;
 mod submit;
 mod transfer;
 mod update;
@@ -25,6 +26,7 @@ mod wait;
 mod workflow_stop;
 
 pub(super) use configure::{current, refuse_agent_mode};
+pub(super) use grouping::SpawnGroups;
 pub(super) use launch::{started_modes, step_down};
 pub(super) use notice::Launched;
 pub(super) use queue::cut;
@@ -38,7 +40,7 @@ use talia_kernel::DelegatedTasks;
 
 use super::access::{self, Services};
 pub(super) use super::output;
-use super::routed::{Check, add_routed};
+use super::routed::{Check, add_launch, add_routed};
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
 
 /// `THREAD_RESULT_MAX_BYTES`: what one read or list may answer with.
@@ -112,8 +114,9 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         delegated: app.wants(),
         modes: app.wants(),
         scratch: app.wants(),
+        accounts: app.wants(),
     };
-    add_routed(app, services, "t3_thread_launch", Check::Launches, launch);
+    add_launch(app, services, Arc::clone(&groups), launch);
     let create = create::CreateThreads {
         services: Arc::clone(services),
         delegated: app.wants(),
