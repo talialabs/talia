@@ -34,6 +34,8 @@ pub struct State {
     waiting: Vec<Unsent>,
     /// Files read from disk that the server does not have yet: thread and tag.
     uploads: Vec<(String, u64)>,
+    /// Prompts put aside, the newest first.
+    stash: Vec<Unsent>,
     warned: bool,
 }
 
@@ -46,6 +48,20 @@ impl State {
         self.sending = old.sending;
         self.waiting = old.waiting;
         self.uploads = old.uploads;
+        self.stash = old.stash;
+    }
+
+    pub(super) fn stashed(&self) -> &[Unsent] {
+        &self.stash
+    }
+
+    pub(super) fn put_aside(&mut self, one: Unsent) {
+        self.stash.insert(0, one);
+    }
+
+    pub(super) fn take_aside(&mut self, id: &str) -> Option<Unsent> {
+        let at = self.stash.iter().position(|one| one.thread == id)?;
+        Some(self.stash.remove(at))
     }
 }
 
@@ -171,12 +187,16 @@ impl Main {
     pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
         let (shelf, found) = Shelf::open(store, server);
         for one in found.into_iter().filter(|_| restore) {
-            if one.new.is_some() {
+            if one.stashed.is_some() {
+                self.unsent.stash.push(one);
+            } else if one.new.is_some() {
                 self.unsent.waiting.push(one);
             } else {
                 self.bring_back(one);
             }
         }
+        let stash = &mut self.unsent.stash;
+        stash.sort_by_key(|one| std::cmp::Reverse(one.stashed));
         self.unsent.keeper = Some(Keeper::start(shelf));
     }
 
@@ -226,7 +246,7 @@ impl Main {
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
         }
-        for one in &self.unsent.waiting {
+        for one in self.unsent.waiting.iter().chain(&self.unsent.stash) {
             all.insert(one.thread.clone(), one.clone());
         }
         all.into_values().filter(|one| !one.is_empty()).collect()
@@ -236,8 +256,9 @@ impl Main {
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
         self.restore_line_comments(&thread, one.comments);
+        // What was on its way may have arrived.
         if !one.sending.is_empty() {
-            self.notice = Some(format!("Not sent. {CLOSED}"));
+            self.say_not_sent(&thread, CLOSED, true);
         }
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
@@ -317,6 +338,7 @@ impl Main {
             self.set_draft_words("");
         }
         self.drafts.remove(thread);
+        self.doubts.remove(thread);
         self.forget_line_comments(thread);
         self.field.forget(thread);
         self.field.take(thread);

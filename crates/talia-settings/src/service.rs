@@ -317,6 +317,9 @@ pub struct SettingsService {
     writes: tokio::sync::Mutex<()>,
     /// The settings after each change, as [`Snapshot::value`].
     changes: broadcast::Sender<Arc<Value>>,
+    /// Told after each write of its own, which the watcher reads again as it
+    /// does everybody's.
+    pub(crate) wrote: tokio::sync::Notify,
 }
 
 /// Changes a slow subscriber may be behind; each holds all the settings, so it
@@ -333,6 +336,7 @@ impl SettingsService {
             state: RwLock::new(None),
             writes: tokio::sync::Mutex::new(()),
             changes: broadcast::Sender::new(CHANGES_HELD),
+            wrote: tokio::sync::Notify::new(),
         }
     }
 
@@ -456,6 +460,7 @@ impl SettingsService {
             snapshot,
         });
         self.announce();
+        self.wrote.notify_one();
         Ok(value)
     }
 
