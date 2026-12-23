@@ -11,9 +11,9 @@ use talia_contracts::{
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    CheckpointScopes, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    PolicyResolver, ProjectClones, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter,
-    ScratchFolders, SettingsReader, WorktreeLaunches, cause,
+    AttachmentTexts, CheckpointScopes, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env,
+    EventSink, PolicyResolver, ProjectClones, ProjectFolders, ReadError, Reads, ReceiptStatus,
+    RecordFilter, ScratchFolders, SettingsReader, WorktreeLaunches, cause,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -52,6 +52,8 @@ struct Inner {
     scratch: OnceLock<Want<dyn ScratchFolders>>,
     /// The projects whose repository is being cloned.
     clones: OnceLock<Want<dyn ProjectClones>>,
+    /// Who makes the text of attached documents.
+    texts: OnceLock<Want<dyn AttachmentTexts>>,
     git: OnceLock<GitDriver>,
     /// Launches whose folder is being prepared.
     scheduled: Mutex<HashSet<CommandId>>,
@@ -65,6 +67,7 @@ impl Launcher {
             services,
             scratch: OnceLock::new(),
             clones: OnceLock::new(),
+            texts: OnceLock::new(),
             git: OnceLock::new(),
             scheduled: Mutex::default(),
             tasks: TaskTracker::new(),
@@ -88,6 +91,14 @@ impl Launcher {
         self
     }
 
+    /// With who makes the text of a first message's documents.
+    #[must_use]
+    pub fn with_texts(self, texts: Want<dyn AttachmentTexts>) -> Self {
+        // Only the first is kept.
+        let _ = self.0.texts.set(texts);
+        self
+    }
+
     /// `rejectCommandsDuringClone`, the first thing a launch is asked.
     fn refuse_during_clone(&self, input: &LaunchInput) -> Result<(), LaunchError> {
         let clones = self.0.clones.get().and_then(Want::get);
@@ -99,6 +110,10 @@ impl Launcher {
             }),
             None => Ok(()),
         }
+    }
+
+    pub(crate) fn texts(&self) -> Option<&Arc<dyn AttachmentTexts>> {
+        self.0.texts.get().and_then(Want::get)
     }
 
     pub(crate) fn scratch(&self) -> Option<&Arc<dyn ScratchFolders>> {

@@ -55,6 +55,10 @@ impl SessionRuntime for CodexSession {
         &self.0.adapter.driver
     }
 
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        Some(self)
+    }
+
     fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
         Some(self)
     }
