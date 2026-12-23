@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+pub mod attached_file;
 pub mod background;
 pub mod banners;
 pub mod browse;
@@ -19,6 +20,7 @@ pub mod changes;
 mod children;
 mod chimes;
 pub mod code_blocks;
+pub mod codex_setup;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
@@ -83,6 +85,7 @@ pub mod sign_in;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
+pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
@@ -180,6 +183,8 @@ pub struct App {
     pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
+    /// The window about a group of threads.
+    pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// Whether there is a newer release of this program.
@@ -314,6 +319,7 @@ pub struct Main {
     scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
+    codex_setup: codex_setup::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub many: many::State,
@@ -462,6 +468,7 @@ impl App {
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             quitting: None,
+            groups: thread_groups::Groups::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -653,6 +660,7 @@ impl App {
                 main.disarm_pulls();
                 // A key let go elsewhere is not heard of here.
                 main.set_pull_speed(false);
+                main.drop_hints();
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -888,6 +896,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
+        changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
     app.follow_menu_keys();
@@ -1086,6 +1095,7 @@ impl Main {
             scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
+            codex_setup: codex_setup::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             many: many::State::default(),
@@ -1183,10 +1193,17 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        // A message that was asked for in a thread that was not there yet.
+        let found = self.take_found();
         if !was_there && self.thread().is_some() {
-            // A thread that opens is there at once, at its end.
+            // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            tx.scroll_to_bottom_instant(self.scroll_key());
+            if found.is_none() {
+                tx.scroll_to_bottom_instant(self.scroll_key());
+            }
+        }
+        if let Some(row) = found {
+            tx.scroll_center(row);
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
@@ -1234,6 +1251,7 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
+            main.reask_written();
             main.load_shown_file();
             main.refold();
             main.follow_background();
@@ -1289,6 +1307,7 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
+                self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
             }

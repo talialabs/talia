@@ -254,7 +254,10 @@ async fn a_version_that_is_used_stays() {
     let lock = std::fs::File::open(apps.join(".lock")).unwrap();
     rustix::fs::flock(&lock, rustix::fs::FlockOperation::LockExclusive).unwrap();
     let refused = machine.run(REMOVE).await.unwrap_err().to_string();
-    assert!(refused.contains("being installed just now"), "{refused}");
+    assert!(
+        refused.contains("install, update or uninstall of talia is at work"),
+        "{refused}"
+    );
     all_there();
     drop(lock);
     // One of the service ends with it. This one does not.

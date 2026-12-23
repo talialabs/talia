@@ -2,7 +2,10 @@
 //! (`emitText`, `emitTool`, `showRequest`, `finishTurn` and `onTurnEvent` of
 //! `v2/adapter.ts`).
 
-use std::collections::HashMap;
+mod recovered;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
@@ -13,7 +16,7 @@ use talia_contracts::{
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::failure::{FailureInput, FailurePlace, provider_failure, retry_item};
-use talia_provider::{AdapterEvent, Disposition, TerminalStatus, TurnFailure};
+use talia_provider::{AdapterEvent, Disposition, McpSessions, TerminalStatus, TurnFailure};
 
 use crate::permissions::request_kind;
 use crate::session::{Out, events, record};
@@ -48,6 +51,7 @@ struct Retry {
 }
 
 /// How a turn ended.
+#[derive(Clone)]
 pub(crate) enum End {
     Completed,
     Interrupted,
@@ -55,7 +59,7 @@ pub(crate) enum End {
 }
 
 impl End {
-    fn status(&self) -> &'static str {
+    pub fn status(&self) -> &'static str {
         match self {
             Self::Completed => "completed",
             Self::Interrupted => "interrupted",
@@ -100,6 +104,20 @@ pub(crate) struct Turn {
     /// The turn began while an earlier execution's end was still to come:
     /// nothing counts before its own execution starts.
     pub awaiting_start: bool,
+    /// What this server's own tools answered.
+    mcp: Arc<McpSessions>,
+    /// The thread they were called for: a subagent has those of the one at the
+    /// top.
+    pub tools_thread: ThreadId,
+    /// The sent messages a script's calls were looked up for, and its pages.
+    taken_messages: HashMap<String, Option<String>>,
+    taken_pages: HashSet<String>,
+    /// What its items' ids begin with: a subagent's calls are named apart.
+    pub scope: String,
+    /// The thread it is of, for the threads of its subagents.
+    pub app_thread: Box<talia_model::Thread>,
+    pub model: String,
+    pub used_subagents: bool,
     /// Stop was asked for.
     pub interrupted: bool,
     /// The prompt is not sent yet.
@@ -110,7 +128,7 @@ impl Turn {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         thread: ThreadId,
-        run: RunId,
+        run: Option<RunId>,
         root: NodeId,
         run_ordinal: i64,
         provider_thread: ProviderThreadId,
@@ -118,10 +136,14 @@ impl Turn {
         record: Map<String, Value>,
         window: Option<i64>,
         provider_turn_ordinal: i64,
+        mcp: Arc<McpSessions>,
+        app_thread: Box<talia_model::Thread>,
+        model: String,
     ) -> Self {
         Self {
+            tools_thread: thread.clone(),
             thread,
-            run: Some(run),
+            run,
             root,
             run_ordinal,
             provider_thread,
@@ -142,6 +164,13 @@ impl Turn {
             compaction: None,
             compactions: 0,
             awaiting_start: false,
+            mcp,
+            taken_messages: HashMap::new(),
+            taken_pages: HashSet::new(),
+            scope: String::new(),
+            app_thread,
+            model,
+            used_subagents: false,
             interrupted: false,
             unsent: false,
         }
@@ -318,8 +347,15 @@ impl Turn {
         } else {
             status
         };
-        self.node(out, id, "tool_call", status, started, completed);
-        let mut item = self.base(out, id, status, started, completed);
+        let native = format!("{}{id}", self.scope);
+        self.node(out, &native, "tool_call", status, started, completed);
+        // A call that still runs has shown nothing.
+        let shown_to_user = if status == "running" {
+            recovered::Shown::default()
+        } else {
+            self.sent_messages(&native, result)
+        };
+        let mut item = self.base(out, &native, status, started, completed);
         let content = result["content"].as_array().map_or(&[][..], Vec::as_slice);
         let text = content
             .iter()
@@ -342,6 +378,8 @@ impl Turn {
         } else {
             (status != "running").then_some(text.as_str())
         };
+        let stripped =
+            output.and_then(|output| recovered::without_sent(&name, output, &shown_to_user));
         let shown = if matches!(status, "completed" | "failed") && !result["error"].is_object() {
             metadata
         } else {
@@ -352,12 +390,15 @@ impl Turn {
             &Tool {
                 name: &name,
                 input: &input,
-                output,
+                output: stripped.as_deref(),
                 metadata: shown,
                 files: &files,
             },
         );
-        out.item(Value::Object(item));
+        out.item(Value::Object(item.clone()));
+        if status != "running" {
+            self.recovered(out, &native, &item, result, shown_to_user, started);
+        }
     }
 
     /// `emitTodo`: the list of steps OpenCode keeps.
@@ -473,7 +514,7 @@ impl Turn {
             usage["outputTokens"] = self.usage.output.into();
             usage["reasoningTokens"] = self.usage.reasoning.into();
         }
-        usage["hasSubagents"] = false.into();
+        usage["hasSubagents"] = self.used_subagents.into();
         usage
     }
 
@@ -532,10 +573,77 @@ impl Turn {
         });
     }
 
-    /// Ends everything still open (`finishTurn`) and returns the turn's end,
-    /// which goes out after what says so of its thread.
-    pub fn finish(mut self, out: &mut Out, end: End, disposition: Disposition) -> AdapterEvent {
-        let status = end.status();
+    /// The root node of a subagent's turn, which no run of talia's has.
+    pub fn root_turn(&self, asked: &Value, status: &str, completed: Option<Timestamp>) -> Value {
+        json!({
+            "id": self.root,
+            "threadId": self.thread,
+            "runId": null,
+            "parentNodeId": null,
+            "rootNodeId": self.root,
+            "kind": "root_turn",
+            "status": status,
+            "countsForRun": false,
+            "providerThreadId": self.provider_thread,
+            "providerTurnId": self.id,
+            "nativeItemRef": asked,
+            "runtimeRequestId": null,
+            "checkpointScopeId": null,
+            "startedAt": self.record.get("startedAt"),
+            "completedAt": completed,
+        })
+    }
+
+    /// What a subagent was told, in its thread
+    /// (`makeSubagentConversationArtifacts`).
+    pub fn prompt(&mut self, out: &mut Out, native: &str, text: &str, sender: &ThreadId) {
+        let driver = out.driver().clone();
+        let message = derive::message_from_provider_item(&driver, native);
+        let now = out.now;
+        out.message(json!({
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "id": message,
+            "threadId": self.thread,
+            "runId": null,
+            "nodeId": self.root,
+            "role": "user",
+            "senderThreadId": sender,
+            "text": text,
+            "attachments": [],
+            "streaming": false,
+            "createdAt": now,
+            "updatedAt": now,
+        }));
+        let ordinal = self.ordinal(native);
+        out.item(json!({
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "id": derive::turn_item_from_provider_item(&driver, native),
+            "threadId": self.thread,
+            "runId": null,
+            "nodeId": self.root,
+            "providerThreadId": self.provider_thread,
+            "providerTurnId": self.id,
+            "nativeItemRef": out.native_ref(native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "status": "completed",
+            "title": null,
+            "startedAt": now,
+            "completedAt": now,
+            "updatedAt": now,
+            "type": "user_message",
+            "messageId": message,
+            "senderThreadId": sender,
+            "inputIntent": "turn_start",
+            "text": text,
+            "attachments": [],
+        }));
+    }
+
+    /// Ends the texts and calls still open.
+    pub fn close_blocks(&mut self, out: &mut Out, end: &End) {
         let open: Vec<(String, &'static str, Timestamp, String)> = self
             .texts
             .drain(..)
@@ -551,6 +659,25 @@ impl Turn {
                 _ => "interrupted",
             };
             self.tool(out, &id, ended, &Value::Null);
+        }
+    }
+
+    /// Ends the turn (`finishTurn`) and returns its end, which goes out after
+    /// what says so of its thread. A subagent's turn has none.
+    pub fn finish(
+        mut self,
+        out: &mut Out,
+        end: End,
+        disposition: Disposition,
+    ) -> Option<AdapterEvent> {
+        let status = end.status();
+        if self.run.is_none() {
+            let asked = self
+                .record
+                .get("nativeTurnRef")
+                .cloned()
+                .unwrap_or_default();
+            out.node(self.root_turn(&asked, status, Some(out.now)));
         }
         let failure = match &end {
             End::Failed(failure) => Some((**failure).clone()),
@@ -575,6 +702,7 @@ impl Turn {
             fields.insert("tokenUsage".to_owned(), usage);
         }
         self.send(out, fields);
+        self.run.as_ref()?;
         let terminal = match failure {
             Some(failure) => {
                 let ordinal = self.ordinal(&self.failure_key());
@@ -592,7 +720,7 @@ impl Turn {
             None if matches!(end, End::Interrupted) => TerminalStatus::Interrupted { reason: None },
             None => TerminalStatus::Completed { reason: None },
         };
-        AdapterEvent::TurnTerminal {
+        Some(AdapterEvent::TurnTerminal {
             provider_thread: self.provider_thread.clone(),
             turn: self.id.clone(),
             run_ordinal: self.run_ordinal,
@@ -600,7 +728,7 @@ impl Turn {
             disposition,
             prompt_dropped: dropped,
             retained_requests: None,
-        }
+        })
     }
 
     /// `onTurnEvent`: what the event says of the running turn. An end of the
@@ -626,7 +754,7 @@ impl Turn {
             }
             "session.tool.input.started" => {
                 let name = data["name"].as_str().unwrap_or_default();
-                if name != "question" {
+                if name != "question" && name != "subagent" {
                     self.tools.insert(
                         id.to_owned(),
                         Running {
@@ -761,6 +889,9 @@ pub(crate) struct Pending {
     pub id: RuntimeRequestId,
     /// OpenCode's session that asked.
     pub session: String,
+    /// The turn that shows it, and that turn's thread.
+    pub turn: ProviderTurnId,
+    thread: ThreadId,
     pub native: Native,
     pub answering: bool,
     request: Value,
@@ -793,6 +924,7 @@ impl Native {
 
 impl Pending {
     /// `showRequest`: the node, the item and the request, in that order.
+    #[allow(clippy::too_many_arguments)]
     pub fn show(
         turn: &mut Turn,
         out: &mut Out,
@@ -801,6 +933,7 @@ impl Pending {
         native: Native,
         questions: Vec<Value>,
         uuid: &str,
+        tool: Option<&str>,
     ) -> Option<Self> {
         let native_id = native.id().to_owned();
         let id = talia_prims::ids::runtime_request(
@@ -822,15 +955,9 @@ impl Pending {
             ),
             Native::Form { .. } => ("user_input_request", None),
         };
-        let request_kind = body.as_ref().map(|(action, _, _)| {
-            let tool = match &native {
-                Native::Permission { source, .. } => {
-                    source.as_deref().and_then(|id| turn.tool_name(id))
-                }
-                Native::Form { .. } => None,
-            };
-            request_kind(action, tool)
-        });
+        let request_kind = body
+            .as_ref()
+            .map(|(action, _, _)| request_kind(action, tool));
         let now = out.now;
         let node_id = derive::approval_node(&id);
         let request = json!({
@@ -922,6 +1049,8 @@ impl Pending {
         Some(Self {
             id,
             session: session.to_owned(),
+            turn: turn.id.clone(),
+            thread: turn.thread.clone(),
             native,
             answering: false,
             request,
@@ -931,7 +1060,7 @@ impl Pending {
     }
 
     /// `settleRequest`: the question is over without talia's answer.
-    pub fn settle(&self, thread: &ThreadId, out: &mut Out, status: &str) {
+    pub fn settle(&self, out: &mut Out, status: &str) {
         let now = json!(out.now);
         let shown = if status == "resolved" {
             "completed"
@@ -943,7 +1072,7 @@ impl Pending {
         request["resolvedAt"] = now.clone();
         if let Ok(request) = record::<RuntimeRequest>(out.driver(), request) {
             out.push(AdapterEvent::RuntimeRequestUpdated {
-                thread: Some(thread.clone()),
+                thread: Some(self.thread.clone()),
                 request: Box::new(request),
             });
         }

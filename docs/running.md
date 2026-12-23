@@ -190,6 +190,18 @@ What is different:
 
 ## Updating
 
+**From a release**, once there is one, as a service or not:
+
+    ~/.local/share/talia-app/talia update
+
+It finds the newest release on GitHub, checks what it downloads and installs it. As a service talia then
+restarts, after a question (`--yes` asks nothing), and goes back when the new version does not start, as
+below. Without a service it says how to start the new one, and the command to go back to the one before.
+Stopping talia interrupts its agent turns and terminals. Data of yours inside `~/.local/share/talia-app` has
+to be moved elsewhere first: this and `scripts/install` refuse until then, and say how. `--channel` follows another channel;
+`--allow-downgrade` also takes an older version, and is needed once to come from one that you built. For a
+release that is not public: `GH_TOKEN="$(gh auth token)" talia update`.
+
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
 
@@ -205,7 +217,7 @@ later. A package that is older than your data, or a disk without room for the co
 refused before anything stops. `service status` shows the copies that are kept, their size and age.
 Afterwards it prints the command to go back, which is the same
 one with the folder of the version before. Run it in a terminal of your own, not inside talia: the restart
-would end it. talia cannot fetch new versions by itself yet. The first version that has `service update` is
+would end it. The first version that has `service update` is
 installed the way that follows.
 
 **What you install**, in a checkout of talia with everything committed; talia can go on running:
@@ -227,11 +239,13 @@ installed, and the log says at each start what runs. (A talia from before this t
 with `--static-dir` through `talia-app` does follow the link: `scripts/install` then asks you to
 stop it first.)
 
-**How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
+**How to go back:** run the command that the update or `scripts/install` printed, and restart. Without it:
+`ls ~/.local/share/talia-apps` shows the versions, and with talia stopped
+`ln -sfn talia-apps/<version> ~/.local/share/talia-app` makes one of them the installed one. (A version from before
 `talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
 before stays. Older ones are removed by the next install, but never one that something runs from, that a
-service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed or
-in use less than an hour ago.
+service, a link or script of yours on the `PATH` or your shell's profile names, that has something of yours
+in it, or that was installed or in use less than an hour ago.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
@@ -467,6 +481,11 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **A tracked folder that is a link lying where the agent may write** (in its own folder, in the folder
+  of its task or in another tracked folder) is not granted to it: the agent has to ask before it writes
+  where the link leads, also when you made the link. Upstream grants whatever it leads to. A link of yours
+  to a folder inside another tracked one is not granted under its own name either, so some agents ask
+  there; and a link that an agent of another project made is followed.
 - **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
   is for. When it had to make the thread's worktree again and other files were in the way, such as
   an `.env` or new files, it does not delete what may be the only copy. The thread then says where
