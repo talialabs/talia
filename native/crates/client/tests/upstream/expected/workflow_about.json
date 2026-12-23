@@ -1,0 +1,365 @@
+{
+  "issues": [
+    {
+      "reference": {
+        "projectId": "p1",
+        "tracker": "github",
+        "scope": "harbor/lamps",
+        "key": "12",
+        "host": "git.example.com"
+      },
+      "detail": {
+        "url": "https://git.example.com/i/12",
+        "host": "other.example.com"
+      },
+      "input": {
+        "subject": "https://git.example.com/i/12",
+        "issue": {
+          "projectId": "p1",
+          "tracker": "github",
+          "scope": "harbor/lamps",
+          "key": "12",
+          "host": "git.example.com"
+        }
+      }
+    },
+    {
+      "reference": {
+        "projectId": "p1",
+        "tracker": "github",
+        "scope": "harbor/lamps",
+        "key": "12"
+      },
+      "detail": {
+        "url": "https://example.com/i/12",
+        "host": "example.com"
+      },
+      "input": {
+        "subject": "https://example.com/i/12",
+        "issue": {
+          "projectId": "p1",
+          "tracker": "github",
+          "scope": "harbor/lamps",
+          "key": "12",
+          "host": "example.com"
+        }
+      }
+    },
+    {
+      "reference": {
+        "projectId": "p1",
+        "tracker": "github",
+        "scope": "harbor/lamps",
+        "key": "12",
+        "host": ""
+      },
+      "detail": {
+        "url": "https://example.com/i/12",
+        "host": ""
+      },
+      "input": {
+        "subject": "https://example.com/i/12",
+        "issue": {
+          "projectId": "p1",
+          "tracker": "github",
+          "scope": "harbor/lamps",
+          "key": "12"
+        }
+      }
+    }
+  ],
+  "pulls": [
+    {
+      "reference": {
+        "projectId": "p1",
+        "repository": "harbor/lamps",
+        "number": 41,
+        "host": "git.example.com"
+      },
+      "url": "https://example.com/harbor/lamps/pull/41",
+      "input": {
+        "subject": "https://example.com/harbor/lamps/pull/41",
+        "pullRequest": {
+          "projectId": "p1",
+          "repository": "harbor/lamps",
+          "number": 41,
+          "host": "git.example.com"
+        }
+      }
+    },
+    {
+      "reference": {
+        "projectId": "p1",
+        "repository": "harbor/lamps",
+        "number": 41
+      },
+      "url": "https://Example.com:8443/harbor/lamps/pull/41",
+      "input": {
+        "subject": "https://Example.com:8443/harbor/lamps/pull/41",
+        "pullRequest": {
+          "projectId": "p1",
+          "repository": "harbor/lamps",
+          "number": 41,
+          "host": "example.com"
+        }
+      }
+    },
+    {
+      "reference": {
+        "projectId": "p1",
+        "repository": "harbor/lamps",
+        "number": 41,
+        "host": ""
+      },
+      "url": "not an address",
+      "input": {
+        "subject": "not an address",
+        "pullRequest": {
+          "projectId": "p1",
+          "repository": "harbor/lamps",
+          "number": 41
+        }
+      }
+    }
+  ],
+  "about": {
+    "runs": [
+      {
+        "runId": "zeta-over",
+        "workflow": "zeta",
+        "version": 1,
+        "title": "zeta-over",
+        "status": "completed",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T11:00:00.000Z",
+        "updatedAt": "2026-12-21T11:00:00.000Z",
+        "endedAt": "2026-12-21T11:10:00.000Z"
+      },
+      {
+        "runId": "Beta-over",
+        "workflow": "Beta",
+        "version": 1,
+        "title": "Beta-over",
+        "status": "completed",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:50:00.000Z",
+        "updatedAt": "2026-12-21T10:50:00.000Z",
+        "endedAt": "2026-12-21T10:55:00.000Z"
+      },
+      {
+        "runId": "alpha-child-late",
+        "workflow": "alpha",
+        "version": 1,
+        "title": "alpha-child-late",
+        "status": "running",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": "ship-running",
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:45:00.000Z",
+        "updatedAt": "2026-12-21T10:45:00.000Z",
+        "endedAt": null
+      },
+      {
+        "runId": "alpha-child-early",
+        "workflow": "alpha",
+        "version": 1,
+        "title": "alpha-child-early",
+        "status": "completed",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": "ship-running",
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:40:00.000Z",
+        "updatedAt": "2026-12-21T10:40:00.000Z",
+        "endedAt": "2026-12-21T10:41:00.000Z"
+      },
+      {
+        "runId": "asked",
+        "workflow": "release",
+        "version": 1,
+        "title": "asked",
+        "status": "running",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:30:00.000Z",
+        "updatedAt": "2026-12-21T10:30:00.000Z",
+        "endedAt": null
+      },
+      {
+        "runId": "ship-running",
+        "workflow": "ship",
+        "version": 1,
+        "title": "ship-running",
+        "status": "running",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:20:00.000Z",
+        "updatedAt": "2026-12-21T10:20:00.000Z",
+        "endedAt": null
+      },
+      {
+        "runId": "ship-over",
+        "workflow": "ship",
+        "version": 1,
+        "title": "ship-over",
+        "status": "completed",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:15:00.000Z",
+        "updatedAt": "2026-12-21T10:15:00.000Z",
+        "endedAt": "2026-12-21T10:16:00.000Z"
+      },
+      {
+        "runId": "alpha-over",
+        "workflow": "alpha",
+        "version": 1,
+        "title": "alpha-over",
+        "status": "completed",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:10:00.000Z",
+        "updatedAt": "2026-12-21T10:10:00.000Z",
+        "endedAt": "2026-12-21T10:11:00.000Z"
+      },
+      {
+        "runId": "paused",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "paused",
+        "status": "paused",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:05:00.000Z",
+        "updatedAt": "2026-12-21T10:05:00.000Z",
+        "endedAt": null
+      },
+      {
+        "runId": "parent-of-asked",
+        "workflow": "docs",
+        "version": 1,
+        "title": "parent-of-asked",
+        "status": "completed",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-12-21T10:00:00.000Z",
+        "updatedAt": "2026-12-21T10:00:00.000Z",
+        "endedAt": "2026-12-21T10:01:00.000Z"
+      },
+      {
+        "runId": "child-asks",
+        "workflow": "docs",
+        "version": 1,
+        "title": "child-asks",
+        "status": "running",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": "parent-of-asked",
+        "parentStep": null,
+        "startedAt": "2026-12-21T09:59:00.000Z",
+        "updatedAt": "2026-12-21T09:59:00.000Z",
+        "endedAt": null
+      },
+      {
+        "runId": "orphan",
+        "workflow": "ship",
+        "version": 1,
+        "title": "orphan",
+        "status": "running",
+        "detail": null,
+        "result": null,
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": "not-listed",
+        "parentStep": null,
+        "startedAt": "2026-12-21T09:00:00.000Z",
+        "updatedAt": "2026-12-21T09:00:00.000Z",
+        "endedAt": null
+      }
+    ],
+    "questions": [
+      {
+        "runId": "asked",
+        "name": "go",
+        "kind": null,
+        "request": {},
+        "askedAt": "2026-12-21T10:31:00.000Z",
+        "thread": null
+      },
+      {
+        "runId": "child-asks",
+        "name": "go",
+        "kind": null,
+        "request": {},
+        "askedAt": "2026-12-21T10:00:30.000Z",
+        "thread": null
+      }
+    ]
+  },
+  "order": [
+    "asked",
+    "paused",
+    "parent-of-asked",
+    "child-asks",
+    "ship-running",
+    "alpha-child-early",
+    "alpha-child-late",
+    "orphan",
+    "ship-over",
+    "alpha-over",
+    "Beta-over",
+    "zeta-over"
+  ]
+}
