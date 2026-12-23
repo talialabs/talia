@@ -893,9 +893,12 @@ timeline and body previews are held against the web's code by
 - As in the web app, files start folded while "Default diff file state" is
   collapsed, which it is by default.
 - When a timeline was last looked at is kept in `pull-timeline-seen.json`.
-- Not built in Code: previews of changed images, showing the unchanged lines
-  around a hunk, links to a line, "Add to
-  agent"; the tree and "hide tests" are not kept across starts.
+- Not built in Code: previews of changed images, "Add to agent"; the tree and
+  "hide tests" are not kept across starts.
+- A link into the diff of the page that is shown, pressed in its words, opens
+  the Code tab at the file and line (`client/src/pull_code/link.rs`, held
+  against `shared/pullRequestAnchor.ts` by `tests/upstream/pull_link.mjs`;
+  `app/src/app/pull_code/link.rs`). GitHub's old MD5 names are not matched.
 - Comments on lines (`client/src/pull_code/comments.rs`, held against
   `resolveDiffReviewAnchor` by `tests/upstream/pull_lines.mjs`;
   `app/src/app/pull_lines.rs`, `pull_lines_view.rs`, scenes `pull-lines*`) are
@@ -913,6 +916,10 @@ timeline and body previews are held against the web's code by
   comment goes again only after "Send them as they are"; one found in a new
   conversation of one's own is taken out, and that is said. The diff is read
   only after `pullRequests.invalidate`: the server keeps it for minutes.
+- Unchanged lines open from `pullRequests.diffFileContents`, taken only where
+  the two texts are those of the patch (`client/src/pull_code/context.rs`, held
+  against the web app's `reproducesPatch`). A line outside the hunks takes no
+  comment, and a conversation on one stays above the diff.
 - Left out of this version: pictures in the diff.
 - Left out of this version: editing a held comment (remove it and write it again).
 - Left out of this version: completion of names in a comment's field.
