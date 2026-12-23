@@ -2770,6 +2770,8 @@ pub struct BranchPullRequest {
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,
+    /// Why, in upstream's words, for GitHub and GitLab.
+    pub failure: Option<String>,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
