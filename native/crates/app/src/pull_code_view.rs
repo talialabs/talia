@@ -64,8 +64,10 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     };
     // A server that has guides switched off has no tab to show one.
     let guides = main.pull_guides();
+    let artifacts = main.pull_artifacts_address().is_some();
     let tab = match main.pull_tab() {
         Tab::Guide if !guides => Tab::Summary,
+        Tab::Artifacts if !artifacts => Tab::Summary,
         tab => tab,
     };
     let body = match tab {
@@ -73,16 +75,17 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         Tab::Guide => crate::pull_guide_view::tab(app, main, dark, wide, detail),
         Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),
+        Tab::Artifacts => crate::pull_artifacts_view::tab(app, main, dark, detail),
     };
     col()
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
-        .child(tabs(look, tab, guides, detail.capabilities.diff))
+        .child(tabs(look, tab, (guides, detail.capabilities.diff, artifacts)))
         .child(body)
 }
 
-fn tabs(look: &Look, chosen: Tab, guides: bool, diff: bool) -> El {
+fn tabs(look: &Look, chosen: Tab, (guides, diff, artifacts): (bool, bool, bool)) -> El {
     let one = |key: &'static str, words: &str, tab: Tab| {
         let on = tab == chosen;
         let line = row()
@@ -116,6 +119,7 @@ fn tabs(look: &Look, chosen: Tab, guides: bool, diff: bool) -> El {
         .children(guides.then(|| one("pull-tab-guide", "Guide", Tab::Guide)))
         .child(one("pull-tab-timeline", "Timeline", Tab::Timeline))
         .children(diff.then(|| one("pull-tab-code", "Code", Tab::Code)))
+        .children(artifacts.then(|| one("pull-tab-artifacts", "Artifacts", Tab::Artifacts)))
 }
 
 /// A button with words only.

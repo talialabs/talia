@@ -104,6 +104,7 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_artifacts;
 pub mod pull_ask;
 pub mod pull_branch;
 pub mod pull_checks;
@@ -474,6 +475,7 @@ pub struct Main {
     pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
+    pub pull_artifacts: pull_artifacts::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
@@ -1564,6 +1566,7 @@ impl Main {
             pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
+            pull_artifacts: pull_artifacts::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),

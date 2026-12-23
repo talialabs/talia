@@ -26,6 +26,7 @@ pub enum Tab {
     Guide,
     Timeline,
     Code,
+    Artifacts,
 }
 
 /// A file the host kept back, asked for on its own.
@@ -385,6 +386,7 @@ impl Main {
     }
 
     pub(crate) fn follow_pull_code(&mut self) {
+        self.follow_pull_artifacts();
         let Some(shown) = self.shown_pull() else {
             // The lists are of the pane with the keyboard.
             if self.is_front() {

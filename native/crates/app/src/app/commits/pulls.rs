@@ -494,6 +494,7 @@ impl Main {
             return;
         };
         if self.pull_page().is_some_and(|page| !page.merging) {
+            self.stale_pull_artifacts();
             self.read_pull(shown, true, Then::Show);
         }
         self.load_pull_guide();

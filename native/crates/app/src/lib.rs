@@ -200,6 +200,8 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_artifacts_scenes;
+mod pull_artifacts_view;
 mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
