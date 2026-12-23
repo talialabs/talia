@@ -409,6 +409,52 @@ fn a_rows_menu_moves_a_thread_too_and_the_title_is_written_over() {
 }
 
 #[test]
+fn a_title_left_for_elsewhere_is_saved_once_and_escape_drops_it() {
+    let mut runtime = offered();
+    let type_over = |runtime: &mut Runtime<App>, in_the_list: bool, words: &str| {
+        if in_the_list {
+            right_click(runtime, "t1");
+            choose(runtime, "Rename…");
+        } else {
+            open(runtime);
+            choose(runtime, "Rename thread");
+        }
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(runtime);
+    };
+    let press_elsewhere = |runtime: &mut Runtime<App>| {
+        runtime.click("message");
+        settle(runtime);
+    };
+    let sent =
+        |title: &str| json!({"type": "thread.metadata.update", "threadId": "t1", "title": title});
+    let mut wanted = Vec::new();
+    for (in_the_list, field) in [(false, "title-rename"), (true, "rename")] {
+        type_over(&mut runtime, in_the_list, "Winter lamps");
+        assert_eq!(commands(&runtime), wanted);
+        press_elsewhere(&mut runtime);
+        wanted.push(sent("Winter lamps"));
+        assert_eq!(commands(&runtime), wanted);
+        assert!(runtime.find(field).is_none());
+        // Dropped, also when the field then goes away.
+        type_over(&mut runtime, in_the_list, "Spring");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find(field).is_none());
+        press_elsewhere(&mut runtime);
+        assert_eq!(commands(&runtime), wanted);
+    }
+    // Leaving the window leaves the field too: what is typed by then is the title.
+    type_over(&mut runtime, false, "Half a ti");
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    wanted.push(sent("Half a ti"));
+    assert_eq!(commands(&runtime), wanted);
+}
+
+#[test]
 fn a_thread_without_a_project_is_turned_into_one() {
     let mut runtime = offered();
     runtime.update(|app, _| {

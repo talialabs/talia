@@ -1,7 +1,7 @@
 //! Dictating into the message field. The microphone here is made up and counts how often it is
 //! open: it must be exactly while the button says so.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::dictation::{
-    Ask, Chosen, Failure, Heard, ModelChange, Offer, Provider, Way,
+    Ask, Chosen, ChosenMicrophone, Failure, Heard, ModelChange, Offer, Provider, VoiceDevice, Way,
 };
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
@@ -31,6 +31,8 @@ struct Mic {
     /// The system has to ask first; what the person said, once they have.
     asks: Rc<Cell<bool>>,
     allowed: Rc<Cell<Option<bool>>>,
+    /// The input the last recording was opened on.
+    asked_for: Rc<RefCell<Option<String>>>,
 }
 
 struct Guard(Rc<Cell<u32>>);
@@ -44,7 +46,8 @@ impl Drop for Guard {
 impl Mic {
     fn microphone(&self) -> Microphone {
         let mic = self.clone();
-        Rc::new(move |mut hear, _| {
+        Rc::new(move |device, mut hear, _| {
+            *mic.asked_for.borrow_mut() = device.map(str::to_owned);
             if mic.asks.get() && mic.allowed.get().is_none() {
                 let allowed = Rc::clone(&mic.allowed);
                 return Ok(Opened::Asking(Box::new(move || allowed.get())));
@@ -510,7 +513,7 @@ fn another_server_closes_the_microphone_before_this_one_is_put_aside() {
                 origin: "http://127.0.0.1:1".to_owned(),
                 environment_id: id.to_owned(),
                 label: id.to_owned(),
-                token: "none".to_owned(),
+                token: "none".into(),
             };
             store.save(&session).expect("kept");
         }
@@ -791,6 +794,7 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
         .expect("asked");
     let offer = Offer {
         no_model: true,
+        spoken: None,
         ..Offer::default()
     };
     let heard = Heard::Offer(Ok(offer));
@@ -800,4 +804,177 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
     click(&mut runtime, "dictate");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
     assert_eq!(mic.opened.get(), 0);
+}
+
+/// The popover of a quote's comment, "Only on calm ones?" with the caret at its end.
+fn commenting() -> (Runtime<App>, Mic) {
+    let mut runtime = scene("cite-comment");
+    let mic = Mic::default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, mic.microphone());
+    settle(&mut runtime);
+    (runtime, mic)
+}
+
+fn said_of(runtime: &Runtime<App>) -> Option<String> {
+    let editor = main_of(runtime).quotes.editor.as_ref()?;
+    Some(editor.comment.text.to_string())
+}
+
+fn chip(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+#[test]
+fn a_comment_is_dictated_into_its_field() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    assert_eq!(mic.open.get(), 1);
+    assert_eq!(
+        label(&runtime, "comment-dictate").as_deref(),
+        Some("Finish voice input")
+    );
+    // The message field's button is not the one that records.
+    assert_eq!(button(&runtime).as_deref(), Some("Start voice input"));
+    // The field holds still.
+    let before = said_of(&runtime);
+    runtime.key(KeyEvent::from(Key::Text("z".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(said_of(&runtime), before);
+
+    click(&mut runtime, "comment-dictate");
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "and on still ones");
+    assert_eq!(
+        said_of(&runtime).as_deref(),
+        Some("Only on calm ones? and on still ones")
+    );
+    assert!(sent(&runtime).is_empty());
+}
+
+#[test]
+fn return_saves_the_comment_once_it_has_the_words() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(said_of(&runtime).is_some(), "it waits for the words");
+    written(&mut runtime, "Too late");
+    assert!(said_of(&runtime).is_none(), "{:?}", said_of(&runtime));
+    assert!(chip(&runtime).contains("Too"), "{}", chip(&runtime));
+    assert!(sent(&runtime).is_empty());
+}
+
+#[test]
+fn save_and_send_sends_after_the_words() {
+    let (mut runtime, _mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    click(&mut runtime, "citation-send");
+    assert!(sent(&runtime).is_empty());
+    written(&mut runtime, "Too late");
+    woken(&mut runtime);
+    let sent = sent(&runtime);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains("Too"), "{}", sent[0]);
+}
+
+#[test]
+fn a_press_beside_the_popover_waits_for_the_words() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.pointer_down(10.0, 10.0);
+    runtime.pointer_up(10.0, 10.0);
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(runtime.find("citation").is_some());
+    written(&mut runtime, "Too late");
+    assert!(runtime.find("citation").is_none());
+    assert!(chip(&runtime).contains("Too"), "{}", chip(&runtime));
+}
+
+#[test]
+fn escape_in_the_popover_drops_the_recording_and_keeps_the_popover() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(runtime.find("citation").is_some());
+    assert_eq!(cancelled(&runtime), 1);
+    written(&mut runtime, "Too late");
+    assert_eq!(said_of(&runtime).as_deref(), Some("Only on calm ones?"));
+}
+
+#[test]
+fn words_for_a_comment_follow_its_chip_when_the_thread_is_left() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t2");
+    });
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "Too late");
+    assert_eq!(chip(&runtime), "", "nothing goes into the other thread");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t1");
+    });
+    settle(&mut runtime);
+    let words = chip(&runtime);
+    assert!(words.contains("Too+late"), "{words}");
+    assert_eq!(words.matches("](t3-citation:").count(), 1, "{words}");
+}
+
+#[test]
+fn the_language_and_microphone_of_this_device_are_used() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-device-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, mic) = ready_in(Store::new(folder.clone()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let found: Vec<ChosenMicrophone> = [("desk", "Desk microphone"), ("head", "Headset")]
+        .map(|(id, name)| ChosenMicrophone {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        })
+        .to_vec();
+    let listed = found.clone();
+    main.dictation
+        .set_microphones(Rc::new(move || listed.clone()), VoiceDevice::default());
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+
+    click(&mut runtime, "voice-microphone");
+    click(&mut runtime, "microphone:head");
+    assert!(runtime.find("voice-pick").is_none(), "the list is closed");
+    assert_eq!(
+        label(&runtime, "voice-microphone").as_deref(),
+        Some("Microphone: Headset")
+    );
+    click(&mut runtime, "voice-language");
+    click(&mut runtime, "language:bg");
+    assert_eq!(
+        label(&runtime, "voice-language").as_deref(),
+        Some("Language: Bulgarian")
+    );
+    let kept = Store::new(folder.clone()).voice_device();
+    assert_eq!(kept.language, "bg");
+    assert_eq!(kept.microphone.as_ref(), Some(&found[1]));
+
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    assert_eq!(mic.asked_for.borrow().as_deref(), Some("head"));
+    let languages: Vec<String> = asked(main_of(&runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Start { options, .. } => Some(options.language.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(languages, ["bg"]);
+    let _ = std::fs::remove_dir_all(folder);
 }

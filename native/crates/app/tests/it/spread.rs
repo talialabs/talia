@@ -128,8 +128,13 @@ fn what_only_this_machine_has_keeps_the_thread_here() {
         let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
         main.attach(Picture::new("buoy.png", png).expect("a picture"));
     });
+    // The loads were asked before there was a picture. Their answers move nothing now.
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(label(&runtime), "Desk");
+    let count = asked(&mut runtime, "env-desk", RESOURCES).len();
     poll(&mut runtime);
-    assert!(asked(&mut runtime, "env-desk", RESOURCES).is_empty());
+    assert_eq!(asked(&mut runtime, "env-desk", RESOURCES).len(), count);
     runtime.update(|app, tx| app.choose_auto_machine(tx));
     assert!(
         said(&runtime)

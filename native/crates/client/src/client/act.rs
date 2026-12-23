@@ -136,6 +136,10 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => Ok(()),
+            Action::Wake(wake) => match self.wakes.take(wake) {
+                Some(wake) => self.probe(link, wake).await,
+                None => Ok(()),
+            },
             Action::Fetch {
                 number,
                 source,
@@ -227,10 +231,9 @@ impl Worker {
         };
         let thread = opened.fold.id().to_owned();
         self.publish_thread(&thread);
-        let (session, pages) = (self.session.clone(), link.pages.clone());
-        let trust = self.trust.clone();
+        let (keys, pages) = (self.gate.keys(), link.pages.clone());
         tokio::spawn(async move {
-            let page = http::history(&session, &trust, &thread, &cursor).await;
+            let page = http::history(&keys, &thread, &cursor).await;
             // The socket ended meanwhile.
             let _ = pages.send(Page {
                 thread,
@@ -258,7 +261,10 @@ impl Worker {
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
         // Every step of a message may arrive twice: the server takes each once, by its id.
-        let call = Call::change(method, payload).repeatable();
+        let mut call = Call::change(method, payload).repeatable();
+        if method == UPLOAD {
+            call = call.within(UPLOAD_TIMEOUT);
+        }
         self.start(link, call, origin).await
     }
 

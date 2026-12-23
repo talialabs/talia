@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 use rune::clipboard;
-use rune::{Env, Key, KeyEvent, Mods, QuitKeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, QuitKeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::Opened;
@@ -590,6 +590,13 @@ fn number_of(runtime: &Runtime<App>, number: u8) -> (f32, f32) {
     (x + width / 2.0, y + line * (f32::from(number) - 0.5))
 }
 
+fn shift_press_number(runtime: &mut Runtime<App>, number: u8) {
+    runtime.physical_input(PhysicalInput::Modifiers(Mods::SHIFT));
+    drag_numbers(runtime, number, number);
+    runtime.physical_input(PhysicalInput::Modifiers(Mods::NONE));
+    settle(runtime);
+}
+
 /// A press on one line number and a release on another, or on the same.
 fn drag_numbers(runtime: &mut Runtime<App>, from: u8, to: u8) {
     let (start, end) = (number_of(runtime, from), number_of(runtime, to));
@@ -608,6 +615,13 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     let mut runtime = reading_of(false);
     drag_numbers(&mut runtime, 2, 3);
     assert!(shows(&runtime, "L2 to L3"), "{:?}", labels(&runtime));
+    enter_slowly(&mut runtime, "Why twice?");
+    // Shift and a press on another number: the same comment reaches to it.
+    shift_press_number(&mut runtime, 1);
+    assert!(shows(&runtime, "L1 to L3"), "{:?}", labels(&runtime));
+    assert!(shows(&runtime, "Why twice?"));
+    click(&mut runtime, "comment-cancel");
+    drag_numbers(&mut runtime, 2, 3);
     enter_slowly(&mut runtime, "Why twice?");
     click(&mut runtime, "comment-done");
     let draft = |runtime: &Runtime<App>| main_of(runtime).draft_words();

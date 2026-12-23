@@ -22,7 +22,8 @@ pub const WRITING: &str = "writing";
 pub struct State {
     /// By thread. One counts while its chip is in the message.
     records: HashMap<String, Vec<Record>>,
-    writing: Option<Writing>,
+    /// One at most for each place a comment can be written on: a thread's section or file.
+    writing: Vec<Writing>,
     /// Those added since the tray was last closed, by thread.
     added: HashMap<String, Vec<String>>,
 }
@@ -113,28 +114,34 @@ impl Main {
     /// The comment that is being written on what is shown.
     #[must_use]
     pub fn writing_line_comment(&self) -> Option<&Writing> {
-        let writing = self.review.writing.as_ref()?;
-        let shown = if writing.on_file() {
-            matches!(self.surface(), Some(Surface::File(path)) if *path == writing.path)
-        } else {
-            // By its id: a commit's subject, its title, comes later than the changes.
-            let section = self.line_comment_section().map(|section| section.id);
-            section.as_ref() == Some(&writing.section.id)
+        self.review.writing.get(self.shown_writing()?)
+    }
+
+    /// Where in the list the comment is that is being written on what is shown.
+    fn shown_writing(&self) -> Option<usize> {
+        let thread = self.thread_id()?;
+        // By its id: a commit's subject, its title, comes later than the changes.
+        let section = match self.surface() {
+            Some(Surface::File(path)) => review::file_section(path).id,
+            _ => self.line_comment_section()?.id,
         };
-        let here = shown && Some(writing.thread.as_str()) == self.thread_id();
-        here.then_some(writing)
+        let here = |one: &Writing| one.thread == thread && one.section.id == section;
+        self.review.writing.iter().position(here)
     }
 
     /// The field of that comment, for what is typed.
     pub(crate) fn line_comment_field(&mut self) -> Option<&mut TextEdit> {
-        self.review
-            .writing
-            .as_mut()
-            .map(|writing| &mut writing.text)
+        let shown = self.shown_writing()?;
+        let writing = self.review.writing.get_mut(shown)?;
+        Some(&mut writing.text)
     }
 
-    /// "+" beside a line, or beside the last of the selected ones.
+    /// "+" beside a line, or beside the last of the selected ones. While one is being written
+    /// here there is no other (the web app takes its "+" away); one begun elsewhere waits there.
     pub fn start_line_comment(&mut self, lines: LineRange) {
+        if self.writing_line_comment().is_some() {
+            return;
+        }
         let Some((thread, section)) = self
             .thread_id()
             .map(str::to_owned)
@@ -152,7 +159,7 @@ impl Main {
         else {
             return;
         };
-        self.review.writing = Some(Writing {
+        self.review.writing.push(Writing {
             thread,
             section,
             path,
@@ -171,13 +178,37 @@ impl Main {
         let Some(contents) = self.file_as_shown(path) else {
             return;
         };
-        self.review.writing = Some(Writing {
+        let section = review::file_section(path);
+        let there = |one: &Writing| one.thread == thread && one.section.id == section.id;
+        if self.review.writing.iter().any(there) {
+            return;
+        }
+        self.review.writing.push(Writing {
             thread,
-            section: review::file_section(path),
+            section,
             path: path.to_owned(),
             excerpt: review::file_excerpt(&contents, first, last),
             text: TextEdit::new(""),
         });
+        self.mark_line_comments();
+    }
+
+    /// Shift and a press on another number: the comment being written reaches to that line, and
+    /// what was typed stays.
+    pub fn widen_file_comment(&mut self, path: &str, line: u32) {
+        let shown =
+            { self.writing_line_comment() }.is_some_and(|one| one.on_file() && one.path == path);
+        let Some(contents) = self.file_as_shown(path).filter(|_| shown) else {
+            return;
+        };
+        let writing = { self.shown_writing() }.and_then(|at| self.review.writing.get_mut(at));
+        let Some(writing) = writing else {
+            return;
+        };
+        let number = |at: usize| u32::try_from(at + 1).unwrap_or(u32::MAX);
+        let first = number(writing.excerpt.start_index).min(line);
+        let last = number(writing.excerpt.end_index).max(line);
+        writing.excerpt = review::file_excerpt(&contents, first, last);
         self.mark_line_comments();
     }
 
@@ -222,7 +253,9 @@ impl Main {
     }
 
     pub fn cancel_line_comment(&mut self) {
-        self.review.writing = None;
+        if let Some(shown) = self.shown_writing() {
+            self.review.writing.remove(shown);
+        }
         self.mark_line_comments();
     }
 
@@ -234,9 +267,10 @@ impl Main {
         if !quote && writing.text.text.trim().is_empty() {
             return;
         }
-        let Some(writing) = self.review.writing.take() else {
+        let Some(shown) = self.shown_writing() else {
             return;
         };
+        let writing = self.review.writing.remove(shown);
         // Its own letters only: the id stands in a link.
         let id = self.new_id("comment").replace(':', "-");
         let record = Record::new(
@@ -246,7 +280,8 @@ impl Main {
             &writing.excerpt,
             &writing.text.text,
         );
-        self.insert_chip(&record);
+        self.in_own_draft(|draft| insert_chip(draft, &record));
+        self.say_kept_aside();
         // The diff's tray counts the diff's own.
         if !writing.on_file() {
             let added = self.review.added.entry(writing.thread.clone()).or_default();
@@ -316,34 +351,16 @@ impl Main {
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);
-    }
-
-    fn insert_chip(&mut self, record: &Record) {
-        let (_, end) = self.draft.range();
-        self.draft.set_selection(end, end);
-        let before = &self.draft.text[..end];
-        if !before.is_empty() && !before.ends_with(char::is_whitespace) {
-            self.draft.insert(" ");
-        }
-        self.draft
-            .insert_pill(record.link(), &quotes::chip(&record.label));
-        self.draft.insert(" ");
-    }
-
-    fn remove_chip(&mut self, link: &str) {
-        let found = self.draft.pills().find(|(_, id)| *id == link);
-        if let Some(range) = found.map(|(range, _)| range) {
-            let blank = self.draft.text[range.end..].starts_with(' ');
-            self.draft
-                .set_selection(range.start, range.end + usize::from(blank));
-            self.draft.insert("");
-        }
+        self.review.writing.retain(|one| one.thread != thread);
     }
 
     /// Whether the message of the open thread has this comment's chip.
     fn chip_is_there(&self, record: &Record) -> bool {
         let link = record.link();
         self.draft.pills().any(|(_, id)| id == link)
+            || self
+                .words_aside()
+                .is_some_and(|words| words.contains(&link))
     }
 
     /// A comment of the open thread whose chip is in the message.
@@ -385,7 +402,11 @@ impl Main {
             return;
         };
         let link = records.remove(at).link();
-        self.remove_chip(&link);
+        // From the field, and from the draft that waits beside it.
+        remove_chip(&mut self.draft, &link);
+        if self.words_aside().is_some() {
+            self.in_own_draft(|draft| remove_chip(draft, &link));
+        }
         self.mark_line_comments();
     }
 
@@ -449,7 +470,12 @@ impl Main {
                 (record.range_label, record.diff) = (now.range_label, now.diff);
             }
         }
-        if let Some(writing) = self.writing_line_comment().filter(|one| !one.on_file()) {
+        // The diff's own, also while a file's tab is in front of the diff.
+        let writing = self.review.writing.iter().find(|one| {
+            Some(one.thread.as_str()) == self.thread_id()
+                && section.as_ref().is_some_and(|s| s.id == one.section.id)
+        });
+        if let Some(writing) = writing {
             let at = { files.iter() }.position(|file| file.entry.path == writing.path);
             if let Some(index) = at {
                 marks.push(Annotation::new(index, line(writing.excerpt.end), WRITING));
@@ -461,5 +487,25 @@ impl Main {
     /// The records that a message with these words takes along.
     pub(crate) fn review_context(&self, thread: &str, words: &str) -> Option<Value> {
         review::context(words, self.review.records.get(thread)?)
+    }
+}
+
+fn insert_chip(draft: &mut TextEdit, record: &Record) {
+    let (_, end) = draft.range();
+    draft.set_selection(end, end);
+    let before = &draft.text[..end];
+    if !before.is_empty() && !before.ends_with(char::is_whitespace) {
+        draft.insert(" ");
+    }
+    draft.insert_pill(record.link(), &quotes::chip(&record.label));
+    draft.insert(" ");
+}
+
+fn remove_chip(draft: &mut TextEdit, link: &str) {
+    let found = draft.pills().find(|(_, id)| *id == link);
+    if let Some(range) = found.map(|(range, _)| range) {
+        let blank = draft.text[range.end..].starts_with(' ');
+        draft.set_selection(range.start, range.end + usize::from(blank));
+        draft.insert("");
     }
 }

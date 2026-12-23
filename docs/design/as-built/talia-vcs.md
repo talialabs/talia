@@ -35,7 +35,10 @@ What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and
 - The project's own remove command cannot be told what to keep. It runs only when every checkout, asked by itself without the ones nested in it, loses nothing, and only links are beside them.
 - Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, who asks for it, the branches and the work when the command's turn comes.
 - A launch that is taken back holds the folder's lock, reads the record again and stays if another thread works anywhere in the folder. If anything of the folder is kept, the launch says so and the thread keeps it.
-- After a cancel a branch counts as the creation's only once git has said that it made it. Upstream asks that of the added and found repositories; for the project's own it counts any cancel, so it can delete a branch another program just made.
+- A creation or an added repository takes a branch back only when git said that this attempt made it and it still points where git started it. Stricter than upstream, which also deletes what an error before git was asked, or a cancel in the project's own checkout, finds under the name (another's branch), and a branch a hook has committed on. A folder that is given up also takes back the empty branch of a repository left out at an earlier level, which upstream keeps.
+- What the project's layout command made is the exception: git cannot say who made it, so every branch of the name that was not there before the command ran goes, with its commits.
+- Not covered: the look is at the commit, so an empty branch that a second creation of the same name made at the same commit can go with ours, when ours was gone already.
+- Not covered: a cancel that lands while a `post-checkout` hook commits; `create_worktree` in `talia-git` then deletes the branch itself, with that commit.
 - `vcs.createWorktree` and `removeWorktree` run a project command only for a session with `orchestration:operate` or `terminal:operate`.
 - A creation that fails after the project's create command was started, and a launch or a handoff that is taken back, run the project's remove command first, for whoever asked, if it may still run and no other thread is in the folder, which is looked at again when the command has run. A stop of the server ends the wait for the command and the command; the folder then stays, recorded. Checkouts that are gone, deleted by the command or by anyone, are unregistered one by one: `git worktree prune` would also drop worktrees of the user's own that are only out of reach for now.
 - A task's branch is renamed in one repository at a time, so two launches that picked one name get `x` and `x-2`.
@@ -112,7 +115,7 @@ A removal that a person asked for writes no note. If the server is killed during
 | `merged` | nothing is left to move |
 | `changed` | a new checkout that gave way, with anything in it that git did not put there, or before that is known. Never deleted |
 | `checkout` | such a checkout in which nothing was written since git was asked. Deleted |
-| `modules` | the repositories of the submodules in `changed`, with their branches and stashes |
+| `modules`, `modules-2`, … | the repositories of the submodules in `changed`, with their branches and stashes. The later ones are of a checkout that got the same record of git since |
 | `record` | a link to git's record of the worktree, while our lock is on that |
 | `kept` | the rest of `folder`. Never deleted |
 | `told` | the request whose message named it, written before the message |
@@ -124,7 +127,10 @@ A removal that a person asked for writes no note. If the server is killed during
   folder that is not merged yet becomes `kept` before the next merge, so nothing of it
   moves into the worktree, where the undo could delete it. It also becomes `kept` when a
   file is left that differs and is not in `superseded`, or has a ctime that is not older
-  than that list: something that still runs in the folder wrote it after the merge. A folder in which `told` cannot be
+  than that list: something that still runs in the folder wrote it after the merge. Below a
+  listed folder that goes for each folder on the way too, since what is moved in keeps its
+  own times. When a merge that was cut off goes on, its list keeps the time of the first
+  one, and a path that the first one lacks gives `unsure`. A folder in which `told` cannot be
   written is not named while it still has a `folder`.
 - A folder that cannot be read, on either side, is left out by itself; the rest arrives.
   A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
@@ -133,12 +139,33 @@ A removal that a person asked for writes no note. If the server is killed during
   what only the record has is saved, since the next prune deletes it: `modules` moves into
   the aside (copied if the repository is on another disk, without sockets and pipes), and if
   no branch is checked out the commit gets the ref `refs/talia/undo/<random>`. Nothing
-  removes that ref: delete it with the folder (`git update-ref -d`). After a kill in
+  removes that ref: delete it with the folder (`git update-ref -d`). A ref of another commit
+  and a `modules` with something else in it are never replaced: the next ones are called
+  `<random>-2` and `modules-2`, and so on. Only if `modules` has all that is still in git's
+  record is it a copy that was cut off, and then only the rest of the source is removed. After a kill in
   between, the next undo or start of a turn in that worktree, of any thread, does all this
   before it prunes, and fails with the reason if it cannot.
 - Until that is done the record has git's `locked` file, so that no prune drops it, not
-  even one for another thread's worktree or by a person. The file says that talia made it;
-  one that a person made stays, and then git makes no worktree there until they unlock it.
+  even one for another thread's worktree or by a person. The file says that talia made it,
+  and for which aside: only that aside removes it, or saves from a record it does not lead
+  to. One without that part, of an earlier version, belongs to the only aside with a
+  `record`, else to none. One that a person made stays, and then git makes no worktree
+  there until they unlock it. Our lock never goes by itself when its aside is not found: a
+  disk that is away, a folder that was moved and one that was deleted look the same. Git
+  refuses the worktree then, and the message of the turn or undo says what happened, what
+  to keep first and how to unlock it (`WorktreeLocked`).
+- The record counts as the aside's if it names the worktree (also through a folder that is a
+  link since), names `changed` (`git worktree repair`), or has the aside's lock, but not if
+  another aside's lock is on it. Not told apart: a clone put exactly where the repository
+  was, with a record of the same name for the same worktree and no lock. If `changed`
+  was moved out, commits and `modules` are saved all the same. If it cannot be read, that is
+  an error. If something at the worktree's path has a `.git` that does not say which record
+  it uses (a folder, or not readable), nothing is saved and nothing is unlocked: lock,
+  `record` and `changed/.git` stay for the next look.
+- If the repository was moved, `record` leads nowhere. The record of the same name in the
+  project's repository is taken if it has this aside's lock; a clone's has not. If there is
+  none, `record` stays until the repository it belongs to is back, and nothing waits for it.
+  An aside of a version before the lock has no `record`, and is not followed.
 - Not saved: what else only the record names, which is the reflog, what was staged and then
   changed again, and the autostash and state of a rebase. The objects stay in the
   repository until git's gc removes them, by default after two weeks: `git fsck
@@ -156,5 +183,13 @@ A removal that a person asked for writes no note. If the server is killed during
   the next one goes on with it, so an undo leaves one `changed`, not five with a
   `node_modules` each. If git made the checkout only in part (a hook failed), the
   attempts after it give the same error without trying again; a new undo does try.
+- Known limit: a program that still runs in the old folder after the merge, such as an editor
+  or a dev server, writes into `folder`. Its edit of a file that the checkout has too is
+  noticed only by the times of the file, and `folder` is then kept. It is not noticed, and is
+  deleted with `folder`, if the clock was set back since the merge, or if the program writes
+  through a memory-mapped file, whose times the system can update later.
+- Known limit: with a git older than 2.31, a project folder that is a link into a subfolder of
+  its repository cannot have its worktree made again while a folder with `changed` that an undo
+  set aside is beside it. Nothing is lost, and a newer git solves it.
 - Not covered: folders that become unreadable or change while they are compared, and a
   clock that was set back between a merge and what is written after it.

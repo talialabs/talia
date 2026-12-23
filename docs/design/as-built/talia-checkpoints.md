@@ -94,6 +94,9 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   checkpoint of that turn, so an undo names it too.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
+  A thread without a worktree counts by its project's folder, also when the project
+  was deleted (`ProjectFolders::workspace_root_also_deleted`, upstream's
+  `includeDeleted`). A project without a row refuses.
 
 What an undo cannot lose, stricter than upstream (`restore.rs`, `saved.rs`, `rollback.rs`,
 `talia-git/src/checkpoints/restore.rs`; `tests/it/restore.rs`):

@@ -8,7 +8,7 @@ use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The colour a pull request's state is drawn in.
 fn colour(look: &Look, state: Option<&str>) -> rune::Color {
@@ -27,6 +27,7 @@ fn web(url: &str) -> bool {
 
 /// `#12: Title`, which opens the page.
 pub fn card_row(look: &Look, pull: &PullRef) -> El {
+    let url = pull.url.clone();
     let label = pull.label();
     row()
         .key("thread-pull")
@@ -48,9 +49,14 @@ pub fn card_row(look: &Look, pull: &PullRef) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            if main.opens_pulls_here() {
                 main.open_pull();
+            } else if !crate::links_view::open_web(app, &url, tx)
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(url.clone()));
             }
         })
 }
@@ -68,12 +74,12 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
 }
 
 pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            if !(web(url) && tx.open_url(url).is_ok())
+            if !(web(url) && crate::links_view::open_web(app, url, tx))
                 && let Some(main) = app.main_mut()
             {
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
@@ -200,12 +206,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
                         .key("pull-browser"),
                 ),
         )
-        .child(
-            text(detail.title.clone())
-                .font(TITLE)
-                .color(look.title)
-                .wrap(),
-        )
+        .child(crate::pull_edit_view::title(look, main, detail))
         .child(quiet(
             look,
             format!("{author} · {} → {}", detail.head_branch, detail.base_branch),
@@ -216,12 +217,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         ));
 
     let description = card(look)
-        .child(heading(look, "Description"))
-        .child(if detail.body.trim().is_empty() {
-            quiet(look, "No description provided.".to_owned())
-        } else {
-            markdown(look, "pull-body".to_owned(), &detail.body)
-        })
+        .children(crate::pull_edit_view::description(look, main, detail))
         .children(page.talk.as_ref().and_then(|talk| {
             let can = detail.capabilities.reactions == Some(true) && main.pull_may_write();
             crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
@@ -245,6 +241,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .child(checks(look, &detail.checks).key("pull-checks"))
+        .children(crate::pull_edit_view::people(look, main, detail))
         .child(description.key("pull-description"))
         .child(crate::pull_talk_view::conversation(
             look, main, page, detail,

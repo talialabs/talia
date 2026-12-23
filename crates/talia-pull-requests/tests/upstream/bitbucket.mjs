@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Layer, ManagedRuntime, Option, RateLimit } from "./harness.mjs";
+import { Effect, Layer, ManagedRuntime, Option, RateLimit, tickStore } from "./harness.mjs";
 import { file, pkg, writeExpected } from "./lib.mjs";
 
 const PubSub = await pkg("effect/PubSub");
@@ -661,26 +661,6 @@ for (const test of RUNS) {
 }
 
 // Files ticked as viewed, which Bitbucket does not keep, so the server does.
-// The store is a list of rows here; what is in it at the end is recorded.
-const SCOPE = ["provider", "host", "repository", "number", "viewer"];
-const tickStore = (rows) => {
-  const same = (scope) => (row) => SCOPE.every((field) => row[field] === scope[field]);
-  return {
-    list: (scope) =>
-      Effect.sync(() => ({
-        files: rows.filter(same(scope)).map(({ path, revision }) => ({ path, revision })).sort((a, b) => (a.path < b.path ? -1 : 1)),
-        truncated: false,
-      })),
-    set: ({ files, viewedAt: _at, ...scope }) =>
-      Effect.sync(() => {
-        for (const file of files) {
-          const at = rows.findIndex((row) => same(scope)(row) && row.path === file.path);
-          if (at !== -1) rows.splice(at, 1);
-          if (file.viewed) rows.push({ ...scope, path: file.path, revision: file.revision });
-        }
-      }),
-  };
-};
 const VIEW_DIFF = [
   "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\nindex 9999999..8888888\n",
   "diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 3333333..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n",

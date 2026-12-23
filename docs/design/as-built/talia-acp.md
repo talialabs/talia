@@ -69,6 +69,10 @@ and what it stands on. What is special about one agent is a `Flavor`:
 
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
+A failure that nobody wrote words for is typed for `talia-provider`: `auth_required` (-32000, not for
+Kiro) says to sign in, and an exit says the code or signal. The agent's own text and stderr are not
+shown.
+
 ## What differs from upstream
 
 - After Stop, and for another session than the open one, a permission or a question is

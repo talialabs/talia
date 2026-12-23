@@ -1,0 +1,470 @@
+//! Groups of threads on the screen: what the row's menu does with them, and the window that adds a
+//! thread to a group, renames one or takes its threads out (`ThreadGroupDialog.tsx`). A group is
+//! of no one server, so the window is the app's and each change goes to its thread's server.
+
+use std::borrow::Cow;
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use rune::TextEdit;
+use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::shell::across::{Placed, merged};
+use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::thread_groups::{self, Group, Line, Part};
+
+use super::one_list::Listed;
+use super::{App, Main};
+use crate::app::notices::Notice;
+
+const FAILED: &str = "Some threads could not be updated";
+
+/// What the window is about.
+pub enum Asks {
+    /// This thread into a group, a new one or one there is.
+    Add {
+        server: Arc<str>,
+        thread: String,
+        /// The group it was in when the user asked.
+        was: Option<Group>,
+    },
+    Rename(Group),
+    Dissolve(Group),
+}
+
+#[derive(Default)]
+struct Sent {
+    waiting: usize,
+    failed: usize,
+    /// Every change was answered and none refused: the window is over.
+    over: bool,
+    /// A refusal was said, for all that were sent together.
+    told: bool,
+}
+
+pub struct Dialog {
+    pub asks: Asks,
+    pub name: TextEdit,
+    /// Another for each window, so that each takes the keyboard anew.
+    pub number: u64,
+    sent: Rc<RefCell<Sent>>,
+}
+
+impl Dialog {
+    /// A change is on its way: nothing in the window can be pressed.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.sent.borrow().waiting > 0
+    }
+}
+
+/// A thread of the list: its server, its row, its group and whether it is among the pinned.
+type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
+
+#[derive(Default)]
+pub struct Groups {
+    dialog: Option<Dialog>,
+    asked: u64,
+    /// The headings the user turned from how they start, read from this device when first needed.
+    toggled: OnceCell<Vec<String>>,
+    /// The heading whose menu is open.
+    menu: Option<(Part, Group)>,
+}
+
+/// The heading of one group in one part of the list.
+pub(crate) struct Head {
+    pub part: Part,
+    pub group: Group,
+    /// Its threads, as places among those of the block, also while it is closed.
+    pub rows: Vec<usize>,
+    pub closed: bool,
+    /// It holds the open thread.
+    pub open_here: bool,
+}
+
+/// A line of a block of the list that has headings.
+#[derive(Clone)]
+pub(crate) enum Entry {
+    Head(Arc<Head>),
+    /// The thread at this place of those of the block.
+    Row(usize),
+}
+
+/// One thread, and the group it was in.
+struct Change {
+    server: Arc<str>,
+    thread: String,
+    was: Option<Group>,
+}
+
+impl App {
+    /// The open window.
+    #[must_use]
+    pub fn group_dialog(&self) -> Option<&Dialog> {
+        self.groups
+            .dialog
+            .as_ref()
+            .filter(|dialog| !dialog.sent.borrow().over)
+    }
+
+    /// What the window's field writes into.
+    pub(crate) fn group_name(&mut self) -> &mut TextEdit {
+        match &mut self.groups.dialog {
+            Some(dialog) => &mut dialog.name,
+            None => &mut self.nowhere,
+        }
+    }
+
+    pub fn ask_group(&mut self, asks: Asks) {
+        let name = match &asks {
+            Asks::Add { .. } | Asks::Dissolve(_) => "",
+            Asks::Rename(group) => &group.name,
+        };
+        self.groups.asked += 1;
+        self.groups.dialog = Some(Dialog {
+            name: TextEdit::new(name),
+            number: self.groups.asked,
+            sent: Rc::default(),
+            asks,
+        });
+    }
+
+    pub fn close_group_dialog(&mut self) {
+        if self.group_dialog().is_some_and(|dialog| !dialog.busy()) {
+            self.groups.dialog = None;
+        }
+    }
+
+    /// The threads of the servers that have groups on, each with its server.
+    fn grouping_rows<'a>(
+        &'a self,
+        main: &'a Main,
+    ) -> impl Iterator<Item = (&'a str, &'a ThreadRow)> {
+        self.every_screen(main)
+            .filter(|(_, screen)| thread_groups::enabled(screen.server_config().value()))
+            .flat_map(|(server, screen)| {
+                let rows = screen.view.shell.threads.iter();
+                rows.map(move |row| (server, &**row))
+            })
+    }
+
+    /// The groups the window offers for its thread, narrowed by what is typed, and the one the
+    /// typed name is (`namedGroup`).
+    #[must_use]
+    pub fn offered_groups(&self, main: &Main) -> (Vec<Group>, Option<Group>) {
+        let Some(dialog) = self.group_dialog() else {
+            return Default::default();
+        };
+        let Asks::Add { was, .. } = &dialog.asks else {
+            return Default::default();
+        };
+        let listed = thread_groups::listed(self.grouping_rows(main).map(|(_, row)| row));
+        let typed = thread_groups::name(&dialog.name.text).map(|name| name.to_lowercase());
+        let named = { listed.iter() }
+            .find(|group| typed == Some(group.name.to_lowercase()))
+            .cloned();
+        let has = was.as_ref().map(|group| group.id.as_str());
+        let mut offered = thread_groups::joinable(listed, &[has]);
+        if let Some(typed) = typed {
+            offered.retain(|group| group.name.to_lowercase().contains(&typed));
+        }
+        (offered, named)
+    }
+
+    /// The window's button: into the named group, or with a new name, and out of it for all.
+    pub fn submit_group(&mut self) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let (_, named) = self.offered_groups(main);
+        let Some(dialog) = self.group_dialog() else {
+            return;
+        };
+        let typed = thread_groups::name(&dialog.name.text);
+        // The server an id is to be made for, where the group is a new one.
+        let mut new_on = None;
+        let group = match (&dialog.asks, typed) {
+            (Asks::Dissolve(_), _) => None,
+            (_, None) => return,
+            (Asks::Rename(group), Some(name)) => Some(Group {
+                name,
+                ..group.clone()
+            }),
+            (Asks::Add { server, .. }, Some(name)) => {
+                if named.is_none() {
+                    new_on = Some(Arc::clone(server));
+                }
+                named.or(Some(Group {
+                    name,
+                    ..Group::default()
+                }))
+            }
+        };
+        let group = match (group, new_on) {
+            (Some(mut group), Some(server)) => {
+                let Some(main) = self.server_mut(&server) else {
+                    return;
+                };
+                group.id = main.new_id("group").replace(':', "-");
+                Some(group)
+            }
+            (group, _) => group,
+        };
+        self.apply_group(group);
+    }
+
+    /// Sends the window's change to every thread it is about.
+    pub fn apply_group(&mut self, group: Option<Group>) {
+        let Some(dialog) = self.group_dialog().filter(|dialog| !dialog.busy()) else {
+            return;
+        };
+        let sent = Rc::clone(&dialog.sent);
+        let changes = match &dialog.asks {
+            Asks::Add {
+                server,
+                thread,
+                was,
+            } => vec![Change {
+                server: Arc::clone(server),
+                thread: thread.clone(),
+                was: was.clone(),
+            }],
+            // Every member, also those the list does not show now.
+            Asks::Rename(of) | Asks::Dissolve(of) => match self.main() {
+                Some(main) => { self.grouping_rows(main) }
+                    .filter_map(|(server, row)| {
+                        let has = &row.group.as_deref()?.group;
+                        (has.id == of.id).then(|| Change {
+                            server: Arc::from(server),
+                            thread: row.id.clone(),
+                            was: Some(has.clone()),
+                        })
+                    })
+                    .collect(),
+                None => return,
+            },
+        };
+        *sent.borrow_mut() = Sent {
+            over: changes.is_empty(),
+            ..Sent::default()
+        };
+        for change in changes {
+            self.send_group(change, group.as_ref(), &sent);
+        }
+    }
+
+    /// Takes one thread out of its group, or puts it into one, without a window.
+    pub fn set_group(&mut self, server: &str, thread: &str, group: Option<&Group>) {
+        let row = self
+            .server_screen(server)
+            .and_then(|main| main.listed(thread));
+        let Some(row) = row else {
+            return;
+        };
+        let change = Change {
+            server: Arc::from(server),
+            thread: thread.to_owned(),
+            was: row.group.as_deref().map(|member| member.group.clone()),
+        };
+        self.send_group(change, group, &Rc::default());
+    }
+
+    fn send_group(&mut self, change: Change, group: Option<&Group>, sent: &Rc<RefCell<Sent>>) {
+        let Some(main) = self.server_mut(&change.server) else {
+            return;
+        };
+        let command = main.new_id("command");
+        let payload = thread_groups::set(&command, &change.thread, group, change.was.as_ref());
+        sent.borrow_mut().waiting += 1;
+        let sent = Rc::clone(sent);
+        main.call(Call::command(payload), move |main, answer| {
+            let mut sent = sent.borrow_mut();
+            sent.waiting -= 1;
+            if let Err(refusal) = answer {
+                sent.failed += 1;
+                if !std::mem::replace(&mut sent.told, true) {
+                    main.notify(Notice::error(FAILED).text(refusal_words(&refusal)));
+                }
+            }
+            sent.over = sent.waiting == 0 && sent.failed == 0;
+        });
+    }
+
+    /// The rows of `merged` with those of a group together, as the servers that have groups on
+    /// have them: each with its group, and whether it is listed among the pinned.
+    pub(crate) fn grouped_list<'a>(
+        &'a self,
+        main: &'a Main,
+        shown: impl Fn(&str, &ThreadRow) -> bool,
+        dragged: impl FnOnce(&mut Vec<(Arc<str>, Arc<ThreadRow>)>),
+    ) -> Vec<Grouped> {
+        let mut grouping = HashSet::new();
+        let lists: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { self.every_screen(main) }
+            .map(|(server, screen)| {
+                let rows = &screen.view.shell.threads[..];
+                if thread_groups::enabled(screen.server_config().value()) {
+                    grouping.insert(server);
+                    let rows = rows.iter().map(thread_groups::in_place).collect();
+                    (server, Cow::Owned(rows))
+                } else {
+                    (server, Cow::Borrowed(rows))
+                }
+            })
+            .collect();
+        let placed = merged(
+            lists.iter().map(|(server, rows)| (*server, &rows[..])),
+            shown,
+        );
+        let mut listed: Vec<(Arc<str>, Arc<ThreadRow>)> = { placed.iter() }
+            .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
+            .collect();
+        dragged(&mut listed);
+        if !main.device().on("sidebarWorkingShelfEnabled") && !grouping.is_empty() {
+            listed = without_working(listed);
+        }
+        let placed: Vec<Placed<'_>> = { listed.iter() }
+            .map(|(server, row)| Placed { server, row })
+            .collect();
+        let group_of = in_group(&grouping);
+        let (arranged, pinned) = thread_groups::arrange(placed, &group_of);
+        { arranged.iter().enumerate() }
+            .map(|(at, it)| {
+                let group = group_of(it).map(Arc::from);
+                let server = Arc::from(it.server);
+                (server, Arc::clone(it.row), group, at < pinned)
+            })
+            .collect()
+    }
+
+    /// Whether the shown server has thread groups on, so that its list may hold headings.
+    pub(crate) fn lists_groups(&self) -> bool {
+        let main = self.main();
+        main.is_some_and(|main| thread_groups::enabled(main.server_config().value()))
+    }
+
+    fn toggled_groups(&self) -> &[String] {
+        self.groups
+            .toggled
+            .get_or_init(|| self.store.toggled_groups())
+    }
+
+    /// The lines of one block of the list. None where none of its threads is in a group, and on
+    /// the "Working" shelf, which holds no grouped thread.
+    pub(crate) fn group_lines(
+        &self,
+        main: &Main,
+        threads: &[Listed],
+        section: Section,
+    ) -> Option<Arc<[Entry]>> {
+        if threads.iter().all(|it| it.group.is_none()) {
+            return None;
+        }
+        let pinned = threads.iter().take_while(|it| it.pinned).count();
+        let parts = match section {
+            Section::Active => vec![
+                (Part::Pinned, 0..pinned),
+                (Part::Active, pinned..threads.len()),
+            ],
+            Section::Snoozed => vec![(Part::Snoozed, 0..threads.len())],
+            Section::Settled => vec![(Part::Settled, 0..threads.len())],
+            Section::Working | Section::Unlisted => return None,
+        };
+        let named = thread_groups::listed(self.grouping_rows(main).map(|(_, row)| row));
+        let mut lines = Vec::new();
+        for (part, range) in parts {
+            let of = &threads[range.clone()];
+            let groups: Vec<Option<&str>> = of.iter().map(|it| it.group.as_deref()).collect();
+            let open = |at: usize| {
+                let it = &of[at];
+                !it.there && main.thread_id() == Some(it.row.id.as_str())
+            };
+            for line in thread_groups::outline(part, &groups, open, self.toggled_groups()) {
+                lines.push(match line {
+                    Line::Row(at) => Entry::Row(range.start + at),
+                    Line::Heading(heading) => {
+                        let group = named.iter().find(|group| group.id == heading.group);
+                        let Some(group) = group else {
+                            continue;
+                        };
+                        Entry::Head(Arc::new(Head {
+                            part,
+                            group: group.clone(),
+                            rows: { heading.rows.iter() }.map(|at| range.start + at).collect(),
+                            closed: heading.closed,
+                            open_here: heading.open_here,
+                        }))
+                    }
+                });
+            }
+        }
+        Some(lines.into())
+    }
+
+    /// Opens a closed group and closes an open one; it stays so on this device.
+    pub fn toggle_group(&mut self, part: Part, group: &str) {
+        let mut toggled = self.toggled_groups().to_vec();
+        thread_groups::toggle(&mut toggled, part, group);
+        let kept = self.store.keep_toggled_groups(&toggled);
+        self.groups.toggled = OnceCell::from(toggled);
+        if let Err(error) = kept
+            && let Some(main) = self.main_mut()
+        {
+            let notice = Notice::error("The group was not saved as it is");
+            main.notify(notice.text(error.to_string()));
+        }
+    }
+
+    pub(crate) fn group_menu_open(&self, part: Part, group: &str) -> bool {
+        let menu = self.groups.menu.as_ref();
+        menu.is_some_and(|(of, it)| *of == part && it.id == group)
+    }
+
+    /// The heading whose menu is open, while a thread is still in its group.
+    pub(crate) fn group_menu(&self, main: &Main) -> Option<(Part, &Group)> {
+        let (part, group) = self.groups.menu.as_ref()?;
+        let kept = self.every_screen(main).any(|(_, screen)| {
+            let rows = screen.view.shell.threads.iter();
+            rows.filter_map(|row| row.group.as_deref())
+                .any(|member| member.group.id == group.id)
+        });
+        kept.then_some((*part, group))
+    }
+
+    pub(crate) fn set_group_menu(&mut self, menu: Option<(Part, Group)>) {
+        self.groups.menu = menu;
+    }
+}
+
+struct Stands((Arc<str>, Arc<ThreadRow>));
+
+impl AsRef<ThreadRow> for Stands {
+    fn as_ref(&self) -> &ThreadRow {
+        &self.0.1
+    }
+}
+
+/// The list without its Working section, in that order before the groups gather their threads:
+/// what runs is in it and counts as of it.
+fn without_working(listed: Vec<(Arc<str>, Arc<ThreadRow>)>) -> Vec<(Arc<str>, Arc<ThreadRow>)> {
+    let (mixed, rest): (Vec<Stands>, Vec<Stands>) = { listed.into_iter().map(Stands) }
+        .partition(|it| matches!(it.0.1.section, Section::Active | Section::Working));
+    let mixed = shell::without_shelf(mixed)
+        .into_iter()
+        .map(|Stands(mut it)| {
+            if it.1.section == Section::Working {
+                Arc::make_mut(&mut it.1).section = Section::Active;
+            }
+            it
+        });
+    mixed.chain(rest.into_iter().map(|it| it.0)).collect()
+}
+
+/// The group each thread stands in, on the servers that have groups on.
+fn in_group<'a, 'b>(grouping: &'b HashSet<&str>) -> impl Fn(&Placed<'a>) -> Option<&'a str> + 'b {
+    move |it: &Placed<'a>| {
+        let member = it.row.group.as_deref()?;
+        (grouping.contains(it.server)).then_some(member.group.id.as_str())
+    }
+}

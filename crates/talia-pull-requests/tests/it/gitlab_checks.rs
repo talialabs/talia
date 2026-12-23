@@ -45,6 +45,7 @@ case "$*" in
   *"/merge_requests?"*) answer list ;;
   *"/notes?"* | *"/discussions?"* | *"/commits?"* | *"/award_emoji"*) echo '[]' ;;
   "api projects/"*"/merge_requests/"*) answer mr ;;
+  *"?license=false") if [ -f "$here/settings" ]; then answer settings; else echo '{}'; fi ;;
   "api user") answer user ;;
   *) echo "404 Not Found: $*" >&2; exit 1 ;;
 esac
@@ -74,6 +75,7 @@ fn file_of(asked: &Value) -> Option<&'static str> {
         path if path.contains("/bridges?") => Some("bridges"),
         path if path.contains("/merge_requests?") => Some("list"),
         path if path.contains("/merge_requests/") => Some("mr"),
+        path if path.ends_with("?license=false") => Some("settings"),
         _ => None,
     }
 }

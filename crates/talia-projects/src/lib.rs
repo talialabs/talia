@@ -73,6 +73,15 @@ impl ProjectFolders for Projects {
             .map(|row| row.workspace_root))
     }
 
+    async fn workspace_root_also_deleted(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Option<String>, Cause> {
+        let row = self.row(project_id.as_str()).await;
+        let row = row.map_err(talia_kernel::cause)?;
+        Ok(row.map(|row| row.workspace_root))
+    }
+
     async fn is_active_root(&self, root: &str) -> Result<bool, Cause> {
         let row = self.active_by_root(root).await;
         Ok(row.map_err(talia_kernel::cause)?.is_some())

@@ -254,6 +254,14 @@ impl App {
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
+                // What is typed into a card of this server is not kept while another is shown.
+                // The forms are made anew when it is shown again.
+                main.each_pane(|main| {
+                    main.secrets.clear();
+                    main.close_agent_sign_in();
+                    main.handoff_cards.clear();
+                    main.link_cards.clear();
+                });
                 main.forget_runs();
                 main.aside = true;
                 main.drop_tracker_form();
@@ -278,8 +286,12 @@ impl App {
             return false;
         };
         main.aside = false;
+        // The cards' forms were dropped when it was put aside.
+        main.each_pane(|main| main.refold());
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
+        // Another running app may have changed what holds on this device.
+        main.take_up_choices();
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         // One never shown has yet to open what was open the last time.
@@ -306,6 +318,18 @@ impl App {
         true
     }
 
+    /// What a look at another server and back does to this one, for a test that has only one.
+    #[doc(hidden)]
+    pub fn look_away_and_back(&mut self, tx: &mut Tx) {
+        let id = self
+            .machines
+            .current
+            .get_or_insert_with(|| "here".to_owned());
+        let id = id.clone();
+        self.park();
+        self.show_parked(&id, Some(tx));
+    }
+
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.open = false;
         self.machines.removing = None;
@@ -324,6 +348,7 @@ impl App {
             self.carry_view(environment_id);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
+            self.seen_as_it_was();
             // Which one is shown is remembered for the next start.
             self.keep(
                 Some(tx),
@@ -695,7 +720,7 @@ impl Main {
             // An answer in the field stays with its question; the message comes back.
             old.park();
             // A queued message being edited gives the field back to the thread's own words.
-            old.end_queued_edit();
+            old.put_queued_edits_aside();
             old.leave_quotes();
             if let Some(open) = old.selected.take()
                 && !old.draft.text.is_empty()
@@ -704,11 +729,17 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let unanswered = old.handoffs_unanswered();
+        // A pane that shows something else has its edits beside it.
+        for pane in old.panes() {
+            old.in_pane(pane, Self::put_queued_edits_aside);
+        }
         self.take_over_files(&mut old);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);
         self.drafts = old.drafts;
+        self.take_over_keys(std::mem::take(&mut old.pasted));
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
@@ -724,6 +755,7 @@ impl Main {
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
+        self.pull_edit.take_over(old.pull_edit);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);
@@ -741,6 +773,9 @@ impl Main {
                     "It may have been done. Look at the pull request before sending it again.",
                 ),
             );
+        }
+        for notice in unanswered {
+            self.notify(notice);
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
@@ -850,9 +885,16 @@ mod tests {
         old.draft.replace_text("my own words");
         old.edit_queued("run");
         assert_eq!(&*old.draft.text, "queued words");
+        old.set_draft_words("written anew");
+        let thread = old.view.thread.clone();
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
         assert_eq!(new.draft_words(), "my own words");
+        // The queue is here again: the message is edited on.
+        new.view.thread = thread;
+        new.watch_queued_edit();
+        assert_eq!(new.editing_queued(), Some("run"));
+        assert_eq!(new.draft_words(), "written anew");
     }
 
     #[test]

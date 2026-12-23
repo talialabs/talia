@@ -132,13 +132,16 @@ fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, o
         .child(mark);
     let line = line.child(text(words).font(TINY).color(look.text).truncate().grow(1.0));
     if editing {
-        let cancel = word(look, "cancel-edit", "Cancel")
-            .label("Cancel editing queued message")
-            .on_press(|app: &mut App| {
+        let cancel = word(look, "cancel-edit", "Cancel").label("Cancel editing queued message");
+        let cancel = if main.is_saving_keys() {
+            cancel.disabled(true)
+        } else {
+            cancel.on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.cancel_queued_edit();
                 }
-            });
+            })
+        };
         return line
             .child(text("Editing in the composer").font(TINY).color(look.muted))
             .child(cancel);
