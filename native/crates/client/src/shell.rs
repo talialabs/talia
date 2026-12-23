@@ -753,11 +753,9 @@ impl ShellFold {
                 self.is_new(sequence);
                 false
             }
-            ShellItem::ProjectUpdated {
-                sequence,
-                mut project,
-            } => {
+            ShellItem::ProjectUpdated { sequence, project } => {
                 self.is_new(sequence) && {
+                    let mut project = *project;
                     identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
