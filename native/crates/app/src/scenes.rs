@@ -31,6 +31,7 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
@@ -44,6 +45,7 @@ use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
 use crate::handoff_scenes;
+use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::links_scenes;
@@ -323,6 +325,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
     }),
+    ("html-page", |app| html_scenes::page(app, false)),
+    ("html-page-dark", |app| html_scenes::page(app, true)),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -480,6 +484,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-draw", |app| {
+        browser_draw_scenes::drawing(app, false)
+    }),
+    ("browser-draw-dark", |app| {
+        browser_draw_scenes::drawing(app, true)
+    }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
     }),

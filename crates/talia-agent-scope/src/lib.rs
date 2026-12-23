@@ -19,5 +19,6 @@ pub mod scripted;
 mod systemd;
 
 pub use feature::{AgentScopeFeature, SWITCH};
+pub use owner::not_spared;
 pub use scopes::{AgentGroup, AgentGroups, AgentScopes, Host, Launch, Launched};
 pub use systemd::Env;

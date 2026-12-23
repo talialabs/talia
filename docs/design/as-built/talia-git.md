@@ -57,6 +57,22 @@ and, without a submodule, may use the repository's monitor and untracked cache
 (`status/scan.rs`). Background fetches are followed by a repack when due
 (`status/repack.rs`).
 
+The index refresh works on a copy, `index.talia-refresh-<pid>-<n>`, numbered
+for the whole process. It and git's `.lock` of it are removed also when the
+read is dropped. git is then sent SIGTERM and not waited for, so a system
+call it is in at that moment can still make one of the two again.
+
+## A run given up
+
+A dropped run sends its group SIGTERM, so that git removes its lock files, and
+a thread of its own sends SIGKILL a second later, then reaps the child
+(`process.rs`). The child is not reaped before that, so its id cannot be
+anybody else's. A process about to exit calls `wait_for_abandoned`, as
+`talia-server` does after ending its runtime; `std::process::exit` (asked to
+stop twice) does not, and a child that ignores SIGTERM stays then. git acts on
+SIGTERM within milliseconds but not at once: a git started in the same folder
+in that moment can find the lock and fail (a checkpoint capture tries again).
+
 ## Approved push hooks
 
 `actions/hooks.rs` is `readPushHooks` and the approved push of
@@ -96,7 +112,8 @@ What an approval does not hold, all as upstream:
 - Speed only: upstream's kept capture index
   (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
 - Repository hook limits beyond the approved push and the status fetch (which
-  gets no hook file and no hook of Git's configuration), and macOS and Windows
+  gets no hook file and no hook of Git's configuration, also of a bare
+  repository's own, which upstream does not find), and macOS and Windows
   special cases (fsync retry, `xcrun` shim, long paths).
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
   as does `CheckpointService`'s orchestration.

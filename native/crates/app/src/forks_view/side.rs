@@ -393,12 +393,16 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     pictures: main.sent_pictures(),
                     seen: main.seen(),
                     code: &main.code_blocks,
+                    html: &main.html,
+                    dark,
+                    place: crate::app::html::Place::Side,
                     machines: &app.machines.known,
                     links: main,
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
+                let drawn = (main.code_blocks.version(), main.html.version, main.pane());
+                let deps = (revision, dark, now, drawn);
                 memo(line.key(), deps, || rows::view(line, &shown))
             },
         )

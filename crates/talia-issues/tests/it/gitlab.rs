@@ -128,6 +128,24 @@ pub(crate) async fn answer(service: &IssueService, method: &str, input: Value) -
         "update" => call!(update, nothing),
         "setState" => call!(set_state, nothing),
         "react" => call!(react, nothing),
+        "projectScope" => {
+            let select = &input[1];
+            let (scope, key) = (select["scope"].as_str(), select["key"].as_str());
+            let asked = service.project_scope(input[0].as_str().unwrap(), scope, key);
+            asked.await.map_err(|error| error.to_value())
+        }
+        "resolveUrl" => {
+            let asked = service.resolve_url(input[0].as_str().unwrap(), input[1].as_str());
+            asked.await.map_err(|error| error.to_value())
+        }
+        "linkMetadata" => {
+            let of = &input[0];
+            let text = |name: &str| of[name].as_str().unwrap();
+            let (project, tracker) = (text("projectId"), text("tracker"));
+            let asked =
+                service.link_metadata(project, tracker, text("host"), text("scope"), text("key"));
+            asked.await.map_err(|error| error.to_value())
+        }
         other => panic!("no such call: {other}"),
     };
     match answer {

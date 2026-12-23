@@ -12,13 +12,15 @@ const EXPECTED: &str = include_str!("../upstream/expected.json");
 /// Recorded on linux-x64, whose engine for reading aloud has this size.
 const RECORDED_RUNTIME: u64 = 49_079_881;
 
-/// The engine's size where the test runs (`runtime.ts`).
+/// The engine's size where the test runs: the library (`runtime.ts`), and
+/// `koffi`, which upstream ships in its own packages and this server downloads.
 fn runtime() -> u64 {
+    let koffi = 304_300;
     match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => 16_899_419,
-        ("macos", "x86_64") => 18_015_764,
-        ("linux", "aarch64") => 42_474_999,
-        _ => RECORDED_RUNTIME,
+        ("macos", "aarch64") => 16_899_419 + koffi + 411_208,
+        ("macos", "x86_64") => 18_015_764 + koffi + 455_879,
+        ("linux", "aarch64") => 42_474_999 + koffi + 605_117,
+        _ => RECORDED_RUNTIME + koffi + 608_658,
     }
 }
 

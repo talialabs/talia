@@ -425,6 +425,7 @@ impl WorktreeLaunches for Shared {
                 branch: wanted.branch.clone(),
                 base_ref: wanted.base_ref.clone(),
                 project_check_started_at: wanted.project_check_started_at.map(|at| at.to_string()),
+                set_up_only: wanted.reused.is_some(),
                 cancel: cancel.clone(),
             },
         );
@@ -432,9 +433,9 @@ impl WorktreeLaunches for Shared {
             services: self.clone(),
             thread: thread_id.clone(),
             project_id: project_id.clone(),
+            made: Arc::new(Mutex::new(wanted.reused.clone())),
             wanted,
             cancel,
-            made: Arc::default(),
             task: Arc::default(),
             terminal: Mutex::default(),
             beside: Mutex::default(),
@@ -1071,7 +1072,9 @@ impl WorktreeAttempt for Attempt {
     }
 
     async fn discard(&self) -> bool {
-        let Some(made) = lock(&self.made).clone() else {
+        let made = lock(&self.made).clone();
+        // One that was there before is not this attempt's to remove.
+        let Some(made) = made.filter(|_| self.wanted.reused.is_none()) else {
             return false;
         };
         let task = lock(&self.task).clone();

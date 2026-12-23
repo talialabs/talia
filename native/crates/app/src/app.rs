@@ -12,6 +12,7 @@ pub mod background;
 pub mod banners;
 pub mod browse;
 pub mod browser;
+pub mod browser_draw;
 pub mod browser_extras;
 mod calls;
 pub mod changes;
@@ -35,6 +36,7 @@ pub mod forks;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod html;
 pub mod issue_links;
 pub mod issues;
 mod keeping;
@@ -283,6 +285,8 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    /// The pictures of the pages an agent showed.
+    pub html: html::State,
     pub palette: palette::State,
     pub usage: usage::State,
     viewer: viewer::State,
@@ -295,6 +299,7 @@ pub struct Main {
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
+    pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
     pub devices_tools: devices_tools::State,
@@ -1049,6 +1054,7 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            html: html::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
             viewer: viewer::State::default(),
@@ -1061,6 +1067,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
+            browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
             devices_tools: devices_tools::State::default(),
@@ -1288,6 +1295,9 @@ impl Main {
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.
+            Event::Seen { number, seen } if number >= devices_tools::HUB => {
+                self.each_pane(|main| main.device_hub_seen(number, &seen));
+            }
             Event::Seen { number, seen } if number >= devices::WATCHES => {
                 self.each_pane(|main| main.device_seen(number, &seen));
             }

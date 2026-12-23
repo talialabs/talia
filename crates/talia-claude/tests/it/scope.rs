@@ -11,6 +11,8 @@ use crate::session::{Scripts, Session, Setup};
 
 const CLAUDE: &str = r#"#!/bin/sh
 echo $$ > ../pid
+read -r score </proc/self/oom_score_adj
+echo "$score" > ../score
 for word in "$@"; do case "$word" in --session-id=*) session=${word#--session-id=} ;; esac; done
 while read -r line; do
   case "$line" in
@@ -23,6 +25,15 @@ while read -r line; do
   esac
 done
 "#;
+
+fn real() -> talia_claude::Spawners {
+    Arc::new(|marker| {
+        Arc::new(talia_claude_cli::ProcessSpawner {
+            marker: Some(marker),
+            ..talia_claude_cli::ProcessSpawner::default()
+        })
+    })
+}
 
 #[tokio::test]
 async fn a_cli_runs_in_a_scope_that_ends_after_it() {
@@ -39,13 +50,7 @@ async fn a_cli_runs_in_a_scope_that_ends_after_it() {
         scopes: scopes.clone(),
         ..Setup::default()
     };
-    let real: talia_claude::Spawners = Arc::new(|marker| {
-        Arc::new(talia_claude_cli::ProcessSpawner {
-            marker: Some(marker),
-            ..talia_claude_cli::ProcessSpawner::default()
-        })
-    });
-    let mut session = Session::with(&dir, setup, Scripts::default(), Some(real)).await;
+    let mut session = Session::with(&dir, setup, Scripts::default(), Some(real())).await;
     session.start(&json!({"text": "Hello"})).await;
     assert_eq!(session.terminal().await["status"], "completed");
 
@@ -80,5 +85,35 @@ async fn a_cli_runs_in_a_scope_that_ends_after_it() {
     session.runtime.close().await;
     scopes.close().await;
     assert!(systemd.calls().unwrap().contains(&stop.to_vec()));
+    session.rest().await;
+}
+
+/// systemd makes no scope while memory is short. The CLI must not have the score
+/// of a server that `talia service protect` spares then.
+#[tokio::test]
+async fn a_cli_without_a_scope_is_not_spared_with_the_server() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    std::fs::create_dir(dir.join("systemd")).unwrap();
+    let systemd = Scripted::new(&dir.join("systemd")).unwrap();
+    let clock = Arc::new(SystemClock::new());
+    let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
+    let host = systemd.host(clock, uuids);
+    std::fs::write(systemd.proc().join("4242/oom_score_adj"), "-900\n").unwrap();
+    let scopes = AgentScopes::on(move || host.clone());
+    scopes.start().await;
+    systemd.fail("run").unwrap();
+    let setup = Setup {
+        config: json!({ "binaryPath": systemd.program("claude", CLAUDE).unwrap() }),
+        scopes: scopes.clone(),
+        ..Setup::default()
+    };
+    let mut session = Session::with(&dir, setup, Scripts::default(), Some(real())).await;
+    session.start(&json!({"text": "Hello"})).await;
+    assert_eq!(session.terminal().await["status"], "completed");
+    let score = std::fs::read_to_string(dir.join("score")).unwrap();
+    assert_eq!(score, "300\n");
+    session.runtime.close().await;
+    scopes.close().await;
     session.rest().await;
 }

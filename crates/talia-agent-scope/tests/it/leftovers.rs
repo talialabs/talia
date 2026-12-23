@@ -75,7 +75,7 @@ async fn a_server_says_that_its_agents_are_in_scopes() {
     let world = World::new();
     world.agent("a").await.unit.unwrap();
     let on = world.systemd.state_dir().join("agent-scopes/on");
-    assert_eq!(fs::read_to_string(on).unwrap(), "4242 100 part");
+    assert_eq!(fs::read_to_string(on).unwrap(), "4242 100");
 }
 
 #[tokio::test]
