@@ -46,6 +46,7 @@ mod keychain;
 mod keys;
 mod links;
 mod machines;
+mod math;
 mod many;
 mod models;
 mod navigate;
