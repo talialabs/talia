@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
-use talia_app::{LimitSources, Want};
+use talia_app::{LimitSources, LoginPath, Rescan, Want};
 use talia_claude::compatibility;
 use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
 use talia_kernel::{
@@ -247,6 +247,7 @@ pub struct Providers {
     maintenance: OnceLock<Arc<Maintenance>>,
     /// The usage limit sources of the settings, once set.
     limit_sources: OnceLock<Arc<dyn LimitSources>>,
+    login_path: OnceLock<Arc<dyn LoginPath>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
@@ -288,6 +289,7 @@ impl Providers {
             me: me.clone(),
             maintenance: OnceLock::new(),
             limit_sources: OnceLock::new(),
+            login_path: OnceLock::new(),
             updates: Mutex::default(),
             sessions: OnceLock::new(),
             carried: OnceLock::new(),
@@ -404,6 +406,18 @@ impl Providers {
             && let Some(sessions) = self.sessions.get().and_then(Want::get)
         {
             sessions.release_reconfigured().await;
+        }
+    }
+
+    /// Has a refresh read the login shell's `PATH` first, so a program
+    /// installed since the start is found (`refreshHostPath`).
+    pub fn use_login_path(&self, login: Arc<dyn LoginPath>) {
+        let _ = self.login_path.set(login);
+    }
+
+    async fn reread_path(&self) {
+        if let Some(login) = self.login_path.get() {
+            login.reread(Rescan::Providers).await;
         }
     }
 
@@ -917,12 +931,14 @@ impl Providers {
     /// Checks one instance, or all at once, and returns the list. An unknown
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
+        self.reread_path().await;
         self.check_wanted(instance, false).await
     }
 
     /// [`Providers::refresh`] after its secrets were forgotten: a check of one
     /// that names secrets is not shared, as the one that runs may hold the old.
     pub(crate) async fn refresh_reloaded(&self, instance: Option<&str>) -> Vec<Value> {
+        self.reread_path().await;
         self.check_wanted(instance, true).await
     }
 
@@ -1240,7 +1256,7 @@ impl Providers {
         let mut checks = JoinSet::new();
         let providers = Arc::clone(&self);
         checks.spawn(async move {
-            providers.refresh(None).await;
+            providers.check_wanted(None, false).await;
         });
         let every = watch::Sender::new(periodic::interval(&(self.settings)()));
         let mut timers = JoinSet::new();

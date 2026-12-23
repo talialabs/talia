@@ -17,6 +17,7 @@ mod methods;
 mod offline;
 pub mod open_files;
 pub mod options;
+pub mod path_reread;
 mod private_network;
 mod run;
 mod runtime_state;

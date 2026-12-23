@@ -186,7 +186,7 @@ fn main() -> ExitCode {
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
     let read = tracing::subscriber::with_default(log(options.log_level, None, None, false), || {
-        login_path::take_up(|again| {
+        login_path::take_up(&options.server.state_dir, |again| {
             launcher::hand_to(again, launcher);
             match &options.envelope {
                 Some(line) => line.hand_to(again),

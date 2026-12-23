@@ -34,7 +34,7 @@ files (`apps/server/src/provider/`), by the line it starts on.
 | 1291 | drops a Claude gateway model | same: oracle |
 | 1334 | stale OpenCode models | same: oracle (was different, with its commands and skills) |
 | 1459 | Pi inventories | same: oracle (was different) |
-| 1476 | rebuilds a driver environment after a late PATH | n/a: the login shell's PATH is taken up before any provider exists |
+| 1476 | rebuilds a driver environment after a late PATH | no rebuild: a folder found later is linked into the PATH every driver already has (talia-server.md) |
 | 1695 | removals stay across failed refreshes and restarts | different: no status cache on disk, so a restart starts empty |
 | 1808 | a check that ended before boot wins over the cache | n/a: no cache |
 | 1916 | models go after sign-out, disable, uninstall, empty refresh | same: oracle |
