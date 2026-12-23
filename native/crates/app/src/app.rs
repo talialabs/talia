@@ -1375,7 +1375,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.each_on_window(|app| {
         app.main_mut().is_some_and(|main| {
-            let changed = main.tick_dictation(now, tx) | main.tick_read_aloud();
+            let changed = main.tick_dictation(now, tx) | main.tick_read_aloud(now, tx);
             main.send_marked(now, tx);
             changed
         })

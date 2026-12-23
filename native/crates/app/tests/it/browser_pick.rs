@@ -484,10 +484,13 @@ fn an_element_is_picked_on_a_real_servers_page() {
     });
     once_live(&mut runtime);
     runtime.click("browser-mark-add");
-    until(&mut runtime, "the chip", |runtime| {
-        words(runtime).contains("preview-annotation")
+    until(&mut runtime, "the panel to go", |runtime| {
+        runtime.find("browser-mark-add").is_none()
     });
+    // In one pane the page lies over the conversation, whose field has the chip and the picture.
+    beside::open_conversation(&mut runtime);
     assert!(words(&runtime).starts_with("[Small page]"));
+    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -616,10 +619,14 @@ fn escape_drops_the_words_first_and_a_lost_page_says_they_are_gone() {
 fn the_dictation_keys_on_the_page_are_the_annotations() {
     let mut runtime = speaking();
     drag(&mut runtime, (0.8, 0.8), (0.8, 0.8));
+    // `mod+shift+d`, the default of `composer.dictation`.
+    let mac = cfg!(target_os = "macos");
     runtime.key(KeyEvent {
-        key: Key::Text("d".to_owned()),
+        key: Key::Command('d'),
         mods: Mods {
-            ctrl: true,
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
             shift: true,
             ..Mods::default()
         },

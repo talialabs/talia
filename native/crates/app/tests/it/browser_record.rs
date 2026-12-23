@@ -386,8 +386,8 @@ fn a_second_recording_starts_at_once_after_the_first_is_stopped() {
     assert_eq!(files.len(), 2, "{files:?}");
 }
 
-/// The message about a movie lies over the button, as the web app's toast does, and goes by
-/// itself.
+/// A message about a movie stands under the page's tools, so the record button is free at once.
+/// The web app's toast lies over it for as long as it stays.
 #[test]
 fn the_message_about_a_movie_leaves_the_record_button_to_be_pressed_again() {
     static CLOCK: AtomicI64 = AtomicI64::new(0);
@@ -402,8 +402,20 @@ fn the_message_about_a_movie_leaves_the_record_button_to_be_pressed_again() {
     settle(&mut runtime);
     runtime.click("browser-record");
     finished(&mut runtime, &CLOCK, "Recording saved");
-    // A message waits while the pointer is on it.
-    runtime.pointer_move(200.0, 600.0);
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements
+            .iter()
+            .find(|one| one.path.to_string().ends_with(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [_, y, _, high] = rect(&runtime, "browser-record");
+    let [_, top, _, _] = rect(&runtime, "notices");
+    assert!(y + high <= top, "over the button: {y} + {high}, from {top}");
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Stop recording"));
+    // And the message goes by itself.
     for _ in 0..12 {
         CLOCK.fetch_add(1_000, Ordering::SeqCst);
         runtime.update(|_, _| ());
@@ -411,7 +423,4 @@ fn the_message_about_a_movie_leaves_the_record_button_to_be_pressed_again() {
     }
     settle(&mut runtime);
     assert!(!shows(&runtime, "Recording saved"));
-    runtime.click("browser-record");
-    settle(&mut runtime);
-    assert!(shows(&runtime, "Stop recording"));
 }
