@@ -127,7 +127,8 @@ The other commands, each after `~/.local/share/talia-app/talia`:
 - `service install` with other options changes them. It takes all of them from what you write: one that
   you leave out goes back to its usual value, and it says what it changed. If talia does not start with
   the new ones, those from before are put back. It writes the whole unit file anew: lines of your own
-  belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
+  belong into `systemctl --user edit talia.service`, which install and uninstall leave alone. An update does not
+  write the unit file anew: what a new version changes in it comes with `service install`.
 - `service uninstall` stops talia and removes the service; your data stays.
 
 **For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
@@ -142,9 +143,9 @@ also one that you started by hand, with `--json` for scripts.
 what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
 
 **When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
-kernel takes memory from the agents first and ends them before it. It needs `TALIA_AGENT_SCOPES=1` in
-`~/.talia/service.env` and a `service restart` first, and refuses without, because what agents, terminals and the
-preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
+kernel takes memory from the agents first and ends them before it. It needs the agents in groups of their own,
+which they are unless `TALIA_AGENT_SCOPES` turns that off (see below), and refuses without, because what agents,
+terminals and the preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
 for those of the machine. After one more `service restart` it is complete: `service status` then says
 "Memory protection: on" and "OOM score: -900". What runs beside the server and is no agent, terminal or preview, such
 as the hooks of a repository when you commit from the app or a workflow's steps, is ended before the server too, but
@@ -281,14 +282,15 @@ the copy, stop talia, and paste this with the number of the copy in the place of
     copy=statev2.sqlite.before-NUMBER &&
     { test -f "$copy" || { echo "There is no $copy in $PWD."; false; }; } &&
     kept=$(mktemp -d newer-XXXXXX) &&
+    { cp "$copy" "$kept/copy" || { rm -r "$kept"; echo "There is no room for this. Nothing was changed."; false; }; } &&
     mv statev2.sqlite "$kept/" &&
     { test ! -e statev2.sqlite-wal || mv statev2.sqlite-wal "$kept/"; } &&
     { test ! -e statev2.sqlite-shm || mv statev2.sqlite-shm "$kept/"; } &&
-    cp "$copy" statev2.sqlite &&
+    mv "$kept/copy" statev2.sqlite &&
     echo "What was there is kept in $PWD/$kept."
 
-It stops at the first thing that fails, and moves nothing when the copy is not there. The copies stay
-where they are, so this works a second time too, with a `newer-` folder of its own each time; the next
+It stops at the first thing that fails, and moves nothing when the copy is not there or the disk has no room for
+a second one of it. The copies stay where they are, so this works a second time too, with a `newer-` folder of its own each time; the next
 update makes the copy of that number anew from what you have then. `service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
 link, and then these commands belong into that folder, with the name the file has there. If the last update
 was started several times and did not finish, there can be several from that time: the lowest number of
@@ -467,10 +469,17 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
-- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents, the
-  terminals and the preview's browser together a limit on their memory (all but 4 GB, on a small machine three
-  quarters) and ends all that an agent started with it. It is off by
-  default. It was tried on one machine, Ubuntu 24.04 with systemd 255: `docs/design/agent-scopes-trial.md` says what
+- On Linux with systemd, the agents, the terminals and the preview's browser together get a limit on their
+  memory (all but 4 GB, on a small machine three quarters), and all that an agent started is ended with it.
+  `TALIA_AGENT_SCOPES=0` in the server's environment turns that off; for the service that is a line in
+  `~/.talia/service.env` and a `service restart`. Without systemd or a user session (no `XDG_RUNTIME_DIR`), with
+  cgroups v1, in a container without them or when `systemd-run` fails, agents start as without it, and the log
+  says why in one line ("Agent scopes are off"). One thing makes a group all the same: the update of the OpenCode 2
+  service gives the new service one of its own, so that it stays when talia ends.
+  The limit is for the agents of all your talia servers together, so near it a small agent is slowed like a large
+  one, as with upstream. After a crash of the server its agents go on until the next start, which ends them; they
+  stay if that start has scopes off. For a server that you started by hand, without lingering, they end with your
+  last session. It was tried on two machines with Ubuntu 24.04 (systemd 255): `docs/design/agent-scopes-trial.md` says what
   was seen, and how to try and undo it yourself. A Chrome that an agent or you start from a terminal moves itself out
   of all this (it asks systemd for a group of its own), so the limit does not hold for it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.

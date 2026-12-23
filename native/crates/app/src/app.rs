@@ -48,6 +48,7 @@ pub mod file_tools;
 pub mod find;
 pub mod first_run;
 pub(crate) mod fold;
+pub(crate) mod folders;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
@@ -87,6 +88,7 @@ mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pins;
 pub mod places;
 pub mod preferences;
 mod proactive;
@@ -134,6 +136,7 @@ pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
 pub mod starts;
+pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
@@ -1633,10 +1636,16 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
+            // What was asked before there was a connection failed, and is asked again.
+            self.each_pane(|main| {
+                main.forget_linked_issues();
+                main.forget_unread_names();
+            });
         }
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
             main.watch_queued_edit();
