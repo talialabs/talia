@@ -27,6 +27,18 @@ const queued = [
   { dispatch: message(2, { dispatchMode: { type: "queue_after_active" } }) },
 ];
 
+/** A second message queued while the first run is in each state before a running turn. */
+const later = { dispatch: message(2, { dispatchMode: { type: "queue_after_active" } }) };
+const preparing = [
+  project,
+  create,
+  {
+    dispatch: message(1, {
+      dispatchMode: { type: "defer_start", workspaceStrategy: { type: "worktree", baseRef: "main" } },
+    }),
+  },
+];
+
 const child = "thread:native-child";
 const worker = (status) => ({ emit: ["nativeChild", threadId, { child, status }] });
 
@@ -60,6 +72,9 @@ export default [
   { name: "stop-approval", prepare: [...running, ...approval()], command: stop() },
   { name: "stop-question", prepare: [...running, ...question()], command: stop() },
   { name: "stop-queued", prepare: queued, command: stop() },
+  { name: "stop-queued-preparing", prepare: [...preparing, later], command: stop() },
+  { name: "stop-queued-starting", prepare: [...starting, later], command: stop() },
+  { name: "stop-queued-before-turn", prepare: [...starting, later, { work: true }], command: stop() },
   { name: "stop-empty-thread", prepare: [project, create], command: stop() },
   { name: "stop-finished", prepare: [...finished, { advance: 1000 }], command: stop() },
   {

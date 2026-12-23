@@ -121,6 +121,54 @@ reading only).
   its diff.
 - Of several open links the web names the top of a stack; here the newest wins.
 
+## Places: the message field's menus, attachments and projects
+
+`client/src/places/` (the rules, checked against upstream's answers from
+`tests/upstream/places.mjs`), `app/src/app/places.rs`, `app/src/app/project.rs`,
+`mentions.rs`, `attachments.rs`, `add_project.rs`, `project_menu.rs`,
+`clone_banner.rs`.
+
+- `@` files and folders, `/` commands, `$` skills; pictures with thumbnails and
+  other files as attachments; a model of another provider in an existing thread.
+- A project is added from a folder or by cloning a Git URL, renamed and removed.
+  Removing deletes its threads and never its files; the question's button ignores
+  a press for half a second, and the command names the threads that were counted,
+  so the server refuses if there are others by then. A shell item the client
+  cannot read holds that count's sequence back and has the list asked for anew.
+- `projectClone.start` answers when the clone has only begun. The banner over the
+  message field follows `subscribeProjectClones`; nothing is sent until the clone
+  is done.
+- Not built: HEIC and TIFF pictures, pictures over 10 MB, the web's clone toasts
+  (a clone is only shown while its project is open), filtering the list by
+  project.
+
+## Pages, and usage
+
+`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
+the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
+`app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+
+- The web asks which agents may be read before it shows anything; the answer is
+  saved on the server as each provider's `usageAccess`.
+- The web opens on its Limits tab; the native app has none yet and opens on Cost.
+- Not built: Limits, the filter of providers, a model's dialog, model prices,
+  several environments, keeping the chosen period and metric across starts.
+
+## Keys, notifications, "looked at"
+
+- The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so
+  the user's own apply. ⌘K goes to the sidebar's search: there is no command
+  palette. The web's number badges on held ⌘ are not built.
+- When to tell of a thread (`client/src/alerts.rs`) is checked against the web
+  coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
+  under Settings, General, as there. Not built: "Sound only", in-app toasts.
+- macOS posts only from the `talia.app` bundle (`scripts/mac-app`), after the
+  user allows it; `cargo run` can post nothing. Not tried on a Mac with a
+  person at it.
+- `client/src/activity.rs` sends what the web app's activity reporter sends, so
+  the server fetches the open folder while the window is looked at.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

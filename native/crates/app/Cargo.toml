@@ -28,6 +28,7 @@ arboard.workspace = true
 png.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
+rune-notify.workspace = true
 talia-native-client = { path = "../client" }
 
 [dev-dependencies]
