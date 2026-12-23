@@ -35,7 +35,7 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::Message as Frame;
+use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::access;
 use crate::attached::{Decoder, File, Source};
@@ -772,7 +772,7 @@ impl Worker {
         let opened = loop {
             // An attempt that ran into a sleep is likely stuck.
             if self.wakes.slept() {
-                opened.set(connect(&session, &trust));
+                opened.set(self.gate.connect());
             }
             let settling = self.settling();
             tokio::select! {
@@ -798,7 +798,7 @@ impl Worker {
                     | Action::LoadOlderOf(_)
                     | Action::RetryNow => {}
                     Action::Wake(wake) => match self.wakes.take(wake) {
-                        Some(Wake::Slept) => opened.set(connect(&session, &trust)),
+                        Some(Wake::Slept) => opened.set(self.gate.connect()),
                         // A slow attempt is let finish; a failed one is soon tried again.
                         other => woken |= other.is_some(),
                     },
