@@ -449,7 +449,7 @@ mod tests {
             let web = one["readable"].as_str();
             // Where the web's words still hold HTML, or code that looks like it, ours are what
             // the page draws of it: never a word that the web does not have.
-            if let Some(web) = web.filter(|web| web.contains('<')) {
+            if let Some(web) = web.filter(|web| web.contains('<') || web.contains("[^")) {
                 let has = words(web);
                 for word in words(ours.as_deref().unwrap_or_default()) {
                     assert!(has.contains(&word), "{word}: {body:?}");
