@@ -757,14 +757,21 @@ async function foldedWork(walk) {
     assert.ok(snapshots() === 1 && folds > 0, "the socket sends finished work folded");
     assert.ok(!seen.said.includes("echo 12-100"), "and not what a fold hides");
 
-    /** The list draws the rows near the window only. */
+    /**
+     * The list draws the rows near the window only, and one drawn outside it is dropped
+     * again when the scrolling stops: the fold's row has to be in the window.
+     */
     const scrollTo = async (turn, by) => {
       await here.hover();
-      for (let time = 0; time < 200 && (await fold(page, turn).count()) === 0; time += 1) {
-        await page.mouse.wheel(0, by);
+      const top = () => fold(page, turn).evaluateAll(([row]) => row?.getBoundingClientRect().top);
+      const inWindow = (at) => at > 50 && at < page.viewportSize().height - 200;
+      let at = await top();
+      for (let time = 0; time < 200 && !inWindow(at); time += 1) {
+        await page.mouse.wheel(0, at === undefined ? by : at - 300);
         await delay(100);
+        at = await top();
       }
-      await fold(page, turn).waitFor();
+      assert.ok(inWindow(at), `the fold of turn ${turn} is not scrolled to: it is at ${at}`);
     };
 
     // A fold of a turn in sight.

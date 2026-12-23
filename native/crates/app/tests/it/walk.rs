@@ -150,9 +150,23 @@ fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
 
 /// Whether it is the grip of a block of the details card, which is dragged, or picked up by Space
 /// or Enter: a click does nothing, as in the web app (`ThreadDetailsBlocks.tsx`). It shows only while
-/// the pointer is on the card, so where the pointer was there already not even that changes.
+/// the pointer is on the card, so where the pointer was there already not even that changes. The
+/// grip of a queued message only drags too.
 fn only_drags(element: &ElementInfo) -> bool {
-    element.key.as_deref() == Some("grip") && element.path.contains("/block-")
+    element.key.as_deref() == Some("grip")
+        && ["/block-", "/queue-rows/"]
+            .iter()
+            .any(|place| element.path.contains(place))
+}
+
+/// Whether a reason is given for it. One for a control by itself holds after a press of another
+/// one too: which of the screens presses it, and after what, differs from run to run.
+fn is_expected(control: &str) -> bool {
+    EXPECTED.iter().any(|(expected, _)| {
+        control.strip_prefix(expected).is_some_and(|rest| {
+            rest.is_empty() || rest.starts_with(" after ") && !expected.contains(" after ")
+        })
+    })
 }
 
 /// Whether a second press of the same button only says again what is wrong, as a form does with a
@@ -422,6 +436,10 @@ const EXPECTED: &[(&str, &str)] = &[
         "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
          web app",
     ),
+    (
+        "button \"Audio unavailable. Open the file or retry playback.\"",
+        "it tries again, and the scene still has no recording that could be played",
+    ),
     ("button \"Play Whoosh\"", "it is heard, not seen"),
     ("button \"Play Click\"", "it is heard, not seen"),
     (
@@ -476,7 +494,7 @@ fn every_control_does_something_or_says_that_it_cannot() {
             dead.entry(control).or_default().push(screen);
         }
     }
-    dead.retain(|control, _| !EXPECTED.iter().any(|(expected, _)| expected == control));
+    dead.retain(|control, _| !is_expected(control));
     println!("{pressed} presses; shown as disabled: {off:#?}");
     assert!(dead.is_empty(), "{pressed} presses, dead: {dead:#?}");
 }

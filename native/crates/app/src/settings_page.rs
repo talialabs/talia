@@ -212,7 +212,9 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
+        // A press beside the window does not close it, as in the web app: what is written in it and
+        // not saved would go with it.
+        .modal(false, |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 // Escape leaves an action's form before it leaves the page.
                 if main.page_form().is_some() {
