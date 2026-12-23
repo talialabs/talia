@@ -222,6 +222,7 @@ pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
+mod voice_keys_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;

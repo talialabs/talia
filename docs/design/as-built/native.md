@@ -921,12 +921,22 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   no real one was listed or opened by a test. Languages the table has no name
   for are shown by their code. The web app keeps an order of microphones; this
   keeps the one chosen.
-- Not built: entering a provider's key, the rest of the web's voice settings
-  (dictionary, cleanup, translation to English), linking a model file, searching and sorting
+- A provider's key is saved and removed from the same page
+  (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
+  server keeps it and never gives it out; the app holds what is typed only while
+  the dialog is open, does not print it, and sends it once. A first key also
+  chooses its provider, as the web's "Save and enable"; a removal asks first. A
+  server that refuses says so only in general words. Not built: keys named in a
+  secret vault (a saved one is replaced, and the dialog says so), OpenRouter's
+  sign-in and model picker. Tried against talia's server with made-up keys.
+- Not built: the rest of the web's voice settings (dictionary, cleanup,
+  translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
+
+- Where the key slice stands (2026-12-23): WIP, committed; left: one full test run after merging `team/native-2`, the `voice-key` picture looked at, the report; then dictionary, cleanup, translate and the ordered microphones.
 
 ## Reading aloud
 

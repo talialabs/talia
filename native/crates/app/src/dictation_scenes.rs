@@ -136,6 +136,17 @@ pub(crate) fn devices(app: &mut App, dark: bool) {
     main.pick_voice(Some(Pick::Microphone));
 }
 
+/// The dialog that saves a first key.
+pub(crate) fn key(app: &mut App, dark: bool) {
+    ready(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openai]);
+    main.open_key_form(Provider::Xai, false);
+}
+
 /// The comment of a quote while it is dictated.
 pub(crate) fn comment(app: &mut App, dark: bool) {
     crate::quotes_scenes::comment(app, dark);

@@ -23,8 +23,10 @@ use super::{App, Main, Server};
 use crate::microphone::{Hear, Opened, REFUSED, Recording};
 
 mod comment;
+mod key_form;
 
 use comment::{Note, Then};
+pub use key_form::KeyForm;
 
 /// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
 /// and nothing else records.
@@ -55,6 +57,9 @@ pub struct State {
     found: Vec<ChosenMicrophone>,
     device: VoiceDevice,
     picking: Option<Pick>,
+    key_form: Option<KeyForm>,
+    /// A key was saved for the first time: its provider is to be chosen.
+    enable: Option<Way>,
     waker: Option<Waker>,
     environment: String,
     /// The server runs on this machine.
@@ -743,6 +748,7 @@ impl Main {
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
         self.where_dictated(Self::dictation_leaves);
+        self.dictation.key_form = None;
     }
 
     /// The screen of the same server takes the place of `old`: what was still being written down
@@ -750,7 +756,10 @@ impl Main {
     pub(super) fn take_over_dictation(&mut self, old: &mut Main) -> Option<&'static str> {
         self.dictation.next = self.dictation.next.max(old.dictation.next);
         self.dictation.behind = std::mem::take(&mut old.dictation.behind);
-        let run = old.dictation.run.take()?;
+        let unsaved = Self::key_left_behind(old);
+        let Some(run) = old.dictation.run.take() else {
+            return unsaved;
+        };
         match run.phase {
             Phase::Transcribing => {
                 let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new()))
@@ -762,12 +771,12 @@ impl Main {
                     }
                 };
                 self.dictation.behind.push(Behind { run, client });
-                None
+                unsaved
             }
             Phase::Failed { again: true, .. } => Some(
                 "The recording that was not written down was dropped: the server was paired again.",
             ),
-            _ => None,
+            _ => unsaved,
         }
     }
 
@@ -849,6 +858,10 @@ impl Main {
                 }
                 return;
             }
+            Heard::Keyed(done) => {
+                self.key_saved(number, done);
+                return;
+            }
             Heard::Changed(done) => {
                 if let Err(why) = done {
                     self.notify(Notice::error(why));
@@ -878,7 +891,7 @@ impl Main {
             return;
         }
         match heard {
-            Heard::Offer(_) | Heard::Models(_) | Heard::Changed(_) => {}
+            Heard::Offer(_) | Heard::Models(_) | Heard::Changed(_) | Heard::Keyed(_) => {}
             Heard::Partial {
                 committed,
                 tentative,
@@ -1014,8 +1027,9 @@ impl Main {
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
     /// sight, a dictated message goes, a note leaves. True when something changed.
     pub fn tick_dictation(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        let forgot = self.forget_typed_key();
         let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
-        changed.unwrap_or(false)
+        forgot || changed.unwrap_or(false)
     }
 
     fn dictation_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {

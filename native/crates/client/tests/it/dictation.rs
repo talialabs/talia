@@ -9,8 +9,8 @@ use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options, Provider,
-    Spoken, Way, commit, hints, request_body,
+    ApiKey, Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options,
+    Provider, Spoken, Way, commit, hints, request_body,
 };
 use talia_native_client::{Action, Client, Event, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -250,6 +250,32 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
         spoken: None,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
+
+    // A key saved and removed as the app does it; the server only says that it has one.
+    for (number, key, has) in [(10, Some("not-a-real-key-either"), true), (12, None, false)] {
+        let key = key.map(|key| ApiKey::read(key).expect("a key"));
+        let provider = Provider::Elevenlabs;
+        voice(
+            &client,
+            Ask::Key {
+                number,
+                provider,
+                key,
+            },
+        );
+        assert_eq!(heard(&mut client).await, (number, Heard::Keyed(Ok(()))));
+        voice(
+            &client,
+            Ask::Offer {
+                number: number + 1,
+                capabilities,
+            },
+        );
+        let Heard::Offer(Ok(offer)) = heard(&mut client).await.1 else {
+            panic!("no offer");
+        };
+        assert_eq!(offer.keys.contains(&provider), has);
+    }
 
     start(&client, 2, Way::Cloud(Provider::Xai));
     let missing = failed("Add your xAI API key in Settings → Voice.", false);

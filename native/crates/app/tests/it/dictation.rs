@@ -978,3 +978,109 @@ fn the_language_and_microphone_of_this_device_are_used() {
     assert_eq!(languages, ["bg"]);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+fn key_asks(runtime: &Runtime<App>) -> Vec<(u64, Provider, bool)> {
+    asked(main_of(runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Key {
+                number,
+                provider,
+                key,
+            } => Some((*number, *provider, key.is_some())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Settings, Voice of a server with keys for `OpenAI` and xAI.
+fn key_settings() -> (Runtime<App>, Mic) {
+    let (mut runtime, mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    settle(&mut runtime);
+    (runtime, mic)
+}
+
+fn saved(runtime: &mut Runtime<App>, number: u64, done: Result<(), String>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let heard = Heard::Keyed(done);
+    main.heard(Event::Voice { number, heard });
+    settle(runtime);
+    woken(runtime);
+}
+
+/// Everything the window says of itself.
+fn shown(runtime: &Runtime<App>) -> String {
+    format!("{:?}", runtime.elements())
+}
+
+#[test]
+fn a_first_key_is_typed_saved_and_enables_its_provider() {
+    let (mut runtime, _mic) = key_settings();
+    click(&mut runtime, "key-add-openrouter");
+    assert!(shown(&runtime).contains("sends the recording to OpenRouter"));
+    for letter in "sk-not-real".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(!shown(&runtime).contains("sk-not-real"), "it is not shown");
+    click(&mut runtime, "voice-key-save");
+    click(&mut runtime, "voice-key-save");
+    let asks = key_asks(&runtime);
+    assert_eq!(asks.len(), 1, "sent once: {asks:?}");
+    assert_eq!((asks[0].1, asks[0].2), (Provider::Openrouter, true));
+    let printed = format!("{:?}", actions(&runtime));
+    assert!(!printed.contains("sk-not-real"), "{printed}");
+    saved(&mut runtime, asks[0].0, Ok(()));
+    assert!(runtime.find("voice-key-save").is_none());
+    let chosen = Chosen::Way(Way::Cloud(Provider::Openrouter));
+    assert_eq!(main_of(&runtime).voice_choice(), chosen);
+}
+
+#[test]
+fn a_key_with_no_answer_stays_to_be_tried_again_and_is_not_sent_by_itself() {
+    let (mut runtime, _mic) = key_settings();
+    click(&mut runtime, "key-change-xai");
+    for letter in "xai-not-real".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let number = key_asks(&runtime)[0].0;
+    saved(&mut runtime, number, Err("No answer came.".to_owned()));
+    assert!(shown(&runtime).contains("No answer came."));
+    assert_eq!(key_asks(&runtime).len(), 1);
+    // "Cancel" forgets what was typed.
+    click(&mut runtime, "voice-key-cancel");
+    click(&mut runtime, "key-change-xai");
+    let form = main_of(&runtime).key_form().expect("the dialog");
+    assert_eq!(&*form.field.text, "");
+    // A changed key does not change where sound goes.
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    assert_eq!(main_of(&runtime).voice_choice(), openai);
+}
+
+#[test]
+fn a_key_is_removed_only_after_the_question_and_leaving_forgets_what_was_typed() {
+    let (mut runtime, _mic) = key_settings();
+    click(&mut runtime, "key-remove-openai");
+    assert!(shown(&runtime).contains("will lose access"));
+    assert!(key_asks(&runtime).is_empty());
+    click(&mut runtime, "voice-key-save");
+    let asks = key_asks(&runtime);
+    assert_eq!((asks[0].1, asks[0].2), (Provider::Openai, false));
+    saved(&mut runtime, asks[0].0, Ok(()));
+
+    click(&mut runtime, "key-add-elevenlabs");
+    runtime.key(KeyEvent::from(Key::Text("s".to_owned())));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_settings();
+    });
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).key_form().is_none());
+}

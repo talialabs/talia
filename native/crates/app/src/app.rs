@@ -120,6 +120,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::dictation::Chosen;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
@@ -1032,6 +1033,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
+    }
+    if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {
+        app.choose_voice(Chosen::Way(way));
+        changed = true;
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.

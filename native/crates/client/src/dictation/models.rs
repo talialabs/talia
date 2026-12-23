@@ -75,14 +75,7 @@ fn refused(answer: &Value) -> String {
     }
 }
 
-async fn request(
-    wires: &Wires,
-    method: Method,
-    path: &str,
-    body: Vec<u8>,
-    patience: Duration,
-) -> Result<Value, String> {
-    let answer = wires.request(method, path, body, patience).await;
+fn answered(answer: Option<(bool, Value)>) -> Result<Value, String> {
     let (worked, answer) = answer.ok_or_else(|| NO_ANSWER.to_owned())?;
     if worked {
         Ok(answer)
@@ -125,8 +118,9 @@ pub(super) async fn watch(wires: Wires, number: u64) {
 }
 
 async fn post(wires: &Wires, path: &str, id: &str, patience: Duration) -> Result<Value, String> {
-    let body = talia_json::stringify(&json!({ "modelId": id })).into_bytes();
-    request(wires, Method::POST, path, body, patience).await
+    let body = json!({ "modelId": id });
+    let answer = wires.post_json(Method::POST, path, &body, patience).await;
+    answered(answer)
 }
 
 async fn carry_out(wires: &Wires, change: Change, id: &str) -> Result<(), String> {

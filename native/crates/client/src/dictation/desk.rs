@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use url::form_urlencoded::byte_serialize;
 
+use super::keys;
 use super::models;
 use super::{
     Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Spoken,
@@ -27,7 +28,7 @@ use crate::http;
 use crate::store::Session;
 use crate::transport::{self, Trust};
 
-const PATIENCE: Duration = Duration::from_secs(30);
+pub(super) const PATIENCE: Duration = Duration::from_secs(30);
 /// `transcribeCloudPcm`.
 const CLOUD_PATIENCE: Duration = Duration::from_secs(130);
 /// A model on the server's own machine can take long.
@@ -69,11 +70,36 @@ impl Wires {
     }
 
     /// The status and the JSON of a request with the session. No redirect is followed: sound and
-    /// token stay with this server.
+    /// token stay with this server. A body is sound.
     pub(super) async fn request(
         &self,
         method: Method,
         path: &str,
+        body: Vec<u8>,
+        patience: Duration,
+    ) -> Option<(bool, Value)> {
+        self.send(method, path, "application/octet-stream", body, patience)
+            .await
+    }
+
+    /// As [`Self::request`], with a body of JSON.
+    pub(super) async fn post_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: &Value,
+        patience: Duration,
+    ) -> Option<(bool, Value)> {
+        let body = talia_json::stringify(body).into_bytes();
+        self.send(method, path, "application/json", body, patience)
+            .await
+    }
+
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        kind: &str,
         body: Vec<u8>,
         patience: Duration,
     ) -> Option<(bool, Value)> {
@@ -86,7 +112,7 @@ impl Wires {
             )
             .header(header::CONTENT_LENGTH, body.len());
         if !body.is_empty() {
-            request = request.header(header::CONTENT_TYPE, "application/octet-stream");
+            request = request.header(header::CONTENT_TYPE, kind);
         }
         let origin = &self.session.origin;
         let answered = http::transfer(patience, origin, &self.trust, request, Bytes::from(body));
@@ -145,6 +171,13 @@ impl Desk {
                     wires,
                 };
                 tokio::spawn(take.run(feed));
+            }
+            Ask::Key {
+                number,
+                provider,
+                key,
+            } => {
+                tokio::spawn(keys::set(wires, number, provider, key));
             }
             Ask::Models { number } => {
                 // The newest look replaces the one before.
