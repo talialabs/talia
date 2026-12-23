@@ -471,15 +471,13 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
-    // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
-    // here. Escape is first for whatever is open.
-    let in_program = tx
-        .focused()
-        .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program
-        && !matches!(command.as_str(), "thread.previous" | "thread.next")
-        && !command.starts_with("preview.");
+    // While a terminal or a web page has the keyboard its keys are the program's, but for those
+    // the web app takes there; what the program leaves comes back here. Escape is first for
+    // whatever is open.
+    let kept = tx.focused().is_some_and(|key| {
+        let terminal = key.starts_with(&terminal_view::key(""));
+        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+    });
     if first && (kept || command == "thread.stop") {
         return false;
     }
@@ -487,6 +485,17 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return tx.key_repeat() || cycle_appearance(app);
     }
     main.run_command(&command, now, tx)
+}
+
+/// The commands that work while a program has the keyboard: a web page, or a `terminal`, which
+/// gives up those of `handleBeforeKey` (`ThreadTerminalDrawer.tsx`).
+fn taken_from_program(command: &str, terminal: bool) -> bool {
+    matches!(command, "thread.previous" | "thread.next")
+        || command.starts_with("preview.")
+        || terminal
+            && (command == "diff.toggle"
+                || command.starts_with("terminal.")
+                || command.starts_with("thread.jump."))
 }
 
 impl Main {

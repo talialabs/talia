@@ -239,8 +239,11 @@ fn a_key_commits_and_pushes() {
     let main = runtime.state.main().expect("the main screen");
     assert!(main.git_success().is_none());
     assert!(says(&runtime, "Pushed abc1234"));
-    // The message offers what comes next.
+    // The message offers what comes next, which asks as its button does.
     click(&mut runtime, "actions/action");
+    let (last, _) = started(&runtime);
+    assert_eq!(last, number);
+    click(&mut runtime, "question-continue");
     let (_, payload) = started(&runtime);
     assert_eq!(payload["action"], "create_pr");
 }
