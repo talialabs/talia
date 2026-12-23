@@ -199,7 +199,12 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     let (command, shift) = (event.mods.cmd, event.mods.shift);
-    match main.return_does(command, shift) {
+    let does = main.return_does(command, shift);
+    // A link's words are not sent by a key until the person has touched them.
+    if matches!(does, Return::Send { .. }) && main.holds_linked() {
+        return true;
+    }
+    match does {
         Return::Line if shift => false,
         Return::Line => {
             main.draft.insert("\n");
@@ -207,10 +212,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Return::Send { .. } if !command && !shift => false,
         Return::Send { queue } => {
-            // A link's words are not sent by a key until the person has touched them.
-            if !main.holds_linked() {
-                main.send_as(tx, queue);
-            }
+            main.send_as(tx, queue);
             true
         }
     }
