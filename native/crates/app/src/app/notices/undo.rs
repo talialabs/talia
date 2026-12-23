@@ -205,7 +205,7 @@ impl Main {
 
     fn undo_step(&mut self, mut undoing: Undoing) {
         if let Some(kept) = undoing.entry.kept.take() {
-            let refused = self.take_back(kept).err();
+            let refused = self.take_back_draft(kept).err();
             let done = refused.is_none();
             if let Some((why, kept)) = refused {
                 self.notify(Notice::error(undoing.entry.done.failed()).text(why));

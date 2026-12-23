@@ -260,7 +260,7 @@ impl Main {
     }
 
     /// Puts back what was thrown away, or says why not and hands it back.
-    pub(crate) fn take_back(
+    pub(crate) fn take_back_draft(
         &mut self,
         one: Box<Discarded>,
     ) -> Result<(), (&'static str, Box<Discarded>)> {
