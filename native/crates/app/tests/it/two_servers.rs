@@ -112,14 +112,17 @@ impl Two {
 
     /// Which one has the keyboard.
     fn front(&self) -> usize {
+        self.shown().expect("one is shown")
+    }
+
+    /// None until the app has opened one.
+    fn shown(&self) -> Option<usize> {
         let current = self.runtime.state.machines.current.as_ref();
-        { self.ids.iter() }
-            .position(|id| Some(id) == current)
-            .expect("one is shown")
+        self.ids.iter().position(|id| Some(id) == current)
     }
 
     fn of(&self, at: usize) -> Option<&Main> {
-        if self.front() == at {
+        if self.shown() == Some(at) {
             self.runtime.state.main()
         } else {
             self.runtime.state.machines.parked(&self.ids[at])
@@ -282,27 +285,50 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
 #[test]
 fn a_paste_that_comes_late_goes_to_the_field_it_was_asked_for() {
     let mut two = Two::side_by_side();
-    two.click(A, "message");
+    // The machine's own clipboard is not looked at for a picture.
+    two.runtime.state.clipboard = || None;
     let mac = cfg!(target_os = "macos");
-    two.runtime.key(KeyEvent {
-        key: Key::Command('v'),
-        mods: Mods {
-            cmd: true,
-            ctrl: !mac,
-            logo: mac,
-            ..Mods::default()
-        },
-    });
-    two.runtime.frame(FRAME);
-    let asked = two.runtime.take_clipboard_read_requests();
-    let read = asked.first().expect("the clipboard is read");
-    two.click(B, "message");
-    two.types("mine");
-    two.runtime
-        .complete_clipboard_read(read.id, ClipboardContent::new("late"));
-    two.runtime.frame(FRAME);
-    assert_eq!(two.draft(B), "mine");
-    assert!(["", "late"].contains(&two.draft(A).as_str()));
+    let mut typed = String::new();
+    // As it is, and as plain text.
+    for shift in [false, true] {
+        two.click(A, "message");
+        two.runtime.key(KeyEvent {
+            key: Key::Command('v'),
+            mods: Mods {
+                cmd: true,
+                ctrl: !mac,
+                logo: mac,
+                shift,
+                ..Mods::default()
+            },
+        });
+        two.runtime.frame(FRAME);
+        let (pastes, reads) = (
+            two.runtime.take_paste_requests(),
+            two.runtime.take_clipboard_read_requests(),
+        );
+        two.click(B, "message");
+        two.types("mine");
+        typed.push_str("mine");
+        let late = ClipboardContent::new("late");
+        if shift {
+            let id = reads.first().expect("the clipboard is read").id;
+            two.runtime.complete_clipboard_read(id, late);
+        } else {
+            let id = pastes.first().expect("the clipboard is asked").id;
+            two.runtime.complete_paste(id, Some(late));
+        }
+        two.runtime.frame(FRAME);
+        assert_eq!(two.draft(B), typed);
+        let there = two.draft(A);
+        assert!(
+            ["", "late", "latelate"].contains(&there.as_str()),
+            "{there}"
+        );
+        if shift {
+            assert!(there.ends_with("late"), "{there}");
+        }
+    }
     two.end();
 }
 
