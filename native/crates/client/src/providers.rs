@@ -104,9 +104,74 @@ pub const REGISTRY: Driver = Driver {
     featured: false,
     badge: None,
     off_by_default: false,
-    fields: &[],
+    fields: &[
+        Field {
+            control: Control::Select(&[("registry", "ACP Registry"), ("local", "Local command")]),
+            ..field("source", "ACP source", "", "")
+        },
+        Field {
+            keep_empty: true,
+            ..field(
+                "agentId",
+                "Registry agent ID",
+                "Agent identifier from the official ACP Registry, for example 'devin'.",
+                "devin",
+            )
+        },
+        field(
+            "commandPath",
+            "Executable override",
+            "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
+            "Registry default",
+        ),
+        field(
+            "authMethodId",
+            "Authentication method",
+            "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
+            "auto",
+        ),
+    ],
     env: &[],
 };
+
+/// The one field besides the source that an agent run as a local command has.
+const LOCAL_COMMAND: Field = field(
+    "commandPath",
+    "Executable",
+    "Executable name or path on this environment.",
+    "e.g. dsh",
+);
+
+/// Whether the entry runs an installed program instead of an agent of the registry.
+#[must_use]
+pub fn is_local(driver: &Driver, entry: &Map<String, Value>) -> bool {
+    driver.kind == REGISTRY.kind && config_value(entry, "source") == "local"
+}
+
+/// The arguments of a local command, in launch order.
+#[must_use]
+pub fn arguments(entry: &Map<String, Value>) -> Vec<String> {
+    let config = entry.get("config").and_then(Value::as_object);
+    let list = config.and_then(|one| one.get("commandArgs")?.as_array());
+    let text = |one: &Value| one.as_str().unwrap_or_default().to_owned();
+    list.map_or_else(Vec::new, |list| list.iter().map(text).collect())
+}
+
+/// Puts the arguments into the configuration, each as it was typed.
+pub fn set_arguments(entry: &mut Map<String, Value>, arguments: Vec<String>) {
+    let had = entry
+        .get("config")
+        .is_some_and(|config| config.get("commandArgs").is_some());
+    if arguments.is_empty() && !had {
+        return;
+    }
+    let config = entry
+        .entry("config")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(config) = config.as_object_mut() {
+        config.insert("commandArgs".to_owned(), arguments.into());
+    }
+}
 
 /// The web app's `providerClients`, in its order, without the ACP Registry's ([`REGISTRY`]).
 pub const DRIVERS: &[Driver] = &[
@@ -361,7 +426,10 @@ pub const DRIVERS: &[Driver] = &[
 
 #[must_use]
 pub fn driver(kind: &str) -> Option<&'static Driver> {
-    DRIVERS.iter().find(|one| one.kind == kind)
+    DRIVERS
+        .iter()
+        .chain([&REGISTRY])
+        .find(|one| one.kind == kind)
 }
 
 fn string<'a>(object: &'a Map<String, Value>, key: &str) -> &'a str {
@@ -400,6 +468,10 @@ pub fn visible(driver: &'static Driver, entry: &Map<String, Value>) -> Vec<&'sta
         !config_value(entry, field.key).is_empty()
             || other.is_some_and(|other| values.contains(&selected(entry, other)))
     };
+    if is_local(driver, entry) {
+        let source = driver.fields.iter().find(|one| one.key == "source");
+        return source.into_iter().chain([&LOCAL_COMMAND]).collect();
+    }
     driver.fields.iter().filter(shown).collect()
 }
 
@@ -515,7 +587,12 @@ pub(crate) fn slug(label: &str) -> String {
 pub fn offered_id(driver: &Driver, label: &str, taken: &BTreeSet<String>) -> String {
     let word = slug(label);
     let base = if label == driver.label || word.is_empty() {
-        driver.kind.to_owned()
+        // The web app keeps the registry's own name free.
+        if driver.kind == REGISTRY.kind {
+            format!("{}_custom", driver.kind)
+        } else {
+            driver.kind.to_owned()
+        }
     } else {
         format!("{}_{word}", driver.kind)
     };
@@ -934,6 +1011,38 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_run_as_a_local_command_has_a_program_and_arguments() {
+        let driver = driver("acpRegistry").unwrap();
+        let keys = |entry: &Map<String, Value>| {
+            let shown = visible(driver, entry).into_iter();
+            shown.map(|one| (one.key, one.label)).collect::<Vec<_>>()
+        };
+        let mut entry = object(json!({"config": {"agentId": "devin"}}));
+        assert_eq!(
+            keys(&entry),
+            [
+                ("source", "ACP source"),
+                ("agentId", "Registry agent ID"),
+                ("commandPath", "Executable override"),
+                ("authMethodId", "Authentication method"),
+            ]
+        );
+        set(&mut entry, "acpRegistry", "source", "local");
+        assert_eq!(
+            keys(&entry),
+            [("source", "ACP source"), ("commandPath", "Executable")]
+        );
+        set_arguments(&mut entry, vec![" --stdio ".to_owned(), String::new()]);
+        assert_eq!(arguments(&entry), [" --stdio ", ""]);
+        set_arguments(&mut entry, Vec::new());
+        assert_eq!(entry["config"]["commandArgs"], json!([]));
+        // An emptied agent id stays, as the schema's `persist`; the registry is the default.
+        set(&mut entry, "acpRegistry", "agentId", "");
+        set(&mut entry, "acpRegistry", "source", "registry");
+        assert_eq!(entry["config"], json!({"agentId": "", "commandArgs": []}));
+    }
+
+    #[test]
     fn a_new_instance_is_offered_an_id_that_is_free() {
         let claude = driver("claudeAgent").unwrap();
         let mut taken: BTreeSet<String> = ["claudeAgent".to_owned()].into();
@@ -949,6 +1058,8 @@ mod tests {
             "claudeAgent_my_work_2"
         );
         assert_eq!(offered_id(driver("pi").unwrap(), "Pi", &taken), "pi");
+        // An agent typed in without a name.
+        assert_eq!(offered_id(&REGISTRY, "", &taken), "acpRegistry_custom");
     }
 
     #[test]

@@ -62,6 +62,7 @@ pub mod many;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
 mod message;
+pub mod model_editor;
 pub mod model_picker;
 pub mod navigate;
 pub mod notices;
