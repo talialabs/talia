@@ -11,10 +11,11 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::app::snapshot_settings::{
-    Bound, Choices, ENABLED, Hotkeys, SHORTCUT, Sound, Step,
+    Bound, Choices, ENABLED, Hotkeys, INCLUDE_TEXT, SHORTCUT, Sound, Step,
 };
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
+use talia_native_client::snapshot::app_text::Context;
 use talia_native_client::snapshot::{self, Ask, Desktop, Failure, Taken};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
@@ -35,6 +36,8 @@ struct Stood {
     waits: Option<Mutex<Receiver<()>>>,
     /// The window is so large that its picture is made smaller first.
     large: bool,
+    /// The system can read a window's text.
+    reads: bool,
 }
 
 impl Desktop for Stood {
@@ -66,6 +69,26 @@ impl Desktop for Stood {
 
     fn can_flash(&self) -> bool {
         true
+    }
+
+    fn can_read_text(&self) -> bool {
+        self.reads
+    }
+
+    fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<Context>), Failure> {
+        let taken = self.take(ask)?;
+        let size = snapshot::png_size(&taken.png).expect("a PNG");
+        let tree = json!({
+            "format": "element-tree", "coordinateSpace": "captured-image",
+            "imageSize": {"width": size.0, "height": size.1}, "truncated": false,
+            "root": {"role": "window", "name": "Shopping", "children": [],
+                "bounds": {"x": 0, "y": 0, "width": size.0, "height": size.1}},
+        });
+        let read = ask.text.then(|| Context {
+            text: Some("oat milk".to_owned()),
+            tree: Some(tree),
+        });
+        Ok((taken, read))
     }
 }
 
@@ -708,4 +731,119 @@ fn the_sound_is_chosen_or_silenced() {
     assert!(chosen.flash);
     press(&mut runtime, "snap-shot-flash");
     assert!(!Choices::of(&runtime.state.snapshot_device()).flash);
+}
+
+/// What the source of the draft's picture holds.
+fn source_of(runtime: &Runtime<App>) -> Value {
+    let [picture] = main_of(runtime).pictures() else {
+        panic!("one picture");
+    };
+    picture.source.as_deref().expect("a source").clone()
+}
+
+fn named_under(runtime: &Runtime<App>, key: &str) -> String {
+    let all = runtime.elements().into_iter();
+    let under = all.filter(|one| one.path.contains(key));
+    let words: Vec<String> = under.filter_map(|one| one.accessible_name).collect();
+    words.join(" ")
+}
+
+#[test]
+fn the_window_s_text_goes_along_only_with_the_leave_to_read_it() {
+    let reading = || Stood {
+        reads: true,
+        ..Stood::default()
+    };
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    let mut runtime = with(reading());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(source_of(&runtime).get("accessibleText"), None);
+    let said = toasted(&runtime).expect("a notice");
+    assert_eq!(said.0, "Only the picture was added");
+    assert!(said.1.contains("Accessibility"), "{}", said.1);
+    // Nothing is asked of the system unasked.
+    assert!(privacy::take_open_settings_requests().is_empty());
+
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    let mut runtime = with(reading());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(toasted(&runtime), None);
+    assert_eq!(source_of(&runtime)["accessibleText"], "oat milk");
+    settle(&mut runtime);
+    let tile = named_under(&runtime, "snap-shot-details");
+    assert!(tile.contains("Accessibility data"), "{tile}");
+    assert!(!tile.contains("No accessibility data"), "{tile}");
+    press(&mut runtime, "open-picture");
+    let shown = named_under(&runtime, "snap-shot-data");
+    assert!(shown.contains("element-tree"), "{shown}");
+
+    // Switched off, nothing is read.
+    let mut runtime = with(reading());
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(INCLUDE_TEXT, json!(false));
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(source_of(&runtime).get("accessibleText"), None);
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn the_elements_frames_follow_the_picture_made_smaller() {
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    let mut runtime = with(Stood {
+        reads: true,
+        large: true,
+        ..Stood::default()
+    });
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference("resizeImageAttachments", json!(true));
+    choose(&mut runtime);
+    answered(&mut runtime);
+    let [picture] = main_of(&runtime).pictures() else {
+        panic!("one picture");
+    };
+    let size = snapshot::png_size(&picture.bytes).expect("a PNG");
+    assert!(size.0 < 3000, "{size:?}");
+    let tree = &source_of(&runtime)["accessibility"];
+    assert_eq!(tree["imageSize"], json!({"width": size.0, "height": size.1}));
+    assert_eq!(tree["root"]["bounds"]["width"], size.0);
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn switching_the_text_on_asks_for_accessibility() {
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    let mut runtime = with(Stood {
+        reads: true,
+        ..Stood::default()
+    });
+    page(&mut runtime);
+    let said = |runtime: &Runtime<App>| named_under(runtime, "snap-shot-text-status");
+    assert!(said(&runtime).contains("Allow Accessibility"));
+    assert!(privacy::take_open_settings_requests().is_empty());
+    press(&mut runtime, "snap-shot-text");
+    assert!(!Choices::of(&runtime.state.snapshot_device()).text);
+    assert!(privacy::take_open_settings_requests().is_empty());
+    assert!(runtime.find("snap-shot-text-status").is_none());
+    press(&mut runtime, "snap-shot-text");
+    assert!(Choices::of(&runtime.state.snapshot_device()).text);
+    assert_eq!(privacy::take_open_settings_requests().len(), 1);
+
+    // The set-up waits for it while it is wanted.
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, true));
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-allow-text").is_some());
+    assert!(runtime.find("snap-shot-continue").is_none());
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    runtime.update(|_, _| ());
+    assert!(runtime.find("snap-shot-continue").is_some());
+    privacy::clear_headless_state();
+
+    // A system that cannot read text has no switch, and says so.
+    let mut runtime = with(Stood::default());
+    page(&mut runtime);
+    assert!(runtime.find("snap-shot-text").is_none());
+    assert!(said(&runtime).contains("only provides a screenshot"));
 }

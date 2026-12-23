@@ -11,6 +11,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_native_client::send::{LARGEST_PICTURE, Picture, with_sources};
+use talia_native_client::snapshot::app_text::{self, Captured, Element, Rect};
 use talia_native_client::snapshot::mac::{Mac, active_window, smaller};
 use talia_native_client::snapshot::{self, Ask, Desktop, Failure};
 
@@ -126,6 +127,7 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
         running: Arc::new(true.into()),
         not_process: Some(1),
         flash: true,
+        text: false,
     };
     // The flash is held at a pipe until the picture is here.
     for pipe in ["go", "flashed"] {
@@ -207,6 +209,7 @@ fn a_mac_that_cannot_take_it_says_so() {
         running: Arc::new(true.into()),
         not_process: None,
         flash: false,
+        text: false,
     };
     let failing = mac(folder, &seen, "echo no >&2; exit 1");
     let failure = failing.take(&ask).expect_err("no picture");
@@ -281,4 +284,215 @@ fn a_picture_past_the_server_s_limit_is_still_handed_on_to_be_shrunk() {
     });
     let shot = snapshot::shot(&answer).expect("picture");
     assert_eq!(shot.png.len(), LARGEST_PICTURE + 1);
+}
+
+#[test]
+fn what_is_read_of_a_window_is_what_upstream_reads() {
+    let kept = include_str!("../upstream/expected/snapshot_text.json");
+    let kept: Value = serde_json::from_str(kept).expect("json");
+    let cases = kept["cases"].as_array().expect("cases");
+    assert!(cases.len() > 100);
+    let said = |case: &Value, name: &str| case[name].as_str().expect("words").to_owned();
+    for (number, case) in cases.iter().enumerate() {
+        let windows: Vec<Element> =
+            serde_json::from_value(case["windows"].clone()).expect("windows");
+        let (title, source_title, bundle) = (
+            said(case, "title"),
+            said(case, "sourceTitle"),
+            said(case, "bundle"),
+        );
+        let captured = Captured {
+            title: &title,
+            source_title: &source_title,
+            bounds: Rect {
+                x: 100.0,
+                y: 50.0,
+                width: 800.0,
+                height: 500.0,
+            },
+            bundle: &bundle,
+        };
+        let side = |at: usize| u32::try_from(case["image"][at].as_u64().expect("size"));
+        let image = (side(0).expect("width"), side(1).expect("height"));
+        let read = app_text::find_window(&windows, &captured)
+            .map(|at| app_text::context(&windows[at], &captured, image, false));
+        let mut ours = json!({});
+        if let Some(read) = &read {
+            read.put(&mut ours);
+        }
+        let ours = if ours == json!({}) {
+            Value::Null
+        } else {
+            ours
+        };
+        assert_eq!(ours, case["expected"], "case {number}: {}", case["windows"]);
+    }
+    for case in kept["resized"].as_array().expect("resized") {
+        let side = |at: usize| u32::try_from(case["to"][at].as_u64().expect("size"));
+        let to = (side(0).expect("width"), side(1).expect("height"));
+        let resized = app_text::resize_source(&case["source"], to);
+        assert_eq!(resized.unwrap_or(Value::Null), case["expected"], "{to:?}");
+    }
+}
+
+#[test]
+fn a_reading_cut_short_says_so() {
+    let window: Element = serde_json::from_value(json!({
+        "role": "window", "name": "Notes",
+        "children": [{"role": "static_text", "value": "milk"}],
+    }))
+    .expect("window");
+    let captured = Captured {
+        title: "Notes",
+        source_title: "Notes",
+        bounds: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 8.0,
+            height: 5.0,
+        },
+        bundle: "",
+    };
+    let read = app_text::context(&window, &captured, (8, 5), true);
+    assert_eq!(read.text.as_deref(), Some("Notes\nmilk"));
+    let tree = read.tree.expect("tree");
+    assert_eq!(tree["format"], "element-tree");
+    assert_eq!(tree["truncated"], true);
+}
+
+/// A tree that is deeper than talia's own JSON can go is cut, and the words are kept.
+#[test]
+fn a_very_deep_window_does_not_break_the_message() {
+    let mut element = json!({"role": "static_text", "value": "at the bottom"});
+    for level in 0..60 {
+        element = json!({"role": "button", "name": format!("{level}"), "children": [element]});
+    }
+    let window: Element = serde_json::from_value(element).expect("window");
+    let captured = Captured {
+        title: "",
+        source_title: "",
+        bounds: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 8.0,
+            height: 5.0,
+        },
+        bundle: "",
+    };
+    let read = app_text::context(&window, &captured, (8, 5), false);
+    let mut source = json!({"attachments": [{"source": {}}]});
+    read.put(&mut source["attachments"][0]["source"]);
+    let sent = json!({"payload": source}).to_string();
+    serde_json::from_str::<Value>(&sent).expect("can be read back");
+    assert!(
+        read.text
+            .is_some_and(|text| text.ends_with("at the bottom"))
+    );
+}
+
+/// The Mac's programs with an `osascript` that answers the reading of the text with `read`.
+fn reading(folder: &Path, seen: &Value, read: &str) -> Mac {
+    let mut mac = mac(
+        folder,
+        seen,
+        &format!(
+            "for last; do :; done; cp {}/large.png \"$last\"",
+            folder.display()
+        ),
+    );
+    std::fs::write(folder.join("read.sh"), read).expect("write");
+    let at = folder.display();
+    mac.osascript = script(
+        folder,
+        "osascript",
+        &format!(
+            "cat > {at}/now; echo \"$@\" >> {at}/called; \
+             if grep -q '^const ASK' {at}/now; then cp {at}/now {at}/asked-text; . {at}/read.sh; \
+             else cat {at}/seen.json; fi"
+        ),
+    );
+    mac
+}
+
+#[test]
+fn a_mac_reads_the_window_s_words_only_when_asked() {
+    let home = tempfile::tempdir().expect("folder");
+    let folder = home.path();
+    let mut seen_window = window(20, 2, "Notes", "Shopping", (800, 500));
+    seen_window["bundle"] = "test.Notes".into();
+    let seen = json!({ "front": 2, "windows": [seen_window] });
+    let bounds = |x: u32, width: u32| json!({"x": x, "y": 0, "width": width, "height": 20});
+    let nodes = json!([
+        {"depth": 0, "role": "AXWindow", "title": "Shopping",
+         "bounds": {"x": 0, "y": 0, "width": 800, "height": 500}},
+        {"depth": 1, "role": "AXGroup"},
+        {"depth": 2, "role": "AXCheckBox", "title": "Done", "value": "1", "bounds": bounds(10, 40),
+         "actions": ["AXPress", "AXScrollToVisible"], "enabled": true},
+        {"depth": 2, "role": "AXStaticText", "value": "milk", "bounds": bounds(10, 100)},
+        {"depth": 1, "role": "AXButton", "title": "", "description": "Share",
+         "bounds": bounds(700, 40), "enabled": false},
+    ]);
+    let answer = json!({"cut": false, "windows": [{"active": true, "nodes": nodes}]});
+    std::fs::write(folder.join("words.json"), answer.to_string()).expect("write");
+    let cat = format!("cat {}/words.json", folder.display());
+    let mac = reading(folder, &seen, &cat);
+    let ask = Ask {
+        folder: folder.to_owned(),
+        id: "window-3".to_owned(),
+        running: Arc::new(true.into()),
+        not_process: None,
+        flash: false,
+        text: true,
+    };
+    let answer = snapshot::answer(&mac, &ask, "2026-01-02T03:04:05.006Z").expect("answer");
+    let source = &answer["source"];
+    assert_eq!(source["accessibleText"], "Shopping\nDone\nmilk\nShare");
+    let pixels = |x: u32, width: u32| json!({"x": x, "y": 0, "width": width, "height": 20});
+    assert_eq!(
+        source["accessibility"],
+        json!({
+            "format": "element-tree", "coordinateSpace": "captured-image",
+            "imageSize": {"width": 800, "height": 500}, "truncated": false,
+            "root": {"role": "window", "name": "Shopping",
+                "bounds": {"x": 0, "y": 0, "width": 800, "height": 500}, "children": [
+                    {"role": "group", "bounds": null, "children": [
+                        {"role": "check_box", "name": "Done", "bounds": pixels(10, 40),
+                         "state": {"checked": "on"}, "actions": ["press"], "children": []},
+                        {"role": "static_text", "value": "milk", "bounds": pixels(10, 100),
+                         "children": []},
+                    ]},
+                    {"role": "button", "name": "Share", "bounds": pixels(700, 40),
+                     "state": {"enabled": false}, "children": []},
+                ]},
+        })
+    );
+    let asked = std::fs::read_to_string(folder.join("asked-text")).expect("asked");
+    let first = asked.lines().next().expect("a line");
+    let first = first.strip_prefix("const ASK = ").expect("the request");
+    let request: Value = serde_json::from_str(first.trim_end_matches(';')).expect("json");
+    assert_eq!(
+        request,
+        json!({"pid": 2, "ms": 2500, "titles": ["Shopping", "Shopping"],
+               "x": 0.0, "y": 0.0, "width": 800.0, "height": 500.0})
+    );
+    let called = std::fs::read_to_string(folder.join("called")).expect("called");
+    assert!(!called.contains("Shopping"), "nothing in arguments: {called}");
+
+    // Not asked for: nothing is read.
+    std::fs::remove_file(folder.join("asked-text")).expect("remove");
+    let quiet = Ask {
+        text: false,
+        ..ask.clone()
+    };
+    let answer = snapshot::answer(&mac, &quiet, "2026-01-02T03:04:05.006Z").expect("answer");
+    assert_eq!(answer["source"].get("accessibleText"), None);
+    assert!(!folder.join("asked-text").exists());
+
+    // A reading that fails loses nothing of the picture.
+    for failing in ["echo no >&2; exit 1", "echo '{'", ":"] {
+        let mac = reading(folder, &seen, failing);
+        let answer = snapshot::answer(&mac, &ask, "2026-01-02T03:04:05.006Z").expect("answer");
+        assert_eq!(answer["source"].get("accessibility"), None, "{failing}");
+        assert_eq!(answer["source"]["windowTitle"], "Shopping");
+    }
 }

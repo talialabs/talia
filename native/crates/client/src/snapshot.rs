@@ -15,7 +15,9 @@ use serde_json::{Value, json};
 
 use crate::Refusal;
 
+pub mod app_text;
 pub mod mac;
+mod mac_text;
 
 /// The most of a name, as the contract bounds it.
 const APP_NAME: usize = 255;
@@ -58,6 +60,9 @@ pub struct Ask {
     pub not_process: Option<u32>,
     /// Whether to show which window was taken.
     pub flash: bool,
+    /// Whether to read the window's text too (`snapShotIncludeAccessibility`): only where the
+    /// system has allowed it.
+    pub text: bool,
 }
 
 /// One desktop's way of taking a picture. It blocks: not for the thread that draws.
@@ -65,6 +70,20 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
     /// # Errors
     /// When nothing was taken.
     fn take(&self, ask: &Ask) -> Result<Taken, Failure>;
+
+    /// The picture, and what the window says where [`Ask::text`] asks for it and it could be
+    /// read.
+    ///
+    /// # Errors
+    /// When nothing was taken.
+    fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<app_text::Context>), Failure> {
+        Ok((self.take(ask)?, None))
+    }
+
+    /// Whether it can read a window's text at all (macOS, behind Accessibility).
+    fn can_read_text(&self) -> bool {
+        false
+    }
 
     /// Whether the system asks the person to allow looking at their screen first (macOS).
     fn needs_screen_recording(&self) -> bool {
@@ -174,14 +193,20 @@ pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Val
     // Cleared however the capture ends, or no other one could ever begin.
     let taken = {
         let _running = Running(&ask.running);
-        desktop.take(ask)
+        desktop.take_with_text(ask)
     };
     match taken {
-        Ok(taken) => Ok(json!({
-            "png": STANDARD.encode(&taken.png),
-            "name": file_name(captured_at),
-            "source": source(&taken, captured_at),
-        })),
+        Ok((taken, read)) => {
+            let mut source = source(&taken, captured_at);
+            if let Some(read) = read {
+                read.put(&mut source);
+            }
+            Ok(json!({
+                "png": STANDARD.encode(&taken.png),
+                "name": file_name(captured_at),
+                "source": source,
+            }))
+        }
         Err(failure) => {
             if let Failure::Failed(why) = &failure {
                 eprintln!("talia: no SnapShot: {why}");
@@ -242,7 +267,8 @@ fn run(program: &Path, args: &[&str], input: &str, limit: Duration) -> Result<St
         std::thread::spawn(move || {
             let mut text = Vec::new();
             if let Some(pipe) = pipe {
-                pipe.take(1 << 20).read_to_end(&mut text).ok();
+                // Room for the elements of a large window.
+            pipe.take(16 << 20).read_to_end(&mut text).ok();
             }
             String::from_utf8_lossy(&text).into_owned()
         })

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use rune::privacy::{self, Permission, PermissionStatus};
 use serde_json::json;
 use talia_native_client::snapshot::{Ask, Desktop, Failure, Taken};
 
@@ -41,10 +42,17 @@ impl Desktop for Stood {
     fn can_flash(&self) -> bool {
         true
     }
+
+    fn can_read_text(&self) -> bool {
+        true
+    }
 }
 
 fn on(app: &mut App, dark: bool, asks_leave: bool) {
     scenes::tools(app, dark);
+    if !asks_leave {
+        privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    }
     app.snapshots = Some(Arc::new(Stood { asks_leave }));
     let Some(main) = app.main_mut() else { return };
     main.keep_preference(ENABLED, json!(true));

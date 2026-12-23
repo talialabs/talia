@@ -57,6 +57,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let mut capture = vec![marked(look, main, "snap-shot-enabled", enable)];
     if on {
         capture.push(shortcut(look, app));
+        let row = app_text(look, app, &choices);
+        capture.push(marked(look, main, "snap-shot-accessibility", row));
     }
     let page = page.child(section(look, "Capture", capture));
     if !on {
@@ -78,6 +80,44 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
         ));
     }
     page.child(section(look, "Feedback", feedback))
+}
+
+/// Why the switch of the window's text is on and no text comes.
+fn text_status(app: &App, choices: &Choices) -> Option<&'static str> {
+    let desktop = app.snapshots.as_deref()?;
+    if !desktop.can_read_text() {
+        return Some("This desktop only provides a screenshot.");
+    }
+    may_not_read(app, choices).then_some(
+        "Allow Accessibility in System Settings, then restart talia. Until then only the picture \
+         is added.",
+    )
+}
+
+fn app_text(look: &Look, app: &App, choices: &Choices) -> El {
+    let reads = app
+        .snapshots
+        .as_deref()
+        .is_some_and(|desktop| desktop.can_read_text());
+    let on = reads && choices.text;
+    // Where no text can be read there is no switch, only the words why.
+    let toggle = reads.then(|| {
+        switch(look, on)
+            .key("snap-shot-text")
+            .label("Include app text in snapshots")
+            .on_press(move |app: &mut App| app.set_snapshot_text(!on))
+    });
+    let title = "Include app text in snapshots";
+    let about = "Include text and controls when the app makes them available.";
+    let control = toggle.into_iter().collect();
+    col()
+        .child(setting(look, title, about, None, control))
+        .children(text_status(app, choices).map(|words| {
+            col()
+                .px(16.0)
+                .pb(14.0)
+                .child(said(look, words).key("snap-shot-text-status"))
+        }))
 }
 
 fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
@@ -118,17 +158,30 @@ fn may_not_look(app: &App) -> bool {
         && !privacy::status(Permission::ScreenRecording).is_granted()
 }
 
+/// The window's text is wanted and the Mac has not said that it may be read.
+fn may_not_read(app: &App, choices: &Choices) -> bool {
+    choices.text
+        && app
+            .snapshots
+            .as_deref()
+            .is_some_and(|desktop| desktop.can_read_text())
+        && !privacy::status(Permission::Accessibility).is_granted()
+}
+
 fn complete(app: &App) -> bool {
+    let choices = Choices::of(&app.snapshot_device());
     // A shortcut that was cleared is a choice too.
-    let cleared = Choices::of(&app.snapshot_device()).shortcut.is_none();
-    !may_not_look(app) && (cleared || matches!(app.snap.bound, Bound::On | Bound::Binding))
+    let cleared = choices.shortcut.is_none();
+    !may_not_look(app)
+        && !may_not_read(app, &choices)
+        && (cleared || matches!(app.snap.bound, Bound::On | Bound::Binding))
 }
 
 fn status(app: &App, choices: &Choices) -> &'static str {
     if !choices.enabled {
         return "Turn this on to set up snapshots.";
     }
-    if may_not_look(app) {
+    if may_not_look(app) || may_not_read(app, choices) {
         return "Capture needs attention";
     }
     match app.snap.bound {
@@ -275,7 +328,13 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         .snapshots
         .as_deref()
         .is_some_and(|desktop| desktop.needs_screen_recording());
-    let waiting = may_not_look(app);
+    let choices = Choices::of(&app.snapshot_device());
+    let reads = app
+        .snapshots
+        .as_deref()
+        .is_some_and(|desktop| desktop.can_read_text());
+    // Upstream continues only with every leave the settings ask for.
+    let waiting = may_not_look(app) || may_not_read(app, &choices);
     let (title, words) = match step {
         Step::Access if waiting => (
             "Allow snapshots",
@@ -290,18 +349,36 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             "Click the shortcut, then press the keys you want.",
         ),
     };
-    let middle = match step {
-        Step::Access if mac => Some(card(
+    let screen = || {
+        permission(
             look,
-            vec![permission(
-                look,
-                "Screen Recording",
-                "Capture the window you're using.",
-                !waiting,
-                "snap-shot-allow-screen",
-                |_| allow(Permission::ScreenRecording),
-            )],
-        )),
+            "Screen Recording",
+            "Capture the window you're using.",
+            !may_not_look(app),
+            "snap-shot-allow-screen",
+            |_| allow(Permission::ScreenRecording),
+        )
+    };
+    let accessibility = || {
+        permission(
+            look,
+            "Accessibility",
+            if choices.text {
+                "Include text and controls from the captured app."
+            } else {
+                "Optional. Include text and controls from the captured app."
+            },
+            privacy::status(Permission::Accessibility).is_granted(),
+            "snap-shot-allow-text",
+            |_| allow(Permission::Accessibility),
+        )
+    };
+    let middle = match step {
+        Step::Access if mac => {
+            let mut rows = vec![screen()];
+            rows.extend(reads.then(accessibility));
+            Some(card(look, rows))
+        }
         Step::Access => None,
         Step::Shortcut => Some(recorder(look, app).items_start()),
     };
@@ -329,7 +406,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             },
         )),
         // Not before the system has said that the shortcut is taken.
-        Step::Shortcut => (!waiting
+        Step::Shortcut => (!may_not_look(app)
             && (app.snap.bound == Bound::On
                 || Choices::of(&app.snapshot_device()).shortcut.is_none()))
         .then(|| {

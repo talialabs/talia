@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Ask, Desktop, Failure, Taken, png_size, run};
+use super::app_text::{Captured, Context, Rect};
+use super::{Ask, Desktop, Failure, Taken, mac_text, png_size, run};
 
 /// The largest a picture is kept (`MAX_CAPTURE_WIDTH`, `MAX_CAPTURE_HEIGHT`).
 const MAX: (f64, f64) = (2_560.0, 1_600.0);
@@ -218,7 +219,42 @@ impl Desktop for Mac {
         true
     }
 
+    fn can_read_text(&self) -> bool {
+        true
+    }
+
     fn take(&self, ask: &Ask) -> Result<Taken, Failure> {
+        self.capture(ask).map(|(_, taken)| taken)
+    }
+
+    fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<Context>), Failure> {
+        let (window, taken) = self.capture(ask)?;
+        let read = png_size(&taken.png)
+            .filter(|_| ask.text)
+            .and_then(|size| {
+                let title = window.title.trim();
+                let target = mac_text::Target {
+                    pid: window.pid,
+                    captured: Captured {
+                        title,
+                        source_title: &taken.window_title,
+                        bounds: Rect {
+                            x: window.x,
+                            y: window.y,
+                            width: window.width,
+                            height: window.height,
+                        },
+                        bundle: &window.bundle,
+                    },
+                };
+                mac_text::read(&self.osascript, &target, size)
+            });
+        Ok((taken, read))
+    }
+}
+
+impl Mac {
+    fn capture(&self, ask: &Ask) -> Result<(Window, Taken), Failure> {
         let passed = ask.not_process.map(|pid| pid.to_string());
         let mut args = vec!["-l", "JavaScript", "-"];
         args.extend(passed.as_deref());
@@ -260,15 +296,16 @@ impl Desktop for Mac {
         // The picture of somebody's window stays in no file.
         std::fs::remove_file(&file).ok();
         let title = window.title.trim();
-        Ok(Taken {
+        let taken = Taken {
             png: taken?,
             window_title: if title.is_empty() {
                 window.app.clone()
             } else {
                 title.to_owned()
             },
-            app_name: window.app,
-            app_identifier: (!window.bundle.is_empty()).then_some(window.bundle),
-        })
+            app_name: window.app.clone(),
+            app_identifier: (!window.bundle.is_empty()).then(|| window.bundle.clone()),
+        };
+        Ok((window, taken))
     }
 }

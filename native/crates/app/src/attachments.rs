@@ -123,6 +123,12 @@ fn details(source: &Value) -> El {
         .center()
         .fill(Color::WHITE.alpha(0.2))
         .child(text(letter).font(TINY).color(Color::WHITE));
+    // Whether the window's text goes with it (`SnapShotContentsButton`).
+    let kept = if accessibility_data(source).is_some() {
+        "Accessibility data"
+    } else {
+        "No accessibility data"
+    };
     let words = col()
         .grow(1.0)
         .min_w(0.0)
@@ -141,8 +147,22 @@ fn details(source: &Value) -> El {
         .gap(6.0)
         .items_center()
         .fill(Color::BLACK.alpha(0.7))
+        .label(kept)
         .child(letter)
         .child(words)
+}
+
+/// The window's text as a person reads what is sent: the elements as JSON, else the plain text
+/// (`snapShotAccessibilityDetails`).
+pub(crate) fn accessibility_data(source: &Value) -> Option<String> {
+    if source["accessibility"]["format"] == "element-tree" {
+        return serde_json::to_string_pretty(&source["accessibility"]).ok();
+    }
+    let flat = source["accessibility"]["text"]
+        .as_str()
+        .or_else(|| source["accessibleText"].as_str())?
+        .trim();
+    (!flat.is_empty()).then(|| flat.to_owned())
 }
 
 /// The program's name and the window's title of a snapshot.

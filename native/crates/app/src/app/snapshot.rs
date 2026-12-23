@@ -16,6 +16,8 @@ use super::{App, Main, Notice};
 
 const FAILED: &str = "Snapshot failed";
 
+const NO_TEXT: &str = "Allow Accessibility in System Settings to include the app's text.";
+
 const LATE: &str = "A snapshot arrived after you pressed send. Look at it, then send again.";
 
 impl App {
@@ -47,7 +49,7 @@ impl App {
         }
         let asked = self.main_mut().is_some_and(|main| {
             let at = talia_native_client::usage::iso(captured_at);
-            main.take_snapshot(desktop, at, Arc::clone(&running), choices.flash)
+            main.take_snapshot(desktop, at, Arc::clone(&running), &choices)
         });
         if asked {
             self.snap.play(choices.sound);
@@ -64,7 +66,7 @@ impl Main {
         desktop: Arc<dyn Desktop>,
         captured_at: String,
         running: Arc<AtomicBool>,
-        flash: bool,
+        choices: &Choices,
     ) -> bool {
         if desktop.needs_screen_recording()
             && !privacy::status(Permission::ScreenRecording).is_granted()
@@ -86,12 +88,17 @@ impl Main {
             self.notify(Notice::error(FAILED).text("No project is available for a snapshot."));
             return false;
         };
+        // Without the leave the picture goes alone, and that is said.
+        let wanted = choices.text && desktop.can_read_text();
+        let may = wanted && privacy::status(Permission::Accessibility).is_granted();
+        let unread = wanted && !may;
         let ask = Ask {
             folder: std::env::temp_dir(),
             id: self.new_id("window"),
             running,
             not_process: Some(std::process::id()),
-            flash,
+            flash: choices.flash,
+            text: may,
         };
         let action = move |number| Action::SnapShot {
             number,
@@ -100,7 +107,7 @@ impl Main {
             captured_at,
         };
         self.ask_client(action, move |main, answer| {
-            main.snapshot_taken(&thread, answer);
+            main.snapshot_taken(&thread, unread, answer);
         });
         true
     }
@@ -108,6 +115,7 @@ impl Main {
     fn snapshot_taken(
         &mut self,
         thread: &str,
+        unread: bool,
         answer: Result<serde_json::Value, talia_native_client::Refusal>,
     ) {
         let failed = match answer {
@@ -129,6 +137,9 @@ impl Main {
                 if took && self.settings_page().is_some() {
                     let added = Notice::success("Snapshot added");
                     self.notify(added.text("It is in the draft of the thread you had open."));
+                }
+                if took && unread {
+                    self.notify(Notice::warning("Only the picture was added").text(NO_TEXT));
                 }
             }
             Err(why) => {

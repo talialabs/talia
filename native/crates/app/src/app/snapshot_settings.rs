@@ -16,6 +16,7 @@ pub const SHORTCUT: &str = "snapShotShortcut";
 pub const PLAY_SOUND: &str = "snapShotPlaySound";
 pub const SOUND: &str = "snapShotSound";
 pub const FLASH: &str = "snapShotFlash";
+pub const INCLUDE_TEXT: &str = "snapShotIncludeAccessibility";
 
 /// Upstream's default is both Shift keys, which this app's host cannot hear.
 pub const DEFAULT_SHORTCUT: &str = "ctrl+shift+2";
@@ -46,6 +47,8 @@ impl Sound {
 pub struct Choices {
     pub enabled: bool,
     pub flash: bool,
+    /// The captured window's text goes with its picture.
+    pub text: bool,
     /// None: no sound.
     pub sound: Option<Sound>,
     /// None: the person cleared it.
@@ -67,6 +70,7 @@ impl Choices {
         Self {
             enabled: device.on(ENABLED),
             flash: unless_off(FLASH),
+            text: unless_off(INCLUDE_TEXT),
             sound: unless_off(PLAY_SOUND).then_some(sound),
             shortcut: shortcut.parse().ok(),
         }
@@ -392,6 +396,17 @@ impl App {
         if let Some(sound) = sound {
             self.keep_snapshot(SOUND, json!(sound.name()));
             self.snap.play(Some(sound));
+        }
+    }
+
+    /// The switch of the window's text. Turning it on asks the system for the leave it needs.
+    pub fn set_snapshot_text(&mut self, on: bool) {
+        self.keep_snapshot(INCLUDE_TEXT, json!(on));
+        let reads = (self.snapshots.as_deref()).is_some_and(|desktop| desktop.can_read_text());
+        if on && reads && !privacy::status(Permission::Accessibility).is_granted() {
+            // The system asks once; after that only its settings change the answer.
+            privacy::request(Permission::Accessibility, |_| {});
+            privacy::open_privacy_settings(Permission::Accessibility).ok();
         }
     }
 

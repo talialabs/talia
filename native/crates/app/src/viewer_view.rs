@@ -2,6 +2,7 @@
 //! the picture with the zoom of a file's picture, and tiles of the others.
 
 use rune::{
+    ScrollSpec,
     Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, SurfaceFit, Tx, col, el,
     icon, row, text,
 };
@@ -71,7 +72,19 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
     let Origin::Draft(bytes) = &open.entry().origin else {
         return None;
     };
-    let (app, title) = attachments::named(main.draft_source(bytes)?);
+    let source = main.draft_source(bytes)?;
+    let (app, title) = attachments::named(source);
+    let data = attachments::accessibility_data(source).map(|data| {
+        col()
+            .key("snap-shot-data")
+            .role("group")
+            .label("Accessibility data")
+            .w_full()
+            .max_h(160.0)
+            .scroll(ScrollSpec::default())
+            .focusable(true)
+            .child(text(data).font(TINY).color(look.muted).wrap())
+    });
     Some(
         col()
             .key("snap-shot-source")
@@ -81,7 +94,8 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
             .fill(look.panel)
             .on_press(|_: &mut App| {})
             .child(text(app).font(SMALL).color(look.text))
-            .child(text(title).font(SMALL).color(look.muted).wrap()),
+            .child(text(title).font(SMALL).color(look.muted).wrap())
+            .children(data),
     )
 }
 
