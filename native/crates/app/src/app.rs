@@ -841,8 +841,8 @@ impl Main {
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
-        self.watch_workspace();
         self.sync_archive();
+        self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
     }

@@ -133,13 +133,20 @@ fn subheader(look: &Look, tree: &Tree, project: &str) -> El {
         .child(col().key("files-field").grow(1.0).min_w(0.0).child(field))
         .children(all)
         .child(
-            button(look, "files-refresh", "Refresh files", &icons::SYNC).on_press(
-                |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.refresh_files();
-                    }
-                },
-            ),
+            // What it would ask for is on its way already.
+            if tree.loading() {
+                button(look, "files-refresh", "Refreshing…", &icons::SYNC)
+                    .aria_disabled(true)
+                    .opacity(0.5)
+            } else {
+                button(look, "files-refresh", "Refresh files", &icons::SYNC).on_press(
+                    |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.refresh_files();
+                        }
+                    },
+                )
+            },
         )
 }
 

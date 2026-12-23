@@ -140,7 +140,7 @@ The path through a running server with the scripted agent is `first_turn/thread_
 
 ## Pull request link tools
 
-`tools/pull_requests.rs` is `link_pull_request`, `link_pull_requests`, `unlink_pull_request`, `unlink_pull_requests` and `list_thread_pull_requests`. `TaliaMcpLinks.test.ts` records upstream's answers to its calls over a few threads; `it::links` compares every one, with the real log, engine and link commands of `talia-pull-requests`. Added for them: `talia_fold::change_request_key` (which pull request a URL names) and `talia_settlement::resolve_chains` (stacks and branch chains with their depths).
+`tools/pull_requests.rs` is `link_pull_request`, `link_pull_requests`, `unlink_pull_request`, `unlink_pull_requests` and `list_thread_pull_requests`. `TaliaMcpLinks.test.ts` records upstream's answers to its calls over a few threads; `it::links` compares every one, with the real log, engine and link commands of `talia-pull-requests`. Added for them: `talia_fold::change_request_key` (which pull request a URL names) and `talia_settlement::resolve_chains` (stacks and branch chains with their depths). Linking one that is linked already reads it again (`requestSync`).
 
 - Upstream asks for a fresh read of a pull request that is linked again. talia has no port for that, so nothing is asked.
 - A URL is written from a repository and number for GitHub, GitLab, Forgejo and Bitbucket only; for Azure DevOps, GitCafe, Cursor Origin and TanStack Source the tool asks for `url`. A GitCafe URL is kept as given.

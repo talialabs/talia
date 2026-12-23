@@ -467,6 +467,7 @@ impl Main {
         if let Some(Surface::File(path)) = self.surface() {
             let path = path.clone();
             self.forget_file(&path);
+            self.read_pictures_again();
             self.load_shown_file();
         }
     }

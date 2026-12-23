@@ -36,9 +36,9 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El
             text(path)
                 .font(TINY)
                 .color(look.muted)
+                .truncate()
                 .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
+                .min_w(0.0),
         )
         .children(main.map_or_else(Vec::new, |main| file_tools_view::head(look, main, path)))
         .children(buttons);
