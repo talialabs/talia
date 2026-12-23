@@ -66,8 +66,8 @@ fn key_at(main: &Main) -> Option<String> {
 }
 
 fn close(app: &mut App, tx: &mut Tx) {
-    if app.main().is_some_and(|main| main.menu().is_none()) {
-        composer::focus(tx);
+    if let Some(main) = app.main().filter(|main| main.menu().is_none()) {
+        composer::focus(main, tx);
     }
 }
 
@@ -89,7 +89,7 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Escape => {
             main.close_menu();
-            composer::focus(tx);
+            composer::focus(main, tx);
         }
         _ => return false,
     }
@@ -323,7 +323,7 @@ fn model(
                     tx.focus(SEARCH, false);
                 } else {
                     main.choose_model(&instance, &slug);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             }
         })

@@ -95,7 +95,8 @@ def run(program, argument, home):
 
 
 def copy(source, target, home):
-    staging = os.path.join(os.path.dirname(target), f".{os.path.basename(target)}{INSTALLING}")
+    # What a removal left half done can be there, and not go away.
+    staging = free_name(os.path.dirname(target), f".{os.path.basename(target)}", INSTALLING)
     shutil.copytree(source, staging)
     try:
         if files_of(staging) != files_of(source):
@@ -120,11 +121,11 @@ def copy(source, target, home):
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def free_name(apps, name):
-    """`name`, or with a number when a version of that name is there."""
+def free_name(apps, name, end=""):
+    """`name`, or with a number when something of that name is there."""
     number = 1
     while True:
-        path = os.path.join(apps, name if number == 1 else f"{name}-{number}")
+        path = os.path.join(apps, (name if number == 1 else f"{name}-{number}") + end)
         if not os.path.lexists(path):
             return path
         number += 1
@@ -306,11 +307,13 @@ def texts_that_name(home):
     yield "your crontab", "\n".join(lines_of("crontab", "-l"))
 
 
-def named_by(home, versions):
+def named_by(home, apps, versions):
     """The version's name, and what names it, however the way to it is written."""
     found = {}
+    # `talia-apps` can be a link to a folder of another name.
+    folders = ("talia-apps", os.path.basename(apps))
     for path, text in texts_that_name(home):
-        if text is not None and "talia-apps" not in text:
+        if text is not None and not any(folder in text for folder in folders):
             continue
         for name in versions:
             if text is None or re.search(rf"(?<![A-Za-z0-9_-]){re.escape(name)}(?![A-Za-z0-9_-])", text):
@@ -451,7 +454,7 @@ def install(package, home, home_given):
 
         running = processes()
         there = sorted(os.listdir(apps))
-        names = named_by(home, there)
+        names = named_by(home, apps, there)
         for name in there:
             old = os.path.join(apps, name)
             if old in (target, previous) or name.startswith(".") or os.path.islink(old):

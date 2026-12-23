@@ -40,7 +40,7 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
             };
             if main.languages().is_some() {
                 main.close_languages();
-                composer::focus(tx);
+                composer::focus(main, tx);
             } else {
                 if let Some(current) = main.open_languages() {
                     tx.scroll_into_view(row_key(&current));
@@ -125,7 +125,7 @@ fn language(look: &Look, one: Language) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.choose_language(&id);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         });
     if one.marked {
@@ -150,12 +150,12 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             let marked = main.language_rows().into_iter().find(|row| row.marked);
             if let Some(marked) = marked {
                 main.choose_language(&marked.id);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         }
         Key::Escape => {
             main.close_languages();
-            composer::focus(tx);
+            composer::focus(main, tx);
         }
         _ => return false,
     }

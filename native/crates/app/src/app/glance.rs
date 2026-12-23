@@ -156,6 +156,7 @@ impl Main {
         self.open_thread(thread);
         let target = badge.target;
         self.open_surface(Surface::PullRequest {
+            project: None,
             host: target.host,
             repository: target.repository,
             number: target.number,

@@ -17,9 +17,19 @@ fn numbers(version: &str) -> Option<(u64, u64, u64)> {
     Some((part(1)?, part(2)?, part(3)?))
 }
 
+/// Whether it keeps goals of its own.
+pub(crate) fn native_goals(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found >= (2, 2, 5))
+}
+
 /// Whether it compacts ahead of time by itself unless told not to.
 pub(crate) fn precomputes(version: &str) -> bool {
     numbers(version).is_some_and(|found| found >= (2, 3, 1))
+}
+
+/// Whether it loads a new server's tools only a moment after it connects.
+pub(crate) fn slow_tools(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found < (2, 2, 6))
 }
 
 /// OpenCode 2 speaks another protocol, and `v2` holds it.

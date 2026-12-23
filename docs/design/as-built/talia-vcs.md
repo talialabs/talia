@@ -3,6 +3,7 @@
 ## What exists
 
 - `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`: the local part, and after a run the remote part with the branch's pull request, asked again where there was none.
+- `worktree_base.rs`: every worktree with a new branch and a base is made through here (`GitManager.createWorktree`): in a repository on GitHub the base is also written as `branch.<name>.gh-merge-base`, where `gh pr create` looks. Missing: upstream also asks the hosts about a remote that no host name places (a GitHub Enterprise host that does not say so), here and after a push.
 - `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`, `workspace.scanFolders` (`scan.rs`; `tests/upstream/scan.sh` records upstream's answers for 14 folders).
 - A worktree's threads follow its branch (`broadcaster/sync.rs`, upstream's `WorktreeBranchSync.ts`): every branch a status read finds is recorded with `thread.metadata.update` on the threads of that folder. The cleanup does the same for a worktree it keeps because the branch moved (`storageCleanup.ts` `followBranch`). `tests/upstream/branch-sync.sh` records upstream's commands.
 - `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.
@@ -30,7 +31,8 @@ What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and
 - git follows a link, so before every removal, forced or not, the checkout must be no link and really lie in the task folder (`lies_in`).
 - The project's own remove command cannot be told what to keep. It runs only when every checkout, asked by itself without the ones nested in it, loses nothing, and only links are beside them.
 - Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, who asks for it, the branches and the work when the command's turn comes.
-- A launch that is taken back holds the folder's lock, reads the record again and stays if another thread works anywhere in the folder.
+- A launch that is taken back holds the folder's lock, reads the record again and stays if another thread works anywhere in the folder. If anything of the folder is kept, the launch says so and the thread keeps it.
+- After a cancel a branch counts as the creation's only once git has said that it made it. Upstream asks that of the added and found repositories; for the project's own it counts any cancel, so it can delete a branch another program just made.
 - `vcs.createWorktree` and `removeWorktree` run a project command only for a session with `orchestration:operate` or `terminal:operate`.
 - A creation that fails after the project's create command was started, and a launch or a handoff that is taken back, run the project's remove command first, for whoever asked, if it may still run and no other thread is in the folder, which is looked at again when the command has run. A stop of the server ends the wait for the command and the command; the folder then stays, recorded. Checkouts that are gone, deleted by the command or by anyone, are unregistered one by one: `git worktree prune` would also drop worktrees of the user's own that are only out of reach for now.
 - A task's branch is renamed in one repository at a time, so two launches that picked one name get `x` and `x-2`.
