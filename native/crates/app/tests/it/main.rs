@@ -25,6 +25,7 @@ mod details_card;
 mod devices;
 mod dictation;
 mod diff_comments;
+mod events;
 mod field;
 mod file_tools;
 mod find;
@@ -39,9 +40,11 @@ mod keyboard;
 mod keychain;
 mod keys;
 mod machines;
+mod models;
 mod navigate;
 mod notices;
 mod offline;
+mod one_list;
 mod outside;
 mod pages;
 mod palette;
@@ -81,6 +84,7 @@ mod ways;
 mod window;
 mod window_frame;
 mod workflows;
+mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
 

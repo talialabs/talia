@@ -69,7 +69,12 @@ fn the_overview_stands_as_the_web_apps_does() {
         assert_eq!(at.map(|at| at as u64), case[3].as_u64(), "{case}");
     }
     for case in cases("turns") {
-        let rows: Vec<usize> = case[0].as_array().expect("rows").iter().map(count).collect();
+        let rows: Vec<usize> = case[0]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(count)
+            .collect();
         let seen = count(&case[1])..count(&case[2]);
         let current = current_index(&seen, &rows);
         assert_eq!(current.map(|at| at as u64), case[3].as_u64(), "{case}");

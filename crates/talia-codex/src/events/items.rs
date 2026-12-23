@@ -12,7 +12,7 @@ use talia_prims::js;
 use super::failure::{retry_row, text_of};
 use super::records::{self, Stage};
 use super::turn::{Command, Phase, Position, Turn, is_persistent};
-use super::{Action, Events, Step, compaction, messages, steers, time_of_millis, tools};
+use super::{Action, Events, Step, apps, compaction, messages, steers, time_of_millis, tools};
 
 fn has_text(parts: &Value) -> bool {
     let mut parts = parts.as_array().into_iter().flatten();
@@ -71,7 +71,7 @@ fn show_command(turn: &mut Turn, item: &Value, now: Timestamp) -> (Value, Value)
 }
 
 /// `buildDynamicToolArtifacts`.
-fn show_dynamic(turn: &mut Turn, item: &Value, stage: Stage) -> (Value, Value) {
+pub(super) fn show_dynamic(turn: &mut Turn, item: &Value, stage: Stage) -> (Value, Value) {
     let id = item["id"].as_str().unwrap_or_default();
     let at = turn.position(id, stage.updated);
     show_tool(turn, id, "dynamic_tool", at, stage, tools::dynamic(item))
@@ -275,6 +275,17 @@ pub(super) fn end_tools(
             continue;
         }
         let (node, row) = show_dynamic(turn, &item, Stage::ended(status, now));
+        step.node(node);
+        step.item(row);
+    }
+}
+
+/// `terminalizeMcpAppCaptures`: the turn was stopped or failed, so the rows are
+/// plain ones and what is still read is dropped.
+pub(super) fn end_captures(turn: &mut Turn, now: Timestamp, step: &mut Step) {
+    for item in std::mem::take(&mut turn.captures).into_values() {
+        let stage = records::stage_of(item["status"].as_str(), now);
+        let (node, row) = show_dynamic(turn, &item, stage);
         step.node(node);
         step.item(row);
     }
@@ -541,6 +552,24 @@ impl Events {
             "commandExecution" => self.command_completed(turn_id, item, now, step),
             "mcpToolCall" | "dynamicToolCall" => {
                 turn.tools.shift_remove(id);
+                // The row is shown once the app has been read.
+                if let Some(uri) = apps::resource_uri(item)
+                    && item["error"].is_null()
+                    && !item["result"].is_null()
+                {
+                    turn.captures.insert(id.to_owned(), item.clone());
+                    step.actions.push(Action::CaptureApp {
+                        turn: turn_id.to_owned(),
+                        item: id.to_owned(),
+                        thread: turn.thread.clone(),
+                        native_thread: crate::session::native_id(&turn.provider_thread)
+                            .map(str::to_owned),
+                        server: item["server"].as_str().unwrap_or_default().to_owned(),
+                        tool: item["tool"].as_str().unwrap_or_default().to_owned(),
+                        uri: uri.to_owned(),
+                    });
+                    return;
+                }
                 let stage = records::stage_of(item["status"].as_str(), now);
                 let (node, row) = show_dynamic(turn, item, stage);
                 step.node(node);

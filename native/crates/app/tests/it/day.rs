@@ -803,8 +803,11 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     };
     assert_eq!(trees(&day), 2, "a worktree was made");
 
-    // A right click on its row, which is the first, opens its menu.
-    let row = day.control("listitem", "").expect("the newest row");
+    // A right click on its row opens its menu. The row is back among the others once the thread
+    // has rested for a moment.
+    let title = "A title by the fake";
+    day.until("its row", |day| day.shows("listitem", title));
+    let row = day.control("listitem", title).expect("its row");
     let [x, y, w, h] = row.rect;
     day.runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     day.runtime.secondary_up(x + w / 2.0, y + h / 2.0);

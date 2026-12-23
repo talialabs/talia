@@ -32,7 +32,6 @@ pub(crate) struct Chosen {
 pub struct Field {
     pub(crate) pictures: HashMap<String, Vec<Picture>>,
     pub(crate) chosen: HashMap<String, Chosen>,
-    menu: Option<Menu>,
 }
 
 fn mode(access: Access) -> &'static str {
@@ -185,13 +184,16 @@ impl Main {
 
     #[must_use]
     pub fn menu(&self) -> Option<Menu> {
-        self.field.menu
+        self.menu
     }
 
     /// Opens a list, or closes it if it is the one that is open.
     pub fn open_menu(&mut self, menu: Menu) {
-        self.field.menu = (self.field.menu != Some(menu)).then_some(menu);
-        if self.field.menu == Some(Menu::Branch)
+        self.menu = (self.menu != Some(menu)).then_some(menu);
+        if self.menu == Some(Menu::Model) {
+            self.start_model_list();
+        }
+        if self.menu == Some(Menu::Branch)
             && let Some(cwd) = self.thread_row().map(|row| row.cwd.clone())
         {
             self.act(Action::Branches { cwd });
@@ -199,7 +201,7 @@ impl Main {
     }
 
     pub fn close_menu(&mut self) {
-        self.field.menu = None;
+        self.menu = None;
     }
 
     /// The branch to show and switch from: the thread's, else what its folder has checked out.

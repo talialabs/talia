@@ -6,8 +6,8 @@ use talia_native_client::catalog::{MODES, chosen};
 
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::{icons, model_picker_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -56,9 +56,13 @@ fn opens(
         .focusable(true)
         .label(format!("{name}: {words}"))
         .expanded(main.menu() == Some(menu))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu(menu);
+                // The list of models is searched at once.
+                if main.menu() == Some(Menu::Model) {
+                    tx.focus_when_shown(model_picker_view::SEARCH, false);
+                }
             }
         })
 }
@@ -172,31 +176,9 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let menu = main.menu()?;
     let selection = main.selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
-    let providers = &main.catalog().providers;
     let mut rows = Vec::new();
     let name = match menu {
-        Menu::Model => {
-            for one in providers {
-                // A name over each provider's models, once there is a choice of providers.
-                if providers.len() > 1 {
-                    rows.push(heading(look, &one.name));
-                }
-                let own = one.instance == selection.instance_id;
-                for model in &one.models {
-                    let (instance, slug) = (one.instance.clone(), model.slug.clone());
-                    let on = own && model.slug == selection.model;
-                    let key = if own {
-                        format!("model:{slug}")
-                    } else {
-                        format!("model:{instance}:{slug}")
-                    };
-                    rows.push(item(look, key, &model.name, on, move |main| {
-                        main.choose_model(&instance, &slug);
-                    }));
-                }
-            }
-            "Model"
-        }
+        Menu::Model => return Some(model_picker_view::view(look, main)),
         Menu::Options => {
             let traits = main
                 .catalog()
