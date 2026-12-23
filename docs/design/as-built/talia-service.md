@@ -25,7 +25,8 @@ user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `clou
   of T3 Code have another name, and neither touches the other's. The files and the root script are compared with
   what upstream's code gives (`tests/upstream/protect.mjs`).
 - `command.rs`: `talia install` (a script `~/.local/bin/talia`) and `talia uninstall` (service, command, versions;
-  never the data). Only what is talia's by its content or its target is replaced or removed.
+  never the data). A version is removed only when nothing but the parts of a package is in it and no database
+  anywhere below: a new part has to be added to `PARTS`. The script only with exactly talia's text.
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
@@ -98,6 +99,8 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   ever, as upstream's; `status` says why.
 - `bootstrap` of a job that is there, and of one that was disabled, both answer 5 "Input/output error".
   So a job is enabled first.
+- `XPC_SERVICE_NAME` reaches only the job's first process, so whether a command runs inside talia is seen by
+  its parents (`ps`).
 - No `EnvironmentFile`: `service_env.rs` in `talia-server` reads `service.env` as systemd does (its test has
   systemd's own answers) and starts itself again with it, once, before anything else is done. The variables
   are in no plist.
