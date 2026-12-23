@@ -23,7 +23,7 @@ use crate::app::notices::Notice;
 use crate::app::pasted::Place;
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
-use crate::app::{Aside, Main, WHOLE};
+use crate::app::{Aside, Main, PaneId, WHOLE};
 
 mod ask;
 mod command;
@@ -518,14 +518,9 @@ impl Main {
         self.say_kept_aside();
     }
 
-    /// A thread dropped on the message field of `into`, which may be another pane's.
-    pub(crate) fn drop_thread(&mut self, into: Option<&str>, thread: &str) {
-        match into.and_then(|into| self.pane_of(into)) {
-            Some(pane) => {
-                self.in_pane(pane, |main| main.add_to_chat(thread));
-            }
-            None => self.add_to_chat(thread),
-        }
+    /// A thread dropped on the message field of a pane.
+    pub(crate) fn drop_thread(&mut self, into: PaneId, thread: &str) {
+        self.in_pane(into, |main| main.add_to_chat(thread));
     }
 
     /// `context` with the records of the thread chips in `words` after those it has.

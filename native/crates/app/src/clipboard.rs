@@ -16,5 +16,11 @@ pub fn picture() -> Option<Picture> {
     let mut writer = encoder.write_header().ok()?;
     writer.write_image_data(&image.bytes).ok()?;
     writer.finish().ok()?;
-    Picture::new("pasted.png", bytes)
+    // One larger than the server takes is brought down where it is attached.
+    Some(Picture {
+        name: "pasted.png".to_owned(),
+        mime: "image/png",
+        bytes: bytes.into(),
+        source: None,
+    })
 }

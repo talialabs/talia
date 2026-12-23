@@ -7,6 +7,7 @@
 //! order of Antigravity's windows.
 
 use serde_json::Value;
+use std::cell::Cell;
 
 use crate::time::{Millis, millis};
 
@@ -183,6 +184,38 @@ pub fn driver_name(driver: &str) -> &str {
 /// JavaScript's `Math.round`, for a share of a hundred.
 fn round(value: f64) -> f64 {
     (value + 0.5).floor()
+}
+
+thread_local! {
+    /// "Show usage consumed", set where the choices of this device are taken up.
+    static SHOW_USED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Takes the "Show usage consumed" setting (`usageLimitsShowUsed`).
+pub fn use_consumed(on: bool) {
+    SHOW_USED.set(on);
+}
+
+#[must_use]
+pub fn shows_used() -> bool {
+    SHOW_USED.get()
+}
+
+/// The share to show of a window of which `left` percent remain (`usageLimitDisplayPercent`).
+#[must_use]
+pub fn share_shown(left: u8) -> u8 {
+    if shows_used() {
+        100u8.saturating_sub(left)
+    } else {
+        left
+    }
+}
+
+/// `45% left`, or `55% used`.
+#[must_use]
+pub fn share_words(left: u8) -> String {
+    let word = if shows_used() { "used" } else { "left" };
+    format!("{}% {word}", share_shown(left))
 }
 
 #[expect(
@@ -455,7 +488,7 @@ fn tile(candidate: &Candidate<'_>, now: Millis) -> Tile {
         Pace::On => "On pace",
         Pace::Under => "Under pace",
     });
-    let mut detail = vec![format!("{}: {left}% left", window.label)];
+    let mut detail = vec![format!("{}: {}", window.label, share_words(left))];
     detail.extend(candidate.account_label.map(str::to_owned));
     detail.extend(runs_out_text.clone());
     detail.extend(pace_words.map(str::to_owned));
@@ -463,7 +496,7 @@ fn tile(candidate: &Candidate<'_>, now: Millis) -> Tile {
     detail.extend(reset.clone());
     detail.push("Open usage".to_owned());
     let spoken = [
-        Some(format!("{}: {left}% left", window.label)),
+        Some(format!("{}: {}", window.label, share_words(left))),
         candidate.account_label.map(str::to_owned),
         runs_out_text.clone(),
         pace_words

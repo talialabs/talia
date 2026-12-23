@@ -33,8 +33,26 @@ fn under_the_header(element: &ElementInfo) -> bool {
     element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
 }
 
+/// The surfaces of the cards that come up while the pointer rests on a link or an issue.
+const HOVER_CARDS: [&str; 2] = ["link-card-card", "issue-card-card"];
+
+/// Whether such a card lies over it. A press there hits the card, and a pointer that goes round
+/// it has left the row the card belongs to, which closes the card.
+fn under_a_hover_card(all: &[ElementInfo], element: &ElementInfo) -> bool {
+    let [x, y, width, height] = element.rect;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    { all.iter() }
+        .filter(|one| !one.exiting && !element.path.starts_with(&one.path))
+        .filter(|one| { one.key.as_deref() }.is_some_and(|key| HOVER_CARDS.contains(&key)))
+        .any(|card| {
+            let [left, top, width, height] = card.rect;
+            x >= left && x < left + width && y >= top && y < top + height
+        })
+}
+
 pub(crate) fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
-    { runtime.elements().into_iter() }
+    let all = runtime.elements();
+    { all.iter() }
         .filter(|element| {
             CONTROLS.contains(&element.role)
                 && !element.exiting
@@ -42,7 +60,9 @@ pub(crate) fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
                 && element.rect[2] > 0.0
                 && element.rect[3] > 0.0
                 && !under_the_header(element)
+                && !under_a_hover_card(&all, element)
         })
+        .cloned()
         .collect()
 }
 

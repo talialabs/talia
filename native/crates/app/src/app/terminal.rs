@@ -70,8 +70,8 @@ pub struct State {
     /// The server has sent its list.
     known: bool,
     metadata: Option<u64>,
-    /// What closing is asked about.
-    pub closing: Option<Closing>,
+    /// What closing is asked about, in one question for all.
+    pub closing: Vec<Closing>,
     /// The tabs that were split, by the thread and the tab's id.
     groups: HashMap<Id, split::Group>,
     /// Parts of split tabs of the last time, until the server's list has come.
@@ -198,10 +198,13 @@ impl Main {
     /// another thread than the open one.
     #[must_use]
     pub fn closing_question(&self) -> Option<(String, &'static str)> {
-        let closing = self.terminal.closing.as_ref()?;
-        Some(match &closing.terminals[..] {
-            [one] => (
-                format!("Close \"{}\"?", self.title_of(&closing.thread, one)),
+        let closing = self.terminal.closing.iter();
+        let all = closing.flat_map(|it| it.terminals.iter().map(|one| (&*it.thread, one)));
+        let all: Vec<_> = all.collect();
+        Some(match &all[..] {
+            [] => return None,
+            [(thread, one)] => (
+                format!("Close \"{}\"?", self.title_of(thread, one)),
                 "This ends its shell and anything running in it, and clears its history.",
             ),
             all => (
@@ -988,11 +991,11 @@ impl Main {
     fn ask_to_close(&mut self, thread: &str, terminals: Vec<String>, tab: Option<String>) {
         if !self.refuses_close() {
             let thread = thread.to_owned();
-            self.terminal.closing = Some(Closing {
+            self.terminal.closing = vec![Closing {
                 thread,
                 terminals,
                 tab,
-            });
+            }];
         }
     }
 
@@ -1022,17 +1025,17 @@ impl Main {
 
     /// "Confirm" of the question whether to close a terminal.
     pub fn confirm_close_terminal(&mut self) {
-        let Some(closing) = self.terminal.closing.take() else {
-            return;
-        };
-        if self.refuses_close() {
+        let closing = std::mem::take(&mut self.terminal.closing);
+        if closing.is_empty() || self.refuses_close() {
             return;
         }
-        match closing.tab {
-            Some(tab) => self.drop_surface(&closing.thread, &Surface::Terminal(tab).id()),
-            None => {
-                for terminal in closing.terminals {
-                    self.drop_terminal(&closing.thread, &terminal);
+        for closing in closing {
+            match closing.tab {
+                Some(tab) => self.drop_surface(&closing.thread, &Surface::Terminal(tab).id()),
+                None => {
+                    for terminal in closing.terminals {
+                        self.drop_terminal(&closing.thread, &terminal);
+                    }
                 }
             }
         }
@@ -1041,14 +1044,12 @@ impl Main {
     /// A terminal has gone from its tab: the shell ends and its history is deleted.
     pub(super) fn closed_terminal(&mut self, thread: &str, terminal: &str) {
         let id = (thread.to_owned(), terminal.to_owned());
-        if let Some(closing) = &mut self.terminal.closing
-            && closing.thread == thread
-        {
-            closing.terminals.retain(|one| one != terminal);
-            if closing.terminals.is_empty() {
-                self.terminal.closing = None;
+        self.terminal.closing.retain_mut(|closing| {
+            if closing.thread == thread {
+                closing.terminals.retain(|one| one != terminal);
             }
-        }
+            !closing.terminals.is_empty()
+        });
         self.terminal.areas.remove(&id);
         self.terminal.finds.remove(&id);
         if self.terminal.hover.as_ref().is_some_and(|h| h.is_of(&id)) {

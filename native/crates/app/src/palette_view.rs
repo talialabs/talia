@@ -173,7 +173,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             tabs_view::split(main, tx, Direction::Down);
         }
         Command::Layout(command) => {
-            main.lay_out(command);
+            if main.lay_out(command) {
+                tabs_view::focus(main, tx);
+            }
         }
         Command::FocusArea(back) => {
             main.focus_area(back, tx);
@@ -299,7 +301,7 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 }
 
 /// The keys bound to `command`, the last rule winning.
-fn keys_of(main: &Main, command: &str) -> Option<String> {
+pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);
     let mac = cfg!(target_os = "macos");
     Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
