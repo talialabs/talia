@@ -40,6 +40,8 @@ mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
+mod browser_float_scenes;
+mod browser_float_view;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;

@@ -20,6 +20,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_files;
+pub mod browser_float;
 pub mod catalog;
 pub mod changes;
 pub mod client;

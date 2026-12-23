@@ -15,6 +15,7 @@ mod background;
 mod browse;
 mod browser;
 mod browser_draw;
+mod browser_float;
 mod browser_extras;
 mod calls;
 mod changes;

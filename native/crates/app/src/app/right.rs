@@ -314,6 +314,7 @@ impl Main {
         self.right.adding = false;
         let Some(tabs) = self.tabs_mut() else { return };
         tabs.open = !tabs.open;
+        self.float_on_close();
         self.shown_surface();
     }
 

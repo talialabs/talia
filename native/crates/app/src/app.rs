@@ -14,6 +14,7 @@ pub mod browse;
 pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
+pub mod browser_float;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
@@ -277,6 +278,8 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
+    /// Each thread's floating browser.
+    pub floats: HashMap<String, browser_float::Float>,
     pub devices: devices::State,
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
@@ -996,6 +999,7 @@ impl Main {
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
+            floats: HashMap::new(),
             devices: devices::State::default(),
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),

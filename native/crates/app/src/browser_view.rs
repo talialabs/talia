@@ -14,6 +14,7 @@ use crate::app::{App, Main};
 use crate::browser_draw_view;
 use crate::browser_extras;
 use crate::browser_extras_more;
+use crate::browser_float_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 
@@ -241,6 +242,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .child(field),
         )
         .children(browser_draw_view::button(look, main, &tab.id))
+        .child(browser_float_view::float_button(look, &tab.id))
         .child(browser_extras_more::more(look, main, tab))
 }
 
@@ -278,7 +280,7 @@ fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
 }
 
 /// The room for the page.
-fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool) -> El {
+pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool) -> El {
     let blank = tab.url.is_empty();
     let mut room = el()
         .key(PAGE)

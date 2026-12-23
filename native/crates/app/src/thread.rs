@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, pane_view, setup_card, subagent, tabs_view};
+use crate::{browser_float_view, composer, find_view, pane_view, setup_card, subagent, tabs_view};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -37,7 +37,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .and_then(|row| row.asking.as_ref())
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
-                .child(under(app, main, dark, details, narrow)),
+                .child(browser_float_view::under(under(
+                    app, main, dark, details, narrow,
+                )))
+                .child(browser_float_view::chat())
+                .children(browser_float_view::view(
+                    look,
+                    main,
+                    app.downloads.is_some(),
+                )),
         )
 }
 

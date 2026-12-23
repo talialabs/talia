@@ -32,6 +32,7 @@ use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
+use crate::browser_float_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -441,6 +442,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("browser-draw-dark", |app| {
         browser_draw_scenes::drawing(app, true)
+    }),
+    ("browser-float", |app| {
+        browser_float_scenes::floating(app, false)
+    }),
+    ("browser-float-dark", |app| {
+        browser_float_scenes::floating(app, true)
     }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
