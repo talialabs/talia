@@ -201,7 +201,7 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                     Button::new(label)
                         .variant(ButtonVariant::Contrast)
                         .control_size(ControlSize::Small)
-                        .on_press(move |app: &mut App| app.ssh_answer(id))
+                        .on_press(move |app: &mut App| app.ssh_press_yes(id))
                         .build(&look.kit)
                         // Its own key for each question: a second click is not the next one's.
                         .key(format!("ssh-yes:{id}"))
