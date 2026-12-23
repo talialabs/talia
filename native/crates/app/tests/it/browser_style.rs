@@ -279,6 +279,16 @@ fn in_a_low_window_the_looks_scroll_and_the_buttons_stay_in_sight() {
     assert_eq!(sets(&runtime), pairs(&[("gap", "0px 2px")]));
 }
 
+#[test]
+fn the_count_has_room_beside_the_panels_buttons() {
+    let mut runtime = scene("browser-style");
+    settle(&mut runtime);
+    // As wide as "12 elements" is drawn.
+    let [x, _, wide, _] = place(&runtime, "browser-mark-count").expect("the count");
+    let [toggle, ..] = place(&runtime, "browser-style-toggle").expect("the button");
+    assert!(wide >= 80.0 && x + wide <= toggle, "{x} {wide} {toggle}");
+}
+
 /// Serves a page of one card, and keeps what the card says of itself: its `style` attribute and
 /// what its size, colour and padding come to, each time the attribute changes.
 fn own_page(said: Arc<Mutex<Vec<Value>>>) -> u16 {

@@ -3825,7 +3825,9 @@ value the page refuses is still listed as a change. An untouched colour
 field follows the page (upstream's stays as read). After the first selected
 element is taken out, the colours show the next one while the other fields still
 show the old one. A typed value is cut at 200, and so is an earlier font name in
-the record. In a low pane the looks scroll and the buttons stay.
+the record. In a low pane the looks scroll and the buttons stay. The marking's
+panel is 400 wide, not upstream's 360: at 360 the count of elements ran under the
+button that unfolds the looks; in a narrower pane the count is cut with an ellipsis.
 
 
 ## The review guide of a pull request
