@@ -1,0 +1,111 @@
+//! The About page: the `talia` command of the terminal and the list of licences.
+
+use rune::Runtime;
+use talia_native::app::App;
+use talia_native::app::about::Computer;
+
+use crate::window::toasted;
+use crate::{enter, scene, settle};
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        [&one.label, &one.text]
+            .iter()
+            .any(|said| said.as_deref().is_some_and(|said| said.contains(words)))
+    })
+}
+
+fn has(runtime: &Runtime<App>, key: &str) -> bool {
+    runtime
+        .elements()
+        .iter()
+        .any(|one| one.key.as_deref() == Some(key))
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The About page of an app on a computer of `home`, whose program is in a package there.
+#[cfg(unix)]
+fn about(home: &std::path::Path) -> Runtime<App> {
+    let program = home.join(".local/share/talia-app/talia");
+    std::fs::create_dir_all(program.parent().expect("a folder")).expect("made");
+    std::fs::write(&program, "talia").expect("written");
+    let computer = Computer {
+        home: home.to_owned(),
+        program,
+        path: Some("/usr/bin".to_owned()),
+    };
+    let mut runtime = scene("update-about");
+    runtime.update(|app, _| app.about.computer = Some(computer));
+    settle(&mut runtime);
+    runtime
+}
+
+#[cfg(unix)]
+#[test]
+fn the_command_is_installed_is_still_there_after_a_restart_and_is_removed() {
+    let home = tempfile::tempdir().expect("a home");
+    let link = home.path().join(".local/bin/talia");
+    let mut runtime = about(home.path());
+    assert!(says(
+        &runtime,
+        "Run talia's CLI as `talia` from any terminal."
+    ));
+    press(&mut runtime, "command-press");
+    let program = home.path().join(".local/share/talia-app/talia");
+    assert_eq!(std::fs::read_link(&link).expect("a link"), program);
+    assert!(says(&runtime, "Installed at "), "{:?}", toasted(&runtime));
+    assert!(says(&runtime, "Remove"));
+
+    drop(runtime);
+    let mut runtime = about(home.path());
+    assert!(says(&runtime, "Installed at "));
+    press(&mut runtime, "command-press");
+    assert!(link.symlink_metadata().is_err());
+    assert!(program.is_file());
+    assert!(says(&runtime, "Run talia's CLI as `talia`"));
+}
+
+#[cfg(unix)]
+#[test]
+fn another_programs_talia_is_left_alone() {
+    let home = tempfile::tempdir().expect("a home");
+    let link = home.path().join(".local/bin/talia");
+    std::fs::create_dir_all(link.parent().expect("a folder")).expect("made");
+    std::fs::write(&link, "not ours").expect("written");
+    let mut runtime = about(home.path());
+    assert!(says(&runtime, "is something else's"));
+    press(&mut runtime, "command-press");
+    assert_eq!(std::fs::read_to_string(&link).expect("still"), "not ours");
+}
+
+/// No home was said, as in every other test and in a picture: there is no row.
+#[test]
+fn without_a_program_there_is_no_row_and_the_legal_section_is_there() {
+    let runtime = scene("update-about");
+    assert!(!has(&runtime, "command-press"));
+    assert!(has(&runtime, "view-licenses"));
+}
+
+#[test]
+fn the_licences_are_listed_searched_opened_and_left() {
+    let mut runtime = scene("update-about");
+    press(&mut runtime, "view-licenses");
+    assert!(has(&runtime, "licenses-search"));
+    assert!(says(&runtime, "T3 Code, MIT"));
+    press(&mut runtime, "licenses-search");
+    enter(&mut runtime, "T3 code");
+    settle(&mut runtime);
+    assert!(says(&runtime, "T3 Code, MIT"));
+    assert!(!says(&runtime, "tokio "));
+    press(&mut runtime, "license-T3 Code ");
+    assert!(says(&runtime, "Permission is hereby granted"));
+    press(&mut runtime, "license-source");
+    press(&mut runtime, "licenses-back");
+    assert!(has(&runtime, "view-licenses"));
+    press(&mut runtime, "view-licenses");
+    assert!(says(&runtime, "tokio "), "the search is emptied");
+}
