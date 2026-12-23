@@ -261,6 +261,8 @@ pub fn checks_row(checks: &[Check], listed: Option<&str>) -> ChecksRow {
         Some(_) if stale => "Some checks haven't completed yet".to_owned(),
         Some("passing") => "All checks passed".to_owned(),
         None if stale => "No checks reported".to_owned(),
+        // Only skipped and neutral runs: the web app's summary counts successes alone.
+        None if !checks.is_empty() => format!("0 of {} passing", grouped(checks.len() as u64)),
         _ => checks_words(checks),
     };
     let passed = { checks.iter() }
