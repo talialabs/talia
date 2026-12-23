@@ -81,6 +81,8 @@ struct Live {
     opened_mode: String,
     initialized: bool,
     stopping: bool,
+    /// The messages of the conversation it emitted.
+    emitted: HashSet<String>,
     /// How many turns it said the result of.
     results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
@@ -613,6 +615,13 @@ impl Shared {
 impl Live {
     fn observe(&mut self, message: &Message) {
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
+        let own = message.raw.get("parent_tool_use_id") == Some(&Value::Null);
+        if own
+            && matches!(text("type"), Some("assistant" | "user"))
+            && let Some(uuid) = text("uuid")
+        {
+            self.emitted.insert(uuid.to_owned());
+        }
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
             return;

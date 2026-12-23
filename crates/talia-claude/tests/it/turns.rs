@@ -402,6 +402,10 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
     if let Some(rollback) = step.get("rollback") {
         return session.roll_back(rollback).await;
     }
+    if let Some(lines) = step.get("transcript") {
+        session.write_transcript(lines.as_array().unwrap());
+        return Ok(());
+    }
     if let Some(fork) = step.get("fork") {
         return session.fork(fork).await;
     }

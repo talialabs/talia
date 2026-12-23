@@ -353,7 +353,7 @@ impl Session {
     }
 
     /// Saves the conversation as Claude Code does.
-    fn write_transcript(&self, rows: &[Value]) {
+    pub fn write_transcript(&self, rows: &[Value]) {
         let native = self.native_thread();
         let folder = self.transcripts();
         std::fs::create_dir_all(&folder).unwrap();

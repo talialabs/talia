@@ -61,6 +61,20 @@ fn holds_conversation(file: &Path) -> io::Result<bool> {
     }
 }
 
+/// `locateClaudeTranscript`: of the copies of a session, the one written last.
+pub(super) fn newest(projects: &Path, file: &str) -> Option<PathBuf> {
+    let copies = std::fs::read_dir(projects).ok()?.filter_map(|entry| {
+        let path = entry.ok()?.path().join(file);
+        let found = std::fs::metadata(&path)
+            .ok()
+            .filter(std::fs::Metadata::is_file)?;
+        Some((found.modified().ok(), path))
+    });
+    copies
+        .max_by_key(|(written, _)| *written)
+        .map(|(_, path)| path)
+}
+
 pub(super) fn state(projects: &Path, file: &str) -> io::Result<TranscriptState> {
     let entries = match std::fs::read_dir(projects) {
         Ok(entries) => entries,

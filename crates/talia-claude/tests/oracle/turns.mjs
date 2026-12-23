@@ -347,6 +347,11 @@ const play = (scenario, dir, steps, outcome, state) =>
       return Effect.ensuring(copied, Effect.sync(() => void (copying = undefined)));
     };
     const act = (step) => {
+      // What a terminal's `claude --resume` left in the session meanwhile.
+      if (step.transcript) {
+        const { nativeId } = thread.currentProviderThread().nativeThreadRef;
+        return Effect.sync(() => transcript(dir, nativeId, step.transcript));
+      }
       if (step.fork) return fork(step.fork);
       if (step.rollback) return rollback(step.rollback);
       if (step.interrupt) {

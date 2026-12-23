@@ -233,6 +233,29 @@ const compactFails = (error, ...before) => [
   compactResult(""),
 ];
 const limitHit = "Error during compaction: You've hit your session limit \u00b7 resets 5:20pm (Europe/Berlin).";
+/** A line of a session's transcript. */
+const line = (type, uuid, parentUuid, content, more) => ({
+  type,
+  uuid,
+  parentUuid,
+  isSidechain: false,
+  message: { role: type, content },
+  ...more,
+});
+const replied = (n, parent, text) => line("assistant", say(n, text).uuid, parent, [{ type: "text", text }]);
+const asked = line("user", "00000000-0000-4000-8000-000000000c00", null, "Hello");
+const written = [asked, replied(10, asked.uuid, "Working."), replied(12, say(10, "").uuid, "Done.")];
+const after = written[2].uuid;
+const typed = line("user", "00000000-0000-4000-8000-000000000c03", after, "Typed in terminal");
+/** Two answers, then a transcript, then another turn. */
+const warm = (name, lines, runs) => ({
+  ...base,
+  name,
+  steps: [hello, { transcript: lines }, again()],
+  play: runs,
+});
+const spoke = [init, say(10, "Working."), say(12, "Done."), result(12, "Done.")];
+const stays = [[spoke, answer(11, "Hi again.")]];
 const noon = [{ key: "time", text: "It is noon." }];
 /** A turn with notes, then `compact`, then the same notes again. */
 const compacts = (name, turn, play, more) => ({
@@ -1505,6 +1528,31 @@ export const scenarios = [
       [0, 1, 2, 3].map((n) => answer(run * 10 + n, "Hi.")),
     ),
   },
+  warm(
+    "a warm process that missed what a terminal added",
+    [
+      ...written,
+      typed,
+      // A long reply pushes the last emitted message out of the first read.
+      line("assistant", "00000000-0000-4000-8000-000000000c04", typed.uuid, [
+        { type: "text", text: "Answered.".repeat(2048) },
+      ]),
+    ],
+    [[spoke], [answer(11, "Hi again.")]],
+  ),
+  warm("a warm process whose transcript lags", written.slice(0, 2), stays),
+  warm(
+    "a warm process with only bookkeeping after its reply",
+    [
+      ...written,
+      { type: "system", subtype: "turn_duration", uuid: "sys-1", parentUuid: after },
+      { type: "last-prompt", leafUuid: after },
+      line("assistant", "side-1", after, [{ type: "text", text: "x" }], { isSidechain: true }),
+      line("user", "meta-1", after, "Caveat", { isMeta: true }),
+      line("user", "stop-1", after, "[Request interrupted by user]"),
+    ],
+    stays,
+  ),
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
   compacts("nothing to compact", {}, [
