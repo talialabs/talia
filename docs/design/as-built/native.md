@@ -240,9 +240,13 @@ task).
 - The Active list goes by each thread's key, the user's (`activeOrderKey`) or
   one made of the time it returned, and `shell::order::move_to` says what a move
   writes; both compared with the web app's code (`client/tests/upstream/`
-  `merged.mjs`, `order.mjs`). Missing: dragging it, thread groups (a Labs
-  switch), and the web app's memory of a return the server does not date (a
-  thread that stops working to ask rises to the top there, not here).
+  `merged.mjs`, `order.mjs`). Missing: dragging it and thread groups (a Labs
+  switch).
+- A thread that stops working returns to the list as of when the app saw it,
+  where the server dates nothing (it stops to ask), and one that merely stops is
+  kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,
+  compared with the web app's code: `returns.mjs`). Both are in memory only, as
+  there: after a restart of the app the list goes by the server's dates.
 - A row's word, the time it counts, whether the row steps back and whether it
   is on the "Working" shelf: `client/src/glance.rs`, compared with the web
   app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The

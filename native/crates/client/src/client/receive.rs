@@ -34,7 +34,8 @@ impl Worker {
                         }
                     }
                 }
-                if changed {
+                // Asked of each batch: a thread can say what the list remembers and not show.
+                if self.shell.observe(wall()) || changed {
                     let shell = Arc::new(self.shell.view());
                     self.publish(|view| view.shell = shell);
                 }
