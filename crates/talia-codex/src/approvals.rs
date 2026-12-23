@@ -91,6 +91,111 @@ fn label(path: &Value) -> String {
     }
 }
 
+/// The permissions that the card can name, or `None` when one is no such
+/// request. As upstream's decoder, which leaves out the fields it does not know:
+/// what a newer Codex adds is not granted, since nobody was shown it.
+pub(crate) fn known_permissions(asked: &Value) -> Option<Value> {
+    let asked = asked.as_object()?;
+    let mut known = Map::new();
+    let kinds: [(&str, Reader); 2] = [("fileSystem", file_system), ("network", network)];
+    for (kind, read) in kinds {
+        if let Some(value) = asked.get(kind) {
+            known.insert(kind.to_owned(), or_null(value, read)?);
+        }
+    }
+    Some(Value::Object(known))
+}
+
+/// Reads a value into what is known of it, `None` when it is malformed.
+type Reader = fn(&Value) -> Option<Value>;
+
+fn or_null(value: &Value, read: Reader) -> Option<Value> {
+    match value {
+        Value::Null => Some(Value::Null),
+        value => read(value),
+    }
+}
+
+/// The fields of `value` that `fields` names, each optional.
+fn fields_of(value: &Value, fields: &[(&str, Reader)]) -> Option<Value> {
+    let value = value.as_object()?;
+    let mut known = Map::new();
+    for (field, read) in fields {
+        if let Some(value) = value.get(*field) {
+            known.insert((*field).to_owned(), or_null(value, *read)?);
+        }
+    }
+    Some(Value::Object(known))
+}
+
+fn array(value: &Value, read: Reader) -> Option<Value> {
+    let items = value.as_array()?.iter().map(read);
+    items.collect::<Option<Vec<_>>>().map(Value::Array)
+}
+
+fn string(value: &Value) -> Option<Value> {
+    value.is_string().then(|| value.clone())
+}
+
+fn file_system(value: &Value) -> Option<Value> {
+    let paths: Reader = |value| array(value, string);
+    let depth: Reader = |value| {
+        let whole = value
+            .as_f64()
+            .is_some_and(|it| it >= 1.0 && it.fract() == 0.0);
+        whole.then(|| value.clone())
+    };
+    let entries: Reader = |value| array(value, entry);
+    fields_of(
+        value,
+        &[
+            ("entries", entries),
+            ("globScanMaxDepth", depth),
+            ("read", paths),
+            ("write", paths),
+        ],
+    )
+}
+
+fn network(value: &Value) -> Option<Value> {
+    fields_of(
+        value,
+        &[("enabled", |value| value.is_boolean().then(|| value.clone()))],
+    )
+}
+
+/// One place and what is asked for there.
+fn entry(value: &Value) -> Option<Value> {
+    let access = value["access"].as_str()?;
+    if !["read", "write", "deny"].contains(&access) {
+        return None;
+    }
+    let path = &value["path"];
+    let kind = path["type"].as_str()?;
+    let path = match kind {
+        "path" => json!({ "type": kind, "path": string(&path["path"])? }),
+        "glob_pattern" => json!({ "type": kind, "pattern": string(&path["pattern"])? }),
+        "special" => json!({ "type": kind, "value": special(&path["value"])? }),
+        _ => return None,
+    };
+    Some(json!({ "access": access, "path": path }))
+}
+
+fn special(value: &Value) -> Option<Value> {
+    let kind = value["kind"].as_str()?;
+    let mut known = json!({ "kind": kind });
+    match kind {
+        "root" | "minimal" | "tmpdir" | "slash_tmp" => return Some(known),
+        "project_roots" => {}
+        "unknown" => known["path"] = string(&value["path"])?,
+        _ => return None,
+    }
+    if let Some(subpath) = value.get("subpath") {
+        known["subpath"] = or_null(subpath, string)?;
+    }
+    Some(known)
+}
+
 /// `codexPermissionsApprovalPrompt`.
 pub(crate) fn permissions_prompt(permissions: &Value) -> Option<String> {
     let files = &permissions["fileSystem"];
@@ -116,7 +221,8 @@ pub(crate) fn permissions_prompt(permissions: &Value) -> Option<String> {
     lines(&prompt)
 }
 
-/// `permissionsResponseFromDecision`.
+/// `permissionsResponseFromDecision`. `wanted`: only what the card named
+/// ([`known_permissions`]).
 pub(crate) fn permissions_answer(decision: ProviderApprovalDecision, wanted: &Value) -> Value {
     match decision {
         ProviderApprovalDecision::Accept => json!({ "permissions": wanted, "scope": "turn" }),

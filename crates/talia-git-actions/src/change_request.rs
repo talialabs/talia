@@ -1,6 +1,7 @@
 //! What an action has to do with change requests. Pull requests on GitHub,
-//! GitLab and Bitbucket are opened (`pull_request.rs`); anything else is
-//! answered as upstream answers on a server without a login for that forge.
+//! GitLab, Bitbucket, Azure DevOps, Cursor Origin, Forgejo and TanStack Source
+//! are opened (`pull_request.rs`); anything else is answered as upstream
+//! answers on a server without a login for that forge.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -171,11 +172,6 @@ impl Forge {
                 "No unknown source control provider is registered.".to_owned(),
                 None,
             ),
-            ("gitcafe", _) => (
-                None,
-                "This server cannot check out or open GitCafe pull requests yet.".to_owned(),
-                None,
-            ),
             _ => (
                 None,
                 "No login for this host is available on the server.".to_owned(),
@@ -308,6 +304,9 @@ impl<'a> ChangeRequests<'a> {
             "bitbucket" => "bitbucket",
             "azure-devops" => "azure-devops",
             "cursor-origin" => "cursor-origin",
+            "forgejo" => "forgejo",
+            "gitcafe" => "gitcafe",
+            "tanstack-source" => "tanstack-source",
             _ => return None,
         };
         let creation = self.creation?;

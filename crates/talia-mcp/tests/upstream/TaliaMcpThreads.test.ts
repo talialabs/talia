@@ -1239,6 +1239,8 @@ const record = (
     readonly arguments: Record<string, unknown>;
     /** The access of the link that calls; the thread's agent without it. */
     readonly as?: (typeof levels)[number];
+    /** How long the call may wait before it is recorded as one that waits. */
+    readonly limitMs?: number;
   }>,
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
   adapters?: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]>,
@@ -1384,7 +1386,7 @@ const record = (
           token,
         );
         const session = opened.headers["mcp-session-id"];
-        const answer = yield* post(
+        const answered = yield* post(
           {
             jsonrpc: "2.0",
             id: nextId++,
@@ -1393,7 +1395,12 @@ const record = (
           },
           session,
           token,
-        );
+        ).pipe(Effect.timeoutOption(given.limitMs ?? 100_000));
+        if (Option.isNone(answered)) {
+          recorded.push({ ...given, waited: true });
+          continue;
+        }
+        const answer = answered.value;
         const parsed = parseBody(answer.headers["content-type"], yield* answer.text);
         const body = parsed.value as { readonly result?: unknown; readonly error?: unknown };
         if (given.as !== undefined) {
@@ -2269,3 +2276,70 @@ it.live(
     ),
   120_000,
 );
+
+// Every tool, for agents inside threads whose own modes, link or state hold them back
+// (T160). Their threads are of these recordings only.
+const fromInside = seed.length;
+const insideOf = (level: (typeof levels)[number]) => ({
+  sessionId: `session-${level}`,
+  label: labelOf(level),
+  access: level,
+});
+const inside: ReadonlyArray<readonly [string, Record<string, unknown>, boolean]> = [
+  ["t-in-link", { runtimeMode: "approval-required", linkOrigin: insideOf("approval-required") }, true],
+  ["t-in-raised-link", { linkOrigin: insideOf("auto") }, true],
+  ["t-in-full-link", { linkOrigin: insideOf("full-access") }, true],
+  ["t-in-plan", { interactionMode: "plan" }, true],
+  ["t-in-narrow", { runtimeMode: "approval-required" }, true],
+  ["t-in-idle", {}, false],
+];
+for (const [name, over, works] of inside) {
+  thread(name, 20, over);
+  if (works) run(name, 1, "running", 20);
+}
+const insideSeed = [...linkedSeed, ...seed.splice(fromInside)];
+// An environment that is none is refused before the tool runs here.
+const elsewhereCalls = ["", " ", 5, null, "environment-nobody"].flatMap((environmentId, at) => [
+  {
+    tool: "t3_thread_update",
+    label: `an update in environment ${JSON.stringify(environmentId)}`,
+    arguments: { environmentId, title: `Elsewhere ${at}` },
+    limitMs: 5_000,
+  },
+  {
+    tool: "t3_thread_interrupt",
+    label: `a stop in environment ${JSON.stringify(environmentId)}`,
+    arguments: { environmentId, threadId: "t-idle", clientRequestId: `elsewhere-${at}` },
+    limitMs: 5_000,
+  },
+]);
+for (const [name] of inside) {
+  it.live(
+    `talia: every tool, called by ${name}`,
+    () =>
+      record(
+        `wire/inside-${name.slice(5)}.json`,
+        { threadGroupsEnabled: true, agentFeedback: { mode: "auto" } } as never,
+        {
+          ...scope,
+          thread: { ...scope.thread, threadId: ThreadId.make(name) },
+          capabilities: new Set(["orchestration", "worktree", "pull-requests"] as const),
+          threadGroups: true,
+          agentFeedback: "auto",
+        } as never,
+        [...linkedCalls
+          .filter((call) => call.as === "auto" && !("outside" in call))
+          .map(({ as: _as, ...call }) => ({
+            ...call,
+            arguments:
+              call.tool === "request_secret"
+                ? { ...call.arguments, timeoutMs: 1000 }
+                : call.arguments,
+            limitMs: 5_000,
+          })),
+          ...elsewhereCalls],
+        insideSeed,
+      ),
+    300_000,
+  );
+}

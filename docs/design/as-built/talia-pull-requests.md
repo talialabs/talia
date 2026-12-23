@@ -9,6 +9,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 
 - All `pullRequests.*` methods of the web app. `POST /api/pull-requests/diff` is the diff.
 - Review guides (`guides/`), below.
+- Over `gh`'s `http_unix_socket` a request with a body is not sent on to another origin: the
+  redirect is the answer, as upstream. Without the socket it follows, as `fetch` does.
 - The page's parts: list, filter and mention names, detail, conversation and the rest of a
   thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
   files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
@@ -25,11 +27,13 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   is GitHub's), and cancel. What git echoes is redacted as upstream does (`record.sh redact`).
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
-  `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
+  `forgejo/repository.rs`), held against `record.sh lookup`. Also Cursor Origin (its API, with
+  the token of `origin`; a name, a remote's address or a page on cursor.com), GitCafe and
+  TanStack Source, each held against a stand-in. As upstream, a missing program or
   login is answered with its one fixed sentence; only "not found" and a bad name are said.
   Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
   only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
-  has to name the path, and Git Cafe and Cursor Origin are not looked up. A saved Bitbucket
+  has to name the path. A saved Bitbucket
   token may name a secret. Not built: discovery does not ask Bitbucket's `/user`, so a token
   shows as `unknown`; a lookup does not heed the pages' pause after Bitbucket's 429; lookups are not held to four
   programs at once.
@@ -38,8 +42,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, GitLab,
-  Forgejo, Bitbucket, Azure DevOps or Cursor Origin, added as a remote and pushed to, HTTPS tried
-  after a refused SSH key; for GitCafe and TanStack Source it says that this is not built),
+  GitCafe, Forgejo, Bitbucket, Azure DevOps, Cursor Origin or TanStack Source, added as a remote
+  and pushed to, HTTPS tried after a refused SSH key),
   `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
@@ -94,9 +98,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   pull request is looked for through the whole list: where the server ignores `head` it is read
   once and then only what is newer, for an hour, as upstream does (tested against a server of our
   own, not recorded from upstream).
-- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
-  draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
-  opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
+- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu and `pull_request_create`
+  open a pull request (a draft by its `WIP:` title) and find the open one, a branch's status
+  names it, and one is opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
 - The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`): the list (searched and filtered by Bitbucket, carried on from page to page), a pull
   request with its statuses, line counts and conflicts, its conversation and commits, its
@@ -240,6 +244,9 @@ of a shared lookup whose first reader gave up.
 
 ## Held answers
 
+- `observedAt` is the time before the host was asked (upstream's `observeRead`), so a slow answer
+  is not taken for newer than what was read after it was asked for. An answer that is held or
+  shared keeps the time of its own read, and one put together from several the oldest of them.
 - Every answer is held under the login that read it, named by the token's fingerprint as
   upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
   read names the login it is kept to. A change of the source control accounts in Settings drops
@@ -378,8 +385,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   - a comment on several lines keeps its first line; from one side to the other it is refused
     (upstream comments on the last line alone).
 - Upstream reads some answers of Origin ahead of being asked, talia does not. A change that got no
-  clear answer says that it may have been made, and one whose answer cannot be read counts as made (upstream: failed). A repository is not
-  looked up for "Add project". Never run against Origin or the program `origin`.
+  clear answer says that it may have been made, and one whose answer cannot be read counts as made (upstream: failed).
+  Never run against Origin or the program `origin`.
 - Publishing to GitLab pins every `glab` call to one host: the one the dialog named
   (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
   it is that host only if it is also the host of the account discovery reports, which was shown
@@ -508,16 +515,26 @@ Not as upstream:
 
 When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
-## Next on these forges, not begun
+## The list over several hosts
 
-- Publishing: GitCafe (`GitCafeSourceControlProvider.ts`).
+The hosts are asked side by side, GitHub among them: one that hangs holds up the asking of no
+other, and the answer takes as long as the slowest. Each keeps its own error.
+
+## A pull request of a repository no project has
+
+As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,
+Bitbucket, Forgejo, GitCafe, Cursor Origin, TanStack Source). Azure DevOps needs a checkout of
+that repository, as upstream. With no checkout on the host at all, the public hosts
+bitbucket.org, codeberg.org and source.tanstack.com are read through the selected project
+(`readsPublicHostWithoutCheckout`), with the account signed in there.
 
 ## GitCafe and TanStack Source: login and requests
 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
 `Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
 
-## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`)
+## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`,
+`gitcafe_edit.rs`, `gitcafe_people.rs`)
 
 Exists: the list with its filters and pages, preview, summary, detail with checks, the stack, the
 conversation, the diff (whole; a commit's is refused as upstream refuses it), file contents, linked
@@ -525,15 +542,45 @@ pull requests' refresh and the agents' read tools, and comment, reply to a threa
 Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` against a stand-in for
 the network. No real host was asked.
 
-- Capabilities name only what is built: no actions, merge methods, verdicts, inline comments,
-  reviewers, labels, reactions or edits yet, where upstream's provider has them.
+Acting: merge, close, reopen, draft, ready, landing and restacking a stack, and a review's verdict
+(`tests/upstream/gitcafe_write.mjs`). A review takes no line comments, as upstream's. Unlike
+upstream: a write without an answer says it may have been done, a stack operation that stops says
+that lower layers may have landed, and a stack without a revision is not acted on.
+
+- Capabilities name only what is built.
+- Edits (`gitcafe_edit.rs`: title, body, a comment), labels, reviewers and reactions
+  (`gitcafe_people.rs`) and the menus of labels, authors and reviewers (those two and
+  `gitcafe_options.rs`, which `filterOptions` asks beside GitHub) are compared with upstream in
+  `tests/upstream/gitcafe_editing.mjs`. Unlike upstream: reviewers or labels cut short after ten
+  pages are not written back, which would take off the ones not read, and a reaction not found in a
+  list cut short is not said to be taken back.
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
-- Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
-  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
-  `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
+- Publishing (`gitcafe_repository.rs`): one request to make the repository, then its admission is
+  asked every half second for 30 seconds. Unlike upstream the reader is told when it may have been
+  made, and that GitCafe has it but it is blocked or still being made, and nothing is pushed to a
+  repository other than the one asked for. Discovery asks `cafe` with the token saved in Settings
+  (`discovery/gitcafe.rs`). Expectations: `tests/upstream/gitcafe_publish.mjs`.
+- Check logs and re-runs (`gitcafe_logs.rs`; `tests/upstream/gitcafe_logs.mjs`): a log is one the
+  GitHub mirror ran, only a GitCafe Actions run can run again. Unlike upstream, a re-run that fails
+  after another run started is said per check, and one without a clear answer says so.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
+
+## GitCafe: a checkout's pull request (`branch/gitcafe.rs`, `gitcafe_repository.rs`)
+
+A branch's own pull request (a fork's by `owner:branch`), one named by number or page, opening
+one, checking one out as a thread (a fork's as `pr-<n>/<branch>`), the default branch and the
+addresses to clone, the Add-project lookup too. `tests/it/gitcafe_branch.rs` replays the `forge`
+cases of `tests/upstream/gitcafe.mjs` against a stand-in and a repository on disk; no real host
+was asked. The `cafe` CLI is not run. As upstream: GitCafe is not told of a draft, and there is
+no forced checkout. Unlike upstream: a branch's list stops after 10 pages, an opening with no
+clear answer says that it may have been done, a branch name from the host that git could
+read as an option or a refspec is refused, and a checkout in the folder never points a local
+branch that exists at another upstream: it is moved forward to the pull request's head, or the
+checkout fails. The Git menu and the agents' tool open a pull request (`talia-git-actions`,
+`tests/it/gitcafe.rs`), and a thread's checkout asks GitCafe for no `refs/pull/<n>/head`.
+`PullRequestsFeature::with_hosted_stand` gives a test a host of its own.
 
 ## TanStack Source: pull request pages, acting and publishing
 

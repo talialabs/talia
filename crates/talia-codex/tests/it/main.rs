@@ -14,6 +14,7 @@ mod history;
 mod login;
 mod managed;
 mod own_questions;
+mod permissions;
 mod play;
 mod scope;
 mod sign_in;

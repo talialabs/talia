@@ -16,7 +16,7 @@ use super::access::{Services, unavailable};
 use super::output;
 use super::routed::refused;
 use super::threads::{current, refuse_agent_mode, started_modes, step_down};
-use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Which {
@@ -50,10 +50,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
             launches: app.wants(),
             which,
         };
-        match which {
-            Which::Handoff => add_tool(app, name, tool),
-            _ => add_open_tool(app, name, tool),
-        }
+        add_open_tool(app, name, tool);
     }
 }
 
@@ -64,8 +61,14 @@ impl Handoff {
     }
 
     async fn propose(&self, call: &ToolCall) -> Result<ToolOutput, ToolError> {
-        let grant = call.caller.agent()?;
+        // Whether the caller may act comes first, then whether it has a thread.
         self.services.acting_caller(&call.caller).await?;
+        let Ok(grant) = call.caller.agent() else {
+            return Err(ToolError::orchestrator(
+                "invalid_request",
+                "Only an agent running in a T3 thread can ask to move it.",
+            ));
+        };
         let proposed = self
             .moves()?
             .propose(&grant.thread_id, &grant.instance_id, &call.arguments)
