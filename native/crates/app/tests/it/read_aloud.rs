@@ -302,7 +302,7 @@ fn the_word_being_said_is_marked_and_the_meter_moves() {
     let mark = main.said_in("answer").expect("a mark");
     assert_eq!(
         (mark.stretch.as_str(), mark.word.as_str()),
-        ("It works now", "works")
+        ("It works now. See", "works")
     );
     assert!(main.reading_levels().last().is_some_and(|loud| *loud > 0.0));
     assert!(label(&runtime, "read-wave").is_some());

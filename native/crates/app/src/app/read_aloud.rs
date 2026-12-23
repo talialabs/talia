@@ -511,6 +511,8 @@ impl Main {
         // Questions for a piece, for formulas, and for the timings of pieces made.
         let asked = reading.asked.map(|(number, _)| number);
         let timed = reading.timed.values().map(|timed| timed.number);
+        // The piece that is asked for is timed under the same number.
+        let timed = timed.filter(|number| asked != Some(*number));
         for number in timed.chain(reading.wording).chain(asked) {
             self.act(Action::ReadAloud(Ask::Cancel { number }));
         }
