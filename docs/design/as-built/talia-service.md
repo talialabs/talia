@@ -125,10 +125,64 @@ run the workflow.
 **Otherwise than upstream:**
 - No answer, or no terminal without `--yes`: nothing changes. Upstream installs without the restart; here
   the next start would then be the new version's first, with nobody there to go back.
-- Refused inside talia; upstream hands the switch to a process outside.
+- In a terminal inside talia it is refused; upstream hands the switch to a process outside, as here only a press does.
 - No exact version as an argument, no mirror (`T3CODE_RELEASE_BASE_URL`, managed policy), and a version that
   was fetched before is fetched again.
 - While somebody is asked about a database of more than 32 GiB, Ctrl+C counts only after the answer.
+
+## An update by a press
+
+Upstream: `cloud/selfUpdate.ts`, `serviceProtocol.ts`, `serviceLauncherClient.ts`. There a launcher outside
+the server switches the versions. Here systemd or launchd is the only thing outside, so the last part is a
+program that they run once.
+
+1. **Looking ahead** (`ahead.rs`, `feature.rs`): a server with `--service`, of a version that `scripts/install`
+   put into `talia-apps` from a release, asks GitHub a minute after its start and then every hour, without a
+   token. It takes the steps of `talia update` (the same functions of `fetch.rs`, and `check_database`) and keeps
+   the package in `talia-apps/.waiting` (`waiting.rs`). One that failed its checks is not fetched again until the
+   next start. Never for a preview, a build from source, a server by hand, below the Mac app, with `--dev-url`,
+   where `talia-app` is still a folder, or where upstream's managed policy (`/etc/t3code/policy.json`, a Mac's
+   profile) forbids it; one that cannot be read forbids it.
+2. **Offering**: only while a newer checked release waits, `environment.serverVersion` is
+   `talia 0.4.0 (0.5.0 is ready)` and the capabilities `serverSelfUpdate: "boot-service"`,
+   `serverSelfUpdateProgress`, `serverUpdateStaging` and `serverUpdateThreadContinuation` are there. At all
+   other times it is upstream's version, and the capabilities are absent. What every reader of upstream makes of
+   the sentence is in `tests/upstream/offer.json`.
+3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
+   can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
+   version itself. Everything else is refused; no address and no file can be named. The answer's `targetVersion`
+   is what the next server will say (`talia service server-version` of the package).
+4. **Outside the service** (`press.rs`): `talia service finish-update <id>` from the version that runs, as the
+   transient unit `talia-update.service` (`systemd-run --user`, no shell) or the job
+   `dev.talialabs.talia.update` (`<data>/userdata/logs/update.plist`). It is told only the id, takes the lock and does what
+   `talia update` does after the download (`Service::update_under`). It goes back in one case more: when the new
+   version is not ready in half an hour.
+5. **Telling** (`journal.rs`): `<data>/userdata/self-update.json` says how far it is. The old server reads it for
+   the stages; whichever server runs afterwards puts the outcome into its `ready` event.
+
+**Who restarts what when the program outside is killed.** systemd starts it again after 2 s, five times, then
+starts `talia.service` (`OnFailure`); launchd starts it again until it ends well. It goes on from the journal:
+
+| killed | what runs meanwhile | what the next one does |
+|---|---|---|
+| before the first change | the old version | begins again |
+| the version is switched, no restart yet | the old version | restarts, looks after it, goes back if needed |
+| after the restart | the new version, or the manager trying it | the same |
+| on the way back | nothing, or the old version | walks the way back again, database first |
+
+**The gap:** when the machine goes down between the switch and the new version's `ready`, the service starts with the
+machine, in the new version, and nobody goes back by itself. The old version is on the disk, and
+`talia service update <its folder>` goes back.
+
+**Wrinkles of the sentence**, all from upstream's clients as they are:
+- An open tab sees the offer after its next load or reconnect: a version that changes within one connection
+  makes the client drop its live config, so nothing is pushed.
+- The web app's button names `0.1.17`, and says "Reconnected on t3@0.1.17." afterwards. The native app names
+  the waiting version.
+- After a way back the sentence has to be the same as before the press, or the client forgets the failure. So
+  the package that failed stays, and is offered again until a newer one is there.
+- A newer web app of upstream's asks for its own version and is refused, with words that say what to do.
+- The desktop app of upstream's names `t3 update --channel nightly` when somebody switches its track.
 
 ## The service
 
@@ -246,8 +300,9 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 
 In the order in which a person would miss it:
 
-1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`). `talia update` was never tried with
-   GitHub itself: talia has no public release yet.
+1. An update was never tried with GitHub itself, neither `talia update` nor one by a press: talia has no
+   release yet. The unit of the program outside was never run by a real systemd or launchd: only its options were
+   read by systemd 255 (`systemd-run` against a bus without a manager).
 2. On a Mac: agents that left talia's process group outlive a restart (`macos.md`), and nobody has seen it
    come back after a sign-out and sign-in, which GitHub's machine cannot do.
    On both systems: when the terminal goes in the seconds in which a failed update is taken back, talia can
@@ -274,6 +329,9 @@ In the order in which a person would miss it:
     nothing at once, the server had 200 after its restart.
 - `tests/it/fetch.rs`: `talia update` against a server that answers as GitHub does, and `tests/upstream/update.mjs`
   for what upstream's own code asks, chooses and draws.
+- `tests/it/press.rs`: an update by a press, with the feature in a small server and the program outside in the test.
+- `tests/trial/run-press`: the same over the wire with real servers, a GitHub on this machine behind a proxy, and a
+  stand-in for systemd. Whether a client offers it, and what it makes of the end, is upstream's own web code there.
 - `crates/talia-server/tests/it/service.rs`: the real server with `--service`.
 - `tests/it/mac.rs`: the same against a scripted `launchctl` that answers what was measured. It runs on Linux too.
 - `tests/trial/run-mac`: the real launchd, on GitHub's Mac. It refuses to run where talia is installed.

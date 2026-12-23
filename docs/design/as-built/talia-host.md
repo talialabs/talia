@@ -39,12 +39,8 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   async runtime that comes five seconds late is in the config for five minutes,
   so the app says why the server was away. No stall log file.
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
-  `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
-  `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
-  a binary).
-  Decided, do not start it again: a real `updateServer` needs releases with
-  checksums, a restart, a rollback and a version of talia's own, where the app
-  sends a T3 one; `scripts/install` updates talia. No desktop app, so no commit.
+  `parity/scenarios/39-server-cannot.mjs`): `server.commitDesktopUpdate`, because
+  there is no desktop app that runs it. `server.updateServer` is `talia-service`'s.
 - Keep awake (`keep_awake.rs`, upstream's `KeepAwake.ts` with its query): while a
   run goes, background work is pending or a watched pull request's checks run, and
   the setting is on, a `systemd-inhibit` (macOS `caffeinate`, WSL a PowerShell)
