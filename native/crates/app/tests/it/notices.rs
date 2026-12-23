@@ -35,7 +35,7 @@ fn clock() -> Millis {
 /// The thread of a scene, with a clock that the test turns.
 fn window() -> Runtime<App> {
     NOW.set(scenes::NOW);
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), clock);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

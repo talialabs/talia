@@ -18,6 +18,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("model-backends-dark", |app| provider(app, true, "opencode")),
     ("model-not-ready", |app| provider(app, false, "cursor")),
     ("model-not-ready-dark", |app| provider(app, true, "cursor")),
+    ("model-setup", |app| set_up(app, false)),
+    ("model-setup-dark", |app| set_up(app, true)),
     ("model-long-reason", |app| long_reason(app, false)),
     ("model-long-reason-dark", |app| long_reason(app, true)),
     ("model-search", |app| search(app, false)),
@@ -101,6 +103,16 @@ fn provider(app: &mut App, dark: bool, instance: &str) {
         if instance == "opencode" {
             main.toggle_model_group("backend:opencode:OpenRouter");
         }
+    }
+}
+
+/// A provider that is not signed in and that the server can sign in.
+fn set_up(app: &mut App, dark: bool) {
+    let mut config = config();
+    config["providers"][2]["setup"] = json!({"canAuthenticate": true});
+    if let Some(main) = open(app, dark) {
+        main.set_config(&config);
+        main.show_model_tab(Some("cursor".to_owned()));
     }
 }
 

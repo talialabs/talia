@@ -23,7 +23,7 @@ thread_local! {
 
 /// [`crate::scene`] with a clock that [`wait`] moves.
 fn timed(name: &str) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -405,7 +405,8 @@ fn a_mention_added_to_the_message_leaves_its_quotes_as_they_are() {
     let words = main.draft_words();
     assert!(words.starts_with(before.trim_end()), "{words}");
     assert!(words.ends_with("lamp.rs](src/lamp.rs) "), "{words}");
-    assert_eq!(main.draft.pills().count(), 1);
+    // The quote's chip and the file's own.
+    assert_eq!(main.draft.pills().count(), 2);
 }
 
 #[test]
