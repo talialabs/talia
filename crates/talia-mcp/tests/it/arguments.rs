@@ -169,3 +169,28 @@ fn a_webhook_filter_is_passed_on_as_given() {
         .unwrap();
     assert_eq!(kept["schedule"], webhook);
 }
+
+/// Without `type` an upload is an image, and refused as one
+/// (`assets.ts:114-122`; the words are upstream's decoder's).
+#[test]
+fn an_image_upload_may_leave_out_its_type() {
+    let prepare = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_attachment_prepare_upload")
+        .unwrap();
+    let check = |mime: &str, size: u64| {
+        let upload = serde_json::json!({ "name": "a.png", "mimeType": mime, "sizeBytes": size });
+        let arguments = serde_json::json!({ "upload": upload });
+        let kept = prepare.check(arguments.as_object().cloned().unwrap());
+        kept.map(|kept| {
+            assert_eq!(Value::Object(kept), arguments);
+        })
+    };
+    assert_eq!(check("image/png", 10 << 20), Ok(()));
+    let images = r#"Expected "image/gif" | "image/jpeg" | "image/png" | "image/webp"
+  at ["upload"]["mimeType"]"#;
+    assert_eq!(check("text/plain", 4), Err(images.to_owned()));
+    let large = r#"Expected a value less than or equal to 10485760
+  at ["upload"]["sizeBytes"]"#;
+    assert_eq!(check("image/png", (10 << 20) + 1), Err(large.to_owned()));
+}

@@ -1,7 +1,7 @@
 //! The excerpts of the review guide as diffs, and what is written under their lines: a comment
 //! for the review, or a question for an agent (`GuideExcerpt`, `GuideCommentDraft`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, DiffState, FileDiff, LineRange, LineRef, Side};
@@ -29,7 +29,23 @@ pub fn name(stop: usize, excerpt: &Excerpt) -> String {
     )
 }
 
-/// The diff drawn for an excerpt.
+/// What a file that a stop lists without an excerpt of it is called within a page.
+#[must_use]
+pub fn file_name(stop: usize, path: &str) -> String {
+    format!("{stop}:file:{path}")
+}
+
+/// One diff a stop can draw: an excerpt's, or that of a file unfolded under them.
+struct Part {
+    at: At,
+    path: String,
+    excerpt: Option<Excerpt>,
+}
+
+/// Lines added and removed in a file.
+pub type Stat = (usize, usize);
+
+/// The diff drawn for an excerpt, or a file.
 pub struct Drawn {
     pub view: DiffState,
     file: FileDiff,
@@ -65,6 +81,10 @@ impl Draft {
 #[derive(Default)]
 pub struct State {
     drawn: HashMap<At, Drawn>,
+    /// The files that are unfolded.
+    open: HashSet<At>,
+    /// Of each file a stop lists, once the diff has it.
+    stats: HashMap<At, Stat>,
     /// Kept while the page is elsewhere: what was typed is not lost.
     drafts: HashMap<At, Draft>,
 }
@@ -80,6 +100,14 @@ fn columns(text: &str) -> usize {
 
 /// An excerpt's diff, and how many lines of how many it shows.
 type Cut = (FileDiff, usize, usize);
+
+/// A line of a diff drawn here is shown whole, as in the web app (`lineDiffType: none`).
+fn plain(file: &mut FileDiff) {
+    for line in file.hunks.iter_mut().flat_map(|hunk| &mut hunk.lines) {
+        line.changes.clear();
+        line.pair = None;
+    }
+}
 
 /// The lines of `source` that `excerpt` shows, as a file's diff of their own, and how many of
 /// how many.
@@ -102,11 +130,6 @@ fn cut(source: &FileDiff, excerpt: &Excerpt) -> Option<Cut> {
         .map(|piece| {
             let mut hunk = source.hunks[piece.hunk].clone();
             hunk.lines = hunk.lines[piece.lines].to_vec();
-            // Whole lines only, as in the web app (`lineDiffType: none`).
-            for line in &mut hunk.lines {
-                line.changes.clear();
-                line.pair = None;
-            }
             hunk.old_start = piece.old_start;
             hunk.old_count = piece.old_count;
             hunk.new_start = piece.new_start;
@@ -114,7 +137,15 @@ fn cut(source: &FileDiff, excerpt: &Excerpt) -> Option<Cut> {
             hunk
         })
         .collect();
+    plain(&mut file);
     Some((file, shown.len(), rows.len()))
+}
+
+/// All of a file's diff, where it has lines.
+fn whole(mut file: FileDiff) -> Option<Cut> {
+    let lines: usize = file.hunks.iter().map(|hunk| hunk.lines.len()).sum();
+    plain(&mut file);
+    (lines > 0).then_some((file, lines, lines))
 }
 
 impl Main {
@@ -143,6 +174,46 @@ impl Main {
         Some((at, guide.stops.get(at)?))
     }
 
+    #[must_use]
+    pub fn guide_file_open(&self, at: &At) -> bool {
+        self.pull_guide.lines.open.contains(at)
+    }
+
+    /// `None` while the diff does not have the file.
+    #[must_use]
+    pub fn guide_file_stat(&self, at: &At) -> Option<Stat> {
+        self.pull_guide.lines.stats.get(at).copied()
+    }
+
+    /// Unfolds or folds a file of a stop, on the page it was drawn for.
+    pub fn toggle_guide_file(&mut self, at: &At) {
+        if self.pull_key().as_ref() != Some(&at.0) {
+            return;
+        }
+        let open = &mut self.pull_guide.lines.open;
+        if !open.remove(at) {
+            open.insert(at.clone());
+            self.draw_guide_lines();
+        }
+    }
+
+    /// What the shown stop can draw, the files that are folded left out.
+    fn guide_parts(&self, page: &str, at: usize, stop: &Stop) -> Vec<Part> {
+        let excerpts = stop.excerpts.iter().map(|excerpt| Part {
+            at: (page.to_owned(), name(at, excerpt)),
+            path: excerpt.path.clone(),
+            excerpt: Some(excerpt.clone()),
+        });
+        let files = pull_guide::other_files(stop)
+            .map(|file| Part {
+                at: (page.to_owned(), file_name(at, &file.path)),
+                path: file.path.clone(),
+                excerpt: None,
+            })
+            .filter(|part| self.guide_file_open(&part.at));
+        excerpts.chain(files).collect()
+    }
+
     /// Cuts the diffs of the shown stop out of the diff as it was last read.
     pub(crate) fn draw_guide_lines(&mut self) {
         if self.pull_tab() != Tab::Guide {
@@ -151,14 +222,38 @@ impl Main {
         let (Some(page), Some((at, stop))) = (self.pull_key(), self.guide_stop_at()) else {
             return;
         };
-        let cuts: Vec<(At, Option<Cut>)> = { stop.excerpts.iter() }
-            .map(|excerpt| {
-                let found = self
-                    .pull_source_of(&page, &excerpt.path)
-                    .and_then(|source| cut(&source, excerpt));
-                ((page.clone(), name(at, excerpt)), found)
+        let parts = self.guide_parts(&page, at, stop);
+        let others: Vec<&str> = pull_guide::other_files(stop)
+            .map(|file| file.path.as_str())
+            .collect();
+        let paths: Vec<&str> = { parts.iter() }
+            .map(|part| part.path.as_str())
+            .chain(others.iter().copied())
+            .collect();
+        let mut sources = self.pull_sources(&page, &paths);
+        let stats: Vec<(At, Option<Stat>)> = { others.iter() }
+            .zip(sources.split_off(parts.len()))
+            .map(|(path, source)| {
+                let stat = source.map(|file| (file.additions(), file.deletions()));
+                ((page.clone(), file_name(at, path)), stat)
             })
             .collect();
+        let cuts: Vec<(At, Option<Cut>)> = { parts.into_iter() }
+            .zip(sources)
+            .map(|(part, source)| {
+                let found = source.and_then(|source| match &part.excerpt {
+                    Some(excerpt) => cut(&source, excerpt),
+                    None => whole(source),
+                });
+                (part.at, found)
+            })
+            .collect();
+        for (key, stat) in stats {
+            match stat {
+                Some(stat) => self.pull_guide.lines.stats.insert(key, stat),
+                None => self.pull_guide.lines.stats.remove(&key),
+            };
+        }
         for (key, found) in cuts {
             let Some((file, shown, total)) = found else {
                 self.pull_guide.lines.drawn.remove(&key);
@@ -191,38 +286,43 @@ impl Main {
             return;
         };
         let mut all = Vec::new();
-        for excerpt in &stop.excerpts {
-            let key = (page.clone(), name(at, excerpt));
+        for part in self.guide_parts(&page, at, stop) {
+            let key = part.at;
             let Some(drawn) = self.pull_guide.lines.drawn.get(&key) else {
                 continue;
             };
             let shows = hunks(&drawn.file);
-            let side = if excerpt.side == "old" {
-                Side::Old
-            } else {
-                Side::New
-            };
             let mut marks = Vec::new();
-            let mut noted = Vec::new();
-            for note in stop.notes.iter().filter(|note| note.path == excerpt.path) {
-                let Ok(number) = u32::try_from(note.line) else {
-                    continue;
+            // The letters stand in the excerpts alone, as in the web app.
+            if let Some(excerpt) = &part.excerpt {
+                let side = if excerpt.side == "old" {
+                    Side::Old
+                } else {
+                    Side::New
                 };
-                if (excerpt.start..=excerpt.end).contains(&note.line) && !noted.contains(&number) {
-                    noted.push(number);
-                    let at = LineRef::new(side, number);
-                    marks.push(Annotation::new(0, at, format!("note:{number}")));
+                let mut noted = Vec::new();
+                for note in stop.notes.iter().filter(|note| note.path == part.path) {
+                    let Ok(number) = u32::try_from(note.line) else {
+                        continue;
+                    };
+                    if (excerpt.start..=excerpt.end).contains(&note.line)
+                        && !noted.contains(&number)
+                    {
+                        noted.push(number);
+                        let at = LineRef::new(side, number);
+                        marks.push(Annotation::new(0, at, format!("note:{number}")));
+                    }
                 }
             }
             for one in self.pull_held() {
                 let under = one.position.spot();
-                if one.path == excerpt.path && comments::shows(&shows, under) {
+                if one.path == part.path && comments::shows(&shows, under) {
                     marks.push(Annotation::new(0, line(under), format!("held:{}", one.id)));
                 }
             }
             if let Some(draft) = self.pull_guide.lines.drafts.get(&key) {
-                // Where the lines have gone from the excerpt, under its first: the words are
-                // in reach.
+                // Where the lines have gone from the diff, under its first: the words are in
+                // reach.
                 let under = draft.position.spot();
                 let under = if comments::shows(&shows, under) {
                     Some(line(under))
@@ -242,8 +342,8 @@ impl Main {
         }
     }
 
-    /// "+" beside a line of an excerpt, or lines chosen there. One thing is written at a time
-    /// under an excerpt.
+    /// "+" beside a line of an excerpt or an unfolded file, or lines chosen there. One thing
+    /// is written at a time under each.
     pub fn start_guide_comment(&mut self, at: &At, chosen: LineRange) {
         if self.pull_key().as_ref() != Some(&at.0) {
             return;
@@ -259,8 +359,8 @@ impl Main {
         let Some((index, stop)) = self.guide_stop_at() else {
             return;
         };
-        let excerpt = { stop.excerpts.iter() }.find(|one| name(index, one) == at.1);
-        let Some(path) = excerpt.map(|one| one.path.clone()) else {
+        let part = { self.guide_parts(&at.0, index, stop).into_iter() }.find(|one| one.at == *at);
+        let Some(path) = part.map(|one| one.path) else {
             return;
         };
         let ranged = self

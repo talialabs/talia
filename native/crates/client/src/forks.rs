@@ -68,6 +68,10 @@ pub struct Session {
     pub id: String,
     pub status: String,
     pub capabilities: Option<Capabilities>,
+    #[serde(rename = "providerInstanceId")]
+    pub provider_instance_id: String,
+    #[serde(rename = "lastError")]
+    pub last_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
