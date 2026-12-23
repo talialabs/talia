@@ -62,7 +62,7 @@ impl Shared {
 
     /// `unsubscribeNativeThread`. The answer is cancelled once Codex has
     /// unloaded the thread.
-    async fn unsubscribe(&self, native: &str) -> Result<CancellationToken, Failed> {
+    pub(super) async fn unsubscribe(&self, native: &str) -> Result<CancellationToken, Failed> {
         let (closing, waited_for) = {
             let mut state = self.lock();
             let waited_for = state.closings.contains_key(native);
@@ -77,7 +77,9 @@ impl Shared {
             _ => false,
         };
         if nothing_to_close {
-            self.lock().closings.remove(native);
+            let mut state = self.lock();
+            state.closings.remove(native);
+            state.loads.remove(native);
             closing.cancel();
         }
         Ok(closing)

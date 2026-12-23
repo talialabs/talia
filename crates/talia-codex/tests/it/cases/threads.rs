@@ -542,3 +542,83 @@ impl SettingsReader for Settings {
         Arc::new(from(json!({ "backgroundCompactionEnabled": background })))
     }
 }
+
+/// Codex keeps the servers and the way of compacting that a thread was loaded
+/// with.
+#[tokio::test]
+async fn a_thread_is_loaded_anew_when_a_server_is_gone_or_the_compaction_another() {
+    let settings = Arc::new(Settings(Mutex::new(false)));
+    let mut play = Play::with(Path::new("/nowhere"), |host| {
+        host.settings = Some(settings.clone());
+    })
+    .await;
+    let servers = |names: &[&str]| {
+        let servers = names
+            .iter()
+            .map(|name| (*name, json!({ "command": "node" })));
+        let servers: std::collections::BTreeMap<_, _> = servers.collect();
+        json!({ "mcp_servers": servers })
+    };
+    starts_a_thread(&mut play, servers(&["one", "two"])).await;
+    // The turn, the servers in the config by then, whether the user has the
+    // compaction beside turns on, and whether the thread is loaded anew.
+    let turns = [
+        ("a", Some(&["one", "two", "three"][..]), false, false),
+        ("b", Some(&["one", "three"]), false, true),
+        ("c", Some(&["one", "three"]), false, false),
+        ("d", Some(&["one", "three"]), true, true),
+        ("e", None, false, false),
+        ("f", Some(&["one", "three"]), true, false),
+    ];
+    for (id, names, background, is_anew) in turns {
+        *settings.0.lock().unwrap() = background;
+        let turn = play.input(id);
+        let started = does(
+            &play,
+            |runtime, _| async move { runtime.start_turn(turn).await },
+        );
+        let mut methods = Vec::new();
+        loop {
+            let asked = soon(play.codex.request()).await;
+            let method = asked["method"].as_str().unwrap().to_owned();
+            let answer = match (method.as_str(), names) {
+                ("config/read", Some(names)) => Ok(json!({ "config": servers(names) })),
+                ("config/read", None) => refused("no config"),
+                ("thread/unsubscribe", _) => Ok(json!({ "status": "unsubscribed" })),
+                ("thread/resume", _) => {
+                    let params = &asked["params"];
+                    assert_eq!(params["excludeTurns"], true);
+                    assert_eq!(params.get("model"), None);
+                    assert_eq!(params.get("cwd"), None);
+                    let compacts = params["config"].get("features.async_compaction");
+                    assert_eq!(compacts.is_some(), background);
+                    Ok(native())
+                }
+                ("turn/start", _) => {
+                    let turn = json!({ "id": id, "status": "inProgress", "startedAt": 1 });
+                    Ok(json!({ "turn": turn }))
+                }
+                _ => Ok(json!({})),
+            };
+            let answer = match answer {
+                Ok(result) => json!({ "id": asked["id"], "result": result }),
+                Err(error) => json!({ "id": asked["id"], "error": error }),
+            };
+            play.codex.say(answer).await;
+            let is_last = method == "turn/start";
+            methods.push(method);
+            if is_last {
+                break;
+            }
+        }
+        soon(started).await.unwrap().unwrap();
+        methods.retain(|method| method != "thread/name/set" && method != "config/read");
+        let expected = match is_anew {
+            true => &["thread/unsubscribe", "thread/resume", "turn/start"][..],
+            false => &["turn/start"],
+        };
+        assert_eq!(methods, expected, "{id}");
+        play.ends(ROOT.0, id, "completed", Value::Null).await;
+    }
+    assert_eq!(ends(&mut play).await, ["completed"; 6]);
+}

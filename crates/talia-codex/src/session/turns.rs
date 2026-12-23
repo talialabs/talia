@@ -120,6 +120,10 @@ impl Shared {
         self.adopt(native, &turn.thread_id);
         let config = self.config(turn.runtime_policy.cwd.as_deref(), true);
         let config = self.permitted(permit, config).await??;
+        if let Some(config) = &config {
+            let refreshed = self.refresh(native, turn, config);
+            self.permitted(permit, refreshed).await??;
+        }
         let mcp = self.mcp(Some(&turn.thread_id));
         let models = self.adapter.models();
         let shares = self.adapter.shares();
@@ -191,16 +195,16 @@ impl Shared {
         let started = &answer["turn"];
         let Some(id) = started["id"].as_str() else {
             return Err(protocol("Codex started a turn without an id").into());
-        }
-        self.update(|state, now| state.events.turn_accepted(native, started, now));
-        Ok(())
-    }
         };
         if self.lock().events.is_of_earlier_run(id, &earlier, turn) {
             return Err(protocol(
                 "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
             )
             .into());
+        }
+        self.update(|state, now| state.events.turn_accepted(native, started, now));
+        Ok(())
+    }
 
     /// `steerTurn`.
     pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<(), Failed> {

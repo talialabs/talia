@@ -129,8 +129,8 @@ impl Shared {
             // Codex reverts only what is loaded. A restart and an idle release
             // unload it.
             if !metadata.loaded {
-                let params = self.saved_params(thread, metadata.cwd.as_deref()).await?;
-                let answer = self.load("thread/resume", native, &params).await?;
+                let cwd = metadata.cwd.as_deref();
+                let answer = self.load_as_saved("thread/resume", thread, cwd).await?;
                 self.update(|state, now| state.events.resumed_with(native, &answer, now));
             }
             native
