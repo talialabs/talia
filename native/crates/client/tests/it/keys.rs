@@ -271,7 +271,7 @@ async fn another_server_answers(noticed: bool) {
             origin,
             environment_id: "mine".to_owned(),
             label: "A box".to_owned(),
-            token: TOKEN.to_owned(),
+            token: TOKEN.into(),
         },
         || {},
     )

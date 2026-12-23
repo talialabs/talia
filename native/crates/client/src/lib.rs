@@ -54,7 +54,6 @@ pub mod issues;
 )]
 mod js;
 pub mod keyboard;
-mod keys;
 pub mod limits;
 pub mod link_subject;
 pub mod linking;
@@ -110,6 +109,7 @@ pub mod sign_in;
 pub mod spread;
 pub mod starts;
 pub mod store;
+pub(crate) use store::keys;
 pub mod tabs;
 mod term;
 pub mod terminal;

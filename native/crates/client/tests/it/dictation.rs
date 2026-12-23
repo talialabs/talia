@@ -205,7 +205,7 @@ async fn post(session: &Session, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
         "POST {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
          Authorization: Bearer {}\r\nContent-Type: application/json\r\n\
          Content-Length: {}\r\n\r\n",
-        session.token,
+        talia_native_testing::token_of(session),
         body.len()
     );
     let mut socket = TcpStream::connect(host).await.expect("the server listens");
@@ -363,7 +363,7 @@ impl StandIn {
             origin: self.origin.clone(),
             environment_id: "stand-in".to_owned(),
             label: "stand-in".to_owned(),
-            token: "stand-in-token".to_owned(),
+            token: "stand-in-token".into(),
         };
         Client::start(session, || {}).expect("a thread")
     }

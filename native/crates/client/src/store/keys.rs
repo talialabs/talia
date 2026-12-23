@@ -381,7 +381,7 @@ impl Keys {
     }
 
     fn bearer(&self) -> Result<HeaderValue, header::InvalidHeaderValue> {
-        let mut token = HeaderValue::from_str(&format!("Bearer {}", self.session.token))?;
+        let mut token = HeaderValue::from_str(&format!("Bearer {}", self.session.token.0))?;
         token.set_sensitive(true);
         Ok(token)
     }
@@ -424,7 +424,7 @@ mod tests {
 
     /// Who opens a connection itself. Nothing of the session goes over one of these: what is sent
     /// with the token, or to the session's server, asks [`Keys`](super::Keys).
-    const OPENS: [&str; 2] = ["http.rs", "keys.rs"];
+    const OPENS: [&str; 2] = ["http.rs", "store/keys.rs"];
 
     #[test]
     fn who_opens_a_connection_is_known() {
@@ -443,7 +443,7 @@ mod tests {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 let header = text.contains("AUTHORIZATION") || text.contains("\"authorization\"");
                 assert!(
-                    !header || name == "keys.rs",
+                    !header || name == "store/keys.rs",
                     "{name} writes the header itself"
                 );
                 if text.contains("transport::open(") {

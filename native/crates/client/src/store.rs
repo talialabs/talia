@@ -16,17 +16,56 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
+
+/// The one place that sends the token. A child of this module, so that it can read it.
+pub(crate) mod keys;
+
+/// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
+/// can read it: whoever else holds a session hands it to one of them.
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct Token(String);
+
+impl Token {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The name of what is kept for this token, which does not give it away.
+    pub(crate) fn digest(&self) -> String {
+        crate::offline::digest(&self.0)
+    }
+}
+
+impl From<String> for Token {
+    fn from(token: String) -> Self {
+        Self(token)
+    }
+}
+
+impl From<&str> for Token {
+    fn from(token: &str) -> Self {
+        Self(token.to_owned())
+    }
+}
+
+impl std::fmt::Debug for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Token(..)")
+    }
+}
 
 /// What opens a server without pairing again.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub origin: String,
     /// The server that gave the token. Another one at the same address must not get it.
     pub environment_id: String,
     pub label: String,
-    pub token: String,
+    pub token: Token,
 }
 
 /// Never shows the token, so that a session can be logged.
@@ -37,6 +76,26 @@ impl std::fmt::Debug for Session {
             .field("environment_id", &self.environment_id)
             .finish_non_exhaustive()
     }
+}
+
+/// A session as the file has it. Only the store can write one, so that a token is not had by
+/// writing a session out.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Written<'a> {
+    origin: &'a str,
+    environment_id: &'a str,
+    label: &'a str,
+    token: &'a str,
+}
+
+fn written<S: Serializer>(sessions: &[Session], to: S) -> Result<S::Ok, S::Error> {
+    to.collect_seq(sessions.iter().map(|session| Written {
+        origin: &session.origin,
+        environment_id: &session.environment_id,
+        label: &session.label,
+        token: &session.token.0,
+    }))
 }
 
 /// A paired server without what opens it, for a list.
@@ -55,6 +114,7 @@ struct Sessions {
     /// The environment id of the one shown last.
     current: String,
     /// In the order they were paired.
+    #[serde(serialize_with = "written")]
     sessions: Vec<Session>,
 }
 
@@ -354,8 +414,8 @@ impl Store {
                 }
                 // One that cannot be moved stays in the file rather than be lost.
                 let account = account(&session.environment_id, &session.origin);
-                if self.put(&**vault, &account, &session.token).is_ok() {
-                    session.token.clear();
+                if self.put(&**vault, &account, &session.token.0).is_ok() {
+                    session.token = Token::default();
                 }
             }
         }
@@ -446,7 +506,7 @@ impl Store {
         let why = match self.vault.as_ref().map(|vault| vault.get(&account)) {
             None => Locked::ElsewhereKept,
             Some(Ok(Some(token))) if !token.is_empty() => {
-                session.token = token;
+                session.token = token.into();
                 return Ok(session);
             }
             Some(Ok(_)) => Locked::Gone,
@@ -489,8 +549,8 @@ impl Store {
         let new = account(&session.environment_id, &session.origin);
         let mut kept = session.clone();
         if let Some(vault) = &self.vault {
-            self.put(&**vault, &new, &session.token)?;
-            kept.token.clear();
+            self.put(&**vault, &new, &session.token.0)?;
+            kept.token = Token::default();
         }
         let mut known = all.sessions.iter_mut();
         match known.find(|known| known.environment_id == session.environment_id) {
@@ -921,7 +981,7 @@ mod tests {
             origin: format!("https://{name}.example"),
             environment_id: format!("environment-{name}"),
             label: format!("Machine {name}"),
-            token: format!("made-up token of {name}"),
+            token: format!("made-up token of {name}").into(),
         }
     }
 
@@ -994,12 +1054,22 @@ mod tests {
         assert_eq!(files(&store), Vec::<String>::new());
     }
 
+    fn as_the_older_version_wrote(session: &Session) -> String {
+        serde_json::to_string(&Written {
+            origin: &session.origin,
+            environment_id: &session.environment_id,
+            label: &session.label,
+            token: &session.token.0,
+        })
+        .unwrap()
+    }
+
     #[test]
     fn the_session_of_an_older_version_goes_on_working() {
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
         std::fs::create_dir_all(&store.folder).unwrap();
-        let old = serde_json::to_string(&session("a")).unwrap();
+        let old = as_the_older_version_wrote(&session("a"));
         std::fs::write(store.old_file(), old).unwrap();
         assert_eq!(store.load(), Some(session("a")));
         assert_eq!(store.machines().len(), 1);
@@ -1235,7 +1305,7 @@ mod tests {
 
     fn entry(session: &Session) -> (String, String) {
         let account = format!("{} {}", session.environment_id, session.origin);
-        (account, session.token.clone())
+        (account, session.token.0.clone())
     }
 
     fn text(store: &Store) -> String {
@@ -1395,7 +1465,7 @@ mod tests {
     fn an_older_session_moves_after_the_start() {
         let (_home, store, plain, memory) = with_vault();
         std::fs::create_dir_all(&plain.folder).unwrap();
-        let old = serde_json::to_string(&session("a")).unwrap();
+        let old = as_the_older_version_wrote(&session("a"));
         std::fs::write(plain.old_file(), old).unwrap();
         // One the vault does not take stays where it is.
         memory.refuse("set");
@@ -1479,7 +1549,7 @@ mod tests {
         assert!(!store.settle().unwrap());
         assert!(!store.folder.exists());
         std::fs::create_dir_all(&store.folder).unwrap();
-        let old = serde_json::to_string(&session("a")).unwrap();
+        let old = as_the_older_version_wrote(&session("a"));
         // Alone, the older file is what counts.
         std::fs::write(store.old_file(), &old).unwrap();
         store.settle().unwrap();

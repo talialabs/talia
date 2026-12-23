@@ -46,7 +46,7 @@ fn worker() -> (
                 origin: "http://127.0.0.1:1".to_owned(),
                 environment_id: String::new(),
                 label: String::new(),
-                token: String::new(),
+                token: "".into(),
             },
             Trust::default(),
         ),

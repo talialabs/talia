@@ -346,7 +346,7 @@ async fn exchange(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError
         origin: pairing.origin.clone(),
         environment_id: environment.environment_id,
         label: environment.label,
-        token: token.access_token,
+        token: token.access_token.into(),
     })
 }
 

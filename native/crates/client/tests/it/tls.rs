@@ -207,7 +207,7 @@ async fn a_certificate_that_does_not_hold_gets_nothing() {
         origin,
         environment_id: "environment".to_owned(),
         label: "A machine".to_owned(),
-        token: "a-made-up-token".to_owned(),
+        token: "a-made-up-token".into(),
     };
     let mut client = Client::start(session, || {}).expect("a thread");
     let view = until(&mut client, "a failed connection", |view| {
@@ -240,7 +240,7 @@ async fn the_socket_checks_the_certificate_itself() {
         origin,
         environment_id: plain.environment_id.clone(),
         label: "A machine".to_owned(),
-        token: "a-made-up-token".to_owned(),
+        token: "a-made-up-token".into(),
     };
     let mut client = Client::start_trusting(session, trust, || {}).expect("a thread");
     let view = until(&mut client, "a failed connection", |view| {
