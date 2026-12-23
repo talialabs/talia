@@ -1,0 +1,1837 @@
+{
+ "models": [
+  {
+   "models": [
+    {
+     "providerID": "opencode",
+     "id": "big-pickle",
+     "name": "Big Pickle",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode",
+     "id": "space-bunny-free",
+     "name": "space bunny free",
+     "status": "active",
+     "variants": [
+      {
+       "id": "low"
+      },
+      {
+       "id": "medium"
+      },
+      {
+       "id": "high"
+      },
+      {
+       "id": "xhigh"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode-go",
+     "id": "deepseek-flash",
+     "name": "DeepSeek Flash",
+     "status": "active",
+     "variants": [
+      {
+       "id": "low"
+      },
+      {
+       "id": "high"
+      },
+      {
+       "id": "max"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "openai",
+     "id": "gpt-9",
+     "name": "GPT 9",
+     "status": "active",
+     "variants": [
+      {
+       "id": "high"
+      },
+      {
+       "id": "extra-high_up/er"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     },
+     "family": "gpt"
+    },
+    {
+     "providerID": "anthropic",
+     "id": "claude-y",
+     "name": "Ärger",
+     "status": "active",
+     "variants": [
+      {
+       "id": "only"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     },
+     "family": ""
+    },
+    {
+     "providerID": "unnamed",
+     "id": "m",
+     "name": "apple",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "google-vertex",
+     "id": "gem",
+     "name": "Gem",
+     "status": "active",
+     "variants": [
+      {
+       "id": "high"
+      },
+      {
+       "id": "low"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-2",
+     "name": "Flash 2",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "tier": {
+        "type": "context",
+        "size": 1
+       },
+       "input": 9,
+       "output": 9
+      },
+      {
+       "input": 1,
+       "output": 2
+      }
+     ],
+     "time": {
+      "released": 1788220800000
+     },
+     "family": "flash"
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-1",
+     "name": "Flash 1",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 1,
+       "output": 2
+      }
+     ],
+     "time": {
+      "released": 1756684800000
+     },
+     "family": "flash"
+    }
+   ],
+   "providers": [
+    {
+     "id": "opencode",
+     "name": "OpenCode Zen"
+    },
+    {
+     "id": "opencode-go",
+     "name": "OpenCode Go"
+    },
+    {
+     "id": "openai",
+     "name": " OpenAI "
+    },
+    {
+     "id": "anthropic",
+     "name": "Anthropic"
+    },
+    {
+     "id": "google-vertex",
+     "name": ""
+    },
+    {
+     "id": "openrouter",
+     "name": "openrouter"
+    }
+   ],
+   "default": {
+    "providerID": "openai",
+    "id": "gpt-9"
+   },
+   "custom": [],
+   "expected": [
+    {
+     "slug": "unnamed/m",
+     "name": "apple",
+     "subProvider": "unnamed",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "anthropic/claude-y",
+     "name": "Ärger",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/big-pickle",
+     "name": "Big Pickle",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode-go/deepseek-flash",
+     "name": "DeepSeek Flash",
+     "subProvider": "OpenCode Go",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/flash-1",
+     "name": "Flash 1",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "opencode/flash-2",
+     "name": "Flash 2",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "google-vertex/gem",
+     "name": "Gem",
+     "subProvider": "google-vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "GPT 9",
+     "subProvider": "OpenAI",
+     "isCustom": false,
+     "isDefault": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/space-bunny-free",
+     "name": "space bunny free",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "models": [
+    {
+     "providerID": "opencode",
+     "id": "big-pickle",
+     "name": "Big Pickle",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode",
+     "id": "space-bunny-free",
+     "name": "space bunny free",
+     "status": "active",
+     "variants": [
+      {
+       "id": "low"
+      },
+      {
+       "id": "medium"
+      },
+      {
+       "id": "high"
+      },
+      {
+       "id": "xhigh"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode-go",
+     "id": "deepseek-flash",
+     "name": "DeepSeek Flash",
+     "status": "active",
+     "variants": [
+      {
+       "id": "low"
+      },
+      {
+       "id": "high"
+      },
+      {
+       "id": "max"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "openai",
+     "id": "gpt-9",
+     "name": "GPT 9",
+     "status": "active",
+     "variants": [
+      {
+       "id": "high"
+      },
+      {
+       "id": "extra-high_up/er"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     },
+     "family": "gpt"
+    },
+    {
+     "providerID": "anthropic",
+     "id": "claude-y",
+     "name": "Ärger",
+     "status": "active",
+     "variants": [
+      {
+       "id": "only"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     },
+     "family": ""
+    },
+    {
+     "providerID": "unnamed",
+     "id": "m",
+     "name": "apple",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "google-vertex",
+     "id": "gem",
+     "name": "Gem",
+     "status": "active",
+     "variants": [
+      {
+       "id": "high"
+      },
+      {
+       "id": "low"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-2",
+     "name": "Flash 2",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "tier": {
+        "type": "context",
+        "size": 1
+       },
+       "input": 9,
+       "output": 9
+      },
+      {
+       "input": 1,
+       "output": 2
+      }
+     ],
+     "time": {
+      "released": 1788220800000
+     },
+     "family": "flash"
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-1",
+     "name": "Flash 1",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 1,
+       "output": 2
+      }
+     ],
+     "time": {
+      "released": 1756684800000
+     },
+     "family": "flash"
+    }
+   ],
+   "providers": [
+    {
+     "id": "opencode",
+     "name": "OpenCode Zen"
+    },
+    {
+     "id": "opencode-go",
+     "name": "OpenCode Go"
+    },
+    {
+     "id": "openai",
+     "name": " OpenAI "
+    },
+    {
+     "id": "anthropic",
+     "name": "Anthropic"
+    },
+    {
+     "id": "google-vertex",
+     "name": ""
+    },
+    {
+     "id": "openrouter",
+     "name": "openrouter"
+    }
+   ],
+   "default": null,
+   "custom": [
+    "local/mine",
+    {
+     "slug": "openai/gpt-9",
+     "name": "My GPT"
+    },
+    {
+     "slug": "x/own",
+     "name": "Own",
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    "local/mine",
+    "  "
+   ],
+   "expected": [
+    {
+     "slug": "unnamed/m",
+     "name": "apple",
+     "subProvider": "unnamed",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "anthropic/claude-y",
+     "name": "Ärger",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/big-pickle",
+     "name": "Big Pickle",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "isDefault": true,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode-go/deepseek-flash",
+     "name": "DeepSeek Flash",
+     "subProvider": "OpenCode Go",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/flash-1",
+     "name": "Flash 1",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "opencode/flash-2",
+     "name": "Flash 2",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "google-vertex/gem",
+     "name": "Gem",
+     "subProvider": "google-vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "My GPT",
+     "subProvider": "OpenAI",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/space-bunny-free",
+     "name": "space bunny free",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "local/mine",
+     "name": "local/mine",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "medium"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         },
+         {
+          "id": "plan",
+          "label": "Plan"
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "x/own",
+     "name": "Own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ]
+  },
+  {
+   "models": [
+    {
+     "providerID": "opencode",
+     "id": "big-pickle",
+     "name": "Big Pickle",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode",
+     "id": "space-bunny-free",
+     "name": "space bunny free",
+     "status": "active",
+     "variants": [
+      {
+       "id": "low"
+      },
+      {
+       "id": "medium"
+      },
+      {
+       "id": "high"
+      },
+      {
+       "id": "xhigh"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode-go",
+     "id": "deepseek-flash",
+     "name": "DeepSeek Flash",
+     "status": "active",
+     "variants": [
+      {
+       "id": "low"
+      },
+      {
+       "id": "high"
+      },
+      {
+       "id": "max"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "openai",
+     "id": "gpt-9",
+     "name": "GPT 9",
+     "status": "active",
+     "variants": [
+      {
+       "id": "high"
+      },
+      {
+       "id": "extra-high_up/er"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     },
+     "family": "gpt"
+    },
+    {
+     "providerID": "anthropic",
+     "id": "claude-y",
+     "name": "Ärger",
+     "status": "active",
+     "variants": [
+      {
+       "id": "only"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     },
+     "family": ""
+    },
+    {
+     "providerID": "unnamed",
+     "id": "m",
+     "name": "apple",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "google-vertex",
+     "id": "gem",
+     "name": "Gem",
+     "status": "active",
+     "variants": [
+      {
+       "id": "high"
+      },
+      {
+       "id": "low"
+      }
+     ],
+     "cost": [],
+     "time": {
+      "released": 1767225600000
+     }
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-2",
+     "name": "Flash 2",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "tier": {
+        "type": "context",
+        "size": 1
+       },
+       "input": 9,
+       "output": 9
+      },
+      {
+       "input": 1,
+       "output": 2
+      }
+     ],
+     "time": {
+      "released": 1788220800000
+     },
+     "family": "flash"
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-1",
+     "name": "Flash 1",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 1,
+       "output": 2
+      }
+     ],
+     "time": {
+      "released": 1756684800000
+     },
+     "family": "flash"
+    }
+   ],
+   "providers": [
+    {
+     "id": "openai",
+     "name": "OpenCode"
+    }
+   ],
+   "default": null,
+   "custom": [],
+   "expected": [
+    {
+     "slug": "unnamed/m",
+     "name": "apple",
+     "subProvider": "unnamed",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "anthropic/claude-y",
+     "name": "Ärger",
+     "subProvider": "anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/big-pickle",
+     "name": "Big Pickle",
+     "isCustom": false,
+     "isDefault": true,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode-go/deepseek-flash",
+     "name": "DeepSeek Flash",
+     "subProvider": "opencode-go",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/flash-1",
+     "name": "Flash 1",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "opencode/flash-2",
+     "name": "Flash 2",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "google-vertex/gem",
+     "name": "Gem",
+     "subProvider": "google-vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "GPT 9",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "opencode/space-bunny-free",
+     "name": "space bunny free",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "models": [
+    {
+     "providerID": "opencode",
+     "id": "opus-4-5",
+     "name": "opus-4-5",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1763942400000
+     },
+     "family": "claude-opus"
+    },
+    {
+     "providerID": "opencode",
+     "id": "opus-5-5",
+     "name": "opus-5-5",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1790035200000
+     },
+     "family": "claude-opus"
+    },
+    {
+     "providerID": "opencode",
+     "id": "opus-preview",
+     "name": "opus-preview",
+     "status": "deprecated",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1790812800000
+     },
+     "family": "claude-opus"
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash",
+     "name": "flash",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1788998400000
+     },
+     "family": "flash"
+    },
+    {
+     "providerID": "opencode",
+     "id": "flash-free",
+     "name": "flash-free",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1788998400000
+     },
+     "family": "flash"
+    },
+    {
+     "providerID": "opencode",
+     "id": "big-pickle",
+     "name": "big-pickle",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1760659200000
+     }
+    },
+    {
+     "providerID": "openrouter",
+     "id": "opus-4-5",
+     "name": "opus-4-5",
+     "status": "active",
+     "variants": [],
+     "cost": [],
+     "time": {
+      "released": 1763942400000
+     },
+     "family": "claude-opus"
+    },
+    {
+     "providerID": "opencode",
+     "id": "gemini-4-argon",
+     "name": "gemini-4-argon",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 2,
+       "output": 10
+      }
+     ],
+     "time": {
+      "released": 1791849600000
+     },
+     "family": "gemini"
+    },
+    {
+     "providerID": "opencode",
+     "id": "gemini-4-carbon",
+     "name": "gemini-4-carbon",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 2,
+       "output": 10
+      }
+     ],
+     "time": {
+      "released": 1794268800000
+     },
+     "family": "gemini"
+    },
+    {
+     "providerID": "opencode",
+     "id": "gemini-4-hydrogen",
+     "name": "gemini-4-hydrogen",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 1.5,
+       "output": 7.5
+      }
+     ],
+     "time": {
+      "released": 1794441600000
+     },
+     "family": "gemini"
+    },
+    {
+     "providerID": "opencode",
+     "id": "muse-wonder-1.0",
+     "name": "muse-wonder-1.0",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 4,
+       "output": 20
+      }
+     ],
+     "time": {
+      "released": 1791763200000
+     },
+     "family": "muse"
+    },
+    {
+     "providerID": "opencode",
+     "id": "muse-ember-1.0",
+     "name": "muse-ember-1.0",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 0.1,
+       "output": 0.5
+      }
+     ],
+     "time": {
+      "released": 1794182400000
+     },
+     "family": "muse"
+    },
+    {
+     "providerID": "opencode",
+     "id": "llama-3.1-8b",
+     "name": "llama-3.1-8b",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 0.05,
+       "output": 0.08
+      }
+     ],
+     "time": {
+      "released": 1784764800000
+     },
+     "family": "llama"
+    },
+    {
+     "providerID": "opencode",
+     "id": "llama-3.3-70b",
+     "name": "llama-3.3-70b",
+     "status": "active",
+     "variants": [],
+     "cost": [
+      {
+       "input": 0.6,
+       "output": 0.8
+      }
+     ],
+     "time": {
+      "released": 1796515200000
+     },
+     "family": "llama"
+    }
+   ],
+   "providers": [
+    {
+     "id": "opencode",
+     "name": "OpenCode Zen"
+    },
+    {
+     "id": "opencode-go",
+     "name": "OpenCode Go"
+    },
+    {
+     "id": "openai",
+     "name": " OpenAI "
+    },
+    {
+     "id": "anthropic",
+     "name": "Anthropic"
+    },
+    {
+     "id": "google-vertex",
+     "name": ""
+    },
+    {
+     "id": "openrouter",
+     "name": "openrouter"
+    }
+   ],
+   "default": {
+    "providerID": "nobody",
+    "id": "none"
+   },
+   "custom": [],
+   "expected": [
+    {
+     "slug": "opencode/big-pickle",
+     "name": "big-pickle",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/flash",
+     "name": "flash",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/flash-free",
+     "name": "flash-free",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/gemini-4-argon",
+     "name": "gemini-4-argon",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "opencode/gemini-4-carbon",
+     "name": "gemini-4-carbon",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/gemini-4-hydrogen",
+     "name": "gemini-4-hydrogen",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/llama-3.1-8b",
+     "name": "llama-3.1-8b",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/llama-3.3-70b",
+     "name": "llama-3.3-70b",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/muse-ember-1.0",
+     "name": "muse-ember-1.0",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/muse-wonder-1.0",
+     "name": "muse-wonder-1.0",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/opus-4-5",
+     "name": "opus-4-5",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "isDefault": true,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "openrouter/opus-4-5",
+     "name": "opus-4-5",
+     "subProvider": "openrouter",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/opus-5-5",
+     "name": "opus-5-5",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "opencode/opus-preview",
+     "name": "opus-preview",
+     "subProvider": "OpenCode Zen",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ]
+  },
+  {
+   "models": [],
+   "providers": [],
+   "default": null,
+   "custom": [
+    "local/mine",
+    {
+     "slug": "openai/gpt-9",
+     "name": "My GPT"
+    },
+    {
+     "slug": "x/own",
+     "name": "Own",
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    "local/mine",
+    "  "
+   ],
+   "expected": [
+    {
+     "slug": "local/mine",
+     "name": "local/mine",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "medium"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         },
+         {
+          "id": "plan",
+          "label": "Plan"
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "My GPT",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "medium"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         },
+         {
+          "id": "plan",
+          "label": "Plan"
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "x/own",
+     "name": "Own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ]
+  }
+ ],
+ "skills": {
+  "input": [
+   {
+    "id": "zeta",
+    "name": "zeta",
+    "path": "/z/SKILL.md",
+    "description": " last "
+   },
+   {
+    "id": "alpha",
+    "name": "Alpha Skill",
+    "path": "/a/SKILL.md"
+   },
+   {
+    "id": "builtin",
+    "name": "builtin",
+    "path": "/builtin/builtin.md",
+    "description": " "
+   },
+   {
+    "id": "Beta",
+    "name": "Beta",
+    "path": "/builtin/other.md",
+    "description": "d"
+   }
+  ],
+  "expected": [
+   {
+    "name": "alpha",
+    "path": "/a/SKILL.md",
+    "enabled": true,
+    "displayName": "Alpha Skill"
+   },
+   {
+    "name": "Beta",
+    "path": "/builtin/other.md",
+    "enabled": true,
+    "description": "d",
+    "shortDescription": "d"
+   },
+   {
+    "name": "builtin",
+    "path": "skill://builtin",
+    "enabled": true
+   },
+   {
+    "name": "zeta",
+    "path": "/z/SKILL.md",
+    "enabled": true,
+    "description": "last",
+    "shortDescription": "last"
+   }
+  ]
+ },
+ "commands": {
+  "input": [
+   {
+    "name": "init",
+    "description": " set up "
+   },
+   {
+    "name": "compact"
+   },
+   {
+    "name": " review "
+   },
+   {
+    "name": "init",
+    "description": "again"
+   },
+   {
+    "name": "  "
+   }
+  ],
+  "expected": [
+   {
+    "name": "compact",
+    "description": "Summarize the conversation and reduce context usage"
+   },
+   {
+    "name": "init",
+    "description": "set up"
+   },
+   {
+    "name": "review"
+   }
+  ]
+ }
+}

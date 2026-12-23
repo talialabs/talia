@@ -1,5 +1,5 @@
 //! OpenCode as a provider: what upstream's `provider-opencode` does on top of
-//! `opencode serve`, for OpenCode 1.x.
+//! `opencode serve`, for OpenCode 1.x and, under `v2`, OpenCode 2.
 //!
 //! `docs/design/as-built/talia-opencode.md` lists what is missing.
 
@@ -33,6 +33,7 @@ mod status;
 mod text;
 mod tool_items;
 mod usage;
+mod v2;
 mod version;
 
 pub use adapter::{OpenCodeFactory, capabilities};
