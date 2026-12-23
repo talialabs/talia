@@ -1,7 +1,7 @@
 //! The dialog that shows a project's worktree commands before they are approved.
 
 use rune::{El, ScrollSpec, Tx, col, row, text};
-use rune_kit::ButtonVariant;
+use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle};
 use talia_native_client::starts::approval::{self, Command};
 
 use super::over;
@@ -9,6 +9,13 @@ use super::pull::button;
 use crate::app::{App, Main};
 use crate::composer;
 use crate::look::{Look, SMALL, TINY, TITLE};
+
+/// A bar that is there for as long as something does not fit, whatever the system is set to.
+pub(super) fn bar(look: &Look) -> ScrollBarStyle {
+    ScrollBarStyle::native(look.muted, look.text)
+        .inside()
+        .always_visible()
+}
 
 fn command(look: &Look, one: &Command) -> El {
     let well = col()
@@ -29,12 +36,20 @@ fn command(look: &Look, one: &Command) -> El {
                 .color(look.text)
                 .wrap_anywhere()
                 .selectable(true),
-        );
+        )
+        // Not only while it scrolls: what is below the edge is approved as well.
+        .scroll_bar_styled(bar(look));
+    let length = one.length().map(|length| {
+        col()
+            .key(format!("layout-length:{}", one.kind))
+            .child(text(length).font(TINY).color(look.text).wrap())
+    });
     col()
         .key(format!("layout-kind:{}", one.kind))
         .gap(4.0)
         .min_w(0.0)
         .child(text(one.when()).font(TINY).color(look.muted).wrap())
+        .children(length)
         .child(well)
 }
 

