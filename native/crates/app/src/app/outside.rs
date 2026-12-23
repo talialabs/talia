@@ -703,6 +703,8 @@ impl Main {
         if words.len() < address.len() {
             words.push('…');
         }
+        words
+            .push_str("\nIt opens in the thread's browser, for which a new thread may be started.");
         self.ask_first(title, words, "Open", move |main, _| {
             main.open_in_browser(Page::Address(address));
         });
