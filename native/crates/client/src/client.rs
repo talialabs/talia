@@ -185,8 +185,12 @@ pub enum Event {
         message: Outgoing,
         reason: String,
     },
-    /// The server has taken the message.
-    Sent { thread: String, message: Outgoing },
+    /// The server has taken the message. A thread shows it from `sequence` on.
+    Sent {
+        thread: String,
+        message: Outgoing,
+        sequence: i64,
+    },
     /// Something else the user asked for did not work.
     Failed { reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a

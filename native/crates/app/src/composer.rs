@@ -261,12 +261,14 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files, and the project its repository.
+    // A message waits until the server has its files, and the project its repository, and none
+    // goes into a thread that is being rewound.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
-    let can = has_text && connected && main.files_ready() && held.is_none() && !asked;
+    let ready = main.files_ready() && held.is_none() && !asked && !main.rewinding();
+    let can = has_text && connected && ready;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {

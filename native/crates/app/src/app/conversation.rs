@@ -166,7 +166,12 @@ impl Main {
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
-        self.call(Call::command(message), |main, answer| {
+        self.message_sent_off(&row.id);
+        let thread = row.id.clone();
+        self.call(Call::command(message), move |main, answer| {
+            let taken = answer.as_ref().ok();
+            let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
+            main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
                 main.notice = Some(format!("Not sent. {}", refusal.text));

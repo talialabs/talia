@@ -227,11 +227,16 @@ impl Worker {
         };
         match command.origin {
             Origin::Message(mut sending) => {
+                let sequence = value.as_ref().and_then(|value| value["sequence"].as_i64());
                 if sending.goes_on(value) {
                     return Some(Followup::Message(sending));
                 }
                 let (thread, message) = (sending.thread, sending.message);
-                self.tell(Event::Sent { thread, message });
+                self.tell(Event::Sent {
+                    thread,
+                    message,
+                    sequence: sequence.unwrap_or_default(),
+                });
                 None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),

@@ -524,3 +524,35 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
+
+## Going back to a message
+
+"Edit from here" under a sent message (the row shows on hover) takes the thread
+back to before it and puts the message into the field again. The web app has no
+other way to edit a sent message. `client/src/rewind.rs` decides everything
+(which messages have the button, what the dialog offers, what is refused, when
+it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
+`rows::user_buttons` is the row: one line adds a button.
+
+- It deletes the later messages, and with "Revert files too" the later changes
+  in the thread's own worktree, a person's edits included.
+- Attachments are read before `checkpoint.rollback` is sent, so a file that
+  cannot be read stops it while nothing is gone.
+- An accepted command is not a done rewind. It is done when the thread shows
+  it, and after 120 s the app says it has not. A try that was given up is kept
+  until it fails or another does its work, so its message still comes back.
+  Pairing the same server again gives up one that was not answered, and says so.
+- `checkpoint.rollback` is sent once. Kept over a broken connection it could
+  later discard a turn that another window had run meanwhile.
+- The server takes a rewind while a message is on its way, so the app does not
+  offer one until the thread shows the message (by the server's sequence).
+- A turn that a notification woke counts when the target is chosen.
+- Missing: "Revert repositories too" for a task folder with repositories, a
+  target after a failed run on another provider, a button on the first loaded
+  message while older history is not loaded. A message with terminal, review or
+  element context, or a reply to a response, is refused here; the web app
+  restores it. A reference to a
+  thread or a machine comes back as its name only; the web app restores the
+  reference.
+- The message is only in memory until the thread shows the rewind: quitting in
+  between loses it.

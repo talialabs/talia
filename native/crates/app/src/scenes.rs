@@ -43,6 +43,7 @@ use crate::issues_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::quotes_scenes;
+use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -291,6 +292,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("rewind", |app| rewind_scenes::shown(app, false, true)),
+    ("rewind-confirm", |app| rewind_scenes::confirm(app, false)),
+    ("rewind-confirm-dark", |app| {
+        rewind_scenes::confirm(app, true)
+    }),
     ("queue", |app| turns_scenes::queue(app, false)),
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
@@ -737,6 +743,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        rewind: Default::default(),
         work: Arc::default(),
         origins: Arc::default(),
         stop: None,

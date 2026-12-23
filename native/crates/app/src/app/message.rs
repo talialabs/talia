@@ -37,6 +37,10 @@ impl Main {
             self.advance();
             return;
         }
+        // Nothing goes into a thread that is being rewound; the text stays.
+        if self.rewinding() {
+            return;
+        }
         if self.editing_queued().is_some() {
             self.save_queued_edit();
             return;
@@ -93,6 +97,7 @@ impl Main {
             model,
             access,
         };
+        self.message_sent_off(&thread);
         self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }

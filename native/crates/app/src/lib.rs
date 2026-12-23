@@ -110,6 +110,8 @@ pub mod pulls_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+pub mod rewind_scenes;
+mod rewind_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -333,6 +335,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
         ))
