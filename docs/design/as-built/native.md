@@ -3875,3 +3875,13 @@ twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_
 - Open or closed is a pane's, by plan, and another thread starts closed.
 - Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
   enter the rule for a run that a usage limit stopped.
+
+## A quit with a secret on its way (251)
+
+A quit, or a close of the window, sends what stands typed in a secret field of every server's card
+and waits for the answers as it waits for unsaved files (`app/file_tools/quit.rs`): at most two
+seconds, then the secrets that no server took are named and asked about. A change made while a secret
+is unanswered waits behind it, is named with it, and still goes with the settings closed. A card that
+is taken down by itself does not send a secret typed in it, which was not finished, and says so. A
+secret typed in "Add provider" is named by the question before a quit. A quit the system forces
+(`quit` in `app.rs` without the request) waits for nothing.

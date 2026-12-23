@@ -441,8 +441,14 @@ fn a_secret_that_is_refused_or_cannot_be_sent_is_spoken_of_when_its_card_is_left
     };
     connection(&mut runtime, Connection::Connected { failures: 0 });
     type_in(&mut runtime, &value, TYPED);
-    // With a connection the value goes as the app quits, and nothing is asked.
-    assert_eq!(quit(&mut runtime), QuitResponse::Quit);
+    // With a connection the value goes, the quit waits for the answer and nothing is asked.
+    assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+    let (number, payload) = asked(&runtime);
+    assert!(payload.to_string().contains(TYPED));
+    let saved = as_it_is(&runtime);
+    answer(&mut runtime, number, Ok(saved));
+    assert!(runtime.state.leaving().is_none());
+    type_in(&mut runtime, &value, TYPED);
     let waiting = Connection::Waiting {
         failures: 2,
         reason: "gone".to_owned(),
@@ -1058,6 +1064,215 @@ fn every_change_of_a_usage_source_and_of_a_switch_arrives_at_a_real_server() {
 }
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
+/// A quit waits while a secret is on its way, and what waits behind it: the answer is heard before
+/// the app is gone, and what waited is sent. What is not kept in time is named.
+#[test]
+fn a_quit_sends_the_secret_that_waited_for_the_one_before_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the providers", |runtime| {
+        let config = runtime.state.main().map(|main| main.server_config());
+        config.is_some_and(|config| config.value()["providers"].as_array().is_some())
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Providers);
+    main.show_provider("claudeAgent");
+    settle(&mut runtime);
+    let typed = |runtime: &mut Runtime<App>, name: &str, value: &str| {
+        press(runtime, "provider-var-add");
+        let rows = &main_of(runtime).provider_editor().expect("a card").rows;
+        let id = rows.last().expect("the new row").id;
+        type_in(runtime, &format!("provider-var-name-{id}"), name);
+        type_in(runtime, &format!("provider-var-value-{id}"), value);
+    };
+
+    // The server says nothing while both are typed, nor for a while after.
+    server.freeze();
+    typed(&mut runtime, "PASS_FIRST", "zq-lantern-111");
+    return_key(&mut runtime);
+    typed(&mut runtime, "PASS_SECOND", "zq-lantern-222");
+    let asked = runtime.request_quit(rune::QuitReason::User);
+    assert_eq!(asked, QuitResponse::Defer);
+    settle(&mut runtime);
+    assert!(runtime.find("quit-files").is_none(), "asked at once");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("quit-files").is_some()
+    });
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of "), "{said}");
+
+    server.go_on();
+    let secrets = home.path().join("base/userdata/secrets");
+    until(&mut runtime, "both kept and the app going", |runtime| {
+        let both = ["zq-lantern-111", "zq-lantern-222"];
+        let kept = both.iter().all(|one| !holding(&secrets, one).is_empty());
+        kept && runtime.state.leaving().is_none()
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The last change of the settings, whatever was asked for after it.
+fn last_change(runtime: &Runtime<App>) -> (u64, Value) {
+    let mut all = actions(runtime).iter().rev();
+    let found = all.find_map(|one| match one {
+        Action::Call { number, call } if call.method == "server.updateSettings" => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    found.expect("a change")
+}
+
+/// What waits for a secret's answer goes with a quit, and with the settings closed before that
+/// answer; a quit names what a server does not take.
+#[test]
+fn a_secret_that_waits_for_one_before_it_is_still_sent_or_named() {
+    let typed_second = || {
+        let mut runtime = tall("providers-second");
+        let first = send_a_key(&mut runtime);
+        let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+        let value = format!("provider-var-value-{key}");
+        type_in(&mut runtime, &value, "zq-second");
+        (runtime, first)
+    };
+    let quit = |runtime: &mut Runtime<App>| {
+        let mut answer = None;
+        runtime.update(|app, tx| answer = Some(quit_requested(app, tx)));
+        settle(runtime);
+        answer.expect("an answer")
+    };
+
+    // Typed and not left: the quit sends it once the one before it is answered.
+    for refused in [false, true] {
+        let (mut runtime, first) = typed_second();
+        assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+        assert!(runtime.find("quit-files").is_none());
+        let saved = as_it_is(&runtime);
+        answer(&mut runtime, first, Ok(saved.clone()));
+        let (number, payload) = last_change(&runtime);
+        assert_ne!(number, first);
+        assert!(payload.to_string().contains("zq-second"));
+        assert!(runtime.state.leaving().is_some());
+        if refused {
+            answer(&mut runtime, number, Err("No room."));
+            let said = format!("{:?}", runtime.elements());
+            assert!(said.contains("the typed secret of Work"), "{said}");
+            press(&mut runtime, "quit-stay");
+        } else {
+            answer(&mut runtime, number, Ok(saved));
+            assert!(runtime.find("quit-files").is_none());
+        }
+        assert!(runtime.state.leaving().is_none());
+    }
+
+    let (mut runtime, first) = typed_second();
+    press(&mut runtime, "close-settings");
+    assert_eq!(toasted(&runtime), None);
+    let saved = as_it_is(&runtime);
+    answer(&mut runtime, first, Ok(saved));
+    let (number, payload) = last_change(&runtime);
+    assert_ne!(number, first);
+    assert!(payload.to_string().contains("zq-second"));
+    // A refusal of it is still said, over the window.
+    answer(&mut runtime, number, Err("No room."));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Could not update provider instance", "No room.")
+    );
+}
+
+#[test]
+fn a_typed_secret_is_not_lost_without_a_word_when_its_card_goes() {
+    // A name that cannot be, and the page is left.
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let bad = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-value-{bad}"), TYPED);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    settle(&mut runtime);
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "Fix the variable name first",
+            "The typed value was not saved."
+        )
+    );
+
+    // Removed on another device: it is not made again, and that is said.
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
+    let sent = calls_made(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let all = config["settings"]["providerInstances"]
+        .as_object_mut()
+        .expect("instances");
+    all.remove("claude_work");
+    let listed = config["providers"].as_array_mut().expect("a list");
+    listed.retain(|one| one["instanceId"] != "claude_work");
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert_eq!(calls_made(&runtime), sent);
+    assert_eq!(
+        toasted(&runtime),
+        toast("The typed value was not saved", "Work is no longer there.")
+    );
+
+    // The card goes while its value is half typed: what is stored stays.
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
+    let sent = calls_made(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let listed = config["providers"].as_array_mut().expect("a list");
+    listed.retain(|one| one["instanceId"] != "claude_work");
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert_eq!(calls_made(&runtime), sent);
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "The typed value was not saved",
+            "It was typed for Work and not finished."
+        )
+    );
+}
+
+#[test]
+fn a_secret_typed_in_the_wizard_is_asked_about_at_a_quit() {
+    let mut runtime = tall("settings-providers");
+    press(&mut runtime, "add-provider");
+    press(&mut runtime, "add-driver-opencode");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-label", "Work");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-config-serverPassword", TYPED);
+    let mut quit = None;
+    runtime.update(|app, tx| quit = Some(quit_requested(app, tx)));
+    settle(&mut runtime);
+    assert_eq!(quit, Some(QuitResponse::Defer));
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of Work"), "{said}");
+    assert!(!said.contains(TYPED));
+}
+
 fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
     let start = Instant::now();
     while !done(runtime) {
