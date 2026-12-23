@@ -1735,3 +1735,14 @@ are picked in the page's header. Details are in
   so reading goes on. A command's 60 s start again when a long message has gone out. On one
   socket, Stop still follows the large message on the wire, as in the web app.
 - Not tried on a real Mac: Rune's visibility, power, clock and network hooks.
+
+## Thread groups
+
+`client/src/thread_groups.rs` (order as the web app's, expectations recorded by
+`tests/upstream/thread_groups.mjs`), `app/src/app/thread_groups.rs`,
+`thread_groups_view.rs`, scenes `thread-group*`. Shown only where a server has
+`threadGroupsEnabled`: the row menu's entries, the window, and a heading in the
+list with "Edit group" and "Ungroup threads". Which headings are turned is kept
+on the device. Missing: the switch itself (no Labs page here yet), the group's
+icon, colour and tint, the heading's other menu entries, dragging in a block
+with headings, and the numbers beside rows while groups are on.
