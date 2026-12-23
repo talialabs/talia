@@ -3978,7 +3978,15 @@ Tried with the scripted server only.
 - A layer that stands alone in its group has the mark "1/3", under which `pullRequests.stack` is listed; an answer
   stays while it is asked again, and says so when it may be old.
 
-Not as in the web app: the size has no breakdown on hover, and a stack kept on a thread's link is not shown before the host answers.
+- Until the host answers, the stack comes from the links of this server's threads (`pull_list_stack::saved` and `shown`, held
+  against `savedPullRequestStack` and `pullRequestStackView`): the newest link that knows of the pull request decides,
+  also that there is no stack.
+- The card over a size (`pulls_stack_view::overlays`) says what the lines are of: `pullRequests.changeBreakdown`, asked
+  when the pointer comes onto a row's size, and for a folded stack's layers when its card opens. The waits of a card
+  over a resting pointer are `app/rest.rs`, shared with the card of a linked issue.
+
+The web app says what a size is made of in three more places, which do not yet: the page of a pull request, the panel
+of a thread's pull requests and the card over the one in the details.
 
 ## Menus of a right press on what had none
 
