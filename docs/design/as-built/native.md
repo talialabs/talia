@@ -1421,6 +1421,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope
   picker has no counterpart here.
+- A new thread that waits for its machine to be chosen is looked at in the same
+  press, by Return and by the button alike (`composer::sends`), not left to the
+  next wake of the window. B3-19 (Return sent nothing) is not reproduced without
+  a screen: the tests of it passed before this too.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -3648,3 +3652,18 @@ are left out of the thread (`client/src/thread/limit.rs`, compared with upstream
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
 them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
 turn says "Limited at" (and "Failed after") where this app says "Worked for".
+
+## The task line over the message field
+
+The web app's `ComposerTaskStatus`: "Tasks", the step under way, a bar per step (one bar past
+twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_view.rs`).
+
+- Which list and when (`client/thread/task_line.rs`): the last `todo_list` item of the thread's
+  run at work, else of its latest run. While that run is at work the line stays, "All completed"
+  included. Once it is over, it stays only with a step left and no message on its way.
+  `tests/upstream/composer_tasks.mjs` records the web app's own answers.
+- It reads the turn's item, as the web app does, not the plan the details card reads: the card
+  takes the newest list of the whole thread and shows a step of an ended run as not started.
+- Open or closed is a pane's, by plan, and another thread starts closed.
+- Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
+  enter the rule for a run that a usage limit stopped.
