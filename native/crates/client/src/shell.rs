@@ -16,6 +16,8 @@ pub struct ShellView {
     pub threads: Vec<Arc<ThreadRow>>,
     /// The whole list has arrived.
     pub loaded: bool,
+    /// How far into the server's events this is.
+    pub sequence: Option<i64>,
 }
 
 impl ShellView {
@@ -96,6 +98,8 @@ pub struct ThreadRow {
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
     pub access: Access,
+    /// The thread is in plan mode.
+    pub plan_mode: bool,
     /// What the next turn would run with.
     pub selection: ModelSelection,
     pub branch: Option<String>,
@@ -104,6 +108,8 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// The lists show it: not a subagent, a side chat or a workflow's step.
+    pub listed: bool,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
@@ -116,6 +122,17 @@ pub struct ThreadRow {
     pub at: Millis,
     /// When the running turn began.
     pub since: Option<Millis>,
+    pub marks: Watermarks,
+    /// Listed first, apart from how it is doing.
+    pub pinned: bool,
+    /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
+    pub settled: bool,
+    /// No turn is being started or run (`threadRuntimeCanArchive`).
+    pub can_archive: bool,
+    /// Its newest run ended with something to see (`canMarkLatestRunUnread`).
+    pub can_mark_unread: bool,
+    /// Its place among the pinned ones; those without one come after, newest first.
+    pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     order: Millis,
 }
@@ -131,6 +148,7 @@ impl ThreadRow {
             model: "Opus 5.5".to_owned(),
             provider: "claudeAgent".to_owned(),
             access: Access::Full,
+            plan_mode: false,
             selection: ModelSelection {
                 instance_id: "claudeAgent".to_owned(),
                 model: "claude-opus-5-5".to_owned(),
@@ -140,13 +158,20 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            listed: true,
             root: String::new(),
             actions: Arc::default(),
             state,
             error: None,
-            section: Section::of(state, false),
+            section: Section::of(state, false, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
+            marks: Watermarks::default(),
+            pinned: false,
+            settled: false,
+            can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
+            can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
+            pin_key: None,
             order: at,
         }
     }
@@ -154,8 +179,17 @@ impl ThreadRow {
     #[must_use]
     pub fn settled(mut self) -> Self {
         self.section = Section::Settled;
+        self.settled = true;
         self
     }
+}
+
+/// The times of a thread as the server writes them, for telling it that they were seen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Watermarks {
+    pub updated: String,
+    pub visited: Option<String>,
+    pub completed: Option<String>,
 }
 
 /// Where the web app puts a thread: the list, or one of the two shelves under it.
@@ -168,9 +202,10 @@ pub enum Section {
 }
 
 impl Section {
-    fn of(state: ThreadState, settled: bool) -> Self {
+    fn of(state: ThreadState, settled: bool, pinned: bool) -> Self {
         match state {
             _ if settled => Self::Settled,
+            _ if pinned => Self::Active,
             ThreadState::Working | ThreadState::Starting => Self::Working,
             _ => Self::Active,
         }
@@ -238,7 +273,8 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let state = state(thread);
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
-    let section = Section::of(state, settled);
+    let pinned = thread.pinned_at.is_some() && !settled;
+    let section = Section::of(state, settled, pinned);
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
     let started = optional(thread.latest_run_started_at.as_ref());
@@ -253,6 +289,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .unwrap_or_default();
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match section {
+        _ if pinned => created.unwrap_or_default(),
         Section::Active => [
             created,
             optional(thread.unsettled_at.as_ref()),
@@ -280,12 +317,16 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             "auto-accept-edits" => Access::Edits,
             _ => Access::Supervised,
         },
+        plan_mode: thread.interaction_mode == "plan",
         selection: thread.model_selection.clone(),
         branch: thread.branch.clone(),
         cwd: thread.worktree_path.clone().unwrap_or_else(|| {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        listed: thread.lineage.relationship_to_parent.as_deref() != Some("subagent")
+            && thread.lineage.side_chat != Some(true)
+            && thread.lineage.workflow_step != Some(true),
         project_id: thread.project_id.clone(),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
@@ -302,6 +343,24 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         since: (section == Section::Working)
             .then(|| started.or(requested))
             .flatten(),
+        marks: Watermarks {
+            updated: thread.updated_at.clone(),
+            visited: thread.last_visited_at.clone(),
+            completed: thread.latest_run_completed_at.clone(),
+        },
+        pinned,
+        settled: thread.settled_override.as_deref() == Some("settled"),
+        can_archive: match thread.status.as_str() {
+            "queued" => thread.active_run_id.is_none(),
+            status => !matches!(status, "preparing" | "starting" | "running"),
+        },
+        can_mark_unread: thread.latest_run_completed_at.is_some()
+            && !matches!(
+                thread.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting" | "queued"
+            )
+            && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
+        pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
     }
 }
@@ -327,6 +386,8 @@ fn model_name(model: &str) -> String {
 #[derive(Default)]
 pub struct ShellFold {
     sequence: Option<i64>,
+    /// The sequence before the first item that could not be read, since the last snapshot.
+    unread: Option<i64>,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
@@ -396,6 +457,11 @@ impl ShellFold {
         }
     }
 
+    /// An item of the stream could not be read: what comes after it may be incomplete.
+    pub fn unread(&mut self) {
+        self.unread.get_or_insert(self.sequence.unwrap_or(0));
+    }
+
     fn is_new(&mut self, sequence: i64) -> bool {
         let new = self.sequence.is_none_or(|known| sequence > known);
         if new {
@@ -406,6 +472,7 @@ impl ShellFold {
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.unread = None;
         self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads
@@ -450,12 +517,19 @@ impl ShellFold {
     #[must_use]
     pub fn view(&self) -> ShellView {
         let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
-        threads
-            .sort_unstable_by(|a, b| (a.section, b.order, &a.id).cmp(&(b.section, a.order, &b.id)));
+        threads.sort_unstable_by(|a, b| {
+            let place = |row: &ThreadRow| {
+                let pin = row.pin_key.clone();
+                (row.section, !row.pinned, pin.is_none(), pin)
+            };
+            (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+        });
         ShellView {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            // As far as everything is known: the server then refuses to delete what was not.
+            sequence: self.unread.or(self.sequence),
         }
     }
 }
@@ -491,6 +565,32 @@ mod tests {
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
         })
+    }
+
+    #[test]
+    fn what_could_not_be_read_is_not_counted_as_seen() {
+        let snapshot = |sequence| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": sequence, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let update = |sequence| {
+            item(
+                json!({"kind": "thread.updated", "sequence": sequence, "location": "active",
+                "thread": thread("one", 1, "idle")}),
+            )
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot(10));
+        fold.unread();
+        assert!(fold.apply(update(12)));
+        fold.unread();
+        // The list goes on from 12, and vouches only for what came before the gap.
+        assert_eq!(fold.sequence(), Some(12));
+        assert_eq!(fold.view().sequence, Some(10));
+        fold.apply(snapshot(20));
+        assert_eq!(fold.view().sequence, Some(20));
     }
 
     #[test]
@@ -535,5 +635,31 @@ mod tests {
         assert!(fold.apply(item(removed)));
         assert_eq!(ids(&fold.view()), ["one"]);
         assert!(!fold.apply(item(json!({"kind": "from the future"}))));
+    }
+
+    #[test]
+    fn pinned_threads_come_first_in_their_own_order() {
+        let thread = |id: &str, created: &str, pinned: bool, key: Option<&str>| {
+            let mut thread = json!({"id": id, "projectId": "p", "title": id, "status": "idle",
+                "createdAt": created, "updatedAt": created});
+            if pinned {
+                thread["pinnedAt"] = created.into();
+                thread["pinOrderKey"] = json!(key);
+            }
+            serde_json::from_value::<Thread>(thread).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        for one in [
+            thread("new", "2026-12-20T10:00:00.000Z", false, None),
+            thread("loose-old", "2026-12-01T10:00:00.000Z", true, None),
+            thread("second", "2026-12-02T10:00:00.000Z", true, Some("b")),
+            thread("loose-new", "2026-12-03T10:00:00.000Z", true, None),
+            thread("first", "2026-12-01T09:00:00.000Z", true, Some("a")),
+        ] {
+            fold.keep(one);
+        }
+        let view = fold.view();
+        let order: Vec<&str> = view.threads.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(order, ["first", "second", "loose-new", "loose-old", "new"]);
     }
 }

@@ -618,7 +618,7 @@ impl ProviderAdapter for Adapter {
     }
 }
 
-fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
+pub fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).expect("a record")
 }
 

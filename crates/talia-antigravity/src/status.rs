@@ -26,6 +26,10 @@ use talia_claude::provider_catalog::{self, ProviderCatalog};
 const VERSION: Duration = Duration::from_secs(30);
 /// How long the agent has to say what the account offers.
 const PROBE: Duration = Duration::from_secs(60);
+/// For models that somebody asked for again, which takes one choice of each.
+const REFRESH: Duration = Duration::from_secs(90);
+/// What a SOCKS proxy without the Python library for it answers.
+const SOCKS: &str = "python-socks is required to use a SOCKS proxy";
 /// The agent is not asked again sooner: each start unpacks a lot.
 const PROBE_AGAIN_MS: i64 = 5 * 60_000;
 
@@ -173,6 +177,33 @@ impl Status {
         opened.map(drop)
     }
 
+    /// `refreshModels`: a session of its own, whatever is known already.
+    async fn look_again(&self) -> Result<(), String> {
+        // No session is opened with one that would not be served.
+        if let Some((program, version)) = self.program().await
+            && let Some(error) = outdated(&program, version.as_deref())
+        {
+            return Err(error);
+        }
+        let look = clock::timeout(&*self.clock, REFRESH, self.look(true));
+        match self.catalog.look(look).await {
+            // Somebody signs in or out: the check after that looks.
+            None | Some(Some(Ok(()))) => Ok(()),
+            Some(None) => Err(
+                "Antigravity model refresh timed out. Try again or check Google sign-in."
+                    .to_owned(),
+            ),
+            Some(Some(Err(error))) if needs_sign_in(&error) => {
+                self.catalog.signed_out();
+                Err(
+                    "Sign in to Antigravity in provider settings before refreshing models."
+                        .to_owned(),
+                )
+            }
+            Some(Some(Err(error))) => Err(refresh_failed(&error)),
+        }
+    }
+
     async fn checked(&self, now: i64) -> Checked {
         let failed = |installed: bool, version: Option<String>, error: String| Checked {
             on_path: false,
@@ -203,19 +234,8 @@ impl Status {
             Err(error) => return failed(false, None, error),
         };
         let found = self.version(&program).await;
-        let serves = |version: &Option<String>| {
-            version.as_ref().is_none_or(|version| {
-                version::is_at_least(version::parse(version), version::OPEN_MODEL_ACCESS)
-            })
-        };
         let on_path = self.instance.serves_from_path(&program);
-        if let Some(version) = &found
-            && !serves(&found)
-        {
-            let error = format!(
-                "Antigravity {version} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {} to 1.5.1 or newer, then retry.",
-                program.display()
-            );
+        if let Some(error) = outdated(&program, found.as_deref()) {
             return failed(true, found, error);
         }
         // A release the server has just put into use may offer other models.
@@ -415,9 +435,46 @@ impl ProviderStatus for Status {
         None
     }
 
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
+        if !self.instance.enabled {
+            return None;
+        }
+        Some(self.look_again().await)
+    }
+
     fn restate(&self, shown: &mut Value) {
         if self.instance.enabled {
             self.account.restate(shown);
         }
+    }
+}
+
+/// Why the `agy` of this version is of no use, when it is too old.
+fn outdated(program: &Path, version: Option<&str>) -> Option<String> {
+    let version = version?;
+    if version::is_at_least(version::parse(version), version::OPEN_MODEL_ACCESS) {
+        return None;
+    }
+    Some(format!(
+        "Antigravity {version} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {} to 1.5.1 or newer, then retry.",
+        program.display()
+    ))
+}
+
+fn refresh_failed(error: &AcpError) -> String {
+    const FAILED: &str =
+        "Could not refresh Antigravity models. The previous model list is unchanged.";
+    match error {
+        // It did not start: why says more than that the refresh failed.
+        AcpError::Spawn { detail, .. } => detail.clone(),
+        AcpError::Request {
+            data: Some(data), ..
+        } if data["details"]
+            .as_str()
+            .is_some_and(|details| details.contains(SOCKS)) =>
+        {
+            format!("{FAILED} Antigravity reported: {SOCKS}")
+        }
+        _ => FAILED.to_owned(),
     }
 }

@@ -93,6 +93,7 @@ pub struct Thread {
     pub status: String,
     pub model_selection: ModelSelection,
     pub runtime_mode: String,
+    pub interaction_mode: String,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
@@ -113,6 +114,8 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    /// Where the user put it among the pinned ones.
+    pub pin_order_key: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -133,6 +136,9 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    pub relationship_to_parent: Option<String>,
+    pub side_chat: Option<bool>,
+    pub workflow_step: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -349,6 +355,8 @@ pub struct Run {
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    /// Whether the run waits for a word from the user, as after Stop.
+    pub queue_held: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

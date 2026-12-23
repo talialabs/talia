@@ -4,17 +4,26 @@
 
 use std::sync::Arc;
 
-use rune::{Cycle, El, GrowthSpec, Icon, ScrollSpec, Tx, col, el, icon, memo, row, text};
+use rune::{
+    Cycle, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
+    icon, memo, row, text,
+};
 use rune_kit::TextInput;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
+use crate::composer;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::project_menu;
+use crate::settings_page;
 
 pub const WIDTH: f32 = 256.0;
+/// The key of the field that renames a thread.
+pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 const CARD: f32 = 78.0;
@@ -105,11 +114,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(
-            col()
-                .min_h(56.0)
-                .child(connection(look, &main.view.connection)),
-        )
+        .child(connection(look, &main.view.connection))
+        .child(settings_page::footer(look))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -137,9 +143,10 @@ fn header(look: &Look, main: &Main) -> El {
         ))
         .child(text("talia").font(TITLE).color(look.text).px(4.0))
         .child(el().grow(1.0))
-        .child(tool(look, "back", &icons::BACK, "Back", back, |app, _| {
+        .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
+                composer::focus(tx);
             }
         }))
         .child(tool(
@@ -148,9 +155,10 @@ fn header(look: &Look, main: &Main) -> El {
             &icons::FORWARD,
             "Forward",
             forward,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.go(false);
+                    composer::focus(tx);
                 }
             },
         ))
@@ -202,7 +210,7 @@ fn tool(
     if usable {
         button.hover_fill(look.hover).on_press(press)
     } else {
-        button
+        button.aria_disabled(true)
     }
 }
 
@@ -230,9 +238,22 @@ fn search(look: &Look, main: &Main) -> El {
         &icons::SQUARE_PEN,
         "New thread",
         true,
-        |app, _| {
+        |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.new_thread();
+                composer::focus(tx);
+            }
+        },
+    );
+    let projects = tool(
+        look,
+        project_menu::BUTTON,
+        &icons::FOLDER,
+        "Projects",
+        true,
+        |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_projects();
             }
         },
     );
@@ -242,6 +263,7 @@ fn search(look: &Look, main: &Main) -> El {
         .gap(4.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(field))
+        .child(projects)
         .child(new)
 }
 
@@ -277,17 +299,24 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     (
                         thread.state as u8,
                         thread.section as u8,
+                        thread.pinned,
                         settled,
                         chosen,
                         dark,
                     ),
                 );
-                memo(&thread.id, version, || {
+                // A title that is being written is drawn anew with each letter.
+                let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
+                let title = match renaming {
+                    Some(rename) => title_field(look, &rename.text),
+                    None => el(),
+                };
+                let draw = |title: Option<El>| {
                     if settled {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, &when, chosen))
+                            .child(slim(look, thread, &when, chosen, title))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -295,9 +324,14 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             thread,
                             &when,
                             chosen,
+                            title,
                         ))
                     }
-                })
+                };
+                match renaming {
+                    Some(_) => draw(Some(title)),
+                    None => memo(&thread.id, version, || draw(None)),
+                }
             },
         )
 }
@@ -400,9 +434,18 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover)
-        .on_press(move |app: &mut App| {
+        .on_secondary_press({
+            let id = id.clone();
+            move |app: &mut App, at: PointerPress, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_row_menu(&id, at);
+                }
+            }
+        })
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_thread(&id);
+                composer::focus(tx);
             }
         });
     if chosen {
@@ -413,7 +456,56 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
 }
 
 /// Project and status, title, and where it runs with which agent.
-fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: bool) -> El {
+/// The title as a field, while the thread is being renamed: Return and leaving it keep the words,
+/// Escape drops them.
+fn title_field(look: &Look, title: &TextEdit) -> El {
+    TextInput::new(title)
+        .label("Thread title")
+        .width(None)
+        .height(22.0)
+        .text_style(SMALL)
+        .select_all_on_focus(true)
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => match main.renaming_text() {
+                Some(text) => text,
+                None => &mut app.nowhere,
+            },
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_rename();
+                composer::focus(tx);
+            }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let escape = event.key == Key::Escape;
+            if escape && let Some(main) = app.main_mut() {
+                main.cancel_rename();
+                composer::focus(tx);
+            }
+            escape
+        })
+        .build(&look.kit)
+        .key(RENAME)
+        .fill(look.panel)
+        .radius(6.0)
+        .grow(1.0)
+        .on_focus_change(|app: &mut App, focused, _: &mut Tx| {
+            if !focused && let Some(main) = app.main_mut() {
+                main.commit_rename();
+            }
+        })
+}
+
+fn card(
+    look: &Look,
+    environment: &str,
+    thread: &ThreadRow,
+    when: &str,
+    chosen: bool,
+    field: Option<El>,
+) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen
         && !matches!(thread.state, ThreadState::NeedsInput)
@@ -435,6 +527,7 @@ fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: 
                 .grow(1.0)
                 .truncate(),
         )
+        .children(thread.pinned.then(|| unpin(look, &thread.id)))
         .child(corner(look, thread.state, when));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
@@ -447,13 +540,14 @@ fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: 
         .py(8.0)
         .child(top)
         .child(
-            row().mt(4.0).h(20.0).items_center().child(
-                text(thread.title.as_str())
+            row().mt(4.0).h(20.0).items_center().child(match field {
+                Some(field) => field,
+                None => text(thread.title.as_str())
                     .font(font)
                     .color(ink)
                     .grow(1.0)
                     .truncate(),
-            ),
+            }),
         )
         .child(
             row()
@@ -474,7 +568,28 @@ fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: 
     surface(look, body, thread, chosen)
 }
 
-fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool) -> El {
+/// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
+fn unpin(look: &Look, thread: &str) -> El {
+    let id = thread.to_owned();
+    row()
+        .key("unpin")
+        .role("button")
+        .focusable(true)
+        .label("Unpin thread")
+        .center()
+        .w(16.0)
+        .h(16.0)
+        .radius(4.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::PIN, 12.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.row_action(&id, RowAction::Unpin);
+            }
+        })
+}
+
+fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool, field: Option<El>) -> El {
     let (font, ink) = if chosen {
         (TITLE, look.title)
     } else {
@@ -486,13 +601,14 @@ fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool) -> El {
         .gap(10.0)
         .items_center()
         .child(badge(look, &thread.project))
-        .child(
-            text(thread.title.as_str())
+        .child(match field {
+            Some(field) => field,
+            None => text(thread.title.as_str())
                 .font(font)
                 .color(ink)
                 .grow(1.0)
                 .truncate(),
-        )
+        })
         .child(text(when).font(TINY).color(look.faint));
     surface(look, line, thread, chosen)
 }
@@ -609,14 +725,22 @@ fn connection(look: &Look, state: &Connection) -> El {
         Connection::Connected { .. } => el(),
         Connection::Connecting { failures: 0 } => line("Connecting…", "", None),
         Connection::Connecting { .. } => line("Reconnecting…", "", None),
+        // Waiting may never end: a server that moved, or a certificate that stays wrong.
         Connection::Waiting { reason, .. } => line(
             "Not connected",
             reason,
-            Some(button(look, "retry", "Try now", |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.act(talia_native_client::Action::RetryNow);
-                }
-            })),
+            Some(
+                row()
+                    .gap(6.0)
+                    .child(button(look, "retry", "Try now", |app, _| {
+                        if let Some(main) = app.main_mut() {
+                            main.act(talia_native_client::Action::RetryNow);
+                        }
+                    }))
+                    .child(button(look, "pair-again", "Pair again", |app, _| {
+                        app.pair_again();
+                    })),
+            ),
         ),
         Connection::Blocked { reason, pair_again } => line(
             "Not connected",

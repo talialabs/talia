@@ -1,10 +1,21 @@
 //! Changed files, their diffs, commits and pull requests.
 
-use rune::{Key, KeyEvent};
-use talia_native::app::App;
-use talia_native::app::right::Surface;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use crate::{scene, settle};
+use rune::clipboard::{self, MemoryClipboard};
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::changes::{Phase, Scope};
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
+use talia_native::{SIZE, diff_scenes, host_with};
+use talia_native_client::Store;
+use talia_native_client::changes::{Totals, Turn};
+use talia_native_testing::{Home, PATIENCE, Server};
+
+use crate::server::{command_of, now, until};
+use crate::{FRAME, enter, scene, settle};
 
 fn says(runtime: &rune::Runtime<talia_native::app::App>, label: &str) -> bool {
     let elements = runtime.elements();
@@ -89,4 +100,686 @@ fn keys_open_and_close_the_panel() {
     press(&mut runtime, "d");
     press(&mut runtime, "w");
     assert!(runtime.find("right-panel").is_none());
+}
+
+/// Presses the element that says this.
+fn press(runtime: &mut Runtime<App>, label: &str) {
+    let elements = runtime.elements();
+    let found = { elements.iter() }.find(|one| one.label.as_deref() == Some(label));
+    let path = found.unwrap_or_else(|| panic!("{label}")).path.clone();
+    runtime.click(&path);
+    settle(runtime);
+}
+
+fn main_of(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
+
+fn asked(runtime: &Runtime<App>, method: &str) -> Value {
+    diff_scenes::asked(main_of(runtime), method)
+        .unwrap_or_else(|| panic!("{method}"))
+        .1
+}
+
+fn answer(runtime: &mut Runtime<App>, method: &str, answer: Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::answer(main, method, answer);
+    });
+    settle(runtime);
+}
+
+fn paths(runtime: &Runtime<App>) -> Vec<&str> {
+    let files = main_of(runtime).diff_files();
+    files.iter().map(|file| file.entry.path.as_str()).collect()
+}
+
+/// As [`until`], and says on failure what the Diff tab shows.
+fn until_shown(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let start = Instant::now();
+    while !done(runtime) {
+        assert!(
+            start.elapsed() < PATIENCE,
+            "{what} did not happen: {:?} {:?}, files {:?}, turns {:?}",
+            main_of(runtime).diff_scope(),
+            main_of(runtime).diff_phase(),
+            paths(runtime),
+            main_of(runtime).diff_turns(),
+        );
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+const PREVIEW: &str = "review.getDiffPreview";
+const PATCH: &str = "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n\
+                     +++ b/notes.txt\n@@ -0,0 +1 @@\n+trim the wick\n";
+
+#[test]
+fn a_file_of_the_diff_is_asked_for_when_it_is_opened() {
+    let mut runtime = scene("panel");
+    assert_eq!(paths(&runtime), ["notes.txt", "README.md", "src/signal.rs"]);
+    assert!(says(&runtime, "Expand src/signal.rs"));
+
+    press(&mut runtime, "Expand notes.txt");
+    let payload = asked(&runtime, PREVIEW);
+    assert_eq!(payload["file"]["path"], "notes.txt");
+    assert_eq!(payload["file"]["sourceKind"], "branch-range");
+    assert_eq!(payload["baseRef"], "main");
+    answer(
+        &mut runtime,
+        PREVIEW,
+        json!({"sources": [{"kind": "branch-range", "diff": PATCH}]}),
+    );
+    let patch = main_of(&runtime).diff_files()[0].patch();
+    assert_eq!(patch.map(rune_kit::diff::FileDiff::additions), Some(1));
+
+    // The checkout changes: the list is read again, and what was open stays open.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.changes.as_mut().expect("a repository").revision = "later".to_owned();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, PREVIEW)["metadataOnly"], true);
+    assert!(says(&runtime, "Collapse notes.txt"));
+    answer(&mut runtime, PREVIEW, diff_scenes::listed());
+    assert!(says(&runtime, "Collapse notes.txt"));
+    assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
+}
+
+#[test]
+fn the_scope_is_chosen_from_a_list() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    // A thread without a finished turn offers none.
+    assert!(!says(&runtime, "Latest turn"));
+    press(&mut runtime, "Working tree");
+    assert!(runtime.find("diff-menu").is_none());
+    assert_eq!(asked(&runtime, PREVIEW)["sourceKind"], "working-tree");
+    assert!(paths(&runtime).is_empty());
+    let empty = json!({"sources": [{"kind": "working-tree", "files": []}]});
+    answer(&mut runtime, PREVIEW, empty);
+    assert_eq!(main_of(&runtime).diff_phase(), Some(&Phase::Ready));
+    assert!(paths(&runtime).is_empty());
+}
+
+#[test]
+fn a_turn_is_read_as_one_patch() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+        let turn = |ordinal| Turn {
+            run: format!("r{ordinal}"),
+            ordinal,
+            ready: true,
+            totals: Totals::default(),
+            completed: None,
+        };
+        thread.turns = vec![turn(1), turn(2)].into();
+        main.show_at_once(view);
+        main.open_surface(Surface::Diff);
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Latest turn");
+    assert_eq!(
+        asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"],
+        2
+    );
+    answer(
+        &mut runtime,
+        "orchestration.getTurnDiff",
+        json!({"diff": PATCH}),
+    );
+    assert_eq!(paths(&runtime), ["notes.txt"]);
+    press(&mut runtime, "Expand notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+
+    // The checkpoint was not there yet when it was asked: once it is, the diff is read again.
+    let turn_of = |runtime: &mut Runtime<App>, ready: bool| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+            let mut turns = thread.turns.to_vec();
+            let last = turns.last_mut().expect("a turn");
+            (last.ready, last.completed) = (ready, ready.then_some(1));
+            thread.turns = turns.into();
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    let number = |runtime: &Runtime<App>| {
+        diff_scenes::asked(main_of(runtime), "orchestration.getTurnDiff").map(|asked| asked.0)
+    };
+    turn_of(&mut runtime, false);
+    let missing = number(&runtime);
+    turn_of(&mut runtime, true);
+    assert!(number(&runtime) > missing);
+    // What was there stays until the answer.
+    assert_eq!(paths(&runtime), ["notes.txt"]);
+    answer(
+        &mut runtime,
+        "orchestration.getTurnDiff",
+        json!({"diff": PATCH}),
+    );
+
+    // A patch the server cut short says so.
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let cut = format!("{PATCH}\n\n[truncated]");
+    answer(
+        &mut runtime,
+        "orchestration.getTurnDiff",
+        json!({"diff": cut}),
+    );
+    assert!(runtime.find("diff-cut").is_some());
+    assert_eq!(paths(&runtime), ["notes.txt"]);
+
+    press(&mut runtime, "Diff scope: Latest turn");
+    press(&mut runtime, "Turn");
+    press(&mut runtime, "Turn 1");
+    assert_eq!(
+        asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"],
+        1
+    );
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Turn(Some(1)));
+}
+
+#[test]
+fn the_menu_opens_all_files_and_escape_closes_it() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "More diff actions");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("diff-menu").is_none());
+
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Expand all files");
+    for file in ["notes.txt", "README.md", "src/signal.rs"] {
+        assert!(says(&runtime, &format!("Collapse {file}")), "{file}");
+    }
+    press(&mut runtime, "Split diff view");
+    assert!(main_of(&runtime).changes.split);
+}
+
+#[test]
+fn the_diff_of_a_real_checkout_and_of_a_turn() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=A", "-c", "user.email=a@b.invalid"];
+        let status = std::process::Command::new("git")
+            .args(identity)
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(status.is_ok_and(|status| status.success()), "git {args:?}");
+    };
+    let write = |name: &str, text: &str| {
+        std::fs::write(folder.join(name), text).expect("a file of the project");
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    write("lamp.txt", "off\n");
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=start"]);
+    git(&["switch", "--quiet", "--create", "fog"]);
+    write("signal.txt", "one\ntwo\n");
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=signal"]);
+    git(&["branch", "half"]);
+    write("lamp.txt", "on\n");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the checkout", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.view.changes.is_some())
+    });
+
+    runtime.click("changes");
+    until(&mut runtime, "the files of the branch", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
+    });
+    let lines = |runtime: &Runtime<App>, index: usize| {
+        let patch = main_of(runtime).diff_files()[index].patch();
+        patch.map(|patch| (patch.additions(), patch.deletions()))
+    };
+    press(&mut runtime, "Expand lamp.txt");
+    until(&mut runtime, "its patch", |runtime| {
+        lines(runtime, 0) == Some((1, 1))
+    });
+
+    // Against a branch that already has the commit, only what is not committed is left.
+    press(&mut runtime, "Change comparison target. Currently main");
+    until(&mut runtime, "the refs", |runtime| says(runtime, "half"));
+    press(&mut runtime, "half");
+    until_shown(&mut runtime, "the diff against it", |runtime| {
+        paths(runtime) == ["lamp.txt"]
+    });
+    press(&mut runtime, "Change comparison target. Currently half");
+    press(&mut runtime, "Automatic");
+    until_shown(&mut runtime, "the diff against main", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
+    });
+
+    // One commit of the branch, and back.
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    until(&mut runtime, "the commits", |runtime| {
+        says(runtime, "signal")
+    });
+    press(&mut runtime, "signal");
+    until_shown(&mut runtime, "the commit's files", |runtime| {
+        paths(runtime) == ["signal.txt"]
+    });
+    press(&mut runtime, "Expand signal.txt");
+    until(&mut runtime, "the commit's patch", |runtime| {
+        lines(runtime, 0) == Some((2, 0))
+    });
+    press(&mut runtime, "Diff scope: signal");
+    press(&mut runtime, "Commits");
+    press(&mut runtime, "signal");
+    until_shown(&mut runtime, "the branch again", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
+    });
+
+    // The list beside the diff opens a file and reads its patch.
+    press(&mut runtime, "Show file tree");
+    press(&mut runtime, "signal.txt");
+    until(&mut runtime, "the picked file's patch", |runtime| {
+        lines(runtime, 1) == Some((2, 0))
+    });
+
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    until(&mut runtime, "what is not committed", |runtime| {
+        paths(runtime) == ["lamp.txt"]
+    });
+
+    runtime.click("message");
+    enter(&mut runtime, "wait for me");
+    // The turn's first snapshot is taken before its agent does anything: only a file written
+    // after the agent's command is there is the turn's.
+    until(&mut runtime, "the agent's command", |runtime| {
+        command_of(runtime).is_some() && runtime.find("stop").is_some()
+    });
+    write("wick.txt", "trim\n");
+    runtime.click("stop");
+    until_shown(&mut runtime, "the turn's checkpoint", |runtime| {
+        let turns = main_of(runtime).diff_turns();
+        turns.first().is_some_and(|turn| turn.ready)
+    });
+    press(&mut runtime, "Diff scope: Working tree");
+    press(&mut runtime, "Latest turn");
+    until_shown(&mut runtime, "what the turn changed", |runtime| {
+        paths(runtime) == ["wick.txt"] && lines(runtime, 0) == Some((1, 0))
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The row of the diff that shows this line, as a path.
+fn line_of(runtime: &Runtime<App>, words: &str) -> String {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        let label = one.label.as_deref();
+        label.is_some_and(|label| label.ends_with(words))
+    });
+    found.unwrap_or_else(|| panic!("{words}")).path.clone()
+}
+
+fn copied(clipboard: &MemoryClipboard) -> Option<String> {
+    clipboard.text().map(|text| text.to_string())
+}
+
+#[test]
+fn selected_lines_are_copied_with_the_keys_and_the_menu() {
+    let mut runtime = scene("diff");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let first = line_of(&runtime, "const LIMIT: u32 = 900;");
+    let last = line_of(&runtime, "const LIMIT: u32 = 900;");
+    let (from_x, from_y) = runtime
+        .find(&format!("{first}/gutter/nn"))
+        .expect("a number");
+    let (_, to_y) = runtime
+        .find(&format!("{last}/gutter/nn"))
+        .expect("a number");
+
+    // Nothing is selected: the other button opens nothing.
+    let (code_x, code_y) = runtime
+        .find(&format!("{first}/gutter/bar"))
+        .expect("a line");
+    runtime.secondary_down(code_x, code_y);
+    runtime.secondary_up(code_x, code_y);
+    settle(&mut runtime);
+    assert!(runtime.popup_menu().is_none());
+
+    runtime.pointer_down(from_x, from_y);
+    runtime.pointer_move(from_x, to_y);
+    runtime.pointer_up(from_x, to_y);
+    settle(&mut runtime);
+    // As a keyboard gives it.
+    let mut keys = KeyEvent::from(Key::Command('c'));
+    keys.mods.cmd = true;
+    runtime.key(keys);
+    settle(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+
+    board.set_text("");
+    runtime.secondary_down(from_x, from_y);
+    runtime.secondary_up(from_x, from_y);
+    settle(&mut runtime);
+    assert!(runtime.popup_menu().is_some());
+    runtime.resolve_popup(Some("copy")).expect("the menu");
+    settle(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+}
+
+#[test]
+fn the_card_opens_the_diff_at_the_last_general_scope() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_scope(Scope::Turn(Some(1)));
+        main.close_surface("diff");
+    });
+    settle(&mut runtime);
+    runtime.click("changes");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Uncommitted);
+}
+
+#[test]
+fn the_panel_is_dragged_wider_and_narrower() {
+    let mut runtime = scene("panel");
+    let width = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let panel = elements
+            .iter()
+            .find(|one| one.path.ends_with("/right-panel"));
+        panel.expect("the panel").rect[2]
+    };
+    let drag = |runtime: &mut Runtime<App>, by: f32| {
+        let (x, y) = runtime.find("panel-resize").expect("the bar");
+        runtime.pointer_down(x, y);
+        runtime.pointer_move(x + by, y);
+        runtime.pointer_up(x + by, y);
+        settle(runtime);
+    };
+    let before = width(&runtime);
+    drag(&mut runtime, -100.0);
+    assert!((width(&runtime) - before - 100.0).abs() < 1.0);
+    // Neither column gets narrower than can be read.
+    drag(&mut runtime, 900.0);
+    assert!((width(&runtime) - 420.0).abs() < 1.0, "{}", width(&runtime));
+    drag(&mut runtime, -900.0);
+    let widest = width(&runtime);
+    drag(&mut runtime, -100.0);
+    assert!(widest > before && (width(&runtime) - widest).abs() < 1.0);
+}
+
+#[test]
+fn the_list_beside_the_diff_opens_files_and_folders() {
+    let mut runtime = scene("panel");
+    assert!(runtime.find("diff-tree").is_none());
+    press(&mut runtime, "Show file tree");
+
+    press(&mut runtime, "notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+    assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
+    assert_eq!(
+        main_of(&runtime).changes.picked.as_deref(),
+        Some("notes.txt")
+    );
+    // Picking an open file leaves it open.
+    press(&mut runtime, "notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+
+    press(&mut runtime, "src");
+    assert!(!says(&runtime, "src/signal.rs"));
+    press(&mut runtime, "Expand all folders");
+    assert!(says(&runtime, "src/signal.rs"));
+    press(&mut runtime, "Collapse all folders");
+    assert!(!says(&runtime, "src/signal.rs"));
+
+    let width = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let tree = elements.iter().find(|one| one.path.ends_with("/diff-tree"));
+        tree.expect("the list").rect[2]
+    };
+    let before = width(&runtime);
+    let (x, y) = runtime.find("diff-tree-resize").expect("its bar");
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x - 30.0, y);
+    runtime.pointer_up(x - 30.0, y);
+    settle(&mut runtime);
+    assert!((width(&runtime) - before - 30.0).abs() < 1.0);
+
+    press(&mut runtime, "Hide file tree");
+    assert!(runtime.find("diff-tree").is_none());
+}
+
+#[test]
+fn the_base_of_the_branch_is_chosen_from_its_refs() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Change comparison target. Currently main");
+    assert_eq!(asked(&runtime, "vcs.listRefs")["limit"], 100);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    for name in ["Automatic", "main", "fog-signal", "origin/tide-tables"] {
+        assert!(says(&runtime, name), "{name}");
+    }
+
+    // The branch and its remote one are one line with a switch.
+    assert!(!says(&runtime, "origin/main"));
+    press(&mut runtime, "Use remote version of main");
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "origin/main");
+    assert!(runtime.find("diff-menu").is_some());
+    press(&mut runtime, "fog-signal");
+    assert!(runtime.find("diff-menu").is_none());
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+
+    // What is typed is asked for, and what has it stays.
+    press(
+        &mut runtime,
+        "Change comparison target. Currently fog-signal",
+    );
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    enter(&mut runtime, "tide");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "vcs.listRefs")["query"], "tide");
+    assert!(says(&runtime, "origin/tide-tables") && !says(&runtime, "fog-signal"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("diff-menu").is_none());
+
+    press(
+        &mut runtime,
+        "Change comparison target. Currently fog-signal",
+    );
+    press(&mut runtime, "Automatic");
+    assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+#[test]
+fn a_commit_of_the_branch_is_shown_and_left() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    assert!(runtime.find("commits-said").is_some());
+    assert!(
+        asked(&runtime, "review.getBranchCommits")
+            .get("baseRef")
+            .is_none()
+    );
+    runtime.update(|app, _| {
+        diff_scenes::answer_commits(app.main_mut().expect("the main screen"));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "Sound the signal at once");
+    let preview = asked(&runtime, PREVIEW);
+    assert_eq!(preview["commitSha"], "4f1c2a9b77d0e1");
+    assert!(preview.get("sourceKind").is_none());
+    answer(
+        &mut runtime,
+        PREVIEW,
+        json!({"sources": [{
+            "kind": "commit", "headRef": "4f1c2a9b77d0e1", "baseRef": "9b30e7c1aa52f4",
+            "commitSubject": "Sound the signal at once", "truncated": false,
+            "files": [{"path": "signal.rs", "changeType": "change", "additions": 1, "deletions": 1}],
+        }]}),
+    );
+    assert!(runtime.find("diff-commit").is_some());
+    press(&mut runtime, "Expand signal.rs");
+    let file = asked(&runtime, PREVIEW);
+    assert_eq!(file["commitSha"], "4f1c2a9b77d0e1");
+    assert_eq!(file["file"]["sourceKind"], "commit");
+    assert!(file.get("baseRef").is_none());
+
+    // The same one, chosen again, gives the branch back.
+    press(&mut runtime, "Diff scope: Sound the signal at once");
+    press(&mut runtime, "Commits");
+    press(&mut runtime, "Sound the signal at once");
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Branch);
+}
+
+/// A diff of 300 files and one patch of 20,000 lines, all of it opened.
+#[test]
+fn a_large_diff_is_read_whole() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(folder.join("many")).expect("the project's folder");
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=A", "-c", "user.email=a@b.invalid"];
+        let status = std::process::Command::new("git")
+            .args(identity)
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(status.is_ok_and(|status| status.success()), "git {args:?}");
+    };
+    let write = |name: &str, text: String| {
+        std::fs::write(folder.join(name), text).expect("a file of the project");
+    };
+    let lines = |count: usize| -> String {
+        { 1..=count }
+            .map(|line| format!("let reading_{line} = lamp.read();\n"))
+            .collect()
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    write("start.txt", "off\n".to_owned());
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=start"]);
+    git(&["switch", "--quiet", "--create", "fog"]);
+    for file in 0..300 {
+        write(&format!("many/{file:03}.rs"), lines(20));
+    }
+    write("long.rs", lines(20_000));
+    // Over the server's mebibyte for one file.
+    write("huge.rs", lines(40_000));
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=much"]);
+
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the checkout", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.view.changes.is_some())
+    });
+    runtime.click("changes");
+    until(&mut runtime, "the files of the branch", |runtime| {
+        paths(runtime).len() == 302
+    });
+
+    let asked = Instant::now();
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Expand all files");
+    let mut slowest = Duration::ZERO;
+    let unread = |runtime: &Runtime<App>| {
+        let files = main_of(runtime).diff_files();
+        files.iter().filter(|file| file.patch().is_none()).count()
+    };
+    while !main_of(&runtime).diff_is_settled() {
+        let left = unread(&runtime);
+        assert!(asked.elapsed() < Duration::from_secs(120), "{left} unread");
+        let frame = Instant::now();
+        runtime.frame(FRAME);
+        slowest = slowest.max(frame.elapsed());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(unread(&runtime), 0);
+    let read = asked.elapsed();
+    // What the view draws: every file, whole but the one the server cut.
+    let drawn = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let cut: Vec<&str> = { main.diff_files().iter() }
+            .filter(|file| file.cut)
+            .map(|file| file.entry.path.as_str())
+            .collect();
+        assert_eq!(cut, ["huge.rs"]);
+        let files = main.changes.diff.files();
+        let lines = files.iter().map(rune_kit::diff::FileDiff::additions);
+        (files.len(), lines.sum::<usize>())
+    };
+    let (files, lines_drawn) = drawn(&runtime);
+    assert_eq!(files, 302);
+    assert!((26_000..66_000).contains(&lines_drawn), "{lines_drawn}");
+    // With all of it there, a frame after a scroll is what a person waits for.
+    press(&mut runtime, "Show file tree");
+    assert!(says(&runtime, "Partial diff preview"));
+    let frame = Instant::now();
+    press(&mut runtime, "Split diff view");
+    let split = frame.elapsed();
+    println!("read in {read:?}, slowest frame {slowest:?}, split in {split:?}");
+
+    // Read again, the same is there once.
+    for _ in 0..3 {
+        press(&mut runtime, "More diff actions");
+        press(&mut runtime, "Refresh diff");
+        let start = Instant::now();
+        until(&mut runtime, "the diff read again", |runtime| {
+            main_of(runtime).diff_is_settled()
+        });
+        println!("read again in {:?}", start.elapsed());
+        assert_eq!(drawn(&runtime), (files, lines_drawn));
+    }
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

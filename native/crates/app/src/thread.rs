@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
 use crate::rows::{self, Shown};
-use crate::{composer, sidebar};
+use crate::{composer, setup_card, sidebar};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -80,6 +80,10 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
     if main.rows.is_empty() {
         return hint(look, "Nothing here yet. Write the first message.");
     }
+    // The setup of its worktree stands under the message that started the thread.
+    let first_sent = main.rows.iter().position(
+        |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
+    );
     let rows = col()
         .key("rows")
         .role("log")
@@ -119,12 +123,30 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     aside: &entry.aside,
                     root: main.thread_row().map(|row| &*row.root),
                     tight,
+                    pictures: main.sent_pictures(),
                 };
                 // The row of a running turn counts seconds.
                 let now = matches!(entry.row, Row::Working { paused: None, .. })
                     .then_some(app.now / 1_000);
-                memo(entry.row.key(), (entry.version, dark, now, tight), || {
-                    rows::view(&entry.row, &shown)
+                let deps = (entry.version, dark, now, tight, main.pictures_arrived());
+                let card = (first_sent == Some(index))
+                    .then(|| main.setup_card())
+                    .flatten();
+                let deps = (
+                    deps,
+                    card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
+                );
+                memo(entry.row.key(), deps, || {
+                    let row = rows::view(&entry.row, &shown);
+                    match card {
+                        Some((setup, watch)) => col().child(row).child(setup_card::view(
+                            shown.look,
+                            setup,
+                            &watch.open,
+                            app.now,
+                        )),
+                        None => row,
+                    }
                 })
             },
         )
@@ -156,7 +178,12 @@ fn estimate(row: &Row) -> f32 {
         Row::Member(_) => 28.0,
         Row::Group { .. } => 32.0,
         Row::Item(item) => match &item.kind {
-            Kind::User { text, .. } => lines(text, 75) * 22.0 + 68.0,
+            Kind::User {
+                text, attachments, ..
+            } => {
+                let media = if attachments.is_empty() { 0.0 } else { 200.0 };
+                lines(text, 75) * 22.0 + 68.0 + media
+            }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
             _ => 32.0,
         },

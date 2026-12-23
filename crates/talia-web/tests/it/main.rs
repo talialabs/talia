@@ -2,8 +2,10 @@
 //! (`tests/upstream/record.sh`).
 
 mod files;
+mod host_media;
 mod icons;
 mod intake;
+mod large;
 mod server;
 mod static_files;
 mod support;

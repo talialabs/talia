@@ -19,13 +19,18 @@ does a method the contract does not have, or has as the other kind.
   `{status:"starting", migration}` or a page; during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
 - A request's body has 300 s to arrive, else 408 and the connection closes
-  (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
-  50 MB on a direct connection; `talia-web` takes none that large.
+  (`deadline.rs`, Node's `requestTimeout`). As upstream, an upload over 50 MB
+  taken on a direct connection is exempt: `talia-web` lifts the request's
+  `talia_app::BodyDeadline`.
 - A connection is closed when its first request's head is not whole within 60 s
   (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
   the next head is not there 100 s after an answer (upstream drops an idle one
   after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
-  closes none.
+  closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
+  second small write waits for the client's answer to the first.
+- At start the soft limit on open files is raised to the hard one
+  (`open_files.rs`), as Node does; what the server runs inherits it, as under
+  Node. A limit that stays says so in one line of the log.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
@@ -93,8 +98,7 @@ method is missing and fails when a built one answers wrongly:
 
 `first_turn.rs` goes the main path with a scripted `claude` (the program
 `fake-claude` of this package, `tests/programs/`). It fails on every refusal,
-failed effect and warning that `KNOWN_GAPS` does not name. `defaults.rs` lists
-the port methods whose service still keeps the trait's default. One test uses
+failed effect and warning that `KNOWN_GAPS` does not name. One test uses
 the installed `claude` and runs by hand only; `TALIA_TEST_CLAUDE_CONFIG_DIR`
 names the folder with the login, and nothing else of its owner is loaded.
 

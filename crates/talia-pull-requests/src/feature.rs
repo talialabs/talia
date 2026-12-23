@@ -46,10 +46,11 @@ use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, ForgeLogins, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
-    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
-    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
-    ReviewGuideModel, SettingsReader, SettlementPullRequests, SignInStore, cause,
+    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
+    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
+    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
+    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, ReviewGuideModel,
+    SettingsReader, SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -59,10 +60,11 @@ use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
-    web_address,
+    detached, web_address,
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
+use crate::media::{self, Fetcher};
 use crate::settlement::Settlement;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Summaries};
@@ -221,6 +223,7 @@ struct Services {
     sign_in: Arc<SignIn>,
     listing: Listing,
     live: Arc<Live>,
+    media: Arc<Fetcher>,
     settings: Arc<dyn SettingsReader>,
     guides: Arc<Guides>,
     shells: Want<dyn ProjectShells>,
@@ -246,16 +249,24 @@ impl Shared {
     /// Readers hold what is no longer so of the pull request `input` names.
     async fn changed(&self, input: &Value, reason: &'static str) {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
-        self.0.summaries.invalidate(reference.as_ref());
+        // A write on a stack changes pull requests it does not name.
+        let stack = !input["stackNumber"].is_null();
+        self.0
+            .summaries
+            .invalidate(reference.as_ref().filter(|_| !stack));
         self.0.listing.invalidate();
-        let scope = match reference {
+        let mut scope = match reference {
             Some(_) => Some(self.0.listing.scope_of_reference(input).await),
             None => None,
         };
+        if stack && let Some(Value::Object(scope)) = &mut scope {
+            scope.remove("reference");
+        }
         self.refresh(scope, reason);
     }
 
-    /// A write on a pull request.
+    /// A write on a pull request. It goes on when the caller gives up, so
+    /// readers are told of what GitHub did all the same.
     async fn act(&self, method: &str, mut input: Value) -> Result<Value, RpcError> {
         if method == "runAction"
             && matches!(
@@ -266,6 +277,13 @@ impl Shared {
             // The server's to decide, whatever a client sent.
             input["removeAgentCreditsOnMerge"] = self.removes_agent_credits(&input).into();
         }
+        let (shared, method) = (self.clone(), method.to_owned());
+        let done = detached(async move { shared.written(&method, input).await });
+        done.await
+            .map_err(|error| RpcError::Die(error.to_string()))?
+    }
+
+    async fn written(&self, method: &str, input: Value) -> Result<Value, RpcError> {
         let done = self.0.listing.act(method, &input).await;
         // A refusal means readers hold what is no longer so.
         self.changed(&input, "mutation").await;
@@ -276,6 +294,17 @@ impl Shared {
         }
         // `runAction` may answer with a summary; without one the client reads again.
         Ok(Value::Null)
+    }
+
+    /// `linkStack`, which like a write goes on when the caller gives up.
+    async fn link(&self, mut input: Value) -> Result<Value, Value> {
+        let linked = self.0.listing.link_stack(&input).await?;
+        if !linked.is_null() {
+            // Every layer's held stack is stale, not just this one's.
+            input["stackNumber"] = linked["number"].clone();
+            self.changed(&input, "mutation").await;
+        }
+        Ok(linked)
     }
 
     /// Tells readers, the settling of threads among them, to read again.
@@ -521,6 +550,7 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
+        let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -538,10 +568,30 @@ impl Needs {
             sign_in,
             listing,
             live,
+            media,
             settings: Arc::clone(self.settings.get()),
             guides,
             shells: self.shells,
         }
+    }
+}
+
+#[async_trait]
+impl HostMedia for Shared {
+    fn claim(&self, url: &str) -> Option<HostMediaUrl> {
+        media::claimed(&self.0.settings.current(), url)
+    }
+
+    async fn fetch(&self, mut request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause> {
+        // A client that does not name the repository means the checkout's.
+        if request.repository.is_none() {
+            let key = self.0.settlement.repository_key(&request.cwd).await;
+            let ours = key
+                .as_deref()
+                .and_then(|key| key.strip_prefix("github.com/"));
+            request.repository = ours.map(str::to_owned);
+        }
+        self.0.media.fetch(&request).await
     }
 }
 
@@ -608,6 +658,15 @@ impl SettlementPullRequests for Shared {
 
 #[async_trait]
 impl PullRequestCreation for Shared {
+    async fn pushed(&self, project: &str) {
+        // The push can have opened or moved a pull request of any repository,
+        // so listings are read again too, and everyone who shows one.
+        let (_, projects) = self.0.listing.turn_ended(project).await;
+        self.0.listing.invalidate();
+        self.0.summaries.invalidate_projects(&projects);
+        self.refresh(None, "turn-pushed");
+    }
+
     async fn published_head(
         &self,
         cwd: &str,
@@ -745,6 +804,13 @@ impl PullRequestActions for Shared {
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
+            "freshStack" => listing.fresh_stack(&input).await,
+            "linkStack" => {
+                let shared = self.clone();
+                let done = detached(async move { shared.link(input).await });
+                done.await
+                    .unwrap_or_else(|error| Err(operation_failed(method, &error.to_string())))
+            }
             "artifacts" => listing.artifacts(&input).await,
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
@@ -1378,6 +1444,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
+        app.provides::<dyn HostMedia>(Arc::new(services.clone()));
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on

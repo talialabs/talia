@@ -8,9 +8,10 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchPullRequests, Cause, Dispatcher, Env, FolderLeases, ImportedWork, ManagedCeiling, Reads,
-    ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders, ThreadWorktrees,
-    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases, ImportedWork,
+    ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders,
+    ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup,
+    WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -18,6 +19,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::actions::GitActionHost;
 use crate::broadcaster::{Broadcaster, follow_branches};
+use crate::cleanup::Fetches;
 use crate::leases::Leases;
 use crate::locks::Locks;
 use crate::neighbours::Neighbours;
@@ -54,6 +56,8 @@ pub(crate) struct Services {
     pub environment: Vec<(OsString, OsString)>,
     /// One layout command of a project at a time.
     pub layouts: Locks,
+    /// What the storage cleanup fetched.
+    pub fetches: Fetches,
     /// One rename of a task's branch in a repository at a time.
     pub branch_renames: Locks,
     /// Cancelled when the server stops.
@@ -73,8 +77,17 @@ impl Shared {
 
 #[async_trait]
 impl VcsStatusRefresh for Shared {
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause> {
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause> {
         let refreshed = self.get().broadcaster.refresh_local_status(cwd).await;
+        refreshed.map_err(talia_kernel::cause)
+    }
+
+    async fn refresh_pull_request_status(&self, cwd: &str) -> Result<(), Cause> {
+        let refreshed = self
+            .get()
+            .broadcaster
+            .refresh_pull_request_status(cwd)
+            .await;
         refreshed.map_err(talia_kernel::cause)
     }
 
@@ -149,6 +162,7 @@ impl Needs {
             neighbours,
             environment: self.environment,
             layouts: Locks::default(),
+            fetches: Fetches::default(),
             stopping: self.stopping,
             branch_renames: Locks::default(),
         }
@@ -227,6 +241,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
         app.provides::<dyn ThreadFolders>(Arc::new(services.clone()));
+        app.provides::<dyn ThreadRepositories>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn FolderLeases>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));

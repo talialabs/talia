@@ -1,11 +1,94 @@
 //! What is done with a thread's messages and runs: the state, and what changes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
+use rune::Pixels;
+use rune::image::ImageLimits;
+use serde_json::Value;
+use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::retry::{self, Failed};
-use talia_native_client::{Call, commands};
+use talia_native_client::thread::Kind;
+use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
 
 use super::Main;
+use super::right::Surface;
+
+/// Twice the points a picture takes in the conversation at most.
+const SMALL: (u32, u32) = (1200, 768);
+/// Of a picture opened over the window.
+const LARGE: u32 = 2400;
+
+/// A picture of a sent message.
+#[derive(Clone)]
+pub enum Loaded {
+    Loading,
+    Ready(Picture),
+    /// It cannot be got or read.
+    Gone,
+}
+
+/// A file in the panel, as far as it is read.
+pub enum Opened {
+    Loading,
+    Ready {
+        lines: Arc<[String]>,
+        /// Only the beginning of a large file came.
+        truncated: bool,
+    },
+    Failed(String),
+}
+
+#[derive(Clone)]
+pub struct Picture {
+    pub pixels: Pixels,
+    /// Its own width and height.
+    pub natural: (f32, f32),
+    file: Arc<[u8]>,
+}
+
+/// The picture that is open over the window.
+struct Preview {
+    id: String,
+    name: String,
+    /// The small one until the large one is made.
+    picture: Picture,
+}
+
+impl Picture {
+    fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
+        let (width, height) = decoded.natural;
+        #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+        let natural = (width.max(1) as f32, height.max(1) as f32);
+        let (width, height) = decoded.size;
+        Self {
+            pixels: Pixels::from_rgba(width, height, decoded.rgba),
+            natural,
+            file,
+        }
+    }
+}
+
+fn small(file: &[u8]) -> Option<Decoded> {
+    decode(file, SMALL.0, SMALL.1)
+}
+
+fn large(file: &[u8]) -> Option<Decoded> {
+    decode(file, LARGE, LARGE)
+}
+
+pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
+    let limits = ImageLimits::default();
+    let info = rune::image::probe_raster(file, limits).ok()?;
+    let [own_width, own_height] = info.upright_size.unwrap_or(info.encoded_size);
+    let (width, height, rgba) =
+        rune::image::raster_rgba_contain(file, width, height, limits).ok()?;
+    Some(Decoded {
+        natural: (own_width, own_height),
+        size: (width, height),
+        rgba,
+    })
+}
 
 #[derive(Default)]
 pub struct State {
@@ -14,6 +97,19 @@ pub struct State {
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
     retrying: Option<String>,
+    /// By attachment.
+    pictures: HashMap<String, Loaded>,
+    /// Counts what came, so that rows are drawn again.
+    arrived: u64,
+    preview: Option<Preview>,
+    /// The thread whose pictures are kept.
+    pictures_of: Option<String>,
+    /// By folder and path.
+    files: HashMap<(String, String), Opened>,
+    /// The line each path was last opened at.
+    lines: HashMap<String, u32>,
+    /// The line to scroll to, once it is there.
+    jump: Option<u32>,
 }
 
 /// The strip over the message field that says why the last run failed.
@@ -53,7 +149,7 @@ impl Main {
         let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
             return;
         };
-        let (model, access) = self.field.changes(Some(&row));
+        let (model, access) = self.take_changes(Some(&row));
         if let Some(access) = access {
             let id = self.new_id("command");
             let set = commands::access(&id, &row.id, access);
@@ -73,6 +169,224 @@ impl Main {
                 main.notice = Some(format!("Not sent. {}", refusal.text));
             }
         });
+    }
+
+    #[must_use]
+    pub fn sent_pictures(&self) -> &HashMap<String, Loaded> {
+        &self.conversation.pictures
+    }
+
+    #[must_use]
+    pub fn pictures_arrived(&self) -> u64 {
+        self.conversation.arrived
+    }
+
+    /// Gets the pictures of the open thread's messages that are not here yet.
+    pub(super) fn load_pictures(&mut self) {
+        let Some(thread) = self.view.thread.as_deref() else {
+            return;
+        };
+        // Those of the thread before are forgotten: they are large.
+        if self.conversation.pictures_of.as_ref() != Some(&thread.id) {
+            self.conversation.pictures_of = Some(thread.id.clone());
+            self.conversation.pictures.clear();
+            self.conversation.preview = None;
+        }
+        let wanted: Vec<String> = { thread.items.iter() }
+            .filter_map(|item| match &item.kind {
+                Kind::User { attachments, .. } => Some(attached::attached(attachments)),
+                _ => None,
+            })
+            .flatten()
+            .filter(|one| one.picture && !self.conversation.pictures.contains_key(&one.id))
+            .map(|one| one.id)
+            .collect();
+        for id in wanted {
+            self.load_picture(id);
+        }
+    }
+
+    fn load_picture(&mut self, id: String) {
+        self.conversation
+            .pictures
+            .insert(id.clone(), Loaded::Loading);
+        self.call(attached::ask(&id), move |main, answer| match answer {
+            Ok(value) => match attached::address(&value) {
+                Some(path) => {
+                    let source = Source::Path(path.to_owned());
+                    main.get_file(source, small, move |main, file| match file {
+                        Ok(file) => main.keep_picture(&id, Some(file)),
+                        Err(refusal) => main.without_picture(&id, &refusal),
+                    });
+                }
+                None => main.keep_picture(&id, None),
+            },
+            Err(refusal) => main.without_picture(&id, &refusal),
+        });
+    }
+
+    /// Only the server's "no" is for good; after anything else it is asked again.
+    fn without_picture(&mut self, id: &str, refusal: &Refusal) {
+        if refusal.tag == NOT_REACHED {
+            self.conversation.pictures.remove(id);
+        } else {
+            self.keep_picture(id, None);
+        }
+    }
+
+    /// What came for a picture that was asked for: its file with its pixels, or nothing.
+    fn keep_picture(&mut self, id: &str, file: Option<File>) {
+        // Another thread is open now.
+        let Some(slot) = self.conversation.pictures.get_mut(id) else {
+            return;
+        };
+        let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
+        *slot = picture.map_or(Loaded::Gone, Loaded::Ready);
+        self.conversation.arrived += 1;
+    }
+
+    /// [`Main::keep_picture`] for a picture of a scene, which has no server.
+    pub fn keep_picture_file(&mut self, id: &str, bytes: Vec<u8>) {
+        let decoded = small(&bytes);
+        let bytes = bytes.into();
+        self.keep_picture(id, Some(File { bytes, decoded }));
+    }
+
+    pub fn preview_picture(&mut self, id: &str) {
+        let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
+            return;
+        };
+        let picture = picture.clone();
+        let file = Source::File(Arc::clone(&picture.file));
+        let name = self.thread().and_then(|thread| {
+            { thread.items.iter() }.find_map(|item| match &item.kind {
+                Kind::User { attachments, .. } => attached::attached(attachments)
+                    .into_iter()
+                    .find(|one| one.id == id)
+                    .map(|one| one.name),
+                _ => None,
+            })
+        });
+        let name = name.unwrap_or_default();
+        let id = id.to_owned();
+        self.conversation.preview = Some(Preview {
+            id: id.clone(),
+            name,
+            picture,
+        });
+        self.get_file(file, large, move |main, file| {
+            let preview = main.conversation.preview.as_mut();
+            if let Some(preview) = preview.filter(|preview| preview.id == id)
+                && let Ok(File {
+                    bytes,
+                    decoded: Some(decoded),
+                }) = file
+            {
+                preview.picture = Picture::of(bytes, decoded);
+            }
+        });
+    }
+
+    #[must_use]
+    pub fn previewed(&self) -> Option<(&str, &Picture)> {
+        let preview = self.conversation.preview.as_ref();
+        preview.map(|preview| (preview.name.as_str(), &preview.picture))
+    }
+
+    pub fn close_preview(&mut self) {
+        self.conversation.preview = None;
+    }
+
+    fn folder(&self) -> Option<String> {
+        let row = self.thread_row()?;
+        Some(row.cwd.clone()).filter(|cwd| !cwd.is_empty())
+    }
+
+    /// Opens the file a link of a message names, in the panel. False when it names none.
+    pub fn open_link(&mut self, href: &str) -> bool {
+        let Some(cwd) = self.folder() else {
+            return false;
+        };
+        let Some(target) = file_link::target(href, &cwd) else {
+            return false;
+        };
+        // Read again: the agent may have changed it since.
+        self.conversation.files.remove(&(cwd, target.path.clone()));
+        match target.line {
+            Some(line) => self.conversation.lines.insert(target.path.clone(), line),
+            None => self.conversation.lines.remove(&target.path),
+        };
+        self.conversation.jump = target.line;
+        self.open_surface(Surface::File(target.path));
+        true
+    }
+
+    /// Reads the file of the tab that is shown, if it is not here.
+    pub(super) fn load_shown_file(&mut self) {
+        let Some(Surface::File(path)) = self.surface() else {
+            return;
+        };
+        let path = path.clone();
+        let Some(cwd) = self.folder() else {
+            return;
+        };
+        let key = (cwd, path);
+        if self.conversation.files.contains_key(&key) {
+            return;
+        }
+        let call = file_link::read(&key.0, &key.1);
+        self.conversation.files.insert(key.clone(), Opened::Loading);
+        self.call(call, move |main, answer| match answer {
+            Ok(value) => main.keep_file(key, &value),
+            // Asked again when the connection is back.
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                main.conversation.files.remove(&key);
+            }
+            Err(refusal) => {
+                main.conversation
+                    .files
+                    .insert(key, Opened::Failed(refusal.text));
+            }
+        });
+    }
+
+    fn keep_file(&mut self, key: (String, String), answer: &Value) {
+        let opened = match file_link::contents(answer) {
+            Some((contents, truncated)) => Opened::Ready {
+                lines: contents.lines().map(str::to_owned).collect(),
+                truncated,
+            },
+            None => Opened::Failed("The file cannot be read.".to_owned()),
+        };
+        self.conversation.files.insert(key, opened);
+    }
+
+    pub(super) fn forget_file(&mut self, path: &str) {
+        if let Some(cwd) = self.folder() {
+            self.conversation.files.remove(&(cwd, path.to_owned()));
+        }
+    }
+
+    #[must_use]
+    pub fn opened_file(&self, path: &str) -> Option<&Opened> {
+        let key = (self.folder()?, path.to_owned());
+        self.conversation.files.get(&key)
+    }
+
+    #[must_use]
+    pub fn opened_line(&self, path: &str) -> Option<u32> {
+        self.conversation.lines.get(path).copied()
+    }
+
+    /// The line to scroll to now, once.
+    pub(super) fn take_jump(&mut self) -> Option<u32> {
+        let Some(Surface::File(path)) = self.surface() else {
+            return None;
+        };
+        match self.opened_file(path) {
+            Some(Opened::Ready { .. }) => self.conversation.jump.take(),
+            _ => None,
+        }
     }
 
     pub fn dismiss_failure(&mut self) {

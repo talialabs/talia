@@ -7,7 +7,7 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_model::*;
-use talia_provider::StartTurn;
+use talia_provider::{StartTurn, TurnMessage};
 
 use super::again::{Again, Attempts};
 use super::failure::{LatestFailure, Retry};
@@ -59,6 +59,7 @@ pub(crate) struct PendingSteer {
     pub thread: ThreadId,
     pub run: RunId,
     pub message: MessageId,
+    pub words: Arc<TurnMessage>,
 }
 
 pub(super) struct Turn {
@@ -120,6 +121,8 @@ pub(super) struct Turn {
     /// The speed that was chosen while it ran.
     pub service_tier: Option<String>,
     pub steers: IndexMap<String, PendingSteer>,
+    /// The last steer Codex recorded.
+    pub last_steer: Option<Arc<TurnMessage>>,
     pub carried_recorded: bool,
     /// A Stop is under way.
     pub interrupting: bool,
@@ -174,6 +177,7 @@ impl Turn {
             again: None,
             service_tier: None,
             steers: IndexMap::new(),
+            last_steer: None,
             carried_recorded: false,
             interrupting: false,
             input,
@@ -186,6 +190,10 @@ impl Turn {
         let mut told = Self::new(input, &self.native, &self.native_thread, self.started_at);
         told.failure.clone_from(&self.failure);
         told.hook_stop.clone_from(&self.hook_stop);
+        told.attempts = self.attempts;
+        told.model_output = self.model_output;
+        told.service_tier.clone_from(&self.service_tier);
+        told.last_steer.clone_from(&self.last_steer);
         told
     }
 

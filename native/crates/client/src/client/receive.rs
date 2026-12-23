@@ -15,8 +15,9 @@ impl Worker {
                 let mut changed = false;
                 for value in values {
                     // An item this client cannot read must not hide the others.
-                    if let Ok(item) = serde_json::from_str::<ShellItem>(value.get()) {
-                        changed |= self.shell.apply(item);
+                    match serde_json::from_str::<ShellItem>(value.get()) {
+                        Ok(item) => changed |= self.shell.apply(item),
+                        Err(_) => self.shell.unread(),
                     }
                 }
                 if changed {
@@ -200,11 +201,6 @@ impl Worker {
                 cwd,
                 preview: value.as_ref().and_then(vcs::preview),
             }),
-            Origin::Config => {
-                let catalog = Arc::new(Catalog::read(&value?));
-                self.publish(|view| view.catalog = catalog);
-                None
-            }
             Origin::Branches { cwd } => {
                 let branches = Arc::new((cwd, catalog::branches(&value?)));
                 self.publish(|view| view.branches = branches);
@@ -240,7 +236,7 @@ impl Worker {
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.
-            Origin::Config | Origin::Branches { .. } | Origin::Diff { .. } => {}
+            Origin::Branches { .. } | Origin::Diff { .. } => {}
         }
     }
 }

@@ -3,6 +3,7 @@
 
 mod adapters;
 mod auto;
+pub mod cache;
 mod claude;
 pub mod config;
 mod disabled;
@@ -32,10 +33,11 @@ use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions, Want,
 };
 use talia_claude::ClaudeModels;
-use talia_contracts::{DateTimeUtc, ProviderInstanceId};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    AgentDownloads, BrokenRuntimes, DriverList, Env, InstanceUsage, ProviderSnapshot,
-    ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
+    AgentDownloads, BrokenRuntimes, CheckpointScopes, DriverList, Env, InstanceModes,
+    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader,
+    UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -61,6 +63,19 @@ fn decode<T: DeserializeOwned>(value: Value) -> Option<T> {
 
 fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
     list.into_iter().filter_map(decode).collect()
+}
+
+/// A thread in a mode its instance does not offer runs in the asking one.
+#[async_trait]
+impl InstanceModes for Snapshots {
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode> {
+        let found = self.current().into_iter();
+        let mut found = found.filter(|snapshot| snapshot.instance_id == *instance);
+        let modes = found
+            .next()
+            .and_then(|snapshot| snapshot.supported_runtime_modes);
+        modes.flatten().map_or_else(Vec::new, |modes| modes.0)
+    }
 }
 
 #[async_trait]
@@ -176,6 +191,7 @@ impl Feature for ProvidersFeature {
         let models = app.wants::<ClaudeModels>();
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
+        let worktrees = app.wants::<dyn WorktreeRestore>();
         let settings = settings_of(reader.clone());
         app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
             Arc::clone(&settings),
@@ -201,6 +217,10 @@ impl Feature for ProvidersFeature {
                 let maintenance = Maintenance::new(registry, clock);
                 maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
                 providers.look_for_releases(Arc::new(maintenance));
+                providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(worktrees) = worktrees.get() {
+                    providers.know_worktrees(Arc::clone(worktrees));
+                }
                 providers
             }))
         });
@@ -244,9 +264,14 @@ fn serve(
     reader: Want<dyn SettingsReader>,
 ) {
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
+    app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
     app.provides::<dyn BrokenRuntimes>(Arc::new(Refusals(Arc::clone(&providers))));
-    app.unary(REFRESH, Refresh(Arc::clone(&providers)));
+    let refresh = Refresh {
+        providers: Arc::clone(&providers),
+        checkpoints: app.wants::<dyn CheckpointScopes>(),
+    };
+    app.unary(REFRESH, refresh);
     let updates = Arc::new(maintain::Updates {
         sessions: app.wants::<dyn Sessions>(),
         runner: OnceLock::new(),
