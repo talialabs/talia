@@ -326,6 +326,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
     ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
+    ("terminal-link", |app| terminal_scenes::link(app, false)),
+    ("terminal-link-dark", |app| terminal_scenes::link(app, true)),
     ("terminal-find", |app| terminal_scenes::find(app, false)),
     ("terminal-find-dark", |app| terminal_scenes::find(app, true)),
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),

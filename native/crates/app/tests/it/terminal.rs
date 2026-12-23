@@ -877,3 +877,124 @@ fn a_terminal_is_still_there_after_the_server_was_away() {
     }
     real.end();
 }
+
+/// Where the pointer is on a cell of the grid, told from where the cursor is drawn.
+fn cell_at(runtime: &Runtime<App>, col: u8, row: u8) -> (f32, f32) {
+    let (x, y) = runtime.find("cursor").expect("a cursor");
+    let main = runtime.state.main().expect("main");
+    let screen = &main.terminal("term-1").expect("a terminal").screen;
+    let cursor = screen.cursor.expect("a cursor");
+    let wide = main.terminal.cell_width().expect("measured");
+    let across = f32::from(col) - f32::from(u8::try_from(cursor.col).expect("near"));
+    let down = f32::from(row) - f32::from(u8::try_from(cursor.row).expect("near"));
+    (x + across * wide, y + down * 17.0)
+}
+
+/// Answers the last call of one method.
+fn answer_last(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let number = { actions.iter().rev() }
+            .find_map(|action| match action {
+                Action::Call { number, call } if call.method == method => Some(*number),
+                _ => None,
+            })
+            .expect("such a call");
+        let answer = Ok(value);
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+fn press_at(runtime: &mut Runtime<App>, (x, y): (f32, f32)) {
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn a_path_is_a_link_once_the_server_says_the_file_is_there() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.update(|app, _| {
+        let config = json!({"availableEditors": ["vscode"]});
+        app.main_mut().expect("main").set_config(&config);
+    });
+    settle(&mut runtime);
+    let path = cell_at(&runtime, 25, 4);
+    runtime.pointer_move(path.0, path.1);
+    settle(&mut runtime);
+    let asked = calls(&runtime, "filesystem.getMetadata");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["paths"], json!(["/work/lighthouse/src/lib.rs"]));
+    assert!(runtime.find("link:4").is_none());
+
+    let entries = json!({"entries": [{"kind": "file"}]});
+    answer_last(&mut runtime, "filesystem.getMetadata", entries);
+    assert!(runtime.find("link:4").is_some());
+    press_at(&mut runtime, path);
+    let opened = calls(&runtime, "shell.openInEditor");
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0]["cwd"], "/work/lighthouse/src/lib.rs");
+    assert_eq!(opened[0]["editor"], "vscode");
+    // Nothing is typed, and nothing is selected.
+    assert_eq!(typed(&runtime), "");
+    assert!(runtime.find("selected:4").is_none());
+
+    // Elsewhere there is no link.
+    let words = cell_at(&runtime, 1, 4);
+    runtime.pointer_move(words.0, words.1);
+    settle(&mut runtime);
+    assert!(runtime.find("link:4").is_none());
+}
+
+#[test]
+fn a_path_that_is_no_file_is_no_link_and_an_early_click_waits() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.update(|app, _| {
+        let config = json!({"availableEditors": ["vscode"]});
+        app.main_mut().expect("main").set_config(&config);
+    });
+    settle(&mut runtime);
+    let path = cell_at(&runtime, 25, 4);
+    press_at(&mut runtime, path);
+    assert!(calls(&runtime, "shell.openInEditor").is_empty());
+    let entries = json!({"entries": [{"kind": "file"}]});
+    answer_last(&mut runtime, "filesystem.getMetadata", entries);
+    assert_eq!(calls(&runtime, "shell.openInEditor").len(), 1);
+
+    // Off it, and back: it is asked again, and now the file is gone.
+    let words = cell_at(&runtime, 1, 4);
+    runtime.pointer_move(words.0, words.1);
+    runtime.pointer_move(path.0, path.1);
+    settle(&mut runtime);
+    let entries = json!({"entries": [null]});
+    answer_last(&mut runtime, "filesystem.getMetadata", entries);
+    assert!(runtime.find("link:4").is_none());
+    press_at(&mut runtime, path);
+    assert_eq!(calls(&runtime, "shell.openInEditor").len(), 1);
+}
+
+#[test]
+fn clear_sends_the_shells_own_key() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click(SCREEN);
+    let ctrl = Mods {
+        cmd: true,
+        ctrl: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Command('l'), ctrl);
+    let command = Mods {
+        cmd: true,
+        logo: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Command('k'), command);
+    assert_eq!(typed(&runtime), "\x0c\x0c");
+}

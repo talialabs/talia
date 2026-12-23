@@ -11,6 +11,10 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color as Ansi, CursorShape, NamedColor, Processor, Rgb};
 
+mod links;
+
+pub use links::Reading;
+
 use super::context;
 use super::search::occurrences;
 

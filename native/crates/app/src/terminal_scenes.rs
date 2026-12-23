@@ -69,6 +69,17 @@ pub fn find(app: &mut App, dark: bool) {
     main.terminal_find_changed("term-1");
 }
 
+/// The pointer over a path that the server has found.
+pub fn link(app: &mut App, dark: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.terminal_point("term-1", 25, 4);
+    if let Some(number) = last(main, false) {
+        let answer = Ok(json!({"entries": [{"kind": "file"}]}));
+        main.heard(Event::Answered { number, answer });
+    }
+}
+
 /// The menu of a right click, with every line selected.
 pub fn menu(app: &mut App, dark: bool) {
     terminal(app, dark);

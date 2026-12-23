@@ -1,6 +1,7 @@
 //! Terminals one can type in: the requests, and what their answers mean.
 
 pub mod context;
+pub mod links;
 pub mod search;
 mod vt;
 
@@ -8,7 +9,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub use vt::{
-    Color, Cursor, Key, Match, Mods, Pointer, Row, Run, Screen, Select, Shape, Size, Style, Vt,
+    Color, Cursor, Key, Match, Mods, Pointer, Reading, Row, Run, Screen, Select, Shape, Size,
+    Style, Vt,
 };
 
 /// The longest `data` of one `terminal.write`, in UTF-16 units (`TERMINAL_WRITE_MAX_LENGTH`).

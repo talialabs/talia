@@ -4,12 +4,13 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerPress, TextEdit, TextStyle, Tx,
-    WheelEvent, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, TextStyle,
+    Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
+use crate::app::notices::Notice;
 use crate::app::terminal::Pressed;
 use crate::app::terminal::select::Find;
 use crate::app::{App, Main, Screen as Page};
@@ -401,6 +402,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         (Some(problem), Some(unrun)) => Some(format!("{problem}\n{unrun}")),
         (problem, unrun) => problem.or(unrun),
     };
+    let link = main.terminal_link(terminal);
     // One line, as wide as its letters.
     let probe = {
         let of = terminal.to_owned();
@@ -432,7 +434,30 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .grow(1.0)
         .min_h(0.0)
         .clip_rounded(0.0)
-        .cursor(Cursor::Text)
+        .cursor(if link.is_some() {
+            Cursor::Pointer
+        } else {
+            Cursor::Text
+        })
+        .on_pointer_move_local({
+            let (screen, of) = (screen.clone(), terminal.to_owned());
+            move |app: &mut App, event: PointerEvent, _: &mut Tx| {
+                if let (Some(main), Some(screen)) = (app.main_mut(), &screen) {
+                    let (col, row, _) = cell(screen, wide, event.x, event.y);
+                    main.terminal_point(&of, col, row);
+                }
+            }
+        })
+        .on_hover_change({
+            let of = terminal.to_owned();
+            move |app: &mut App, over: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut()
+                    && !over
+                {
+                    main.terminal_unpoint(&of);
+                }
+            }
+        })
         .on_layout(move |app: &mut App, rect: [f32; 4]| {
             if let Some(main) = app.main_mut() {
                 main.terminal_dark(&laid, dark);
@@ -460,7 +485,13 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                         };
                         main.terminal_drag(&pointer, at, past);
                     }
-                    Phase::Up => main.terminal_release(&pointer, at),
+                    Phase::Up => {
+                        if let Some(url) = main.terminal_release(&pointer, at)
+                            && tx.open_url(&url).is_err()
+                        {
+                            main.notify(Notice::error("Unable to open link").text(url));
+                        }
+                    }
                 }
             }
         })
@@ -510,6 +541,16 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             .zip(&screen.rows)
             .flat_map(|(at, row)| line(look, row, at, wide));
         grid = grid.children(rows).children(cursor(look, screen, wide));
+        for &(row, from, to) in link.iter().flat_map(|spans| spans.iter()) {
+            let left = PAD_X + f32::from(from) * wide;
+            let top = PAD_Y + f32::from(row) * LINE + LINE - 2.0;
+            grid = grid.child(
+                el().key(format!("link:{row}"))
+                    .absolute(left, top)
+                    .size(f32::from(to - from) * wide, 1.0)
+                    .fill(look.text),
+            );
+        }
     }
     let problem = problem.map(|problem| {
         row()
