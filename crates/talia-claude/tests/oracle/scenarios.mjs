@@ -1616,6 +1616,12 @@ export const scenarios = [
     stderr: "",
     interrupted: false,
   }),
+  {
+    ...base,
+    name: "a warm process with a command in the background is kept",
+    steps: [hello, { transcript: [...written, typed] }, again()],
+    play: [[inBackground("Started."), answer(11, "Hi again.")]],
+  },
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
   compacts("nothing to compact", {}, [
