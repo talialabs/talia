@@ -660,6 +660,7 @@ pub struct TurnItem {
     // Subagents, with `result` above.
     pub subagent_id: Option<String>,
     pub child_thread_id: Option<String>,
+    pub remote_child: Option<crate::thread::agent::Remote>,
     pub progress: Option<String>,
     pub provider_instance_id: Option<String>,
     pub driver: Option<String>,

@@ -145,6 +145,7 @@ enum Forge {
     GitLab,
     Forgejo,
     Bitbucket,
+    CursorOrigin,
     /// A forge whose pull request URLs this does not write.
     Other,
 }
@@ -182,7 +183,8 @@ fn forge_of_public_host(host: &str) -> Option<Forge> {
         "gitlab.com" => Some(Forge::GitLab),
         "codeberg.org" => Some(Forge::Forgejo),
         "bitbucket.org" => Some(Forge::Bitbucket),
-        "git.cafe" | "origin.cursor.com" | "source.tanstack.com" => Some(Forge::Other),
+        "origin.cursor.com" => Some(Forge::CursorOrigin),
+        "git.cafe" | "source.tanstack.com" => Some(Forge::Other),
         _ => None,
     }
 }
@@ -203,6 +205,7 @@ pub(super) fn remote(project: Option<&OrchestrationProjectShell>) -> Option<Remo
             "gitlab" => Some(Forge::GitLab),
             "forgejo" => Some(Forge::Forgejo),
             "bitbucket" => Some(Forge::Bitbucket),
+            "cursor-origin" => Some(Forge::CursorOrigin),
             "unknown" => None,
             _ => Some(Forge::Other),
         }
@@ -255,7 +258,7 @@ fn fits(forge: Forge, repository: &str) -> bool {
 
 fn written_url(forge: Forge, origin: &str, repository: &str, number: u64) -> Option<String> {
     let route = match forge {
-        Forge::GitHub => "pull",
+        Forge::GitHub | Forge::CursorOrigin => "pull",
         Forge::GitLab => "-/merge_requests",
         Forge::Forgejo => "pulls",
         Forge::Bitbucket => "pull-requests",
@@ -348,7 +351,11 @@ pub(super) fn resolve(
     let remote_url = remote
         .as_ref()
         .map(|remote| remote.identity.locator.remote_url.as_str());
-    let origin = web_origin(&host, remote_url);
+    let origin = match forge {
+        // Its pages are not on its git host.
+        Forge::CursorOrigin => "https://cursor.com/codebase".to_owned(),
+        _ => web_origin(&host, remote_url),
+    };
     let url =
         written_url(forge, &origin, &repository, number).ok_or(TargetError::RepositoryInvalid)?;
     Ok(Target {
@@ -893,5 +900,29 @@ impl Tool for PullRequestTool {
         };
         let result = self.run(&call.caller, &call.arguments).await?;
         Ok(output(name, &result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::resolve;
+
+    #[test]
+    fn a_pull_request_on_origin_is_named_by_its_page() {
+        let named = |input: Value| {
+            let target = resolve(input.as_object().unwrap(), None).ok().unwrap();
+            (target.key.host, target.key.repository, target.url)
+        };
+        let page = "https://cursor.com/codebase/acme/web/pull/4";
+        let host = json!({ "host": "origin.cursor.com", "repository": "Acme/Web", "number": 4 });
+        let wanted = (
+            "origin.cursor.com".to_owned(),
+            "acme/web".to_owned(),
+            page.to_owned(),
+        );
+        assert_eq!(named(host), wanted);
+        assert_eq!(named(json!({ "url": page })), wanted);
     }
 }

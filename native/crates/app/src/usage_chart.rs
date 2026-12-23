@@ -47,7 +47,9 @@ pub(crate) fn written(metric: Metric, value: f64) -> String {
 fn name(window: &Window, period: &Period) -> String {
     match period {
         Period::Day(day) => usage::day_short(day),
-        Period::Hour(at) => usage::hour_short(*at, &window.zone(), true),
+        Period::Hour(at) => {
+            usage::hour_short(*at, &window.zone(), talia_native_client::time::hour12())
+        }
     }
 }
 

@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod identity;
+mod noticed;
 mod prompt;
 #[cfg(target_os = "linux")]
 mod scope;

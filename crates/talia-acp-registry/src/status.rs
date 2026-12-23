@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use crate::accounts::Record;
 use crate::agents::Shared;
 use crate::configuration::{self, auth_methods};
+use crate::devin;
 use crate::launch;
 use crate::live::{self, Live};
 use crate::settings::{Instance, Source};
@@ -282,6 +283,9 @@ impl Status {
         });
         if self.instance.enabled && inspection.is_ready() {
             self.lay_over(&mut shown);
+        }
+        if devin::is_started(&self.instance) {
+            shown["supportedRuntimeModes"] = json!(devin::MODES);
         }
         self.show_sign_in(&mut shown);
         self.show_page(&mut shown);
@@ -636,6 +640,33 @@ mod tests {
             assert_eq!(status.fresh(1_000).is_some(), change.is_none(), "{at}");
         }
         assert_eq!(agent.processes(), 4);
+    }
+
+    #[test]
+    fn only_devin_says_which_modes_it_has() {
+        let folder = tempfile::tempdir().unwrap();
+        let modes = |config: Value| {
+            let entry = json!({ "config": config });
+            let instance = Instance::read(&entry, &Default::default(), folder.path()).unwrap();
+            let status = Status {
+                record: Record::new(folder.path(), "mine", &instance),
+                agents: Shared::absent(),
+                id: "mine".to_owned(),
+                instance: Arc::new(instance),
+                cwd: folder.path().to_owned(),
+                spawner: Arc::new(Agent::new(|_, _| Reply::Later)),
+                clock: Arc::new(ManualClock::at(1_000)),
+                cache: Arc::default(),
+            };
+            status.pending(1_000)["supportedRuntimeModes"].clone()
+        };
+        let both = json!(["approval-required", "full-access"]);
+        assert_eq!(modes(json!({"agentId": "devin"})), both);
+        assert_eq!(
+            modes(json!({"source": "local", "commandPath": "devin"})),
+            both
+        );
+        assert_eq!(modes(json!({"agentId": "goose"})), Value::Null);
     }
 
     #[test]

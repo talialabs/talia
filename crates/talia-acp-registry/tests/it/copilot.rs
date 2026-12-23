@@ -1,9 +1,9 @@
 //! Copilot's subagents, as upstream reads them (`tests/oracle/copilot.mjs`).
 
 use serde_json::{Value, json};
-use talia_acp::flavor::{Rewrite, SubagentStatus};
+use talia_acp::flavor::{Rewrite, SessionNotice, SubagentStatus};
 use talia_acp::model::{CallStatus, ToolCall};
-use talia_acp_registry::copilot::{Routing, client_meta, subagent};
+use talia_acp_registry::copilot::{Routing, client_meta, notice, subagent};
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixtures/copilot.json")).unwrap()
@@ -32,6 +32,28 @@ fn notifications_say_whose_an_update_is_and_when_a_subagent_ends() {
             assert_eq!(Value::Object(params), step["becomes"], "step {at}");
         }
     }
+}
+
+#[test]
+fn notifications_say_when_copilot_works_is_idle_and_has_compacted() {
+    let fixture = fixture();
+    let mut said = 0;
+    for (at, step) in fixture["steps"].as_array().unwrap().iter().enumerate() {
+        let Some(event) = step.get("event") else {
+            continue;
+        };
+        let noticed = notice("github.com/copilot/sessionEvent", event).map(|(session, notice)| {
+            let word = match notice {
+                SessionNotice::Compacted => "compacted",
+                SessionNotice::Working => "working",
+                SessionNotice::Idle => "idle",
+            };
+            said += 1;
+            json!([session, word])
+        });
+        assert_eq!(noticed.unwrap_or(Value::Null), step["notices"], "step {at}");
+    }
+    assert!(said >= 5);
 }
 
 #[test]
