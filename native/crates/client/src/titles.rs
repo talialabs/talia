@@ -86,6 +86,7 @@ mod tests {
             declined: false,
             pictures: 0,
             viewed: None,
+            changes: Vec::new(),
         }
     }
 

@@ -1,0 +1,498 @@
+//! Only one app runs: a second start hands what it was given to the first and ends.
+//!
+//! Both sides of it lie in the app's own folder, which only its owner can look into
+//! ([`Store::make_folder`] fails for a folder of somebody else). Who holds the lock of
+//! `running.lock` is the app that runs; it takes requests from `running.sock`. The system lets the
+//! lock go however that process ends, so a socket left behind is replaced only when nobody holds it.
+//! Neither a web page nor another user of this machine reaches the socket.
+//!
+//! One line of JSON each way:
+//! `{"version":1,"target":…|null,"activation":…|null}` and `{"version":1,"ok":true}` or
+//! `{"version":1,"ok":false,"message":…}`. `ok` means the window's thread took it, not that it was
+//! queued. With `"leaving":true` the app is quitting, and the caller starts one of its own.
+
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use super::{LONGEST, Request};
+use crate::Store;
+
+/// No line is longer (`MAX_REQUEST_BYTES`).
+const MOST: usize = 64 * 1024;
+/// How long the running app waits for a request.
+const REQUEST: Duration = Duration::from_secs(5);
+/// How long the window's thread has to take what was asked.
+const TAKE: Duration = Duration::from_secs(10);
+/// How long a second start waits for the answer: longer than both of the above.
+const ANSWER: Duration = Duration::from_secs(20);
+/// How long it waits for an app that is just starting, or for one that is quitting to be gone.
+const LEAVING: Duration = Duration::from_secs(10);
+/// How often either looks again.
+const AGAIN: Duration = Duration::from_millis(50);
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wire {
+    version: u8,
+    target: Option<String>,
+    activation: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Reply {
+    version: u8,
+    ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    leaving: bool,
+}
+
+impl Reply {
+    fn of(done: Result<(), String>) -> Self {
+        Self {
+            version: 1,
+            ok: done.is_ok(),
+            message: done.err(),
+            leaving: false,
+        }
+    }
+
+    fn leaving() -> Self {
+        Self {
+            leaving: true,
+            ..Self::of(Err("The app is closing.".to_owned()))
+        }
+    }
+}
+
+/// This process is the app that runs.
+pub struct Primary {
+    /// Without a socket a second start finds the app running and cannot reach it.
+    listener: io::Result<UnixListener>,
+    _lock: File,
+    take_within: Duration,
+    quitting: Arc<AtomicBool>,
+}
+
+pub enum Claim {
+    Run(Primary),
+    /// Another runs: what became of handing it the request.
+    Handed(Result<(), String>),
+}
+
+/// One request on its way to the window's thread.
+pub struct Delivery {
+    /// Set by whoever comes first: the window's thread, or the end of waiting for it.
+    claimed: Arc<AtomicBool>,
+    answer: Sender<Result<(), String>>,
+}
+
+impl Delivery {
+    /// Does what was asked and answers with how it went, unless the caller was told already that
+    /// nothing will happen.
+    pub fn open(self, open: impl FnOnce() -> Result<(), String>) {
+        if !self.claimed.swap(true, Ordering::SeqCst) {
+            // A caller that went away is nobody's concern.
+            drop(self.answer.send(open()));
+        }
+    }
+}
+
+/// What became of one hand-over.
+enum Sent {
+    Done(Result<(), String>),
+    /// The app that was asked is going away without doing it.
+    Leaving,
+}
+
+/// Becomes the app that runs, or hands `request` to the one that does.
+///
+/// # Errors
+/// When there is no lock to be had here; the app then runs without one.
+pub fn claim(store: &Store, request: &Request) -> io::Result<Claim> {
+    store.make_folder()?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(store.folder().join("running.lock"))?;
+    let path = store.folder().join("running.sock");
+    let until = Instant::now() + LEAVING;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => return Err(error),
+        }
+        let unreachable =
+            |why: &io::Error| format!("The app runs already and cannot be reached: {why}");
+        let why = match UnixStream::connect(&path) {
+            Ok(stream) => match send(stream, request) {
+                Sent::Done(done) => return Ok(Claim::Handed(done)),
+                Sent::Leaving => "The app runs already and is closing.".to_owned(),
+            },
+            // No socket can have this path: waiting brings none.
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                return Ok(Claim::Handed(Err(unreachable(&error))));
+            }
+            Err(error) => unreachable(&error),
+        };
+        if Instant::now() >= until {
+            return Ok(Claim::Handed(Err(why)));
+        }
+        std::thread::sleep(AGAIN);
+    }
+    // The lock's file was removed under a running app: whoever answers keeps the socket.
+    if let Ok(stream) = UnixStream::connect(&path)
+        && let Sent::Done(done) = send(stream, request)
+    {
+        return Ok(Claim::Handed(done));
+    }
+    Ok(Claim::Run(Primary {
+        listener: listen(&path),
+        _lock: lock,
+        take_within: TAKE,
+        quitting: Arc::default(),
+    }))
+}
+
+/// The socket, in place of one that was left behind.
+fn listen(path: &Path) -> io::Result<UnixListener> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let listener = UnixListener::bind(path)?;
+    std::fs::set_permissions(path, PermissionsExt::from_mode(0o600))?;
+    Ok(listener)
+}
+
+fn send(mut stream: UnixStream, request: &Request) -> Sent {
+    let gone = |error: &io::Error| {
+        use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+        matches!(error.kind(), BrokenPipe | ConnectionReset | UnexpectedEof)
+    };
+    let wire = Wire {
+        version: 1,
+        target: request.target.clone(),
+        activation: request.activation.clone(),
+    };
+    let line = stream
+        .set_write_timeout(Some(ANSWER))
+        .and_then(|()| write_line(&mut stream, &wire))
+        .and_then(|()| read_line(&mut stream, ANSWER));
+    let line = match line {
+        Ok(line) => line,
+        Err(error) if gone(&error) => return Sent::Leaving,
+        Err(error) => {
+            let why = format!("The app runs already and did not answer: {error}");
+            return Sent::Done(Err(why));
+        }
+    };
+    match serde_json::from_slice::<Reply>(&line) {
+        Ok(Reply { leaving: true, .. }) => Sent::Leaving,
+        Ok(Reply { ok: true, .. }) => Sent::Done(Ok(())),
+        Ok(reply) => Sent::Done(Err(reply.message.unwrap_or_default())),
+        Err(_) => {
+            let why = "The app runs already and its answer makes no sense.";
+            Sent::Done(Err(why.to_owned()))
+        }
+    }
+}
+
+fn write_line(stream: &mut UnixStream, value: &impl Serialize) -> io::Result<()> {
+    let mut line = serde_json::to_vec(value)?;
+    line.push(b'\n');
+    stream.write_all(&line)
+}
+
+/// The first line, if it is whole within `patience` and not too long.
+fn read_line(stream: &mut UnixStream, patience: Duration) -> io::Result<Vec<u8>> {
+    let until = Instant::now() + patience;
+    let mut line = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
+        let read = stream.read(&mut buffer)?;
+        if read == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        let end = buffer[..read].iter().position(|byte| *byte == b'\n');
+        line.extend_from_slice(&buffer[..end.unwrap_or(read)]);
+        if line.len() > MOST {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "too large"));
+        }
+        if end.is_some() {
+            return Ok(line);
+        }
+    }
+}
+
+fn request_of(line: &[u8]) -> Option<Request> {
+    let wire: Wire = serde_json::from_slice(line).ok()?;
+    let fits =
+        |text: &Option<String>, most: usize| text.as_ref().is_none_or(|text| text.len() <= most);
+    let known = wire.version == 1 && fits(&wire.target, LONGEST) && fits(&wire.activation, 512);
+    known.then_some(Request {
+        target: wire.target,
+        activation: wire.activation,
+    })
+}
+
+impl Primary {
+    /// To be set when the app begins to quit: who asks after that starts an app of its own.
+    #[must_use]
+    pub fn quitting(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.quitting)
+    }
+
+    /// Why a second start cannot reach this app, if it cannot.
+    #[must_use]
+    pub fn trouble(&self) -> Option<&io::Error> {
+        self.listener.as_ref().err()
+    }
+
+    /// Takes requests until the process ends, and holds the lock as long. Blocks: for a thread of
+    /// its own. `take` passes a request on to the window's thread, which opens it through the
+    /// [`Delivery`].
+    pub fn serve(self, mut take: impl FnMut(Request, Delivery)) {
+        let Ok(listener) = &self.listener else {
+            loop {
+                std::thread::park();
+            }
+        };
+        for stream in listener.incoming() {
+            match stream {
+                // A caller that goes away is nobody's concern.
+                Ok(stream) => drop(self.answer(stream, &mut take)),
+                Err(_) => std::thread::sleep(Duration::from_secs(1)),
+            }
+        }
+    }
+
+    fn answer(
+        &self,
+        mut stream: UnixStream,
+        take: &mut impl FnMut(Request, Delivery),
+    ) -> io::Result<()> {
+        stream.set_write_timeout(Some(REQUEST))?;
+        let request = read_line(&mut stream, REQUEST)
+            .ok()
+            .and_then(|line| request_of(&line));
+        let Some(request) = request else {
+            let refused = Reply::of(Err("The request is invalid.".to_owned()));
+            return write_line(&mut stream, &refused);
+        };
+        if self.quitting.load(Ordering::SeqCst) {
+            return write_line(&mut stream, &Reply::leaving());
+        }
+        let claimed = Arc::<AtomicBool>::default();
+        let (answer, answered) = mpsc::channel();
+        take(
+            request,
+            Delivery {
+                claimed: Arc::clone(&claimed),
+                answer,
+            },
+        );
+        // The next caller does not wait for this one's answer.
+        let (within, quitting) = (self.take_within, self.quitting());
+        std::thread::spawn(move || {
+            let reply = wait(&answered, &claimed, &quitting, within);
+            drop(write_line(&mut stream, &reply));
+        });
+        Ok(())
+    }
+}
+
+fn wait(
+    answered: &Receiver<Result<(), String>>,
+    claimed: &AtomicBool,
+    quitting: &AtomicBool,
+    within: Duration,
+) -> Reply {
+    let until = Instant::now() + within;
+    loop {
+        // Given up only if the window's thread has not begun.
+        if quitting.load(Ordering::SeqCst) && !claimed.swap(true, Ordering::SeqCst) {
+            return Reply::leaving();
+        }
+        match answered.recv_timeout(AGAIN) {
+            Ok(done) => return Reply::of(done),
+            // Dropped unopened: there is no window any more.
+            Err(RecvTimeoutError::Disconnected) => return Reply::leaving(),
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if Instant::now() >= until && !claimed.swap(true, Ordering::SeqCst) {
+            let why = "The app runs already and does not respond.";
+            return Reply::of(Err(why.to_owned()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    fn asking(target: &str) -> Request {
+        Request {
+            target: Some(target.to_owned()),
+            activation: None,
+        }
+    }
+
+    fn said(path: &Path, bytes: &[u8]) -> String {
+        let mut stream = UnixStream::connect(path).expect("a socket");
+        // The answer to what is too long comes before all of it is read.
+        let _ = stream.write_all(bytes);
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        answer
+    }
+
+    fn first(store: &Store) -> Primary {
+        match claim(store, &Request::default()) {
+            Ok(Claim::Run(primary)) => primary,
+            _ => panic!("the first start runs"),
+        }
+    }
+
+    /// Serves as a window's thread that takes everything at once.
+    fn serving(primary: Primary) -> mpsc::Receiver<Request> {
+        let (sender, taken) = mpsc::channel();
+        std::thread::spawn(move || {
+            primary.serve(move |request, delivery| {
+                delivery.open(|| sender.send(request).map_err(|error| error.to_string()));
+            });
+        });
+        taken
+    }
+
+    #[test]
+    fn one_app_runs_also_where_no_socket_can_be() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("a".repeat(120)));
+        let running = first(&store);
+        assert!(running.trouble().is_some());
+        let second = claim(&store, &asking("/srv/tower")).expect("a claim");
+        assert!(matches!(second, Claim::Handed(Err(_))));
+        drop(running);
+    }
+
+    #[test]
+    fn a_hung_app_does_not_say_ok_and_opens_nothing_later() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let mut primary = first(&store);
+        primary.take_within = Duration::from_millis(100);
+        // As `AppHandle::update`: queued for a thread that does not look.
+        let (sender, queued) = mpsc::channel();
+        std::thread::spawn(move || {
+            primary.serve(move |_, delivery| drop(sender.send(delivery)));
+        });
+        let second = claim(&store, &asking("/srv/tower")).expect("a claim");
+        assert!(matches!(second, Claim::Handed(Err(why)) if why.contains("does not respond")));
+        queued
+            .recv()
+            .expect("queued")
+            .open(|| panic!("the caller was told that nothing happens"));
+    }
+
+    #[test]
+    fn a_refusal_of_the_window_reaches_the_caller() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let primary = first(&store);
+        std::thread::spawn(move || {
+            primary.serve(|_, delivery| delivery.open(|| Err("Too much.".to_owned())));
+        });
+        let second = claim(&store, &asking("/srv/tower")).expect("a claim");
+        assert!(matches!(second, Claim::Handed(Err(why)) if why == "Too much."));
+    }
+
+    #[test]
+    fn a_start_beside_an_app_that_quits_becomes_the_app() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let primary = first(&store);
+        primary.quitting().store(true, Ordering::SeqCst);
+        let socket = store.folder().join("running.sock");
+        std::thread::spawn(move || {
+            primary.serve(|_, _| panic!("nothing is taken any more"));
+        });
+        let answer = said(
+            &socket,
+            b"{\"version\":1,\"target\":null,\"activation\":null}\n",
+        );
+        assert!(answer.contains("\"leaving\":true"), "{answer}");
+    }
+
+    #[test]
+    fn a_start_waits_for_an_app_that_goes_away() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let primary = first(&store);
+        // Takes one caller and ends without an answer, as a process that exits.
+        std::thread::spawn(move || {
+            let listener = primary.listener.as_ref().expect("a socket");
+            drop(listener.accept());
+            drop(primary);
+        });
+        let second = claim(&store, &asking("/srv/tower")).expect("a claim");
+        assert!(matches!(second, Claim::Run(_)));
+    }
+
+    #[test]
+    fn a_second_start_hands_over_and_a_socket_left_behind_is_replaced() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        store.make_folder().expect("the folder");
+        let socket = store.folder().join("running.sock");
+        // Left behind by an app that was killed.
+        drop(UnixListener::bind(&socket).expect("a socket"));
+
+        let primary = first(&store);
+        let mode = |path: &Path| path.metadata().expect("there").permissions().mode() & 0o777;
+        assert_eq!(mode(store.folder()), 0o700);
+        assert_eq!(mode(&socket), 0o600);
+        let taken = serving(primary);
+
+        let second = claim(&store, &asking("/srv/tower")).expect("a claim");
+        assert!(matches!(second, Claim::Handed(Ok(()))));
+        assert_eq!(taken.recv().expect("a request"), asking("/srv/tower"));
+
+        // With the lock's file gone, whoever answers is still the app that runs.
+        std::fs::remove_file(store.folder().join("running.lock")).expect("removed");
+        let third = claim(&store, &Request::default()).expect("a claim");
+        assert!(matches!(third, Claim::Handed(Ok(()))));
+        assert_eq!(taken.recv().expect("a request"), Request::default());
+
+        for bad in [
+            "open /srv\n".to_owned(),
+            r#"{"version":2,"target":null,"activation":null}"#.to_owned() + "\n",
+            r#"{"version":1,"target":null,"activation":null,"run":"sh"}"#.to_owned() + "\n",
+            format!("{}\n", "a".repeat(MOST + 1)),
+        ] {
+            let answer = said(&socket, bad.as_bytes());
+            assert!(!answer.contains("\"ok\":true"), "{answer}");
+        }
+        assert!(taken.try_recv().is_err());
+    }
+}

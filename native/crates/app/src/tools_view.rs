@@ -1,4 +1,4 @@
-//! What agents are given: MCP servers and saved secrets: what is drawn.
+//! What agents are given: MCP servers: what is drawn.
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{
@@ -42,12 +42,8 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
         .child(agents(look, main, layer).key("mcp-agents"))
 }
 
-pub(crate) fn secrets(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
-}
-
 /// A row that says one thing, with a control at the right.
-fn saying(look: &Look, title: &str, about: Option<El>, control: Option<El>) -> El {
+pub(crate) fn saying(look: &Look, title: &str, about: Option<El>, control: Option<El>) -> El {
     row()
         .px(16.0)
         .py(12.0)
@@ -64,7 +60,7 @@ fn saying(look: &Look, title: &str, about: Option<El>, control: Option<El>) -> E
         .children(control)
 }
 
-fn about(look: &Look, words_: &str) -> El {
+pub(crate) fn about(look: &Look, words_: &str) -> El {
     text(words_.to_owned())
         .font(SMALL.lh(18.0))
         .color(look.muted)

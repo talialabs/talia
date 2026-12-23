@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::thread::{Item, Kind, Status, Tool, ToolKind};
 use crate::titles;
+use crate::wire::FileOperation;
 
 /// What a step was, for its words and its sign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,6 +150,74 @@ fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
         Action::Search => searched(tool).unwrap_or_else(with_subject),
         _ => with_subject(),
     }
+}
+
+/// What an open file change names: the one file it changed, or a line for each change of it (the
+/// web app's `fileChangeInspectorPaths`). A path from the thread's folder is given whole.
+#[must_use]
+pub fn changed(tool: &Tool, root: Option<&str>) -> (Option<String>, Vec<String>) {
+    let whole = |path: &str| whole_path(path, root);
+    let says = |more: &Option<String>| more.as_deref().is_some_and(|more| !more.is_empty());
+    let change = |one: &FileOperation| {
+        let kinds = [&one.file_type, &one.mime_type];
+        let kinds = kinds.into_iter().filter_map(|kind| kind.as_deref());
+        let kinds: Vec<&str> = kinds.filter(|kind| !kind.is_empty()).collect();
+        let kinds = match kinds.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", kinds.join(", ")),
+        };
+        let operation = one.operation.as_deref().unwrap_or_default();
+        let path = whole(&one.path);
+        match one.old_path.as_deref().filter(|old| !old.is_empty()) {
+            Some(old) => format!("{operation} {} → {path}{kinds}", whole(old)),
+            None => format!("{operation} {path}{kinds}"),
+        }
+    };
+    match tool.changes.as_slice() {
+        [] => (Some(whole(&tool.subject)), Vec::new()),
+        // A plain edit of one file is that file.
+        [one]
+            if !says(&one.old_path)
+                && !says(&one.file_type)
+                && !says(&one.mime_type)
+                && matches!(one.operation.as_deref(), Some("update" | "modify")) =>
+        {
+            (Some(whole(&one.path)), Vec::new())
+        }
+        changes => (None, changes.iter().map(change).collect()),
+    }
+}
+
+/// `resolveWorkspaceFilePath`, for Unix and Windows folders.
+fn whole_path(path: &str, root: Option<&str>) -> String {
+    let drive = |path: &str| {
+        let mut signs = path.chars();
+        let letter = signs.next().is_some_and(|sign| sign.is_ascii_alphabetic());
+        letter && signs.next() == Some(':') && matches!(signs.next(), None | Some('/' | '\\'))
+    };
+    let windows = |path: &str| path.starts_with("\\\\") || drive(path);
+    let whole = path.starts_with('/') || path.starts_with("~/") || path.starts_with("~\\");
+    match root.filter(|root| !root.is_empty()) {
+        Some(root) if !whole && !windows(path) => match windows(root) {
+            true => {
+                let root = root.trim_end_matches(['/', '\\']);
+                format!("{root}\\{}", path.replace('/', "\\"))
+            }
+            false => format!("{}/{path}", root.trim_end_matches('/')),
+        },
+        _ => path.to_owned(),
+    }
+}
+
+/// Whether a row's words name the file, by its path or the end of it (`labelNamesFile`).
+#[must_use]
+pub fn names_file(label: &str, path: &str) -> bool {
+    let label = format!(" {} ", label.trim().replace('\\', "/"));
+    let path = path.replace('\\', "/");
+    let tails = std::iter::once(0).chain(path.match_indices('/').map(|(at, _)| at + 1));
+    tails
+        .filter(|start| *start < path.len())
+        .any(|start| label.contains(&format!(" {} ", &path[start..])))
 }
 
 /// Whether the step went wrong.
@@ -300,6 +369,7 @@ mod tests {
             declined: false,
             pictures: 0,
             viewed: None,
+            changes: Vec::new(),
         };
         Arc::new(Item {
             id: subject.into(),
@@ -354,5 +424,37 @@ mod tests {
         assert_eq!(summary(&reads), "Read 2 files");
         assert_eq!(group_sign(&reads), Sign::One(Action::Read));
         assert_eq!(summary(&items[2..4]), "Read 1 file and changed 1 file");
+    }
+
+    /// What `tests/upstream/file-change.mjs` recorded of the web app's own code.
+    #[test]
+    fn a_file_change_names_what_the_web_app_names() {
+        let recorded = include_str!("../tests/upstream/expected/file-change.json");
+        let recorded: serde_json::Value = serde_json::from_str(recorded).unwrap();
+        for case in recorded["changes"].as_array().unwrap() {
+            let tool = Tool {
+                kind: ToolKind::Edit,
+                title: "Edited".into(),
+                subject: case["fileName"].as_str().unwrap().into(),
+                output: String::new(),
+                lines: None,
+                exit_code: None,
+                args: Vec::new(),
+                omitted: false,
+                description: String::new(),
+                declined: false,
+                pictures: 0,
+                viewed: None,
+                changes: serde_json::from_value(case["changes"].clone()).unwrap(),
+            };
+            let (path, lines) = changed(&tool, case["root"].as_str());
+            assert_eq!(path.as_deref(), case["filePath"].as_str(), "{case}");
+            assert_eq!(serde_json::json!(lines), case["lines"], "{case}");
+        }
+        for case in recorded["labels"].as_array().unwrap() {
+            let said = |name: &str| case[name].as_str().unwrap();
+            let names = names_file(said("label"), said("path"));
+            assert_eq!(Some(names), case["names"].as_bool(), "{case}");
+        }
     }
 }

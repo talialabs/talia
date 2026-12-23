@@ -1,5 +1,7 @@
 //! The menu of a thread's row, at the point that was right-clicked.
 
+use std::sync::Arc;
+
 use rune::{El, Tx};
 use rune_kit::{Menu, MenuEntry, MenuItem};
 use talia_native_client::shell::ThreadRow;
@@ -13,6 +15,10 @@ use crate::{composer, sidebar, tabs_view};
 pub const KEY: &str = "thread-menu";
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    // The menu of a row is on the screen of the row's server.
+    let Some((server, main)) = app.screen_with(main, |screen| screen.row_menu().is_some()) else {
+        return;
+    };
     let Some((row, at, open)) = main.row_menu() else {
         return;
     };
@@ -21,13 +27,14 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         format!("Actions for {}", row.title)
     };
+    let of = Arc::clone(&server);
     let mut menu = Menu::new(KEY)
         .label(label)
         .at(at.x, at.y)
         .open(true)
         .focus_return(composer::FIELD)
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .on_close(move |app: &mut App| {
+            if let Some(main) = app.server_mut(&of) {
                 main.close_row_menu();
             }
         });
@@ -38,9 +45,9 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     }
     let entries = if open.only_times {
         for preset in &open.presets {
-            menu = menu.item(time_item(&row.id, preset));
+            menu = menu.item(time_item(&server, &row.id, preset));
         }
-        menu = menu.separator().item(custom_item(&row.id));
+        menu = menu.separator().item(custom_item(&server, &row.id));
         Vec::new()
     } else {
         actions::entries(row, app.now, main.offers())
@@ -48,7 +55,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     for entry in entries {
         // It stands before "Delete", with what hands the thread on.
         if entry.action == RowAction::Delete
-            && let Some(item) = crate::handoff_view::menu_item(main, row)
+            && let Some(item) = crate::handoff_view::menu_item(main, &server, row)
         {
             menu = menu.separator().item(item);
         }
@@ -71,21 +78,22 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         let list = match action {
             RowAction::Snooze => {
                 let times = { open.presets.iter() }
-                    .map(|preset| MenuEntry::item(time_item(&row.id, preset)));
+                    .map(|preset| MenuEntry::item(time_item(&server, &row.id, preset)));
                 let mut times: Vec<MenuEntry> = times.collect();
                 if !times.is_empty() {
                     times.push(MenuEntry::Separator);
                 }
-                times.push(MenuEntry::item(custom_item(&row.id)));
+                times.push(MenuEntry::item(custom_item(&server, &row.id)));
                 Some((Submenu::Snooze, times))
             }
-            RowAction::CopyOther => Some((Submenu::Copy, others(row))),
+            RowAction::CopyOther => Some((Submenu::Copy, others(&server, row))),
             _ => None,
         };
         if let Some((which, list)) = list {
+            let of = Arc::clone(&server);
             let item = item.submenu(list, open.open == Some(which)).on_submenu(
                 move |app: &mut App, open| {
-                    if let Some(main) = app.main_mut() {
+                    if let Some(main) = app.server_mut(&of) {
                         main.show_submenu(which, open);
                     }
                 },
@@ -93,10 +101,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             menu = menu.item(item);
             continue;
         }
+        let of = Arc::clone(&server);
         let item = item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&of) {
                 if action == RowAction::CopyLink {
                     copy(main, tx, &id, Copied::Link);
+                    composer::focus_shown(app, tx);
                     return;
                 }
                 main.row_action(&id, action);
@@ -104,7 +114,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     RowAction::Rename => tx.focus_when_shown(sidebar::RENAME, false),
                     // The question takes the keyboard itself.
                     RowAction::Delete => {}
-                    _ => composer::focus(tx),
+                    _ => composer::focus_shown(app, tx),
                 }
             }
         });
@@ -117,17 +127,17 @@ fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
     if let Some(text) = main.copied(thread, what) {
         tx.copy(text);
     }
-    composer::focus(tx);
 }
 
 /// What "Copy other" holds: the thread's name first, then where it works.
-fn others(row: &ThreadRow) -> Vec<MenuEntry> {
+fn others(server: &Arc<str>, row: &ThreadRow) -> Vec<MenuEntry> {
     let entry = |words: &str, what| {
-        let id = row.id.clone();
+        let (server, id) = (Arc::clone(server), row.id.clone());
         MenuEntry::item(
             MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
+                if let Some(main) = app.server_mut(&server) {
                     copy(main, tx, &id, what);
+                    composer::focus_shown(app, tx);
                 }
             }),
         )
@@ -141,25 +151,26 @@ fn others(row: &ThreadRow) -> Vec<MenuEntry> {
 }
 
 /// The last of the times: a day and a time, or a length, of the user's own.
-fn custom_item(thread: &str) -> MenuItem {
-    let id = thread.to_owned();
+fn custom_item(server: &Arc<str>, thread: &str) -> MenuItem {
+    let (server, id) = (Arc::clone(server), thread.to_owned());
     MenuItem::new("Custom…").on_select(move |app: &mut App| {
         let now = app.now;
-        if let Some(main) = app.main_mut() {
+        if let Some(main) = app.server_mut(&server) {
             main.open_snooze_form(&id, now);
         }
     })
 }
 
 /// One of the times a thread can be snoozed until.
-fn time_item(thread: &str, preset: &Preset) -> MenuItem {
+fn time_item(server: &Arc<str>, thread: &str, preset: &Preset) -> MenuItem {
     let (id, label, when) = (thread.to_owned(), preset.label.clone(), preset.when.clone());
+    let server = Arc::clone(server);
     let preset = preset.clone();
     let mut item = MenuItem::new(label).on_select_tx(move |app: &mut App, tx: &mut Tx| {
         let now = app.now;
-        if let Some(main) = app.main_mut() {
+        if let Some(main) = app.server_mut(&server) {
             main.snooze(&id, &preset, now);
-            composer::focus(tx);
+            composer::focus_shown(app, tx);
         }
     });
     if !when.is_empty() {

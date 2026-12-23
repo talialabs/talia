@@ -329,7 +329,7 @@ pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
         && let Some(main) = app.main_mut()
     {
         main.open_told(&of.thread);
-        crate::composer::focus(tx);
+        crate::composer::focus(main, tx);
     }
 }
 

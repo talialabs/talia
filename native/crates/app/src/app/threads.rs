@@ -29,7 +29,6 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
-use crate::thread::SCROLL;
 
 #[derive(Default)]
 pub struct State {
@@ -38,7 +37,7 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    row_menu: Option<menu::RowMenu>,
+    pub(super) row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
@@ -472,8 +471,8 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
-        let text = self.draft_words().trim().to_owned();
-        let context = self.review_context(&id, &text);
+        let text = self.message_to_send();
+        let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
             thread: id.clone(),
@@ -506,7 +505,7 @@ impl Main {
         self.notice = None;
         self.doubts.remove(&id);
         self.threads.menu = None;
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;
@@ -592,7 +591,7 @@ impl Main {
         let background = self.background_refused(id, reason, may_run);
         // This launch was refused, but an earlier one of this thread may have started it.
         if self.threads.unconfirmed(id).is_some() {
-            self.say_launch_unknown(id, reason);
+            self.say_launch_unknown(id, reason, background);
             self.settle_unanswered();
             return;
         }
@@ -620,9 +619,10 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching.clone());
-        // Started in background and not open: a toast says so.
-        self.background_refused(id, reason, true);
-        self.say_launch_unknown(id, reason);
+        // Started in background and not open: a toast of its own says so, and the field when the
+        // thread is opened.
+        let background = self.background_refused(id, reason, true);
+        self.say_launch_unknown(id, reason, background);
         // The server takes one launch of a thread: what it has, if anything, is the first.
         if let Some(draft) = self.threads.find_mut(id) {
             draft.unconfirmed.get_or_insert(launching);
@@ -631,10 +631,13 @@ impl Main {
         self.settle_unanswered();
     }
 
-    fn say_launch_unknown(&mut self, id: &str, reason: &str) {
+    /// `told`: a toast has said it already.
+    fn say_launch_unknown(&mut self, id: &str, reason: &str, told: bool) {
         let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
         self.doubts.insert(id.to_owned(), said.clone());
-        self.say_in(Some(id), said);
+        if !told {
+            self.say_in(Some(id), said);
+        }
     }
 
     /// The launches that are under way on a screen this one takes the place of: their answers go

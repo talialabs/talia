@@ -6,8 +6,8 @@ use talia_native_client::catalog::{MODES, chosen};
 
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::{icons, model_picker_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -38,7 +38,7 @@ fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
         .radius(6.0)
         .items_center()
         .children(sign.map(|sign| icon(sign, 13.0).color(tint)))
-        .child(text(words).font(TINY_MEDIUM).color(look.muted))
+        .children((!words.is_empty()).then(|| text(words).font(TINY_MEDIUM).color(look.muted)))
 }
 
 /// A part of the line that opens a list.
@@ -48,22 +48,38 @@ fn opens(
     menu: Menu,
     name: &str,
     sign: Option<&'static Icon>,
-    words: &str,
+    (words, shown): (&str, &str),
 ) -> El {
-    part(look, sign, words)
+    let hint = shown.is_empty().then(|| words.to_owned());
+    let part = part(look, sign, shown);
+    { hint.into_iter() }
+        .fold(part, El::help)
         .key(name.to_lowercase())
         .role("button")
         .focusable(true)
         .label(format!("{name}: {words}"))
         .expanded(main.menu() == Some(menu))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu(menu);
+                // The list of models is searched at once.
+                if main.menu() == Some(Menu::Model) {
+                    tx.focus_when_shown(model_picker_view::SEARCH, false);
+                }
             }
         })
 }
 
-pub fn line(look: &Look, main: &Main, details: bool) -> El {
+/// `narrow`: the names of the choices are left to the screen reader and the hint.
+pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
+    let opens = |menu, name: &str, sign, words: &str| {
+        let shown = if narrow && menu != Menu::Model {
+            ""
+        } else {
+            words
+        };
+        opens(look, main, menu, name, sign, (words, shown))
+    };
     let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
     let Some((thread, selection)) = main.thread_row().zip(main.selection()) else {
         return line;
@@ -86,39 +102,14 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
         &icons::AGENT
     };
     let here = !details && !thread.cwd.is_empty();
-    let branch = main.branch().filter(|_| here).map(|words| {
-        opens(
-            look,
-            main,
-            Menu::Branch,
-            "Branch",
-            Some(&icons::BRANCH),
-            words,
-        )
-        .shrink()
-    });
+    let branch = main
+        .branch()
+        .filter(|_| here)
+        .map(|words| opens(Menu::Branch, "Branch", Some(&icons::BRANCH), words).shrink());
     line.children(branch)
+        .child(opens(Menu::Model, "Model", Some(agent), model_words))
+        .children(option.map(|words| opens(Menu::Options, "Effort", Some(&icons::GAUGE), words)))
         .child(opens(
-            look,
-            main,
-            Menu::Model,
-            "Model",
-            Some(agent),
-            model_words,
-        ))
-        .children(option.map(|words| {
-            opens(
-                look,
-                main,
-                Menu::Options,
-                "Effort",
-                Some(&icons::GAUGE),
-                words,
-            )
-        }))
-        .child(opens(
-            look,
-            main,
             Menu::Access,
             "Access",
             Some(access_sign(access)),
@@ -172,31 +163,9 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let menu = main.menu()?;
     let selection = main.selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
-    let providers = &main.catalog().providers;
     let mut rows = Vec::new();
     let name = match menu {
-        Menu::Model => {
-            for one in providers {
-                // A name over each provider's models, once there is a choice of providers.
-                if providers.len() > 1 {
-                    rows.push(heading(look, &one.name));
-                }
-                let own = one.instance == selection.instance_id;
-                for model in &one.models {
-                    let (instance, slug) = (one.instance.clone(), model.slug.clone());
-                    let on = own && model.slug == selection.model;
-                    let key = if own {
-                        format!("model:{slug}")
-                    } else {
-                        format!("model:{instance}:{slug}")
-                    };
-                    rows.push(item(look, key, &model.name, on, move |main| {
-                        main.choose_model(&instance, &slug);
-                    }));
-                }
-            }
-            "Model"
-        }
+        Menu::Model => return Some(model_picker_view::view(look, main)),
         Menu::Options => {
             let traits = main
                 .catalog()

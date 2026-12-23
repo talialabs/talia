@@ -185,6 +185,27 @@ impl Detail {
         }
     }
 
+    /// Of an answer of `orchestration.getTurnItem`, for a thread that is not the open one.
+    #[must_use]
+    pub fn answered(answer: serde_json::Value) -> Self {
+        #[derive(serde::Deserialize)]
+        struct Answered {
+            item: Option<TurnItem>,
+        }
+        match serde_json::from_value::<Answered>(answer) {
+            Ok(answered) => Self::of(answered.item),
+            Err(error) => Self::failed(error.to_string()),
+        }
+    }
+
+    #[must_use]
+    pub fn failed(reason: String) -> Self {
+        Self {
+            fetch: Fetch::Failed(reason),
+            ..Self::default()
+        }
+    }
+
     /// A whole item, as `orchestration.getTurnItem` answers it.
     pub(crate) fn of(item: Option<TurnItem>) -> Self {
         let Some(mut item) = item else {

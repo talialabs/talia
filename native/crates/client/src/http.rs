@@ -58,6 +58,23 @@ async fn ask_within(
     request: hyper::http::request::Builder,
     body: Bytes,
 ) -> Result<Bytes, HttpError> {
+    let (status, body) = transfer(patience, origin, trust, request, body).await?;
+    match status {
+        _ if status.is_success() => Ok(body),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
+        _ => Err(HttpError::Status(status)),
+    }
+}
+
+/// The answer whatever its status, for a caller that reads what a refusal says. No redirect is
+/// followed.
+pub(crate) async fn transfer(
+    patience: Duration,
+    origin: &str,
+    trust: &Trust,
+    request: hyper::http::request::Builder,
+    body: Bytes,
+) -> Result<(StatusCode, Bytes), HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
     };
@@ -87,11 +104,7 @@ async fn ask_within(
             .await
             .map_err(|error| HttpError::Unreadable(error.to_string()))?
             .to_bytes();
-        match status {
-            _ if status.is_success() => Ok(body),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
-            _ => Err(HttpError::Status(status)),
-        }
+        Ok((status, body))
     };
     tokio::time::timeout(patience, answer)
         .await
@@ -206,6 +219,30 @@ pub(crate) async fn own_file(
         .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
     Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+}
+
+/// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
+pub(crate) async fn own_json(
+    session: &Session,
+    trust: &Trust,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<Bytes, HttpError> {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    let (request, body) = match body {
+        Some(body) => (
+            request
+                .method(Method::POST)
+                .header(header::CONTENT_TYPE, "application/json"),
+            body.to_string(),
+        ),
+        None => (request, String::new()),
+    };
+    // With the length even of nothing: a `POST` without one is waited for.
+    let request = request.header(header::CONTENT_LENGTH, body.len());
+    ask(&session.origin, trust, request, body).await
 }
 
 /// As long as a large attachment may take over a slow link.

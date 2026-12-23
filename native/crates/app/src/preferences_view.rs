@@ -210,7 +210,7 @@ pub(crate) fn results(look: &Look, main: &Main) -> Option<El> {
     if main.preferences.search.text.trim().is_empty() {
         return None;
     }
-    let found = preferences::search(&main.preferences.search.text);
+    let found = main.found_settings();
     let active = main.active_setting(found.len());
     let empty = found.is_empty().then(|| {
         row()

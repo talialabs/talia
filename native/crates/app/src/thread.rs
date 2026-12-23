@@ -1,6 +1,6 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
@@ -13,7 +13,7 @@ use crate::{composer, find_view, pane_view, setup_card, subagent, tabs_view};
 pub const SCROLL: &str = "timeline";
 
 /// `details`: the details card is beside it.
-pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let look = app.look(dark);
     col()
         .grow(1.0)
@@ -21,13 +21,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(
-            row()
-                .h(44.0)
-                .items_end()
-                .window_drag()
-                .children(tabs_view::strip(app, main, dark)),
-        )
+        .child(tabs_view::top(app, main, dark))
         .child(
             col()
                 .key("panel")
@@ -43,18 +37,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                         .and_then(|row| row.asking.as_ref())
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
-                .child(under(app, main, dark, details)),
+                .child(under(app, main, dark, details, narrow)),
         )
 }
 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
 /// the line that says so.
-fn under(app: &App, main: &Main, dark: bool, details: bool) -> El {
+fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let alone = main
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));
     let Some((row, parent)) = alone else {
-        return composer::view(app, main, dark, details);
+        return composer::view(app, main, dark, details, narrow);
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
@@ -149,6 +143,8 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
+        machines: &app.machines.known,
+        links: main,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())
@@ -157,6 +153,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.pictures_arrived(),
         main.code_blocks.version(),
         main.viewer_version(),
+        main.links.stamp(entry.row.key()),
     );
     let deps = (entry.version, dark, now, tight, drawn);
     let card = (first_sent == Some(index))
