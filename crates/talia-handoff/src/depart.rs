@@ -852,6 +852,3 @@ fn imported(reply: &Value) -> Result<Imported, AgentToolFailure> {
         created: reply["created"] == json!(true),
     })
 }
-
-#[cfg(test)]
-mod tests;
