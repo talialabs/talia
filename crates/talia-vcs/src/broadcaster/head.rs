@@ -128,25 +128,33 @@ impl Watching {
                 }
                 self.inner.clock.sleep(INIT_PROBE_INTERVAL).await;
             }
-            look = match watch.events.recv().await? {
-                FolderEvent::File { name, removed } => name == ".git" && !removed,
-                FolderEvent::Gone | FolderEvent::Changed => {
-                    if !is_folder(&folder).await {
-                        return None;
-                    }
-                    watch = self.inner.folders.watch_anew(&folder).ok()?;
-                    tokio::fs::try_exists(folder.join(".git"))
-                        .await
-                        .unwrap_or(false)
+            let lost = match watch.events.recv().await? {
+                FolderEvent::File { name, removed } => {
+                    look = name == ".git" && !removed;
+                    continue;
                 }
+                FolderEvent::Gone => false,
+                FolderEvent::Changed => true,
             };
+            if !is_folder(&folder).await {
+                return None;
+            }
+            watch = self.inner.folders.watch_again(&folder, lost).ok()?;
+            look = tokio::fs::try_exists(folder.join(".git"))
+                .await
+                .unwrap_or(false);
         }
     }
 
     /// Watches the git folder, and where it keeps reftables those folders too.
-    /// `None` when `HEAD` cannot be watched.
-    async fn watch_git_dir(&self, git_dir: &Path) -> Option<(FolderWatch, Vec<FolderWatch>)> {
-        let watch = |folder: &Path| self.inner.folders.watch_anew(folder);
+    /// `None` when `HEAD` cannot be watched. `lost` as for
+    /// [`crate::watch::Folders::watch_again`].
+    async fn watch_git_dir(
+        &self,
+        git_dir: &Path,
+        lost: bool,
+    ) -> Option<(FolderWatch, Vec<FolderWatch>)> {
+        let watch = |folder: &Path| self.inner.folders.watch_again(folder, lost);
         let head = match watch(git_dir) {
             Ok(watch) => watch,
             Err(error) => {
@@ -183,7 +191,7 @@ impl Watching {
         let Some(git_dir) = head.parent() else {
             return;
         };
-        let Some((mut head, mut reftables)) = self.watch_git_dir(git_dir).await else {
+        let Some((mut head, mut reftables)) = self.watch_git_dir(git_dir, false).await else {
             return;
         };
         self.mark(|watch| watch.watching = true);
@@ -206,7 +214,7 @@ impl Watching {
                     // Upstream goes on as long as the folder is there
                     // (`watchHead`); one that was made again is another to the
                     // system.
-                    Heard::Folder { lost } => match watching.watch_git_dir(git_dir).await {
+                    Heard::Folder { lost } => match watching.watch_git_dir(git_dir, lost).await {
                         Some(again) => {
                             (head, reftables) = again;
                             (true, false)
