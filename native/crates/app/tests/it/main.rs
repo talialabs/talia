@@ -60,6 +60,7 @@ mod many;
 mod math;
 mod mcp_sign_in;
 mod models;
+mod names;
 mod narrow;
 mod navigate;
 mod notes_kept;

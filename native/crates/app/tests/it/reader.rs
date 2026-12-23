@@ -362,11 +362,10 @@ fn a_keybindings_file_that_cannot_be_read_is_warned_of_once() {
     let told = |runtime: &mut Runtime<App>, event: Value| {
         runtime.update(move |app, _| app.main_mut().expect("a window").configured(&event));
         pass(runtime, 0);
-        let elements = runtime.elements().into_iter();
-        elements
-            .filter(|element| element.path.contains("/notices/"))
-            .filter_map(|element| element.label)
-            .filter(|label| label.contains("Invalid keybindings configuration"))
+        // Also those that only peek out from under the newest.
+        let said = runtime.state.main().expect("a window").notices_said();
+        said.into_iter()
+            .filter(|(_, title, _)| title == "Invalid keybindings configuration")
             .count()
     };
     told(

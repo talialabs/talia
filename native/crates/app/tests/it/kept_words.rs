@@ -188,7 +188,12 @@ fn a_queued_message_does_not_take_side_into_its_thread() {
     all.mods.cmd = true;
     runtime.click("message");
     runtime.key(all);
-    typed(&mut runtime, "/side why");
+    // Not `typed`, whose click would take the selection away.
+    for letter in "/side why".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert_eq!(written(&runtime), "/side why");
     runtime.update(|app, tx| app.main_mut().expect("paired").send(tx));
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).editing_queued(), Some("r1"));
