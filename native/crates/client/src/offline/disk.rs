@@ -126,14 +126,25 @@ impl Place {
 
     /// Before the first write: the folders, and nothing of earlier sign-ins. A copy whose folder
     /// is gone later, because another sign-in took its place or its server was removed, is not made
-    /// again.
-    pub(super) fn prepare(&self) {
+    /// again. False while the session is not saved yet.
+    pub(super) fn prepare(&self) -> bool {
         let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
+        let saved = self.is_saved();
         // A folder that cannot be made keeps nothing, which is all there is to lose.
-        if self.is_saved() {
+        if saved {
             let _ = self.make_folders();
         }
         self.drop_others();
+        saved
+    }
+
+    /// [`Place::prepare`] for a session that was saved after its client started, as a new
+    /// pairing's is. It gives way to the copy of another sign-in, which is then the newer one.
+    pub(super) fn prepare_late(&self) -> bool {
+        let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
+        let newer = files(&self.server)
+            .any(|folder| name(&folder).starts_with(COPY) && folder != self.copy);
+        !newer && self.is_saved() && self.make_folders().is_ok()
     }
 
     /// What earlier sign-ins left of this server, and what a write that was cut off left.
@@ -368,8 +379,9 @@ impl Writer {
         let _ = std::thread::Builder::new()
             .name("talia-offline".to_owned())
             .spawn(move || {
-                place.prepare();
+                let mut made = place.prepare();
                 for job in inbox {
+                    made = made || place.prepare_late();
                     // A copy that cannot be written is one start older.
                     let _ = perform(&place, job);
                 }

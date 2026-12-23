@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use rustix::io::{FdFlags, fcntl_setfd};
 use serde_json::json;
 
-use crate::server::{Home, Server, command};
+use crate::server::{Home, Server, command, is_name};
 use crate::sign_in::http;
 
 const TOKEN: &str = "the token of this test run";
@@ -64,8 +64,11 @@ async fn started_with(home: &Home, given: OwnedFd) {
     let environ =
         std::fs::read(format!("/proc/{}/environ", server.pid())).expect("the test can set this up");
     let environ = String::from_utf8_lossy(&environ);
-    let added = format!("PATH={}:", tools.display());
-    assert!(environ.split('\0').any(|entry| entry.starts_with(&added)));
+    let path = environ
+        .split('\0')
+        .find_map(|entry| entry.strip_prefix("PATH="));
+    let first = path.and_then(|path| path.split(':').find(|folder| !is_name(folder)));
+    assert_eq!(first, tools.to_str(), "{path:?}");
 
     let credential = json!({ "credential": TOKEN });
     let answer = http(

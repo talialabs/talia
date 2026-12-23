@@ -105,7 +105,6 @@ fn reason_for(driver: &str) -> String {
 pub fn unavailable(instance: &Instance, reason: &str, now: i64) -> Value {
     let name = instance.display_name().unwrap_or(match instance.driver() {
         "grok" => "Grok Build (legacy ACP)",
-        "claudeAgent" => "Claude",
         driver => driver,
     });
     let mut out = json!({
