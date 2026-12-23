@@ -10,6 +10,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::*;
+use crate::client::outbox::Wrote;
 use crate::client::{Action, Command, Origin, View};
 use crate::connection::State;
 use crate::requests::Decision;
@@ -82,7 +83,9 @@ pub(in crate::client) async fn link() -> (Link, Server) {
 }
 
 /// The requests that have arrived, but for the thread list that every connection asks for.
-fn arrived(server: &mut Server) -> Vec<(String, Value)> {
+async fn arrived(server: &mut Server) -> Vec<(String, Value)> {
+    // The writer has its turn first.
+    tokio::task::yield_now().await;
     let mut all = Vec::new();
     while let Some(Some(Ok(frame))) = server.next().now_or_never() {
         let text = frame.into_text().unwrap();
@@ -136,7 +139,7 @@ fn failed(event: &Event, words: &str) -> bool {
 async fn nothing_goes_again(worker: &mut Worker) {
     let (mut next, mut server) = link().await;
     assert!(worker.begin(&mut next).await.is_ok());
-    assert_eq!(arrived(&mut server), []);
+    assert_eq!(arrived(&mut server).await, []);
 }
 
 #[tokio::test]
@@ -146,7 +149,7 @@ async fn a_press_is_not_sent_again_after_the_connection_ends() {
         let (mut worker, _actions, mut said) = worker();
         let (mut link, mut server) = link().await;
         assert!(worker.act(&mut link, press).await.is_ok(), "{said_as}");
-        assert_eq!(arrived(&mut server).len(), 1, "{said_as}");
+        assert_eq!(arrived(&mut server).await.len(), 1, "{said_as}");
         worker.lose_calls();
         let event = said.try_recv().unwrap();
         assert!(failed(&event, BROKE), "{said_as}: {event:?}");
@@ -161,7 +164,9 @@ async fn a_press_that_could_not_be_written_is_not_kept() {
         let (mut worker, _actions, mut said) = worker();
         let (mut link, server) = link().await;
         drop(server);
-        assert!(worker.act(&mut link, press).await.is_err(), "{said_as}");
+        // The writer finds out, and says so.
+        assert!(worker.act(&mut link, press).await.is_ok(), "{said_as}");
+        assert!(matches!(link.out.wrote.recv().await, Some(Wrote::Broke(_))));
         worker.lose_calls();
         let event = said.try_recv().unwrap();
         assert!(failed(&event, BROKE), "{said_as}: {event:?}");
@@ -198,16 +203,18 @@ async fn a_message_arrives_once_however_the_connection_ends() {
         let mut before = Vec::new();
         if written {
             assert!(worker.act(&mut first, send).await.is_ok());
-            before = arrived(&mut server);
+            before = arrived(&mut server).await;
             assert_eq!(before.len(), 1);
         } else {
             drop(server);
-            assert!(worker.act(&mut first, send).await.is_err());
+            assert!(worker.act(&mut first, send).await.is_ok());
+            let wrote = first.out.wrote.recv().await;
+            assert!(matches!(wrote, Some(Wrote::Broke(_))));
         }
         worker.lose_calls();
         let (mut next, mut server) = link().await;
         assert!(worker.begin(&mut next).await.is_ok());
-        let again = arrived(&mut server);
+        let again = arrived(&mut server).await;
         assert_eq!(again.len(), 1, "written: {written}");
         assert_eq!(again[0].1["text"], "Light the lamp");
         if written {

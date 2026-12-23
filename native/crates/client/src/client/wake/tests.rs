@@ -112,7 +112,6 @@ async fn a_socket_that_answers_after_a_wake_stays() {
         server.send(pong).await.unwrap();
         sleep(Duration::from_secs(5)).await;
         actions.send(Action::Close).unwrap();
-        while server.next().await.is_some_and(|frame| frame.is_ok()) {}
     });
     assert!(matches!(ended, Ended::Closed));
 }
