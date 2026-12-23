@@ -561,11 +561,6 @@ pub enum Input {
     ReleaseControl,
     /// Starts or ends picking an element of the page.
     Pick(bool),
-    /// Sets one property of what is picked.
-    Style {
-        property: &'static str,
-        value: String,
-    },
     /// The answer to a [`Dialog`].
     Dialog {
         accept: bool,
@@ -634,9 +629,6 @@ impl Input {
             Self::TakeControl => json!({"type": "takeControl"}),
             Self::ReleaseControl => json!({"type": "releaseControl"}),
             Self::Pick(on) => json!({"type": "pick", "on": on}),
-            Self::Style { property, value } => {
-                json!({"type": "pick", "op": "style", "property": property, "value": value})
-            }
             Self::Dialog { accept, text } => {
                 let mut value = json!({"type": "dialog", "accept": accept});
                 if let Some(text) = text {

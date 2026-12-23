@@ -1,6 +1,6 @@
 //! The looks of a picked element, changed before it is sent: what upstream's style panel shows and
-//! sets (`syncStyleControls` and the controls of `PickPreload.ts`), and what the record says of it
-//! (`previewAnnotationContextRecord`). The page is not trusted: what it tells is text, cut.
+//! sets (`syncStyleControls` and the controls of `PickPreload.ts`). The page is not trusted: what
+//! it tells is text, cut.
 
 use serde_json::{Value, json};
 
@@ -11,10 +11,6 @@ pub const WEIGHTS: [&str; 7] = ["300", "400", "500", "600", "700", "800", "900"]
 /// Opacity goes from none to all in this many steps.
 pub const OPACITY_STEPS: u8 = 20;
 
-/// `COMPOSER_CONTEXT_PREVIEW_STYLE_CHANGES_MAX`.
-const CHANGES_MOST: usize = 200;
-const SHORT_MOST: usize = 2_048;
-const STYLES_MOST: usize = 8_000;
 /// How much of one value of the page a field takes.
 const FIELD_MOST: usize = 200;
 
@@ -217,46 +213,6 @@ pub fn sets(field: Field, value: &str, held: Option<f64>) -> Set {
     }
 }
 
-/// Puts the changes the page told of into the record, after its elements are in it: the lines a
-/// person reads and each change by itself (`previewAnnotationContextRecord`).
-pub fn put(record: &mut Value, told: &Value) {
-    let mut lines = Vec::new();
-    let mut details = Vec::new();
-    for change in told.as_array().into_iter().flatten() {
-        let word = |name: &str| change[name].as_str().unwrap_or_default();
-        let (target, property, value) = (word("targetId"), word("property"), word("value"));
-        if target.is_empty() || property.is_empty() {
-            continue;
-        }
-        let previous = word("previousValue");
-        // The element's selector as the record holds it, which has no token of a file.
-        let at = (record["elementIds"].as_array())
-            .and_then(|ids| ids.iter().position(|id| id == target));
-        let selector = at.map_or(Value::Null, |at| record["elements"][at]["selector"].clone());
-        let before = if previous.is_empty() {
-            "(unset)"
-        } else {
-            previous
-        };
-        lines.push(Value::from(truncated(
-            &format!("{property}: {before} → {value}"),
-            SHORT_MOST,
-        )));
-        details.push(json!({
-            "targetId": truncated(target, SHORT_MOST),
-            "selector": selector,
-            "property": truncated(property, SHORT_MOST),
-            "previousValue": truncated(previous, STYLES_MOST),
-            "value": truncated(value, STYLES_MOST),
-        }));
-        if details.len() == CHANGES_MOST {
-            break;
-        }
-    }
-    record["styleChanges"] = lines.into();
-    record["styleChangeDetails"] = details.into();
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,19 +282,6 @@ mod tests {
             assert_eq!(Value::from(properties), case["properties"], "{case}");
             let other = made.other.map(|(_, value)| value);
             assert_eq!(other.as_deref(), case["other"].as_str(), "{case}");
-        }
-    }
-
-    #[test]
-    fn the_record_says_the_changes_as_upstreams_does() {
-        for case in recorded()["records"].as_array().expect("cases") {
-            let mut record = case["record"].clone();
-            put(&mut record, &case["changes"]);
-            assert_eq!(record["styleChanges"], case["styleChanges"], "{case}");
-            assert_eq!(
-                record["styleChangeDetails"], case["styleChangeDetails"],
-                "{case}"
-            );
         }
     }
 

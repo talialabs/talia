@@ -134,13 +134,7 @@ fn spelled(origin: &str, slash: &str) -> String {
             .collect(),
         _ => origin
             .chars()
-            .map(|c| {
-                if plain(c) {
-                    c.to_string()
-                } else {
-                    format!("\\{c}")
-                }
-            })
+            .map(|c| if plain(c) { c.to_string() } else { format!("\\{c}") })
             .collect(),
     }
 }

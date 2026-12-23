@@ -1,6 +1,5 @@
 // Writes expected/browser_styles.json: upstream's own style panel (`PickPreload.ts`) run on made-up
-// elements, with a stand-in for the few things of a page it touches, and what its record builder
-// (`previewAnnotationContextRecord`) says of the changes.
+// elements, with a stand-in for the few things of a page it touches.
 // Needs `. scripts/upstream-env.sh`, then `node browser_styles.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -21,18 +20,6 @@ const between = (source, from, to) => {
   if (start < 0 || end < 0) throw new Error(`no ${from}`);
   return source.slice(start, end);
 };
-/** The named top-level function of a source file. */
-const one = (source, name) => {
-  const found = source.match(new RegExp(`^(export )?function ${name}\\b[\\s\\S]*?\\n}\\n`, "m"));
-  if (!found) throw new Error(`no ${name}`);
-  return found[0].replace(/^(export )?/, "export ");
-};
-const constant = (source, name) => {
-  const found = source.match(new RegExp(`^(export )?const ${name} = .*;$`, "m"));
-  if (!found) throw new Error(`no ${name}`);
-  return found[0];
-};
-
 const picker = read("apps/desktop/src/preview/PickPreload.ts");
 const controls = between(picker, "  const fontFamily = document.createElement", "  const tools: ReadonlyArray");
 
@@ -81,34 +68,10 @@ ${controls}
 }
 `;
 
-const records = read("apps/web/src/lib/composerContextRecords.ts");
-const elements = read("apps/web/src/lib/elementContext.ts");
-const contracts = read("packages/contracts/src/composerContext.ts");
-const record = [
-  ...[
-    "ELEMENT_STYLES_MAX_CHARS",
-    "PREVIEW_COMMENT_MAX_CHARS",
-    "PREVIEW_ELEMENTS_MAX",
-    "PREVIEW_STYLE_CHANGES_MAX",
-    "SHORT_STRING_MAX_CHARS",
-  ].map((name) => constant(contracts, `COMPOSER_CONTEXT_${name}`)),
-  one(read("packages/shared/src/assistantCitations.ts"), "splitsSurrogatePair"),
-  one(elements, "truncateString"),
-  one(elements, "clampOptionalShortString"),
-  // What the record takes of other parts of the app, which is not under test here.
-  "const previewAnnotationContextId = (id) => id, sanitizeComposerContextLabel = (label) => label;",
-  "const previewAnnotationContextLabel = () => '', clampPageUrl = (url) => url, clampPageTitle = (title) => title;",
-  "const clampContextText = (text) => text, previewAnnotationTargetSummary = () => '';",
-  "const normalizeElementContextSelection = (element) => element, toKindScopedComposerContextId = (_, id) => id;",
-  one(records, "previewAnnotationContextRecord"),
-].join("\n");
-
 const dir = mkdtempSync(join(tmpdir(), "browser-styles-"));
 try {
   writeFileSync(join(dir, "panel.ts"), panel);
-  writeFileSync(join(dir, "record.ts"), record);
   const { panel: make } = await import(join(dir, "panel.ts"));
-  const { previewAnnotationContextRecord } = await import(join(dir, "record.ts"));
 
   const plain = {
     "font-family": '"Harbour Sans", sans-serif',
@@ -191,46 +154,10 @@ try {
     }
   }
 
-  const element = (selector) => ({ selector });
-  const change = (targetId, property, previousValue, value) => ({ targetId, selector: null, property, previousValue, value });
-  const annotations = [
-    [["element_a", "#go"], ["element_b", null]].map(([id, selector]) => ({ id, element: element(selector) })),
-    [{ id: "element_a", element: element("div > p") }],
-    [{ id: "element_a", element: element("#go") }],
-  ];
-  const changes = [
-    [change("element_a", "color", "rgb(0, 0, 0)", "red"), change("element_b", "gap", "", "4px")],
-    [change("element_a", "line-height", `${"x".repeat(7_999)}👍`, `${"y".repeat(9_000)}`)],
-    Array.from({ length: 205 }, (_, n) => change("element_a", "padding", "0px", `${n}px`)),
-  ];
-  const recordCases = annotations.map((targets, at) => {
-    const told = changes[at];
-    const styleChanges = told.map((one) => ({
-      ...one,
-      selector: targets.find((target) => target.id === one.targetId)?.element.selector ?? null,
-    }));
-    const made = previewAnnotationContextRecord({
-      id: "annotation",
-      pageUrl: "",
-      pageTitle: null,
-      comment: "",
-      elements: targets,
-      regions: [],
-      strokes: [],
-      styleChanges,
-    });
-    return {
-      record: { elements: targets.map((target) => target.element), elementIds: targets.map((target) => target.id) },
-      changes: told,
-      styleChanges: made.styleChanges,
-      styleChangeDetails: made.styleChangeDetails,
-    };
-  });
-
   mkdirSync(new URL("expected", import.meta.url), { recursive: true });
   writeFileSync(
     new URL("expected/browser_styles.json", import.meta.url),
-    `${JSON.stringify({ shown, sets, records: recordCases }, null, 1)}\n`,
+    `${JSON.stringify({ shown, sets }, null, 1)}\n`,
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });
