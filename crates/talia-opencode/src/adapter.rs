@@ -71,13 +71,6 @@ impl Instance {
         let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
         probed.as_deref().is_some_and(version::is_second_generation)
     }
-
-    /// Why nothing runs a turn or writes a text for an OpenCode 2 yet. It
-    /// speaks another protocol, so it must not be started as the first.
-    pub fn second_refusal(&self) -> Option<String> {
-        let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
-        probed.as_deref().and_then(version::unusable_second)
-    }
 }
 
 /// The instances built so far, by id, each with the settings it was built from.
