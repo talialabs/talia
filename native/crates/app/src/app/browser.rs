@@ -4,6 +4,7 @@
 //! only the one that is shown has a socket: it paints into [`Live::picture`] by itself, so that a
 //! new picture draws the image again and nothing else.
 
+use crate::app::notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -226,7 +227,7 @@ impl Main {
     }
 
     /// The tab of the panel that shows a page.
-    fn shown_browser_tab(&self) -> Option<&str> {
+    pub(super) fn shown_browser_tab(&self) -> Option<&str> {
         match self.surface() {
             Some(Surface::Browser(tab)) => Some(tab),
             _ => None,
@@ -371,7 +372,9 @@ impl Main {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {
                 Ok(snapshot) => main.browser_opened(&thread, &snapshot),
-                Err(refusal) => main.notice = Some(refused(&refusal)),
+                Err(refusal) => {
+                    main.notify(Notice::error(refused(&refusal)));
+                }
             }
         });
     }
@@ -405,7 +408,7 @@ impl Main {
         let (thread, tab) = (thread.to_owned(), tab.to_owned());
         self.call(call, move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(refusal.text);
+                main.notify(Notice::error(refusal.text));
                 main.browser.closing.remove(&tab);
                 main.place_browser_tabs(&thread);
                 main.sync_browser();
@@ -535,7 +538,9 @@ impl Main {
         }
         match address_for(&typed) {
             Some(url) => self.browse_to(url),
-            None => self.notice = Some(INVALID.to_owned()),
+            None => {
+                self.notify(Notice::warning(INVALID));
+            }
         }
     }
 
@@ -897,27 +902,7 @@ impl Main {
                     // The app's own.
                     'w' | 'n' | 'j' if shortcut => return Pressed::No,
                     'b' if mods.alt => return Pressed::No,
-                    'l' if shortcut => {
-                        return if down {
-                            Pressed::Address
-                        } else {
-                            Pressed::Done
-                        };
-                    }
-                    'r' if shortcut => {
-                        if down {
-                            self.tell_browser(&Input::Reload);
-                        }
-                        return Pressed::Done;
-                    }
                     'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
-                    // The web app has no find bar for a page the server draws.
-                    'f' if shortcut => {
-                        if down {
-                            self.notice = Some("Find on page isn't available for this page".into());
-                        }
-                        return Pressed::Done;
-                    }
                     _ => typed(&c.to_string(), false),
                 }
             }

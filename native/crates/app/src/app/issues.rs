@@ -7,10 +7,12 @@ use talia_native_client::issues::{
     self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, Link, LinkedThread, Listing,
     Order, Part, Picks, Reference, Scope, Status, Who,
 };
+use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::Millis;
 use talia_native_client::{Refusal, Store};
 
 use super::Main;
+use super::pages::Page;
 use super::right::Surface;
 use super::saved_views::{SavedViews, ViewsPage, Words};
 
@@ -33,6 +35,8 @@ pub enum Dropdown {
     Picker(Part),
     /// The saved views.
     Views,
+    /// The reactions that can be added, under the button [`State::react_to`].
+    React,
 }
 
 /// A list that stands beside one line of the menu "Filters".
@@ -97,6 +101,7 @@ pub struct State {
     /// Links of threads whose issue was asked for.
     read_links: HashSet<String>,
     sub: Option<Sub>,
+    react_to: String,
     pub views: SavedViews<Filter>,
     /// Where the last filter is kept.
     store: Option<Store>,
@@ -133,12 +138,50 @@ pub struct Opened {
     pub linking: bool,
     /// What could not be done, in the web app's words.
     pub problem: Option<String>,
+    /// Reactions pressed and not yet read back, by what they are on ("" for the text itself).
+    pressed: HashMap<(String, &'static str), Pressed>,
+    presses: u64,
     asked: u64,
     labels: Picks,
     assignees: Picks,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Pressed {
+    reacted: bool,
+    saved: bool,
+    number: u64,
+}
+
 impl Opened {
+    /// The reactions on `subject` with what was pressed counted in.
+    #[must_use]
+    pub fn reactions(&self, subject: &str, read: &[Reaction]) -> Vec<Reaction> {
+        let pressed: Vec<(&str, bool)> = { self.pressed.iter() }
+            .filter(|((on, _), _)| on == subject)
+            .map(|((_, content), pressed)| (*content, pressed.reacted))
+            .collect();
+        reactions::with_pressed(read, &pressed)
+    }
+
+    /// Forgets the saved presses that `detail` now tells itself.
+    fn read_back(&mut self, detail: &Detail) {
+        self.pressed.retain(|(on, content), pressed| {
+            let read = if on.is_empty() {
+                detail.reactions.as_ref()
+            } else {
+                { detail.comments.iter() }
+                    .find(|comment| comment.id == *on)
+                    .and_then(|comment| comment.reactions.as_ref())
+            };
+            let Some(read) = read else {
+                return true;
+            };
+            let mine = { read.iter() }.any(|one| one.content == *content && one.viewer_has_reacted);
+            !pressed.saved || mine != pressed.reacted
+        });
+    }
+
     #[must_use]
     pub fn picks(&self, part: Part) -> &Picks {
         match part {
@@ -198,6 +241,12 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
+    /// The unsent comments of a screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        self.public = old.public;
+    }
+
     #[must_use]
     pub fn filter(&self) -> &Filter {
         &self.filter
@@ -690,7 +739,6 @@ impl Main {
                         Part::Assignees => "assignees",
                     };
                     let why = issues::why(&refusal);
-                    opened.problem = Some(format!("Could not change {what}: {why}"));
                     // A later write carries these picks with its own; else they are dropped,
                     // unless the picker was picked in again since.
                     let picks = opened.picks_mut(part);
@@ -700,6 +748,7 @@ impl Main {
                             picks.draft.clear();
                         }
                     }
+                    main.issue_refused(&of, format!("Could not change {what}: {why}"));
                 }
             }
         });
@@ -775,6 +824,7 @@ impl Main {
                         }
                     }
                     opened.url.clone_from(&detail.entry.url);
+                    opened.read_back(&detail);
                     opened.detail = Some(detail);
                     opened.error = None;
                 }
@@ -890,10 +940,73 @@ impl Main {
                     main.issue_changed(&of);
                 }
                 Err(refusal) => {
-                    opened.problem = Some(format!(
-                        "The comment could not be posted: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The comment could not be posted: {why}"));
+                }
+            }
+        });
+    }
+
+    /// Opens or closes the eight reactions under the button of this key.
+    pub fn toggle_issue_reactions(&mut self, anchor: &str) {
+        if self.issues.menu == Some(Dropdown::React) && self.issues.react_to == anchor {
+            self.close_issue_menu();
+        } else {
+            self.close_issue_menu();
+            anchor.clone_into(&mut self.issues.react_to);
+            self.issues.menu = Some(Dropdown::React);
+        }
+    }
+
+    /// The button under which the reactions are open.
+    #[must_use]
+    pub fn issue_reacting(&self) -> Option<&str> {
+        (self.issues.menu == Some(Dropdown::React)).then_some(&*self.issues.react_to)
+    }
+
+    /// `subject` is a comment's id, or empty for the issue's text.
+    pub fn react_to_issue(
+        &mut self,
+        id: &str,
+        subject: &str,
+        content: &'static str,
+        reacted: bool,
+    ) {
+        self.close_issue_menu();
+        let Some(opened) = self.issues.opened.get_mut(id) else {
+            return;
+        };
+        opened.problem = None;
+        opened.presses += 1;
+        let number = opened.presses;
+        let key = (subject.to_owned(), content);
+        let pressed = Pressed {
+            reacted,
+            saved: false,
+            number,
+        };
+        opened.pressed.insert(key.clone(), pressed);
+        let comment = (!subject.is_empty()).then_some(subject);
+        let call = issues::react(&opened.reference, comment, content, reacted);
+        let of = id.to_owned();
+        self.call(call, move |main, answer| {
+            let Some(opened) = main.issues.opened.get_mut(&of) else {
+                return;
+            };
+            // A later press of the same reaction answers for itself.
+            let newest = { opened.pressed.get_mut(&key) }.filter(|one| one.number == number);
+            match answer {
+                Ok(_) => {
+                    if let Some(pressed) = newest {
+                        pressed.saved = true;
+                    }
+                    main.load_issue(&of, true);
+                }
+                Err(_) => {
+                    if newest.is_some() {
+                        opened.pressed.remove(&key);
+                        main.issue_refused(&of, "The reaction could not be saved".to_owned());
+                    }
                 }
             }
         });
@@ -920,13 +1033,34 @@ impl Main {
             match answer {
                 Ok(_) => main.issue_changed(&of),
                 Err(refusal) => {
-                    opened.problem = Some(format!(
-                        "The state could not be changed: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The state could not be changed: {why}"));
                 }
             }
         });
+    }
+
+    /// Says why a write to an issue was refused: with its text, and where the person is when
+    /// that is not open.
+    fn issue_refused(&mut self, id: &str, words: String) {
+        let shown = match self.page() {
+            Some(Page::Issues) => self.issues.selected() == Some(id),
+            Some(_) => false,
+            None => {
+                matches!(self.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id)
+            }
+        };
+        let Some(opened) = self.issues.opened.get_mut(id) else {
+            return;
+        };
+        if !shown {
+            let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+            let key = detail
+                .or(opened.seed.as_ref())
+                .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
+            self.notice = Some(format!("{key}: {words}"));
+        }
+        opened.problem = Some(words);
     }
 
     /// Something was written to an issue: it and the list are read again.
@@ -963,10 +1097,8 @@ impl Main {
                 Ok(_) => main.load_linked_threads(&of),
                 Err(refusal) => {
                     let what = if remove { "unlink" } else { "link" };
-                    opened.problem = Some(format!(
-                        "Could not {what} the issue: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("Could not {what} the issue: {why}"));
                 }
             }
         });

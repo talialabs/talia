@@ -5,10 +5,12 @@
 
 mod act;
 mod activity;
+mod agent_env;
 mod around;
 mod branch;
 mod claim;
 mod clone;
+mod commands;
 mod detail;
 mod diff;
 mod discovery;
@@ -16,6 +18,7 @@ mod fake;
 mod forgejo;
 mod github;
 mod gitlab;
+mod link_subjects;
 mod linked;
 mod links;
 mod list;
@@ -27,6 +30,7 @@ mod signin;
 mod stack;
 mod stats;
 mod summary;
+mod sync;
 mod talk;
 mod viewed;
 mod watch;

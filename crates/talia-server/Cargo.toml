@@ -31,11 +31,11 @@ async-trait.workspace = true
 axum.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
-nix = { workspace = true, features = ["resource"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["process", "system", "time"] }
 serde.workspace = true
 serde_json.workspace = true
+socket2 = { workspace = true, features = ["all"] }
 subtle.workspace = true
 sysinfo = { workspace = true, features = ["network"] }
 talia-acp-bridge = { path = "../talia-acp-bridge" }
@@ -96,6 +96,7 @@ talia-run = { path = "../talia-run" }
 talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
 talia-search = { path = "../talia-search" }
+talia-secrets = { path = "../talia-secrets" }
 talia-service = { path = "../talia-service" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }

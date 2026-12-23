@@ -1,0 +1,501 @@
+[
+ {
+  "name": "one reference is read once and held until it is invalidated",
+  "answers": [
+   {
+    "values": [
+     "sk-not-real"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my.1password.com",
+      "--no-newline",
+      "op://Private/OpenAI/credential"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "sk-not-real"
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     "sk-not-real"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my.1password.com",
+      "--no-newline",
+      "op://Private/OpenAI/credential"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "sk-not-real"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my.1password.com",
+      "--no-newline",
+      "op://Private/OpenAI/credential"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a batch keeps whitespace, newlines and repeats",
+  "answers": [
+   {
+    "values": [
+     "sk-a",
+     " sk-b\n",
+     "sk-a",
+     "123456"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "inject",
+      "--account=my",
+      "-i",
+      "TEMPLATE={{ op://Private/OpenAI/credential }}<SEP>{{ op://Private/Anthropic/key }}<SEP>{{ op://Private/Two Words/a.b_c-d/field?attribute=otp }}<SEP>"
+     ]
+    ]
+   },
+   {
+    "values": [
+     " sk-b\n"
+    ],
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "a batch that fails is read one by one",
+  "answers": [
+   {
+    "values": [
+     "sk-a",
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "inject",
+      "--account=my",
+      "-i",
+      "TEMPLATE={{ op://Private/OpenAI/credential }}<SEP>{{ op://Private/Gone/key }}<SEP>"
+     ],
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://Private/OpenAI/credential"
+     ],
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://Private/Gone/key"
+     ]
+    ]
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "an empty or blank value is no value",
+  "answers": [
+   {
+    "values": [
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/empty/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     null,
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/blank/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     null,
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "inject",
+      "--account=my",
+      "-i",
+      "TEMPLATE={{ op://v/blank/f }}<SEP>{{ op://v/empty/f }}<SEP>"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a failed read is held too",
+  "answers": [
+   {
+    "values": [
+     null,
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "inject",
+      "--account=my",
+      "-i",
+      "TEMPLATE={{ op://v/i/f }}<SEP>{{ op://v/i/g }}<SEP>"
+     ],
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ],
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/g"
+     ]
+    ]
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     "sk-a",
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a fresh read asks again and a refusal leaves what is held",
+  "answers": [
+   {
+    "values": [
+     "first"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "first"
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     "first"
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     "second"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "second"
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "second"
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/new"
+     ]
+    ]
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "what cannot be read is not asked for, and not held",
+  "answers": [
+   {
+    "values": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     null,
+     "sk-a"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=my",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "sk-a"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=other",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a changed account is read again",
+  "answers": [
+   {
+    "values": [
+     "sk-a"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=a",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   },
+   {
+    "values": [
+     "sk-a"
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     "sk-a"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=b",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "each provider is asked on its own",
+  "answers": [
+   {
+    "values": [
+     "sk-a",
+     "sk-a",
+     "sk-b",
+     "sk-a"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "inject",
+      "--account=b",
+      "-i",
+      "TEMPLATE={{ op://v/i/f }}<SEP>{{ op://v/i/g }}<SEP>"
+     ],
+     [
+      "--cache=false",
+      "read",
+      "--account=a",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "labels",
+  "answers": [
+   {
+    "label": "Work vault"
+   },
+   {
+    "label": "blank"
+   },
+   {
+    "label": "gone"
+   },
+   {
+    "label": "constructor"
+   }
+  ]
+ },
+ {
+  "name": "no op on the PATH",
+  "answers": [
+   {
+    "values": [
+     null
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     null,
+     null
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     null
+    ],
+    "calls": []
+   },
+   {
+    "values": [
+     "sk-a"
+    ],
+    "calls": [
+     [
+      "--cache=false",
+      "read",
+      "--account=a",
+      "--no-newline",
+      "op://v/i/f"
+     ]
+    ]
+   }
+  ]
+ }
+]

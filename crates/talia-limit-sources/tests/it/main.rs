@@ -1,7 +1,9 @@
 //! The feature as the server assembles it.
 
+mod keys;
 mod resets;
 mod sources;
+mod timer;
 mod tls;
 mod turns;
 
@@ -15,7 +17,7 @@ use serde_json::{Value, json};
 use talia_app::{ConfigParts, Feature, LimitSources, Registry, RpcRequest, Want, assemble};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, HubResets, SettingsReader};
+use talia_kernel::{Env, HubResets, SecretReader, SettingsReader};
 use talia_limit_sources::LimitSourcesFeature;
 use talia_prims::ManualClock;
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -35,6 +37,7 @@ impl SettingsReader for Settings {
 struct Around {
     clock: ManualClock,
     settings: Arc<Settings>,
+    vault: Option<Arc<dyn SecretReader>>,
 }
 
 impl Feature for Around {
@@ -48,6 +51,9 @@ impl Feature for Around {
             uuids: Arc::new(CountingUuids::default()),
         }));
         app.provides::<dyn SettingsReader>(Arc::clone(&self.settings) as _);
+        if let Some(vault) = &self.vault {
+            app.provides::<dyn SecretReader>(Arc::clone(vault));
+        }
     }
 }
 
@@ -88,12 +94,18 @@ struct Started {
 
 impl Started {
     async fn on(sources: Value) -> Result<Self> {
+        Self::with(sources, None).await
+    }
+
+    /// The same in a server that has secret providers.
+    async fn with(sources: Value, vault: Option<Arc<dyn SecretReader>>) -> Result<Self> {
         let settings = json!({
             "providerHealthRefreshInterval": 0,
             "usageLimitSources": sources,
         });
         let clock = ManualClock::at(NOW);
         let around = Around {
+            vault,
             clock: clock.clone(),
             settings: Arc::new(Settings(Mutex::new(Arc::new(serde_json::from_value(
                 settings,

@@ -56,6 +56,7 @@ pub fn run(command: Command) -> ExitCode {
     };
     let uid = rustix::process::getuid().as_raw();
     let around = Around {
+        launchd: cfg!(target_os = "macos"),
         clock: Arc::new(SystemClock::new()),
         since_boot: || {
             let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
@@ -63,9 +64,7 @@ pub fn run(command: Command) -> ExitCode {
         },
         home,
         config_home: folder("XDG_CONFIG_HOME"),
-        runtime_dir: folder("XDG_RUNTIME_DIR").or_else(|| {
-            Some(format!("/run/user/{uid}").into()).filter(|folder: &PathBuf| folder.is_dir())
-        }),
+        runtime_dir: folder("XDG_RUNTIME_DIR"),
         uid,
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
         inside: std::fs::read_to_string("/proc/self/cgroup")

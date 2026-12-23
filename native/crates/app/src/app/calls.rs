@@ -4,7 +4,7 @@
 //! ```ignore
 //! main.call(Call::command(commands::settle(&thread)), move |main, answer| {
 //!     if let Err(refusal) = answer {
-//!         main.notice = Some(refusal.text);
+//!         main.notify(Notice::error("Failed to do it").text(refusal.text));
 //!     }
 //! });
 //! ```
@@ -85,6 +85,24 @@ impl Main {
             number,
             path,
             mime,
+            bytes,
+        });
+    }
+
+    /// Writes a new file into `folder`, beside this thread. The answer is its path.
+    pub fn save_file(
+        &mut self,
+        folder: std::path::PathBuf,
+        name: String,
+        bytes: std::sync::Arc<[u8]>,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        self.waiting.calls.insert(number, Box::new(then));
+        self.act(Action::Save {
+            number,
+            folder,
+            name,
             bytes,
         });
     }

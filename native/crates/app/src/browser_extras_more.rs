@@ -1,6 +1,7 @@
 //! A browser tab's "more" menu, its device toolbar, and what stands there when the address turned
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
 
+use crate::app::notices::Notice;
 use rune::{El, Icon, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
@@ -206,31 +207,10 @@ pub fn more(look: &Look, main: &Main, tab: &Tab) -> El {
         .build_trigger(&look.kit)
 }
 
-/// The address in the person's own browser, when there is one.
-#[must_use]
-pub fn external(look: &Look, tab: &Tab) -> Option<El> {
-    if tab.url.is_empty() {
-        return None;
-    }
-    let url = tab.url.clone();
-    let button = el()
-        .key("browser-external")
-        .role("button")
-        .label("Open in system browser")
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::EXTERNAL, 14.0).color(look.muted))
-        .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &url));
-    Some(button)
-}
-
 fn open(app: &mut App, tx: &mut Tx, url: &str) {
     if tx.open_url(url).is_err() {
         with(app, |main| {
-            main.notice = Some("Could not open the address in your browser.".into());
+            main.notify(Notice::error("Could not open the address in your browser."));
         });
     }
 }

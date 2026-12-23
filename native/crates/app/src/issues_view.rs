@@ -1,6 +1,7 @@
 //! The issues page, one issue beside it or beside a thread, and the linked issues of the details
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 
+use crate::app::notices::Notice;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
@@ -8,6 +9,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, TextArea, TextInput
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
+use talia_native_client::reactions::{self, Reaction};
 
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Sub};
 use crate::app::{App, Main, Screen};
@@ -21,9 +23,9 @@ pub const SEARCH: &str = "issue-search";
 /// The key of the comment's field.
 pub const COMMENT: &str = "issue-comment-field";
 /// Wakes the window when a search is to be sent.
-const TYPING: rune::WakeKey = rune::WakeKey::new(31);
+const TYPING: rune::WakeKey = rune::WakeKey::new(60);
 /// Wakes it when trackers are to be asked for people.
-const PICKING: rune::WakeKey = rune::WakeKey::new(32);
+const PICKING: rune::WakeKey = rune::WakeKey::new(61);
 /// The widest the list is.
 const LIST: f32 = 1000.0;
 /// The key of the line with an issue's labels and assignees.
@@ -58,7 +60,7 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
     }
 }
 
-fn scrolls() -> ScrollSpec {
+pub(crate) fn scrolls() -> ScrollSpec {
     ScrollSpec {
         stick_bottom: false,
     }
@@ -126,7 +128,7 @@ fn chip(look: &Look, label: &Label) -> El {
 }
 
 /// A button with a sign and words, such as "Sort" and "Filters".
-fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+pub(crate) fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -144,7 +146,7 @@ fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
         .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
-fn chevron(look: &Look) -> El {
+pub(crate) fn chevron(look: &Look) -> El {
     icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint)
 }
 
@@ -206,7 +208,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 }
 
 /// A line of a list; `on`: it has a tick.
-fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
+pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
     let tick = on.map(|on| {
         el().w(14.0)
             .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
@@ -249,7 +251,7 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
+pub(crate) fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
     row()
         .h(36.0)
         .px(12.0)
@@ -288,6 +290,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .clip_rounded(12.0)
                 .items_center()
                 .child(controls(look, main))
+                .children(page_notice(look, main))
                 .child(
                     col()
                         .key("issue-list")
@@ -674,7 +677,7 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
 }
 
 /// The dot of a label's colour.
-fn dot(look: &Look, color: Option<&str>) -> El {
+pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
     let color = color.and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
     el().size(8.0, 8.0)
         .radius(4.0)
@@ -1252,7 +1255,7 @@ fn actions(look: &Look, id: &str, opened: &Opened) -> [El; 2] {
                     act(app, |main| {
                         main.close_issue_menu();
                         if refused {
-                            main.notice = Some(format!("This link cannot be opened here: {url}"));
+                            main.notify(Notice::error("Unable to open link").text(url.to_string()));
                         }
                     });
                 },
@@ -1279,6 +1282,8 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .child(header(look, main, id, opened, detail, beside, app.now))
+        // Outside what scrolls, so a refusal is seen from wherever the text is read.
+        .children(problems(look, opened))
         .child(
             col()
                 .key("issue-body")
@@ -1288,10 +1293,9 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .pb(16.0)
                 .gap(14.0)
                 .scroll(scrolls())
-                .children(alerts(look, opened))
-                .child(description(look, main, id, detail))
+                .child(description(look, main, id, opened, detail))
                 .children(pulls(look, detail))
-                .child(activity(look, id, opened, detail, app.now)),
+                .child(activity(look, main, id, opened, detail, app.now)),
         )
         .children(
             detail
@@ -1500,6 +1504,47 @@ fn header(
         .child(dates)
 }
 
+fn problems(look: &Look, opened: &Opened) -> Option<El> {
+    let alerts = alerts(look, opened);
+    (!alerts.is_empty()).then(|| {
+        col()
+            .key("issue-problems")
+            .px(16.0)
+            .pb(8.0)
+            .gap(8.0)
+            .children(alerts)
+    })
+}
+
+/// What could not be done and has nowhere else to be said on this page: elsewhere it stands in
+/// the message field.
+pub(crate) fn page_notice(look: &Look, main: &Main) -> Option<El> {
+    let words = main.notice.clone()?;
+    let close = tool(look, "issues-notice-close", &icons::CLOSE, "Dismiss")
+        .on_press(|app: &mut App| act(app, |main| main.notice = None));
+    Some(
+        row()
+            .key("issues-notice")
+            .role("alert")
+            .label(words.clone())
+            .w_full()
+            .max_w(LIST)
+            .px(20.0)
+            .pb(8.0)
+            .gap(8.0)
+            .items_center()
+            .child(
+                text(words)
+                    .font(TINY)
+                    .color(look.failed)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(close),
+    )
+}
+
 fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
     let stale = opened
         .error
@@ -1531,7 +1576,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
             let web = url.starts_with("http://") || url.starts_with("https://");
             if !web || tx.open_url(url).is_err() {
                 act(app, |main| {
-                    main.notice = Some(format!("This link cannot be opened here: {url}"));
+                    main.notify(Notice::error("Unable to open link").text(url.to_string()));
                 });
             }
         })
@@ -1550,7 +1595,7 @@ fn section(look: &Look, words: &str, count: Option<u64>) -> El {
         .children(count.map(|count| text(count.to_string()).font(SMALL).color(look.muted)))
 }
 
-fn description(look: &Look, main: &Main, id: &str, detail: &Detail) -> El {
+fn description(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail) -> El {
     let body = if detail.body.trim().is_empty() {
         "_No description provided._"
     } else {
@@ -1558,6 +1603,13 @@ fn description(look: &Look, main: &Main, id: &str, detail: &Detail) -> El {
     };
     let entry = &detail.entry;
     let may = |capability, permission| detail.blocked().is_none() && capability && permission;
+    let can = can_react(detail);
+    let body_reactions = { detail.reactions.as_deref() }.map(|read| opened.reactions("", read));
+    let none_yet = body_reactions.as_ref().is_some_and(Vec::is_empty);
+    let heading_add = (none_yet && can).then(|| react_button(look, main, id, "", &[]));
+    let under_body = body_reactions
+        .filter(|shown| !shown.is_empty())
+        .map(|shown| reaction_bar(look, main, id, "", &shown, can));
     let fact = |words: &str| {
         row()
             .key(words.to_owned())
@@ -1598,8 +1650,10 @@ fn description(look: &Look, main: &Main, id: &str, detail: &Detail) -> El {
     });
     col()
         .gap(6.0)
-        .child(section(look, "Description", None))
+        // With none yet, the button to react waits in the heading.
+        .child(section(look, "Description", None).children(heading_add))
         .child(markdown(look, format!("body:{}", entry.url), body))
+        .children(under_body)
         .child(
             row()
                 .key(FACTS)
@@ -1608,6 +1662,135 @@ fn description(look: &Look, main: &Main, id: &str, detail: &Detail) -> El {
                 .children(labels)
                 .children(people),
         )
+}
+
+fn can_react(detail: &Detail) -> bool {
+    detail.blocked().is_none() && detail.capabilities.reactions
+}
+
+/// The key of the button that offers the reactions for `subject` of an issue.
+fn react_key(id: &str, subject: &str) -> String {
+    if subject.is_empty() {
+        format!("react-add:{id}")
+    } else {
+        format!("react-add:{subject}")
+    }
+}
+
+/// The reactions on a text, each with its count, and the button for another.
+fn reaction_bar(
+    look: &Look,
+    main: &Main,
+    id: &str,
+    subject: &str,
+    shown: &[Reaction],
+    can: bool,
+) -> El {
+    let chips = shown.iter().map(|reaction| {
+        let mine = reaction.viewer_has_reacted;
+        let name = reactions::name(&reaction.content);
+        let chip = row()
+            .key(format!("reaction:{subject}:{}", reaction.content))
+            .role("button")
+            .label(format!("{name}, {}", reaction.count))
+            .help(reactions::tooltip(reaction))
+            .checked(mine)
+            .h(22.0)
+            .px(7.0)
+            .gap(5.0)
+            .radius(11.0)
+            .items_center()
+            .border(1.0, if mine { look.muted } else { look.line })
+            .child(text(reactions::emoji(&reaction.content)).font(TINY))
+            .child(text(reaction.count.to_string()).font(TINY).color(look.text));
+        let content = reactions::ORDER
+            .into_iter()
+            .find(|one| *one == reaction.content);
+        match content.filter(|_| can) {
+            Some(content) => {
+                let (id, subject) = (id.to_owned(), subject.to_owned());
+                chip.focusable(true)
+                    .hover_fill(look.hover)
+                    .on_press(move |app: &mut App| {
+                        act(app, |main| {
+                            main.react_to_issue(&id, &subject, content, !mine);
+                        });
+                    })
+            }
+            None => chip.disabled(true),
+        }
+    });
+    row()
+        .key(format!("reactions:{subject}"))
+        .gap(4.0)
+        .items_center()
+        .flex_wrap()
+        .children(chips)
+        .children(can.then(|| react_button(look, main, id, subject, shown)))
+}
+
+/// The button "Add a reaction", with the eight under it while they are open.
+fn react_button(look: &Look, main: &Main, id: &str, subject: &str, shown: &[Reaction]) -> El {
+    let key = react_key(id, subject);
+    let open = main.issue_reacting() == Some(key.as_str());
+    let toggled = key.clone();
+    let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
+        .size(24.0, 22.0)
+        .expanded(open)
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_reactions(&toggled)));
+    let menu = open.then(|| {
+        let scrim = el()
+            .key("issue-scrim")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .anchored_backdrop(key.clone())
+            .on_press(|app: &mut App| act(app, Main::close_issue_menu));
+        let choices = reactions::ORDER.into_iter().map(|content| {
+            let mine = { shown.iter() }.any(|one| one.content == content && one.viewer_has_reacted);
+            let (id, subject) = (id.to_owned(), subject.to_owned());
+            el().key(format!("react:{content}"))
+                .role("menuitemcheckbox")
+                .focusable(true)
+                .label(reactions::name(content))
+                .checked(mine)
+                .size(28.0, 28.0)
+                .radius(7.0)
+                .center()
+                .fill(if mine { look.hover } else { Color::TRANSPARENT })
+                .hover_fill(look.hover)
+                .child(text(reactions::emoji(content)).font(SMALL))
+                .on_press(move |app: &mut App| {
+                    act(app, |main| {
+                        main.react_to_issue(&id, &subject, content, !mine);
+                    });
+                })
+        });
+        let list = row()
+            .key("issue-menu")
+            .role("menu")
+            .label("Add a reaction")
+            .padding(3.0)
+            .gap(2.0)
+            .radius(10.0)
+            .fill(look.raised)
+            .border(1.0, look.edge)
+            .box_shadow(look.raised_shadow)
+            .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                if event.key != Key::Escape {
+                    return false;
+                }
+                act(app, Main::close_issue_menu);
+                true
+            })
+            .children(choices)
+            .anchored(key.clone(), Side::Top, rune::Align::Start, 4.0);
+        [scrim, list]
+    });
+    // The button keeps its own box; what it opens stands over the window.
+    el().key(format!("reacting:{key}"))
+        .child(button)
+        .children(menu.into_iter().flatten())
 }
 
 fn pulls(look: &Look, detail: &Detail) -> Option<El> {
@@ -1665,7 +1848,7 @@ fn pulls(look: &Look, detail: &Detail) -> Option<El> {
 }
 
 /// The comments and what happened between them, oldest first.
-fn activity(look: &Look, id: &str, opened: &Opened, detail: &Detail, now: i64) -> El {
+fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail, now: i64) -> El {
     let mut items: Vec<(&str, El)> = opened
         .comments()
         .map(|comment| {
@@ -1696,7 +1879,13 @@ fn activity(look: &Look, id: &str, opened: &Opened, detail: &Detail, now: i64) -
                     look,
                     format!("said:{}", comment.id),
                     &comment.body,
-                ));
+                ))
+                .children(comment.reactions.as_deref().and_then(|read| {
+                    let shown = opened.reactions(&comment.id, read);
+                    let can = can_react(detail);
+                    (can || !shown.is_empty())
+                        .then(|| reaction_bar(look, main, id, &comment.id, &shown, can))
+                }));
             (comment.created_at.as_str(), card)
         })
         .collect();

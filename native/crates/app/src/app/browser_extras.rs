@@ -4,6 +4,7 @@
 //! It hears the tab's socket beside `app/browser.rs`. The files themselves are read and written
 //! only by `talia_native_client::browser_files`.
 
+use crate::app::notices::Notice;
 use std::path::{Path, PathBuf};
 
 use rune::TextEdit;
@@ -322,7 +323,9 @@ impl Main {
                     }
                 }
                 // The picker stays, to try again.
-                Err(refusal) => main.notice = Some(not_sent(&refusal)),
+                Err(refusal) => {
+                    main.notify(Notice::error(not_sent(&refusal)));
+                }
             }
         });
     }
@@ -457,10 +460,10 @@ impl Main {
         let call = browser_extras::adjust(thread, tab, change);
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!(
+                main.notify(Notice::error(format!(
                     "Unable to change the browser tab. {}",
                     refusal.text
-                ));
+                )));
             }
         });
     }
@@ -489,10 +492,10 @@ impl Main {
             match answer {
                 Ok(_) => main.browser_extras.devices.lock = lock,
                 Err(refusal) => {
-                    main.notice = Some(format!(
+                    main.notify(Notice::error(format!(
                         "Unable to resize browser viewport. {}",
                         refusal.text
-                    ));
+                    )));
                 }
             }
             main.sync_browser_extras();

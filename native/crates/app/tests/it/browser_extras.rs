@@ -5,7 +5,7 @@ use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 use std::path::PathBuf;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_extras::Saving;
 use talia_native::app::{App, Server};
@@ -460,4 +460,47 @@ fn a_file_that_was_downloaded_instead_of_shown_can_be_saved() {
     };
     assert!(path.ends_with("tabId=tab-1&id=d2"), "{path}");
     assert_eq!(name, "report.pdf");
+}
+
+#[test]
+fn the_previews_keys_work_while_the_page_has_the_keyboard() {
+    let mut runtime = scene("browser");
+    runtime.click("browser-page");
+    let press = |runtime: &mut Runtime<App>, letter: char| {
+        let mac = cfg!(target_os = "macos");
+        let mods = Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        };
+        runtime.key(KeyEvent {
+            key: Key::Command(letter),
+            mods,
+        });
+        settle(runtime);
+    };
+    let reloads = |runtime: &Runtime<App>| {
+        (actions(runtime).iter())
+            .filter(|action| {
+                matches!(action, Action::Tell { message, .. } if message.contains("\"reload\""))
+            })
+            .count()
+    };
+    let before = reloads(&runtime);
+    press(&mut runtime, 'r');
+    assert_eq!(reloads(&runtime), before + 1);
+    press(&mut runtime, '=');
+    let asked = called(&runtime, "preview.adjust").expect("a zoom");
+    assert_eq!(asked["zoomFactor"], 1.1, "{asked}");
+    press(&mut runtime, 'l');
+    let focused = { runtime.elements().into_iter() }
+        .find(|element| element.focused)
+        .map(|element| element.path);
+    assert!(
+        focused
+            .as_deref()
+            .is_some_and(|path| path.contains("browser-address")),
+        "{focused:?}"
+    );
 }

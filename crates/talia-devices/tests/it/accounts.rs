@@ -310,6 +310,8 @@ async fn a_token_goes_only_to_the_gateway_it_belongs_to() -> anyhow::Result<()> 
               "agentToken": "saved-token" },
             { "kind": "simlock", "id": "locked", "label": "Locked", "gatewayUrl": theirs.url,
               "agentToken": { "provider": "vault", "reference": "item/field" } },
+            { "kind": "simlock", "id": "vaulted", "label": "Vaulted", "gatewayUrl": theirs.url,
+              "agentToken": { "provider": "vault", "reference": "item/readable" } },
         ],
     });
     let base = format!("{}/v1/agent-device", theirs.url);
@@ -351,6 +353,15 @@ async fn a_token_goes_only_to_the_gateway_it_belongs_to() -> anyhow::Result<()> 
     );
     assert!(other.take().is_empty());
     assert!(theirs.take().is_empty());
+    let found = ask(json!({ "hostId": "vaulted" })).await?;
+    assert_eq!(
+        found.map_err(anyhow::Error::msg)?["tokenSource"],
+        "settings"
+    );
+    assert_eq!(
+        theirs.take()[0].header("authorization"),
+        "Bearer vault-token"
+    );
 
     let entered = json!({ "gatewayUrl": other.url, "agentToken": "typed" });
     let found = ask(entered).await?.map_err(anyhow::Error::msg)?;

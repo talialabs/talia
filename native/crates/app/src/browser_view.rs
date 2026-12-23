@@ -2,18 +2,19 @@
 //! draws it, with what a browser shows around a page.
 
 use rune::{
-    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
+    Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
     ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
+use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
 use crate::browser_extras;
 use crate::browser_extras_more;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 
 /// The server's close code for a browser that cannot run.
 const UNAVAILABLE: u16 = 4500;
@@ -72,6 +73,65 @@ fn button(look: &Look, sign: &'static Icon, name: &'static str, input: Input, on
         .on_press(sends(input))
 }
 
+/// The web app's small `secondary` button: raised, with a sign before its words or none.
+fn pill(look: &Look, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
+    let pill = row()
+        .role("button")
+        .label(words.to_owned())
+        .h(24.0)
+        .px(8.0)
+        .gap(5.0)
+        .items_center()
+        .radius(7.0)
+        .border(1.0, look.edge)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .children(sign.map(|sign| icon(sign, 12.0).color(look.muted)))
+        .child(text(words.to_owned()).font(TINY_MEDIUM).color(if on {
+            look.text
+        } else {
+            look.faint
+        }));
+    if !on {
+        return pill.aria_disabled(true);
+    }
+    pill.focusable(true).hover_fill(look.hover)
+}
+
+/// The address in the computer's own browser, on the pointer's arrival at the field.
+fn outside(look: &Look, url: &str) -> El {
+    let url = url.to_owned();
+    let button = el()
+        .key("browser-outside")
+        .role("button")
+        .label("Open in system browser")
+        .focusable(true)
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .group_opacity(0.0, 1.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if tx.open_url(&url).is_err()
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error(format!(
+                    "This link cannot be opened here: {url}"
+                )));
+            }
+        })
+        .child(icon(&icons::EXTERNAL, 13.0).color(look.muted));
+    row()
+        .key("browser-outside-place")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .pr(3.0)
+        .items_center()
+        .justify_end()
+        .child(button)
+}
+
 /// Back, forward, reload and the address.
 fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
     let control = live.and_then(|live| live.control.as_ref());
@@ -80,13 +140,13 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
         button(look, &icons::CLOSE, "Stop", Input::Stop, yours)
     } else {
         let can = yours && !tab.url.is_empty();
-        button(look, &icons::RESET, "Refresh", Input::Reload, can)
+        button(look, &icons::SYNC, "Refresh", Input::Reload, can)
     };
     let address = TextInput::new(&main.browser.address)
         .label("Search or enter URL")
         .placeholder("Search or enter URL")
         .width(None)
-        .height(28.0)
+        .height(30.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
         .read_only(read_only(live))
@@ -119,6 +179,12 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 main.typing_address(focused);
             }
         });
+    // An empty tab has the keyboard in its address, ready for one.
+    let address = if tab.url.is_empty() && yours {
+        address.autofocus()
+    } else {
+        address
+    };
     // The first click takes the whole address, as in a browser: a click in the field itself only
     // places the caret.
     let first = (!main.browser.typing).then(|| {
@@ -131,12 +197,11 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             .cursor(Cursor::Text)
             .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, false))
     });
-    row()
-        .h(40.0)
-        .px(8.0)
+    let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
+    let outside = (web && !main.browser.typing).then(|| outside(look, &tab.url));
+    let moves = row()
+        .key("browser-moves")
         .gap(2.0)
-        .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(button(
             look,
             &icons::BACK,
@@ -151,7 +216,21 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             Input::Forward,
             yours && tab.forward,
         ))
-        .child(reload)
+        .child(reload);
+    let field = el()
+        .key("browser-field")
+        .w_full()
+        .hover_group()
+        .child(address)
+        .children(first)
+        .children(outside);
+    row()
+        .key("browser-row")
+        .h(50.0)
+        .px(12.0)
+        .gap(6.0)
+        .items_center()
+        .child(moves)
         .children(browser_extras_more::badge(look, tab))
         .child(
             col()
@@ -159,10 +238,8 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .key("browser-address-room")
                 .grow(1.0)
                 .min_w(0.0)
-                .pl(6.0)
-                .child(el().w_full().child(address).children(first)),
+                .child(field),
         )
-        .children(browser_extras_more::external(look, tab))
         .child(browser_extras_more::more(look, main, tab))
 }
 
@@ -179,19 +256,19 @@ fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
         ("Take control", Input::TakeControl)
     };
     let change = control.operate.then(|| {
-        Button::new(words)
-            .variant(ButtonVariant::Ghost)
-            .disabled(control.controller == Controller::Another)
-            .on_press(sends(input))
-            .build(&look.kit)
-            .key("browser-control")
+        let on = control.controller != Controller::Another;
+        let button = pill(look, None, words, on).key("browser-control");
+        if on {
+            button.on_press(sends(input))
+        } else {
+            button
+        }
     });
     Some(
         row()
             .key("browser-strip")
             .h(32.0)
-            .pl(12.0)
-            .pr(6.0)
+            .px(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(text(control.label()).font(TINY).color(look.muted).grow(1.0))
@@ -441,37 +518,37 @@ fn empty(look: &Look, main: &Main) -> El {
         let address = server.url.clone();
         let shown = format!("{}:{}", server.host, server.port);
         let process = server.process.clone().unwrap_or_else(|| "Listening".into());
-        let open = Button::new("Open")
-            .variant(ButtonVariant::Neutral)
+        let open = pill(look, Some(&icons::ARROW_UP_RIGHT), "Open", true)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.browse_to(address.clone());
                 }
             })
-            .build(&look.kit)
             .key(format!("browser-server:{shown}"))
             .label(format!("Open {shown}"));
         row()
             .key(format!("browser-card:{shown}"))
-            .h(48.0)
+            .w_full()
+            .h(56.0)
             .px(12.0)
             .gap(10.0)
             .items_center()
             .radius(10.0)
             .fill(look.card)
-            .border(1.0, look.edge)
-            .child(icon(&icons::GLOBE, 16.0).color(look.muted))
+            .border(1.0, look.line)
+            .child(el().size(7.0, 7.0).radius(3.5).fill(look.done))
             .child(
                 col()
                     .grow(1.0)
                     .min_w(0.0)
+                    .gap(2.0)
                     .child(
                         text(shown.clone())
-                            .font(SMALL_MEDIUM)
+                            .font(SMALL.mono())
                             .color(look.text)
                             .truncate(),
                     )
-                    .child(text(process).font(TINY).color(look.muted).truncate()),
+                    .child(text(process).font(TINY).color(look.faint).truncate()),
             )
             .child(open)
     });
@@ -480,21 +557,44 @@ fn empty(look: &Look, main: &Main) -> El {
             .key("browser-servers")
             .w_full()
             .gap(6.0)
-            .pt(16.0)
             .child(text("Local servers").font(TINY).color(look.muted))
             .children(cards)
     });
-    let url = Button::new("Open URL")
-        .variant(ButtonVariant::Ghost)
+    let url = pill(look, Some(&icons::LINK), "Open URL", true)
         .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, true))
-        .build(&look.kit)
         .key("browser-open-url");
+    let sign = el()
+        .size(40.0, 40.0)
+        .radius(20.0)
+        .center()
+        .border(1.0, look.edge)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .child(icon(&icons::GLOBE, 18.0).color(look.muted));
+    let hero = col()
+        .w_full()
+        .py(16.0)
+        .gap(10.0)
+        .items_center()
+        .child(sign)
+        .child(title(look, "No preview yet"))
+        .child(
+            col().w_full().max_w(300.0).child(
+                line(
+                    look,
+                    "Start a dev server or open a URL. Agents can open pages here too.",
+                )
+                .w_full()
+                .align(Align::Center),
+            ),
+        )
+        .child(el().pt(4.0).child(url));
     col()
         .key("browser-empty")
         .w_full()
         .h_full()
-        .px(20.0)
-        .py(24.0)
+        .px(22.0)
+        .py(16.0)
         .items_center()
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -502,16 +602,9 @@ fn empty(look: &Look, main: &Main) -> El {
         .child(
             col()
                 .w_full()
-                .max_w(440.0)
-                .gap(6.0)
-                .items_center()
-                .child(icon(&icons::GLOBE, 24.0).color(look.muted))
-                .child(title(look, "No preview yet"))
-                .child(line(
-                    look,
-                    "Start a dev server or open a URL. Agents can open pages here too.",
-                ))
-                .child(url)
+                .max_w(576.0)
+                .gap(18.0)
+                .child(hero)
                 .children(found),
         )
 }

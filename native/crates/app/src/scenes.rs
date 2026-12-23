@@ -28,25 +28,31 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::background_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::diff_scenes;
+use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::palette_scenes;
+use crate::pulls_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
 use crate::terminal_scenes;
+use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
+use crate::waits_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -55,7 +61,65 @@ const MINUTE: Millis = 60_000;
 /// Fills the state of an app that has just started.
 pub type Scene = fn(&mut App);
 
-pub const ALL: &[(&str, Scene)] = &[
+const PARTS: &[&[(&str, Scene)]] = &[
+    FIRST,
+    crate::glance_scenes::ALL,
+    crate::tidy_scenes::ALL,
+    crate::thread_menu_scenes::ALL,
+    crate::archive_scenes::ALL,
+    crate::tabs_scenes::ALL,
+    crate::appearance_scenes::ALL,
+    crate::window_frame_scenes::ALL,
+    crate::shortcuts_scenes::ALL,
+    crate::notices_scenes::ALL,
+    crate::offline_scenes::ALL,
+    crate::first_run_scenes::ALL,
+    crate::outside_scenes::ALL,
+    crate::updates_scenes::ALL,
+    crate::starts_scenes::ALL,
+    crate::browse_scenes::ALL,
+    crate::file_tools_scenes::ALL,
+    crate::details_card_scenes::ALL,
+    crate::preferences_scenes::ALL,
+    crate::providers_scenes::ALL,
+    crate::project_setup_scenes::ALL,
+    crate::forges_scenes::ALL,
+    crate::access_scenes::ALL,
+    crate::tools_scenes::ALL,
+    crate::upkeep_scenes::ALL,
+];
+
+pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
+
+const fn count() -> usize {
+    let (mut part, mut sum) = (0, 0);
+    while part < PARTS.len() {
+        sum += PARTS[part].len();
+        part += 1;
+    }
+    sum
+}
+
+const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
+    let mut all = [FIRST[0]; COUNT];
+    let (mut part, mut at) = (0, 0);
+    while part < PARTS.len() {
+        let mut one = 0;
+        while one < PARTS[part].len() {
+            all[at] = PARTS[part][one];
+            one += 1;
+            at += 1;
+        }
+        part += 1;
+    }
+    all
+}
+
+/// The scenes of this file and of the parts that came first. New parts have theirs in a file of
+/// their own, named in `PARTS`.
+const FIRST: &[(&str, Scene)] = &[
+    ("environments", |app| environments::scene(app, false)),
+    ("environments-dark", |app| environments::scene(app, true)),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
@@ -132,6 +196,8 @@ pub const ALL: &[(&str, Scene)] = &[
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
     ("usage-access", |app| usage_scenes::access(app, false)),
+    ("usage-model", |app| usage_scenes::model(app, false)),
+    ("usage-model-dark", |app| usage_scenes::model(app, true)),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
@@ -143,6 +209,7 @@ pub const ALL: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -162,10 +229,36 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
     }),
+    ("pulls", |app| pulls_scenes::page(app, false)),
+    ("pulls-dark", |app| pulls_scenes::page(app, true)),
+    ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
+    ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-filter-labels", |app| {
+        pulls_scenes::filter_labels(app, false)
+    }),
+    ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
+    ("linked-pulls-dark", |app| {
+        thread_pulls_scenes::panel(app, true)
+    }),
+    ("linked-pulls-card", |app| {
+        thread_pulls_scenes::card(app, false)
+    }),
+    ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
+    ("link-pull-dark", |app| {
+        thread_pulls_scenes::dialog(app, true)
+    }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("background", |app| background_scenes::one(app, false)),
+    ("background-two", |app| background_scenes::two(app, false)),
+    ("background-open", |app| background_scenes::open(app, false)),
+    ("background-open-dark", |app| {
+        background_scenes::open(app, true)
+    }),
+    ("background-stopping", background_scenes::stopping),
+    ("background-unanswered", background_scenes::unanswered),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
@@ -182,6 +275,12 @@ pub const ALL: &[(&str, Scene)] = &[
         code_blocks_scenes::diagram(app, false, true)
     }),
     ("diagram-wrong", code_blocks_scenes::wrong_diagram),
+    ("diagram-arriving", code_blocks_scenes::arriving_diagram),
+    ("diagram-large", |app| {
+        code_blocks_scenes::large_diagram(app, false)
+    }),
+    ("diff-block", |app| code_blocks_scenes::diff(app, false)),
+    ("diff-block-dark", |app| code_blocks_scenes::diff(app, true)),
     ("table", |app| code_blocks_scenes::table(app, false, false)),
     ("table-menu", |app| {
         code_blocks_scenes::table(app, false, true)
@@ -193,10 +292,15 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("queue", |app| turns_scenes::queue(app, false)),
+    ("queue-dark", |app| turns_scenes::queue(app, true)),
+    ("queue-edit", turns_scenes::queue_edit),
     ("compact", |app| turns_scenes::compact(app, false)),
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("unshown", |app| waits_scenes::unshown(app, false)),
+    ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
@@ -289,6 +393,14 @@ pub const ALL: &[(&str, Scene)] = &[
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
     }),
+    ("palette", |app| palette_scenes::open(app, false, "")),
+    ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-search", |app| {
+        palette_scenes::open(app, false, "lamp")
+    }),
+    ("palette-search-dark", |app| {
+        palette_scenes::open(app, true, "lamp")
+    }),
     ("search", |app| find_scenes::search(app, false)),
     ("search-dark", |app| find_scenes::search(app, true)),
     ("project-filter", |app| find_scenes::projects(app, false)),
@@ -302,6 +414,14 @@ pub const ALL: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("snooze", |app| threads_scenes::snooze(app, false)),
+    ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("custom-snooze", |app| {
+        threads_scenes::custom_snooze(app, false)
+    }),
+    ("custom-snooze-dark", |app| {
+        threads_scenes::custom_snooze(app, true);
+    }),
     ("delete-thread", |app| threads_scenes::delete(app, false)),
     ("delete-thread-dark", |app| {
         threads_scenes::delete(app, true)
@@ -406,6 +526,8 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     let asks = { thread.items.iter() }.find_map(|item| match &item.kind {
         Kind::Approval(approval) if approval.waiting.pending => Some(ThreadState::NeedsApproval),
         Kind::Question(asked) if asked.waiting.pending => Some(ThreadState::NeedsInput),
+        // The server lists a waiting card as a question.
+        Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
         _ => None,
     });
     let first = asks.unwrap_or(if running {
@@ -417,6 +539,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.environment = "This machine".into();
     main.open_thread(&thread.id);
     main.show_at_once(View {
+        retry_in: std::time::Duration::ZERO,
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
@@ -495,7 +618,11 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
+pub(crate) fn answer_pull(
+    main: &mut Main,
+    detail: &serde_json::Value,
+    activity: &serde_json::Value,
+) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -549,6 +676,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
+            repository_identity: None,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
@@ -593,6 +721,8 @@ fn shell(first: ThreadState) -> ShellView {
             ),
         ],
         loaded: true,
+        copied: false,
+        removals: 0,
         sequence: Some(40),
     }
 }
@@ -619,6 +749,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        work: Arc::default(),
         origins: Arc::default(),
     }
 }
@@ -807,7 +938,7 @@ fn cloning(app: &mut App, dark: bool, phase: &str) {
 }
 
 /// Answers the last request of this kind, as the server would.
-fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
+pub(crate) fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -1449,6 +1580,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         text: "Then update the notes for the keeper.".into(),
         attachments: 0,
+        editable: true,
     }]
     .into();
     show(app, dark, thread);

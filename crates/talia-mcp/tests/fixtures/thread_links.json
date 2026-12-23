@@ -1,0 +1,100 @@
+[
+  {
+    "headers": {
+      "host": "127.0.0.1:3773"
+    },
+    "environmentId": "environment-1",
+    "threadId": "thread-1",
+    "link": "http://127.0.0.1:3773/threads/environment-1/thread-1"
+  },
+  {
+    "headers": {
+      "host": "127.0.0.1:3773"
+    },
+    "environmentId": "env.a!b",
+    "threadId": "thread:mcp:(1)*~'/ ?#",
+    "link": "http://127.0.0.1:3773/threads/env%2Ea%21b/thread%3Amcp%3A%281%29%2A%7E%27%2F%20%3F%23"
+  },
+  {
+    "headers": {
+      "host": "Talia.Example.org:443",
+      "x-forwarded-proto": "https"
+    },
+    "environmentId": "environment-1",
+    "threadId": "thread-1",
+    "link": "https://talia.example.org/threads/environment-1/thread-1"
+  },
+  {
+    "headers": {
+      "host": "Talia.Example.org:443",
+      "x-forwarded-proto": "https"
+    },
+    "environmentId": "env.a!b",
+    "threadId": "thread:mcp:(1)*~'/ ?#",
+    "link": "https://talia.example.org/threads/env%2Ea%21b/thread%3Amcp%3A%281%29%2A%7E%27%2F%20%3F%23"
+  },
+  {
+    "headers": {
+      "host": "talia.example.org:80"
+    },
+    "environmentId": "environment-1",
+    "threadId": "thread-1",
+    "link": "http://talia.example.org/threads/environment-1/thread-1"
+  },
+  {
+    "headers": {
+      "host": "talia.example.org:80"
+    },
+    "environmentId": "env.a!b",
+    "threadId": "thread:mcp:(1)*~'/ ?#",
+    "link": "http://talia.example.org/threads/env%2Ea%21b/thread%3Amcp%3A%281%29%2A%7E%27%2F%20%3F%23"
+  },
+  {
+    "headers": {
+      "host": "[::1]:3773",
+      "x-forwarded-proto": "http"
+    },
+    "environmentId": "environment-1",
+    "threadId": "thread-1",
+    "link": "http://[::1]:3773/threads/environment-1/thread-1"
+  },
+  {
+    "headers": {
+      "host": "[::1]:3773",
+      "x-forwarded-proto": "http"
+    },
+    "environmentId": "env.a!b",
+    "threadId": "thread:mcp:(1)*~'/ ?#",
+    "link": "http://[::1]:3773/threads/env%2Ea%21b/thread%3Amcp%3A%281%29%2A%7E%27%2F%20%3F%23"
+  },
+  {
+    "headers": {
+      "host": "box.tail.ts.net",
+      "x-forwarded-proto": "https"
+    },
+    "environmentId": "environment-1",
+    "threadId": "thread-1",
+    "link": "https://box.tail.ts.net/threads/environment-1/thread-1"
+  },
+  {
+    "headers": {
+      "host": "box.tail.ts.net",
+      "x-forwarded-proto": "https"
+    },
+    "environmentId": "env.a!b",
+    "threadId": "thread:mcp:(1)*~'/ ?#",
+    "link": "https://box.tail.ts.net/threads/env%2Ea%21b/thread%3Amcp%3A%281%29%2A%7E%27%2F%20%3F%23"
+  },
+  {
+    "headers": {},
+    "environmentId": "environment-1",
+    "threadId": "thread-1",
+    "link": "http://localhost/threads/environment-1/thread-1"
+  },
+  {
+    "headers": {},
+    "environmentId": "env.a!b",
+    "threadId": "thread:mcp:(1)*~'/ ?#",
+    "link": "http://localhost/threads/env%2Ea%21b/thread%3Amcp%3A%281%29%2A%7E%27%2F%20%3F%23"
+  }
+]

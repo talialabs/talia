@@ -8,13 +8,13 @@ use axum::http::Method;
 use axum::routing::any;
 use futures_util::StreamExt;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Phase, Registry, RpcRequest,
-    ServerOptions, Want,
+    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Phase, Refusals, Registry,
+    RpcRequest, ServerOptions, Want,
 };
 use talia_auth::LinkSessions;
 use talia_kernel::{
-    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, ProviderSnapshots,
-    Reads, SecretRefs, SettingsReader,
+    AgentFeedback, Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders,
+    ProviderSnapshots, Reads, SecretReader, SecretRefs, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -113,6 +113,7 @@ impl Feature for McpFeature {
             settings,
             tools: app.needs::<Tools>(),
             credentials,
+            feedback: app.wants::<dyn AgentFeedback>(),
             links: app.wants::<dyn LinkSessions>(),
             sessions: Arc::default(),
             loaded: Loaded::default(),
@@ -176,6 +177,7 @@ fn register_relay(app: &mut Registry, gateway: Arc<Gateway>, credentials: Arc<Cr
         settings: app.wants::<dyn SettingsReader>(),
         sign_ins: app.wants::<dyn McpSignIns>(),
         outbound: Outbound::default(),
+        refusals: Refusals::new("The gateway refused requests without a credential."),
     });
     // Any method: the gateway refuses the ones it does not have itself.
     for path in ["/mcp/up/", "/mcp/up/{*name}"] {
@@ -237,6 +239,7 @@ fn register_secrets(app: &mut Registry, random: &Arc<dyn Random>) {
         app.needs::<ServerOptions>(),
         app.needs::<dyn Reads>(),
         app.wants::<dyn Dispatcher>(),
+        app.wants::<dyn SecretReader>(),
         Arc::clone(random),
     ));
     app.provides::<Secrets>(Arc::clone(&secrets));
