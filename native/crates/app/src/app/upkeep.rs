@@ -216,7 +216,7 @@ impl Main {
     }
 
     /// Saves a setting for what the page is about.
-    fn save_key(&mut self, key: &str, value: Value) {
+    fn save_for_page(&mut self, key: &str, value: Value) {
         if self.settings_scope().is_some() && preferences::scoped(key) {
             self.change_scoped(key, value);
         } else {
@@ -378,7 +378,7 @@ impl Main {
         if value == self.saved_text(field) {
             self.fill_upkeep();
         } else {
-            self.save_key(key, json!(value));
+            self.save_for_page(key, json!(value));
         }
     }
 
@@ -475,14 +475,14 @@ impl Main {
     }
 
     pub fn set_branch_naming(&mut self, naming: Naming) {
-        self.save_key("branchNamingMode", json!(naming.word()));
+        self.save_for_page("branchNamingMode", json!(naming.word()));
     }
 
     pub fn reset_setting_of_upkeep(&mut self, key: &str, value: &str) {
         for field in [Field::Location, Field::Prefix, Field::Instructions] {
             self.upkeep.drafts[field.at()].typed = false;
         }
-        self.save_key(key, json!(value));
+        self.save_for_page(key, json!(value));
     }
 
     #[must_use]
@@ -508,7 +508,7 @@ impl Main {
     }
 
     pub fn set_start_from_remote(&mut self, on: bool) {
-        self.save_key("newWorktreesStartFromOrigin", json!(on));
+        self.save_for_page("newWorktreesStartFromOrigin", json!(on));
     }
 
     /// Whether the server looks for newer versions of the agents' programs.
@@ -518,12 +518,12 @@ impl Main {
 
     /// Whether threads that were interrupted go on after an update, a crash or a restart.
     pub fn set_continues_threads(&mut self, on: bool) {
-        self.save_key("continueThreadsAfterServerUpdate", json!(on));
+        self.save_for_page("continueThreadsAfterServerUpdate", json!(on));
     }
 
     /// `recursive`, `top-level` or `none`; null takes it back to what a project's file says.
     pub fn set_submodules(&mut self, value: Value) {
-        self.save_key("worktreeSubmodules", value);
+        self.save_for_page("worktreeSubmodules", value);
     }
 
     #[must_use]
