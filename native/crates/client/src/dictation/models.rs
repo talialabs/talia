@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Heard;
-use super::desk::Wires;
+use super::desk::{Missed, Wires};
 
 /// As long as a large model may take over a slow link (`INFERENCE_OR_DOWNLOAD_TIMEOUT_MS`).
 const DOWNLOAD_PATIENCE: Duration = Duration::from_secs(30 * 60);
@@ -75,6 +75,13 @@ fn refused(answer: &Value) -> String {
     }
 }
 
+fn missed(missed: Missed) -> String {
+    match missed {
+        Missed::NotSent(why) => why,
+        Missed::Lost => NO_ANSWER.to_owned(),
+    }
+}
+
 async fn request(
     wires: &Wires,
     method: Method,
@@ -83,7 +90,7 @@ async fn request(
     patience: Duration,
 ) -> Result<Value, String> {
     let answer = wires.request(method, path, body, patience).await;
-    let (worked, answer) = answer.ok_or_else(|| NO_ANSWER.to_owned())?;
+    let (worked, answer) = answer.map_err(missed)?;
     if worked {
         Ok(answer)
     } else {
@@ -94,7 +101,7 @@ async fn request(
 async fn list(wires: &Wires) -> Result<Models, String> {
     let unreadable = || "Could not load transcription models.".to_owned();
     let status = wires.get("/api/voice/status").await;
-    let status = status.ok_or_else(unreadable)?;
+    let status = status.map_err(missed)?.ok_or_else(unreadable)?;
     if status["supported"] != true {
         let reason = status["reason"].as_str().unwrap_or_default().to_owned();
         return Ok(Models {
@@ -103,7 +110,7 @@ async fn list(wires: &Wires) -> Result<Models, String> {
         });
     }
     let answer = wires.get("/api/voice/models").await;
-    let answer = answer.ok_or_else(unreadable)?;
+    let answer = answer.map_err(missed)?.ok_or_else(unreadable)?;
     let models = serde_json::from_value(answer["models"].clone()).map_err(|_| unreadable())?;
     Ok(Models {
         unsupported: None,

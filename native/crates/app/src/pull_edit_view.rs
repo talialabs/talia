@@ -8,7 +8,7 @@ use talia_native_client::pull_edit::{self, Person};
 
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, markdown, quiet};
+use crate::git_actions::pull::{card, heading, pulled, quiet};
 use crate::icons;
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
@@ -91,7 +91,10 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
 
 fn save(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
     let page = page.to_owned();
-    move |app: &mut App| act(app, |main| main.save_pull_edit(&page, part))
+    move |app: &mut App| {
+        let now = app.time();
+        act(app, |main| main.save_pull_edit(&page, part, now));
+    }
 }
 
 fn cancel_press(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
@@ -121,6 +124,7 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
     let page = main.pull_key().unwrap_or_default();
     let entered = save(&page, Part::Title);
     let left = cancel_press(&page, Part::Title);
+    let changed = main.pull_field_changed(Part::Title).is_some();
     let input = TextInput::new(typed)
         .label("Pull request title")
         .width(None)
@@ -128,7 +132,10 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
         .on_edit(title_field)
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key == Key::Enter {
-                entered(app);
+                // Over somebody else's title only by the button that says so.
+                if !changed {
+                    entered(app);
+                }
                 return true;
             }
             let escape = event.key == Key::Escape;
@@ -170,11 +177,12 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
         None if detail.body.trim().is_empty() => {
             quiet(look, "No description provided.".to_owned()).key("pull-body-none")
         }
-        None => markdown(look, "pull-body".to_owned(), &detail.body),
+        None => pulled(look, "pull-body".to_owned(), &detail.body, &detail.provider),
         Some(typed) => {
             let busy = main.pull_saving(Part::Body);
             let page = main.pull_key().unwrap_or_default();
             let submitted = save(&page, Part::Body);
+            let changed = main.pull_field_changed(Part::Body).is_some();
             let area = TextArea::new(typed)
                 .label("Description")
                 .placeholder("Describe the change")
@@ -183,7 +191,11 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
                 .return_inserts_newline(true)
                 .disabled(busy)
                 .on_edit(body_field)
-                .on_submit(move |app: &mut App, _: &mut Tx| submitted(app))
+                .on_submit(move |app: &mut App, _: &mut Tx| {
+                    if !changed {
+                        submitted(app);
+                    }
+                })
                 .build(&look.kit)
                 .key("pull-body-field");
             col()

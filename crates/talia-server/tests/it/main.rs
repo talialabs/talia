@@ -7,6 +7,7 @@ mod commands;
 mod desktop;
 mod documents;
 mod first_turn;
+mod get;
 mod import;
 mod install;
 mod lan;

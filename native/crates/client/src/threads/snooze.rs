@@ -229,6 +229,24 @@ fn presets_in(config: &Value, now: Millis, zone: &TimeZone) -> Vec<Preset> {
     all
 }
 
+/// What one choice of the setting makes of the menu at `now`: when it wakes, its words and its
+/// time. None for one whose time of today has passed.
+pub(crate) fn preview(
+    setting: &Value,
+    now: Millis,
+    zone: &TimeZone,
+) -> Option<(Millis, String, String)> {
+    let today = Timestamp::from_millisecond(now).ok()?;
+    let (at, preset) = preset(setting, now, &today.to_zoned_datetime(zone.clone()))?;
+    Some((at, preset.label, preset.when))
+}
+
+/// The words and times of the menu at `now`.
+pub(crate) fn lines(config: &Value, now: Millis, zone: &TimeZone) -> Vec<(String, String)> {
+    let all = presets_in(config, now, zone).into_iter();
+    all.map(|one| (one.label, one.when)).collect()
+}
+
 fn preset(setting: &Value, now: Millis, today: &ZonedDateTime) -> Option<(Millis, Preset)> {
     // Whether the label says which day it is.
     let (at, label, names_the_day, wake) = match setting["kind"].as_str()? {

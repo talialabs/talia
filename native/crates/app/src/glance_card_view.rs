@@ -18,7 +18,7 @@ use crate::glance_view;
 use crate::icons;
 use crate::issues_view::state_sign;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::sidebar::badge;
+use crate::project_setup_view::icon::of as project_icon;
 
 fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, i64) -> Option<i64>) {
     let now = app.time();
@@ -113,7 +113,7 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         row()
             .gap(8.0)
             .items_center()
-            .child(badge(look, &it.project))
+            .child(project_icon(look, screen, &it.project_id, 16.0))
             .child(words(look, it.project.clone()).color(look.title))
     });
     let machine = {

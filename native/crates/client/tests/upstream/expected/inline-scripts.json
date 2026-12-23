@@ -1,0 +1,447 @@
+{
+ "same": [
+  {
+   "command": "bash -c 'echo \"$HOME\" | wc -l'",
+   "scripts": [
+    [
+     9,
+     29,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -lc \"grep -n $1 file.rs\"",
+   "scripts": [
+    [
+     10,
+     28,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "/usr/bin/sh -e -c 'set -x; ls' name arg",
+   "scripts": [
+    [
+     19,
+     29,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -o pipefail -c 'a | b'",
+   "scripts": [
+    [
+     21,
+     26,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -oe pipefail -c 'a | b'",
+   "scripts": [
+    [
+     22,
+     27,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -c -x 'ls'",
+   "scripts": [
+    [
+     12,
+     14,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -c -- '-n'",
+   "scripts": [
+    [
+     12,
+     14,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "zsh +c 'ls'",
+   "scripts": [
+    [
+     8,
+     10,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "zsh -oshwordsplit -c 'ls'",
+   "scripts": [
+    [
+     22,
+     24,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash script.sh -c 'not one'",
+   "scripts": []
+  },
+  {
+   "command": "bash --norc -c 'ls'",
+   "scripts": [
+    [
+     16,
+     18,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -c 'ls' --norc",
+   "scripts": [
+    [
+     9,
+     11,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "FOO=1 env -u BAR BAZ=2 bash -c 'ls'",
+   "scripts": [
+    [
+     32,
+     34,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "timeout -k 5 30 bash -c 'sleep 1'",
+   "scripts": [
+    [
+     25,
+     32,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "sudo -u someone nice -n 5 sh -c 'id'",
+   "scripts": [
+    [
+     33,
+     35,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "cd /tmp && python3 -c 'print(1)' > out.txt 2>&1",
+   "scripts": [
+    [
+     23,
+     31,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "python -uc 'import sys'",
+   "scripts": [
+    [
+     12,
+     22,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "python3.12 -W ignore -c 'x = 1'; node -e 'a()' | cat",
+   "scripts": [
+    [
+     25,
+     30,
+     "python"
+    ],
+    [
+     42,
+     45,
+     "javascript"
+    ]
+   ]
+  },
+  {
+   "command": "python -m pytest -c 'not one'",
+   "scripts": []
+  },
+  {
+   "command": "python tool.py -c 'not one'",
+   "scripts": []
+  },
+  {
+   "command": "node --require ./a.js -p '1 + 1'",
+   "scripts": [
+    [
+     26,
+     31,
+     "javascript"
+    ]
+   ]
+  },
+  {
+   "command": "node -pe 'process.pid'",
+   "scripts": [
+    [
+     10,
+     21,
+     "javascript"
+    ]
+   ]
+  },
+  {
+   "command": "node app.js -e 'not one'",
+   "scripts": []
+  },
+  {
+   "command": "if true; then bash -c 'ls'; fi",
+   "scripts": [
+    [
+     23,
+     25,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "(bash -c 'ls')\nbash -c \"echo two\"",
+   "scripts": [
+    [
+     10,
+     12,
+     "shellscript"
+    ],
+    [
+     24,
+     32,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -c 'python3 -c \"print(2)\"'",
+   "scripts": [
+    [
+     9,
+     30,
+     "shellscript"
+    ],
+    [
+     21,
+     29,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "echo 'bash -c x' # bash -c 'no'",
+   "scripts": []
+  },
+  {
+   "command": "echo bash -c 'ls'",
+   "scripts": []
+  },
+  {
+   "command": "bash -c ''",
+   "scripts": []
+  },
+  {
+   "command": "bash -c ls",
+   "scripts": [
+    [
+     8,
+     10,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -c 'open",
+   "scripts": []
+  },
+  {
+   "command": "echo é && bash -c 'echo ü'",
+   "scripts": [
+    [
+     20,
+     27,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "bash <<'EOF'\nls\nEOF",
+   "scripts": [
+    [
+     13,
+     16,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "python3 <<EOF\nprint(1)\nEOF\necho done",
+   "scripts": [
+    [
+     14,
+     23,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "node - <<'X'\na()\nX",
+   "scripts": [
+    [
+     13,
+     17,
+     "javascript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -s -- arg <<'EOF'\nls\nEOF",
+   "scripts": [
+    [
+     23,
+     26,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "sh -e <<-EOF\n\tls\n\tEOF",
+   "scripts": [
+    [
+     13,
+     17,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "cat <<'SQL' | psql\nselect 1\nSQL",
+   "scripts": [
+    [
+     19,
+     28,
+     "sql"
+    ]
+   ]
+  },
+  {
+   "command": "wc -l <<JSON\n{}\nJSON",
+   "scripts": [
+    [
+     13,
+     16,
+     "json"
+    ]
+   ]
+  },
+  {
+   "command": "cat > tool.py <<EOF\nx = 1\nEOF",
+   "scripts": [
+    [
+     20,
+     26,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "cat <<'EOF' >> a/b.sh\nls\nEOF",
+   "scripts": [
+    [
+     22,
+     25,
+     "zsh"
+    ]
+   ]
+  },
+  {
+   "command": "tee -a notes.md <<EOF\n# x\nEOF",
+   "scripts": [
+    [
+     22,
+     26,
+     "markdown"
+    ]
+   ]
+  },
+  {
+   "command": "cat > plain <<EOF\nx\nEOF",
+   "scripts": []
+  },
+  {
+   "command": "python3 tool.py <<EOF\ndata\nEOF",
+   "scripts": []
+  },
+  {
+   "command": "python3 -c 'x' <<py\ny = 1\npy",
+   "scripts": [
+    [
+     12,
+     13,
+     "python"
+    ],
+    [
+     20,
+     26,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "cat <<A <<B\none\nA\ntwo\nB",
+   "scripts": []
+  },
+  {
+   "command": "python3 3<<EOF\nx\nEOF",
+   "scripts": []
+  },
+  {
+   "command": "bash <<'EOF'\npython3 <<'PY'\nx\nPY\nEOF",
+   "scripts": [
+    [
+     13,
+     33,
+     "shellscript"
+    ],
+    [
+     28,
+     30,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "bash <<EOF\nEOF",
+   "scripts": []
+  }
+ ],
+ "plain": [
+  "bash -c \"echo \\\"hi\\\"\"",
+  "bash -c 'a'\"b\"",
+  "echo $(date) && bash -c 'ls'",
+  "python3 -c$'print(1)'"
+ ]
+}

@@ -18,6 +18,7 @@ use serde_json::Value;
 
 use super::across::Placed;
 use super::{Section, ThreadRow};
+use crate::thread_groups::{self, Group};
 use crate::threads::actions;
 use crate::time::Millis;
 
@@ -153,7 +154,7 @@ pub fn spread(count: usize) -> Vec<String> {
 /// `keys` and `writable` go with the rows and `moved` is one of them; `taken` are the keys of the
 /// rows elsewhere. `top` is where the first place begins, which leaves room for what returns;
 /// the pinned threads have none.
-fn plan(
+pub(crate) fn plan(
     keys: &[Option<&str>],
     writable: &[bool],
     moved: usize,
@@ -324,10 +325,17 @@ pub struct Step {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
     Unpin,
+    Settle,
+    Unsettle,
+    Unsnooze,
     /// Pins it at a key.
     Pin(String),
     PinnedKey(String),
     ActiveKey(String),
+    /// Pins it with no key, which lists it at the top.
+    PinTop,
+    /// Into a group or out of its own: the group it gets, then the one it had at the drop.
+    Group(Box<(Option<Group>, Option<Group>)>),
 }
 
 impl Step {
@@ -336,9 +344,17 @@ impl Step {
         let thread = self.thread.as_str();
         match &self.told {
             Told::Unpin => actions::unpin(command, thread),
+            Told::Settle => actions::settle(command, thread),
+            Told::Unsettle => actions::unsettle(command, thread),
+            Told::Unsnooze => actions::unsnooze(command, thread),
             Told::Pin(key) => actions::pin_at(command, thread, key),
             Told::PinnedKey(key) => actions::reorder_pinned(command, thread, key),
             Told::ActiveKey(key) => actions::reorder_active(command, thread, key),
+            Told::PinTop => actions::pin(command, thread),
+            Told::Group(groups) => {
+                let (to, was) = &**groups;
+                thread_groups::set(command, thread, to.as_ref(), was.as_ref())
+            }
         }
     }
 
@@ -347,15 +363,24 @@ impl Step {
     pub fn failed(&self) -> &'static str {
         match self.told {
             Told::Unpin => "Failed to unpin thread",
-            Told::Pin(_) => "Failed to pin thread",
+            Told::Settle => "Failed to settle thread",
+            Told::Unsettle => "Failed to un-settle thread",
+            Told::Unsnooze => "Failed to wake thread",
+            Told::Pin(_) | Told::PinTop => "Failed to pin thread",
             Told::PinnedKey(_) => "Failed to reorder pinned threads",
             Told::ActiveKey(_) => "Failed to reorder active threads",
+            Told::Group(_) => "Failed to update the thread group",
         }
     }
 
     fn key(&self) -> Option<&str> {
         match &self.told {
-            Told::Unpin => None,
+            Told::Unpin
+            | Told::Settle
+            | Told::Unsettle
+            | Told::Unsnooze
+            | Told::PinTop
+            | Told::Group(_) => None,
             Told::Pin(key) | Told::PinnedKey(key) | Told::ActiveKey(key) => Some(key),
         }
     }

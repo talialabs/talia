@@ -16,6 +16,7 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::rpc::{Conversation, Message, socket_url};
+use talia_native_client::store::Store;
 use talia_native_client::{Session, http};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
@@ -26,6 +27,10 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 
 /// Nothing in a test takes this long; one that waits longer has failed.
 pub const PATIENCE: Duration = Duration::from_secs(30);
+
+/// How long a server may take to print its way in. Where many tests share a disk one was still
+/// opening new data after [`PATIENCE`]; one that waits longer than this hangs.
+const START_PATIENCE: Duration = Duration::from_secs(120);
 
 pub const PROJECT: &str = "project-test";
 
@@ -262,7 +267,10 @@ impl Server {
             }
             None
         };
-        let printed = tokio::time::timeout(PATIENCE, printed).await.ok().flatten();
+        let printed = tokio::time::timeout(START_PATIENCE, printed)
+            .await
+            .ok()
+            .flatten();
         let Some(pairing_url) = printed else {
             let log = std::fs::read_to_string(errors).unwrap_or_default();
             panic!("the server did not get ready:\n{log}");
@@ -319,7 +327,7 @@ impl Server {
             "POST /api/auth/pairing-token HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
              Authorization: Bearer {}\r\nContent-Type: application/json\r\n\
              Content-Length: 2\r\n\r\n{{}}",
-            session.token
+            token_of(session)
         );
         let mut socket = TcpStream::connect(host).await.expect("the server listens");
         let sent = socket.write_all(request.as_bytes()).await;
@@ -362,6 +370,21 @@ impl Server {
     }
 }
 
+/// The session's token, for a request a test writes itself. No code can read it from a session, so
+/// it is read from the file a store writes.
+///
+/// # Panics
+/// When the file cannot be written and read.
+#[must_use]
+pub fn token_of(session: &Session) -> String {
+    let folder = tempfile::tempdir().expect("a folder");
+    Store::new(folder.path()).save(session).expect("kept");
+    let file = std::fs::read(folder.path().join("sessions.json")).expect("written");
+    let file: Value = serde_json::from_slice(&file).expect("json");
+    let token = file["sessions"][0]["token"].as_str().expect("a token");
+    token.to_owned()
+}
+
 /// One call on a socket of its own.
 ///
 /// # Panics
@@ -378,7 +401,7 @@ pub async fn ask(session: &Session, method: &str, payload: &Value) -> Value {
     let mut request = socket_url(&session.origin)
         .into_client_request()
         .expect("a request");
-    let bearer = format!("Bearer {}", session.token);
+    let bearer = format!("Bearer {}", token_of(session));
     let bearer = bearer.parse().expect("a header");
     request.headers_mut().insert("authorization", bearer);
     let opened = tokio_tungstenite::connect_async(request).await;

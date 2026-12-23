@@ -56,14 +56,20 @@ fn update_to(update: &Update, package: Option<&str>, latest: Option<&str>) -> Up
     update
 }
 
-/// Whether talia can run that release of `package`: not OpenCode 2
-/// (`talia-opencode`), whose first start converts the shared database for good.
+/// Whether an installation of `package` is taken to that release. OpenCode
+/// stays within the generation that is installed: `opencode-ai` is 1.x, which
+/// is not taken to 2, whose first start converts the shared database for good,
+/// and `@opencode/cli` is 2 and later.
 fn runs(package: &str, version: &str) -> bool {
     let major = version
         .split('.')
         .next()
         .and_then(|major| major.parse::<u64>().ok());
-    !matches!(package, "opencode-ai" | "@opencode/cli") || major.is_some_and(|major| major < 2)
+    match package {
+        "opencode-ai" => major.is_some_and(|major| major < 2),
+        "@opencode/cli" => major.is_some_and(|major| major >= 2),
+        _ => true,
+    }
 }
 
 /// `manualUpdateMessage`

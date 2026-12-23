@@ -174,8 +174,9 @@ impl DelegatedTasks for Delegation {
         caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
+        folder: Option<&str>,
     ) -> Result<ModelSelection, AgentToolFailure> {
-        self.selection_for_launch(caller, caller_runtime_mode, requested)
+        self.selection_for_launch(caller, caller_runtime_mode, requested, folder)
             .await
     }
 

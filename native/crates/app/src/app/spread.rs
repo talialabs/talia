@@ -362,6 +362,22 @@ impl App {
         })
     }
 
+    /// Drops what is known of these machines' load, and the question under way, so that they
+    /// are asked again: a send and a fresh choice are not decided on answers from before them.
+    /// The clock cannot tell those apart when both fall on the same millisecond.
+    fn forget_loads(&mut self, environments: &[String]) {
+        for environment in environments {
+            if let Some(main) = self.screen_of_mut(environment) {
+                let last = main.spread.load.last;
+                // The numbers go on, so that an older answer changes nothing.
+                main.spread.load = Load {
+                    last,
+                    ..Load::default()
+                };
+            }
+        }
+    }
+
     /// Asks these machines for their load where what is known is older than `since`.
     fn ask_loads(&mut self, environments: &[String], since: Millis) {
         let now = self.time();
@@ -423,10 +439,13 @@ impl App {
         let Some(main) = self.main_mut() else {
             return false;
         };
+        // The first look at a send that waits.
+        let mut pressed = false;
         if let Some(wanted) = main
             .open_draft_mut()
             .and_then(|one| one.route.wanted.as_mut())
         {
+            pressed = wanted.at.is_none();
             wanted.at.get_or_insert(now);
         }
         let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
@@ -459,6 +478,9 @@ impl App {
             // A send is decided on answers asked for it; else on any that is still fresh.
             let sending = since.is_some();
             let since = since.unwrap_or(now - spread::FRESH);
+            if pressed {
+                self.forget_loads(&eligible);
+            }
             self.ask_loads(&eligible, since);
             tx.wake_at_unix_key(WAKE, now + spread::PATIENCE);
             let waiting = eligible.iter().any(|one| {
@@ -564,6 +586,7 @@ impl App {
         let all = facts.machines.iter().map(|one| one.environment.clone());
         let all: Vec<String> = all.collect();
         let now = self.time();
+        self.forget_loads(&all);
         self.ask_loads(&all, now);
         self.spread_tick(tx);
     }

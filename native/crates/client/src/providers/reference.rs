@@ -21,7 +21,7 @@ pub struct Reference {
 }
 
 impl Reference {
-    fn value(&self) -> Value {
+    pub(crate) fn value(&self) -> Value {
         json!({ "provider": self.provider, "reference": self.reference })
     }
 
@@ -30,7 +30,7 @@ impl Reference {
         json!({ "name": name, "value": "", "secret": self.value(), "sensitive": true })
     }
 
-    pub(super) fn read(secret: &Value) -> Self {
+    pub(crate) fn read(secret: &Value) -> Self {
         let text = |key: &str| secret[key].as_str().unwrap_or_default().to_owned();
         Self {
             provider: text("provider"),
@@ -136,6 +136,51 @@ pub fn set_reference(entry: &mut Map<String, Value>, field: &EnvField, from: Opt
     }
 }
 
+/// The reference a field of a driver's configuration holds, when it is read from a provider.
+#[must_use]
+pub fn config_reference(entry: &Map<String, Value>, key: &str) -> Option<Reference> {
+    let held = entry.get("config")?.get(key)?;
+    held.get("provider").map(|_| Reference::read(held))
+}
+
+/// Puts a field of a driver's configuration as read from a provider; none takes the field away.
+pub fn set_config_reference(entry: &mut Map<String, Value>, key: &str, from: Option<&Reference>) {
+    let mut config = match entry.remove("config") {
+        Some(Value::Object(config)) => config,
+        _ => Map::new(),
+    };
+    match from {
+        Some(from) => config.insert(key.to_owned(), from.value()),
+        None => config.remove(key),
+    };
+    if !config.is_empty() {
+        entry.insert("config".to_owned(), config.into());
+    }
+}
+
+/// Whether the session may ask if a reference resolves (`settings:write` and `providers:manage`,
+/// as `sessionGrantsScope` reads a session).
+#[must_use]
+pub fn may_check(session: &Value) -> bool {
+    let holds = |key: &str, scope: &str| {
+        let list = session[key].as_array();
+        list.is_some_and(|list| list.iter().any(|one| one == scope))
+    };
+    let granted = |scope: &str| {
+        if session["permissions"].is_array() {
+            return holds("permissions", scope);
+        }
+        // An older server has one scope for both.
+        holds("scopes", scope)
+            || (session["auth"]["serverUpdateScope"].is_null()
+                && holds("scopes", "orchestration:operate"))
+    };
+    session["authenticated"] == true && granted("settings:write") && granted("providers:manage")
+}
+
+/// Why the check is off for a session that may not.
+pub const CANNOT_CHECK: &str = "You cannot check secrets on this environment";
+
 /// Whether the server can be asked if a reference resolves.
 #[must_use]
 pub fn can_check(config: &Value) -> bool {
@@ -214,6 +259,34 @@ mod tests {
         assert_eq!(parse(false, "gone", "two\nlines"), None);
         let long = format!("op://v/i/{}", "f".repeat(PATH_MAX));
         assert_eq!(parse(true, "work", &long), None);
+    }
+
+    #[test]
+    fn a_field_of_the_configuration_reads_from_a_provider_and_stops() {
+        let from = parse(true, "work", "op://vault/item/field").unwrap();
+        let mut entry = json!({"driver": "opencode", "config": {"serverUrl": "http://a"}});
+        let entry = entry.as_object_mut().unwrap();
+        set_config_reference(entry, "serverPassword", Some(&from));
+        assert_eq!(config_reference(entry, "serverPassword"), Some(from));
+        assert_eq!(config_reference(entry, "serverUrl"), None);
+        set_config_reference(entry, "serverPassword", None);
+        assert_eq!(entry["config"], json!({"serverUrl": "http://a"}));
+    }
+
+    #[test]
+    fn a_session_that_lacks_a_scope_may_not_check() {
+        let both = ["settings:write", "providers:manage"];
+        assert!(may_check(
+            &json!({"authenticated": true, "permissions": both})
+        ));
+        assert!(!may_check(
+            &json!({"authenticated": true, "permissions": [both[0]]})
+        ));
+        assert!(!may_check(
+            &json!({"authenticated": false, "permissions": both})
+        ));
+        let old = json!({"authenticated": true, "scopes": ["orchestration:operate"]});
+        assert!(may_check(&old));
     }
 
     #[test]

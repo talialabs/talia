@@ -36,7 +36,7 @@ try {
   const entries = readdirSync(unpacked);
   assert.equal(entries.length, 1, `one folder in the archive, not ${entries.join(", ")}`);
   const folder = realpathSync(join(unpacked, entries[0]));
-  for (const file of ["talia", "web/index.html", "VERSION", "README.md", "LICENSE", "LICENSE-upstream", "THIRD-PARTY.txt"]) {
+  for (const file of ["talia", "web/index.html", "VERSION", "README.md", "LICENSE", "LICENSE-upstream", "THIRD-PARTY.txt", "scripts/install"]) {
     assert.ok(existsSync(join(folder, file)), `${file} is missing`);
   }
   const talia = join(folder, "talia");

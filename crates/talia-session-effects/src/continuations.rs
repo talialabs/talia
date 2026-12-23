@@ -119,10 +119,14 @@ impl ContinuationService {
         if !(request.current)() {
             return Ok(false);
         }
-        // Upstream counts the messages of a read that asks for none.
-        let uuid = services.env.get().uuids.v4();
-        let id = talia_prims::ids::message(request.thread_id.as_str(), 1, &uuid);
-        let message_id = MessageId::new(id).map_err(cause)?;
+        let message_id = if let ContinuationDelivery::BufferedAs(id) = &request.delivery {
+            id.clone()
+        } else {
+            // Upstream counts the messages of a read that asks for none.
+            let uuid = services.env.get().uuids.v4();
+            let id = talia_prims::ids::message(request.thread_id.as_str(), 1, &uuid);
+            MessageId::new(id).map_err(cause)?
+        };
         let command = message(request, message_id.clone())?;
         // Before the run exists: it can end before this gets the answer.
         { self.open() }.insert(message_id.clone(), Arc::clone(&request.retire));
@@ -158,7 +162,9 @@ fn message(request: &ContinuationRequest, message_id: MessageId) -> Result<Messa
         created_by: Actor::Agent,
         // An agent that holds the news itself is not sent the message.
         creation_source: match request.delivery {
-            ContinuationDelivery::Buffered => CreationSource::Provider,
+            ContinuationDelivery::Buffered | ContinuationDelivery::BufferedAs(_) => {
+                CreationSource::Provider
+            }
             ContinuationDelivery::MessageText => CreationSource::Server,
         },
         scheduled_task_id: None,
