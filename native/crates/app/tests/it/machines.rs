@@ -379,7 +379,8 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     let main = runtime.state.main().expect("a server is shown");
     assert_eq!(main.thread_id(), Some(thread.as_str()));
     let said = main.notice.clone().unwrap_or_default();
-    assert!(said.starts_with("Not sent."), "{said:?}");
+    let unknown = "It is not known whether the thread was started.";
+    assert!(said.starts_with(unknown), "{said:?}");
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "start this");
     let main = runtime.state.main().expect("a server is shown");
@@ -394,7 +395,7 @@ fn stage(runtime: &Runtime<App>) -> Option<Stage> {
     main.new_draft().map(|draft| draft.stage.clone())
 }
 
-fn copy(from: &std::path::Path, to: &std::path::Path) {
+pub(crate) fn copy(from: &std::path::Path, to: &std::path::Path) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("a folder") {
         let entry = entry.expect("an entry");

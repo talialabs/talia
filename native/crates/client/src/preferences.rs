@@ -26,6 +26,13 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // Appearance
+    "color-scheme",
+    // Threads
+    "default-model",
+    "fallback-model",
+    "default-permissions",
+    "new-threads",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",

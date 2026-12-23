@@ -141,7 +141,7 @@ fn input(
     (key, name, placeholder): (&'static str, String, &'static str),
     width: f32,
 ) -> El {
-    TextInput::new(main.upkeep_field(field))
+    let built = TextInput::new(main.upkeep_field(field))
         .label(name)
         .placeholder(placeholder)
         .width(Some(width))
@@ -749,7 +749,7 @@ fn asked(
     leave: fn(&mut Main),
 ) -> El {
     let card = col()
-        .key("delete-now-question")
+        .key(key.to_owned())
         .role("alertdialog")
         .label(title.clone())
         .w(460.0)
@@ -759,22 +759,20 @@ fn asked(
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.cleanup_question_shown(tx.clock());
+                shown(main, tx.clock());
             }
         })
-        .modal(false, |app: &mut App| {
+        .modal(false, move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.keep_everything();
+                leave(main);
             }
         })
         .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(list("delete-goes", "Deleted for good", asked.goes))
-        .child(list("delete-stays", "Kept", asked.stays))
-        .child(row().gap(8.0).justify_end().child(cancel).child(go));
+        .children(parts);
     col()
-        .key("delete-now-shade")
+        .key(format!("{key}-shade"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

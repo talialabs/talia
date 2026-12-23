@@ -2,11 +2,13 @@
 //! project's folder, reached by no link that leaves it and never inside a git
 //! folder.
 
-use std::fs::OpenOptions;
-use std::io::{self, Read as _, Write as _};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read as _, Seek as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 
-use rustix::fs::OFlags;
+use rustix::fs::{FlockOperation, OFlags, flock};
+use rustix::io::Errno;
+use sha2::{Digest as _, Sha256};
 
 use crate::errno::{NodeError, native_realpath};
 use crate::file_errors::{Failed, FileError};
@@ -20,6 +22,8 @@ pub(crate) struct Request {
     pub cwd: String,
     pub path: String,
     pub contents: String,
+    /// What [`digest`] gave for the file when the client read it.
+    pub expected: Option<String>,
 }
 
 pub(crate) struct Written {
@@ -185,6 +189,31 @@ fn make_folders(path: &str) -> Result<(), (io::Error, String)> {
     }
 }
 
+/// The SHA-256 in hex of what `projects.readFile` answers for these bytes, which
+/// leaves out a byte order mark. One that it cuts off or refuses matches nothing.
+fn digest(bytes: &[u8]) -> String {
+    let text = bytes.strip_prefix(BOM.as_bytes()).unwrap_or(bytes);
+    let hash = Sha256::digest(text);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Whether the file is still what the client read. It stays locked until it is
+/// closed, so that two clients that read the same do not both write.
+fn check_expected(file: &mut File, expected: &str) -> io::Result<bool> {
+    let mut bytes = Vec::new();
+    // What is not a plain file may have no end.
+    if !file.metadata()?.is_file() {
+        return Ok(false);
+    }
+    // Where files cannot be locked it goes without.
+    if flock(&*file, FlockOperation::NonBlockingLockExclusive) == Err(Errno::WOULDBLOCK) {
+        return Ok(false);
+    }
+    file.read_to_end(&mut bytes)?;
+    file.rewind()?;
+    Ok(digest(&bytes) == expected)
+}
+
 /// Writes the file. Blocks.
 pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, FileError> {
     let Target { relative, real } = target(request, process_cwd)?;
@@ -199,6 +228,9 @@ pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, Fil
             cause,
         }))
     };
+    if request.expected.is_some() && !existed {
+        return Err(FileError::Changed);
+    }
     let folder = node_path::dirname(&real);
     make_folders(folder).map_err(|(error, at)| {
         let error = NodeError::new(&error, "mkdir", &at);
@@ -211,22 +243,43 @@ pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, Fil
     // A link swapped in after the check is not followed. Without `NONBLOCK` a
     // FIFO nobody reads would hold the thread for ever.
     let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
-    OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .custom_flags(flags.bits().cast_signed())
-        .open(&real)
-        .and_then(|mut file| {
-            if keeps_bom {
-                file.write_all(BOM.as_bytes())?;
-            }
-            file.write_all(request.contents.as_bytes())
-        })
-        .map_err(|error| {
+    let mut options = OpenOptions::new();
+    options.write(true).custom_flags(flags.bits().cast_signed());
+    match request.expected {
+        None => options.create(true).truncate(true),
+        // It is emptied once it has been looked at.
+        Some(_) => options.read(true),
+    };
+    let as_expected = |file: &mut File| match &request.expected {
+        None => Ok(true),
+        // At once before the write, through the same handle.
+        Some(expected) => match check_expected(file, expected)? {
+            true => file.set_len(0).map(|()| true),
+            false => Ok(false),
+        },
+    };
+    let written = options.open(&real).and_then(|mut file| {
+        if !as_expected(&mut file)? {
+            return Ok(false);
+        }
+        if keeps_bom {
+            file.write_all(BOM.as_bytes())?;
+        }
+        file.write_all(request.contents.as_bytes())?;
+        Ok(true)
+    });
+    match written {
+        Ok(true) => {}
+        Ok(false) => return Err(FileError::Changed),
+        // Deleted since the look above.
+        Err(error) if request.expected.is_some() && error.kind() == io::ErrorKind::NotFound => {
+            return Err(FileError::Changed);
+        }
+        Err(error) => {
             let error = NodeError::new(&error, "open", &real);
-            failed("write-file", &real, error.defect())
-        })?;
+            return Err(failed("write-file", &real, error.defect()));
+        }
+    }
     Ok(Written {
         relative,
         created: !existed,

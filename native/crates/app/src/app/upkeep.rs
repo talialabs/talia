@@ -551,6 +551,11 @@ impl Main {
             }
         });
         self.upkeep.following = Some(number);
+        self.read_session();
+    }
+
+    /// Whether this session may run the cleanup.
+    fn read_session(&mut self) {
         self.get_file(
             Source::Own(SESSION.to_owned()),
             |_| None,
