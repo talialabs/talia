@@ -89,7 +89,7 @@ pub(crate) fn sources(look: &Look, main: &Main, highlighted: Option<usize>) -> V
 fn close(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.close_making();
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
