@@ -226,6 +226,30 @@ app runs.
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
+## What is not sent
+
+`client/src/unsent.rs` is all of the reading, writing and deleting;
+`app/src/app/unsent.rs` says what of the window goes there and writes it on a
+thread of its own, after a pause of 300 ms in the typing (at once when a message
+goes or is taken) and at a quit. In the app's folder, `servers/<server>/drafts/`
+has a JSON file for each thread and the bytes of pictures beside them, mode 0600.
+A server that is removed: `Store::forget_unsent`, after what kept its drafts has
+ended.
+
+- A quit writes everything. A crash or a kill keeps all but the words of the
+  last pause. A full disk keeps each file as it was, still removes what was
+  sent, says so and tries again at the next change and at the quit; what never
+  reached the disk is gone when the app goes.
+- Nothing that was pressed goes out later by itself. After a restart a message
+  that was not answered is in its field again, and so is a new thread's, unless
+  the server lists the thread. If the server took a message and the app was
+  killed before it heard so, the message is both sent and in the field.
+- There is no lock. Two apps on one folder: the last to write a thread's file
+  wins, what one has sent can still be a draft of the other, and a picture can
+  go from disk when one removes bytes the other still names.
+- As in the web app nothing grows old. Past 100 MB of pictures and files for one
+  server, the rest is not written and the app says so.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from

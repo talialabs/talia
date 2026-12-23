@@ -213,8 +213,7 @@ impl Main {
                 main.notice = Some(said);
                 return;
             }
-            main.drafts.remove(&row.id);
-            main.field.forget(&row.id);
+            main.forget_unsent(&row.id);
             if let Some(note) = note {
                 main.notice = Some(note);
             }
