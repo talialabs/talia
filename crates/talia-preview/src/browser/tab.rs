@@ -143,7 +143,8 @@ struct State {
     drag: Option<Value>,
     console: VecDeque<ConsoleEntry>,
     network: VecDeque<NetworkEntry>,
-    /// Method and address of requests under way.
+    /// Method and address of requests under way: a response can still be
+    /// followed by a failure.
     requests: HashMap<String, (String, String)>,
     /// How far the main frame's documents got, by their loader.
     marks: VecDeque<(String, String)>,
@@ -197,6 +198,10 @@ pub struct Tab {
     refs: Mutex<Refs>,
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
+    /// Held over a capture and what goes with it, so that a viewer's still, a
+    /// snapshot and a recording's pictures are taken one at a time, as
+    /// upstream's capture lock does.
+    pub(crate) capture: tokio::sync::Mutex<()>,
     pub(crate) copying: Copying,
     /// What the page downloaded.
     pub(crate) kept: Kept,
@@ -296,6 +301,19 @@ fn crashed(status: &NavStatus) -> Option<NavStatus> {
     was.then(|| status.clone())
 }
 
+/// Whether an event goes into a snapshot's console or network entries.
+fn recorded(method: &str) -> bool {
+    matches!(
+        method,
+        "Network.requestWillBeSent"
+            | "Network.responseReceived"
+            | "Network.loadingFinished"
+            | "Network.loadingFailed"
+            | "Runtime.consoleAPICalled"
+            | "Log.entryAdded"
+    )
+}
+
 /// A console argument as the console writes it.
 fn argument_text(argument: &Value) -> String {
     match argument.get("value") {
@@ -388,6 +406,7 @@ impl Tab {
             refs: Mutex::default(),
             actions: Mutex::default(),
             recording: Mutex::default(),
+            capture: tokio::sync::Mutex::default(),
             copying: Copying::default(),
             kept: Kept::default(),
             choosers: Choosers::default(),
@@ -1046,12 +1065,18 @@ impl Tab {
                 biased;
                 () = self.gone.cancelled() => return,
                 event = events.recv() => match event {
-                    Some(event)
-                        if event.session != self.session
-                            || event.method.starts_with("Target.") =>
-                    {
+                    Some(event) if event.method.starts_with("Target.") => {
                         self.heard_apart(&event);
                         continue;
+                    }
+                    // What a frame apart logs and asks for is recorded in its
+                    // turn with the page's.
+                    Some(event) if event.session != self.session => {
+                        if !recorded(&event.method) {
+                            self.heard_apart(&event);
+                            continue;
+                        }
+                        Unread::Event(event)
                     }
                     Some(event) if self.at_once(&event.method, &event.params) => continue,
                     Some(event) => Unread::Event(event),
@@ -1211,8 +1236,8 @@ impl Tab {
                 let request = params["requestId"].as_str().unwrap_or_default();
                 let method = state
                     .requests
-                    .remove(request)
-                    .map_or_else(|| "GET".to_owned(), |(method, _)| method);
+                    .get(request)
+                    .map_or_else(|| "GET".to_owned(), |(method, _)| method.clone());
                 let entry = NetworkEntry {
                     url: text::without_data_payload(
                         params["response"]["url"].as_str().unwrap_or_default(),
@@ -1356,11 +1381,13 @@ impl Tab {
         let main = self.navigation_of(params).is_some();
         {
             let mut state = self.lock();
-            if state.requests.len() < 10 * ENTRY_LIMIT {
-                state
-                    .requests
-                    .insert(request.to_owned(), (method.to_owned(), url.clone()));
+            // One whose end is never told would be held for good.
+            if state.requests.len() >= 10 * ENTRY_LIMIT {
+                state.requests.clear();
             }
+            state
+                .requests
+                .insert(request.to_owned(), (method.to_owned(), url.clone()));
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
@@ -1387,16 +1414,18 @@ impl Tab {
         let error_text = params["errorText"].as_str().unwrap_or_default();
         let outcome = {
             let mut state = self.lock();
-            let (method, url) = state.requests.remove(request).unwrap_or_default();
-            let entry = NetworkEntry {
-                url: text::without_data_payload(&url),
-                method,
-                status: None,
-                failed: true,
-                error_text: Some(error_text.to_owned()),
-                at: self.clock.now_millis(),
-            };
-            push_bounded(&mut state.network, entry);
+            // Nothing is known of one that was never told of.
+            if let Some((method, url)) = state.requests.remove(request) {
+                let entry = NetworkEntry {
+                    url: text::without_data_payload(&url),
+                    method,
+                    status: None,
+                    failed: true,
+                    error_text: Some(error_text.to_owned()),
+                    at: self.clock.now_millis(),
+                };
+                push_bounded(&mut state.network, entry);
+            }
             let navigation = state.navigation.as_ref();
             if navigation.is_none_or(|(id, _)| id != request) {
                 return;

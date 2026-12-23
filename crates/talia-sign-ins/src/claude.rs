@@ -32,6 +32,8 @@ use crate::process::stop;
 const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the link the CLI opens may come after the one it prints.
 const OPENED_GRACE: Duration = Duration::from_secs(1);
+/// How often the link the CLI opens is looked for when it cannot be watched for.
+const LOOK_AGAIN: Duration = Duration::from_millis(200);
 const MAX_URL: usize = 16_384;
 const MAX_CODE: usize = 4_096;
 /// Of what `claude auth status` prints.
@@ -45,6 +47,27 @@ pub struct ClaudeSignIn {
     pub clock: Arc<dyn Clock>,
     /// Checks the instance again.
     pub on_changed: OnChanged,
+    /// [`system_watcher`]; a test gives one that fails.
+    pub watcher: NewWatcher,
+}
+
+/// Makes a watcher of the system that tells of each change it sees.
+pub type NewWatcher = fn(mpsc::Sender<()>) -> notify::Result<notify::RecommendedWatcher>;
+
+/// The system gives all of a user's programs together only so many watchers.
+pub fn system_watcher(tell: mpsc::Sender<()>) -> notify::Result<notify::RecommendedWatcher> {
+    notify::recommended_watcher(move |_| {
+        // One that waits already is enough.
+        let _ = tell.try_send(());
+    })
+}
+
+/// How a change of the browser's directory is noticed.
+enum Changes {
+    /// The system tells of each.
+    Told(mpsc::Receiver<()>),
+    /// It could not be watched, so it is looked at, at intervals.
+    Looked,
 }
 
 /// A link to one of Claude's own sign-in pages, and nothing else.
@@ -168,12 +191,12 @@ impl Browser {
 
     /// Tells each time something changes in the directory, as long as the
     /// watcher is kept.
-    fn watch(&self) -> notify::Result<(notify::RecommendedWatcher, mpsc::Receiver<()>)> {
+    fn watch(
+        &self,
+        new: NewWatcher,
+    ) -> notify::Result<(notify::RecommendedWatcher, mpsc::Receiver<()>)> {
         let (sender, receiver) = mpsc::channel(1);
-        let mut watcher = notify::recommended_watcher(move |_| {
-            // One that waits already is enough.
-            let _ = sender.try_send(());
-        })?;
+        let mut watcher = new(sender)?;
         watcher.watch(self.directory.path(), RecursiveMode::NonRecursive)?;
         Ok((watcher, receiver))
     }
@@ -247,7 +270,7 @@ impl ClaudeSignIn {
         &self,
         browser: &Browser,
         printed: oneshot::Receiver<String>,
-        changes: Option<&mut mpsc::Receiver<()>>,
+        changes: Option<&mut Changes>,
     ) -> (String, bool) {
         let printed = async {
             match printed.await {
@@ -264,8 +287,13 @@ impl ClaudeSignIn {
                 if let Some(url) = browser.opened() {
                     return url;
                 }
-                if changes.recv().await.is_none() {
-                    std::future::pending::<()>().await;
+                match changes {
+                    Changes::Told(told) => {
+                        if told.recv().await.is_none() {
+                            std::future::pending::<()>().await;
+                        }
+                    }
+                    Changes::Looked => self.clock.sleep(LOOK_AGAIN).await,
                 }
             }
         };
@@ -293,16 +321,21 @@ impl ClaudeSignIn {
         // The person's browser runs here, so the page can send it back to the
         // CLI. Others are shown the page with a code.
         let on_this_machine = attempt.callback.mode == Some(CallbackMode::Server);
-        let watching = on_this_machine.then(|| browser.watch());
-        let mut watching = watching.and_then(Result::ok);
-        let changes = watching.as_mut().map(|(_, changes)| changes);
+        let (_watcher, mut changes) = match on_this_machine.then(|| browser.watch(self.watcher)) {
+            Some(Ok((watcher, told))) => (Some(watcher), Some(Changes::Told(told))),
+            Some(Err(error)) => {
+                tracing::warn!(%error, "a sign-in link is looked for at intervals, as it cannot be watched for");
+                (None, Some(Changes::Looked))
+            }
+            None => (None, None),
+        };
         let (sender, printed) = oneshot::channel();
         let output = std::mem::replace(&mut cli.stdout, Box::new(tokio::io::empty()));
         let reading = tokio::spawn(read_output(output, sender));
         let _reading = tokio_util::task::AbortOnDropHandle::new(reading);
 
         let (url, opened) = tokio::select! {
-            link = self.link(browser, printed, changes) => link,
+            link = self.link(browser, printed, changes.as_mut()) => link,
             _ = cli.control.wait() => {
                 return Err(refused("start", "Claude Code stopped before it showed a sign-in link."));
             }
