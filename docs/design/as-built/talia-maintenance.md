@@ -40,6 +40,10 @@ neither, as upstream.
   refresh it until `brew upgrade` has run. From the check for running work to
   the end no session of the installation's instances opens, and their idle
   agents are ended first (`talia-sessions/src/holds.rs`).
+- A chosen version (`targetVersion`, the settings' "Install <version>"): only the one that the model manifest
+  recommends and rates supported, only where npm, pnpm, Bun or Yarn installed the program (upstream's rule also takes
+  Volta's and Vite+'s), and by the same way as an update. It succeeds only if that version is what is found afterwards.
+  `canInstallVersion` says for which installations. A failed one stays on show although the program is the newest.
 - `machine_lock.rs`: upstream's lock under `$TMPDIR/t3code-provider-updates`,
   so that talia and T3 Code never replace one installation at once, and its work
   lease, which says that a server's agents work. talia holds one while a run or
@@ -77,8 +81,6 @@ neither, as upstream.
   providers' that a newer one is out.
 - mise, Vite+, Volta, MacPorts and Windows installations are not recognised
   (MacPorts is for fx and Pi, mise for fx).
-- Installing a chosen version (`targetVersion`): talia has no list of
-  compatible versions. `canInstallVersion` is false.
 - An update asked from the settings does not look at other servers' leases, as
   upstream's does not.
 - With Homebrew the refresh (`brew update --auto-update`) runs as the release is
