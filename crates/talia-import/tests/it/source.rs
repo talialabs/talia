@@ -227,3 +227,146 @@ async fn a_crashed_server_s_log_is_read_and_stays() {
     let error = home.import().await.unwrap_err();
     assert!(matches!(error, Error::NeedsRecovery(_)), "{error}");
 }
+
+/// Upstream's first databases never give free space back, and a copy of pages
+/// keeps what an upgrade dropped. The pairing codes are dropped by migration 31
+/// from a home this old, and deleted by the import from a newer one.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_free_space_and_no_pairing_code_is_left_in_the_copy() {
+    const CODE: &str = "PAIRING-CODE-MADE-UP";
+    for migration in [25, HEAD] {
+        let home = Home::at(migration).await;
+        let db = home.database();
+        // As T3 Code's first files are, which `talia-store` does not make.
+        if migration < HEAD {
+            db.execute_batch("PRAGMA auto_vacuum = NONE; VACUUM;")
+                .unwrap();
+        }
+        let role = if migration < HEAD { "role" } else { "scopes" };
+        // More than the tables that later migrations make take over again.
+        db.execute_batch(&format!(
+            "WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+             INSERT INTO auth_pairing_links
+               (id, credential, method, {role}, subject, created_at, expires_at)
+             SELECT 'link' || i, '{CODE}-' || i, 'one-time-token', 'owner', 'someone',
+                    '2026-07-01', '2026-07-02'
+             FROM n;"
+        ))
+        .unwrap();
+        if migration < HEAD {
+            // What migration 63 drops.
+            db.execute_batch(
+                "WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+                 INSERT INTO projection_thread_activities
+                   (activity_id, thread_id, tone, kind, summary, payload_json, created_at)
+                 SELECT 'a' || i, 't', 'info', 'tool', 's', hex(zeroblob(1000)), '2026-07-01'
+                 FROM n;",
+            )
+            .unwrap();
+        }
+        drop(db);
+        if migration < HEAD {
+            let state = home.state();
+            std::fs::rename(state.join("statev2.sqlite"), state.join("state.sqlite")).unwrap();
+        }
+        let holds_code = |root: &std::path::Path| {
+            contents(root).values().flatten().any(|bytes| {
+                bytes
+                    .windows(CODE.len())
+                    .any(|found| found == CODE.as_bytes())
+            })
+        };
+        assert!(holds_code(&home.from()), "{migration}");
+        let before = contents(&home.from());
+
+        home.import().await.unwrap();
+
+        assert!(!holds_code(&home.to()), "{migration}");
+        let db = home.imported();
+        let pragma = |name: &str| -> i64 {
+            db.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
+                .unwrap()
+        };
+        assert_eq!(pragma("auto_vacuum"), 2);
+        if migration < HEAD {
+            let size = pragma("page_count") * pragma("page_size");
+            assert!(size < 2 * 1024 * 1024, "{size} bytes");
+        }
+        assert!(contents(&home.from()) == before, "the source changed");
+    }
+}
+
+/// An app of the first generation run again after the upgrade: what it made
+/// since is in `state.sqlite` alone, and stays there.
+#[tokio::test(flavor = "multi_thread")]
+async fn threads_that_only_the_older_database_has_are_said_and_left() {
+    let home = Home::at(HEAD).await;
+    let thread = |id: &str, deleted: &str| {
+        format!(
+            "INSERT INTO projection_threads
+               (thread_id, project_id, title, model_selection_json, created_at, updated_at,
+                deleted_at)
+             VALUES ('{id}', 'p', 'Made up', '{{\"instanceId\":\"codex\",\"model\":\"m\"}}',
+                     '2026-07-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z', {deleted});"
+        )
+    };
+    home.database()
+        .execute_batch(&thread("both", "NULL"))
+        .unwrap();
+    let state = home.state();
+    std::fs::copy(state.join("statev2.sqlite"), state.join("state.sqlite")).unwrap();
+    let older = Connection::open(state.join("state.sqlite")).unwrap();
+    older
+        .execute_batch(
+            &[
+                thread("after", "NULL"),
+                thread("thrown-away", "'2026-07-02'"),
+            ]
+            .concat(),
+        )
+        .unwrap();
+    drop(older);
+    let before = contents(&home.from());
+
+    let report = home.import().await.unwrap();
+
+    assert_eq!((report.only_older, report.older_unread), (1, false));
+    assert_eq!(report.threads, 1);
+    let said = report.to_string();
+    assert!(said.contains("userdata/state.sqlite, has: 1."), "{said}");
+    let ids: i64 = home
+        .imported()
+        .query_row("SELECT COUNT(*) FROM projection_threads", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(ids, 1);
+    assert!(contents(&home.from()) == before, "the source changed");
+
+    // One that cannot be read holds up nothing.
+    home.write("from/userdata/state.sqlite", "not a database");
+    let report = home.import_with(true).await.unwrap();
+    assert_eq!((report.only_older, report.older_unread), (0, true));
+}
+
+/// A title of bytes: the conversion at the first start leaves such a row out.
+#[tokio::test(flavor = "multi_thread")]
+async fn threads_that_will_not_be_listed_are_not_counted() {
+    let home = Home::at(HEAD).await;
+    home.database()
+        .execute_batch(
+            "INSERT INTO projection_threads
+               (thread_id, project_id, title, model_selection_json, created_at, updated_at)
+             VALUES
+               ('good', 'p', 'Made up', '{\"instanceId\":\"codex\",\"model\":\"m\"}',
+                '2026-07-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z'),
+               ('bad', 'p', X'00FF', '{\"instanceId\":\"codex\",\"model\":\"m\"}',
+                '2026-07-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z');",
+        )
+        .unwrap();
+    let report = home.import().await.unwrap();
+    assert_eq!((report.threads, report.unreadable_old_threads), (1, 1));
+    let said = report.to_string();
+    assert!(said.contains("1 threads"), "{said}");
+    assert!(said.contains("will not be listed: 1."), "{said}");
+}
