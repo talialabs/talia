@@ -17,7 +17,7 @@ use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::find_view::choice;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons, row_menu, sidebar};
+use crate::{composer, icons, pane_view, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
@@ -389,11 +389,14 @@ pub fn menu(
     layer: &mut Vec<El>,
 ) {
     let (count, entries) = tidy_state::entries(app);
+    let back = (app.main()).map_or_else(String::new, |main| {
+        pane_view::way_back(main, composer::FIELD)
+    });
     let mut menu = Menu::new(row_menu::KEY)
         .label(format!("Actions for {count} threads"))
         .at(at.x, at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(back)
         .on_close({
             let server = Arc::clone(server);
             move |app: &mut App| {

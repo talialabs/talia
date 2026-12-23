@@ -71,6 +71,7 @@ impl Worker {
                     };
                     let changed = local.is_repo && checkout.revision != revision;
                     checkout.revision = revision;
+                    checkout.no_repository = !local.is_repo;
                     checkout.status = vcs::changes(local);
                     let cwd = checkout.cwd.clone();
                     self.publish_threads();
