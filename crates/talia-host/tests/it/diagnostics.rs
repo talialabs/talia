@@ -3,15 +3,18 @@
 //! `talia-telemetry`'s.
 
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest};
 use talia_contracts_rpc as contract;
+use talia_prims::ManualClock;
 use talia_store::rusqlite::Connection;
 use talia_store::{StateDir, Store};
 
-use crate::app;
+use crate::{NOW, app, app_at};
 
 fn recorded(method: &str) -> Value {
     let all: Value =
@@ -64,7 +67,8 @@ fn fits<T: DeserializeOwned>(value: &Value) {
 #[tokio::test]
 async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     let folder = tempfile::tempdir().expect("a folder");
-    let app = app(folder.path(), json!({}), &[]).await;
+    let clock = Arc::new(ManualClock::at(NOW));
+    let app = app_at(folder.path(), clock.clone()).await;
 
     let method = "server.getTraceDiagnostics";
     let ours = answer(&app, method, json!({})).await;
@@ -72,8 +76,17 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     assert_eq!(keys(&ours), keys(&recorded(method)));
     assert_eq!(ours["error"]["value"]["kind"], "trace-file-not-found");
 
+    // It watches the processor for a moment, on the test's clock.
     let method = "server.getHostResources";
-    let ours = answer(&app, method, json!({})).await;
+    let mut asked = std::pin::pin!(answer(&app, method, json!({})));
+    let ours = loop {
+        tokio::select! {
+            ours = &mut asked => break ours,
+            () = tokio::task::yield_now() => {
+                clock.advance(Duration::from_millis(200)).await;
+            }
+        }
+    };
     fits::<contract::HostResourcesSnapshot>(&ours);
     assert_eq!(keys(&ours), keys(&recorded(method)));
     assert_eq!(keys(&ours["disks"][0]), keys(&recorded(method)["disks"][0]));
