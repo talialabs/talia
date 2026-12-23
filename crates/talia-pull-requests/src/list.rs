@@ -16,10 +16,12 @@ use talia_shell::ProjectShells;
 use tokio_util::task::TaskTracker;
 
 use crate::answers::{About, Answered, Marks};
+use crate::bitbucket::Bitbucket;
+use crate::bitbucket_page::{BitbucketListed, unavailable};
 use crate::detail::Refusals;
 use crate::forgejo::ForgejoCli;
 use crate::github::rows::{self, ListRow, Slice};
-use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
+use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, RestRequest};
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
 use crate::kept::Kept;
@@ -82,9 +84,9 @@ impl Repository {
 /// Where the last slice of a repository ended.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Cursor {
-    updated_before: String,
+    pub(crate) updated_before: String,
     pub(crate) delivered: u64,
-    seen_at: Vec<u64>,
+    pub(crate) seen_at: Vec<u64>,
 }
 
 struct Input {
@@ -137,6 +139,8 @@ pub struct Listing {
     glab: Option<Glab>,
     /// What reads those on Forgejo and Gitea.
     gt: Option<ForgejoCli>,
+    /// What reads those on Bitbucket.
+    bitbucket: Option<Bitbucket>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     pub(crate) notices: Arc<Notices>,
@@ -494,6 +498,7 @@ impl Listing {
             kept: None,
             glab: None,
             gt: None,
+            bitbucket: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -545,6 +550,17 @@ impl Listing {
         self
     }
 
+    /// Also lists and shows the projects on Bitbucket, with the token that
+    /// `settings` or `env` holds.
+    pub fn with_bitbucket(
+        mut self,
+        env: HashMap<String, String>,
+        settings: Arc<dyn HostSettings>,
+    ) -> Self {
+        self.bitbucket = Some(Bitbucket::new(env, settings, Arc::clone(&self.clock)));
+        self
+    }
+
     /// The reader of GitLab and the project's repository there, when `input`
     /// names a merge request of a GitLab project.
     pub(crate) async fn on_gitlab(&self, input: &Value) -> Option<(&Glab, Repository)> {
@@ -556,6 +572,41 @@ impl Listing {
     pub(crate) async fn on_forgejo(&self, input: &Value) -> Option<(&ForgejoCli, Repository)> {
         let gt = self.gt.as_ref()?;
         Some((gt, self.of_kind("forgejo", input).await?))
+    }
+
+    /// The same for Bitbucket, whose public host is read without a checkout of
+    /// it (`readsPublicHostWithoutCheckout`).
+    pub(crate) async fn on_bitbucket(&self, input: &Value) -> Option<(&Bitbucket, Repository)> {
+        let api = self.bitbucket.as_ref()?;
+        let repository = match self.of_kind("bitbucket", input).await {
+            Some(repository) => repository,
+            None => self.on_public_bitbucket(input).await?,
+        };
+        api.serves(&repository.host).then_some((api, repository))
+    }
+
+    /// The repository that `input` names on bitbucket.org, read for the
+    /// selected project.
+    async fn on_public_bitbucket(&self, input: &Value) -> Option<Repository> {
+        let host = input["host"].as_str()?.to_lowercase();
+        if host != "bitbucket.org" {
+            return None;
+        }
+        let id = input["projectId"].as_str()?;
+        let name = talia_prims::js::trim(input["repository"].as_str()?);
+        let shells = self.projects.get()?.list().await.ok()?;
+        let shell = shells
+            .iter()
+            .filter_map(|shell| serde_json::to_value(shell).ok())
+            .find(|shell| text(shell, "id") == Some(id))?;
+        Some(Repository {
+            project_id: id.to_owned(),
+            title: text(&shell, "title").unwrap_or_default().to_owned(),
+            root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
+            host,
+            name: name.to_owned(),
+            login: String::new(),
+        })
     }
 
     async fn of_kind(&self, wanted_kind: &str, input: &Value) -> Option<Repository> {
@@ -571,9 +622,10 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab is read through any checkout on that
-        // host, the selected project's first. GitLab's pages write nothing.
-        if wanted_kind != "gitlab" {
+        // Another repository of a GitLab or a Bitbucket is read through any
+        // checkout on that host, the selected project's first. Neither's pages
+        // write anything.
+        if !matches!(wanted_kind, "gitlab" | "bitbucket") {
             return None;
         }
         let host = host?;
@@ -726,8 +778,11 @@ impl Listing {
         &self,
         input: &Value,
     ) -> Result<Option<Fingerprint>, ReadFailure> {
-        // GitLab's and Forgejo's are not read.
-        if self.on_gitlab(input).await.is_some() || self.on_forgejo(input).await.is_some() {
+        // Only GitHub's are read.
+        if self.on_gitlab(input).await.is_some()
+            || self.on_forgejo(input).await.is_some()
+            || self.on_bitbucket(input).await.is_some()
+        {
             return Ok(None);
         }
         let repository = self.addressed(input).await;
@@ -789,10 +844,14 @@ impl Listing {
             matching.map(|(_, repository)| repository.clone()).collect()
         };
         let (lab, forge) = (of("gitlab"), of("forgejo"));
+        let served = |host: &str| self.bitbucket.as_ref().is_some_and(|api| api.serves(host));
+        let mut bucket = of("bitbucket");
+        bucket.retain(|repository| served(&repository.host));
         let (supported, mut unimplemented) = partition(found);
-        unimplemented.retain(|(_, kind, _)| match kind.as_str() {
+        unimplemented.retain(|(host, kind, _)| match kind.as_str() {
             "gitlab" => self.glab.is_none(),
             "forgejo" => self.gt.is_none(),
+            "bitbucket" => !served(host),
             _ => true,
         });
         let lab = match &self.glab {
@@ -809,6 +868,14 @@ impl Listing {
             }
             _ => Listed::default(),
         };
+        let bucket = match &self.bitbucket {
+            Some(api) if !bucket.is_empty() => {
+                self.bitbucket_list(api, &bucket, raw, input.limit, cursors.as_ref())
+                    .await
+            }
+            _ => BitbucketListed::default(),
+        };
+        let (bucket, bucket_failure) = (bucket.listed, bucket.failure);
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -883,7 +950,10 @@ impl Listing {
         known.extend(forge.viewers);
         providers.extend(forge.providers);
         errors.extend(forge.errors);
-        if readable.is_empty() && !lab.read && !forge.read {
+        known.extend(bucket.viewers);
+        providers.extend(bucket.providers);
+        errors.extend(bucket.errors);
+        if readable.is_empty() && !lab.read && !forge.read && !bucket.read {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -895,10 +965,18 @@ impl Listing {
             let unusable = blocking
                 .iter()
                 .find(|failure| requirement(&failure.reason).is_some());
-            let Some(failure) = unusable.or(blocking.first()) else {
-                return Ok(answer);
+            // GitHub's failure is said first, unless only Bitbucket's asks the
+            // user for something.
+            let of_bucket = bucket_failure.map(|failure| unavailable(&failure, "list"));
+            let asks = |wire: &Value| wire["_tag"] == "PullRequestUnavailableError";
+            let mut error = match (unusable, of_bucket) {
+                (Some(failure), _) => failure.wire(),
+                (None, Some(of_bucket)) if asks(&of_bucket) || blocking.is_empty() => of_bucket,
+                (None, _) => match blocking.first() {
+                    Some(failure) => failure.wire(),
+                    None => return Ok(answer),
+                },
             };
-            let mut error = failure.wire();
             if error["_tag"] == "PullRequestOperationError" {
                 error["operation"] = json!("list");
             }
@@ -936,9 +1014,11 @@ impl Listing {
             }
         }
         next.extend(forge.next);
+        next.extend(bucket.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
-        let mut truncated = lab.truncated || forge.truncated;
+        entries.extend(bucket.entries);
+        let mut truncated = lab.truncated || forge.truncated || bucket.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));
