@@ -96,9 +96,21 @@ API with the token `glab` stores for its host (`media/glab.rs`), and at its own
 address without one where that fails. The token goes to the upload's origin and
 to no other; only a host `glab` is signed in to, or gitlab.com, is asked at all;
 `glab` runs with the token variables of the environment emptied, and its top
-level token is not taken for a host it does not know. Proof:
+level token is not taken for a host it does not know: a `glab` that was killed,
+timed out or is not there is no answer, and unlike upstream, one that exits
+non-zero when asked for the top level token proves nothing, so only a host
+`glab` lists gets a token then. Each host is asked about in a task of its own
+(at most four at once), so a cached token waits for nobody and a client that
+leaves does not kill a `glab` that may be refreshing a login. Proof:
 `tests/upstream/media-gitlab.mjs` and `media/gitlab_tests.rs`, the `glab` there
 a script.
+
+Left as upstream has them:
+
+- An escaped `/` in an upload's name reaches the API path, which a proxy that decodes it could resolve elsewhere.
+- Only `image/svg+xml` gets the policy against scripts, not every `+xml` picture type (`talia-web`).
+- The token and the API path are at the origin's root, also for a GitLab in a subfolder.
+- A redirect may lead to any `https` address, private ones too (without the token), and an answer has no size limit.
 
 **Not tried against GitHub or GitLab itself.**
 

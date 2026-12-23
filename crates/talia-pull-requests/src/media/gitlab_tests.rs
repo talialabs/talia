@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use futures_util::StreamExt as _;
+use futures_util::{FutureExt as _, StreamExt as _};
 use hyper::header::{AUTHORIZATION, HeaderMap};
 use serde_json::{Value, json};
 use talia_contracts::ServerSettings;
@@ -176,51 +176,141 @@ fn takes_no_upload_while_gitlab_is_switched_off() {
     );
 }
 
+/// `Tokens` over a `glab` made of `script`, which finds its own folder in
+/// `$here`; every call is noted in `calls`.
+fn scripted(here: &Path, script: &str, set: &[(&str, &str)]) -> Tokens {
+    let start = "#!/bin/sh\nhere=$(dirname \"$0\")\necho \"$*\" >> \"$here/calls\"\n";
+    let path = here.join("glab");
+    std::fs::write(&path, format!("{start}{script}")).expect("written");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("set");
+    let rest = std::env::var("PATH").unwrap_or_default();
+    let mut env = HashMap::from([("PATH".to_owned(), format!("{}:{rest}", here.display()))]);
+    env.extend(
+        set.iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+    );
+    Tokens::new(env, here.to_owned(), Arc::new(ManualClock::at(0)))
+}
+
+fn calls(here: &Path) -> String {
+    std::fs::read_to_string(here.join("calls")).unwrap_or_default()
+}
+
 /// A `glab` that knows the login of `gitlab.corp.example` alone and, asked
 /// about any other host, answers its top level token as the real one does.
-fn glab(dir: &Path) {
-    let script = "#!/bin/sh\n\
-        echo \"$*\" >> \"$(dirname \"$0\")/calls\"\n\
-        case \"$*\" in\n\
-        \"config get token --host gitlab.corp.example\") echo own ;;\n\
-        \"config get token\"*) echo top ;;\n\
-        \"config get is_oauth2\"*) echo false ;;\n\
-        \"auth status\"*) printf 'gitlab.corp.example\\n  logged in\\n' ;;\n\
-        esac\n";
-    let path = dir.join("glab");
-    std::fs::write(&path, script).expect("written");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("set");
-}
+const ONE_LOGIN: &str = r#"case "$*" in
+"config get token --host gitlab.corp.example") echo own ;;
+"config get token"*) echo top ;;
+"config get is_oauth2"*) echo false ;;
+"auth status"*) printf 'gitlab.corp.example\n  logged in\n' ;;
+esac
+"#;
 
 #[tokio::test]
 async fn only_the_token_stored_for_a_host_leaves_for_it() {
     let folder = tempfile::tempdir().expect("a folder");
-    glab(folder.path());
-    let path = std::env::var("PATH").unwrap_or_default();
-    let env = HashMap::from([(
-        "PATH".to_owned(),
-        format!("{}:{path}", folder.path().display()),
-    )]);
-    let clock = ManualClock::at(0);
-    let tokens = Tokens::new(env, folder.path().to_owned(), Arc::new(clock.clone()));
-    let calls = || std::fs::read_to_string(folder.path().join("calls")).unwrap_or_default();
+    let here = folder.path();
+    let tokens = scripted(here, ONE_LOGIN, &[]);
 
     let own = tokens.token("GitLab.Corp.Example").await;
-    assert_eq!(own.as_deref(), Some("own"), "{}", calls());
+    assert_eq!(own.as_deref(), Some("own"), "{}", calls(here));
     // The top level token is what `glab` says for a host it does not know.
-    assert_eq!(tokens.token("evil.example").await, None, "{}", calls());
+    assert_eq!(tokens.token("evil.example").await, None, "{}", calls(here));
 
     // What was said is kept; a refused token is asked for again.
-    let asked = calls();
+    let asked = calls(here);
     assert_eq!(
         tokens.token("gitlab.corp.example").await.as_deref(),
         Some("own")
     );
-    assert_eq!(calls(), asked);
+    assert_eq!(calls(here), asked);
     tokens.forget("gitlab.corp.example").await;
     assert_eq!(
         tokens.token("gitlab.corp.example").await.as_deref(),
         Some("own")
     );
-    assert_ne!(calls(), asked);
+    assert_ne!(calls(here), asked);
+}
+
+#[tokio::test]
+async fn a_glab_that_dies_or_fails_sends_no_token_to_a_stranger() {
+    for end in ["kill -9 $$", "exit 1"] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let script = format!(
+            r#"case "$*" in
+"config get token") {end} ;;
+"config get token"*) echo top ;;
+"config get is_oauth2"*) echo false ;;
+"auth status"*) printf 'gitlab.corp.example\n  logged in\n' ;;
+esac
+"#
+        );
+        let tokens = scripted(folder.path(), &script, &[]);
+        let said = tokens.token("evil.example").await;
+        assert_eq!(said, None, "{end}: {}", calls(folder.path()));
+    }
+}
+
+#[tokio::test]
+async fn glab_is_not_shown_the_environments_tokens() {
+    let folder = tempfile::tempdir().expect("a folder");
+    // The real one hands these to whichever host it is asked about.
+    let script = format!(
+        r#"if [ -n "$GITLAB_TOKEN$GITLAB_ACCESS_TOKEN$OAUTH_TOKEN$CI_JOB_TOKEN" ] ||
+    [ "$GLAB_ENABLE_CI_AUTOLOGIN" != false ]; then
+    echo ambient
+    exit
+fi
+{ONE_LOGIN}"#
+    );
+    let set = [
+        ("GITLAB_TOKEN", "ambient"),
+        ("GITLAB_ACCESS_TOKEN", "ambient"),
+        ("OAUTH_TOKEN", "ambient"),
+        ("CI_JOB_TOKEN", "ambient"),
+        ("GLAB_ENABLE_CI_AUTOLOGIN", "true"),
+    ];
+    let tokens = scripted(folder.path(), &script, &set);
+    let own = tokens.token("gitlab.corp.example").await;
+    assert_eq!(own.as_deref(), Some("own"), "{}", calls(folder.path()));
+}
+
+#[tokio::test]
+async fn a_host_that_hangs_holds_up_no_other_and_outlives_its_client() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let here = folder.path();
+    let gate = here.join("gate");
+    let made = std::process::Command::new("mkfifo").arg(&gate).status();
+    assert!(made.expect("mkfifo").success());
+    // The first question about the slow host waits until the gate is opened.
+    let script = r#"case "$*" in
+"config get token --host slow.example")
+    [ -e "$here/open" ] || read -r _ < "$here/gate"
+    : > "$here/open"
+    echo slow ;;
+"config get token --host"*) echo "$5" ;;
+"config get token") echo top ;;
+"config get is_oauth2"*) echo false ;;
+esac
+"#;
+    let tokens = scripted(here, script, &[]);
+    let fast = tokens.token("fast.example").await;
+    assert_eq!(fast.as_deref(), Some("fast.example"));
+
+    // The question is under way, and its client leaves.
+    let left = tokens.token("slow.example").now_or_never();
+    assert_eq!(left, None);
+    let fast = tokens.token("fast.example").await;
+    assert_eq!(fast.as_deref(), Some("fast.example"));
+    let other = tokens.token("other.example").await;
+    assert_eq!(other.as_deref(), Some("other.example"));
+
+    // Opening waits for the reader: the `glab` of the client that left.
+    let opened = tokio::task::spawn_blocking(move || std::fs::write(gate, "go\n"));
+    opened.await.expect("joined").expect("opened");
+    let slow = tokens.token("slow.example").await;
+    assert_eq!(slow.as_deref(), Some("slow"), "{}", calls(here));
+    // The token, the kind of login and the token again: asked about once.
+    let asked = calls(here).matches("--host slow.example\n").count();
+    assert_eq!(asked, 3, "{}", calls(here));
 }
