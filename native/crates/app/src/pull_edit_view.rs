@@ -42,7 +42,8 @@ fn query_field(app: &mut App) -> &mut TextEdit {
 }
 
 /// Save and Cancel under a field being rewritten.
-fn saving(look: &Look, page: &str, part: Part, busy: bool, ready: bool) -> El {
+fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
+    let busy = main.pull_saving(part);
     let key = match part {
         Part::Title => "pull-title",
         Part::Body => "pull-body",
@@ -50,22 +51,42 @@ fn saving(look: &Look, page: &str, part: Part, busy: bool, ready: bool) -> El {
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Ghost)
         .disabled(busy)
-        .on_press(move |app: &mut App| act(app, |main| main.cancel_pull_edit(part)))
+        .on_press(cancel_press(page, part))
         .build(&look.kit)
         .key(format!("{key}-cancel"));
-    let words = if busy { "Saving..." } else { "Save" };
+    let changed = main.pull_field_changed(part);
+    let words = if busy {
+        "Saving..."
+    } else if changed.is_some() {
+        "Save over it"
+    } else {
+        "Save"
+    };
     let save = Button::new(words)
         .variant(ButtonVariant::Contrast)
         .disabled(busy || !ready)
         .on_press(save(page, part))
         .build(&look.kit)
         .key(format!("{key}-save"));
-    row()
-        .key(format!("{key}-saving"))
+    let buttons = row()
+        .key(format!("{key}-buttons"))
         .gap(8.0)
         .child(el().grow(1.0))
         .child(cancel)
-        .child(save)
+        .child(save);
+    let other = changed.map(|now| {
+        let said = "Somebody changed it on the host since you began. It now reads:";
+        col()
+            .key(format!("{key}-changed"))
+            .gap(4.0)
+            .child(quiet(look, said.to_owned()))
+            .child(text(now.to_owned()).font(SMALL).color(look.text).wrap())
+    });
+    col()
+        .key(format!("{key}-saving"))
+        .gap(8.0)
+        .children(other)
+        .child(buttons)
 }
 
 fn save(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
@@ -73,12 +94,9 @@ fn save(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
     move |app: &mut App| act(app, |main| main.save_pull_edit(&page, part))
 }
 
-fn leave(app: &mut App, event: &KeyEvent, part: Part) -> bool {
-    let escape = event.key == Key::Escape;
-    if escape {
-        act(app, |main| main.cancel_pull_edit(part));
-    }
-    escape
+fn cancel_press(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
+    let page = page.to_owned();
+    move |app: &mut App| act(app, |main| main.cancel_pull_edit(&page, part))
 }
 
 /// The title, or the field that renames it.
@@ -102,6 +120,7 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
     let busy = main.pull_saving(Part::Title);
     let page = main.pull_key().unwrap_or_default();
     let entered = save(&page, Part::Title);
+    let left = cancel_press(&page, Part::Title);
     let input = TextInput::new(typed)
         .label("Pull request title")
         .width(None)
@@ -112,16 +131,20 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
                 entered(app);
                 return true;
             }
-            leave(app, event, Part::Title)
+            let escape = event.key == Key::Escape;
+            if escape {
+                left(app);
+            }
+            escape
         })
         .build(&look.kit)
         .key("pull-title-field");
     let ready = !typed.text.trim().is_empty();
     col().key("pull-title").gap(8.0).child(input).child(saving(
         look,
+        main,
         &page,
         Part::Title,
-        busy,
         ready,
     ))
 }
@@ -167,7 +190,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
                 .key("pull-body-editing")
                 .gap(8.0)
                 .child(area)
-                .child(saving(look, &page, Part::Body, busy, true))
+                .child(saving(look, main, &page, Part::Body, true))
         }
     };
     [head, body]

@@ -4,13 +4,38 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::notices::Kind;
+use talia_native::app::pull_edit::Part;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 
 use crate::pulls::{asked, press, row, says};
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
+
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// The page with a clock the test moves.
+fn timed() -> Runtime<App> {
+    scene_timed("pull-talk", || talia_native::scenes::NOW + LATER.get())
+}
+
+fn pass(runtime: &mut Runtime<App>, time: i64) {
+    LATER.set(LATER.get() + time);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// "Close with comment", pressed and pressed again.
+fn close_twice(runtime: &mut Runtime<App>) {
+    reach(runtime, "pull-comment-close");
+    pass(runtime, 500);
+    reach(runtime, "pull-comment-close");
+}
 
 fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
     let main = runtime.state.main_mut().expect("the main screen");
@@ -477,7 +502,7 @@ fn a_draft_comes_back_with_its_verdict_and_a_failed_write_is_tried_again() {
     typed(&mut runtime, "pull-draft", ".");
     let kept = store.pull_drafts("env");
     let kept = kept.values().next().expect("a draft");
-    assert_eq!(kept.summary, "Not yet.");
+    assert_eq!(kept.summary.as_deref(), Some("Not yet."));
     assert_eq!(kept.mode.as_deref(), Some("request-changes"));
     #[cfg(unix)]
     {
@@ -518,7 +543,7 @@ fn a_comment_and_a_review_summary_are_two_drafts() {
 
 #[test]
 fn close_with_comment_takes_two_presses_and_comments_first() {
-    let mut runtime = scene("pull-talk");
+    let mut runtime = timed();
     typed(&mut runtime, "pull-draft", "Superseded");
     reach(&mut runtime, "pull-comment-close");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
@@ -526,6 +551,15 @@ fn close_with_comment_takes_two_presses_and_comments_first() {
     typed(&mut runtime, "pull-draft", ".");
     reach(&mut runtime, "pull-comment-close");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    // The second of a double click is no answer, and the question ends by itself.
+    pass(&mut runtime, 100);
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    pass(&mut runtime, 3_000);
+    assert!(!main_of(&runtime).pull_close_armed());
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    pass(&mut runtime, 500);
     reach(&mut runtime, "pull-comment-close");
     let sent = asked(&runtime, "pullRequests.comment");
     assert_eq!(sent[0]["body"], "Superseded.");
@@ -543,14 +577,55 @@ fn close_with_comment_takes_two_presses_and_comments_first() {
 
 #[test]
 fn a_comment_the_host_refuses_closes_nothing() {
-    let mut runtime = scene("pull-talk");
+    let mut runtime = timed();
     typed(&mut runtime, "pull-draft", "No");
-    reach(&mut runtime, "pull-comment-close");
-    reach(&mut runtime, "pull-comment-close");
+    close_twice(&mut runtime);
     answered(&mut runtime, "pullRequests.comment", Err(lost()));
     assert!(asked(&runtime, "pullRequests.runAction").is_empty());
     let main = runtime.state.main_mut().expect("the main screen");
     assert_eq!(main.pull_draft().text, "No");
+}
+
+#[test]
+fn a_close_that_is_not_sent_says_that_the_comment_is_in() {
+    let mut runtime = timed();
+    typed(&mut runtime, "pull-draft", "Done with");
+    close_twice(&mut runtime);
+    answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
+    answered(&mut runtime, "pullRequests.runAction", Err(never_sent()));
+    let said = newest(&runtime).2.expect("words");
+    assert!(said.contains("The comment was posted."), "{said}");
+    assert!(!said.contains("Nothing was sent"), "{said}");
+}
+
+#[test]
+fn a_draft_of_an_old_file_keeps_a_verdicts_words_with_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let load = |runtime: &mut Runtime<App>| {
+        let store = Store::new(folder.path().to_owned());
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.load_pull_drafts(store, "env".to_owned());
+        settle(runtime);
+    };
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    typed(&mut runtime, "pull-draft", "Ship it");
+    drop(runtime);
+    // As the one field and its verdict were written before.
+    let file = folder.path().join("pull-drafts.json");
+    let text = std::fs::read_to_string(&file).expect("the drafts");
+    let mut all: Value = serde_json::from_str(&text).expect("JSON");
+    for draft in all["env"].as_object_mut().expect("pages").values_mut() {
+        *draft = json!({"text": "Ship it", "mode": "approve"});
+    }
+    std::fs::write(&file, all.to_string()).expect("written");
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    assert_eq!(main_of(&runtime).pull_draft().text, "Ship it");
+    reach(&mut runtime, "pull-send");
+    let sent = asked(&runtime, "pullRequests.submitReview");
+    assert_eq!(sent[0]["verdict"], "approve");
+    assert_eq!(sent[0]["body"], "Ship it");
 }
 
 #[test]
@@ -613,8 +688,9 @@ fn labels_go_when_the_list_closes_and_only_what_differs() {
         (&sent[1]["labels"], &sent[1]["applied"]),
         (&json!(["bug"]), &json!(false))
     );
-    answered(&mut runtime, "pullRequests.setLabels", Err(lost()));
-    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
+    answered(&mut runtime, "pullRequests.setLabels", Err(never_sent()));
+    let said = newest(&runtime).2.expect("words");
+    assert!(said.contains("The rest was not sent."), "{said}");
 }
 
 #[test]
@@ -658,6 +734,9 @@ fn a_title_and_a_description_stay_open_until_the_host_has_them() {
     let mut runtime = scene("pull-rewrite");
     typed(&mut runtime, "pull-title-field", " again");
     reach(&mut runtime, "pull-title-save");
+    // The host is read first.
+    assert!(asked(&runtime, "pullRequests.update").is_empty());
+    read_first(&mut runtime, talk_detail());
     let sent = asked(&runtime, "pullRequests.update");
     assert_eq!(sent.len(), 1);
     assert!(
@@ -669,6 +748,35 @@ fn a_title_and_a_description_stay_open_until_the_host_has_them() {
     assert!(sent[0].get("body").is_none());
     answered(&mut runtime, "pullRequests.update", Err(lost()));
     assert!(runtime.find("pull-title-field").is_some());
+    // A press of another page's Cancel drops nothing here.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.cancel_pull_edit("another page", Part::Body);
+    assert!(main.pull_field(Part::Body).is_some());
     reach(&mut runtime, "pull-body-cancel");
     assert!(runtime.find("pull-body-field").is_none());
+}
+
+fn read_first(runtime: &mut Runtime<App>, detail: Value) {
+    answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(runtime, "pullRequests.detail", Ok(detail));
+}
+
+#[test]
+fn a_description_changed_on_the_host_is_shown_before_anything_goes_over_it() {
+    let mut runtime = scene("pull-rewrite");
+    typed(&mut runtime, "pull-body-field", " Mine.");
+    reach(&mut runtime, "pull-body-save");
+    let mut theirs = talk_detail();
+    theirs["body"] = json!("Somebody else wrote this.");
+    read_first(&mut runtime, theirs.clone());
+    assert!(asked(&runtime, "pullRequests.update").is_empty());
+    assert!(runtime.find("pull-body-changed").is_some());
+    assert!(says(&runtime, "Somebody else wrote this."));
+    read_again(&mut runtime);
+    reach(&mut runtime, "pull-body-save");
+    read_first(&mut runtime, theirs);
+    let sent = asked(&runtime, "pullRequests.update");
+    assert_eq!(sent.len(), 1);
+    let body = sent[0]["body"].as_str().expect("a body");
+    assert!(body.contains(" Mine."), "{body}");
 }

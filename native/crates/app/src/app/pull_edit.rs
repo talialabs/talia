@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rune::{TextEdit, WakeKey};
 use serde_json::{Value, json};
-use talia_native_client::commits::refusal_words;
+use talia_native_client::commits::{pulls, refusal_words};
 use talia_native_client::pull_edit::{self, BATCH, Labels, People, Pick};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal, pull_review};
@@ -74,9 +74,18 @@ pub struct State {
     blank: TextEdit,
     picker: Option<Picker>,
     /// Fields being rewritten, by page; what is typed stays while the app runs.
-    fields: HashMap<(String, Part), TextEdit>,
+    fields: HashMap<(String, Part), Field>,
     saving: HashMap<(String, Part), u64>,
     tries: u64,
+}
+
+/// A title or description being rewritten.
+struct Field {
+    typed: TextEdit,
+    /// What the host had when the rewriting began, or when it was last found changed.
+    from: String,
+    /// What the host was found to have instead, which is shown before anything goes over it.
+    changed: Option<String>,
 }
 
 impl State {
@@ -230,7 +239,11 @@ impl Main {
             return;
         };
         self.notice = None;
-        self.send_writes(picker.shown.clone(), reviewer_writes(&picker).into_iter());
+        self.send_writes(
+            picker.shown.clone(),
+            reviewer_writes(&picker).into_iter(),
+            false,
+        );
     }
 
     /// Closes the picker. Labels that differ from what the host has are sent; reviewers are not.
@@ -249,35 +262,48 @@ impl Main {
         };
         if !writes.is_empty() {
             self.notice = None;
-            self.send_writes(picker.shown, writes.into_iter());
+            self.send_writes(picker.shown, writes.into_iter(), false);
         }
     }
 
     /// One after the other, then the page is read again.
-    fn send_writes(&mut self, shown: Shown, mut writes: std::vec::IntoIter<Write>) {
+    fn send_writes(&mut self, shown: Shown, mut writes: std::vec::IntoIter<Write>, later: bool) {
         let Some(write) = writes.next() else {
             self.reread_pull(shown);
             return;
         };
         let call = Call::change(write.method, write.payload).within(WITHIN);
         self.call(call, move |main, answer| match answer {
-            Ok(_) => main.send_writes(shown, writes),
+            Ok(_) => main.send_writes(shown, writes, true),
             Err(refusal) => {
-                main.edit_failed(&refusal, shown.number, &write.failed, write.hint);
+                main.edit_failed(&refusal, shown.number, &write.failed, write.hint, later);
                 // What is left goes only where the host itself answered.
                 if refusal.never_sent() || pull_review::unsure(&refusal) {
                     main.reread_pull(shown);
                 } else {
-                    main.send_writes(shown, writes);
+                    main.send_writes(shown, writes, true);
                 }
             }
         });
     }
 
-    fn edit_failed(&mut self, refusal: &Refusal, number: u64, failed: &str, hint: &str) {
+    /// `later`: an earlier part of the same press has gone out already.
+    fn edit_failed(
+        &mut self,
+        refusal: &Refusal,
+        number: u64,
+        failed: &str,
+        hint: &str,
+        later: bool,
+    ) {
         let words = refusal_words(refusal);
         let notice = if refusal.never_sent() {
-            Notice::error(failed).text(format!("#{number}: {words} Nothing was sent."))
+            let gone = if later {
+                "The rest was not sent."
+            } else {
+                "Nothing was sent."
+            };
+            Notice::error(failed).text(format!("#{number}: {words} {gone}"))
         } else if pull_review::unsure(refusal) {
             Notice::error("No answer came; it may have been done")
                 .text(format!("#{number}: look at it before trying again."))
@@ -332,12 +358,21 @@ impl Main {
     /// The field of the title or the description, while it is being rewritten.
     #[must_use]
     pub fn pull_field(&self, part: Part) -> Option<&TextEdit> {
-        self.pull_edit.fields.get(&(self.edit_key()?, part))
+        let field = self.pull_edit.fields.get(&(self.edit_key()?, part))?;
+        Some(&field.typed)
+    }
+
+    /// What the host has now, where Save found it changed since the rewriting began.
+    #[must_use]
+    pub fn pull_field_changed(&self, part: Part) -> Option<&str> {
+        let field = self.pull_edit.fields.get(&(self.edit_key()?, part))?;
+        field.changed.as_deref()
     }
 
     pub(crate) fn pull_field_mut(&mut self, part: Part) -> Option<&mut TextEdit> {
         let key = self.edit_key()?;
-        self.pull_edit.fields.get_mut(&(key, part))
+        let field = self.pull_edit.fields.get_mut(&(key, part))?;
+        Some(&mut field.typed)
     }
 
     #[must_use]
@@ -355,52 +390,42 @@ impl Main {
             Part::Title => detail.title.clone(),
             Part::Body => detail.body.clone(),
         };
-        self.pull_edit
-            .fields
-            .insert((key, part), TextEdit::new(text));
+        let field = Field {
+            typed: TextEdit::new(text.clone()),
+            from: text,
+            changed: None,
+        };
+        self.pull_edit.fields.insert((key, part), field);
     }
 
-    pub fn cancel_pull_edit(&mut self, part: Part) {
-        if let Some(key) = self.edit_key() {
-            self.pull_edit.fields.remove(&(key, part));
+    pub fn cancel_pull_edit(&mut self, page: &str, part: Part) {
+        if self.edit_key().as_deref() == Some(page) {
+            self.pull_edit.fields.remove(&(page.to_owned(), part));
         }
     }
 
-    /// Writes the field to the host. It stays open, with its words, until the host has them.
+    /// Writes the field to the host, which is read first: what somebody else has written there
+    /// since the rewriting began is shown, and goes only under a second press. The field stays
+    /// open, with its words, until the host has them.
     pub fn save_pull_edit(&mut self, page: &str, part: Part) {
         let may = self.pull_may_write();
         let Some(shown) = self.shown_pull().filter(|shown| may && shown.key == page) else {
             return;
         };
         let at = (shown.key.clone(), part);
-        let Some(typed) = self.pull_edit.fields.get(&at).map(|one| one.text.clone()) else {
+        let Some(field) = self.pull_edit.fields.get(&at) else {
             return;
         };
         if self.pull_edit.saving.contains_key(&at) {
             return;
         }
-        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
-            return;
+        let typed = field.typed.text.clone();
+        let value = match part {
+            Part::Title => typed.trim().to_owned(),
+            Part::Body => typed.clone(),
         };
-        let (field, value, failed, hint) = match part {
-            Part::Title => (
-                "title",
-                typed.trim().to_owned(),
-                "The title could not be saved",
-                "The host refused the new title.",
-            ),
-            Part::Body => (
-                "body",
-                typed.clone(),
-                "Could not save the description",
-                "The host refused the new description.",
-            ),
-        };
-        let unchanged = match part {
-            Part::Title => value.is_empty() || value == detail.title,
-            Part::Body => value == detail.body,
-        };
-        if unchanged {
+        // Nothing of the person's to send.
+        if value == field.from || (part == Part::Title && value.is_empty()) {
             self.pull_edit.fields.remove(&at);
             return;
         }
@@ -408,8 +433,90 @@ impl Main {
         let number = self.pull_edit.tries;
         self.pull_edit.saving.insert(at.clone(), number);
         self.notice = None;
+        let save = Save {
+            shown,
+            at,
+            number,
+            typed,
+            value,
+        };
+        let payload = json!({ "reference": save.shown.payload });
+        // Not `Call::read`, which would be asked again on a new connection and send the words
+        // long after the press.
+        let call = Call::change(pulls::INVALIDATE, payload).within(WITHIN);
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.compare_pull_edit(save),
+            Err(refusal) => main.pull_edit_unread(&save, &refusal),
+        });
+    }
+
+    fn compare_pull_edit(&mut self, save: Save) {
+        let mut payload = save.shown.payload.clone();
+        payload["allowStale"] = false.into();
+        let call = Call::change(pulls::DETAIL, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let name = match save.at.1 {
+                Part::Title => "title",
+                Part::Body => "body",
+            };
+            let now = answer.and_then(|detail| {
+                let now = detail[name].as_str().map(str::to_owned);
+                now.ok_or_else(|| Refusal {
+                    tag: String::new(),
+                    text: "The host's answer could not be read.".to_owned(),
+                })
+            });
+            match now {
+                Ok(now) => main.send_pull_edit(save, now),
+                Err(refusal) => main.pull_edit_unread(&save, &refusal),
+            }
+        });
+    }
+
+    fn send_pull_edit(&mut self, save: Save, now: String) {
+        let Save {
+            shown,
+            at,
+            number,
+            typed,
+            value,
+        } = save;
+        if self.pull_edit.saving.get(&at) != Some(&number) {
+            return;
+        }
+        let Some(field) = self.pull_edit.fields.get_mut(&at) else {
+            self.pull_edit.saving.remove(&at);
+            return;
+        };
+        if now == value {
+            self.pull_edit.saving.remove(&at);
+            if field.typed.text == typed {
+                self.pull_edit.fields.remove(&at);
+            }
+            self.reread_pull(shown);
+            return;
+        }
+        if now != field.from {
+            field.from.clone_from(&now);
+            field.changed = Some(now);
+            self.pull_edit.saving.remove(&at);
+            self.reread_pull(shown);
+            return;
+        }
+        let (name, failed, hint) = match at.1 {
+            Part::Title => (
+                "title",
+                "The title could not be saved",
+                "The host refused the new title.",
+            ),
+            Part::Body => (
+                "body",
+                "Could not save the description",
+                "The host refused the new description.",
+            ),
+        };
         let mut payload = shown.payload.clone();
-        payload[field] = json!(value);
+        payload[name] = json!(value);
         let call = Call::change(UPDATE, payload).within(WITHIN);
         self.call(call, move |main, answer| {
             if main.pull_edit.saving.get(&at) != Some(&number) {
@@ -418,19 +525,19 @@ impl Main {
             main.pull_edit.saving.remove(&at);
             match answer {
                 Ok(_) => {
-                    // Words typed since are kept.
-                    if main
-                        .pull_edit
-                        .fields
-                        .get(&at)
-                        .is_some_and(|one| one.text == typed)
-                    {
-                        main.pull_edit.fields.remove(&at);
+                    // Words typed since are kept, over what was just written.
+                    if let Some(field) = main.pull_edit.fields.get_mut(&at) {
+                        if field.typed.text == typed {
+                            main.pull_edit.fields.remove(&at);
+                        } else {
+                            field.from = value;
+                            field.changed = None;
+                        }
                     }
                     main.reread_pull(shown);
                 }
                 Err(refusal) => {
-                    main.edit_failed(&refusal, shown.number, failed, hint);
+                    main.edit_failed(&refusal, shown.number, failed, hint, false);
                     if !refusal.never_sent() {
                         main.reread_pull(shown);
                     }
@@ -438,6 +545,33 @@ impl Main {
             }
         });
     }
+
+    /// The host could not be read before the words went: nothing was written.
+    fn pull_edit_unread(&mut self, save: &Save, refusal: &Refusal) {
+        if self.pull_edit.saving.get(&save.at) != Some(&save.number) {
+            return;
+        }
+        self.pull_edit.saving.remove(&save.at);
+        let failed = match save.at.1 {
+            Part::Title => "The title could not be saved",
+            Part::Body => "Could not save the description",
+        };
+        let words = refusal_words(refusal);
+        let number = save.shown.number;
+        let notice = Notice::error(failed).text(format!("#{number}: {words} Nothing was sent."));
+        self.notify(notice);
+    }
+}
+
+/// What one press of Save is sending.
+struct Save {
+    shown: Shown,
+    at: (String, Part),
+    number: u64,
+    /// The field as it was pressed.
+    typed: String,
+    /// What goes to the host.
+    value: String,
 }
 
 fn read<T: Listed>(answer: Result<Value, Refusal>) -> Result<T, String> {

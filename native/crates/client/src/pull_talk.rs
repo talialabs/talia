@@ -189,9 +189,9 @@ const DRAFTS: &str = "pull-drafts.json";
 pub struct Draft {
     /// The comment's words.
     pub text: String,
-    /// The review's summary.
+    /// The review's summary; none in a file written before the two were kept apart.
     #[serde(default)]
-    pub summary: String,
+    pub summary: Option<String>,
     /// The verdict chosen for it, so that it does not come back as another one.
     #[serde(default)]
     pub mode: Option<String>,
@@ -216,9 +216,20 @@ impl Store {
     /// The drafts of this server's pull requests.
     #[must_use]
     pub fn pull_drafts(&self, environment: &str) -> Drafts {
-        self.all_pull_drafts()
+        let mut drafts = self
+            .all_pull_drafts()
             .remove(environment)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for draft in drafts.values_mut() {
+            // There the one text was the summary wherever a verdict had been chosen: as a
+            // comment it would leave the verdict to go without its words.
+            let verdict = matches!(draft.mode.as_deref(), Some("approve" | "request-changes"));
+            if draft.summary.is_none() {
+                let summary = verdict.then(|| std::mem::take(&mut draft.text));
+                draft.summary = Some(summary.unwrap_or_default());
+            }
+        }
+        drafts
     }
 
     /// # Errors
