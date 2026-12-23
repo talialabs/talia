@@ -10,6 +10,7 @@ use talia_native_client::review::{self, Change, Excerpt, Hunk, Record, Section, 
 
 use super::Main;
 use super::changes::Scope;
+use super::quotes;
 
 /// The annotation of the comment that is being written.
 pub const WRITING: &str = "writing";
@@ -186,7 +187,8 @@ impl Main {
         if !before.is_empty() && !before.ends_with(char::is_whitespace) {
             self.draft.insert(" ");
         }
-        self.draft.insert_pill(record.link(), &record.label);
+        self.draft
+            .insert_pill(record.link(), &quotes::chip(&record.label));
         self.draft.insert(" ");
     }
 
