@@ -301,7 +301,9 @@ impl App {
         dragged: impl FnOnce(&mut Vec<(Arc<str>, Arc<ThreadRow>)>),
     ) -> Vec<Grouped> {
         let mut grouping = HashSet::new();
+        // A server that the filter by machine leaves out has no thread in the list.
         let lists: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { self.every_screen(main) }
+            .filter(|(server, _)| !main.hides(server))
             .map(|(server, screen)| {
                 let rows = &screen.view.shell.threads[..];
                 if thread_groups::enabled(screen.server_config().value()) {
