@@ -55,6 +55,7 @@ impl Main {
             &into,
             &prompt,
             records,
+            "Added to the composer",
             "The task is in the composer. Read it over, then send.",
         );
     }

@@ -86,23 +86,23 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 
 | Upstream | Ours | State |
 |---|---|---|
-| Repository and "#44", a press opens each on the host | | missing |
+| Repository and "#44", a press opens each on the host | the same, `pull_head_view.rs` | same |
 | State, a glyph and a word for draft, merged, closed | state and word | same |
 | Title, edited in place (writes) | a button beside it | same |
-| Author and how long ago it was updated | the author alone | missing (age) |
-| Head and base, the head copied by a press | "head → base" in words | differs |
+| Author and how long ago it was updated | the same | same |
+| Head and base, the head copied by a press | "base ← head", a press copies the head | same |
 | Changed files, additions, deletions | | same |
-| Private repository badge | | missing |
+| Private repository badge | | same |
 | "New commits were pushed", "Load new commits" | | same |
-| "Approve" in one press, at the top (writes) | the review form only | missing |
-| Number of threads linked to it | | missing |
-| Ask a question, explain | buttons under the title | differs |
-| "Fix … in a thread" for all findings | | missing |
-| Check out in a worktree, or in this repository | one "Check out" | differs |
+| "Approve" at the top (writes); it asks to be pressed again | the same, with the head that is shown | same |
+| Number of threads linked to it | with a list that opens them | same |
+| Ask a question, explain | in the menu of more actions | same |
+| "Fix … in a thread" for all findings | in the menu | same |
+| Check out in a worktree, or in this repository | in the menu | same |
 | Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
-| Refresh, open on the host, copy link, number, command | "Open in browser" | differs (words) |
-| A short header once the page is scrolled | | missing |
-| "Allow edits from maintainers" (writes) | | missing |
+| Refresh, open on the host, copy link, number, command | Refresh and open on the header, open in the menu too; the copies stay in the row under the title | differs (place) |
+| A short header once the page is scrolled | | same |
+| "Allow edits from maintainers" (writes) | in the menu | same |
 
 ### Checks
 
@@ -158,6 +158,6 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Upstream | Ours | State |
 |---|---|---|
 | Header is one line each; branches and counts give way | title and counts wrap | same |
-| Ask buttons are in the menu | the row does not wrap | differs |
-| Merge methods are in the menu | the row does not wrap | differs |
+| Ask buttons are in the menu | the same | same |
+| Merge methods are in the menu | in a menu beside the button | same |
 | A check's name wraps | cut short | differs |
