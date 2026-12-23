@@ -828,6 +828,45 @@ async fn whole_messages_of_version_2_are_shown_as_upstream_shows_them() {
     }
 }
 
+/// A `plan` of version 1 has no name, so each turn's is a list of its own, as
+/// upstream's `emitPlan` has it (`context.plans`, `adapter.ts:9040`).
+#[tokio::test]
+async fn each_turn_shows_its_own_to_do_list() {
+    let agent = Agent::new(usual());
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    let mut lists = Vec::new();
+    for step in ["First", "Second"] {
+        let turn = session.next_turn("go");
+        let run = turn.run_id.clone();
+        let prompt = session.start(turn).await;
+        let entry = json!({"content": step, "priority": "medium", "status": "in_progress"});
+        agent.update(
+            0,
+            "native-1",
+            json!({"sessionUpdate": "plan", "entries": [entry]}),
+        );
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        for event in session.until(over).await {
+            let AdapterEvent::TurnItemUpdated { item, .. } = event else {
+                continue;
+            };
+            let item = serde_json::to_value(item).unwrap();
+            if item["type"] == "todo_list" {
+                lists.push((item["id"].clone(), item["runId"].clone(), json!(run)));
+            }
+        }
+    }
+    let of_its_turn = lists.iter().all(|(_, shown, run)| shown == run);
+    assert!(
+        of_its_turn && lists.first().map(|it| &it.0) != lists.last().map(|it| &it.0),
+        "(row, the run it is shown in, the run it was sent in): {lists:#?}"
+    );
+}
+
 #[tokio::test]
 async fn a_permission_request_of_version_2_names_its_command() {
     let agent = second_version();
