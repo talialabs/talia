@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use rune::{El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
-use talia_native_client::attached::{Attached, bytes};
+use talia_native_client::attached::Attached;
 use talia_native_client::pictures::{self, Media};
 
 use crate::app::conversation::{Loaded, Picture};
@@ -21,11 +21,21 @@ const LONE_HEIGHT: f32 = 192.0;
 const LONE_SIDE: f32 = 24.0;
 const RADIUS: f32 = 16.0;
 
-/// The pictures, then the cards of the files.
+/// Past this many files, a message shows one fewer and folds the rest (`USER_FILE_CARDS_FOLD_AT`).
+const FOLD_AT: usize = 4;
+
+/// What opens the rest of a message's files.
+pub(crate) fn files_key(item: &str) -> String {
+    format!("files:{item}")
+}
+
+/// The pictures, then the cards of the files. `all`: the folded ones too.
 pub fn above(
     look: &Look,
     attached: &[Attached],
     loaded: &HashMap<String, Loaded>,
+    item: &str,
+    all: bool,
     seen: &viewer::Seen,
 ) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
@@ -34,9 +44,38 @@ pub fn above(
         [one] => Some(lone(look, one, loaded.get(&one.id))),
         many => Some(shared(look, many, loaded)),
     };
+    let folds = files.len() > FOLD_AT;
+    let first = if folds && !all {
+        FOLD_AT - 1
+    } else {
+        files.len()
+    };
+    let hidden = files.len() - first;
+    let toggle = folds.then(|| {
+        let words = if all {
+            "Show less".to_owned()
+        } else {
+            format!("Show {hidden} more")
+        };
+        let key = files_key(item);
+        row()
+            .key("more-files")
+            .role("button")
+            .focusable(true)
+            .label(words.as_str())
+            .expanded(all)
+            .h(24.0)
+            .px(8.0)
+            .radius(6.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(text(words).font(TINY).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key))
+    });
     shown
         .into_iter()
-        .chain(files.iter().map(|file| sent(look, file, seen)))
+        .chain(files.iter().take(first).map(|file| sent(look, file, seen)))
+        .chain(toggle)
         .collect()
 }
 
@@ -326,41 +365,49 @@ fn pressed(one: &Attached, box_: El) -> El {
         })
 }
 
-/// A sent file: a video's or a sound's card opens it in the system's player.
+/// A sent file's card: a press previews it, the button beside saves it. A video or a sound is
+/// opened in the system's player instead.
 fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
     let said = match pictures::media(&file.name) {
         Some(Media::Video) => "video",
         Some(Media::Audio) => "audio",
-        _ => return card(look, file),
+        _ => {
+            let (id, name) = (file.id.clone(), file.name.clone());
+            let face = face(look, file)
+                .label(format!("Preview {}", file.label()))
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_attachment(&id, &name);
+                    }
+                });
+            return card(look, file, face);
+        }
     };
     let address = seen.played(&viewer::attached_key(&file.id));
-    let pressed = card(look, file)
-        .key(format!("file:{}", file.id))
-        .role("button")
-        .focusable(true)
-        .label(format!("Open {said} {}", file.name))
-        .hover_fill(look.hover);
     let id = file.id.clone();
     let laid = file.id.clone();
-    opens(pressed, address.map(str::to_owned), move |main| {
+    let face = face(look, file).label(format!("Open {said} {}", file.name));
+    let face = opens(face, address.map(str::to_owned), move |main| {
         main.want_attached_media(&id);
-    })
-    .on_layout(move |app: &mut App, _| {
+    });
+    card(look, file, face).on_layout(move |app: &mut App, _| {
         if let Some(main) = app.main_mut() {
             main.want_attached_media(&laid);
         }
     })
 }
 
-fn card(look: &Look, file: &Attached) -> El {
+/// Its sign, name and facts: what of a card is pressed to open it.
+fn face(look: &Look, file: &Attached) -> El {
     row()
-        .w(WIDTH)
-        .max_w_full()
-        .padding(8.0)
+        .key("preview")
+        .role("button")
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
         .gap(12.0)
         .items_center()
-        .radius(RADIUS)
-        .fill(look.bubble)
+        .radius(10.0)
         .child(
             el().size(36.0, 36.0)
                 .radius(8.0)
@@ -372,12 +419,43 @@ fn card(look: &Look, file: &Attached) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(
-                    text(file.name.as_str())
-                        .font(BODY)
-                        .color(look.text)
-                        .truncate(),
-                )
-                .child(text(bytes(file.size)).font(TINY).color(look.muted)),
+                .child(text(file.label()).font(BODY).color(look.text).truncate())
+                .child(text(file.facts()).font(TINY).color(look.muted)),
         )
+}
+
+fn card(look: &Look, file: &Attached, face: El) -> El {
+    let label = file.label();
+    let (id, name, shown) = (file.id.clone(), file.name.clone(), label.to_owned());
+    let save = el()
+        .key("download")
+        .role("button")
+        .focusable(true)
+        .label(format!("Download {label}"))
+        .size(26.0, 26.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            let folder = app.downloads.clone();
+            let Some(main) = app.main_mut() else { return };
+            if let Some(folder) = folder {
+                main.download_attachment(folder, &id, &name);
+            } else {
+                let why = Notice::error(format!("Could not download {shown}"));
+                main.notify(why.text("There is no folder for downloads."));
+            }
+        })
+        .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));
+    row()
+        .key(format!("file-card:{}", file.id))
+        .w(WIDTH)
+        .max_w_full()
+        .padding(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(RADIUS)
+        .fill(look.bubble)
+        .child(face)
+        .child(save)
 }

@@ -442,6 +442,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-files", |app| events_scenes::files(app, false)),
+    ("events-files-dark", |app| events_scenes::files(app, true)),
+    ("events-file-open", |app| {
+        events_scenes::file_open(app, false)
+    }),
+    ("events-file-open-dark", |app| {
+        events_scenes::file_open(app, true)
+    }),
     ("events-running", |app| events_scenes::running(app, false)),
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
