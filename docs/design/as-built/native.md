@@ -471,17 +471,26 @@ task).
   answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
+  A server with `gitLabIssueSummaries` is asked for GitLab's issues together
+  (`issues.summaries`, a tracker project at a time, 64 keys). An issue read on
+  its page updates its row's mark.
+- "Waiting to sync" (`client/src/threads/outbox.rs`, `app/src/app/outbox.rs`;
+  upstream `threadTriageOutboxStore`): only settle and snooze wait, and only when the
+  command never went out for want of a connection. One per thread, kept per
+  server in `queued.json`, sent once with its first command id when the list is
+  live, dropped unsent if the thread changed, and Undo takes it back without a
+  word to the server. The row says "Pending".
 - A card, of a thread or a draft, names its server with the icon of its kind of
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
-  Missing: another server's drafts (only the shown server's are listed), the
-  earlier providers of a handed-over thread, "Waiting to sync",
-  `issues.summaries` for GitLab, issue states read again from time to time.
+  Missing: another server's drafts (only the shown server's are listed), issue
+  states read again from time to time.
 - The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
   `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
   400 ms of the last) says title, project, machine, branch, worktree, the note of
   a heavy agent on a short machine, another branch checked out, model and
-  account, running terminals, the last error, and its pull requests, stacks
+  account, what it was handed off from, running terminals, the last error, and
+  its pull requests, stacks
   framed. The badges of pull requests and issues have cards of their own, whose
   lines open them. Eight lines at most. Where the web app reads each pull request
   live, the card takes the server's snapshot of the link. Missing: the card from
