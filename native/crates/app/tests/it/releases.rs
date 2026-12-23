@@ -85,8 +85,12 @@ fn answered(app: &mut App, now: i64) -> Option<i64> {
 }
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
-    { runtime.elements().into_iter() }
-        .any(|element| element.label.is_some_and(|label| label.contains(words)))
+    { runtime.elements().into_iter() }.any(|element| {
+        [element.text, element.label, element.accessible_name]
+            .into_iter()
+            .flatten()
+            .any(|said| said.contains(words))
+    })
 }
 
 #[test]
@@ -163,15 +167,26 @@ fn a_released_program_asks_after_its_start_then_hourly_and_tries_a_failure_once_
 
 #[test]
 fn a_press_says_what_it_found_also_a_failure() {
-    let mut runtime = scene("release-about");
+    // A folder of its own: nothing was dismissed there, whatever ran before.
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
     released(
         &mut runtime.state,
         serve(&[("403 Forbidden", ""), ("200 OK", "[]"), ("200 OK", NEWER)]),
     );
-    let mut press = |runtime: &mut Runtime<App>| {
+    runtime.update(|app, _| {
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    let press = |runtime: &mut Runtime<App>| {
         runtime.click("release-check");
-        settle(runtime);
-        answered(&mut runtime.state, scenes::NOW);
+        // The window's own run may take the answer before this does.
+        let start = Instant::now();
+        while runtime.state.releases.checking() {
+            runtime.state.releases_tick(scenes::NOW);
+            assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+            std::thread::yield_now();
+        }
         runtime.update(|_, _| ());
         settle(runtime);
     };
@@ -183,6 +198,9 @@ fn a_press_says_what_it_found_also_a_failure() {
     press(&mut runtime);
     assert!(says(&runtime, "Update 0.2.0 available."));
     assert!(runtime.find("release-downloads").is_some());
+    // And back in the app the sidebar tells of it.
+    runtime.update(|app, _| app.main_mut().expect("a window").close_settings());
+    settle(&mut runtime);
     assert!(runtime.find("release").is_some());
 }
 

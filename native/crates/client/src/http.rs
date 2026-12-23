@@ -85,12 +85,7 @@ pub(crate) async fn transfer(
         .header("x-t3-orchestration-protocol", PROTOCOL)
         .body(Full::new(body))
         .map_err(|error| failed(&error))?;
-    let (status, body) = send_one(patience, origin, &url, trust, request, LARGEST_ANSWER).await?;
-    match status {
-        _ if status.is_success() => Ok(body),
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
-        _ => Err(HttpError::Status(status)),
-    }
+    send_one(patience, origin, &url, trust, request, LARGEST_ANSWER).await
 }
 
 /// A `GET` that needs no sign-in and tells nothing of whoever asks: only `agent` goes with it.
