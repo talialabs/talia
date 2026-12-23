@@ -8,6 +8,7 @@ use talia_contracts::OrchestrationV2ProviderSessionStatus as Status;
 use talia_kernel::testing::Call;
 use talia_kernel::*;
 use talia_prims::Clock;
+use talia_provider::failure::ProcessExited;
 use talia_provider::*;
 use talia_sessions::SessionsFeature;
 use tokio_util::sync::CancellationToken;
@@ -493,6 +494,38 @@ async fn a_process_that_dies_fails_the_run_that_waits() {
     assert!(matches!(late, Err(AdapterError::TurnStart { .. })));
     world.open("thread:1", S).await;
     assert_eq!(world.agents(), 2);
+}
+
+#[tokio::test]
+async fn the_banner_says_how_the_agents_process_ended_and_nothing_it_wrote() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let exited = ProcessExited {
+        code: Some(1),
+        signal: None,
+        stderr: Some("Bearer abc123 of a private project".to_owned()),
+    };
+    let died = AdapterError::EventStream {
+        driver: id("codex"),
+        session: id(S),
+        detached_thread: None,
+        raised_by_server: false,
+        cause: Some(cause(exited)),
+    };
+    world.agent(0).fail(died).await;
+    world.settle().await;
+    let events = world.store.log.events();
+    let banner = events.iter().rev().find_map(|stored| {
+        let payload = stored.event.body.payload_json().expect("a payload");
+        payload["lastError"].as_str().map(str::to_owned)
+    });
+    assert_eq!(
+        banner.as_deref(),
+        Some(
+            "The provider event stream closed unexpectedly: the provider process exited with \
+             code 1. Check the server logs for the provider's output, then retry the turn."
+        )
+    );
 }
 
 #[tokio::test]

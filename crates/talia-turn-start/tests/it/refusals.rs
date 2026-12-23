@@ -60,3 +60,25 @@ async fn a_reason_written_for_the_user_is_shown() {
     let (message, _) = refused(explained).await;
     assert_eq!(message, "Try again later.");
 }
+
+#[tokio::test]
+async fn a_signed_out_agent_is_told_on_the_run() {
+    let signed_out = scenario(|s| s.agent.open = Some("signed-out".into()));
+    let (message, _) = refused(signed_out).await;
+    assert_eq!(
+        message,
+        "The provider needs you to sign in. Sign in from its provider settings or with its own \
+         CLI or app, then retry the turn."
+    );
+}
+
+#[tokio::test]
+async fn an_agent_that_exits_while_it_opens_is_told_on_the_run() {
+    let exited = scenario(|s| s.agent.open = Some("exited".into()));
+    let (message, _) = refused(exited).await;
+    assert_eq!(
+        message,
+        "The provider session could not be opened: the provider process exited with code 1. \
+         Check the server logs for the provider's output, then retry the turn."
+    );
+}

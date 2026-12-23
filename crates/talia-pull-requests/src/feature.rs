@@ -752,7 +752,6 @@ impl Needs {
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
         .with_gitlab(glab_env)
-        .with_ticks(self.store.get().as_ref().clone())
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
         .with_kept(kept)

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_provider::failure::HANDOFF_BUDGET;
 
 use crate::upstream::{Play, log_from, stop_of};
 use crate::world::{Hazard, Hazards, Prompt};
@@ -169,4 +170,13 @@ async fn a_stopping_server_leaves_the_run_to_the_recovery() {
         let started = json!({ "started": script != "refused-late" });
         assert!(play.world.take_log().contains(&started), "{script}");
     }
+}
+
+/// Retrying such a start never helps, so the person is told what does.
+#[tokio::test]
+async fn a_start_with_no_room_for_the_history_says_so() {
+    let play = Play::begin_with("refused-late", Arc::new(|_, _| None), Prompt::TooLong).await;
+    play.world.pass(LONG).await;
+    assert_eq!(play.world.status(), "failed");
+    assert_eq!(play.world.failures(), [HANDOFF_BUDGET]);
 }

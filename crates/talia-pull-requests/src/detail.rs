@@ -86,7 +86,7 @@ fn path_of(problem: &Problem) -> String {
 }
 
 /// GitHub can lack `refs/pull/<number>/head` for a pull request it answers.
-fn missing_pull_ref(problem: &Problem) -> bool {
+pub(crate) fn missing_pull_ref(problem: &Problem) -> bool {
     problem.kind.as_deref() == Some("NOT_FOUND")
         && path_of(problem) == "repository.pullRequest.baseRef.compare"
 }

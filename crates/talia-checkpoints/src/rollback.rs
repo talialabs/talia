@@ -20,7 +20,8 @@ use talia_kernel::{
     Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
     ImportedWork, KeptByUndos, MissingWorktree, PendingEffect, PolicyAboveCeiling, PolicyResolver,
     ProjectFolders, ReadError, RecordFilter, ReplacedFolder, SessionError, Sessions, SinkError,
-    ThreadRepositories, ThreadShells, ThreadTaskFolder, UndoAttempt, WorktreeRestore, Write, cause,
+    ThreadRepositories, ThreadShells, ThreadTaskFolder, UndoAttempt, WorktreeLocked,
+    WorktreeRestore, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
@@ -122,10 +123,8 @@ impl RollbackError {
     /// git (`rollbackFailureClientMessage`).
     fn client_message(&self) -> String {
         match self {
-            Self::Other(cause) => match cause.downcast_ref::<PolicyAboveCeiling>() {
-                Some(PolicyAboveCeiling(message)) => message.clone(),
-                None => ROLLBACK_FAILED.to_owned(),
-            },
+            Self::Other(cause) if cause.is::<PolicyAboveCeiling>() => cause.to_string(),
+            Self::Other(cause) if cause.is::<WorktreeLocked>() => cause.to_string(),
             Self::Restore(RestoreError {
                 source, repository, ..
             }) => {
