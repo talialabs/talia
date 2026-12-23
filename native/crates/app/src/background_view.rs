@@ -3,11 +3,11 @@
 //! `backgroundWorkNowItems` and `BackgroundWorkDetails`).
 
 use rune::{El, ScrollSpec, col, el, icon, row, text};
-use talia_native_client::background::{Kind, Line, Shown, elapsed, elapsed_seconds};
+use talia_native_client::background::{Kind, Line, RunStop, Shown, elapsed, elapsed_seconds};
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{icons, printed};
 
 /// The lines: first the one that needs the user.
@@ -17,7 +17,77 @@ pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let stop_on_user = own.is_none();
     let user = user.map(|one| line(look, main, now, &one, stop_on_user));
     let own = own.map(|one| line(look, main, now, &one, true));
+    // A Stop that went unanswered needs the user; one under way is the thread's work.
+    let (user, own) = match main.run_stop() {
+        Some(stop) if stop.unresponsive => (Some(stopping(look, main, now, &stop)), own),
+        Some(stop) => (user, Some(stopping(look, main, now, &stop))),
+        None => (user, own),
+    };
     user.into_iter().chain(own).collect()
+}
+
+/// A Stop the provider has not finished, with Force stop once it stops answering.
+fn stopping(look: &Look, main: &Main, now: Millis, stop: &RunStop) -> El {
+    let (title, sign) = match stop.unresponsive {
+        true => ("Agent not responding to Stop", &icons::WARNING),
+        false => ("Stopping", &icons::RUNNING),
+    };
+    let why = stop.unresponsive.then(|| {
+        text("It may be short on memory. Force stop kills its processes.")
+            .font(TINY)
+            .color(look.muted)
+            .min_w(0.0)
+            .truncate()
+    });
+    let time = stop.asked.map(|asked| {
+        text(elapsed(now - asked))
+            .font(TINY)
+            .color(look.muted)
+            .font_features([(*b"tnum", 1)])
+    });
+    let force = stop.unresponsive.then(|| {
+        let busy = main.force_stopping();
+        let words = if busy {
+            "Force stopping..."
+        } else {
+            "Force stop"
+        };
+        let button = button(look, "force-stop".to_owned(), words);
+        if busy {
+            button.aria_disabled(true).opacity(0.5)
+        } else {
+            button.on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.force_stop();
+                }
+            })
+        }
+    });
+    row()
+        .key("run-stop-line")
+        .role("status")
+        .label(title)
+        .h(32.0)
+        .pl(13.0)
+        .pr(8.0)
+        .gap(8.0)
+        .items_center()
+        .child(icon(sign, 14.0).color(if stop.unresponsive {
+            look.waiting
+        } else {
+            look.muted
+        }))
+        .child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(8.0)
+                .items_center()
+                .child(text(title).font(TINY_MEDIUM).color(look.text))
+                .children(why),
+        )
+        .children(time)
+        .children(force)
 }
 
 fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
@@ -35,14 +105,14 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
         .items_center()
         .child(
             text(line.title.as_str())
-                .font(SMALL_MEDIUM)
+                .font(TINY_MEDIUM)
                 .color(look.text)
                 .min_w(0.0)
                 .truncate(),
         )
         .children(line.detail.as_deref().map(|detail| {
             text(detail)
-                .font(SMALL)
+                .font(TINY)
                 .color(look.muted)
                 .min_w(0.0)
                 .grow(1.0)
@@ -123,40 +193,58 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
     let headed = !agents.is_empty() && !(others.is_empty() && watches.is_empty());
     let heading = headed.then(|| text("Subagents").font(TINY).color(look.muted));
     let agents = agents.into_iter().map(|shown| {
-        branch(
-            look,
-            row()
-                .key(shown.task.id.clone())
-                .h(20.0)
-                .gap(8.0)
-                .items_center()
-                .child(
-                    text(shown.label.as_str())
-                        .font(TINY)
-                        .color(look.muted)
-                        .min_w(0.0)
-                        .grow(1.0)
-                        .truncate(),
-                )
-                .child(
-                    text(if shown.waiting { "Waiting" } else { "Running" })
-                        .font(TINY)
-                        .color(look.faint),
-                ),
-        )
+        // One with a thread of its own opens it.
+        let open = shown.child.clone().map(|thread| {
+            let label = format!("Open {}", shown.label);
+            (thread, label)
+        });
+        let entry = row()
+            .key(shown.task.id.clone())
+            .h(20.0)
+            .gap(8.0)
+            .items_center()
+            .child(
+                text(shown.label.as_str())
+                    .font(TINY)
+                    .color(look.muted)
+                    .min_w(0.0)
+                    .grow(1.0)
+                    .truncate(),
+            )
+            .child(
+                text(if shown.waiting { "Waiting" } else { "Running" })
+                    .font(TINY)
+                    .color(look.faint),
+            );
+        let entry = match open {
+            Some((thread, label)) => entry
+                .role("button")
+                .focusable(true)
+                .label(label.as_str())
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_thread(&thread);
+                    }
+                }),
+            None => entry,
+        };
+        (shown.task.id.clone(), entry)
     });
     let others = others
         .into_iter()
-        .map(|shown| branch(look, task(look, main, now, shown)));
+        .map(|shown| (shown.task.id.clone(), task(look, main, now, shown)));
     let watches = watches.into_iter().map(|shown| {
-        branch(
-            look,
-            text(shown.label.as_str())
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        )
+        let words = text(shown.label.as_str())
+            .font(TINY)
+            .color(look.muted)
+            .wrap();
+        (shown.task.id.clone(), words)
     });
+    let entries: Vec<(String, El)> = agents.chain(others).chain(watches).collect();
+    let count = entries.len();
+    let entries = (entries.into_iter().enumerate())
+        .map(|(at, (id, entry))| branch(look, &id, entry, at + 1 == count));
     col()
         .key(if line.for_user {
             "user-action-work"
@@ -172,23 +260,29 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
         .pl(13.0)
         .pr(8.0)
         .pb(6.0)
-        .gap(4.0)
         .children(heading)
-        .children(agents)
-        .children(others)
-        .children(watches)
+        .children(entries)
 }
 
-/// One entry under its line, set in with the stroke that joins it to the sign above.
-fn branch(look: &Look, child: El) -> El {
+/// One entry under its line, set in on the stroke that joins it to the sign above. The stroke goes
+/// on past every entry but the last.
+fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
+    let stroke = look.muted.alpha(0.45);
+    let on = (!last).then(|| el().w(1.0).grow(1.0).fill(stroke));
     row()
+        .key(format!("entry:{id}"))
         .gap(8.0)
         .child(
-            el().w(10.0)
-                .h(12.0)
-                .border_sides([0.0, 0.0, 1.0, 1.0], look.line),
+            col()
+                .w(10.0)
+                .child(
+                    el().w(10.0)
+                        .h(12.0)
+                        .border_sides([0.0, 0.0, 1.0, 1.0], stroke),
+                )
+                .children(on),
         )
-        .child(col().grow(1.0).min_w(0.0).child(child))
+        .child(col().grow(1.0).min_w(0.0).pb(4.0).child(child))
 }
 
 /// A command or a monitor: what it is for, the command, and what it has printed.

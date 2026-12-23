@@ -820,6 +820,72 @@ impl Ask {
     }
 }
 
+/// What turning on usage access lets the server read of a driver's agent, in the words of its card
+/// (`UsageAccessReads`); none for an agent whose usage is not read.
+#[must_use]
+pub fn access_reads(driver: &str) -> Option<&'static str> {
+    if !Provider::ALL.iter().any(|one| one.driver() == driver) {
+        return None;
+    }
+    Some(match driver {
+        "claudeAgent" => {
+            "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits."
+        }
+        "opencode" => {
+            "Reads its usage database, and its Go key to ask OpenCode for your Go limits."
+        }
+        "antigravity" => {
+            "Reads its conversation history, and its sign-in to ask Google for your limits."
+        }
+        "cursor" => "Asks Grok Build for your account's usage, using the API key you gave talia.",
+        _ => "Reads its session history.",
+    })
+}
+
+/// The server may read this login's usage.
+#[must_use]
+pub fn access_allowed(config: &Value, instance: &str) -> bool {
+    config["settings"]["providerInstances"][instance]["usageAccess"] == "allowed"
+}
+
+/// The settings say of this login what was asked: allowed, or not.
+#[must_use]
+pub fn access_is(config: &Value, instance: &str, allowed: bool) -> bool {
+    let word = if allowed { "allowed" } else { "denied" };
+    config["settings"]["providerInstances"][instance]["usageAccess"] == word
+}
+
+/// The settings that came back from a write hold the login without what was said of its access:
+/// a server too old for the setting drops it and says nothing (`providerInstanceFieldsDropped`).
+#[must_use]
+pub fn access_dropped(saved: &Value, instance: &str) -> bool {
+    let entry = &saved["providerInstances"][instance];
+    entry.is_object() && entry["usageAccess"].is_null()
+}
+
+/// The address a signed-in login goes by, where the server says it.
+#[must_use]
+pub fn login_email<'a>(config: &'a Value, instance: &str) -> Option<&'a str> {
+    let provider = list(&config["providers"])
+        .iter()
+        .find(|one| one["instanceId"] == instance)?;
+    let auth = &provider["auth"];
+    (auth["status"] == "authenticated")
+        .then(|| text(&auth["email"]).trim())
+        .filter(|email| !email.is_empty())
+}
+
+/// The login is one of the server's: in the list of providers and, unless it is its driver's first,
+/// with an entry in the settings. A removal reaches the two apart, and a write for a login that
+/// has lost its entry would make a new one.
+#[must_use]
+pub fn has_login(config: &Value, instance: &str) -> bool {
+    let entry = config["settings"]["providerInstances"][instance].is_object();
+    list(&config["providers"])
+        .iter()
+        .any(|one| one["instanceId"] == instance && (entry || one["driver"] == instance))
+}
+
 /// The requests of a summary that the server's configuration says are still open
 /// (`unansweredUsageAccessRequests`): none until the settings are there.
 #[must_use]
@@ -847,6 +913,16 @@ pub fn asks(summary: &Value, config: &Value) -> Vec<Ask> {
             })
         })
         .collect()
+}
+
+/// The question about this login still stands: it is there, on, and nothing is said of it.
+#[must_use]
+pub fn still_asked(config: &Value, instance: &str) -> bool {
+    config["settings"]["providerInstances"][instance]["usageAccess"].is_null()
+        && has_login(config, instance)
+        && list(&config["providers"])
+            .iter()
+            .any(|one| one["instanceId"] == instance && one["enabled"] == true)
 }
 
 /// What a login is called (`resolveProviderInstanceDisplayName`): its own name or else, when it is

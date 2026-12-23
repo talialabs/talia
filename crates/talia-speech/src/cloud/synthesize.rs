@@ -200,9 +200,10 @@ async fn asking(
 }
 
 /// The key to send now.
-fn key(speech: &Speech, provider: Provider) -> Result<String, Reason> {
+async fn key(speech: &Speech, provider: Provider) -> Result<String, Reason> {
     let settings = speech.settings.get().current();
-    super::resolve_key(super::credential(&settings, provider))
+    let secrets = speech.secrets.get().map(Arc::as_ref);
+    super::resolve_key(super::credential(&settings, provider), secrets).await
 }
 
 /// Sends one piece's request and returns its answer once it begins.
@@ -217,7 +218,7 @@ async fn answer(
         let (url, body) = asking(&speech, provider, &request, &text).await?;
         // Read after the body is built, which may have read a catalog, so the
         // key is the one saved now.
-        let key = key(&speech, provider)?;
+        let key = key(&speech, provider).await?;
         let body = talia_json::stringify(&body).into_bytes();
         let response = speech
             .net

@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::Refusal;
 use crate::time::{Millis, millis};
 use crate::wire::{BackgroundTask, TurnItem};
 
@@ -221,6 +222,71 @@ impl Piece {
     }
 }
 
+/// A Stop of a turn, asked or answered.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Halt {
+    pub run: Option<String>,
+    /// The answer to it (`run_interrupt_result`), not the request.
+    pub done: bool,
+    pub cancelled: bool,
+    /// The agent did not confirm the stop in time.
+    pub unresponsive: bool,
+    pub asked: Option<Millis>,
+}
+
+impl Halt {
+    pub(crate) fn of(item: &TurnItem) -> Option<Self> {
+        let done = match item.kind.as_str() {
+            "run_interrupt_request" => false,
+            "run_interrupt_result" => true,
+            _ => return None,
+        };
+        let at = item.started_at.as_deref().or(item.updated_at.as_deref());
+        Some(Self {
+            run: item.run_id.clone(),
+            done,
+            cancelled: item.status == "cancelled",
+            unresponsive: item.unresponsive_at.is_some(),
+            asked: at.and_then(millis),
+        })
+    }
+}
+
+/// What is said after a Force stop (`useForceStopThread`): nothing when the agent is gone.
+#[must_use]
+pub fn forced(answer: &Result<Value, Refusal>) -> Option<String> {
+    let done = match answer {
+        Ok(done) => done,
+        Err(refusal) => return Some(format!("Could not force stop the agent. {}", refusal.text)),
+    };
+    let others = done["sharedWithThreadIds"].as_array().map_or(0, Vec::len);
+    match done["outcome"].as_str()? {
+        "releasing" => Some("Turn stopped; the agent is still shutting down".to_owned()),
+        "shared" => {
+            let why = match others {
+                0 => "It is shared with other working threads. Stop those to free it.".to_owned(),
+                1 => "It is shared with 1 working thread. Stop that thread to free it.".to_owned(),
+                more => format!("It is shared with {more} working threads. Stop those to free it."),
+            };
+            Some(format!(
+                "Turn stopped; the agent process kept running. {why}"
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// A Stop the agent has not finished (`presentRunStop`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunStop {
+    pub run: String,
+    /// The agent does not answer: Force stop is offered.
+    pub unresponsive: bool,
+    pub asked: Option<Millis>,
+    /// The turn had ended: the Stop was for what it left running.
+    pub background: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunState {
     pub id: String,
@@ -236,9 +302,37 @@ pub struct Work {
     pub agents: Vec<(String, Vec<Task>)>,
     pub active_agent: Option<String>,
     pub runs: Vec<RunState>,
+    pub halts: Vec<Halt>,
 }
 
 impl Work {
+    #[must_use]
+    pub fn run_stop(&self) -> Option<RunStop> {
+        let newest = |of: &dyn Fn(&str) -> bool| {
+            { self.runs.iter() }
+                .filter(|run| of(&run.status))
+                .max_by_key(|run| run.ordinal)
+        };
+        let active = newest(&|status| matches!(status, "preparing" | "starting" | "running"));
+        let run = active.or_else(|| newest(&|status| status != "queued"))?;
+        let mut request = None;
+        for halt in { self.halts.iter() }
+            .filter(|halt| halt.run.as_deref() == Some(&*run.id) && !halt.cancelled)
+        {
+            if halt.done {
+                return None;
+            }
+            request = Some(halt);
+        }
+        let request = request.filter(|halt| active.is_some() || halt.unresponsive)?;
+        Some(RunStop {
+            run: run.id.clone(),
+            unresponsive: request.unresponsive,
+            asked: request.asked,
+            background: active.is_none(),
+        })
+    }
+
     /// The piece that shows a task: the item it names, else the one of its provider's id.
     fn piece(&self, task: &Task) -> Option<&Piece> {
         let pieces = { self.pieces.iter() }.map(Arc::as_ref);
@@ -342,6 +436,8 @@ pub struct Shown {
     /// Since when its details count.
     pub counting: Option<Millis>,
     pub progress: Option<String>,
+    /// The thread of a subagent, which its entry opens.
+    pub child: Option<String>,
 }
 
 impl Shown {
@@ -362,6 +458,7 @@ impl Shown {
         } else {
             label
         };
+        let child = { task.child.clone() }.or_else(|| piece.and_then(|piece| piece.child.clone()));
         let label_is_command = { piece.and_then(|piece| piece.command.as_deref()) }
             .is_some_and(|command| command_text(command) == label);
         let running = piece.filter(|piece| piece.status == "running");
@@ -378,6 +475,7 @@ impl Shown {
             command: command.as_deref().map(command_text),
             started: piece.and_then(|piece| piece.started),
             label_is_command,
+            child,
             output: running
                 .filter(|piece| piece.what == "command_execution")
                 .map(|piece| piece.id.clone()),
@@ -467,6 +565,8 @@ pub struct Wake {
     /// `command`, `monitor`, `subagent`, `delegated_task`, `background_task` or `system`.
     pub source: String,
     pub failed: bool,
+    /// The server's own line, by which the message that woke the agent is found.
+    pub summary: String,
     pub body: String,
 }
 
@@ -481,6 +581,7 @@ impl Wake {
             words: woke(source, outcome, summary, detail).unwrap_or_else(|| summary.to_owned()),
             source: source.to_owned(),
             failed: outcome == "failed",
+            summary: summary.to_owned(),
             body: { detail.filter(|detail| !detail.trim().is_empty()) }
                 .unwrap_or(summary)
                 .to_owned(),
@@ -802,6 +903,7 @@ pub fn stop(thread: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::thread::ThreadFold;
 
     fn task(raw: Value) -> Task {
         Task::read(&serde_json::from_value(raw).unwrap()).unwrap()
@@ -887,6 +989,7 @@ mod tests {
             ],
             active_agent: Some("agent".into()),
             runs: vec![run("one", 1, "completed"), run("two", 2, "running")],
+            halts: Vec::new(),
         };
         let tasks = work.derive();
         let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
@@ -962,5 +1065,67 @@ mod tests {
             ),
             "{read:?}"
         );
+    }
+
+    #[test]
+    fn a_stop_is_under_way_until_it_is_answered() {
+        let asked = |run: &str, unresponsive| Halt {
+            run: Some(run.into()),
+            unresponsive,
+            asked: Some(7_000),
+            ..Halt::default()
+        };
+        let work = |status: &str, halts: Vec<Halt>| Work {
+            runs: vec![RunState {
+                id: "one".into(),
+                ordinal: 1,
+                status: status.into(),
+            }],
+            halts,
+            ..Work::default()
+        };
+        let stop = work("running", vec![asked("one", false)])
+            .run_stop()
+            .unwrap();
+        assert!(!stop.unresponsive && !stop.background);
+        // A turn that ended has a Stop only while the agent does not answer it.
+        assert_eq!(
+            work("completed", vec![asked("one", false)]).run_stop(),
+            None
+        );
+        let stop = work("completed", vec![asked("one", true)])
+            .run_stop()
+            .unwrap();
+        assert!(stop.unresponsive && stop.background);
+        let done = Halt {
+            done: true,
+            ..asked("one", false)
+        };
+        let answered = work("running", vec![asked("one", true), done]);
+        assert_eq!(answered.run_stop(), None);
+    }
+
+    /// What `wakeMessageBody` shows: the message that woke the agent, when it has the output.
+    #[test]
+    fn an_ended_command_opens_to_the_output_it_was_told_with() {
+        let summary = "Command \"Serve\" failed";
+        let told = "Serve failed.\n\nOutput tail:\nport 4000 is taken";
+        let item = json!({"id": "woke", "type": "notification", "runId": "r", "status": "completed",
+            "source": {"kind": "command"}, "outcome": "failed", "summary": summary});
+        let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+            "runs": [], "turnItems": [],
+            "messages": [{"id": "m", "role": "user", "runId": "r", "text": told,
+                "notification": {"summary": summary}}],
+            "visibleTurnItems": [{"position": 0, "visibility": "local", "item": item}],
+        }});
+        let mut fold = ThreadFold::new("t");
+        fold.apply(serde_json::from_value(snapshot).unwrap())
+            .unwrap();
+        let view = fold.view();
+        let Some(crate::thread::Kind::Wake(wake)) = view.items.first().map(|item| &item.kind)
+        else {
+            panic!("no wake row: {:?}", view.items);
+        };
+        assert_eq!(wake.body, told);
     }
 }

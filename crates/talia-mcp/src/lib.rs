@@ -18,6 +18,7 @@ mod gateway;
 mod gateway_list;
 mod http;
 mod icons;
+mod kept;
 mod linked;
 mod login_shell;
 mod methods;

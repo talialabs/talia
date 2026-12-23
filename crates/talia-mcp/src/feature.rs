@@ -13,8 +13,8 @@ use talia_app::{
 };
 use talia_auth::LinkSessions;
 use talia_kernel::{
-    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, ProviderSnapshots,
-    Reads, SecretRefs, SettingsReader,
+    AgentFeedback, Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders,
+    ProviderSnapshots, Reads, SecretReader, SecretRefs, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -113,6 +113,7 @@ impl Feature for McpFeature {
             settings,
             tools: app.needs::<Tools>(),
             credentials,
+            feedback: app.wants::<dyn AgentFeedback>(),
             links: app.wants::<dyn LinkSessions>(),
             sessions: Arc::default(),
             loaded: Loaded::default(),
@@ -237,6 +238,7 @@ fn register_secrets(app: &mut Registry, random: &Arc<dyn Random>) {
         app.needs::<ServerOptions>(),
         app.needs::<dyn Reads>(),
         app.wants::<dyn Dispatcher>(),
+        app.wants::<dyn SecretReader>(),
         Arc::clone(random),
     ));
     app.provides::<Secrets>(Arc::clone(&secrets));

@@ -1,6 +1,6 @@
 //! What a code block and a table offer: wrap, language, other forms: the state, and what changes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use talia_native_client::time::Millis;
 
@@ -11,14 +11,19 @@ const COPIED_FOR: Millis = 1_200;
 
 #[derive(Default)]
 pub struct State {
-    /// The code blocks whose long lines scroll sideways instead of wrapping, by the key of their
-    /// text and their place in it. Every other block wraps, as the web app's setting has it at
-    /// the start, and like there a choice is not kept past this run.
-    unwrapped: HashSet<(String, usize)>,
+    /// The code blocks whose switch was pressed, by the key of their text and their place in it:
+    /// whether they wrap. It is not kept past this run, as in the web app.
+    switched: HashMap<(String, usize), bool>,
+    /// The setting "Word wrap" is off: blocks do not wrap until their switch says so.
+    run_on: bool,
     /// The diagrams that show their source instead, by the same.
     sources: HashSet<(String, usize)>,
+    /// The diagram that is shown large: its source.
+    large: Option<String>,
     /// The table whose copy menu is open: the key of its button, and its source.
     menu: Option<(String, String)>,
+    /// The table being drawn to be copied as a picture: its source.
+    picture: Option<String>,
     /// The table that was copied a moment ago, and until when its button says so.
     copied: Option<(String, Millis)>,
     /// Moves with every change, so that rows are drawn again.
@@ -26,10 +31,31 @@ pub struct State {
 }
 
 impl State {
-    /// The blocks of the text `doc` that do not wrap, in order.
+    /// Whether blocks wrap whose switch was not pressed.
     #[must_use]
-    pub fn unwrapped(&self, doc: &str) -> Vec<usize> {
-        blocks_of(&self.unwrapped, doc)
+    pub fn wraps_by_default(&self) -> bool {
+        !self.run_on
+    }
+
+    /// The blocks of the text `doc` whose switch says other than the setting, in order.
+    #[must_use]
+    pub fn switched(&self, doc: &str) -> Vec<(usize, bool)> {
+        let mut blocks: Vec<(usize, bool)> = { self.switched.iter() }
+            .filter(|((of, _), _)| of == doc)
+            .map(|((_, block), wraps)| (*block, *wraps))
+            .collect();
+        blocks.sort_unstable();
+        blocks
+    }
+
+    #[must_use]
+    pub fn large(&self) -> Option<&str> {
+        self.large.as_deref()
+    }
+
+    #[must_use]
+    pub fn picture(&self) -> Option<&str> {
+        self.picture.as_deref()
     }
 
     /// The diagrams of the text `doc` that show their source, in order.
@@ -79,11 +105,31 @@ fn blocks_of(set: &HashSet<(String, usize)>, doc: &str) -> Vec<usize> {
 impl Main {
     /// Wraps the lines of a code block, or lets them run on.
     pub fn toggle_code_wrap(&mut self, doc: &str, block: usize) {
-        let entry = (doc.to_owned(), block);
-        if !self.code_blocks.unwrapped.remove(&entry) {
-            self.code_blocks.unwrapped.insert(entry);
-        }
+        let default = self.code_blocks.wraps_by_default();
+        let wraps = (self.code_blocks.switched)
+            .entry((doc.to_owned(), block))
+            .or_insert(default);
+        *wraps = !*wraps;
         self.code_blocks.version += 1;
+    }
+
+    /// The setting "Word wrap" is now `on`, for code blocks and for the diff panel.
+    pub fn apply_word_wrap(&mut self, on: bool) {
+        self.code_blocks.run_on = !on;
+        self.code_blocks.version += 1;
+        if self.changes.unwrapped == on {
+            self.toggle_wrap();
+        }
+    }
+
+    /// Shows a diagram large, or closes it.
+    pub fn set_large_diagram(&mut self, source: Option<String>) {
+        self.code_blocks.large = source;
+    }
+
+    /// Draws a table aside, to take a picture of it; none when that is done.
+    pub fn set_table_picture(&mut self, source: Option<String>) {
+        self.code_blocks.picture = source;
     }
 
     /// Shows the source of a diagram, or the diagram again.

@@ -133,13 +133,43 @@ fn older_page(
     Ok(page)
 }
 
+/// `countArchivedThreadMessages`: the settled user and assistant messages of
+/// each archived thread that has any.
+fn message_counts(conn: &Connection) -> Result<HashMap<String, i64>, ReadError> {
+    let mut statement = conn.prepare_cached(
+        "SELECT message.thread_id, COUNT(*)
+         FROM orchestration_v2_projection_messages AS message
+         INNER JOIN orchestration_v2_projection_threads AS thread
+           ON thread.thread_id = message.thread_id
+         WHERE thread.archived_at IS NOT NULL
+           AND thread.deleted_at IS NULL
+           AND message.streaming = 0
+           AND message.role IN ('user', 'assistant')
+         GROUP BY message.thread_id",
+    )?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<talia_store::rusqlite::Result<_>>()?)
+}
+
 impl ShellReader {
     async fn archived_snapshot(&self, form: Form) -> Result<Value, ReadError> {
         let select = Select {
             location: Some(Location::Archive),
             ..Select::default()
         };
-        let (shells, sequence) = self.shells_at_head(select).await?;
+        let (shells, sequence) = self
+            .store
+            .read(move |conn| {
+                let mut shells = read::shells(conn, &select)?;
+                // The redesign's archive page shows how long each thread is.
+                let counts = message_counts(conn)?;
+                for shell in &mut shells {
+                    let count = counts.get(shell.id()).copied().unwrap_or(0);
+                    shell.0.insert("messageCount".to_owned(), count.into());
+                }
+                Ok::<_, ReadError>((shells, read::latest_sequence(conn)?))
+            })
+            .await?;
         let (projects, _) = self.projects().await?;
         Ok(form.snapshot(object([
             ("schemaVersion", SCHEMA_VERSION.into()),
@@ -301,5 +331,57 @@ pub(crate) fn register(app: &mut Registry, services: &Services) {
         app.unary(listing.method(), move |request: RpcRequest| {
             listing.answer(services.reader(), request.payload)
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use serde_json::Value;
+
+    use super::*;
+
+    /// `tests/upstream/message-counts.mjs` records what the redesign's query
+    /// counts over these rows.
+    #[test]
+    fn an_archived_thread_counts_the_messages_upstream_counts() {
+        let recorded: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/message-counts.json"
+        ))
+        .unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE orchestration_v2_projection_threads
+               (thread_id TEXT, archived_at TEXT, deleted_at TEXT);
+             CREATE TABLE orchestration_v2_projection_messages
+               (thread_id TEXT, role TEXT, streaming INTEGER);",
+        )
+        .unwrap();
+        let at = |is: &Value| is.as_bool().unwrap().then_some("2026-01-01T00:00:00.000Z");
+        for thread in recorded["threads"].as_array().unwrap() {
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_threads VALUES (?1, ?2, ?3)",
+                (thread[0].as_str().unwrap(), at(&thread[1]), at(&thread[2])),
+            )
+            .unwrap();
+        }
+        for message in recorded["messages"].as_array().unwrap() {
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_messages VALUES (?1, ?2, ?3)",
+                (
+                    message[0].as_str().unwrap(),
+                    message[1].as_str().unwrap(),
+                    message[2].as_i64().unwrap(),
+                ),
+            )
+            .unwrap();
+        }
+        let counts = message_counts(&conn).unwrap();
+        let counts: serde_json::Map<String, Value> = counts
+            .into_iter()
+            .map(|(thread, count)| (thread, count.into()))
+            .collect();
+        assert_eq!(Value::Object(counts), recorded["counts"]);
     }
 }

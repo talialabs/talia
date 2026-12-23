@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use self::agent::Agent;
-use crate::background::{self, Piece, RunState, Wake, Work};
+use crate::background::{self, Halt, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
@@ -51,6 +51,8 @@ pub struct Queued {
     pub run: String,
     pub text: String,
     pub attachments: usize,
+    /// A guest's message the owner can take away, not rewrite.
+    pub editable: bool,
 }
 
 /// The turns before those that are loaded.
@@ -136,6 +138,9 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Something this client has no screen for: a card, or a kind it does not know. The agent may
+    /// wait for it while the item runs.
+    Unshown,
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -250,7 +255,7 @@ impl Status {
     }
 }
 
-/// None for items that have no row: checkpoints, and what this client does not know.
+/// None for items that have no row, all of which ask the user nothing.
 fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
@@ -372,11 +377,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             ))
         }
         "run_interrupt_result" => Some(Kind::Stopped(text(&mut item.message))),
-        "error" => Some(Kind::Error(
-            item.failure
-                .take()
-                .map_or_else(String::new, |it| it.message),
-        )),
+        "error" => {
+            let said = item.failure.get("message").and_then(Value::as_str);
+            Some(Kind::Error(said.unwrap_or_default().to_owned()))
+        }
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
         // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
         // the thread a fork of the agent's conversation went to.
@@ -432,7 +436,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        _ => None,
+        "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
+        // A card it has no screen for yet, or a kind that is newer than it.
+        _ => Some(Kind::Unshown),
     }
 }
 
@@ -448,6 +454,7 @@ struct Entry {
     item: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
+    halt: Option<Halt>,
 }
 
 /// What upstream's rules of visibility look at.
@@ -518,6 +525,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let piece = Piece::of(&item).map(Arc::new);
+        let halt = Halt::of(&item);
         let kind = kind(&mut item);
         let message = item.message_id.take();
         let wire = Wire {
@@ -548,6 +556,7 @@ impl Entry {
             }),
             wire,
             piece,
+            halt,
         }
     }
 }
@@ -566,8 +575,17 @@ pub(crate) struct Fetchable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap(pub String);
 
+/// What the queue needs of a message.
+struct Said {
+    text: String,
+    attachments: usize,
+    editable: bool,
+}
+
 pub struct ThreadFold {
     id: String,
+    /// What is here came from the copy on this computer.
+    copied: bool,
     sequence: Option<i64>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
@@ -581,7 +599,10 @@ pub struct ThreadFold {
     requests: HashMap<String, RuntimeRequest>,
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
-    said: HashMap<String, (String, usize)>,
+    /// The user's messages, without what tasks and watches send by themselves.
+    said: HashMap<String, Said>,
+    /// What woke the agent with a command's last output, by turn and the server's line.
+    tails: HashMap<(String, String), String>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -592,10 +613,12 @@ impl ThreadFold {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            copied: false,
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
+            tails: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
             active_agent: None,
@@ -638,9 +661,33 @@ impl ThreadFold {
         })
     }
 
+    /// Nothing is known of it yet.
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.sequence.is_none() && self.entries.is_empty() && self.problem.is_none()
+    }
+
+    /// No turn is being started or run (`shouldPersistThread`).
+    pub(crate) fn is_settled(&self) -> bool {
+        { self.runs.iter() }
+            .all(|run| !matches!(run.status.as_str(), "preparing" | "starting" | "running"))
+    }
+
     /// The next stream starts with a snapshot.
     pub fn forget_place(&mut self) {
         self.sequence = None;
+    }
+
+    /// After a kept thread was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+        self.forget_place();
+    }
+
+    /// Empties a fold that holds the copy, where the server does not send the thread.
+    pub(crate) fn drop_copy(&mut self) {
+        if self.copied {
+            *self = Self::new(std::mem::take(&mut self.id));
+        }
     }
 
     pub fn set_problem(&mut self, problem: String) {
@@ -689,9 +736,11 @@ impl ThreadFold {
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();
+        self.tails.clear();
         for message in projection.messages {
             self.hear(message);
         }
@@ -1084,13 +1133,15 @@ impl ThreadFold {
     fn queued(&self, starting: Option<&str>) -> Arc<[Queued]> {
         let waiting = { self.runs.iter() }
             .filter(|run| run.status == "queued" && starting != Some(run.id.as_str()));
-        let listed = waiting.filter_map(|run| {
-            let id = run.user_message_id.as_ref()?;
-            let (text, attachments) = self.said.get(id)?;
+        let mut waiting: Vec<&Run> = waiting.collect();
+        waiting.sort_by_key(|run| (run.queue_position.unwrap_or(run.ordinal), run.ordinal));
+        let listed = waiting.into_iter().filter_map(|run| {
+            let said = self.said.get(run.user_message_id.as_ref()?)?;
             Some(Queued {
                 run: run.id.clone(),
-                text: text.clone(),
-                attachments: *attachments,
+                text: said.text.clone(),
+                attachments: said.attachments,
+                editable: said.editable,
             })
         });
         listed.collect()
@@ -1158,8 +1209,21 @@ impl ThreadFold {
     }
 
     fn hear(&mut self, message: Sent) {
-        if message.role == "user" {
-            let said = (message.text, message.attachments.len());
+        // `wakeMessageBody`: only a command's message is shown, and only with its output.
+        if let (Some(run), Some(summary)) =
+            (&message.run_id, message.notification["summary"].as_str())
+            && message.text.contains("\nOutput tail:\n")
+        {
+            let body = message.text.trim().to_owned();
+            self.tails.insert((run.clone(), summary.to_owned()), body);
+        }
+        let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
+        if message.role == "user" && !by_itself {
+            let said = Said {
+                editable: message.context["guest"].is_null(),
+                text: message.text,
+                attachments: message.attachments.len(),
+            };
             self.said.insert(message.id, said);
         }
     }
@@ -1169,7 +1233,8 @@ impl ThreadFold {
         let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry, starting).then(|| Arc::clone(item))
+            self.is_visible(entry, starting)
+                .then(|| self.with_tail(item))
         });
         ThreadView {
             id: self.id.clone(),
@@ -1186,6 +1251,22 @@ impl ThreadFold {
         }
     }
 
+    /// An ended command's row opens to the output it was told with.
+    fn with_tail(&self, item: &Arc<Item>) -> Arc<Item> {
+        if let (Kind::Wake(wake), Some(run)) = (&item.kind, &item.run)
+            && wake.source == "command"
+            && let Some(body) = self.tails.get(&(run.clone(), wake.summary.clone()))
+        {
+            let mut item = Item::clone(item);
+            item.kind = Kind::Wake(Wake {
+                body: body.clone(),
+                ..wake.clone()
+            });
+            return Arc::new(item);
+        }
+        Arc::clone(item)
+    }
+
     fn work(&self) -> Work {
         let agents = self.agents.iter().filter_map(|agent| {
             let tasks = background::roster(&agent.pending_background_tasks);
@@ -1197,6 +1278,10 @@ impl ThreadFold {
                 .filter_map(|entry| entry.piece.clone())
                 .collect(),
             agents: agents.collect(),
+            halts: { self.entries.iter() }
+                .filter(|entry| entry.local)
+                .filter_map(|entry| entry.halt.clone())
+                .collect(),
             active_agent: self.active_agent.clone(),
             runs: { self.runs.iter() }
                 .map(|run| RunState {
