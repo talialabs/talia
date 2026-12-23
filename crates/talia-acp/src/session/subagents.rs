@@ -523,6 +523,65 @@ impl Turn {
         }));
     }
 
+    /// Writes more that a subagent was asked to do into its thread.
+    pub(super) fn tell_subagent(
+        &mut self,
+        emit: &mut Emit<'_>,
+        task: &str,
+        native: &str,
+        text: &str,
+    ) {
+        let Some(subagent) = self.subagents.get_mut(task) else {
+            return;
+        };
+        let ordinal = subagent.own.ordinal(native);
+        let thread = subagent.thread.clone();
+        let provider_thread = subagent.provider_thread.clone();
+        let id = emit.names.message(native);
+        let root = emit.names.node(&format!("{task}:child-root"));
+        let sender = &self.input.thread_id;
+        let now = emit.now;
+        emit.message(json!({
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "id": id,
+            "threadId": thread,
+            "runId": null,
+            "nodeId": root,
+            "role": "user",
+            "senderThreadId": sender,
+            "text": text,
+            "attachments": [],
+            "streaming": false,
+            "createdAt": now,
+            "updatedAt": now,
+        }));
+        emit.item(json!({
+            "id": emit.names.item(native),
+            "threadId": thread,
+            "runId": null,
+            "nodeId": root,
+            "providerThreadId": provider_thread,
+            "providerTurnId": null,
+            "nativeItemRef": emit.names.native(native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "status": "completed",
+            "title": null,
+            "startedAt": now,
+            "completedAt": now,
+            "updatedAt": now,
+            "messageId": id,
+            "text": text,
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "type": "user_message",
+            "senderThreadId": sender,
+            "inputIntent": "turn_start",
+            "attachments": [],
+        }));
+    }
+
     /// The record of the session the subagent runs in (`makeProviderThread`).
     fn subagent_session(
         &self,

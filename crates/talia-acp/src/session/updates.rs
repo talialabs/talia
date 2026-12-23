@@ -120,6 +120,11 @@ impl State {
             self.session_state(session, updates, out, now);
             return None;
         }
+        if self.work.follows
+            && let Some(follow) = self.follow_child(session, params, out, now)
+        {
+            return follow;
+        }
         // The sessions of subagents report here too, and what they say and call
         // is read in their threads.
         if !active {
@@ -133,6 +138,14 @@ impl State {
             self.child_update(flavor, session, updates, out, now);
             return None;
         }
+        // The end of a subagent is written at once, also if a turn is asked for,
+        // which is told of it again.
+        let told = self.turn.is_none()
+            && !self.background.stopped
+            && self.loading.is_none()
+            && updates
+                .iter()
+                .any(|it| self.carried_call(flavor, it, out, now));
         if self.work.follows
             && !self.background.stopped
             && self.active.as_deref() == Some(session)
@@ -158,8 +171,7 @@ impl State {
             {
                 return asks.then_some(Follow::Wake);
             }
-            let of_carried = |it: &Update| self.carried_call(flavor, it, out, now);
-            if !updates.iter().any(of_carried) {
+            if !told {
                 self.remember_history(params, &updates, now);
             }
             return None;
@@ -242,12 +254,13 @@ impl State {
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
                 let previous = turn.tools.get(&call.id).map(|known| known.status);
+                let reads = !flavor.subagents_need_work_state() || state.work.follows;
                 turn.tool(
                     emit,
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
-                    |call| flavor.subagent(call),
+                    |call| reads.then(|| flavor.subagent(call)).flatten(),
                     &mut usage,
                 );
                 state

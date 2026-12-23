@@ -7,6 +7,7 @@
 
 mod background;
 mod carried;
+mod children;
 mod client_terminals;
 mod emit;
 mod history;
@@ -383,6 +384,8 @@ impl Shared {
                 state.restart = true;
                 let fails = Shared::fails_held(state, &self.adapter.flavor);
                 state.cancel_requests(out, now);
+                // Children that worked did not survive it either.
+                state.end_children(crate::flavor::SubagentStatus::Failed, out, now);
                 if fails {
                     state.fail_held(self, out, now);
                 }

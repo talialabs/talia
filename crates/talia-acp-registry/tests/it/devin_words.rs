@@ -303,6 +303,19 @@ async fn a_background_subagent_is_heard_after_its_turn() {
             let task = devin.seen.tasks.last().unwrap();
             assert_eq!(task["status"], status);
             assert_eq!(task["result"], "Final report: ONE");
+            // Told again with all that began one, it is no other.
+            let written = devin.seen.tasks.len();
+            let mut again = started("SWE");
+            again["cognition.ai/subagent_completed"] =
+                completed(success)["cognition.ai/subagent_completed"].clone();
+            devin.subagent(again.clone());
+            if !in_a_turn {
+                let turn = devin.session.next_turn("and now");
+                devin.session.start(turn).await;
+                devin.subagent(again);
+            }
+            devin.hear().await;
+            assert_eq!(devin.seen.tasks.len(), written);
             let mut ids: Vec<&Value> = devin.seen.tasks.iter().map(|it| &it["id"]).collect();
             ids.dedup();
             assert_eq!(ids.len(), 1);

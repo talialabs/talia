@@ -21,6 +21,7 @@ use talia_prims::Clock;
 use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::agents::Shared;
+use crate::claude;
 use crate::configuration;
 use crate::copilot;
 use crate::devin;
@@ -130,6 +131,9 @@ impl Flavor for Registry {
         if self.is_devin() {
             return devin::subagent(call);
         }
+        if self.instance.is_claude() {
+            return claude::subagent(call);
+        }
         self.instance
             .is_copilot()
             .then(|| copilot::subagent(call))?
@@ -147,6 +151,10 @@ impl Flavor for Registry {
             return None;
         }
         Some(devin::with_skills(text, self.cache().skills()))
+    }
+
+    fn subagents_need_work_state(&self) -> bool {
+        self.instance.is_claude()
     }
 
     fn rewrite(&self) -> Option<Box<dyn Rewrite>> {

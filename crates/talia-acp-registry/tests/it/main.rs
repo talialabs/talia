@@ -4,6 +4,7 @@
 
 mod binaries;
 mod catalog;
+mod claude;
 mod configuration;
 mod copilot;
 mod devin;
