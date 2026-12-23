@@ -666,7 +666,9 @@ impl Main {
         let id = surface.id();
         let mut done = true;
         let put_away = self.layout().and_then(|layout| {
-            let tab = &layout.tab_at(layout.find_content(&content(&thread, &id))?).id;
+            let tab = &layout
+                .tab_at(layout.find_content(&content(&thread, &id))?)
+                .id;
             layout
                 .visible()
                 .any(|one| one.id == *tab)

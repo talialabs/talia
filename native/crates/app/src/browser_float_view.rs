@@ -48,14 +48,13 @@ pub fn chat(column: f32) -> El {
 
 /// What stands under the conversation, which says how high it is.
 pub fn under(under: El) -> El {
-    col()
-        .key("float-under")
-        .child(under)
-        .on_layout_tx(|app: &mut App, rect: [f32; 4], _: &mut Tx| {
+    col().key("float-under").child(under).on_layout_tx(
+        |app: &mut App, rect: [f32; 4], _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.float_under(rect[3]);
             }
-        })
+        },
+    )
 }
 
 /// A part that is dragged: the handle (`None`) or an edge.

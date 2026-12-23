@@ -60,7 +60,10 @@ fn side_pane(runtime: &mut Runtime<App>) {
         alt: true,
         ..Mods::default()
     };
-    runtime.key(KeyEvent { key: Key::Command('b'), mods });
+    runtime.key(KeyEvent {
+        key: Key::Command('b'),
+        mods,
+    });
 }
 
 #[test]

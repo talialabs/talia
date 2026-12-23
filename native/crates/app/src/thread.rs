@@ -8,7 +8,8 @@ use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{
-    browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view,
+    browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
+    tabs_view,
 };
 
 /// The key of the scrolled rows.

@@ -211,8 +211,7 @@ impl Main {
             return;
         };
         let tab = float.tab.clone();
-        let docked =
-            self.shows_beside(|one| matches!(one, Surface::Browser(id) if *id == tab));
+        let docked = self.shows_beside(|one| matches!(one, Surface::Browser(id) if *id == tab));
         let listed = self.browser_listed(thread);
         if docked || listed && self.browser_tab(&float.tab).is_none() {
             let thread = thread.to_owned();
