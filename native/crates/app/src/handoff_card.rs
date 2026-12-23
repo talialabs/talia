@@ -3,6 +3,7 @@
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Select, SelectOption};
+use talia_native_client::approval_text;
 use talia_native_client::handoff_request::{Asked, State, can_take, line as line_of};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
@@ -77,11 +78,15 @@ fn first_message(look: &Look, message: Option<&str>) -> El {
         col()
             .key("then-words")
             .role("note")
-            .label(message.to_owned())
+            .label(approval_text::named(message))
             .padding(8.0)
             .radius(8.0)
             .border(1.0, look.line)
-            .child(words(look, message.to_owned()))
+            .child(
+                crate::approval::exact(look, message)
+                    .font(SMALL)
+                    .color(look.muted),
+            )
     });
     col()
         .key("then")

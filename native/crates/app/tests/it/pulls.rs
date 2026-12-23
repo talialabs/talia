@@ -271,7 +271,7 @@ fn the_mark_of_a_stack_opens_its_layers_and_a_layer_its_page() {
     issues_scenes::answer(main, "pullRequests.stack", Err(refused));
     settle(&mut runtime);
     assert!(says(&runtime, "May be stale"));
-    press(&mut runtime, "pull-stack-retry");
+    press(&mut runtime, "pull-layers-retry");
     heard(&mut runtime, "pullRequests.stack", pulls_scenes::layers());
     assert!(gone(&runtime, "May be stale"));
 

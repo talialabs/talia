@@ -144,6 +144,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
     crate::pull_media_scenes::ALL,
     crate::navigate_scenes::ALL,
@@ -1237,6 +1238,7 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        row.root = "/work/lighthouse".into();
         let id = match project {
             "Lighthouse" => "p1",
             "Harbour map" => "p2",

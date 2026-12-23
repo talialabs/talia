@@ -8,7 +8,8 @@ use talia_native_client::Call;
 use talia_native_client::commits::pulls::{self, Check, Detail};
 use talia_native_client::issues;
 use talia_native_client::pull_list::Entry;
-use talia_native_client::pull_stack::{Stack, key_of};
+use talia_native_client::pull_list_stack::key_of;
+use talia_native_client::pull_stack::Stack;
 use talia_native_client::time::Millis;
 
 use super::Main;

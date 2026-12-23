@@ -51,5 +51,74 @@
     "reason": "provider-unsupported"
    }
   }
+ },
+ {
+  "name": "a project with no remote, github.com",
+  "method": "routing",
+  "input": {
+   "projectId": "bare",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "bare",
+    "workspaceRoot": "/work/bare"
+   }
+  }
+ },
+ {
+  "name": "a project with no remote, a host with no checkout",
+  "method": "routing",
+  "input": {
+   "projectId": "bare",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "other.ghe.com"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
+ },
+ {
+  "name": "a project with no remote, no host named",
+  "method": "routing",
+  "input": {
+   "projectId": "bare",
+   "repository": "Other/Repo",
+   "number": 7
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
  }
 ]

@@ -213,6 +213,8 @@ mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
+pub mod pull_stack_scenes;
+mod pull_stack_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -336,6 +338,8 @@ mod ways_view;
 mod webhook_view;
 mod window_frame_scenes;
 mod window_frame_view;
+#[cfg(debug_assertions)]
+mod wire_contract;
 #[cfg(debug_assertions)]
 mod wire_guard;
 pub mod workflows_scenes;
@@ -848,6 +852,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
