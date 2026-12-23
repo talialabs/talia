@@ -57,6 +57,7 @@ pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod project_menu;
+mod queue_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;

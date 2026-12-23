@@ -1314,6 +1314,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         text: "Then update the notes for the keeper.".into(),
         attachments: 0,
+        editable: true,
     }]
     .into();
     show(app, dark, thread);

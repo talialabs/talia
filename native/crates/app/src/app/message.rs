@@ -6,7 +6,15 @@ impl Main {
     /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
-        if self.thread_id() != Some(thread) {
+        let here = self.thread_id() == Some(thread);
+        if here && let Some(kept) = self.kept_while_editing() {
+            // The field holds a queued message's words: it goes back with the thread's own.
+            *kept = if kept.is_empty() {
+                text
+            } else {
+                format!("{text}\n\n{kept}")
+            };
+        } else if !here {
             self.drafts.insert(thread.to_owned(), text);
         } else if self.draft.text.is_empty() {
             self.draft.replace_text(text);
@@ -25,6 +33,10 @@ impl Main {
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.asking.is_some() {
             self.advance();
+            return;
+        }
+        if self.editing_queued().is_some() {
+            self.save_queued_edit();
             return;
         }
         let text = self.draft.text.trim().to_owned();

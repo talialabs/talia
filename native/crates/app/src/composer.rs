@@ -4,14 +4,13 @@
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
 
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
-use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions};
+use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
 
 pub const FIELD: &str = "message";
 
@@ -61,8 +60,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::failed::strip(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
-        .children(queue(look, main))
-        .children(attachments::view(look, main))
+        .children(queue_view::view(look, main))
+        .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
         .child(
@@ -73,7 +72,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .gap(8.0)
                 .items_end()
                 .child(col().grow(1.0).min_w(0.0).child(field))
-                .child(attach(look, is_there))
+                .children(
+                    main.editing_queued()
+                        .is_none()
+                        .then(|| attach(look, is_there)),
+                )
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
@@ -120,6 +123,14 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return true;
     }
+    if event.key == Key::Escape
+        && let Some(main) = app
+            .main_mut()
+            .filter(|main| main.editing_queued().is_some())
+    {
+        main.cancel_queued_edit();
+        return true;
+    }
     if !event.mods.cmd {
         return false;
     }
@@ -141,55 +152,6 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     main.attach(picture);
     true
-}
-
-/// The messages that wait for the running turn to end.
-fn queue(look: &Look, main: &Main) -> Option<El> {
-    let thread = main.thread().filter(|thread| !thread.queued.is_empty())?;
-    let running = main.is_running();
-    let rows = thread.queued.iter().map(|one| queued(look, one, running));
-    Some(
-        col()
-            .key("queue")
-            .role("list")
-            .label("Queued messages")
-            .px(14.0)
-            .pt(8.0)
-            .gap(2.0)
-            .children(rows),
-    )
-}
-
-fn queued(look: &Look, one: &Queued, running: bool) -> El {
-    let button = |key: &str, words: &str, steer: bool| {
-        let run = one.run.clone();
-        text(words)
-            .key(key)
-            .role("button")
-            .focusable(true)
-            .font(TINY_MEDIUM)
-            .color(look.muted)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.queued(&run, steer);
-                }
-            })
-    };
-    let words = one.text.lines().next().unwrap_or_default();
-    let words = match (words, one.attachments) {
-        ("", pictures) => format!("{pictures} pictures"),
-        (words, _) => words.to_owned(),
-    };
-    row()
-        .key(one.run.clone())
-        .role("listitem")
-        .h(24.0)
-        .gap(10.0)
-        .items_center()
-        .child(icon(&icons::QUEUE, 13.0).color(look.muted))
-        .child(text(words).font(TINY).color(look.text).truncate().grow(1.0))
-        .children(running.then(|| button("steer-queued", "Steer", true)))
-        .child(button("remove-queued", "Remove", false))
 }
 
 fn attach(look: &Look, on: bool) -> El {
@@ -246,10 +208,11 @@ fn takes_text(main: &Main) -> bool {
 
 fn action(look: &Look, main: &Main) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
-    let attached = !main.pictures().is_empty() || !main.files().is_empty();
+    let editing = main.editing_queued().is_some();
+    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
-    if main.is_running() && !has_text {
+    if main.is_running() && !has_text && !editing {
         return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.stop();
