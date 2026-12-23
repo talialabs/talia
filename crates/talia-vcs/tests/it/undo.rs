@@ -45,7 +45,7 @@ pub fn only_attempt() -> UndoAttempt {
 
 fn attempt(request: &str, will_retry: bool) -> UndoAttempt {
     UndoAttempt {
-        request_id: CommandId::new(request).unwrap(),
+        request_id: CommandId::new(request).expect("not empty"),
         will_retry,
     }
 }
@@ -775,7 +775,9 @@ async fn a_checkout_that_gave_way_is_none_for_git() -> Result<()> {
             ))?;
         } else {
             drop(replaced);
-            assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+            let named = named(&server, UNDO, false).await?;
+            // Not only once another undo comes.
+            assert!(Path::new(&named[0]).join("changed/.git-was").is_file());
             server.sh(&format!("rm -r {TREE}"))?;
         }
         let again = made(&server, MissingWorktree::Gone).await?;

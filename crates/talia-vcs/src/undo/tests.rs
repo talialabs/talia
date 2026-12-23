@@ -81,3 +81,40 @@ fn a_folder_that_the_undo_deleted_comes_back_only_for_what_is_new() {
     let kind = fs::metadata(other).unwrap();
     assert_eq!(kind.permissions().mode() & 0o777, 0o751);
 }
+
+/// Neither it nor what is in it stops the merge of the rest.
+#[test]
+fn a_folder_that_neither_side_can_read_in_full_is_left_out() {
+    let it = beside(&[("sub/mine", "mine"), ("new", "new")]);
+    write(&it.worktree, "sub/x", "theirs");
+    write(&it.worktree, "sub/deep/x", "theirs");
+    let mode = |mode| fs::Permissions::from_mode(mode);
+    let closed = [it.aside.0.join("folder/sub"), it.worktree.join("sub/deep")];
+    for folder in &closed {
+        fs::set_permissions(folder, mode(0o000)).unwrap();
+    }
+    let _ = it.aside.merge(&it.worktree);
+    let superseded = fs::read(it.aside.0.join(SUPERSEDED));
+    for folder in &closed {
+        fs::set_permissions(folder, mode(0o700)).unwrap();
+    }
+    assert_eq!(superseded.unwrap(), b"sub/deep\0sub/x\0");
+    assert!(it.worktree.join("new").exists());
+    assert!(it.aside.is_spared());
+    assert!(it.aside.0.join("folder/sub/mine").exists());
+}
+
+/// Two folders can go back to one worktree, and those of others are no reason to wait.
+#[test]
+fn a_worktree_is_waited_for_until_its_last_folder_is_back() {
+    let all = GivingBack::default();
+    let is_waited_for = |name: &str| all.borrow().iter().any(|it| it == Path::new(name));
+    let (one, again) = (
+        GoingBack::new(&all, Path::new("one")),
+        GoingBack::new(&all, Path::new("one")),
+    );
+    drop(one);
+    assert!(is_waited_for("one") && !is_waited_for("two"));
+    drop(again);
+    assert!(!is_waited_for("one"));
+}
