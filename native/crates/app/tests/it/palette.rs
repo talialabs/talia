@@ -143,6 +143,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Open usage",
             "Focus Next Workspace Area",
             "Focus Previous Workspace Area",
+            "Show every shortcut",
             "Open settings",
             "Project settings",
         ]

@@ -1,6 +1,6 @@
 //! New threads spread by load: two made-up machines with the same projects.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native_client::Action;
@@ -243,4 +243,41 @@ fn the_settings_keep_what_each_machine_is_preferred_by() {
     runtime.update(|app, _| app.set_load_preference("env-tower", 0));
     settle(&mut runtime);
     assert_eq!(runtime.state.balancing().preference("env-tower"), 0);
+}
+
+#[test]
+fn the_machine_of_a_new_thread_is_chosen_and_stepped_through_by_key() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    let rule = |command: &str, key: &str| {
+        json!({"command": command, "shortcut": {"key": key, "metaKey": false, "ctrlKey": false,
+            "shiftKey": false, "altKey": false, "modKey": false}})
+    };
+    let rules = json!([
+        rule("composer.host", "f7"),
+        rule("composer.cycleHost", "f8")
+    ]);
+    runtime.update(|app, _| {
+        for machine in ["env-desk", "env-tower"] {
+            main_of(app, machine).set_config(&json!({ "keybindings": rules.clone() }));
+        }
+    });
+    settle(&mut runtime);
+    let key = |runtime: &mut Runtime<App>, number| {
+        runtime.key(KeyEvent::from(Key::Function(number)));
+        settle(runtime);
+        poll(runtime);
+    };
+    let before = shown(&runtime).to_owned();
+    let open = |runtime: &Runtime<App>| runtime.find("run-on-head").is_some();
+    key(&mut runtime, 7);
+    assert!(open(&runtime));
+    key(&mut runtime, 7);
+    assert!(!open(&runtime));
+    key(&mut runtime, 8);
+    let next = shown(&runtime).to_owned();
+    assert_ne!(next, before);
+    key(&mut runtime, 8);
+    assert_eq!(shown(&runtime), before);
 }
