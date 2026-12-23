@@ -29,11 +29,8 @@ export default {
     };
 
     await sendMessage(t, threadId, "helper", "PARITY HELPER please");
-    const counting = await thread.waitFor(runIs("running", 1), "the run that counts");
     await said("The helper counts.");
-    await sendMessage(t, threadId, "carry", "PARITY CARRY on", {
-      dispatchMode: { type: "steer_active", targetRunId: counting.event.payload.id },
-    });
+    await sendMessage(t, threadId, "carry", "PARITY CARRY on", { deliveryIntent: "steer" });
     await said("The helper is done.");
     await sendMessage(t, threadId, "more", "PARITY MORE please");
     await said("It counted again.");
