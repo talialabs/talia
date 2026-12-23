@@ -650,9 +650,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - Missing on that page: the grouping rule of a checkout (the Checkouts part; one
   server's checkouts of a repository are separate projects) and the projects of
   other servers than the shown one.
-- Left of its review: the worktree commands are read only when the page opens
-  and after an approval, so one given elsewhere is not seen, and a read that
-  failed has no Retry. `icon::of` takes the project of the server it is given: a
+- The worktree commands are read when the page opens, after an approval and on a
+  new connection; a read that failed has Retry.
+- Left of its review: `icon::of` takes the project of the server it is given: a
   row of another server drawn with the shown one may carry the picture of a
   project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test

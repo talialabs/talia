@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::{host_with, scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::settings::defaults;
 use talia_native_client::shell::Access;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
@@ -611,6 +612,48 @@ fn a_command_that_changed_under_the_press_is_not_approved() {
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
     assert_eq!(payload["approvals"][0]["command"], "./lay.sh --wipe");
+}
+
+/// A read that failed is asked for again, and a new connection reads the open page anew, where
+/// an approval given elsewhere then shows.
+#[test]
+fn the_commands_are_read_again_after_a_failure_and_on_a_new_connection() {
+    let mut runtime = page_of_p1();
+    let (read, _) = asked(&runtime, "workspace.layoutCommands");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: read,
+        answer: Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The server did not answer.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    runtime.click("retry-commands");
+    settle(&mut runtime);
+    let (again, _) = asked(&runtime, "workspace.layoutCommands");
+    assert_ne!(again, read);
+    let commands = |approved| json!({"commands": [{"kind": "create", "command": "./lay.sh", "approved": approved}]});
+    answer(&mut runtime, again, commands(false));
+    assert!(runtime.find("approve-create").is_some());
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = Connection::Connecting { failures: 1 };
+    main.show_at_once(view.clone());
+    view.connection = Connection::Connected { failures: 0 };
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let (anew, _) = asked(&runtime, "workspace.layoutCommands");
+    assert_ne!(anew, again);
+    answer(&mut runtime, anew, commands(true));
+    let main = main_of(&runtime);
+    assert!(
+        main.project_places()
+            .commands
+            .iter()
+            .all(|one| one.approved)
+    );
 }
 
 /// With two servers the question before a removal says which one the project is on.

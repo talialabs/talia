@@ -186,9 +186,18 @@ pub(super) fn worktree(look: &Look, main: &Main) -> Vec<El> {
         let problem = places.commands_problem.as_ref();
         return problem.map_or_else(Vec::new, |problem| {
             let words = format!("Could not load the worktree layout commands. {problem}");
+            let again = button(
+                look,
+                "retry-commands",
+                "Retry",
+                ButtonVariant::Neutral,
+                false,
+                Main::read_commands_again,
+            );
+            let again = row().px(16.0).pb(10.0).child(again);
             vec![
                 heading(look, "Worktree layout"),
-                card(look, vec![note(look, &words)]),
+                card(look, vec![note(look, &words), again]),
             ]
         });
     }
