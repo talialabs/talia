@@ -71,6 +71,8 @@ pub enum Command {
     },
     LinkPull,
     LinkedItems,
+    /// The terminal that the panel shows gets another part, under it where this is true.
+    SplitTerminal(bool),
     RestartSession(String),
     /// Of the open thread.
     Act(String, RowAction),
@@ -425,6 +427,7 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers());
         offers.extend(self.file_offers());
+        offers.extend(self.split_offers());
         offers.push(add_project());
         offers.push(
             action(
@@ -531,6 +534,26 @@ impl Main {
             offers.push(action(command, "Restart agent session", &terms));
         }
         offers
+    }
+
+    /// Splitting the terminal that the panel shows, while it has room.
+    fn split_offers(&self) -> Vec<Offer> {
+        if !self.can_split_terminal() {
+            return Vec::new();
+        }
+        let split = |vertical, title, way, keys| {
+            let terms = ["split terminal", "terminal", "split", way];
+            action(Command::SplitTerminal(vertical), title, &terms).keys(keys)
+        };
+        vec![
+            split(false, "Split terminal", "horizontal", "terminal.split"),
+            split(
+                true,
+                "Split terminal vertically",
+                "vertical",
+                "terminal.splitVertical",
+            ),
+        ]
     }
 
     /// Going to a file and searching in files, of the thread in front that has a folder.

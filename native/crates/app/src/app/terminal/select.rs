@@ -82,6 +82,17 @@ impl Main {
         self.terminal.finds.get_mut(&id).map(|find| &mut find.query)
     }
 
+    /// The field of the search of a terminal of any thread: a field is asked for its text without
+    /// its pane.
+    pub(crate) fn terminal_query_of(
+        &mut self,
+        thread: &str,
+        terminal: &str,
+    ) -> Option<&mut TextEdit> {
+        let id = (thread.to_owned(), terminal.to_owned());
+        self.terminal.finds.get_mut(&id).map(|find| &mut find.query)
+    }
+
     /// Opens the search of a terminal, or selects what its field holds.
     pub fn open_terminal_find(&mut self, terminal: &str) {
         let Some(id) = self.term_id(terminal) else {

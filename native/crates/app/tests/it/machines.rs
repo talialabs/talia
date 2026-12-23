@@ -527,7 +527,9 @@ fn a_paste_goes_only_to_the_shell_it_was_asked_for() {
 
     runtime.update(|app, _| app.main_mut().expect("main").open_thread(&first));
     settle(&mut runtime);
-    runtime.click("screen:term-1");
+    let main = runtime.state.main().expect("main");
+    let screen = talia_native::terminal_view::key(main, "term-1");
+    runtime.click(&screen);
     settle(&mut runtime);
     let paste = Mods {
         cmd: true,

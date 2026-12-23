@@ -10,12 +10,11 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
-use crate::app::notices::Notice;
 use crate::app::terminal::Pressed;
 use crate::app::terminal::select::Find;
 use crate::app::{App, Main, Screen as Page};
 use crate::look::{Look, SMALL};
-use crate::{composer, icons};
+use crate::{composer, icons, links_view};
 
 /// The web app's code font, without the joining of letters.
 const FONT: TextStyle = TextStyle::new(13.0, 400.0)
@@ -41,10 +40,15 @@ const PALETTE: [[u32; 16]; 2] = [
     ],
 ];
 
-/// The key of the grid of a terminal, which takes the keyboard.
+/// What the keys of the grids begin with.
+pub(crate) const KEYS: &str = "screen:";
+
+/// The key of the grid of a terminal of the open thread, which takes the keyboard. Terminals are
+/// numbered in each thread, and the keyboard must not go over to another thread's of the same
+/// number.
 #[must_use]
-pub fn key(terminal: &str) -> String {
-    format!("screen:{terminal}")
+pub fn key(main: &Main, terminal: &str) -> String {
+    format!("{KEYS}{terminal}@{}", main.thread_id().unwrap_or_default())
 }
 
 fn ink(look: &Look, color: Ink) -> Color {
@@ -68,19 +72,20 @@ fn ink(look: &Look, color: Ink) -> Color {
 }
 
 /// The key of the field that searches a terminal.
-fn find_key(terminal: &str) -> String {
-    format!("terminal-find:{terminal}")
+fn find_key(thread: &str, terminal: &str) -> String {
+    format!("terminal-find:{terminal}@{thread}")
 }
 
 fn open_find(main: &mut Main, tx: &mut Tx, terminal: &str) {
     main.open_terminal_find(terminal);
-    tx.focus_when_shown(find_key(terminal), false);
+    let thread = main.thread_id().unwrap_or_default();
+    tx.focus_when_shown(find_key(thread, terminal), false);
 }
 
 fn close_find(app: &mut App, tx: &mut Tx, terminal: &str) {
     if let Some(main) = app.main_mut() {
         main.close_terminal_find(terminal);
-        tx.focus(key(terminal), false);
+        tx.focus(key(main, terminal), false);
     }
 }
 
@@ -105,9 +110,12 @@ fn find_button(
 }
 
 /// Where the field's words are.
-fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+fn query_field(
+    thread: String,
+    terminal: String,
+) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
     move |app| match &mut app.screen {
-        Page::Main(main) => match main.terminal_query(&terminal) {
+        Page::Main(main) => match main.terminal_query_of(&thread, &terminal) {
             Some(query) => query,
             None => &mut app.nowhere,
         },
@@ -116,8 +124,8 @@ fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut Text
 }
 
 /// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
-    let query = query_field(terminal.to_owned());
+fn find_bar(look: &Look, find: &Find, thread: &str, terminal: &str) -> El {
+    let query = query_field(thread.to_owned(), terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -132,7 +140,7 @@ fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
             }
         })
         .build(&look.kit)
-        .key(find_key(terminal))
+        .key(find_key(thread, terminal))
         .grow(1.0)
         .min_w(0.0);
     let count = text(find.count()).font(SMALL).color(if find.nothing() {
@@ -212,14 +220,15 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         return;
     };
     let terminal = offers.terminal.clone();
+    let grid = key(main, &terminal);
     let item = |words: &'static str, on: bool, run: fn(&mut Main, &mut Tx, &str)| {
-        let of = terminal.clone();
+        let (of, grid) = (terminal.clone(), grid.clone());
         MenuItem::new(words)
             .key(format!("terminal-menu-{words}"))
             .aria_disabled(!on)
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    tx.focus(key(&of), false);
+                    tx.focus(grid.clone(), false);
                     run(main, tx, &of);
                     // Only after: "Add to chat" asks the menu what was selected.
                     main.close_terminal_menu();
@@ -230,7 +239,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .label("Terminal")
         .at(offers.at.x, offers.at.y)
         .open(true)
-        .focus_return(key(&terminal))
+        .focus_return(grid.clone())
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_terminal_menu();
@@ -252,12 +261,12 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             tx.copy(words);
         }
     });
-    let of = terminal.clone();
+    let (of, back) = (terminal.clone(), grid.clone());
     let paste = MenuItem::new("Paste")
         .key("terminal-menu-Paste")
         .aria_disabled(!offers.paste)
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            tx.focus(key(&of), false);
+            tx.focus(back.clone(), false);
             paste_from_clipboard(app, tx, of.clone());
             if let Some(main) = app.main_mut() {
                 main.close_terminal_menu();
@@ -388,8 +397,53 @@ fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
     Some(shape.key("cursor"))
 }
 
-/// What the tab of a terminal holds.
-pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
+/// What the tab of a terminal holds: its terminal, or the parts it was split into, each as large
+/// as the others.
+pub fn body(app: &App, main: &Main, dark: bool, tab: &str) -> El {
+    // One part is drawn as several are, so that a split moves nothing of what was there.
+    let parts = main.terminal_parts(tab);
+    let look = app.look(dark);
+    let stacked = main.terminal_stacked(tab);
+    let active = main.terminal_active(tab);
+    let drawn = parts.iter().enumerate().map(|(at, terminal)| {
+        let line = if *terminal == active {
+            look.muted
+        } else {
+            look.edge
+        };
+        let whole = if stacked { col() } else { row() };
+        let rule = (at > 0).then(|| {
+            let line = el().key("rule").fill(line);
+            if stacked {
+                line.h(1.0).w_full()
+            } else {
+                line.w(1.0).h_full()
+            }
+        });
+        whole
+            .key(format!("part:{terminal}"))
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .children(rule)
+            .child(
+                part(app, main, dark, terminal)
+                    .key("shell")
+                    .min_w(0.0)
+                    .h_full(),
+            )
+    });
+    let all = if stacked { col() } else { row() };
+    all.key("split")
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .children(drawn.collect::<Vec<_>>())
+}
+
+/// One terminal: its letters, what is said of it and its search.
+fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     let look = app.look(dark);
     let term = main.terminal(terminal);
     let wide = main.terminal.cell_width().unwrap_or(7.8);
@@ -426,8 +480,9 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         terminal.to_owned(),
         terminal.to_owned(),
     );
+    let own = key(main, terminal);
     let mut grid = el()
-        .key(key(terminal))
+        .key(own.clone())
         .role("textbox")
         .label("Terminal")
         .w_full()
@@ -465,6 +520,16 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 main.terminal_area(&laid, columns.0, columns.1, LINE);
             }
         })
+        .on_focus_change({
+            let of = terminal.to_owned();
+            move |app: &mut App, focused: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut()
+                    && focused
+                {
+                    main.activate_terminal(&of);
+                }
+            }
+        })
         .on_drag({
             let screen = screen.clone();
             move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
@@ -474,7 +539,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let at = cell(screen, wide, drag.x, drag.y);
                 match drag.phase {
                     Phase::Down => {
-                        tx.focus(key(&pointer), false);
+                        tx.focus(own.clone(), false);
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
                     Phase::Move => {
@@ -486,10 +551,8 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                         main.terminal_drag(&pointer, at, past);
                     }
                     Phase::Up => {
-                        if let Some(url) = main.terminal_release(&pointer, at)
-                            && tx.open_url(&url).is_err()
-                        {
-                            main.notify(Notice::error("Unable to open link").text(url));
+                        if let Some(url) = main.terminal_release(&pointer, at) {
+                            links_view::press(app, &url, tx);
                         }
                     }
                 }
@@ -560,10 +623,20 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     });
     let find = main
         .terminal_find(terminal)
-        .map(|find| find_bar(look, find, terminal));
+        .map(|find| find_bar(look, find, main.thread_id().unwrap_or_default(), terminal));
     col()
         .grow(1.0)
         .min_h(0.0)
+        .on_focus_within_change({
+            let of = terminal.to_owned();
+            move |app: &mut App, within: bool, _: &mut Tx| {
+                if let Some(main) = app.main_mut()
+                    && within
+                {
+                    main.activate_terminal(&of);
+                }
+            }
+        })
         .child(probe)
         .child(grid)
         .children(problem)
@@ -578,9 +651,16 @@ pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
         return false;
     };
     if let Some(terminal) = main.toggle_terminal() {
-        tx.focus(key(&terminal), false);
+        tx.focus(key(main, &terminal), false);
     }
     true
+}
+
+/// Gives the keyboard to the terminal in use of the tab that is shown, once it is drawn.
+pub(crate) fn focus_shown(main: &Main, tx: &mut Tx) {
+    if let Some(terminal) = main.shown_terminal() {
+        tx.focus_when_shown(key(main, &terminal), false);
+    }
 }
 
 fn button(
@@ -605,11 +685,10 @@ fn button(
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
     menu(app.look(dark), main, &mut layers);
-    let Some(name) = main.closing_title() else {
+    let Some((title, description)) = main.closing_question() else {
         return layers;
     };
     let look = app.look(dark);
-    let title = format!("Close \"{name}\"?");
     let footer = row()
         .w_full()
         .gap(8.0)
@@ -621,15 +700,20 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             ButtonVariant::Ghost,
             |main| main.terminal.closing = None,
         ))
-        .child(button(
-            look,
-            "close-confirm",
-            "Confirm",
-            ButtonVariant::Danger,
-            Main::confirm_close_terminal,
-        ));
+        .child(
+            Button::new("Confirm")
+                .variant(ButtonVariant::Danger)
+                .on_press(|app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.confirm_close_terminal();
+                        focus_shown(main, tx);
+                    }
+                })
+                .build(&look.kit)
+                .key("close-confirm"),
+        );
     Dialog::new("terminal-close", title)
-        .description("This ends its shell and anything running in it, and clears its history.")
+        .description(description)
         .open(true)
         .fit()
         .on_close(|app: &mut App| {

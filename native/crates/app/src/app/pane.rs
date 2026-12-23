@@ -525,6 +525,7 @@ impl Main {
         self.disarm_pulls();
         self.threads.menu = None;
         self.terminal.closing = None;
+        self.close_terminal_menu();
         // Its terminals are not drawn now, so a shell for the line would open later.
         self.forget_runs();
     }

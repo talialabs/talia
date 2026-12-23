@@ -180,6 +180,6 @@ impl Main {
             return;
         };
         self.open_thread(thread);
-        self.open_surface(Surface::Terminal(first));
+        self.show_terminal(&first);
     }
 }

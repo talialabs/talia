@@ -137,24 +137,36 @@ const DONE: &[(&str, Reach, Run)] = &[
         tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
-    ("terminal.close", Reach::Thread, |main, _| {
-        let terminal = matches!(main.surface(), Some(Surface::Terminal(_)));
-        let open = main.surface().filter(|_| terminal).map(Surface::id);
-        if let Some(id) = &open {
-            main.close_surface(id);
+    ("terminal.close", Reach::Thread, |main, tx| {
+        let open = main.shown_terminal();
+        if let Some(terminal) = &open {
+            main.close_terminal(terminal);
+            terminal_view::focus_shown(main, tx);
         }
         open.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
-        if let Some(Surface::Terminal(id)) = main.surface() {
-            tx.focus(terminal_view::key(id), false);
+        if let Some(terminal) = main.shown_terminal() {
+            tx.focus(terminal_view::key(main, &terminal), false);
         }
         true
     }),
+    ("terminal.next", Reach::Thread, |main, tx| {
+        step_part(main, tx, false)
+    }),
+    ("terminal.previous", Reach::Thread, |main, tx| {
+        step_part(main, tx, true)
+    }),
+    ("terminal.split", Reach::Thread, |main, tx| {
+        split(main, tx, false)
+    }),
+    ("terminal.splitVertical", Reach::Thread, |main, tx| {
+        split(main, tx, true)
+    }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
         if let Some(terminal) = main.toggle_terminal() {
-            tx.focus(terminal_view::key(&terminal), false);
+            tx.focus(terminal_view::key(main, &terminal), false);
         }
         true
     }),
@@ -227,10 +239,6 @@ pub const WAITING: &[&str] = &[
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
-    "terminal.next",
-    "terminal.previous",
-    "terminal.split",
-    "terminal.splitVertical",
     "theme.select",
     "themeEditor.toggle",
     "thread.editQueuedMessage",
@@ -248,6 +256,23 @@ pub const WAITING: &[&str] = &[
     "workspace.focusNext",
     "workspace.focusPrevious",
 ];
+
+fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
+    let new = main.split_terminal(vertical);
+    if new.is_some() {
+        terminal_view::focus_shown(main, tx);
+    }
+    // Also at the limit the keys are the app's, as in the web app.
+    matches!(main.surface(), Some(Surface::Terminal(_)))
+}
+
+fn step_part(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
+    let went = main.step_terminal(back).is_some();
+    if went {
+        terminal_view::focus_shown(main, tx);
+    }
+    went
+}
 
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let went = main.step_thread(back);
@@ -281,10 +306,22 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     };
     // While a terminal or a web page has the keyboard its keys are the program's, but for the
     // thread before and after; what it leaves comes back here. Escape is first for whatever is open.
-    let in_program = tx
-        .focused()
-        .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program && !matches!(command.as_str(), "thread.previous" | "thread.next");
+    let focused = tx.focused();
+    let in_terminal = focused.is_some_and(|key| key.starts_with(terminal_view::KEYS));
+    let in_program = in_terminal || focused == Some(PAGE);
+    // The terminal's own commands never reach its shell, as in the web app.
+    let own = in_terminal
+        && matches!(
+            command.as_str(),
+            "terminal.toggle"
+                | "terminal.new"
+                | "terminal.close"
+                | "terminal.split"
+                | "terminal.splitVertical"
+                | "terminal.next"
+                | "terminal.previous"
+        );
+    let kept = in_program && !own && !matches!(command.as_str(), "thread.previous" | "thread.next");
     if first && (kept || command == "thread.stop") {
         return false;
     }
@@ -330,10 +367,9 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
-        let terminal = terminal_view::key("");
         Context {
             mac,
-            terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
+            terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             composer_focus: focused == Some("message"),
             composer_empty: self.draft.text.is_empty()

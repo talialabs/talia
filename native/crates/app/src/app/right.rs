@@ -319,7 +319,7 @@ impl Main {
     /// A tab has gone.
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
         if let Surface::Terminal(terminal) = surface {
-            self.closed_terminal(thread, terminal);
+            self.closed_terminal_tab(thread, terminal);
         }
         if let Surface::File(path) = surface {
             self.forget_file(path);

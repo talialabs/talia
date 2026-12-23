@@ -63,7 +63,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let first = !listing && surfaces.first() == shown;
     let tabs = surfaces.iter().map(|surface| {
         let title = match surface {
-            Surface::Terminal(terminal) => main.terminal_title(terminal),
+            Surface::Terminal(tab) => main.terminal_title(&main.terminal_active(tab)),
             Surface::Side(thread) => { main.view.shell.thread(thread) }
                 .map_or_else(|| surface.title(), |row| row.title.clone()),
             Surface::Browser(tab) => main.browser_title(tab),
@@ -216,8 +216,8 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
-                if let Some(Surface::Terminal(terminal)) = main.surface() {
-                    tx.focus(terminal_view::key(terminal), false);
+                if let Some(terminal) = main.shown_terminal() {
+                    tx.focus(terminal_view::key(main, &terminal), false);
                 }
             }
         })
@@ -282,8 +282,8 @@ fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
         Surface::Browser(_) => main.new_browser_tab(None),
         Surface::Terminal(_) => {
             main.new_terminal();
-            if let Some(Surface::Terminal(terminal)) = main.surface() {
-                tx.focus(terminal_view::key(terminal), false);
+            if let Some(terminal) = main.shown_terminal() {
+                tx.focus(terminal_view::key(main, &terminal), false);
             }
         }
         other => main.open_surface(other.clone()),

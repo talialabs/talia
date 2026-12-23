@@ -101,6 +101,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::LinkPull => main.open_link_dialog(),
         Command::LinkedItems => main.open_pulls(),
+        Command::SplitTerminal(vertical) => {
+            if main.split_terminal(vertical).is_some() {
+                crate::terminal_view::focus_shown(main, tx);
+            }
+        }
         Command::RestartSession(thread) => main.restart_agent_session(&thread),
         Command::Act(thread, action) => main.row_action(&thread, action),
         Command::Thread(thread, message) => {
@@ -212,6 +217,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
+        Command::SplitTerminal(_) => &icons::TERMINAL,
         Command::RestartSession(_) => &icons::RESET,
         Command::Act(_, action) => match action {
             RowAction::Pin => &icons::PIN,
