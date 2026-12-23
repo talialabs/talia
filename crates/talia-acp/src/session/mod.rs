@@ -16,7 +16,7 @@ mod requests;
 mod roster;
 mod selection;
 mod subagents;
-mod terminals;
+mod client_terminals;
 mod text;
 mod transcripts;
 mod turn;
