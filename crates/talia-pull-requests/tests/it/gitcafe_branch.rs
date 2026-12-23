@@ -389,7 +389,10 @@ async fn where_to_clone_from_is_asked_and_a_missing_repository_named() {
     // One pull request is asked for under one name, whatever wanted it.
     let gone = case(&cases, "a checkout of none");
     let refused = lookup.check_out(&cwd, "99").await.unwrap_err();
-    assert_eq!(json!(refused.operation), gone["answer"]["error"]["operation"]);
+    assert_eq!(
+        json!(refused.operation),
+        gone["answer"]["error"]["operation"]
+    );
     assert_eq!(json!(refused.detail), gone["answer"]["error"]["detail"]);
     let cause = refused.cause.map(|(_, message)| message);
     assert_eq!(json!(cause), gone["answer"]["error"]["cause"]);

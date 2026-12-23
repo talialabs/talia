@@ -295,8 +295,7 @@ impl BranchLookup {
                 }
                 // A row does not say whose fork it is from.
                 let pull = pull_of(api, &target, row.number).await;
-                let pull = pull
-                    .map_err(|error| answered(ONE, Some(selector), host, &error))?;
+                let pull = pull.map_err(|error| answered(ONE, Some(selector), host, &error))?;
                 if owner.is_none_or(|owner| pull.head_owner.as_deref() == Some(owner)) {
                     found.push(pull);
                 }
