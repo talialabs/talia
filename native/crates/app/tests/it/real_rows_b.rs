@@ -1,0 +1,352 @@
+//! Rows that were tried with scripted answers only, against real talia servers.
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::{SIZE, host_with};
+use talia_native_client::Store;
+use talia_native_client::device_settings_clouds::{Kind, has_key};
+use talia_native_testing::{Home, Server, ask};
+
+use crate::server::{has_answer, now, until};
+use crate::{FRAME, enter, settle};
+
+/// A git repository with one remote, so that two servers' projects of it are one.
+fn repository(home: &Home) {
+    let folder = home.path().join("project");
+    let git = |arguments: &[&str]| {
+        let done = Command::new("git")
+            .args([
+                "-c",
+                "user.name=Keeper",
+                "-c",
+                "user.email=keeper@example.test",
+            ])
+            .args(arguments)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .output()
+            .expect("git runs");
+        assert!(done.status.success(), "{arguments:?}");
+    };
+    git(&["init", "--initial-branch=main"]);
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://example.invalid/harbour/lighthouse.git",
+    ]);
+    std::fs::write(folder.join("README.md"), "A lamp.\n").expect("a file");
+    git(&["add", "."]);
+    git(&["commit", "--message=The lamp"]);
+}
+
+fn set(home: &Home, key: &str, value: Value) {
+    let path = home.path().join("base/userdata/settings.json");
+    let kept = std::fs::read_to_string(&path).expect("the settings");
+    let mut settings: Value = serde_json::from_str(&kept).expect("JSON");
+    settings[key] = value;
+    std::fs::write(path, settings.to_string()).expect("the settings");
+}
+
+fn app(home: &Home) -> Runtime<App> {
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime
+}
+
+fn paired(runtime: &mut Runtime<App>, link: &str) {
+    runtime.click("link");
+    enter(runtime, link);
+    until(runtime, "pairing", |runtime| runtime.state.main().is_some());
+}
+
+#[test]
+fn a_new_thread_goes_to_the_other_real_server_by_its_load() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (here, there) = (Home::new(), Home::new());
+    set(&here, "environmentName", "Desk".into());
+    set(&there, "environmentName", "Tower".into());
+    repository(&here);
+    repository(&there);
+    let (desk, tower, links, desk_id) = tokio.block_on(async {
+        let desk = Server::start(&here, 0).await;
+        let tower = Server::start(&there, 0).await;
+        let mut links = Vec::new();
+        let mut desk_id = String::new();
+        for (server, home) in [(&desk, &here), (&tower, &there)] {
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, "one", "First thread").await;
+            if desk_id.is_empty() {
+                let config = ask(&session, "server.getConfig", &json!({})).await;
+                let id = &config["environment"]["environmentId"];
+                desk_id = id.as_str().expect("an id").to_owned();
+            }
+            links.push(server.new_pairing_url(&session).await);
+        }
+        (desk, tower, links, desk_id)
+    });
+    let mut runtime = app(&here);
+    paired(&mut runtime, &links[0]);
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    paired(&mut runtime, &links[1]);
+    until(&mut runtime, "both lists", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.environment == "Tower" && main.thread().is_some())
+    });
+    // Show the Desk, and keep it out of the choice: the thread has to leave it.
+    runtime.update(|app, tx| {
+        app.set_balancing(true);
+        app.set_load_preference(&desk_id, 0);
+        app.switch_machine(&desk_id, tx);
+    });
+    until(&mut runtime, "the Desk", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.environment == "Desk" && main.thread().is_some())
+    });
+    let threads = |runtime: &mut Runtime<App>| {
+        let desk = runtime.state.screen_of_mut(&desk_id).expect("the Desk");
+        desk.view.shell.threads.len()
+    };
+    assert_eq!(threads(&mut runtime), 1);
+
+    runtime.click("new-thread");
+    until(&mut runtime, "the other machine", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.environment == "Tower" && main.new_draft().is_some())
+    });
+    runtime.frame(FRAME);
+    runtime.click("composer");
+    enter(&mut runtime, "Is the lamp on?");
+    until(&mut runtime, "its answer", |runtime| {
+        has_answer(runtime, "You said: Is the lamp on?")
+    });
+    assert_eq!(
+        runtime.state.main().expect("the screen").environment,
+        "Tower"
+    );
+    assert_eq!(threads(&mut runtime), 1, "no thread on the Desk");
+    drop(runtime);
+    tokio.block_on(desk.kill());
+    tokio.block_on(tower.kill());
+}
+
+const EXPO_KEY: &str = "made-up-expo-key-0123456789abcdef";
+const POOL_KEY: &str = "made-up-pool-key-fedcba9876543210";
+
+/// A Simlock gateway of the test's own, on this machine: it knows one agent. Returns its origin
+/// and what it was asked, as `path authorization`.
+fn gateway() -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let origin = format!("http://{}", listener.local_addr().expect("an address"));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let kept = asked.clone();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut lines = BufReader::new(&stream).lines().map_while(Result::ok);
+            let request = lines.next().unwrap_or_default();
+            let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
+            let authorization = lines
+                .take_while(|line| !line.is_empty())
+                .filter_map(|line| {
+                    let (name, value) = line.split_once(": ")?;
+                    let wanted = name.eq_ignore_ascii_case("authorization");
+                    wanted.then(|| value.to_owned())
+                })
+                .last()
+                .unwrap_or_default();
+            let (status, body) = match path.as_str() {
+                "/v1/identity" => ("200 OK", r#"{"name":"harbour-agent","role":"agent"}"#),
+                _ => ("404 Not Found", "{}"),
+            };
+            kept.lock()
+                .expect("the list")
+                .push(format!("{path} {authorization}"));
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
+                 connection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (origin, asked)
+}
+
+fn hosts(runtime: &Runtime<App>, kind: Kind) -> Vec<Value> {
+    let main = runtime.state.main().expect("the screen");
+    main.cloud_hosts(kind)
+}
+
+fn shows(runtime: &mut Runtime<App>, key: &str) {
+    until(runtime, key, |runtime| runtime.find(key).is_some());
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    shows(runtime, key);
+    runtime.click(key);
+    runtime.frame(FRAME);
+}
+
+fn write_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    press(runtime, key);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.frame(FRAME);
+}
+
+fn closed(runtime: &mut Runtime<App>) {
+    until(runtime, "the save", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.cloud_editor().is_none())
+    });
+    settle(runtime);
+}
+
+/// No element says a key, or any part of it that would help.
+fn unshown(runtime: &Runtime<App>) {
+    for element in runtime.elements() {
+        for words in [element.text, element.accessible_name]
+            .into_iter()
+            .flatten()
+        {
+            assert!(!words.contains("made-up-expo-key"), "{words}");
+            assert!(!words.contains("made-up-pool-key"), "{words}");
+        }
+    }
+}
+
+#[test]
+fn an_expo_and_a_simlock_host_are_saved_changed_and_removed_on_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    set(&home, "simlockDeviceHostsEnabled", true.into());
+    let (origin, asked) = gateway();
+    let (server, session, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, session, link)
+    });
+    let kept = || tokio.block_on(ask(&session, "server.getSettings", &json!({})));
+    let on_disk = || {
+        let path = home.path().join("base/userdata/settings.json");
+        std::fs::read_to_string(path).expect("the settings")
+    };
+    let mut runtime = app(&home);
+    paired(&mut runtime, &link);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the screen")
+            .open_settings(Page::Devices);
+    });
+
+    // An Expo host. Its key is never checked here: that would ask Expo itself.
+    press(&mut runtime, "device-add-eas");
+    write_in(&mut runtime, "device-key", EXPO_KEY);
+    unshown(&runtime);
+    press(&mut runtime, "device-cloud-save");
+    closed(&mut runtime);
+    let expo = hosts(&runtime, Kind::Eas);
+    assert_eq!(expo.len(), 1);
+    assert!(has_key(&expo[0]["accessToken"]), "{expo:?}");
+    assert!(!expo[0].to_string().contains(EXPO_KEY));
+    let id = expo[0]["id"].as_str().expect("an id").to_owned();
+    assert_eq!(kept()["easDeviceHosts"][0]["label"], "Expo Simulators");
+    assert!(!kept().to_string().contains(EXPO_KEY));
+    assert!(!on_disk().contains(EXPO_KEY));
+    unshown(&runtime);
+
+    // A Simlock host: the key is tried at the gateway through the server.
+    press(&mut runtime, "device-add-simlock");
+    write_in(&mut runtime, "device-url", &origin);
+    write_in(&mut runtime, "device-key", POOL_KEY);
+    press(&mut runtime, "device-key-check");
+    let bearer = format!("/v1/identity Bearer {POOL_KEY}");
+    until(&mut runtime, "the check", |_| {
+        asked.lock().expect("the list").contains(&bearer)
+    });
+    let signed = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| {
+            let words = [one.text, one.accessible_name];
+            words
+                .into_iter()
+                .flatten()
+                .any(|words| words.contains("harbour-agent"))
+        })
+    };
+    until(&mut runtime, "who it is", signed);
+    press(&mut runtime, "device-cloud-save");
+    closed(&mut runtime);
+    let pool = hosts(&runtime, Kind::Simlock);
+    assert_eq!(pool.len(), 1);
+    assert!(has_key(&pool[0]["agentToken"]), "{pool:?}");
+    let pool_id = pool[0]["id"].as_str().expect("an id").to_owned();
+    assert_eq!(kept()["simlockDeviceHosts"][0]["gatewayUrl"], origin);
+    assert!(!kept().to_string().contains(POOL_KEY));
+    assert!(!on_disk().contains(POOL_KEY));
+    unshown(&runtime);
+
+    // Changed: the saved key stays on the server and still works.
+    press(&mut runtime, &format!("device-edit-{pool_id}"));
+    write_in(&mut runtime, "device-cloud-name", "Attic ");
+    press(&mut runtime, "device-cloud-save");
+    closed(&mut runtime);
+    let label = kept()["simlockDeviceHosts"][0]["label"].clone();
+    assert!(
+        label.as_str().is_some_and(|one| one.contains("Attic")),
+        "{label}"
+    );
+    asked.lock().expect("the list").clear();
+    press(&mut runtime, &format!("device-edit-{pool_id}"));
+    press(&mut runtime, "device-key-check");
+    until(&mut runtime, "the saved key", |_| {
+        asked.lock().expect("the list").contains(&bearer)
+    });
+    until(&mut runtime, "who it is", signed);
+    unshown(&runtime);
+    press(&mut runtime, "device-cloud-cancel");
+
+    press(&mut runtime, &format!("device-edit-{id}"));
+    write_in(&mut runtime, "device-cloud-name", "Cloud ");
+    press(&mut runtime, "device-cloud-save");
+    closed(&mut runtime);
+    let expo = kept()["easDeviceHosts"][0].clone();
+    assert!(
+        expo["label"]
+            .as_str()
+            .is_some_and(|one| one.contains("Cloud"))
+    );
+    assert!(has_key(&expo["accessToken"]), "{expo}");
+
+    // Both removed.
+    for id in [&id, &pool_id] {
+        press(&mut runtime, &format!("device-remove-{id}"));
+        press(&mut runtime, "device-remove-yes");
+        let edit = format!("device-edit-{id}");
+        until(&mut runtime, "it is gone", |runtime| {
+            runtime.find(&edit).is_none()
+        });
+    }
+    let end = kept();
+    assert_eq!(end["easDeviceHosts"], json!([]));
+    assert_eq!(end["simlockDeviceHosts"], json!([]));
+    unshown(&runtime);
+    drop(runtime);
+    drop(session);
+    tokio.block_on(server.kill());
+}
