@@ -1,5 +1,5 @@
 //! A pull request's comments and threads: a long comment, reviews shut to a line, a thread with
-//! replies of which the host left some out.
+//! replies of which the host left some out. And a long description with task boxes and pictures.
 
 use serde_json::{Value, json};
 
@@ -9,6 +9,7 @@ use crate::{pull_review_scenes, scenes};
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-comments", |app| page(app, false)),
     ("pull-comments-dark", |app| page(app, true)),
+    ("pull-description", |app| described(app)),
 ];
 
 #[must_use]
@@ -45,4 +46,22 @@ fn page(app: &mut App, dark: bool) {
     pull_review_scenes::open(app, dark, &detail);
     let Some(main) = app.main_mut() else { return };
     scenes::answer_pull(main, &detail, &activity());
+}
+
+/// A description that may be rewritten, too long to show whole.
+#[must_use]
+pub fn body() -> String {
+    let steps: String = (1..=30).map(|line| format!("- night {line}\n")).collect();
+    format!(
+        "- [ ] trim the wick\n- [x] fill the oil\n\n![before](https://example.test/before.png) \
+         ![after](https://example.test/after.png)\n\n{steps}"
+    )
+}
+
+fn described(app: &mut App) {
+    let mut detail = pull_review_scenes::talk_detail();
+    detail["body"] = body().into();
+    detail["capabilities"]["edit"] = json!({"changeRequest": true, "comment": true});
+    detail["viewerPermissions"]["editChangeRequest"] = true.into();
+    pull_review_scenes::open(app, false, &detail);
 }

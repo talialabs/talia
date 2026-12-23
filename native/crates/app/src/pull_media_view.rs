@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use rune::{El, Image, Tx, col, el, text};
+use rune_kit::Markdown;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_media;
 
@@ -42,13 +43,26 @@ fn wanting(shown: El, keys: Vec<Key>) -> El {
 
 /// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
 pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, words: &str) -> El {
+    pulled_tuned(look, main, detail, key, words, |markdown, _| markdown)
+}
+
+/// The same, with more to be said to the markdown of the words as they are drawn.
+pub(crate) fn pulled_tuned(
+    look: &Look,
+    main: &Main,
+    detail: &Detail,
+    key: String,
+    words: &str,
+    tune: impl FnOnce(Markdown, &str) -> Markdown,
+) -> El {
     let sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
     } else {
         Vec::new()
     };
     if sources.is_empty() {
-        return crate::git_actions::pull::pulled(look, key, words, &detail.provider);
+        let markdown = pulled_markdown(look, key, words, &detail.provider);
+        return built(look, tune(markdown, words));
     }
     let of = |source: &str| Key {
         cwd: detail.workspace_root.clone(),
@@ -91,7 +105,7 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
                     None => act(app, |main| main.open_pull_picture(&key, &alt)),
                 })
         });
-    wanting(built(look, markdown), keys)
+    wanting(built(look, tune(markdown, &written)), keys)
 }
 
 /// What stands under a changed picture's name, in place of "No lines changed": the picture.

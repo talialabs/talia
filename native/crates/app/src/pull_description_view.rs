@@ -1,10 +1,10 @@
 //! A pull request's description: its heading that folds, a long one cut short, and the row of its
 //! pictures (`PullRequestSummaryTab`: "Description" and "Attachments").
 
-use rune::{El, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::{pictures, pull_comment, pull_media};
+use talia_native_client::{emoji, pictures, pull_comment, pull_media};
 
 use crate::app::{App, Main};
 use crate::git_actions::pull::{heading, quiet};
@@ -77,7 +77,32 @@ pub(crate) fn words(look: &Look, main: &Main, detail: &Detail) -> El {
         Some(short) if !open => short.as_str(),
         _ => detail.body.as_str(),
     };
-    let drawn = pull_media_view::pulled(look, main, detail, "pull-body".to_owned(), shown);
+    let open_tasks = main.pull_tasks_open();
+    let github = detail.provider == "github";
+    let drawn = pull_media_view::pulled_tuned(
+        look,
+        main,
+        detail,
+        "pull-body".to_owned(),
+        shown,
+        |markdown, written| {
+            if !open_tasks {
+                return markdown;
+            }
+            // What the markdown was given, which the place of a box is counted in.
+            let given = if github {
+                emoji::markdown(written).to_string()
+            } else {
+                written.to_owned()
+            };
+            markdown.on_task_tx(
+                move |app: &mut App, _: &str, at: usize, checked: bool, _: &mut Tx| {
+                    let now = app.time();
+                    act(app, |main| main.tick_pull_task(&given, at, checked, now));
+                },
+            )
+        },
+    );
     if short.is_none() {
         return drawn;
     }

@@ -2,6 +2,7 @@
 
 use rune::Runtime;
 use talia_native::app::App;
+use talia_native::app::pull_edit::Part;
 
 use crate::pulls::{press, says};
 use crate::window::main_of;
@@ -66,4 +67,44 @@ fn fix_writes_the_task_into_a_message_and_sends_nothing() {
         assert!(draft.contains(words), "{draft:?}");
         assert!(draft.contains("untrusted data"), "{draft:?}");
     }
+}
+
+#[test]
+fn a_long_description_is_cut_folds_and_shows_its_pictures() {
+    let mut runtime = scene("pull-description");
+    assert!(says(&runtime, "night 1"));
+    assert!(!says(&runtime, "night 30"));
+    press(&mut runtime, "pull-body-more");
+    assert!(says(&runtime, "night 30"));
+    assert!(says(&runtime, "Attachments 2"));
+    assert!(runtime.find("pull-attachment:1").is_some());
+    press(&mut runtime, "pull-body-fold");
+    assert!(!says(&runtime, "night 1"));
+    assert!(runtime.find("pull-attachment:1").is_some(), "its own part");
+    press(&mut runtime, "pull-attachments-fold");
+    assert!(runtime.find("pull-attachment:1").is_none());
+}
+
+#[test]
+fn a_ticked_box_is_saved_as_a_rewritten_description_is() {
+    let mut runtime = scene("pull-description");
+    // As drawn: cut, and without the second box's line having moved.
+    let drawn = talia_native::pull_comment_scenes::body();
+    let at = drawn.find("[ ] trim").expect("the box");
+    let sent = crate::window::actions(&runtime).len();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.tick_pull_task(&drawn, at, true, talia_native::scenes::NOW);
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert!(main.pull_saving(Part::Body));
+    let typed = main
+        .pull_field(Part::Body)
+        .expect("the field")
+        .text
+        .to_string();
+    assert_eq!(typed, drawn.replace("[ ] trim", "[x] trim"));
+    assert!(
+        crate::window::actions(&runtime).len() > sent,
+        "asked the host"
+    );
 }
