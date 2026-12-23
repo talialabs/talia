@@ -293,13 +293,10 @@ fn is_emoji_part(one: Option<&char>) -> bool {
     )
 }
 
-/// `sanitizeLinkedPrompt`.
-fn sanitized(raw: &str) -> Prompt {
-    let lines = raw
-        .replace("\r\n", "\n")
-        .replace(['\r', '\u{2028}', '\u{2029}'], "\n");
+/// `raw` without the characters that show as nothing, and how many those were.
+fn seen(raw: &str) -> (String, usize) {
     let mut hidden = 0;
-    let visible: Vec<char> = lines
+    let visible: Vec<char> = raw
         .chars()
         .filter(|one| {
             let out = is_hidden(*one);
@@ -307,7 +304,7 @@ fn sanitized(raw: &str) -> Prompt {
             !out
         })
         .collect();
-    let mut text = String::with_capacity(lines.len());
+    let mut text = String::with_capacity(raw.len());
     for (index, one) in visible.iter().enumerate() {
         let before = index.checked_sub(1).and_then(|before| visible.get(before));
         if *one == '\u{200D}' && !(is_emoji_part(before) && is_emoji_part(visible.get(index + 1))) {
@@ -316,6 +313,21 @@ fn sanitized(raw: &str) -> Prompt {
             text.push(*one);
         }
     }
+    (text, hidden)
+}
+
+/// `raw` as a reader sees it: without invisible letters, those that turn the reading around and
+/// tags.
+pub(crate) fn visible(raw: &str) -> String {
+    seen(raw).0
+}
+
+/// `sanitizeLinkedPrompt`.
+fn sanitized(raw: &str) -> Prompt {
+    let lines = raw
+        .replace("\r\n", "\n")
+        .replace(['\r', '\u{2028}', '\u{2029}'], "\n");
+    let (text, hidden) = seen(&lines);
     Prompt {
         text: trimmed(&text).to_owned(),
         hidden,
