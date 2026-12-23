@@ -6,8 +6,9 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::{App, poll};
 use talia_native::scenes;
-use talia_native_client::Action;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::issues::Link;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::window::{actions, main_of};
 use crate::{scene, scene_timed, settle, walk};
@@ -179,4 +180,49 @@ fn a_grip_under_the_card_of_an_issue_is_there_again_when_the_pointer_went_round(
     runtime.frame(1.0);
     let found = grip(&runtime).expect("the grip");
     assert!(found.opacity > 0.9, "the pointer is over its part");
+}
+
+#[test]
+fn a_linked_issue_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
+    let mut runtime = scene("issue-cards");
+    let reads = |runtime: &Runtime<App>| {
+        let calls = actions(runtime).iter();
+        let calls = calls.filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "issues.detail" => Some(*number),
+            _ => None,
+        });
+        calls.collect::<Vec<_>>()
+    };
+    let show = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    // The list kept on this computer, and every read without the server fails.
+    show(
+        &mut runtime,
+        Connection::Waiting {
+            failures: 1,
+            reason: "It did not answer".into(),
+        },
+    );
+    let before = reads(&runtime);
+    assert!(!before.is_empty());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for &number in &before {
+            let answer = Err(Refusal {
+                tag: NOT_REACHED.into(),
+                text: "Not connected.".into(),
+            });
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(&mut runtime);
+    show(&mut runtime, Connection::Connected { failures: 0 });
+    assert!(reads(&runtime).len() > before.len());
 }

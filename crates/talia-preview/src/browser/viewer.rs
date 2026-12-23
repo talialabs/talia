@@ -65,6 +65,8 @@ struct State {
     motion: Motion,
     /// The picture sent last.
     last: Vec<u8>,
+    /// The context of the world in which an element is being picked, while one is.
+    picking: Option<i64>,
     /// The guarded `<select>` under a held left press.
     select_press: Option<String>,
     /// The `<select>` whose options were offered last; only that offer answers.
@@ -663,6 +665,7 @@ impl Viewer {
 
     /// Takes the viewer off the tab: what it held is let go.
     pub(crate) async fn detach(&self, tab: &Tab) {
+        self.pick(tab, false).await;
         if tab.control.viewer().as_deref() == Some(&self.id) {
             let held = tab.control.release(&self.id).await;
             if held {
@@ -761,7 +764,13 @@ impl Viewer {
         message: &Value,
     ) -> Result<(), CdpError> {
         match message["type"].as_str().unwrap_or_default() {
-            "mouse" => self.mouse(tab, message).await?,
+            "mouse" => {
+                self.mouse(tab, message).await?;
+                if message["action"] == "up" {
+                    self.take_pick(tab).await;
+                }
+            }
+            "pick" => self.pick(tab, message["on"] == true).await,
             "wheel" => {
                 let now = tab.clock.monotonic();
                 self.lock().motion.scrolled(now);
@@ -857,6 +866,107 @@ impl Viewer {
         Ok(())
     }
 
+    /// Starts or ends picking an element. A page where it cannot start says so at once.
+    async fn pick(&self, tab: &Tab, on: bool) {
+        let before = self.lock().picking.take();
+        if let Some(context) = before {
+            let _ = self.run_pick(tab, context, "stop").await;
+        }
+        if !on {
+            return;
+        }
+        let started = self.start_pick(tab).await;
+        self.lock().picking = started;
+        // Only the viewer that asked hears of it, so one that never asks (the web app) never does.
+        self.push(Output::Message(match started {
+            Some(_) => json!({ "type": "picking" }),
+            None => json!({ "type": "picked", "element": null }),
+        }));
+    }
+
+    async fn start_pick(&self, tab: &Tab) -> Option<i64> {
+        let tree = self.call(tab, "Page.getFrameTree", json!({})).await.ok()?;
+        let world = json!({
+            "frameId": tree["frameTree"]["frame"]["id"],
+            "worldName": PICK_WORLD,
+        });
+        let world = self
+            .call(tab, "Page.createIsolatedWorld", world)
+            .await
+            .ok()?;
+        let context = world["executionContextId"].as_i64()?;
+        self.run_pick(tab, context, "start").await.map(|_| context)
+    }
+
+    async fn run_pick(&self, tab: &Tab, context: i64, op: &str) -> Option<Value> {
+        let expression = format!("({PICK_ELEMENT})({})", Value::from(op));
+        let params =
+            json!({ "contextId": context, "expression": expression, "returnByValue": true });
+        let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
+        answer["exceptionDetails"]
+            .is_null()
+            .then(|| answer["result"]["value"].clone())
+    }
+
+    /// Sends what a press picked, if it picked anything. A page that went on has nothing to pick.
+    async fn take_pick(&self, tab: &Tab) {
+        let Some(context) = self.lock().picking else {
+            return;
+        };
+        // Before "take", which forgets the node.
+        let node = self.picked_node(tab, context).await;
+        let mut element = self.run_pick(tab, context, "take").await;
+        if element.as_ref().is_some_and(Value::is_null) {
+            return;
+        }
+        self.lock().picking = None;
+        if let (Some(Value::Object(record)), Some(node)) = (element.as_mut(), node) {
+            // Where the page has no React or does not answer, the record stays as it is.
+            let react = tokio::select! {
+                react = self.react_context(tab, node) => react,
+                () = tab.clock.sleep(REACT_ANSWER) => None,
+            };
+            for name in ["componentName", "source"] {
+                if let Some(value) = react.as_ref().and_then(|react| react.get(name)) {
+                    record.insert(name.to_owned(), value.clone());
+                }
+            }
+        }
+        self.push(Output::Message(
+            json!({ "type": "picked", "element": element }),
+        ));
+    }
+
+    /// The picked node's number in the page, which every world of it knows.
+    async fn picked_node(&self, tab: &Tab, context: i64) -> Option<i64> {
+        let expression = format!("({PICK_ELEMENT})(\"element\")");
+        let params = json!({ "contextId": context, "expression": expression });
+        let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
+        let object = json!({ "objectId": answer["result"]["objectId"].as_str()? });
+        let node = self.call(tab, "DOM.describeNode", object).await.ok()?;
+        node["node"]["backendNodeId"].as_i64()
+    }
+
+    /// The component and source of a node, read by react-grab in the page's own world: React's
+    /// fibers are not seen from another. The answer is the page's words.
+    async fn react_context(&self, tab: &Tab, node: i64) -> Option<Value> {
+        let resolve = json!({ "backendNodeId": node });
+        let object = self.call(tab, "DOM.resolveNode", resolve).await.ok()?;
+        let params = json!({
+            "objectId": object["object"]["objectId"].as_str()?,
+            "functionDeclaration": REACT_CONTEXT,
+            "awaitPromise": true,
+            "returnByValue": true,
+        });
+        let answer = self
+            .call(tab, "Runtime.callFunctionOn", params)
+            .await
+            .ok()?;
+        answer["exceptionDetails"]
+            .is_null()
+            .then(|| answer["result"]["value"].clone())
+    }
+
     async fn mouse(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
         let action = message["action"].as_str().unwrap_or_default();
         let kind = match action {
@@ -877,7 +987,9 @@ impl Viewer {
             if let Some(stale) = stale {
                 self.release_object(tab, &stale);
             }
-            if tab.dialog().is_none() {
+            // A press that picks an element opens no list, so a select needs no guard.
+            let picking = self.lock().picking.is_some();
+            if tab.dialog().is_none() && !picking {
                 guarded = self.guard_select(tab, x, y).await;
                 self.lock().select_press.clone_from(&guarded);
             }
@@ -987,6 +1099,11 @@ impl Viewer {
 const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
+const PICK_WORLD: &str = "talia-pick";
+const REACT_CONTEXT: &str = include_str!("../../data/react_context.js");
+/// How long the page has to say what React component an element is of.
+const REACT_ANSWER: Duration = Duration::from_secs(2);
+pub(crate) const PICK_ELEMENT: &str = include_str!("../../data/pick_element.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
 pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");

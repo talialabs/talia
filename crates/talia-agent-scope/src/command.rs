@@ -9,14 +9,14 @@ use crate::names;
 pub(crate) const OOM_SCORE: u32 = 300;
 
 /// `$1` is the runtime directory, where systemd-run finds the user's manager.
-/// The switch is not upstream's: a talia that an agent starts, for example in a
-/// test of talia, has to be told on its own to use systemd.
+/// The switch is not upstream's: see [`crate::is_passed_on`].
 fn script() -> String {
     [
         &format!("{{ echo {OOM_SCORE} >/proc/self/oom_score_adj; }} 2>/dev/null"),
         ": \"${XDG_RUNTIME_DIR:=$1}\"",
         "export XDG_RUNTIME_DIR",
-        &format!("unset {}", crate::SWITCH),
+        // As `is_passed_on`: what turns scopes off stays.
+        &format!("[ \"${{{0}-}}\" != 1 ] || unset {0}", crate::SWITCH),
         "shift",
         "exec \"$@\"",
     ]

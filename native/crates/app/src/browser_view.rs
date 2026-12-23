@@ -246,6 +246,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bo
                 .min_w(0.0)
                 .child(field),
         )
+        .children(browser_draw_view::pick_button(look, main, &tab.id))
         .children(record_button(look, main, tab, live, can_save))
         .children(browser_draw_view::button(look, main, &tab.id))
         .child(browser_float_view::float_button(look, &tab.id))

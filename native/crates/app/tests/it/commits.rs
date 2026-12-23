@@ -83,6 +83,11 @@ fn a_folder_has_the_buttons_of_git_only_once_it_is_known_to_be_a_repository() {
     assert!(scene("tools").find("git-options").is_none());
     let mut runtime = scene("git");
     assert!(runtime.find("git-options").is_some());
+    // Making a repository waits until the server has said which folder is the shared one.
+    runtime.update(|app, _| {
+        let config = json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {}});
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
     status(
         &mut runtime,
         json!({"_tag": "localUpdated", "local": {"isRepo": false}}),
@@ -94,6 +99,100 @@ fn a_folder_has_the_buttons_of_git_only_once_it_is_known_to_be_a_repository() {
             if call.method == "vcs.init" && call.payload["cwd"] == "/work/lighthouse")
     });
     assert!(asked);
+}
+
+fn asked_to_initialize(runtime: &Runtime<App>) -> bool {
+    let mut all = actions(runtime).iter();
+    all.any(|action| matches!(action, Action::Call { call, .. } if call.method == "vcs.init"))
+}
+
+/// Asks to initialize as a press would, whatever is drawn.
+fn initialize_unseen(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").init_git();
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_thread_without_a_project_is_never_offered_a_history() {
+    let mut runtime = scene("details-no-history-no-project");
+    assert!(runtime.find("git-init").is_none());
+    assert!(!says(&runtime, "Git actions"));
+    initialize_unseen(&mut runtime);
+    assert!(!asked_to_initialize(&runtime));
+
+    // The same folder in a project is offered one, and has no changes against a base to show.
+    let mut runtime = scene("details-no-history");
+    assert!(runtime.find("changes").is_none());
+    click(&mut runtime, "git-init");
+    assert!(asked_to_initialize(&runtime));
+}
+
+#[test]
+fn a_project_of_several_repositories_is_not_offered_a_history() {
+    let mut runtime = scene("details-no-history");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for project in &mut shell.projects {
+            std::sync::Arc::make_mut(project).tracks_folders = true;
+        }
+        main.view.shell = std::sync::Arc::new(shell);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("git-init").is_none());
+    assert!(!says(&runtime, "Git actions"));
+    initialize_unseen(&mut runtime);
+    assert!(!asked_to_initialize(&runtime));
+}
+
+#[test]
+fn a_worktree_is_offered_a_history_only_once_it_is_known_to_be_no_task_folder() {
+    for (folder, offered) in [
+        (Value::Null, true),
+        (
+            json!({"root": "/task", "projectRoot": "/work", "projectIsWorktree": false,
+                "repositories": []}),
+            false,
+        ),
+    ] {
+        let mut runtime = scene("details-no-history");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let mut shell = (*view.shell).clone();
+            for row in &mut shell.threads {
+                std::sync::Arc::make_mut(row).worktree = true;
+            }
+            view.shell = std::sync::Arc::new(shell);
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        let asked = actions(&runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Call { number, call } if call.method == "workspace.taskFolder" => {
+                    Some(*number)
+                }
+                _ => None,
+            });
+        assert!(runtime.find("git-init").is_none(), "before the answer");
+        initialize_unseen(&mut runtime);
+        assert!(!asked_to_initialize(&runtime));
+
+        let number = asked.expect("which folder it is was asked");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let answer = Ok(json!({ "taskFolder": folder }));
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(&mut runtime);
+        assert_eq!(runtime.find("git-init").is_some(), offered);
+        initialize_unseen(&mut runtime);
+        assert_eq!(asked_to_initialize(&runtime), offered);
+    }
 }
 
 #[test]
