@@ -21,7 +21,8 @@ use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
 pub use device::{
-    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, VoiceDevice, effective_language, language_name,
+    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, Shortcut, VoiceDevice, effective_language,
+    language_name,
 };
 pub use insert::{Change, Draft, change, commit};
 pub use keys::{ApiKey, KeyFailure};

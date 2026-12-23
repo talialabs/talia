@@ -133,17 +133,19 @@ impl State {
                 .as_ref()
                 .is_some_and(|turn| turn.has_subagent_session(session))
             {
-                self.with_turn(out, now, |_, turn, emit| {
-                    turn.held.heard = at;
-                    for update in updates {
-                        turn.subagent_update(emit, session, update);
-                    }
-                });
-            } else {
-                self.carried_update(session, updates, out, now);
+                self.with_turn(out, now, |_, turn, _| turn.held.heard = at);
             }
+            self.child_update(flavor, session, updates, out, now);
             return None;
         }
+        // The end of a subagent is written at once, also if a turn is asked for,
+        // which is told of it again.
+        let told = self.turn.is_none()
+            && !self.background.stopped
+            && self.loading.is_none()
+            && updates
+                .iter()
+                .any(|it| self.carried_call(flavor, it, out, now));
         if self.work.follows
             && !self.background.stopped
             && self.active.as_deref() == Some(session)
@@ -169,7 +171,9 @@ impl State {
             {
                 return asks.then_some(Follow::Wake);
             }
-            self.remember_history(params, &updates, now);
+            if !told {
+                self.remember_history(params, &updates, now);
+            }
             return None;
         }
         if works {
@@ -182,6 +186,9 @@ impl State {
         }
         let mut look = false;
         for update in updates {
+            if self.carried_call(flavor, &update, out, now) {
+                continue;
+            }
             if cancelled
                 && let Update::ToolCall(call) = &update
                 && let Some(turn) = self.turn.as_mut()
@@ -248,14 +255,6 @@ impl State {
                     && call.status == Some(CallStatus::Completed);
                 let previous = turn.tools.get(&call.id).map(|known| known.status);
                 let reads = !flavor.subagents_need_work_state() || state.work.follows;
-                // A call can tell of a subagent that was left at work.
-                if reads
-                    && !state.carried.is_empty()
-                    && let Some(report) = flavor.subagent(&call)
-                    && state.carried_by_call(&report, emit)
-                {
-                    return false;
-                }
                 turn.tool(
                     emit,
                     &call,

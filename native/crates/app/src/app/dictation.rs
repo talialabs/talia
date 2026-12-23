@@ -13,7 +13,7 @@ use talia_native_client::client::Client;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
-    Options, VoiceDevice, Way, change,
+    Options, Shortcut, VoiceDevice, Way, change,
     order::{preferred_id, remember},
     project_words,
 };
@@ -573,6 +573,11 @@ impl Main {
 
     /// The keys that just began a recording are down (`beginHold`).
     pub(super) fn hold_dictation_keys(&mut self, key: Option<String>, mods: Mods, since: Millis) {
+        // "Toggle": letting go says nothing.
+        if self.dictation.device.shortcut == Shortcut::Toggle {
+            self.dictation.keys = None;
+            return;
+        }
         let number = self.dictation.run.as_ref().map(|run| run.number);
         self.dictation.keys = number.zip(key).map(|(number, key)| Keys {
             number,
@@ -583,13 +588,14 @@ impl Main {
     }
 
     /// One of the keys came up, or the window lost the keyboard: what was held long enough is
-    /// written down. A short press leaves the recording running (`voiceShortcutMode` "auto").
+    /// written down. A short press leaves the recording running unless the mode is "hold".
     fn let_dictation_go(&mut self, now: Millis) {
         let Some(keys) = self.dictation.keys.take() else {
             return;
         };
         let run = self.dictation.run.as_ref();
-        if run.is_some_and(|run| run.number == keys.number) && now - keys.since >= HELD {
+        let held = self.dictation.device.shortcut == Shortcut::Hold || now - keys.since >= HELD;
+        if run.is_some_and(|run| run.number == keys.number) && held {
             self.finish_dictation();
         }
     }

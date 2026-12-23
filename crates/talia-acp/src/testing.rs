@@ -619,6 +619,8 @@ pub fn open_input(mode: &str, native: Option<&str>) -> OpenSession {
     }
 }
 
+static ADAPTERS: AtomicUsize = AtomicUsize::new(0);
+
 /// The adapter of `flavor` on the scripted agent.
 #[must_use]
 pub fn adapter(flavor: Arc<dyn Flavor>, agent: &Agent, clock: &ManualClock) -> Instance {
@@ -639,7 +641,13 @@ fn adapter_asking(
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
         },
-        random: Arc::new(SeededRandom::from_number(1)),
+        // Its own for each: by such an id a command's processes are found when
+        // it is ended, and tests run beside each other.
+        random: Arc::new(SeededRandom::from_text(&format!(
+            "{} {}",
+            std::process::id(),
+            ADAPTERS.fetch_add(1, Ordering::Relaxed)
+        ))),
         spawner: Arc::new(agent.clone()),
         attachments_dir: "/nowhere".into(),
         mcp,
