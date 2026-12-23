@@ -118,6 +118,9 @@ fn a_run_that_ends_while_looking_elsewhere_is_said() {
         pass(&mut runtime, 5_000);
         answered(&mut runtime, READ, Ok(end));
         assert_eq!(told(&runtime)[0].0, title);
+        assert_eq!(main_of(&runtime).pull_tab(), Tab::Summary);
+        press(&mut runtime, "notice-1/content/words/actions/action");
+        assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
     }
 }
 
@@ -139,7 +142,10 @@ fn a_failed_run_says_why_and_may_be_tried_again() {
 fn a_refused_run_and_a_lost_one_are_told_apart() {
     for (answer, title, words) in [
         (
-            refusal("PullRequestOperationError", "Review guides are switched off."),
+            refusal(
+                "PullRequestOperationError",
+                "Review guides are switched off.",
+            ),
             "Could not start a review guide",
             "#44",
         ),

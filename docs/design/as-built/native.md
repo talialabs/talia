@@ -1711,7 +1711,7 @@ The web app's other toasts with a button, and why each is not here:
   prompts are not opened, row 69), "Attach to chat" and "Copy path" (the preview
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
-  "Open guide" (no pull request guide), the app's own update (it has none).
+  the app's own update (it has none).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -2994,3 +2994,20 @@ and the frame rate by `preview.reportProfiles`.
   an agent forces it up.
 - The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
   is set.
+
+## The review guide of a pull request
+
+The Guide tab of a pull request's page (`app/pull_guide.rs`, `pull_guide_view.rs`,
+`client/src/pull_guide.rs`), there only when the server's setting "Review guides" is on: asking
+for a guide, waiting for it (asked every five seconds, also with another page open), "Open
+guide" on the notice that says how the run ended, the tour with the code of its excerpts and
+the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
+
+Missing, against the web:
+
+- "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
+  menu. Both are on the Guide tab.
+- Commenting on an excerpt's lines and asking about them.
+- The questions of a stop are words, not buttons.
+- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
+- At most 200 lines of one excerpt are drawn.

@@ -9,6 +9,7 @@ use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_guide::{self, Answer, Excerpt, Row, Settled, Stop, Watch};
 use talia_native_client::time::Millis;
+use talia_native_client::workflows::Pull;
 use talia_native_client::{Call, pull_review};
 
 use super::Main;
@@ -232,31 +233,55 @@ impl Main {
             }
         }
         let looking = shown.is_some() && self.pull_tab() == Tab::Guide;
-        let settled = { self.pull_guide.watches.get_mut(key) }
-            .map(|waited| (waited.watch.heard(&answer, now), waited.title.clone()));
+        let settled = { self.pull_guide.watches.get_mut(key) }.map(|waited| {
+            let heard = waited.watch.heard(&answer, now);
+            (heard, waited.title.clone(), waited.payload.clone())
+        });
         let page = self.pull_guide.pages.entry(key.to_owned()).or_default();
         page.answer = Some(answer);
         page.error = None;
         match settled {
-            None | Some((Settled::Waiting, _)) => {}
-            Some((Settled::Gone, _)) => {
+            None | Some((Settled::Waiting, ..)) => {}
+            Some((Settled::Gone, ..)) => {
                 self.pull_guide.watches.remove(key);
             }
-            Some((settled, title)) => {
+            Some((settled, title, payload)) => {
                 self.pull_guide.watches.remove(key);
                 // On screen it says itself.
                 if looking {
                     return;
                 }
-                self.notify(match settled {
+                let notice = match settled {
                     Settled::Ready => Notice::success("Review guide ready").text(title),
                     Settled::Failed(why) => {
                         Notice::error("Review guide failed").text(format!("{title}: {why}"))
                     }
                     Settled::Waiting | Settled::Gone => return,
-                });
+                };
+                self.notify(notice.action("Open guide", move |main| {
+                    main.open_pull_guide(&payload);
+                }));
             }
         }
+    }
+
+    /// The page of all pull requests, with the guide of the one a run was for.
+    fn open_pull_guide(&mut self, payload: &Value) {
+        let words = |name: &str| payload[name].as_str().map(str::to_owned);
+        let (Some(project), Some(repository), Some(number)) = (
+            words("projectId"),
+            words("repository"),
+            payload["number"].as_u64(),
+        ) else {
+            return;
+        };
+        self.show_pull_page(Pull {
+            project,
+            host: words("host"),
+            repository,
+            number,
+        });
+        self.choose_pull_tab(Tab::Guide);
     }
 
     fn watch_guide(&mut self, shown: &Shown, written: Option<String>, failed: Option<String>) {
