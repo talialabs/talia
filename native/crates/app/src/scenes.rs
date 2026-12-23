@@ -136,6 +136,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_guide_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -1029,6 +1030,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
             dirty: true,
             revision: String::new(),
         }),
+        no_repository: false,
         details: Arc::default(),
     });
     app.screen = Screen::Main(Box::new(main));
