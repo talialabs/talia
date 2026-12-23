@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+use rune::PointerButton;
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
@@ -1428,4 +1430,170 @@ fn kept(store: &Store) -> (String, Split) {
     let mut splits = store.terminal_splits(&server);
     assert_eq!(splits.len(), 1);
     (server, splits.remove(0))
+}
+
+#[test]
+fn a_terminals_tab_says_what_its_shell_is_doing() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let thread = {
+        let main = runtime.state.main().expect("main");
+        main.thread_id().expect("a thread").to_owned()
+    };
+    let says = |runtime: &mut Runtime<App>, running: bool, exit: Value, status: &str| {
+        runtime.update(|app, _| {
+            app.main_mut()
+                .expect("main")
+                .hear_terminals(&json!({"type": "upsert", "terminal": {
+                    "threadId": thread, "terminalId": "term-1", "label": "vim",
+                    "hasRunningSubprocess": running, "lastCommandExitCode": exit,
+                }}));
+        });
+        settle(runtime);
+        let elements = runtime.elements();
+        let tab = elements.iter().any(|one| {
+            one.role == "tab"
+                && one
+                    .help
+                    .as_deref()
+                    .is_some_and(|words| words.ends_with(status))
+        });
+        assert!(tab, "{status}");
+    };
+    says(&mut runtime, true, Value::Null, "\nProcess running");
+    says(&mut runtime, false, json!(1), "\nLast command failed");
+    says(&mut runtime, false, json!(0), "\nIdle");
+}
+
+/// A terminal whose history is far longer than what is in sight.
+fn long_history() -> Runtime<App> {
+    let mut runtime = scene("tools");
+    let history: String = (1..=200)
+        .map(|line| format!("line {line} of it\r\n"))
+        .collect();
+    runtime.update(|app, _| terminal_scenes::open(app, false, &history));
+    settle(&mut runtime);
+    answer(&mut runtime);
+    runtime.click(SCREEN);
+    settle(&mut runtime);
+    runtime
+}
+
+fn above(runtime: &Runtime<App>) -> (usize, usize) {
+    let main = runtime.state.main().expect("main");
+    let screen = &main.terminal("term-1").expect("a terminal").screen;
+    (screen.above, screen.history)
+}
+
+#[test]
+fn control_c_copies_a_selection_only_off_a_mac() {
+    let mut runtime = long_history();
+    let from = point(&runtime, SCREEN, 0, 0, false);
+    let to = point(&runtime, SCREEN, 3, 0, true);
+    drag(&mut runtime, from, to);
+    let ctrl = Mods {
+        cmd: !cfg!(target_os = "macos"),
+        ctrl: true,
+        ..Mods::default()
+    };
+    let press = |runtime: &mut Runtime<App>| {
+        key(runtime, Key::Command('c'), ctrl);
+        runtime.take_copy_request().map(|write| write.to_string())
+    };
+    if cfg!(target_os = "macos") {
+        assert_eq!(press(&mut runtime), None);
+        assert_eq!(typed(&runtime), "\x03");
+    } else {
+        assert_eq!(press(&mut runtime).as_deref(), Some("line"));
+        assert_eq!(typed(&runtime), "");
+        // The selection is gone, so the next one is the program's.
+        assert_eq!(press(&mut runtime), None);
+        assert_eq!(typed(&runtime), "\x03");
+    }
+}
+
+#[test]
+fn the_keys_select_all_and_go_to_both_ends() {
+    let mut runtime = long_history();
+    let mac = cfg!(target_os = "macos");
+    let jump = Mods {
+        cmd: true,
+        logo: mac,
+        ctrl: !mac,
+        shift: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Home, jump);
+    let (up, history) = above(&runtime);
+    assert_eq!(up, history);
+    assert!(history > 100);
+    key(&mut runtime, Key::End, jump);
+    assert_eq!(above(&runtime).0, 0);
+    command_letter(&mut runtime, 'a');
+    let main = runtime.state.main().expect("main");
+    let selected = main.terminal_selected("term-1").expect("all of it");
+    assert!(selected.starts_with("line 1 of it\n"), "{selected}");
+    assert_eq!(typed(&runtime), "");
+}
+
+#[test]
+fn the_scrollbar_is_dragged_and_takes_keys() {
+    let mut runtime = long_history();
+    let bar = "scrollbar:term-1";
+    let (x, y) = runtime.find(bar).expect("a scrollbar");
+    let high = {
+        let elements = runtime.elements();
+        let one = elements.iter().find(|one| one.key.as_deref() == Some(bar));
+        one.expect("the bar").rect[3]
+    };
+    // To the top of the track, then past its bottom.
+    drag(&mut runtime, (x, y), (x, y - high));
+    let (up, history) = above(&runtime);
+    assert_eq!(up, history);
+    let (x, y) = runtime.find(bar).expect("a scrollbar");
+    drag(&mut runtime, (x, y - high / 2.0 + 2.0), (x, y + high));
+    assert_eq!(above(&runtime).0, 0);
+    assert_eq!(typed(&runtime), "");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_middle_click_pastes_the_terminals_selection() {
+    let mut runtime = long_history();
+    let from = point(&runtime, SCREEN, 0, 0, false);
+    let to = point(&runtime, SCREEN, 3, 0, true);
+    let (x, y) = point(&runtime, SCREEN, 8, 2, false);
+    let middle = |runtime: &mut Runtime<App>| {
+        runtime.button_down(x, y, PointerButton::Middle);
+        runtime.button_up(x, y, PointerButton::Middle);
+        settle(runtime);
+    };
+    // Nothing is selected: nothing is pasted.
+    middle(&mut runtime);
+    assert_eq!(typed(&runtime), "");
+    drag(&mut runtime, from, to);
+    middle(&mut runtime);
+    assert_eq!(typed(&runtime), "line");
+}
+
+#[test]
+fn concealed_words_do_not_go_into_the_message() {
+    let mut runtime = scene("tools");
+    let shown = "token: \x1b[8mnot-to-be-seen\x1b[28m end\r\n";
+    runtime.update(|app, _| terminal_scenes::open(app, false, shown));
+    settle(&mut runtime);
+    answer(&mut runtime);
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
+    for item in ["Select all", "Add to chat"] {
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        settle(&mut runtime);
+        runtime.click(&format!("terminal-menu-{item}"));
+        settle(&mut runtime);
+    }
+    let main = runtime.state.main().expect("main");
+    let records = main.context_records(&main.draft_words());
+    let text = records[0]["text"].as_str().expect("the words");
+    assert!(text.contains("token:") && text.contains("end"), "{text}");
+    assert!(!text.contains("not-to-be-seen"), "{text}");
 }

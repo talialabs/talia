@@ -235,6 +235,9 @@ pub struct Listed {
     pub label: String,
     #[serde(default)]
     pub has_running_subprocess: bool,
+    /// How the last command ended, where the shell tells.
+    #[serde(default)]
+    pub last_command_exit_code: Option<i64>,
 }
 
 /// Brings the list up to date with one event of `subscribeTerminalMetadata`.

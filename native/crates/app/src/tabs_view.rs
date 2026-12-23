@@ -232,18 +232,33 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             let now = app.now;
             act(app, |main| main.open_tab_menu(&menu, at, now));
         })
-        .help(match (ghost, name.project) {
-            (true, Some(project)) => {
-                format!("{project} / {}\nDouble-click to keep open", name.title)
-            }
-            (_, Some(project)) => format!("{project} / {}", name.title),
-            _ => name.title.clone().into_owned(),
-        })
+        .help(with_status(
+            main,
+            held.as_ref(),
+            match (ghost, name.project) {
+                (true, Some(project)) => {
+                    format!("{project} / {}\nDouble-click to keep open", name.title)
+                }
+                (_, Some(project)) => format!("{project} / {}", name.title),
+                _ => name.title.clone().into_owned(),
+            },
+        ))
         .child(if shown {
             strip_view::shown(&tab.id, face.fill(look.panel))
         } else {
             face
         })
+}
+
+/// The words of a tab, with what a terminal's tab says of its shells.
+fn with_status(main: &Main, held: Option<&Held>, mut words: String) -> String {
+    if let Some(Held { thread, surface }) = held
+        && let Surface::Terminal(tab) = surface
+    {
+        words.push('\n');
+        words.push_str(main.terminal_tab_status(thread, tab));
+    }
+    words
 }
 
 /// A device tab's name as a field: Return and leaving it keep the words, Escape drops them.

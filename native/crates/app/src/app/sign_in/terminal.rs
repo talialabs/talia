@@ -344,7 +344,7 @@ impl Main {
             Meant::Done => Typed::Done,
             Meant::Copy(words) => Typed::Copy(words),
             Meant::Paste => Typed::Paste,
-            Meant::Scrolled => {
+            Meant::Redraw => {
                 terminal.redraw();
                 Typed::Done
             }

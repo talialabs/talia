@@ -596,21 +596,38 @@ impl Vt {
     /// The selection as "Add to chat" takes it.
     #[must_use]
     pub fn selection(&self) -> Option<context::Selection> {
-        let text = self.selected()?;
+        let mut text = self.selected()?;
         let range = self.term.selection.as_ref()?.to_range(&self.term)?;
         let history = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
         let row = usize::try_from(range.start.line.0 + history).unwrap_or_default();
         let width = usize::from(self.size.cols);
+        // Words the program conceals (SGR 8) are drawn blank and do not go along: the message
+        // gets what was in sight. A copy keeps them.
+        let mut concealed = false;
+        let mut seen = String::new();
         let rows: Vec<String> = (range.start.line.0..=range.end.line.0)
             .map(|line| {
                 let first = range.is_block || line == range.start.line.0;
                 let last = range.is_block || line == range.end.line.0;
                 let from = if first { range.start.column.0 } else { 0 };
                 let to = if last { range.end.column.0 + 1 } else { width };
-                let (text, _) = self.letters(Line(line), from, to);
-                text.trim_end().to_owned()
+                concealed |= (from..to.min(width)).any(|column| {
+                    let cell = &self.term.grid()[Line(line)][Column(column)];
+                    cell.flags.contains(Flags::HIDDEN)
+                });
+                let (letters, _) = self.letters(Line(line), from, to);
+                // A row that the program wrapped goes on in the next without a break.
+                let wraps = !range.is_block && self.goes_on(Line(line));
+                seen.push_str(if wraps { &letters } else { letters.trim_end() });
+                if !wraps && line != range.end.line.0 {
+                    seen.push('\n');
+                }
+                letters.trim_end().to_owned()
             })
             .collect();
+        if concealed {
+            text = seen;
+        }
         Some(context::Selection {
             text,
             row,
