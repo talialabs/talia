@@ -295,3 +295,14 @@ fn what_is_sent_for_each_change() {
         json!({"server": "tracker"})
     );
 }
+
+#[test]
+fn the_shown_command_keeps_each_argument_apart() {
+    let mut form = super::form("", None);
+    form.command = "python3".to_owned();
+    form.args = "--title\nNorth lamp\nit's".to_owned();
+    assert_eq!(
+        super::command_line(&form).as_deref(),
+        Some(r"python3 --title 'North lamp' 'it'\''s'")
+    );
+}

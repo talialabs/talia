@@ -900,9 +900,18 @@ fn plain(look: &Look, editor: &Editor, which: Field, key: &str, label: &str, hin
     input(look, editor, one)
 }
 
-fn picked(look: &Look, labels: [&str; 2], at: usize, name: &str, pick: fn(&mut Main, usize)) -> El {
-    SegmentedControl::new(&labels, Some(at))
+fn picked(
+    look: &Look,
+    options: [(&str, &str); 2],
+    at: usize,
+    name: &str,
+    pick: fn(&mut Main, usize),
+) -> El {
+    let [(first, first_key), (second, second_key)] = options;
+    SegmentedControl::new(&[first, second], Some(at))
         .label(name)
+        .segment_key(0, first_key)
+        .segment_key(1, second_key)
         .on_pick(move |app: &mut App, chosen, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 pick(main, chosen);
@@ -937,7 +946,7 @@ fn form_fields(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
             row().key("mcp-kind-row").child(
                 picked(
                     look,
-                    ["Command", "URL"],
+                    [("Command", "mcp-kind-command"), ("URL", "mcp-kind-url")],
                     usize::from(http),
                     "How talia reaches it",
                     |main, at| {
@@ -1018,6 +1027,7 @@ fn arguments(look: &Look, editor: &Editor) -> El {
     TextArea::new(edit)
         .label("Arguments, one per line")
         .width(None)
+        .return_inserts_newline(true)
         .auto_grow(3, 10)
         .on_edit(edited(Field::Args))
         .build(&look.kit)
@@ -1138,7 +1148,10 @@ fn registration(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
         .child(
             picked(
                 look,
-                ["Automatic", "Manual"],
+                [
+                    ("Automatic", "mcp-registration-automatic"),
+                    ("Manual", "mcp-registration-manual"),
+                ],
                 usize::from(manual),
                 "Client registration",
                 |main, at| main.register_mcp_client(at == 1),

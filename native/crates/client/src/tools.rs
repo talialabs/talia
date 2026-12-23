@@ -982,11 +982,26 @@ pub fn config(form: &Form, enabled: bool) -> Value {
     json!({ "enabled": enabled, "transport": transport })
 }
 
-/// The whole command the form would have agents run.
+/// The whole command the form would have agents run. A word with a space or a quote in it is
+/// quoted as a shell would, so that it shows where each argument ends.
 #[must_use]
 pub fn command_line(form: &Form) -> Option<String> {
-    (form.kind == Kind::Command && !form.command.trim().is_empty())
-        .then(|| summary(&config(form, true)["transport"]))
+    if form.kind != Kind::Command || form.command.trim().is_empty() {
+        return None;
+    }
+    let transport = &config(form, true)["transport"];
+    let mut words = vec![text(&transport["command"])];
+    words.extend(strings(&transport["args"]));
+    let quoted = words.iter().map(|word| {
+        let plain = !word.is_empty()
+            && !word.contains(|c: char| c.is_whitespace() || c == '\'' || c == '"');
+        if plain {
+            word.clone()
+        } else {
+            format!("'{}'", word.replace('\'', r"'\''"))
+        }
+    });
+    Some(quoted.collect::<Vec<_>>().join(" "))
 }
 
 /// `words` without any of the values typed into the form, for a server that repeats them.
