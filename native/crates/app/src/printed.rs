@@ -166,6 +166,15 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
             text(words)
                 .key("more-command")
                 .role("button")
+                .label(if whole {
+                    "Show less of the command"
+                } else {
+                    "Show more of the command"
+                })
+                .expanded(whole)
+                .focusable(true)
+                .press_on_return()
+                .keyboard_focus_only()
                 .font(TINY_MEDIUM)
                 .color(look.muted)
                 .on_press(move |app: &mut App, tx: &mut Tx| {

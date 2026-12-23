@@ -66,6 +66,9 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
         .role("button")
         .label(name)
         .expanded(main.places.menu)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
         .hover_fill(look.hover)
         .child(sign)
         .on_press(|app: &mut App| {
