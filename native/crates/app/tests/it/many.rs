@@ -70,10 +70,14 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
-    // A send into new worktrees first reads the project's commands: it has none here.
-    if key == "send"
-        && let Some((number, _)) = calls(runtime, READ_COMMANDS).pop()
-    {
+    if key == "send" {
+        no_commands(runtime);
+    }
+}
+
+/// A send into new worktrees first reads the project's commands: it has none here.
+fn no_commands(runtime: &mut Runtime<App>) {
+    if let Some((number, _)) = calls(runtime, READ_COMMANDS).pop() {
         answer(runtime, number, Ok(json!({"commands": []})));
     }
 }
@@ -196,6 +200,7 @@ fn files_and_pictures_go_to_every_model() {
         })
         .expect("the bytes go");
     answer(&mut runtime, number, Ok(Value::Null));
+    no_commands(&mut runtime);
 
     let persists = calls(&runtime, PERSIST);
     assert_eq!(persists.len(), 2);
@@ -297,6 +302,7 @@ fn the_words_come_back_in_the_pane_they_were_sent_from() {
     main_mut(&mut runtime).draft.replace_text("Trim the wick");
     runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
     settle(&mut runtime);
+    no_commands(&mut runtime);
     let launches = calls(&runtime, LAUNCH);
     assert_eq!(launches.len(), 2);
 

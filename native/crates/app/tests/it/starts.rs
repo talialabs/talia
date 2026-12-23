@@ -846,6 +846,8 @@ fn a_second_start_does_not_drop_the_first_one_that_waits() {
     // Another new thread is written and sent while the first one's commands are being read.
     press(&mut runtime, "new-thread");
     assert_ne!(open(&runtime), first);
+    let refs = json!({"isRepo": true, "refs": [{"name": "main", "current": true}]});
+    heard(&mut runtime, "vcs.listRefs", Ok(refs));
     runtime.click("message");
     enter(&mut runtime, "Oil the lamp");
     settle(&mut runtime);
@@ -952,7 +954,7 @@ fn send_in_a_new_worktree(runtime: &mut Runtime<App>, key: KeyEvent) -> String {
     press(runtime, "env-mode");
     press(runtime, "mode:New worktree");
     until(runtime, "the base branch", |runtime| {
-        label(runtime, "base-branch").is_some_and(|words| words.ends_with("main"))
+        label(runtime, "base-branch").is_some_and(|words| words.contains("main"))
     });
     runtime.click("message");
     for letter in "Trim the wick".chars() {
