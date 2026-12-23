@@ -1666,6 +1666,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - A change the server refuses is said under the page's head, and a typed field shows again what
   holds.
 
+Threads also has the snooze choices (`snooze_options.rs` in the client, `app/snooze_options.rs`,
+`snooze_options_view.rs`; the list every snooze menu reads), "Clone into host folders" (the clone
+path of "Add project" and of a looked-up repository, `places/clone_layout.rs`) and "Suggest next
+prompt". A snooze row keeps its place while it is edited and is sorted when the focus leaves the
+list. "Custom snooze" leads to the choices only for the shown server.
+
 A setting is offered only when what it sets exists here. Not offered, with the row that would
 bring it:
 
@@ -1676,8 +1682,6 @@ bring it:
 - Chat: rich text in the message field, image resizing, where side chats open, opening at the last
   message, hiding tool calls, screen reader announcements and window title.
 - Diffs: opening panels by itself.
-- Threads: prompt suggestions (43), snooze presets (the snooze menu does not read them), "Clone
-  into host folders" (the server has no such thing).
 
 ## Settings: Worktrees and Maintenance (`upkeep`)
 

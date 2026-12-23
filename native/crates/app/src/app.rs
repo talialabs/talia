@@ -91,6 +91,7 @@ pub mod settings;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod sign_in;
+pub mod snooze_options;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
@@ -368,6 +369,7 @@ pub struct Main {
     pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
+    pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
     pub project_setup: project_setup::State,
@@ -1179,6 +1181,7 @@ impl Main {
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
+            snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
             project_setup: project_setup::State::default(),

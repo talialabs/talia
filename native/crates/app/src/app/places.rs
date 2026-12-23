@@ -1254,12 +1254,21 @@ impl Main {
             Step::Source => {}
             Step::Folder => self.add_folder(&typed),
             Step::Address => {
-                let start = projects::destination(adding.base.as_deref(), &typed);
-                adding.to(Step::Destination(typed), &start);
+                let base = adding.base.clone();
+                let start =
+                    projects::destination(base.as_deref(), &typed, &typed, self.host_folders());
+                if let Some(adding) = &mut self.places.adding {
+                    adding.to(Step::Destination(typed), &start);
+                }
                 self.list_folder();
             }
             Step::Destination(address) => self.clone_project(&address, &typed, now),
         }
+    }
+
+    /// Whether a clone goes into `<host>/<owner>/<repo>` folders ("Clone into host folders").
+    pub(crate) fn host_folders(&self) -> bool {
+        self.server_config().settings()["ghqCloneLayout"] == true
     }
 
     /// The project whose folder is this one.

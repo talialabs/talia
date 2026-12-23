@@ -276,7 +276,7 @@ fn hosted(path: &str) -> Option<ThreadLink> {
 }
 
 /// `decodeURIComponent`: none where it would throw.
-fn percent_decoded(text: &str) -> Option<String> {
+pub(crate) fn percent_decoded(text: &str) -> Option<String> {
     let mut bytes = text.bytes();
     let mut decoded = Vec::with_capacity(text.len());
     let hex = |byte: u8| char::from(byte).to_digit(16);

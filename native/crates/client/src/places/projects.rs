@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use super::clone_layout;
 use super::search::{Bases, score};
 use crate::client::Call;
 use crate::time::Millis;
@@ -179,10 +180,19 @@ pub fn clone_name(url: &str) -> &str {
     }
 }
 
-/// Where a clone of `url` goes at first.
+/// Where a clone of `url` goes at first (`getCloneDirectoryPath`). `repository` names it where
+/// there are no host folders: the address itself, or what the host calls the repository.
 #[must_use]
-pub fn destination(base: Option<&str>, url: &str) -> String {
-    format!("{}{}", initial(base), clone_name(url))
+pub fn destination(base: Option<&str>, url: &str, repository: &str, host_folders: bool) -> String {
+    let base = initial(base);
+    let folders = host_folders.then(|| clone_layout::repository_path(url));
+    let mut name = folders
+        .flatten()
+        .unwrap_or_else(|| clone_name(repository).to_owned());
+    if base.ends_with('\\') {
+        name = name.replace('/', "\\");
+    }
+    format!("{base}{name}")
 }
 
 /// `project.create` for a folder, which is made if it is not there.
@@ -277,7 +287,8 @@ mod tests {
         assert_eq!(clone_name("ssh://git@host/x/y/"), "y");
         assert_eq!(clone_name("file:///srv/repo.git"), "repo");
         assert_eq!(clone_name("https://github.com"), "");
-        assert_eq!(destination(Some("code"), "https://h/o/r.git"), "~/code/r");
+        let url = "https://h/o/r.git";
+        assert_eq!(destination(Some("code"), url, url, false), "~/code/r");
     }
 
     #[test]
