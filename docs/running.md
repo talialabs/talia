@@ -247,6 +247,11 @@ before stays. Older ones are removed by the next install, but never one that som
 service, a link or script of yours on the `PATH` or your shell's profile names, that has something of yours
 in it, or that was installed or in use less than an hour ago.
 
+One case needs another command. A talia that was built from source before the downloads held
+`scripts/`, and that `talia update` brings to a download that does not start, cannot put itself back and
+stays stopped. Run `~/.local/share/talia-apps/<new>/scripts/install ~/.local/share/talia-apps/<old>` and
+then `~/.local/share/talia-app/talia service restart`.
+
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
 `~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two

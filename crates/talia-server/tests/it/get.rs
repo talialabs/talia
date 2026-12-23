@@ -76,6 +76,11 @@ fn digest(bytes: &[u8]) -> String {
 
 /// The archive of a release of `version`, as `scripts/release/assemble` makes it.
 fn archive(version: &str) -> Vec<u8> {
+    spoiled(version, |_| {})
+}
+
+/// The same, with something done to the package before it is packed.
+fn spoiled(version: &str, spoil: impl Fn(&Path)) -> Vec<u8> {
     let folder = tempfile::tempdir().unwrap();
     let top = format!("talia-{PLATFORM}");
     let package = folder.path().join(&top);
@@ -85,6 +90,7 @@ fn archive(version: &str) -> Vec<u8> {
     script(&package.join("talia"), PROGRAM);
     let installer = std::fs::read_to_string(repository().join("scripts/install")).unwrap();
     script(&package.join("scripts/install"), &installer);
+    spoil(&package);
     let file = folder.path().join("archive.tar.gz");
     succeeds(
         Command::new("tar")
@@ -242,7 +248,12 @@ impl World {
 
     fn release(&mut self, version: &str) -> Value {
         let archive = archive(version);
-        self.release_of(version, &archive, &sums(&archive))
+        self.release_with(version, &archive)
+    }
+
+    /// A release with this archive and the sums that fit it.
+    fn release_with(&mut self, version: &str, archive: &[u8]) -> Value {
+        self.release_of(version, archive, &sums(archive))
     }
 
     fn list(&mut self, query: &str, releases: Value) {
@@ -324,8 +335,11 @@ fn installs_the_newest_release_of_the_channel_and_says_how_to_start_it() {
         let older = world.release("0.1.0");
         world.newest(json!([draft, nightly, stable, older]));
 
-        let output = world.command(shell, &[]).output().unwrap();
+        let mut command = world.command(shell, &[]);
+        command.env("TAR_OPTIONS", "--exclude=web");
+        let output = command.output().unwrap();
         assert!(output.status.success(), "{output:?}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("preview"));
         let said = String::from_utf8(output.stdout).unwrap();
         assert!(world.installed().ends_with("release 0.2.0\n"));
         // Its own folder is gone.
@@ -378,6 +392,22 @@ fn a_channel_and_a_version_can_be_named() {
     }
 
     let mut world = World::new();
+    let preview = "0.3.0-preview.20261223.1";
+    let release = world.release(preview);
+    world.list(&format!("/tags/v{preview}"), release);
+    let output = world.get(&["--version", preview]);
+    assert!(output.status.success(), "{output:?}");
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(said.contains("is a preview"), "{said}");
+
+    // GitHub answers with another release than the one that was asked for.
+    let mut world = World::new();
+    let other = world.release("0.1.0");
+    world.list("/tags/v0.2.0", other);
+    let said = world.refuses(&["--version", "0.2.0"]);
+    assert!(said.contains("there is no release 0.2.0"), "{said}");
+
+    let mut world = World::new();
     let said = world.refuses(&["--version", "0.9.0"]);
     assert!(said.contains("there is no release 0.9.0"), "{said}");
     let nightly = world.release("0.3.0-nightly.20261223.1");
@@ -404,7 +434,7 @@ fn a_channel_and_a_version_can_be_named() {
 #[test]
 fn what_is_not_the_release_installs_nothing() {
     type Spoil = fn(&mut World);
-    let cases: [(&str, Spoil); 17] = [
+    let cases: &[(&str, Spoil)] = &[
         ("there is no release of talia yet", |world| {
             world.newest(json!([]));
         }),
@@ -427,6 +457,21 @@ fn what_is_not_the_release_installs_nothing() {
         }),
         ("is not the file of the release", |world| {
             let release = world.release_of("0.2.0", &archive("0.2.0"), &sums(b"another"));
+            world.newest(json!([release]));
+        }),
+        ("SHA256SUMS is not the file", |world| {
+            let mut release = world.release("0.2.0");
+            release["assets"][1]["digest"] = json!(format!("sha256:{}", digest(b"another")));
+            world.newest(json!([release]));
+        }),
+        ("is not all there", |world| {
+            let mut release = world.release("0.2.0");
+            release["assets"][0]["state"] = json!("new");
+            world.newest(json!([release]));
+        }),
+        ("is not all there", |world| {
+            let mut release = world.release("0.2.0");
+            release["assets"][0]["size"] = json!((1_u64 << 30) + 1);
             world.newest(json!([release]));
         }),
         ("is not the file that GitHub lists", |world| {
@@ -458,6 +503,28 @@ fn what_is_not_the_release_installs_nothing() {
         ("does not say that it is of release 0.2.0", |world| {
             let archive = archive("0.1.0");
             let release = world.release_of("0.2.0", &archive, &sums(&archive));
+            world.newest(json!([release]));
+        }),
+        ("does not say that it is of release 0.2.0", |world| {
+            let archive = spoiled("0.2.0", |package| {
+                let text = "talia 2222222\nrelease 0.2.0\nrelease 0.1.0\n";
+                write(&package.join("VERSION"), text);
+            });
+            let release = world.release_with("0.2.0", &archive);
+            world.newest(json!([release]));
+        }),
+        ("does not say that it is of release 0.2.0", |world| {
+            let archive = spoiled("0.2.0", |package| {
+                write(&package.join("VERSION"), "talia 2222222\n");
+            });
+            let release = world.release_with("0.2.0", &archive);
+            world.newest(json!([release]));
+        }),
+        ("has no installer in its download", |world| {
+            let archive = spoiled("0.2.0", |package| {
+                std::fs::remove_dir_all(package.join("scripts")).unwrap();
+            });
+            let release = world.release_with("0.2.0", &archive);
             world.newest(json!([release]));
         }),
         ("broke off", |world| {
@@ -496,7 +563,7 @@ fn what_is_not_the_release_installs_nothing() {
             world.newest(json!([release]));
         }),
     ];
-    for (words, spoil) in cases {
+    for &(words, spoil) in cases {
         let mut world = World::new();
         spoil(&mut world);
         let said = world.refuses(&[]);
@@ -551,42 +618,118 @@ fn what_the_computer_lacks_is_said_before_anything_is_fetched() {
 }
 
 #[test]
-fn ctrl_c_leaves_nothing_behind() {
+fn not_without_a_home_and_not_for_root_through_sudo() {
     let mut world = World::new();
     let release = world.release("0.2.0");
-    let number = release["assets"][0]["id"].to_string();
-    world.route(
-        &format!("files.test/{number}"),
-        json!({"file": number, "hangs": true}),
-    );
     world.newest(json!([release]));
-    let mut child = world
-        .command(&["sh"], &[])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .unwrap();
-    let mut line = String::new();
-    world.said.read_line(&mut line).unwrap();
-    assert_eq!(line, "hanging\n");
-    assert_eq!(world.in_home().len(), 1, "its folder");
-    let folder = world.home().join(&world.in_home()[0]);
-    let mode = std::fs::metadata(folder).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o700);
+    let refused = |mut command: Command, words: &str| {
+        let output = command.output().unwrap();
+        assert!(!output.status.success(), "{output:?}");
+        let said = String::from_utf8(output.stderr).unwrap();
+        assert!(said.contains(words), "{words}: {said}");
+        assert_eq!(world.asked(), "", "{words}");
+        assert_eq!(world.in_home(), [] as [&str; 0], "{words}");
+    };
+    // `home` is the home folder, seen from where the script runs.
+    for home in [None, Some(""), Some("home")] {
+        let mut command = world.command(&["sh"], &[]);
+        match home {
+            Some(home) => command.env("HOME", home),
+            None => command.env_remove("HOME"),
+        };
+        refused(command, "HOME does not name");
+    }
+    // As `sudo` leaves it.
+    script(&world.tool("id"), "#!/bin/sh\necho 0\n");
+    let mut command = world.command(&["sh"], &[]);
+    command.env("SUDO_USER", "somebody");
+    refused(command, "without sudo");
+}
 
-    let group = rustix::process::Pid::from_child(&child);
-    rustix::process::kill_process_group(group, rustix::process::Signal::INT).unwrap();
-    let status = child.wait().unwrap();
-    let mut said = String::new();
-    child
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut said)
-        .unwrap();
-    assert_eq!(status.code(), Some(130), "{said}");
-    assert!(said.contains("talia is not installed"), "{said}");
+/// As after a `talia update` that was killed: versions, and no `talia-app`.
+#[test]
+fn what_the_installer_did_with_older_versions_is_said() {
+    let mut world = World::new();
+    let release = world.release("0.2.0");
+    world.newest(json!([release]));
+    let apps = world.home().join(".local/share/talia-apps");
+    for name in ["0000000", "1111111"] {
+        write(&apps.join(name).join("VERSION"), &format!("talia {name}\n"));
+    }
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    let folder = std::fs::File::open(apps.join("0000000")).unwrap();
+    folder.set_modified(old).unwrap();
+
+    let output = world.get(&[]);
+    assert!(output.status.success(), "{output:?}");
+    let said = String::from_utf8(output.stdout).unwrap();
+    for (word, name) in [("Removed", "0000000"), ("Kept", "1111111")] {
+        let told = |line: &str| line.starts_with(word) && line.contains(name);
+        assert!(said.lines().any(told), "{word} {name}: {said}");
+    }
+}
+
+#[test]
+fn a_signal_leaves_nothing_behind() {
+    use rustix::process::Signal;
+    // Ctrl+C, a closed terminal, Ctrl+\\ and `kill`.
+    let signals = [
+        (Signal::INT, 130),
+        (Signal::HUP, 129),
+        (Signal::QUIT, 131),
+        (Signal::TERM, 143),
+    ];
+    for (signal, code) in signals {
+        let mut world = World::new();
+        let release = world.release("0.2.0");
+        let number = release["assets"][0]["id"].to_string();
+        world.route(
+            &format!("files.test/{number}"),
+            json!({"file": number, "hangs": true}),
+        );
+        world.newest(json!([release]));
+        let mut child = world
+            .command(&["sh"], &[])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        world.said.read_line(&mut line).unwrap();
+        assert_eq!(line, "hanging\n");
+        assert_eq!(world.in_home().len(), 1, "its folder");
+        let folder = world.home().join(&world.in_home()[0]);
+        let mode = std::fs::metadata(folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+
+        let group = rustix::process::Pid::from_child(&child);
+        rustix::process::kill_process_group(group, signal).unwrap();
+        let status = child.wait().unwrap();
+        let mut said = String::new();
+        child
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut said)
+            .unwrap();
+        assert_eq!(status.code(), Some(code), "{signal:?}: {said}");
+        assert!(said.contains("talia is not installed"), "{said}");
+        assert_eq!(world.in_home(), [] as [&str; 0], "{signal:?}");
+    }
+}
+
+/// What it says goes to somebody who has stopped listening.
+#[test]
+fn a_closed_pipe_leaves_nothing_behind() {
+    let mut world = World::new();
+    let release = world.release("0.2.0");
+    world.newest(json!([release]));
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut command = world.command(&["sh"], &[]);
+    let status = command.stdout(Stdio::null()).stderr(writer).status();
+    assert_eq!(status.unwrap().code(), Some(141));
     assert_eq!(world.in_home(), [] as [&str; 0]);
 }
 

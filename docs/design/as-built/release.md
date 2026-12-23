@@ -58,8 +58,11 @@ never met GitHub. It takes the release by the rule of `talia update` (talia-serv
 GitHub"), with `--version` for one by its name, and repeats that rule and those checks in sh and python:
 `curl` with https alone (`--proto` and `--proto-redir`), SHA256SUMS and GitHub's digest, an archive of
 files and folders below `talia-<platform>/` only, `release <version>` in VERSION. Then it runs the
-package's `scripts/install`. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes on every end but
-`kill -9`. Its only tie to this repository that can break: the names of the files and the platforms,
+package's `scripts/install`. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes when the script
+ends and on HUP, INT, QUIT, PIPE and TERM, not after `kill -9` or a loss of power. A terminal that closes
+while the installer copies can leave `talia-apps/.<commit>.installing`, which the next install removes.
+Before curl 8.4, `--max-filesize` does not count for an answer that does not say its length; the digests
+still decide what is unpacked. Its only tie to this repository that can break: the names of the files and the platforms,
 and `talialabs/talia`.
 
 It reads no variable of its own, for tests either. `crates/talia-server/tests/it/get.rs` runs the script
@@ -67,8 +70,21 @@ as it is, over real https: the `curl` on the test's `PATH` adds a certificate ma
 sends GitHub's names to a server on this machine (`get_server.py`). Not tried: a Mac (the macos workflow
 would run these tests), GitHub itself, a real full disk.
 
-Where it differs from `talia update`: no token, so it cannot fetch from a repository that is not public;
-and it never installs over a talia that is there.
+Where it differs from `talia update`:
+
+- No token, so it cannot fetch from a repository that is not public.
+- It never installs over a talia that is there.
+- `--version` with a preview installs it after saying so; `talia update` asks, also with `--yes`.
+- A download that breaks off is not tried again or gone on with.
+- It does not look whether the program is for this computer before installing; `scripts/install` runs it
+  before it switches to it.
+- python reads the archive and then the system's `tar` unpacks it, where `talia update` hashes and
+  unpacks through one open file. The folder is the person's alone.
+
+**A service built from source before the downloads held `scripts/`** cannot go back by itself from one
+that does not start: the installer that is compiled into it takes `scripts` for somebody's and refuses, so
+the new version stays installed and the service stopped. The way out is
+`~/.local/share/talia-apps/<new>/scripts/install ~/.local/share/talia-apps/<old>` and `service restart`.
 
 ## Updating a downloaded talia
 

@@ -67,12 +67,18 @@ def other_in(folder):
     """Something in the folder of a version that is no part of it, a database or a
     repository of somebody for example, or what cannot be read. None: there is nothing."""
     unread = []
+    scripts = os.path.join(folder, "scripts")
     for at, folders, files in os.walk(folder, onerror=lambda error: unread.append(error.filename)):
         if unread:
             break
         for name in sorted(folders + files):
+            if at == folder:
+                known = name in PARTS
+            else:
+                # Of `scripts` a version has the installer alone: the rest is somebody's.
+                known = at != scripts or name == "install" and name in files
             # Finder leaves one wherever somebody has looked.
-            known = at != folder or name in PARTS or name == ".DS_Store" and name in files
+            known = known or name == ".DS_Store" and name in files
             if not known or ".sqlite" in name or name.endswith(".db") or name == ".git":
                 return os.path.join(at, name)
     return unread[0] if unread else None

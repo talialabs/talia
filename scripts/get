@@ -16,6 +16,8 @@
 
 get_talia() {
   set -eu
+  # It would change what `tar` does with the archive.
+  unset TAR_OPTIONS
 
   say() { printf '%s\n' "$@" >&2; }
   fail() {
@@ -95,19 +97,23 @@ get_talia() {
   fi
   channel=${channel:-stable}
 
-  # Ours alone, and gone however this ends.
+  # Ours alone, and gone when this ends, unless it is killed outright.
   folder=''
   stopped() {
+    # There may be nobody left to tell.
+    trap '' PIPE
     if [ -e "$app/talia" ]; then
-      say '' 'Stopped. talia is installed, in ~/.local/share/talia-app.'
+      say '' 'Stopped. talia is installed, in ~/.local/share/talia-app.' || :
     else
-      say '' 'Stopped: talia is not installed.'
+      say '' 'Stopped: talia is not installed.' || :
     fi
     exit "$1"
   }
   trap 'if [ -n "$folder" ]; then rm -rf "$folder"; fi' EXIT
   trap 'stopped 129' HUP
   trap 'stopped 130' INT
+  trap 'stopped 131' QUIT
+  trap 'stopped 141' PIPE
   trap 'stopped 143' TERM
   folder=$(mktemp -d "$HOME/.talia-get.XXXXXX") || fail "no folder could be made in $HOME: is the disk full?"
   chmod 700 "$folder"
@@ -225,6 +231,9 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError):
     out=$($sha256 <"$1") || fail "$sha256 failed"
     printf '%s' "${out%% *}"
   }
+  case $version in
+    *-preview.*) say "talia $version is a preview, which neither channel gets by itself." ;;
+  esac
   say "Fetching talia $version for $platform..."
   room $((size * 8))
   fetch "$releases/assets/$sums" "$folder/sums" application/octet-stream "$sums_size" "SHA256SUMS is gone"
@@ -288,8 +297,8 @@ print(total)
     cat "$folder/said" >&2
     exit 1
   fi
-  # The rest of what it says is about a talia that was here before.
-  grep -E '^(Installed|Note:)' "$folder/said" || true
+  # Also what it did with versions that were left here; the rest is for who updates.
+  grep -E '^(Installed|Note:|Kept|Removed)' "$folder/said" || true
   [ -e "$app/talia" ] || fail "its installer did not put it in ~/.local/share/talia-app"
   cat <<'END'
 
