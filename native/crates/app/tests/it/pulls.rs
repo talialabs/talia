@@ -259,8 +259,10 @@ fn the_mark_of_a_stack_opens_its_layers_and_a_layer_its_page() {
     // Asked again, the last answer stays, and a refusal is said beside it.
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
+    assert!(runtime.find("pull-menu").is_none());
     press(&mut runtime, mark);
-    assert!(says(&runtime, "Refreshing…") && runtime.find(top).is_some());
+    assert!(runtime.find(top).is_some());
+    assert!(says(&runtime, "Refreshing…"));
     let main = runtime.state.main_mut().expect("the main screen");
     let refused = Refusal {
         tag: String::new(),
