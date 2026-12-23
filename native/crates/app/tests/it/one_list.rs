@@ -409,3 +409,37 @@ fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
 }
+
+#[test]
+fn a_row_has_the_icon_of_its_servers_machine() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    // What a server finds is the machine the test runs on, so each is told.
+    let choose_icon = |server: &Server, kind: &str| {
+        tokio.block_on(async {
+            let session = server.pair().await;
+            let payload = serde_json::json!({"patch": {"environmentIcon": kind}});
+            talia_native_testing::call(&session, "server.updateSettings", &payload).await;
+        });
+    };
+    choose_icon(&a, "laptop");
+    choose_icon(&b, "linux");
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "each row's own icon", |runtime| {
+        runtime.find("one/card/machine-laptop").is_some()
+            && runtime.find("two/card/machine-linux").is_some()
+    });
+    // A row of the server that is not shown is drawn anew when its icon is changed.
+    choose_icon(&a, "mac-studio");
+    until(&mut runtime, "the new icon", |runtime| {
+        runtime.find("one/card/machine-mac-studio").is_some()
+    });
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}

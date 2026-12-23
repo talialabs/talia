@@ -5,11 +5,13 @@
 use std::sync::Arc;
 
 use rune::{
+    Icon,
     Drag, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
     icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
@@ -318,7 +320,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &thread.provider,
                         &when,
                         &counted,
-                        &main.environment,
+                        (&main.environment, main.server_config().machine()),
                         (&marks, thread.glance.subagents),
                     ),
                     (
@@ -366,7 +368,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         };
                         let card = card(
                             look,
-                            &main.environment,
+                            (&main.environment, main.server_config().machine()),
                             row,
                             &when,
                             &marks,
@@ -636,7 +638,7 @@ struct Buttons {
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
-    environment: &str,
+    (environment, machine): (&str, Machine),
     it: Row,
     when: &str,
     marks: &Marks,
@@ -737,7 +739,10 @@ fn card(
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(icon(&icons::CLOUD, 14.0).color(look.muted))
+                .child(
+                    el().key(format!("machine-{}", machine.wire()))
+                        .child(icon(machine_sign(machine), 14.0).color(look.muted)),
+                )
                 .child(
                     text(environment)
                         .font(TINY)
@@ -754,6 +759,19 @@ fn card(
                 .child(agent),
         );
     surface(look, body, it)
+}
+
+/// The icon of a kind of machine (`EnvironmentMachineIcon`).
+const fn machine_sign(machine: Machine) -> &'static Icon {
+    match machine {
+        Machine::Server => &icons::SERVER,
+        Machine::Cloud => &icons::CLOUD,
+        Machine::Linux => &icons::LINUX,
+        Machine::Desktop => &icons::MONITOR,
+        Machine::Laptop => &icons::LAPTOP,
+        Machine::MacMini => &icons::MAC_MINI,
+        Machine::MacStudio => &icons::MAC_STUDIO,
+    }
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
