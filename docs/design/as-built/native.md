@@ -2448,14 +2448,15 @@ In a list with headings, a thread is dragged within its group, into it and out o
 it, and a heading takes its group along, by the web app's rules
 (`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
 lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
-shelf on. The web app also drags to and from Settled and Snoozed, and this app
-does not. An empty Pinned block with no pinned row has no drop target.
+shelf on. Rows are also dragged to and from Settled and Snoozed, with headings and
+without, and where nothing is pinned "Drop to pin" lies over the search field while
+a row is held.
 
-Missing: "Custom…" snooze is offered only when a group's threads are all on one
-server, and its refusals are said thread by thread (a preset's are said once, with
-a count). The Labs warning is not drawn over the blurred rows. "Background
-compaction" is left off: the server obeys it, this app does not read it. No group
-command has been tried against a real server.
+"Custom…" snooze of a group works over several servers, its refusals said once.
+Labs has "Background compaction", which the server obeys. Missing: the Labs warning
+is not drawn over the blurred rows, and a group keeps its old place until the
+server answers. Against a real server, a test covers a group's icon and one drag to
+pin; no other group command has been tried there.
 
 ## Where the session's token goes
 

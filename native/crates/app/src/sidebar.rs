@@ -15,6 +15,7 @@ use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread_groups::Part;
+use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
@@ -106,6 +107,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         let lines = app.group_lines(main, &listed, Section::Active);
         cards("threads", listed, lines, 0, dark)
     };
+    let places = if searching {
+        Vec::new()
+    } else {
+        app.drop_places(main)
+    };
+    let empty = |marker: Marker| {
+        let line = app.dragged_to(marker);
+        { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
+    };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
             [
@@ -117,7 +127,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             .filter(|(_, section)| shelved || *section != Section::Working)
             .filter_map(|(which, section)| {
                 let threads = these(&|row| row.section == section);
-                shelf(app, main, which, threads, dark)
+                let settled = (shelved && matches!(which, Shelf::Settled)).then(|| {
+                    let line = app.dragged_to(Marker::SettledHeader);
+                    (places.contains(&Marker::SettledHeader), line)
+                });
+                shelf(app, main, which, threads, settled, dark)
             })
             .flatten(),
         )
@@ -130,7 +144,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .role("navigation")
         .label("Threads")
         .child(header(look, main))
-        .child(search(app, look, main))
+        // The place to pin lies over the search field: nothing under the pointer moves.
+        .child(
+            col()
+                .child(search(app, look, main))
+                .children(empty(Marker::PinnedHeader).map(|place| {
+                    let over = col().absolute(8.0, 0.0).w(width(main, window) - 16.0);
+                    over.fill(look.raised).radius(8.0).child(place)
+                })),
+        )
         .child(
             col()
                 .key("thread-list")
@@ -145,7 +167,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .children(drafts_view::rows(look, main, &drafts, |thread| {
                     app.row_hint(app.shown_server(), thread)
                 }))
-                .child(list),
+                .child(list)
+                .children(empty(Marker::ActivePlaceholder)),
         )
         .children(shelves)
         .children(updates_view::sidebar(look, main))
@@ -385,13 +408,14 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let draft = main.unsent_mark(&thread.id);
-                // Only the pinned and active rows are arranged, and only where they stand alone:
-                // a place is worked out from the rows beside it.
-                let active = thread.section == Section::Active
-                    && (app.main())
-                        .is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
-                let (lifted, line) = if active {
-                    app.dragged(server, &thread.id, index)
+                // Rows are arranged only where the pinned and active stand alone: a place is worked
+                // out from the rows beside it.
+                let shelved =
+                    (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+                let active = shelved && thread.section == Section::Active;
+                let settled = shelved && thread.section == Section::Settled;
+                let (lifted, line) = if shelved && thread.section != Section::Working {
+                    app.dragged(server, &thread.id)
                 } else {
                     (false, None)
                 };
@@ -459,8 +483,15 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             draft,
                         };
                         let slim = slim(look, sign, row, &when, &marks, title);
-                        let line = col().h(SLIM_PITCH).py(2.0).child(marked(slim));
-                        thread_groups_view::member(look, line, member, tint)
+                        let slim = marked(slim);
+                        let slim = if lifted { slim.opacity(0.5) } else { slim };
+                        let line = col().h(SLIM_PITCH).py(2.0).child(slim);
+                        let line = thread_groups_view::member(look, line, member, tint);
+                        if settled {
+                            takes_place(line, Marker::SettledHeader)
+                        } else {
+                            line
+                        }
                     } else {
                         let row = Row {
                             thread,
@@ -524,6 +555,7 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
                 server: &over_server,
                 thread: &over_thread,
                 heading: None,
+                marker: None,
                 y: point.y,
             });
             app.aim_row(over);
@@ -533,9 +565,47 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
                 server: &server,
                 thread: &thread,
                 heading: None,
+                marker: None,
                 y: point.y,
             });
         })
+}
+
+/// A place with no thread of its own where what is dragged can be let go.
+pub(crate) fn takes_place(place: El, marker: Marker) -> El {
+    let over = move |y| Over {
+        server: "",
+        thread: "",
+        heading: None,
+        marker: Some(marker),
+        y,
+    };
+    place
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+            app.aim_row(hover.point().map(|point| over(point.y)));
+        })
+        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+            app.drop_row(over(point.y));
+        })
+}
+
+/// The room the list makes for a row in a block that has none.
+fn empty_place(look: &Look, marker: Marker, line: Option<&Line>) -> El {
+    let words = if marker == Marker::PinnedHeader {
+        "Drop to pin"
+    } else {
+        "Drop here"
+    };
+    let place = row()
+        .key(words)
+        .h(SLIM_PITCH)
+        .items_center()
+        .justify_center()
+        .role("listitem")
+        .label(words)
+        .child(text(words).font(TINY_MEDIUM).color(look.muted))
+        .children(line.map(|line| drop_line(look, line, SLIM_PITCH)));
+    takes_place(place, marker)
 }
 
 /// Between two cards, where the dragged one goes.
@@ -582,9 +652,17 @@ enum Shelf {
 
 /// A heading with the number of threads under it, and them when it is open. It is open as the user
 /// left it, else when the open thread is in it.
-fn shelf(app: &App, main: &Main, which: Shelf, threads: Threads, dark: bool) -> Option<[El; 2]> {
+fn shelf(
+    app: &App,
+    main: &Main,
+    which: Shelf,
+    threads: Threads,
+    // Where a row is dragged to settle it: whether the shelf shows with none, and its line.
+    settled: Option<(bool, Option<Line>)>,
+    dark: bool,
+) -> Option<[El; 2]> {
     let look = app.look(dark);
-    if threads.is_empty() {
+    if threads.is_empty() && !settled.as_ref().is_some_and(|it| it.0) {
         return None;
     }
     let (name, asked) = match which {
@@ -633,6 +711,13 @@ fn shelf(app: &App, main: &Main, which: Shelf, threads: Threads, dark: bool) -> 
                 .color(look.section),
         )
         .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
+    let heading = match settled {
+        Some((_, line)) => takes_place(
+            heading.children(line.map(|line| drop_line(look, &line, 33.0))),
+            Marker::SettledHeader,
+        ),
+        None => heading,
+    };
     let body = if open {
         let pitch = match which {
             Shelf::Working => PITCH,
