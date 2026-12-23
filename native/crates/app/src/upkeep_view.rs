@@ -563,7 +563,7 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
                 setting_noted(
                     look,
                     "Branch prefix",
-                    "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+                    "For example, talia or talia/ produces talia/add-search. Leave empty for no prefix.",
                     source(look, main, "branchNamePrefix"),
                     reset,
                     vec![locked(field, why.as_deref())],

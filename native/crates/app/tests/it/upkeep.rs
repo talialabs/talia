@@ -237,6 +237,14 @@ fn a_custom_age_is_saved_when_a_number_is_typed() {
 }
 
 #[test]
+fn the_prefix_example_does_not_name_the_other_app() {
+    let mut runtime = scene("settings-worktrees");
+    show(&mut runtime, "row-branch-prefix");
+    let said = said(&runtime);
+    assert!(said.contains("produces talia/add-search"), "{said}");
+}
+
+#[test]
 fn a_typed_prefix_is_taken_back_by_escape_and_saved_by_return() {
     let mut runtime = scene("settings-worktrees");
     click(&mut runtime, "branch-prefix");
