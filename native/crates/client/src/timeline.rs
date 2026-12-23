@@ -28,6 +28,11 @@ pub enum Row {
         /// The last of them went wrong.
         failed: bool,
     },
+    /// A thread the turn made, shown again under its answer.
+    Card {
+        key: String,
+        item: Arc<Item>,
+    },
     /// The same while the turn runs: the latest step stands for all of them.
     Live {
         key: String,
@@ -67,6 +72,7 @@ impl Row {
             Self::Older(_) => "older",
             Self::Item(item) | Self::Answer(item) | Self::Member(item) => &item.id,
             Self::Fold { key, .. }
+            | Self::Card { key, .. }
             | Self::Group { key, .. }
             | Self::Live { key, .. }
             | Self::More { key, .. } => key,
@@ -457,6 +463,18 @@ fn segment_rows(
         .iter()
         .rposition(|item| matches!(item.kind, Kind::Assistant { .. }));
     let in_sight = agents_in_sight(segment, asking);
+    // Under the answer stands a card for each thread the turn made.
+    let cards = |rows: &mut Vec<Row>| {
+        let made = segment.iter().filter(|item| answer.is_some() && is_created(item));
+        rows.extend(made.map(|item| Row::Card {
+            key: format!("card:{}", item.id),
+            item: Arc::clone(item),
+        }));
+    };
+    // What was made after the answer has only its card.
+    let after = |index: usize| {
+        is_created(&segment[index]) && answer.is_some_and(|answer| index > answer)
+    };
     let hides = |index: usize| {
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
@@ -474,7 +492,9 @@ fn segment_rows(
         work && !kept && answer.is_none_or(|answer| index < answer)
     };
     if !(0..segment.len()).any(hides) {
-        return all(rows);
+        let flat = segment.iter().enumerate().filter(|(index, _)| !after(*index));
+        rows.extend(flat.map(|(_, item)| Row::Item(Arc::clone(item))));
+        return cards(rows);
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
@@ -488,10 +508,15 @@ fn segment_rows(
         diff,
     });
     for (index, item) in segment.iter().enumerate().skip(woke) {
-        if is_open || !hides(index) {
+        if !after(index) && (is_open || !hides(index)) {
             rows.push(Row::Item(Arc::clone(item)));
         }
     }
+    cards(rows);
+}
+
+fn is_created(item: &Item) -> bool {
+    matches!(item.kind, Kind::Created { .. })
 }
 
 fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) -> String {
@@ -520,6 +545,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::Author;
     use crate::requests::{Approval, Waiting};
     use crate::thread::{Status, ToolKind};
 
@@ -541,6 +567,8 @@ mod tests {
             attachments: Vec::new(),
             context: serde_json::Value::Null,
             retried: false,
+            author: Author::You,
+            fresh: false,
         };
         item(id, run, kind)
     }
@@ -755,6 +783,8 @@ mod tests {
                 attachments: Vec::new(),
                 context: serde_json::Value::Null,
                 retried: false,
+                author: Author::You,
+                fresh: false,
             };
             item(id, run, kind)
         };

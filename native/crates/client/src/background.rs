@@ -474,6 +474,20 @@ pub struct Wake {
     /// The server's own line, by which the message that woke the agent is found.
     pub summary: String,
     pub body: String,
+    /// The subagent's thread it can open.
+    pub child: Option<String>,
+    /// The pull requests a watch tells of.
+    pub pulls: Vec<PullNews>,
+}
+
+/// What a watch tells of one pull request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullNews {
+    pub number: u64,
+    /// The phrases after its number, and whether each tells of a failure.
+    pub facts: Vec<(String, bool)>,
+    /// Its checks and comments, from the message.
+    pub detail: Option<String>,
 }
 
 impl Wake {
@@ -483,14 +497,24 @@ impl Wake {
             "background_command" => "command",
             source => source,
         };
+        let pulls = match source {
+            "monitor" => pull_news(summary),
+            _ => Vec::new(),
+        };
+        let words = match pulls.len() {
+            0 | 1 => woke(source, outcome, summary, detail),
+            _ => Some(several(&pulls)),
+        };
         Self {
-            words: woke(source, outcome, summary, detail).unwrap_or_else(|| summary.to_owned()),
+            words: words.unwrap_or_else(|| summary.to_owned()),
             source: source.to_owned(),
             failed: outcome == "failed",
             summary: summary.to_owned(),
             body: { detail.filter(|detail| !detail.trim().is_empty()) }
                 .unwrap_or(summary)
                 .to_owned(),
+            child: None,
+            pulls,
         }
     }
 }
@@ -572,6 +596,73 @@ fn woke(source: &str, outcome: &str, summary: &str, detail: Option<&str>) -> Opt
         words.push_str(subject);
     }
     Some(words)
+}
+
+/// The sections of a watch's summary, `#12: checks failed; #13: merged`; none when one of them
+/// has another shape (`pullRequestSections`).
+fn pull_news(summary: &str) -> Vec<PullNews> {
+    let section = |part: &str| {
+        let (number, facts) = part.strip_prefix('#')?.split_once(": ")?;
+        let fact = |fact: &str| match fact {
+            "checks finished" => ("checks still failing".to_owned(), true),
+            "checks await approval" => ("checks need approval".to_owned(), false),
+            "checks failed" | "merge conflict" | "removed from merge queue" => {
+                (fact.to_owned(), true)
+            }
+            fact => (fact.to_owned(), false),
+        };
+        Some(PullNews {
+            number: number.parse().ok()?,
+            facts: facts.split(", ").map(fact).collect(),
+            detail: None,
+        })
+    };
+    let sections: Option<Vec<PullNews>> = summary.split("; ").map(section).collect();
+    sections.unwrap_or_default()
+}
+
+/// Several pull requests read as a count per fact.
+fn several(pulls: &[PullNews]) -> String {
+    const COUNTS: [(&[&str], &str, &str); 10] = [
+        (&["checks failed", "checks still failing"], "failed", "failed"),
+        (&["merge conflict"], "with conflicts", "with conflicts"),
+        (&["removed from merge queue"], "out of the merge queue", "out of the merge queue"),
+        (&["rebase required"], "needs a rebase", "need a rebase"),
+        (&["checks need approval"], "needs approval", "need approval"),
+        (&["new comments"], "with new comments", "with new comments"),
+        (&["checks passed"], "passed", "passed"),
+        (&["no checks reported"], "without checks", "without checks"),
+        (&["merged"], "merged", "merged"),
+        (&["closed"], "closed", "closed"),
+    ];
+    let counts = COUNTS.iter().filter_map(|(facts, one, more)| {
+        let has = |pull: &&PullNews| {
+            { pull.facts.iter() }.any(|(fact, _)| facts.contains(&fact.as_str()))
+        };
+        let count = pulls.iter().filter(has).count();
+        let words = if count == 1 { one } else { more };
+        (count > 0).then(|| format!("{count} {words}"))
+    });
+    let counts = counts.collect::<Vec<_>>().join(", ");
+    let head = format!("{} pull requests", pulls.len());
+    if counts.is_empty() {
+        head
+    } else {
+        format!("{head}: {counts}")
+    }
+}
+
+/// The list of checks and comments under one pull request (`wakePullRequestDetail`).
+#[must_use]
+pub fn pull_detail(told: &str, number: u64) -> Option<String> {
+    let head = format!("Update on pull request #{number} ");
+    let mut lines = told.lines().skip_while(|line| !line.starts_with(&head));
+    lines.next()?;
+    let listed = lines
+        .take_while(|line| !line.starts_with("Update on pull request #"))
+        .filter(|line| line.trim_start_matches(' ').starts_with("- ") && !line.starts_with("   "));
+    let listed = listed.collect::<Vec<_>>().join("\n");
+    (!listed.is_empty()).then_some(listed)
 }
 
 /// The update of one watched pull request; several keep the server's words.
@@ -947,6 +1038,22 @@ mod tests {
         );
         assert_eq!(cut.words, "Subagent finished: Look at the files");
         assert_eq!(cut.body, "Look at the files\nthen report");
+    }
+
+    #[test]
+    fn a_watch_of_several_pull_requests_is_counted() {
+        let summary = "#4: checks failed, new comments; #5: merged; #6: checks finished";
+        let wake = Wake::of("monitor", "updated", summary, None);
+        assert_eq!(
+            wake.words,
+            "3 pull requests: 2 failed, 1 with new comments, 1 merged"
+        );
+        assert_eq!(wake.pulls[2].facts, [("checks still failing".to_owned(), true)]);
+        let told = "Update on pull request #4 of acme:\n- unit: failed\n  - one test\n     deep\n\
+                    more\nUpdate on pull request #5 of acme:\nIt was merged.";
+        let listed = Some("- unit: failed\n  - one test".to_owned());
+        assert_eq!(pull_detail(told, 4), listed);
+        assert_eq!(pull_detail(told, 5), None);
     }
 
     #[test]

@@ -118,6 +118,8 @@ mod tests {
                 attachments: vec![json!({"type": "image", "id": "a1"})],
                 context: json!([{"type": "quote", "text": "line 4182"}]),
                 retried: false,
+                author: Default::default(),
+                fresh: false,
             },
             message: None,
         };
