@@ -810,6 +810,23 @@ fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
     assert!(read(&runtime), "its rows are gone");
 }
 
+/// "Save again" on the message of a server without the keyboard is heard.
+#[test]
+fn save_again_is_heard_on_a_server_beside() {
+    let mut runtime = crate::scene("two-servers");
+    let pane = { runtime.state.machines.parked("env-tower") }
+        .expect("beside it")
+        .keyboard_pane();
+    runtime.update(|app, _| {
+        app.main_with_mut(pane).expect("it").save_again = true;
+    });
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    let there = runtime.state.main_with(pane).expect("it");
+    assert!(!there.save_again);
+}
+
 /// Presses the secondary button on what stands in this server's pane.
 fn secondary(two: &mut Two, at: usize, path: &str) {
     let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));
