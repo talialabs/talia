@@ -1045,6 +1045,23 @@ impl Main {
         Pressed::Done
     }
 
+    /// Whether the answer to the page's prompt was written over.
+    pub(super) fn answers_page(&self) -> bool {
+        self.page.live.as_ref().is_some_and(|live| {
+            let dialog = live.control.as_ref().and_then(|one| one.dialog.as_ref());
+            dialog.is_some_and(|one| one.kind == "prompt" && *live.answer.text != *one.default)
+        })
+    }
+
+    /// Puts the page's own words back.
+    pub(super) fn wipe_page_answer(&mut self) {
+        if let Some(live) = &mut self.page.live {
+            let dialog = live.control.as_ref().and_then(|one| one.dialog.as_ref());
+            let default = dialog.map(|one| one.default.clone()).unwrap_or_default();
+            live.answer = TextEdit::new(default);
+        }
+    }
+
     /// Answers the page's question.
     pub fn answer_browser_dialog(&mut self, accept: bool) {
         let text = self.page.live.as_ref().and_then(|live| {
