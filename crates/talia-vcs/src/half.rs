@@ -21,6 +21,12 @@ const WAIT: &str = "If git is still at work there, wait for it.";
 /// How long a creation of this server's is waited for: a filter that hangs must
 /// not hold every terminal and git action for good.
 const CREATION_WAIT: Duration = Duration::from_secs(30);
+/// Said of one that this server is still making: no command, which would take
+/// it from under the making.
+const STILL_MADE: &str = "This worktree is still being made. Try again when it is done.";
+
+/// This server was still making it after [`CREATION_WAIT`].
+struct StillMade;
 
 /// An unfinished worktree, as git has it.
 #[derive(Clone)]
@@ -151,8 +157,10 @@ impl Services {
     /// is in. Waits first while this server is still making that.
     pub(crate) async fn unfinished_in(&self, folder: &Path) -> Option<String> {
         let at = folder.to_owned();
-        let Some(half) = self.settled(move || half_around(&at)).await else {
-            return self.unfinished_left(folder).await;
+        let half = match self.settled(move || half_around(&at)).await {
+            None => return self.unfinished_left(folder).await,
+            Some(Err(StillMade)) => return Some(STILL_MADE.to_owned()),
+            Some(Ok(half)) => half,
         };
         let makes_it = self.is_managed_worktree(&half.at.to_string_lossy()).await;
         let again = match makes_it {
@@ -213,7 +221,9 @@ impl Services {
         let common = self.git_folder_of(repository).await.ok()?;
         let (repository, worktree) = (repository.to_owned(), worktree.to_owned());
         let half = self.settled(move || half_gone(&common, &repository, &worktree));
-        let half = half.await?;
+        let Ok(half) = half.await? else {
+            return Some(STILL_MADE.to_owned());
+        };
         // git removes no worktree from a folder that has no checkout in it.
         let in_the_way = match tokio::fs::symlink_metadata(&half.at).await {
             Ok(_) => "Move that folder away, then ",
@@ -226,20 +236,20 @@ impl Services {
         ))
     }
 
-    /// What `look` finds once no creation of this server is at work on it, or
-    /// after [`CREATION_WAIT`], whose sentence says to wait.
+    /// What `look` finds once no creation of this server is at work on it.
     async fn settled(
         &self,
         look: impl Fn() -> Option<Half> + Clone + Send + 'static,
-    ) -> Option<Half> {
+    ) -> Option<Result<Half, StillMade>> {
         let half = looked(look.clone()).await?;
         let Some(branch) = half.branch() else {
-            return Some(half);
+            return Some(Ok(half));
         };
         let git = &self.workflow.git;
         let over = git.creation_over(&half.repository, &branch);
+        let waited = tokio::time::timeout(CREATION_WAIT, over).await;
         // Over or not, what is there now is what counts.
-        let _ = tokio::time::timeout(CREATION_WAIT, over).await;
-        looked(look).await
+        let half = looked(look).await?;
+        Some(waited.map(|()| half).map_err(|_| StillMade))
     }
 }

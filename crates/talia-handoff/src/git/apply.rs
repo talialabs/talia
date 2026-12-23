@@ -23,6 +23,9 @@ const STOPPED: &str = "This environment is stopping.";
 /// The lock on a worktree that is being filled, in the form that `talia-vcs`
 /// takes for this server's.
 const FILLING: &str = "t3-create-handoff";
+/// The key, beside those of the repositories, that is held while a worktree's
+/// folder is chosen and added. No path.
+const FOLDERS: &str = "arrival folders";
 
 pub(crate) struct ApplyRequest<'a> {
     pub repo_root: &'a str,
@@ -175,6 +178,29 @@ impl PartialEq for Refusal {
     }
 }
 
+/// The folder below `parent` that the worktree of a move goes to: named after
+/// the branch, and after the move too where that one is taken. It says so only
+/// about now: ask it under the lock that the worktree is added under.
+pub(super) fn folder_below(parent: &Path, root: &Path, request: &ApplyRequest<'_>) -> PathBuf {
+    // Stored worktree paths are trimmed, so the folder must not end in space
+    // the branch keeps.
+    let branch = request.bundle.branch.as_deref().unwrap_or_default();
+    let trimmed = branch.replace('/', "-");
+    let trimmed = talia_prims::js::trim(&trimmed);
+    let name = match trimmed {
+        "" | "." | ".." => format!("handoff-{}", request.handoff_id),
+        name => name.to_owned(),
+    };
+    let repository = root.file_name().unwrap_or_default();
+    let preferred = parent.join(repository).join(&name);
+    // An earlier move of the branch may still have its checkout there.
+    if preferred.symlink_metadata().is_err() {
+        return preferred;
+    }
+    let short = request.handoff_id.get(..8).unwrap_or(request.handoff_id);
+    parent.join(repository).join(format!("{name}-{short}"))
+}
+
 impl Moves {
     /// The folder the worktree of a move goes to, or a refusal.
     fn checkout_folder(&self, root: &Path, request: &ApplyRequest<'_>) -> Result<PathBuf, Refusal> {
@@ -197,23 +223,7 @@ impl Moves {
                 "This environment's worktree location is not usable. Fix it in Settings → Storage.",
             )
         })?;
-        // Stored worktree paths are trimmed, so the folder must not end in
-        // space the branch keeps.
-        let branch = request.bundle.branch.as_deref().unwrap_or_default();
-        let trimmed = branch.replace('/', "-");
-        let trimmed = talia_prims::js::trim(&trimmed);
-        let name = match trimmed {
-            "" | "." | ".." => format!("handoff-{}", request.handoff_id),
-            name => name.to_owned(),
-        };
-        let repository = root.file_name().unwrap_or_default();
-        let preferred = parent.join(repository).join(&name);
-        // An earlier move of the branch may still have its checkout there.
-        if preferred.symlink_metadata().is_err() {
-            return Ok(preferred);
-        }
-        let short = request.handoff_id.get(..8).unwrap_or(request.handoff_id);
-        Ok(parent.join(repository).join(format!("{name}-{short}")))
+        Ok(folder_below(&parent, root, request))
     }
 
     pub async fn apply(&self, request: ApplyRequest<'_>) -> Result<Applied, Refusal> {
@@ -622,10 +632,6 @@ pub(super) async fn apply_in(
     let bundle = request.bundle_path.to_str();
     let bundle = bundle.ok_or_else(|| refused(NO_SNAPSHOT))?;
     fetch_base(&repo, &root, bundle, sent.branch.as_deref()).await?;
-    let folder = folder_in(&root)?;
-    let folder_name = folder
-        .to_str()
-        .ok_or_else(|| refused("git worktree failed."))?;
     let temporary =
         ["snapshot", "index", "branches"].map(|name| temporary_ref(request.handoff_id, name));
     let mut undo = Undo {
@@ -639,16 +645,26 @@ pub(super) async fn apply_in(
         // Also before any branch is touched.
         let modules = checkout_modules::plan(&repo, &root, request).await?;
         let private = sent_private(&repo, &root, bundle, request).await?;
+        // The folder is chosen under the lock that it is added under: two of one
+        // branch would choose the same, and the second would take the first one's
+        // half checkout for one that was cut off. Repositories of one name share
+        // their folders, so theirs is not enough.
+        let choosing = repositories.lock(FOLDERS.to_owned()).await;
         let held = repositories.lock(common_dir.clone()).await;
-        let branch = add_worktree(&mut undo, &repo, request, folder_name, &private).await?;
-        drop(held);
-        let as_stored = check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
-        Ok((branch, as_stored, private.unnamed))
+        let folder = folder_in(&root)?;
+        let folder_name = folder.to_str();
+        let folder_name = folder_name.ok_or_else(|| refused("git worktree failed."))?;
+        let folder_name = folder_name.to_owned();
+        let branch = add_worktree(&mut undo, &repo, request, &folder_name, &private).await?;
+        drop((held, choosing));
+        let folder = Path::new(&folder_name);
+        let as_stored = check_out(&repo, folder, request, &modules, staged.as_deref()).await?;
+        Ok((folder_name, branch, as_stored, private.unnamed))
     }
     .await;
     match done {
-        Ok((branch, as_stored, unnamed_private)) => {
-            let unlock = ["worktree", "unlock", folder_name];
+        Ok((folder_name, branch, as_stored, unnamed_private)) => {
+            let unlock = ["worktree", "unlock", &folder_name];
             if let Err(error) = undo.repo.run(&root, &unlock).await {
                 tracing::warn!(%error, "an arrived worktree stays locked");
             }
@@ -656,7 +672,7 @@ pub(super) async fn apply_in(
                 let _ = undo.repo.run(&root, &["update-ref", "-d", name]).await;
             }
             Ok(Applied {
-                worktree_path: folder_name.to_owned(),
+                worktree_path: folder_name,
                 branch,
                 as_stored,
                 unnamed_private,
