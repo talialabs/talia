@@ -13,6 +13,7 @@ use crate::app::tools::{Editor, Field, Mode, Signer, Step};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pane_view::Asked;
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, words};
 
@@ -851,13 +852,10 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
 
 /// Opens the sign-in page. The link holds secrets of the attempt, so Rune keeps it out of its logs.
 fn open_page(app: &mut App, tx: &mut Tx, page: &str) {
-    let asked_from = app.place();
+    let from = Asked::from(app.main());
     let asked = tx.open_url_redacted_then(page, move |app: &mut App, result, _| {
-        if result.is_err()
-            && app.place() == asked_from
-            && let Some(main) = app.main_mut()
-        {
-            main.mcp_page_not_opened();
+        if result.is_err() {
+            from.there(app, Main::mcp_page_not_opened);
         }
     });
     if asked.is_err()

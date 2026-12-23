@@ -261,19 +261,16 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
     let Some((name, bytes)) = app.main().and_then(Main::saved_picture) else {
         return;
     };
-    let asked_from = app.place();
+    // It was asked for on the server the picture is of, whichever has the keyboard by then.
+    let asked = pane_view::Asked::from(app.main());
     let options = FileDialogOptions {
         title: "Save image".to_owned(),
         file_name: Some(name),
         ..FileDialogOptions::default()
     };
     tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-        // It was asked for on the server the picture is of.
-        if app.place() != asked_from {
-            return;
-        }
-        if let (Some(main), Ok(Some(path))) = (app.main_mut(), chosen) {
-            main.save_picture_to(&path, bytes);
+        if let Ok(Some(path)) = chosen {
+            asked.there(app, |main| main.save_picture_to(&path, bytes));
         }
     });
 }
