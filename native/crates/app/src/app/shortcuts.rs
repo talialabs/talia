@@ -681,7 +681,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.release_undo_keys();
         }
     }
-    let by_list = several || app.lists_groups();
+    let by_list = several || app.lists_groups() || app.lists_folders();
     // Behind the welcome no command runs: nothing of what it would change is seen.
     let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;

@@ -19,8 +19,10 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
 use talia_native_client::threads::snooze::{self, Preset};
 
+use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
+use super::tidy;
 use super::{App, Main};
 use crate::app::notices::Notice;
 
@@ -108,6 +110,11 @@ pub(crate) enum Entry {
     Head(Arc<Head>),
     /// The thread at this place of those of the block.
     Row(usize),
+    /// A project folder's heading, its thread at this place of those of the list, and its "Show
+    /// more" (`app/folders.rs`).
+    Folder(Arc<folders::Folder>),
+    Folded(usize),
+    More(Arc<folders::Folder>),
 }
 
 /// One thread, and the group it was in.
@@ -364,7 +371,7 @@ impl App {
             .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
             .collect();
         dragged(&mut listed);
-        if !main.device().on("sidebarWorkingShelfEnabled") && !grouping.is_empty() {
+        if !tidy::working_shelf(main) && !grouping.is_empty() {
             listed = without_working(listed);
         }
         let placed: Vec<Placed<'_>> = { listed.iter() }

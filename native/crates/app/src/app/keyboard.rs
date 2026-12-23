@@ -3,7 +3,7 @@
 use talia_native_client::keyboard;
 use talia_native_client::shell::{self, Section};
 
-use super::Main;
+use super::{Main, folders, tidy};
 
 #[derive(Default)]
 pub struct State {
@@ -31,19 +31,27 @@ impl Main {
         // The drafts stand above them, and are not listed while a search is.
         let drafts = self.thread_query().is_empty().then(|| self.listed_drafts());
         let drafts = drafts.into_iter().flatten().map(|draft| draft.id);
-        let shelved = self.device().on("sidebarWorkingShelfEnabled");
+        let shelved = tidy::working_shelf(self);
         let listed = threads.iter().filter(|row| self.in_scope(&row.project_id));
         // Without its Working section the list holds what runs, in an order of its own.
         let (mixed, rest): (Vec<_>, Vec<_>) = listed
             .cloned()
             .partition(|row| !shelved && matches!(row.section, Section::Active | Section::Working));
+        // With folders the pinned and running threads are in the folders' order.
+        let folded = folders::on(self);
+        let top = if folded {
+            self.folder_order()
+        } else {
+            let mixed = shell::without_shelf(mixed);
+            mixed.iter().map(|row| row.id.clone()).collect()
+        };
         // The view lists the sections one after the other.
         drafts
-            .chain(shell::without_shelf(mixed).iter().map(|row| row.id.clone()))
+            .chain(top)
             .chain(
                 rest.iter()
                     .filter(|row| match row.section {
-                        Section::Active => true,
+                        Section::Active => !folded,
                         Section::Working => working,
                         Section::Snoozed => snoozed,
                         Section::Settled => settled,

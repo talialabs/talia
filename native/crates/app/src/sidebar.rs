@@ -23,6 +23,7 @@ use talia_native_client::time::{Millis, age, working};
 
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
+use crate::app::folders as app_folders;
 use crate::app::one_list::Listed;
 use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
@@ -32,6 +33,7 @@ use crate::composer;
 use crate::drafts_view;
 use crate::environments;
 use crate::find_view;
+use crate::folders_view;
 use crate::glance_view;
 use crate::group_icon_view;
 use crate::icons;
@@ -88,6 +90,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let searching = !main.thread_query().is_empty();
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
+    let folders = app_folders::on(main);
     // What is written and not sent stands above the threads, and is not searched.
     let drafts = if searching || main.hides(app.shown_server()) {
         Vec::new()
@@ -101,11 +104,20 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         && (all.is_empty() || app.narrowed(main));
     let list = if searching {
         find_view::results(app, main, dark).key("found")
-    } else if none {
-        find_view::no_threads(app, look, main)
     } else {
-        let lines = app.group_lines(main, &listed, Section::Active);
-        cards("threads", listed, lines, 0, dark)
+        let tree = folders.then(|| app.folder_tree(main, &all));
+        match tree {
+            // A folder that is kept without threads is something to see.
+            Some(tree) if !(none && tree.folders.is_empty()) => {
+                let (rows, lines) = folders_view::lines(app, main, &all, tree);
+                cards("threads", rows, Some(lines), 0, dark)
+            }
+            _ if none => find_view::no_threads(app, look, main),
+            _ => {
+                let lines = app.group_lines(main, &listed, Section::Active);
+                cards("threads", listed, lines, 0, dark)
+            }
+        }
     };
     let places = if searching {
         Vec::new()
@@ -345,7 +357,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
         .flat_map(|lines| lines.iter())
         .filter_map(|line| match line {
             Entry::Head(head) => head.group.icon.as_ref().map(|icon| (head, icon)),
-            Entry::Row(_) => None,
+            Entry::Row(_) | Entry::Folder(_) | Entry::Folded(_) | Entry::More(_) => None,
         })
         .flat_map(|(head, icon)| head.rows.iter().map(|&at| (at, icon.clone())))
         .collect();
@@ -367,7 +379,13 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     Some(Some(Entry::Head(head))) => {
                         return thread_groups_view::key(head.part, &head.group.id).into();
                     }
-                    Some(Some(Entry::Row(at))) => *at,
+                    Some(Some(Entry::Folder(folder))) => {
+                        return format!("folder:{}", folder.key).into();
+                    }
+                    Some(Some(Entry::More(folder))) => {
+                        return format!("more:{}", folder.key).into();
+                    }
+                    Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
                     Some(None) => usize::MAX,
                     None => index,
                 };
@@ -375,11 +393,19 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 key.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                let index = match lines.as_ref().map(|lines| lines.get(index)) {
+                let entry = lines.as_ref().map(|lines| lines.get(index));
+                let folded = matches!(entry, Some(Some(Entry::Folded(_))));
+                let index = match entry {
                     Some(Some(Entry::Head(head))) => {
                         return thread_groups_view::heading(app, head, &threads, dark);
                     }
-                    Some(Some(Entry::Row(at))) => *at,
+                    Some(Some(Entry::Folder(folder))) => {
+                        return folders_view::heading(app, folder, dark);
+                    }
+                    Some(Some(Entry::More(folder))) => {
+                        return folders_view::more(&app.look(dark), folder);
+                    }
+                    Some(Some(Entry::Row(at) | Entry::Folded(at))) => *at,
                     // The last row, which shows more.
                     Some(None) => usize::MAX,
                     None => index,
@@ -410,8 +436,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let draft = main.unsent_mark(&thread.id);
                 // Rows are arranged only where the pinned and active stand alone: a place is worked
                 // out from the rows beside it.
-                let shelved =
-                    (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+                let shelved = (app.main()).is_some_and(app_tidy::working_shelf);
                 let active = shelved && thread.section == Section::Active;
                 let settled = shelved && thread.section == Section::Settled;
                 let (lifted, line) = if shelved && thread.section != Section::Working {
@@ -422,6 +447,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let hint = app.row_hint(server, &thread.id);
                 let tinted =
                     (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+                let two = folded && (app.main()).is_some_and(app_folders::multiline);
                 let version = (
                     (
                         &thread.title,
@@ -459,6 +485,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         behind.get(&index).map(Value::to_string),
                         tinted,
                     ),
+                    (folded, two),
                 );
                 let member = it.group.is_some();
                 // A card that is dragged away goes without its group's colour.
@@ -473,7 +500,34 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let draw = |title: Option<El>| {
                     let sign = icon::of(look, main, &thread.project_id, 16.0);
                     let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
-                    if one_line {
+                    if folded {
+                        let row = Row {
+                            thread,
+                            server,
+                            shown,
+                            chosen,
+                            hint: hint.as_deref(),
+                            draft,
+                        };
+                        let line = folders_view::Folded {
+                            when: &when,
+                            marks: &marks,
+                            now: app.now,
+                            title,
+                            snoozable,
+                            held,
+                            second: two.then(|| {
+                                (main.environment.as_str(), main.server_config().machine())
+                            }),
+                        };
+                        let body = marked(folders_view::thread(look, row, line));
+                        let height = if two {
+                            folders_view::TWO
+                        } else {
+                            folders_view::ROW
+                        };
+                        col().h(height).pb(1.0).child(body)
+                    } else if one_line {
                         let row = Row {
                             thread,
                             server,
@@ -535,10 +589,12 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
             },
         );
     match estimated {
-        Some(lines) => list.virtual_row_estimates(move |_: &App, index| {
+        Some(lines) => list.virtual_row_estimates(move |app: &App, index| {
+            let two = || (app.main()).is_some_and(app_folders::multiline);
             Some(match lines.get(index) {
                 Some(Entry::Head(_)) => thread_groups_view::HEADING,
                 Some(Entry::Row(_)) | None => pitch,
+                Some(other) => folders_view::height(other, two()).unwrap_or(pitch),
             })
         }),
         None => list,
@@ -728,7 +784,7 @@ fn shelf(
             Some(lines) => { lines.iter() }
                 .map(|line| match line {
                     Entry::Head(_) => thread_groups_view::HEADING,
-                    Entry::Row(_) => pitch,
+                    _ => pitch,
                 })
                 .sum(),
             None => threads.len() as f32 * pitch,
@@ -760,19 +816,19 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
 
 /// A thread as its row shows it.
 #[derive(Clone, Copy)]
-struct Row<'a> {
-    thread: &'a ThreadRow,
+pub(crate) struct Row<'a> {
+    pub(crate) thread: &'a ThreadRow,
     /// Its server, on whose screen everything done to the row is done.
-    server: &'a Arc<str>,
-    shown: Shown,
-    chosen: bool,
+    pub(crate) server: &'a Arc<str>,
+    pub(crate) shown: Shown,
+    pub(crate) chosen: bool,
     /// The keys that open it, while they are shown.
-    hint: Option<&'a str>,
+    pub(crate) hint: Option<&'a str>,
     /// Something of it is written and not sent.
-    draft: bool,
+    pub(crate) draft: bool,
 }
 
-fn surface(look: &Look, row: El, it: Row) -> El {
+pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
     let Row {
         thread,
         server,
@@ -1047,7 +1103,7 @@ fn card(
 }
 
 /// The pen of a thread that something is written in.
-fn unsent(look: &Look) -> El {
+pub(crate) fn unsent(look: &Look) -> El {
     el().key("unsent")
         .role("img")
         .label("Unsent draft")
@@ -1068,7 +1124,13 @@ fn discard(look: &Look, server: &Arc<str>, thread: &str) -> El {
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
-fn actions(look: &Look, server: &Arc<str>, thread: &ThreadRow, snoozable: bool, draft: bool) -> El {
+pub(crate) fn actions(
+    look: &Look,
+    server: &Arc<str>,
+    thread: &ThreadRow,
+    snoozable: bool,
+    draft: bool,
+) -> El {
     let (id, of) = (thread.id.clone(), Arc::clone(server));
     let snooze = snoozable.then(|| {
         // While it says that it woke, the clock is the alarm, and its menu puts that away.

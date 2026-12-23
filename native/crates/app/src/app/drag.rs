@@ -22,6 +22,7 @@ use talia_native_client::thread_groups::{self, Part, drag as groups};
 
 use super::notices::Notice;
 use super::one_list::Listed;
+use super::tidy;
 use super::{App, Main, Screen};
 use crate::sidebar::{PITCH, ThreadDrag};
 
@@ -163,7 +164,7 @@ impl App {
     /// joins the active ones when there are none, and the settled ones when there are none.
     pub(crate) fn drop_places(&self, main: &Main) -> Vec<Marker> {
         let moving = { self.dragging.moving.as_ref() }.filter(|it| it.heading.is_none());
-        let shelved = main.device().on("sidebarWorkingShelfEnabled");
+        let shelved = tidy::working_shelf(main);
         let Some(moving) = moving.filter(|_| shelved) else {
             return Vec::new();
         };

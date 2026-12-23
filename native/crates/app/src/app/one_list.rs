@@ -14,6 +14,7 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
 use super::thread_groups::Entry;
+use super::{folders, tidy};
 use super::{App, Main, Screen};
 use crate::composer;
 
@@ -310,7 +311,7 @@ impl App {
             let drawn: HashSet<usize> = { lines.iter() }
                 .filter_map(|line| match line {
                     Entry::Row(at) => Some(*at),
-                    Entry::Head(_) => None,
+                    _ => None,
                 })
                 .collect();
             let folded = of.into_iter().enumerate();
@@ -318,12 +319,15 @@ impl App {
             hidden.extend(folded.map(|(_, it)| it.key));
         }
         // Without its Working section the list holds what runs, in an order of its own.
-        let shelved = main.device().on("sidebarWorkingShelfEnabled");
+        let shelved = tidy::working_shelf(main);
         let drawn = all.iter().filter(|it| !hidden.contains(&it.key)).cloned();
-        let (mixed, rest): (Vec<Listed>, Vec<Listed>) = drawn.partition(|it| {
+        let (mixed, mut rest): (Vec<Listed>, Vec<Listed>) = drawn.partition(|it| {
             !shelved && matches!(it.row.section, Section::Active | Section::Working)
         });
-        let mixed = if mixed.iter().any(|it| it.group.is_some()) {
+        let mixed = if folders::on(main) {
+            rest.retain(|it| it.row.section != Section::Active);
+            self.folder_rows(main, all, |key| hidden.contains(key))
+        } else if mixed.iter().any(|it| it.group.is_some()) {
             mixed
         } else {
             shell::without_shelf(mixed)
@@ -352,7 +356,7 @@ impl App {
         let keys = self.shown_jump_keys()?;
         let main = self.main()?;
         // With several servers or with groups the jump goes by the list as it is drawn.
-        let at = if self.several_servers() || self.lists_groups() {
+        let at = if self.several_servers() || self.lists_groups() || self.lists_folders() {
             (self.stops(main, &self.one_list(main)).iter())
                 .position(|(_, on, id)| **on == *server && id == thread)?
         } else if server == self.shown_server() {

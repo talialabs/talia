@@ -17,6 +17,7 @@ use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
 use crate::app::thread_groups::Beside;
 use crate::app::thread_groups::{Asks, Head};
+use crate::app::tidy as app_tidy;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sidebar::{ThreadDrag, draggable, drop_line, takes_place};
@@ -161,7 +162,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     // A heading of the pinned or the active block takes its group along when dragged, and
     // takes what is dragged over it.
     let arranged = matches!(head.part, Part::Pinned | Part::Active)
-        && (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+        && (app.main()).is_some_and(app_tidy::working_shelf);
     let (lifted, dropped) = if arranged {
         app.dragged_heading(head.part, &head.group.id)
     } else {
@@ -184,7 +185,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .child(toggle)
         .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
         .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
-    let shelved = (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+    let shelved = (app.main()).is_some_and(app_tidy::working_shelf);
     if arranged {
         takes_group_row(line, head)
     } else if shelved && head.part == Part::Settled {

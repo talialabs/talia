@@ -73,7 +73,9 @@ pub(crate) fn section(
             && one
                 .with
                 .and_then(holds)
-                .is_none_or(|other| !main.setting_value(other).is_null())
+                .is_none_or(|other| {
+                    !matches!(main.setting_value(other), Value::Null | Value::Bool(false))
+                })
     };
     rows.extend(
         TABLE
