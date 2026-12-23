@@ -188,7 +188,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         step_models(main, false)
     }),
     ("modelPicker.toggle", Reach::Thread, |main, tx| {
-        main.open_menu(Menu::Model);
+        if !commands::model_menu(main) {
+            return false;
+        }
         if main.menu() == Some(Menu::Model) {
             tx.focus_when_shown(model_picker_view::SEARCH, false);
         } else {
@@ -217,10 +219,6 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("filePicker.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_picker(main, tx);
         true
-    }),
-    ("modelPicker.jump", Reach::Thread, |_, _| false),
-    ("modelPicker.toggle", Reach::Thread, |main, _| {
-        commands::model_menu(main)
     }),
     ("preview.toggle", Reach::Thread, |main, _| {
         commands::toggle_preview(main)
