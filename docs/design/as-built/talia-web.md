@@ -42,7 +42,7 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the
-  paths written into answers), guest messages' files, `/logout` edits without
+  paths written into answers), `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
 - `prepared-run.retry` starts the preparation again (`RunPreparations`), after
   the folder of a stopped run is free. A Stop calls off a retry that still

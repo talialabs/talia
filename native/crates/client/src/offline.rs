@@ -82,8 +82,8 @@ pub(crate) struct Keeper {
     writer: Writer,
     list: ListCopy,
     list_pace: Pace,
-    /// The open thread, once it is followed.
-    thread: Option<Record>,
+    /// The threads that are followed.
+    threads: Vec<Record>,
 }
 
 impl Keeper {
@@ -94,7 +94,7 @@ impl Keeper {
             place,
             list: ListCopy::default(),
             list_pace: Pace::new(LIST_EVERY),
-            thread: None,
+            threads: Vec::new(),
         }
     }
 
@@ -114,26 +114,22 @@ impl Keeper {
             .ok()?
     }
 
-    /// An item of the list's stream that the fold could read. True when the open thread is to be
-    /// asked for whole, to be kept again.
-    pub(crate) fn list_item(&mut self, item: &RawValue) -> bool {
+    /// An item of the list's stream that the fold could read. Returns a followed thread that
+    /// is to be asked for whole, to be kept again.
+    pub(crate) fn list_item(&mut self, item: &RawValue) -> Option<String> {
         let heard = self.list.hear(item);
         if let Some(id) = heard.removed {
-            if let Some(thread) = &mut self.thread
-                && thread.id() == id
-            {
+            if let Some(thread) = self.record(&id) {
                 *thread = Record::new(&id);
                 thread.gone = true;
             }
             self.writer.send(Job::Remove { id });
         }
         // An archived thread is said to be removed, and may be taken out of the archive again.
-        let mut back = false;
-        if let Some(thread) = &mut self.thread
-            && heard.listed.as_deref() == Some(thread.id())
-        {
-            back = std::mem::take(&mut thread.gone);
-        }
+        let back = heard.listed.filter(|id| {
+            let thread = self.record(id);
+            thread.is_some_and(|thread| std::mem::take(&mut thread.gone))
+        });
         if let Some(keep) = heard.whole {
             self.writer.send(Job::Prune { keep });
         }
@@ -148,36 +144,45 @@ impl Keeper {
         self.list.unread();
     }
 
-    /// Another thread is open now, or none.
-    pub(crate) fn opened(&mut self, id: Option<&str>) {
-        if self.thread.as_ref().map(Record::id) == id {
-            return;
-        }
-        self.write_thread();
-        self.thread = id.map(Record::new);
+    fn record(&mut self, thread: &str) -> Option<&mut Record> {
+        self.threads.iter_mut().find(|one| one.id() == thread)
     }
 
-    /// An item of the open thread's stream that changed its fold.
-    pub(crate) fn thread_item(&mut self, item: &RawValue) {
-        if let Some(record) = &mut self.thread
-            && record.hear(item)
-        {
-            let id = record.id().to_owned();
+    /// These are followed now. The others are written, as they were last.
+    pub(crate) fn opened<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        let ids: Vec<&str> = ids.into_iter().collect();
+        let left = |one: &mut Record| !ids.contains(&one.id());
+        for mut one in self.threads.extract_if(.., left) {
+            if let Some(job) = one.take() {
+                self.writer.send(job);
+            }
+        }
+        for id in ids {
+            if self.record(id).is_none() {
+                self.threads.push(Record::new(id));
+            }
+        }
+    }
+
+    /// An item of a followed thread's stream that changed its fold.
+    pub(crate) fn thread_item(&mut self, thread: &str, item: &RawValue) {
+        if self.record(thread).is_some_and(|record| record.hear(item)) {
+            let id = thread.to_owned();
             self.writer.send(Job::Remove { id });
         }
     }
 
     /// After those of one message: `settled` when no turn of it runs, which is when the web app
     /// writes a thread.
-    pub(crate) fn thread_changed(&mut self, settled: bool) {
-        if let Some(record) = &mut self.thread {
+    pub(crate) fn thread_changed(&mut self, thread: &str, settled: bool) {
+        if let Some(record) = self.record(thread) {
             record.changed(settled, Instant::now());
         }
     }
 
     pub(crate) fn due(&self) -> Option<Instant> {
-        let thread = self.thread.as_ref().and_then(Record::due);
-        [self.list_pace.due(), thread].into_iter().flatten().min()
+        let threads = self.threads.iter().filter_map(Record::due);
+        threads.chain(self.list_pace.due()).min()
     }
 
     pub(crate) fn write_due(&mut self) {
@@ -185,16 +190,13 @@ impl Keeper {
         if self.list_pace.due().is_some_and(|due| due <= now) {
             self.write_list();
         }
-        let due = self.thread.as_ref().and_then(Record::due);
-        if due.is_some_and(|due| due <= now) {
-            self.write_thread();
-        }
+        self.write_threads(|one| one.due().is_some_and(|due| due <= now));
     }
 
     /// Everything that waits, now: the connection ended, or the app does.
     pub(crate) fn flush(&mut self) {
         self.write_list();
-        self.write_thread();
+        self.write_threads(|_| true);
     }
 
     /// Writes all that waits; `done` is told when it is on the disk.
@@ -211,9 +213,11 @@ impl Keeper {
         }
     }
 
-    fn write_thread(&mut self) {
-        if let Some(job) = self.thread.as_mut().and_then(Record::take) {
-            self.writer.send(job);
+    fn write_threads(&mut self, which: impl Fn(&Record) -> bool) {
+        for one in self.threads.iter_mut().filter(|one| which(one)) {
+            if let Some(job) = one.take() {
+                self.writer.send(job);
+            }
         }
     }
 }

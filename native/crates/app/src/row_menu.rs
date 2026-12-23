@@ -8,7 +8,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar};
+use crate::{composer, sidebar, tabs_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -31,6 +31,11 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
+    // A tab's menu begins with what is done to the tab.
+    let of_tab = !open.only_times && main.tab_menu().is_some();
+    if of_tab {
+        menu = tabs_view::entries(main, menu).separator();
+    }
     let entries = if open.only_times {
         for preset in &open.presets {
             menu = menu.item(time_item(&row.id, preset));
