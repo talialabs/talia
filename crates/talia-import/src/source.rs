@@ -1,8 +1,9 @@
-//! The database that is copied. Its app may be running and writing, so it is
-//! only ever read, by SQLite, and in a way that leaves no file beside it.
+//! The databases that are copied. Their app may be running and writing, so they
+//! are only ever read, by SQLite, and in a way that leaves no file beside them.
 
 use std::ffi::OsString;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
@@ -81,50 +82,6 @@ impl Source {
         size(beside(&self.database, "-wal")) + size(self.database.clone())
     }
 
-    fn look(&self) -> Result<Look> {
-        let found = fs::metadata(&self.database).map_err(file("read", &self.database))?;
-        Ok(Look {
-            bytes: found.len(),
-            modified: found.modified().ok(),
-        })
-    }
-
-    /// With a write-ahead log the readers of a running server share its memory
-    /// file. Without one nobody has the database open: `immutable` then keeps
-    /// SQLite from creating those two files.
-    fn open(&self, in_use: bool) -> Result<Connection> {
-        let database = self.database.clone();
-        let how = if in_use {
-            // Neither the read marks in that file are touched.
-            "mode=ro&readonly_shm=1"
-        } else {
-            "mode=ro&immutable=1"
-        };
-        let uri = format!("file:{}?{how}", escaped(&database));
-        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
-            | OpenFlags::SQLITE_OPEN_URI
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let opened = Connection::open_with_flags(uri, flags).and_then(|conn| {
-            // The last connection to close would remove the log.
-            conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-            conn.busy_timeout(BUSY)?;
-            conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))?;
-            Ok(conn)
-        });
-        opened.map_err(|source| match source.sqlite_error_code() {
-            Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen) if in_use => {
-                Error::NeedsRecovery(database)
-            }
-            Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => {
-                Error::NotADatabase(database, source.to_string())
-            }
-            _ => Error::Copy {
-                path: database,
-                source,
-            },
-        })
-    }
-
     /// Whether this talia can continue the database; its migration.
     fn check(&self, conn: &Connection) -> Result<u32> {
         let latest: Option<u32> = conn
@@ -148,42 +105,116 @@ impl Source {
 
     /// Refuses what [`copy`](Self::copy) would refuse, before anything is made.
     pub fn migration(&self) -> Result<u32> {
-        let in_use = self.is_in_use();
-        self.check(&self.open(in_use)?)
-    }
-
-    fn is_in_use(&self) -> bool {
-        beside(&self.database, "-wal").exists()
+        let database = &self.database;
+        self.check(&open(database, is_in_use(database))?)
     }
 
     /// Copies one state of the database to `target` and returns its migration.
     pub fn copy(&self, target: &Path, progress: &Progress) -> Result<u32> {
-        const TRIES: usize = 3;
-        for _ in 0..TRIES {
-            let in_use = self.is_in_use();
-            let before = self.look()?;
-            let conn = self.open(in_use)?;
-            let migration = self.check(&conn)?;
-            let total = self.database_bytes();
-            let copied = telling(target, total, TELL, progress, || back_up(&conn, target));
-            let copied = copied.map_err(|source| Error::Copy {
-                path: self.database.clone(),
-                source,
-            });
-            if in_use {
-                copied?;
-                return Ok(migration);
-            }
-            // `immutable` promises SQLite that nobody writes. Had the app been
-            // started meanwhile, the copy could mix two states.
-            if !self.is_in_use() && self.look()? == before {
-                copied?;
-                return Ok(migration);
-            }
-            fs::remove_file(target).map_err(file("remove", target))?;
-        }
-        Err(Error::Changed(self.database.clone()))
+        copy_database(
+            &self.database,
+            target,
+            |conn| self.check(conn),
+            |conn| {
+                let total = self.database_bytes();
+                telling(target, total, TELL, progress, || back_up(conn, target))
+            },
+        )
     }
+}
+
+fn look(database: &Path) -> Result<Look> {
+    let found = fs::metadata(database).map_err(file("read", database))?;
+    Ok(Look {
+        bytes: found.len(),
+        modified: found.modified().ok(),
+    })
+}
+
+/// Whether somebody may have the database open: it has a write-ahead log, or the
+/// journal of a change that is under way.
+fn is_in_use(database: &Path) -> bool {
+    let journal = fs::metadata(beside(database, "-journal"));
+    beside(database, "-wal").exists() || journal.is_ok_and(|found| found.len() > 0)
+}
+
+/// With a write-ahead log the readers of a running server share its memory
+/// file. When nobody has the database open, `immutable` keeps SQLite from
+/// creating those two files.
+fn open(database: &Path, in_use: bool) -> Result<Connection> {
+    let how = if in_use {
+        // Neither the read marks in that file are touched.
+        "mode=ro&readonly_shm=1"
+    } else {
+        "mode=ro&immutable=1"
+    };
+    let uri = format!("file:{}?{how}", escaped(database));
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+        | OpenFlags::SQLITE_OPEN_URI
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let opened = Connection::open_with_flags(uri, flags).and_then(|conn| {
+        // The last connection to close would remove the log.
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+        conn.busy_timeout(BUSY)?;
+        conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))?;
+        Ok(conn)
+    });
+    let database = database.to_owned();
+    opened.map_err(|source| match source.sqlite_error_code() {
+        Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen) if in_use => {
+            Error::NeedsRecovery(database)
+        }
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => {
+            Error::NotADatabase(database, source.to_string())
+        }
+        _ => Error::Copy {
+            path: database,
+            source,
+        },
+    })
+}
+
+/// Copies one state of `database` to `target` with `work`, and returns what
+/// `check` finds in it.
+fn copy_database<T>(
+    database: &Path,
+    target: &Path,
+    check: impl Fn(&Connection) -> Result<T>,
+    work: impl Fn(&Connection) -> Result<(), Sqlite>,
+) -> Result<T> {
+    const TRIES: usize = 3;
+    for _ in 0..TRIES {
+        let in_use = is_in_use(database);
+        let before = look(database)?;
+        let conn = open(database, in_use)?;
+        let checked = check(&conn)?;
+        let copied = work(&conn).map_err(|source| Error::Copy {
+            path: database.to_owned(),
+            source,
+        });
+        if in_use {
+            copied?;
+            return Ok(checked);
+        }
+        // `immutable` promises SQLite that nobody writes. Had the app been
+        // started meanwhile, the copy could mix two states.
+        if !is_in_use(database) && look(database)? == before {
+            copied?;
+            return Ok(checked);
+        }
+        match fs::remove_file(target) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(file("remove", target)(error));
+            }
+            _ => {}
+        }
+    }
+    Err(Error::Changed(database.to_owned()))
+}
+
+/// Copies one state of a database that belongs to an agent.
+pub(crate) fn copy_agent_database(database: &Path, target: &Path) -> Result<()> {
+    copy_database(database, target, |_| Ok(()), |conn| back_up(conn, target))
 }
 
 /// Does `work`, which fills `target`, and says every so often how full it is.

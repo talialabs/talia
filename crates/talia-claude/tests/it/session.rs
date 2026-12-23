@@ -13,7 +13,7 @@ use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, Reads, SettingsReader};
+use talia_kernel::{DriverFactory, ImportedWork, ProviderSnapshots, Reads, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -127,6 +127,8 @@ pub struct Setup {
     pub scopes: AgentScopes,
     /// What the server stores, for what the session looks up there.
     pub reads: Option<Arc<dyn Reads>>,
+    /// The provider list.
+    pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -160,6 +162,7 @@ impl Default for Setup {
             models: None,
             scopes: AgentScopes::default(),
             reads: None,
+            snapshots: None,
         }
     }
 }
@@ -235,7 +238,12 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
     RuntimePolicy {
         runtime_mode: read(field("runtimeMode")),
         interaction_mode: read(field("interactionMode")),
-        cwd: Some(dir.join("work").display().to_string()),
+        // `cwd` names another folder than `work`, or none.
+        cwd: match part.get("cwd").or_else(|| base.get("cwd")) {
+            Some(Value::Null) => None,
+            named => Some(dir.join(named.and_then(Value::as_str).unwrap_or("work"))),
+        }
+        .map(|cwd| cwd.display().to_string()),
         approval_policy: Some(field("approvalPolicy")).filter(|it| !it.is_null()),
         sandbox_policy: Some(field("sandboxPolicy")).filter(|it| !it.is_null()),
         max_runtime_mode: None,
@@ -306,6 +314,7 @@ impl Session {
             continuations,
             imported: setup.imported.clone(),
             rate_limits: None,
+            snapshots: setup.snapshots.clone(),
             settings: Some(settings(setup.suggestions, setup.background_compaction)),
             scopes: setup.scopes.clone(),
             reads: setup.reads.clone(),

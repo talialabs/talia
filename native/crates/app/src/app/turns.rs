@@ -33,6 +33,8 @@ pub struct State {
     edit: Option<QueueEdit>,
     /// All of a long queue is shown.
     pub queue_all: bool,
+    /// The queued message being dragged, and the place it would be dropped at.
+    queue_drag: Option<(String, usize)>,
     pub banners: super::banners::State,
 }
 
@@ -290,6 +292,37 @@ impl Main {
         let (thread, before) = (thread.id.clone(), before.map(str::to_owned));
         let id = self.new_id("command");
         let command = queue::reorder(&id, &thread, run, before.as_deref());
+        self.queue_command(command, "Could not move the queued message");
+    }
+
+    /// The queued message being dragged and the place it would be dropped at.
+    #[must_use]
+    pub fn dragged_queued(&self) -> Option<(&str, usize)> {
+        let (run, to) = self.turns.queue_drag.as_ref()?;
+        Some((run, *to))
+    }
+
+    /// Shows the queued message at place `to` while it is dragged there.
+    pub fn drag_queued(&mut self, run: &str, to: usize) {
+        self.turns.queue_drag = Some((run.to_owned(), to));
+    }
+
+    /// Ends a drag: with `keep` the message is moved to where it was shown.
+    pub fn drop_queued(&mut self, keep: bool) {
+        let Some((run, to)) = self.turns.queue_drag.take().filter(|_| keep) else {
+            return;
+        };
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let runs: Vec<&str> = thread.queued.iter().map(|one| one.run.as_str()).collect();
+        let at = runs.iter().position(|one| *one == run);
+        let Some(before) = at.and_then(|at| queue::dropped(&runs, at, to)) else {
+            return;
+        };
+        let (thread, before) = (thread.id.clone(), before.map(str::to_owned));
+        let id = self.new_id("command");
+        let command = queue::reorder(&id, &thread, &run, before.as_deref());
         self.queue_command(command, "Could not move the queued message");
     }
 
