@@ -19,8 +19,8 @@ use talia_native_client::scheduled::{self, Task};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, Refusal, usage};
 
-use super::Main;
 use super::notices::Notice;
+use super::{Main, PaneId};
 
 /// The numbers of the forwards, apart from the browser's and the devices'.
 pub const WATCHES: u64 = 1 << 33;
@@ -96,10 +96,71 @@ struct Load {
 }
 
 impl Main {
+    /// The pane whose conversation the card is about: that of the thread the keyboard is with, a
+    /// terminal or a diff of it included, or else the only conversation on the screen.
+    pub(crate) fn card_pane(&self) -> Option<PaneId> {
+        let talks = |main: &Self| {
+            main.held().is_none()
+                && main.page().is_none()
+                && main.new_draft().is_none()
+                && !main.on_new_tab()
+                && main.thread_row().is_some()
+        };
+        let columns = self.pane_columns();
+        let shown = columns.iter().flat_map(|column| column.panes.iter());
+        let shown: Vec<PaneId> = shown.map(|(pane, _)| *pane).collect();
+        let talking = |pane: &PaneId| self.with_pane(*pane, talks) == Some(true);
+        let own = self.talk_pane();
+        if shown.contains(&own) && talking(&own) {
+            return Some(own);
+        }
+        let mut others = shown.into_iter().filter(talking);
+        let one = others.next()?;
+        others.next().is_none().then_some(one)
+    }
+
+    /// The card is open over the window, for the thread that is worked for.
+    #[must_use]
+    pub fn card_floats(&self) -> bool {
+        !self.card_inline.get()
+            && self.card_floating.is_some()
+            && self.card_floating.as_deref() == self.thread_id()
+    }
+
+    /// Nobody sees the card, so nothing is asked for it.
+    #[must_use]
+    pub(crate) fn card_hidden(&self) -> bool {
+        self.details_hidden && !self.card_floats()
+    }
+
+    /// The button and the key: beside the conversation the card is put away and brought back,
+    /// and without a place there it is opened over the window and closed. False where no
+    /// conversation is on the screen.
+    pub fn toggle_card(&mut self) -> bool {
+        let Some(pane) = self.card_pane() else {
+            return false;
+        };
+        self.in_pane(pane, |main| {
+            if main.card_inline.get() {
+                main.details_hidden = !main.details_hidden;
+            } else {
+                let open = main.card_floats();
+                main.card_floating = main.thread_id().filter(|_| !open).map(str::to_owned);
+            }
+            main.sync_card();
+        });
+        true
+    }
+
+    pub fn close_floating_card(&mut self) {
+        self.card_floating = None;
+        self.sync_card();
+    }
+
     /// The card lists this thread's servers, or the palette may, so their list is followed.
     #[must_use]
     pub(super) fn wants_servers(&self) -> bool {
-        let listed = !self.details_hidden && self.card_shows("servers");
+        let listed = !self.card_hidden() && self.card_shows("servers");
         self.palette().is_some() || listed && self.thread_row().is_some()
     }
 
@@ -255,7 +316,7 @@ impl Main {
     /// The card has the thread's automations, so the tasks are followed.
     #[must_use]
     pub(super) fn wants_automations(&self) -> bool {
-        !self.details_hidden
+        !self.card_hidden()
             && self.settings_page().is_none()
             && self.card_shows("automations")
             && self.thread_row().is_some()
@@ -320,7 +381,7 @@ impl Main {
 
     /// The card has the load of the server's machine, so it is asked for.
     fn wants_load(&self) -> bool {
-        !self.details_hidden
+        !self.card_hidden()
             && self.card_shows("machineLoad")
             && self.thread_row().is_some()
             && matches!(self.view.connection, Connection::Connected { .. })
