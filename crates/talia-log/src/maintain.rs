@@ -113,13 +113,44 @@ impl Pace {
                 Some(now) => now,
                 None => return,
             };
-            if now.1 >= log || now.0 < log {
+            if now.0 < log {
+                // It began again with somebody's write.
+                self.wait_at = self.backlog;
+                return;
+            }
+            if now.1 >= log {
+                // What somebody wrote meanwhile would keep the log from ever
+                // beginning again. It is little, so it is copied here, with
+                // the writer held, and the next write starts over.
+                if now.1 < now.0 {
+                    copy_back(env, store).await;
+                }
                 self.wait_at = self.backlog;
                 return;
             }
         }
         // Held by a reader: go on until there is as much again.
+        tracing::debug!(frames = now.0 - now.1, "the write-ahead log is held");
         self.wait_at = now.0 - now.1 + self.backlog;
+    }
+}
+
+/// Copies the write-ahead log back on the writer's connection, between writes.
+/// Passive: it waits for no reader, and what it leaves, or cannot do, stays for
+/// the checkpoint thread.
+async fn copy_back(env: &Env, store: &Store) {
+    let clock = env.clock.clone();
+    let copied = store.exclusive(move |conn| -> Result<Duration, Failure> {
+        let began = clock.monotonic();
+        conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
+        Ok(clock.monotonic().saturating_sub(began))
+    });
+    match copied.await {
+        Ok(held) => tracing::debug!(
+            milliseconds = held.as_millis(),
+            "copied the rest of the write-ahead log back"
+        ),
+        Err(error) => tracing::debug!(%error, "could not copy the write-ahead log back"),
     }
 }
 
@@ -389,6 +420,7 @@ mod tests {
             Ok(())
         });
         table.await.unwrap();
+        let beside = database.clone();
         let copy = move || {
             let other = Connection::open(&database).unwrap();
             other
@@ -418,6 +450,29 @@ mod tests {
         *clock.meanwhile.lock().unwrap() = Some(Box::new(copy.clone()));
         pace.rest().await;
         assert_eq!(waited(), [SLICE, LOOK]);
+
+        // Somebody writes while it is being copied, which no copy of the other
+        // thread takes along: the job copies that itself, so that the next
+        // write starts the log over.
+        write(&mut pace, &store, 200_000).await;
+        let while_copying = {
+            let copy = copy.clone();
+            move || {
+                let reader = Connection::open(&beside).unwrap();
+                reader.execute_batch("BEGIN").unwrap();
+                let count = "SELECT COUNT(*) FROM paced";
+                reader.query_row(count, [], |_| Ok(())).unwrap();
+                let other = Connection::open(&beside).unwrap();
+                other.execute("INSERT INTO paced VALUES (1)", []).unwrap();
+                copy();
+                reader.execute_batch("COMMIT").unwrap();
+            }
+        };
+        *clock.meanwhile.lock().unwrap() = Some(Box::new(while_copying));
+        pace.rest().await;
+        assert_eq!(waited(), [SLICE, LOOK]);
+        let (log, copied) = write_ahead_log(&store).await.unwrap();
+        assert_eq!(log, copied);
 
         // Much, and nobody copies it: it gives up after a while.
         write(&mut pace, &store, 200_000).await;
