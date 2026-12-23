@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde_json::{Value, json};
 
-use super::{Rule, Shortcut, Stroke, When, normal, shortcut_key, with_modifier};
+use super::{Context, Rule, Shortcut, Stroke, When, normal, shortcut_key, with_modifier};
 
 /// `STATIC_KEYBINDING_COMMANDS`: every command the app knows without a project.
 pub const COMMANDS: &[(&str, &str)] = &[
@@ -338,13 +338,37 @@ pub fn shown(shortcut: &Shortcut, mac: bool) -> String {
 }
 
 /// Two shortcuts with the same answer here are the same chord (`shortcutConflictKey`).
-fn chord(shortcut: &Shortcut, mac: bool) -> (String, [bool; 4]) {
+pub(super) fn chord(shortcut: &Shortcut, mac: bool) -> (String, [bool; 4]) {
     let meta = shortcut.meta || shortcut.primary && mac;
     let ctrl = shortcut.ctrl || shortcut.primary && !mac;
     (
         shortcut.key.clone(),
         [meta, ctrl, shortcut.shift, shortcut.alt],
     )
+}
+
+/// The keys an entry of a menu shows for a command, as [`input`] writes them: `usual` while it
+/// still runs the command, else those of the latest rule that does. None when no key does.
+#[must_use]
+pub fn menu_keys(rules: &[Rule], command: &str, usual: &str, mac: bool) -> Option<String> {
+    let context = Context {
+        mac,
+        ..Context::default()
+    };
+    // What the keys do while nothing has the keyboard.
+    let runs = |keys: &Shortcut| {
+        let chosen = chord(keys, mac);
+        let rule = rules.iter().rev().find(|rule| {
+            chord(&rule.shortcut, mac) == chosen
+                && rule.when.as_ref().is_none_or(|when| when.holds(context))
+        });
+        rule.is_some_and(|rule| rule.command == command)
+    };
+    let found = parse_keys(usual).filter(&runs).or_else(|| {
+        let own = rules.iter().rev().filter(|rule| rule.command == command);
+        own.map(|rule| rule.shortcut.clone()).find(&runs)
+    })?;
+    Some(input(&found))
 }
 
 /// The keys a binding is written with (`parseKeybindingShortcut`).

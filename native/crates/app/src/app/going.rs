@@ -11,8 +11,13 @@ impl Main {
             self.open_side_chat(id);
             return;
         }
+        self.open_alone(id);
+    }
+
+    /// Opens `id` in the main view, whatever it is.
+    pub(crate) fn open_alone(&mut self, id: &str) {
         if let Some(pane) = self.other_talk() {
-            self.in_pane(pane, |main| main.open_thread(id));
+            self.in_pane(pane, |main| main.open_alone(id));
             return;
         }
         self.close_page();
@@ -82,6 +87,16 @@ impl Main {
     /// Listed, or being written.
     fn has_thread(&self, id: &str) -> bool {
         self.view.shell.thread(id).is_some() || self.threads.row(id).is_some()
+    }
+
+    /// "Open draft" of a message over the window, which can outlive the draft. A thread that is
+    /// in no list takes no words: nothing would lead to them.
+    pub(super) fn open_draft(&mut self, id: &str) {
+        if self.has_thread(id) {
+            self.open_thread(id);
+        } else {
+            self.say(None, "The draft was discarded.");
+        }
     }
 
     /// Leaves the open thread; what was being written stays with it.

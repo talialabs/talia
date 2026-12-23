@@ -87,6 +87,54 @@ async fn two_threads_use_one_process() {
     assert_eq!(world.agent(0).closes(), 1);
 }
 
+/// A run asks the session it was given, so the answer has to come through what
+/// the manager puts around the agent's.
+#[tokio::test]
+async fn a_run_learns_whether_the_agents_login_is_still_current() {
+    let world = World::new();
+    world.adapter.behaviour.lock().unwrap().login = Some(("a@example.com", "work"));
+    let session = world.open("thread:1", S).await;
+
+    assert_eq!(session.is_usage_login_current(None), Some(true));
+    let same = Some(("a@example.com", "work"));
+    assert_eq!(session.is_usage_login_current(same), Some(true));
+    let other = Some(("b@example.com", "work"));
+    assert_eq!(session.is_usage_login_current(other), Some(false));
+}
+
+/// A method with a default that the wrapper leaves out answers for the agent.
+#[test]
+fn the_managers_session_passes_every_method_on() {
+    let left_out = talia_provider_methods()
+        .into_iter()
+        // A forced close releases the session as `close` does; the other is a
+        // helper of the default bodies.
+        .filter(|name| !["force_close", "unsupported"].contains(name))
+        .filter(|name| !include_str!("../../src/exposed.rs").contains(&format!("fn {name}(")))
+        .collect::<Vec<_>>();
+    assert_eq!(left_out, [""; 0]);
+}
+
+fn talia_provider_methods() -> Vec<&'static str> {
+    let source = include_str!("../../../talia-provider/src/session.rs");
+    let (_, rest) = source
+        .split_once("pub trait SessionRuntime")
+        .expect("the trait");
+    let (body, _) = rest.split_once("\n}\n").expect("its end");
+    let methods: Vec<_> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("    "))
+        .filter_map(|line| {
+            line.strip_prefix("async ")
+                .unwrap_or(line)
+                .strip_prefix("fn ")
+        })
+        .filter_map(|line| line.split(['(', '<']).next())
+        .collect();
+    assert!(methods.len() > 40, "{methods:?}");
+    methods
+}
+
 /// `backgroundCompactionEnabled` reaches the session, as upstream's session
 /// manager hands it to the adapter: off unless the person switched it on.
 #[tokio::test]

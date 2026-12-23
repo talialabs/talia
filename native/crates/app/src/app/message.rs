@@ -13,7 +13,7 @@ impl Main {
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
         let (thread, said) = self.heard_where(thread, said);
         if let Some(pane) = self.pane_of(&thread) {
-            self.in_pane(pane, |main| main.notice = Some(said));
+            self.in_pane(pane, |main| main.say_here(said));
         } else {
             self.doubts.insert(thread, said);
         }
@@ -72,6 +72,9 @@ impl Main {
             if let Some(kept) = main.kept_while_editing() {
                 // The field holds a queued message's words: it goes back with the thread's own.
                 *kept = before(kept);
+            } else if let Some(asking) = &mut main.asking {
+                // The field holds an answer: the message waits with what was written before.
+                asking.kept = before(&asking.kept);
             } else {
                 let both = before(&main.draft_words());
                 main.set_draft_words(&both);
@@ -127,6 +130,7 @@ impl Main {
             return true;
         }
         // A message waits until the server has its files.
+        self.renew_files();
         match ways::files(self.files()) {
             Files::Failed(_) => return true,
             Files::Going => {
@@ -219,14 +223,17 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft_words();
-        let draft = draft.trim_end();
-        let words = if draft.is_empty() {
-            typed.to_owned()
-        } else {
-            format!("{draft}\n\n{typed}")
+        let under = |draft: &str| match draft.trim_end() {
+            "" => typed.to_owned(),
+            draft => format!("{draft}\n\n{typed}"),
         };
-        self.set_draft_words(&words);
+        if let Some(own) = self.kept_while_editing() {
+            // The field holds a queued message's words.
+            *own = under(own);
+        } else {
+            let words = under(&self.draft_words());
+            self.set_draft_words(&words);
+        }
     }
 
     pub fn stop(&mut self) {

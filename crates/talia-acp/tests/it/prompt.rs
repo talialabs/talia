@@ -48,6 +48,7 @@ fn the_runtime_is_described_as_upstream_describes_it() {
                     is_git_repository: true,
                 }],
                 extra_roots: Vec::new(),
+                nested_roots: Vec::new(),
             }),
             environment: BTreeMap::new(),
         });
