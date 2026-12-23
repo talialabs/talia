@@ -450,7 +450,7 @@ pub(crate) fn quoted(path: &str) -> String {
 }
 
 /// Undoes [`quoted`], and Git's octal escapes of single bytes.
-fn unquoted(token: &str) -> String {
+pub(crate) fn unquoted(token: &str) -> String {
     let body = token
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))

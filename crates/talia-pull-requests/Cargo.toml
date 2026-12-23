@@ -23,10 +23,12 @@ hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 icu_normalizer.workspace = true
 icu_properties.workspace = true
 indexmap.workspace = true
+jiff.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
+ring.workspace = true
 sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
