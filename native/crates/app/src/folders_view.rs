@@ -183,6 +183,12 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .items_center()
         .justify_end()
         .child(new.group_opacity(0.0, 1.0));
+    let moves = app.main().is_some_and(|main| app.folders_move(main));
+    let line = if moves {
+        movable(line, folder)
+    } else {
+        line
+    };
     let line = if folder.lifted {
         line.opacity(0.5)
     } else if folder.over {
@@ -196,12 +202,6 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .hover_group()
         .child(line)
         .child(over);
-    let moves = app.main().is_some_and(|main| app.folders_move(main));
-    let place = if moves {
-        movable(place, folder)
-    } else {
-        place
-    };
     col()
         .key(format!("folder:{key}"))
         .h(HEADING)
@@ -210,15 +210,14 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
 }
 
 /// The heading can be taken to another place among its like.
-fn movable(place: El, folder: &Arc<Folder>) -> El {
+fn movable(line: El, folder: &Arc<Folder>) -> El {
     let carried = FolderDrag {
         key: folder.key.clone(),
         pinned: folder.pinned,
         archived: folder.archived,
     };
     let key = folder.key.clone();
-    place
-        .drag_payload(carried)
+    line.drag_payload(carried)
         .drag_threshold(DISTANCE)
         .click_slop(DISTANCE)
         .on_payload_drag_start(move |app: &mut App, _, _: &mut Tx| app.lift_folder(&key))
@@ -365,7 +364,9 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         true => line.children(glance_view::marks(look, (server, &thread.id), marks, 0)),
         false => line,
     };
+    // Keyed: a card of the same thread, outside the folders, has other things in the same places.
     let top = row()
+        .key("folded")
         .h(20.0)
         .gap(10.0)
         .items_center()
@@ -382,8 +383,10 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
                 .min_w(0.0),
         })
         .children(thread.pinned.then(|| icon(&icons::PIN, 12.0).color(look.faint)));
+    // Keyed: what comes and goes before it would else move its buttons.
     let top = marked(top).child(
-        el().min_w(32.0)
+        el().key("corner")
+            .min_w(32.0)
             .child(row().h(20.0).items_center().justify_end().child(corner))
             .child(buttons),
     );

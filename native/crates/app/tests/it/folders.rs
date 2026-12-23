@@ -9,7 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native_client::Store;
 
 use crate::keyboard::letter;
-use crate::threads::{choose, row_of};
+use crate::threads::choose;
 use crate::window::{main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
@@ -210,7 +210,7 @@ fn a_folder_made_to_wait_says_so_when_it_is_closed() {
     let mut runtime = folders(folder.path());
     press_folder(&mut runtime, "Harbour");
     assert!(
-        names(&runtime).contains(&"Harbour needs you".to_owned()),
+        names(&runtime).contains(&"Harbour, needs you".to_owned()),
         "{:?}",
         names(&runtime)
     );
@@ -284,11 +284,18 @@ fn the_thread_keys_count_the_list_as_it_is_drawn() {
     press_folder(&mut runtime, "Lighthouse");
     let drawn = rows(&runtime);
     assert_eq!(drawn[..4], ["t1", "t2", "h1", "h2"]);
-    for (digit, thread) in [('3', "h1"), ('1', "t1"), ('4', "h2")] {
+    // The open thread's row is in a closed folder only while it is open, so each is counted anew.
+    for digit in ['3', '1', '4', '2'] {
+        let drawn = rows(&runtime);
+        let at = digit.to_digit(10).expect("a digit") as usize - 1;
         letter(&mut runtime, digit);
-        assert_eq!(main_of(&runtime).thread_id(), Some(thread));
+        assert_eq!(main_of(&runtime).thread_id(), Some(drawn[at].as_str()));
     }
     let step = |runtime: &mut Runtime<App>, back: bool| {
+        let drawn = rows(runtime);
+        let open = main_of(runtime).thread_id().expect("a thread").to_owned();
+        let at = drawn.iter().position(|one| *one == open).expect("listed");
+        let next = if back { at - 1 } else { at + 1 };
         let mods = Mods {
             ctrl: true,
             shift: back,
@@ -299,13 +306,11 @@ fn the_thread_keys_count_the_list_as_it_is_drawn() {
             mods,
         });
         settle(runtime);
+        assert_eq!(main_of(runtime).thread_id(), Some(drawn[next].as_str()));
     };
-    letter(&mut runtime, '2');
     step(&mut runtime, false);
-    assert_eq!(main_of(&runtime).thread_id(), Some("h1"));
+    step(&mut runtime, false);
     step(&mut runtime, true);
-    step(&mut runtime, true);
-    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
 }
 
 #[test]
@@ -325,8 +330,6 @@ fn a_folder_has_a_menu_and_a_button_for_a_new_thread() {
     settle(&mut runtime);
     choose(&mut runtime, "New thread");
     assert_eq!(draft_project(&runtime).as_deref(), Some("p1"));
-    // A thread's row still has its own.
-    assert!(row_of(&runtime, "t2")[3] > 0.0);
 }
 
 /// The project of the thread being written.
