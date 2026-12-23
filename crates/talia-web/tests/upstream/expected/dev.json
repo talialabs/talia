@@ -1,0 +1,785 @@
+{
+ "dev": "http://localhost:5733/",
+ "allowed": [
+  "http://allowed.example"
+ ],
+ "built": [
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "127.0.0.1:1"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/thread/abc?x=1&y=%20",
+    "headers": {
+     "host": "localhost:1234"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/thread/abc?x=1&y=%20",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/a/../b?",
+    "headers": {
+     "host": "[::1]:1"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/b",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "LocalHost"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "127.0.0.2"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "box.example:1234"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api",
+    "headers": {
+     "host": "box.example"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/apix",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/apix",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/oauth/x",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/.well-known/x",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/ws",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/mcp/x",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://localhost:5733"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-origin": "http://localhost:5733",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://localhost:5733"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-allow-origin": "http://localhost:5733",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "t3code://app"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-origin": "t3code://app",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "t3code://app"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-allow-origin": "t3code://app",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "t3code-dev://app"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-origin": "t3code-dev://app",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "t3code-dev://app"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-allow-origin": "t3code-dev://app",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://allowed.example"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-origin": "http://allowed.example",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://allowed.example"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-allow-origin": "http://allowed.example",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://evil.example"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://evil.example"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "null"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "null"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "OPTIONS",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 204,
+    "headers": {
+     "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+     "access-control-allow-methods": "GET, POST, OPTIONS",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "access-control-max-age": "600",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/mcp/x",
+    "headers": {
+     "host": "127.0.0.1",
+     "origin": "http://localhost:5733"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-credentials": "true",
+     "access-control-allow-origin": "http://localhost:5733",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  }
+ ],
+ "unbuilt": [
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "127.0.0.1:1"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/thread/abc?x=1&y=%20",
+    "headers": {
+     "host": "localhost:1234"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/thread/abc?x=1&y=%20",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/a/../b?",
+    "headers": {
+     "host": "[::1]:1"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/b",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "LocalHost"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "127.0.0.2"
+    }
+   },
+   "response": {
+    "status": 503,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "retry-after": "2",
+     "vary": "Origin"
+    },
+    "body": "<!doctype html><meta http-equiv=\"refresh\" content=\"2\"><p>Waiting for the first web build. This page reloads by itself.</p>"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "host": "box.example:1234"
+    }
+   },
+   "response": {
+    "status": 503,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "retry-after": "2",
+     "vary": "Origin"
+    },
+    "body": "<!doctype html><meta http-equiv=\"refresh\" content=\"2\"><p>Waiting for the first web build. This page reloads by itself.</p>"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api/nothing",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/api",
+    "headers": {
+     "host": "box.example"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/apix",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 302,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "location": "http://localhost:5733/apix",
+     "vary": "Origin"
+    },
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/oauth/x",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/.well-known/x",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/ws",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "path": "/mcp/x",
+    "headers": {
+     "host": "127.0.0.1"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "vary": "Origin"
+    },
+    "body": "Not Found"
+   }
+  }
+ ]
+}

@@ -15,7 +15,6 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["param"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo.workspace = true
@@ -27,6 +26,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
 talia-settings = { path = "../talia-settings" }
+talia-tls = { path = "../talia-tls" }
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true

@@ -221,6 +221,9 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
 - Stop asks the CLI to interrupt and waits ten seconds. Then it closes the CLI,
   and the turn ends as interrupted. A CLI that goes away while it is being asked
   is a Stop that worked, not a failure.
+- Not as upstream: a turn of an earlier run that is still open when the thread's
+  next turn starts is stopped first (`end_orphan`). Upstream refuses the new one
+  with `previous_turn_active`; a Claude continuation is still refused so.
 - Force stop goes through `SessionRuntime::force_close`: SIGKILL to the group at
   once, then the sweep for marked processes in other groups. A normal close
   waits for the CLI first, up to about seven seconds.

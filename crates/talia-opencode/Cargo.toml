@@ -24,7 +24,6 @@ indexmap.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["process"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -40,6 +39,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+talia-tls = { path = "../talia-tls" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }

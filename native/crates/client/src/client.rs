@@ -17,6 +17,7 @@ use run::Run;
 pub use run::{RunView, Script};
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -92,11 +93,6 @@ pub enum Action {
     Run(Script),
     /// Puts the terminal of the action away.
     CloseRun,
-    /// Saves a project's actions.
-    SaveScripts {
-        project: String,
-        scripts: Vec<Value>,
-    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
     /// The client ends. What it sent and the server did not confirm comes back as events.
@@ -153,6 +149,13 @@ pub enum Action {
         mime: &'static str,
         bytes: Arc<[u8]>,
     },
+    /// Writes a file that is downloaded. Answered by an [`Event::Answered`] with its path.
+    Save {
+        number: u64,
+        folder: PathBuf,
+        name: String,
+        bytes: Arc<[u8]>,
+    },
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -182,6 +185,8 @@ pub enum Event {
         message: Outgoing,
         reason: String,
     },
+    /// The server has taken the message.
+    Sent { thread: String, message: Outgoing },
     /// Something else the user asked for did not work.
     Failed { reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
@@ -557,7 +562,6 @@ impl Worker {
                     | Action::Queued { .. }
                     | Action::Switch { .. }
                     | Action::Run(_)
-                    | Action::SaveScripts { .. }
                     | Action::LoadOlder => {
                         self.fail("Not connected.");
                     }
@@ -568,6 +572,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Save {
+                        number,
+                        folder,
+                        name,
+                        bytes,
+                    } => self.save(number, folder, name, bytes),
                     Action::Upload {
                         number,
                         path,
@@ -618,9 +628,8 @@ impl Worker {
                     | Action::Branches { .. }
                     | Action::Switch { .. }
                     | Action::LoadOlder
-                    | Action::Run(_)
-                    | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
+                    Action::Run(_) => self.fail("Not connected."),
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -633,6 +642,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Save {
+                        number,
+                        folder,
+                        name,
+                        bytes,
+                    } => self.save(number, folder, name, bytes),
                     Action::Upload {
                         number,
                         path,
@@ -866,6 +881,23 @@ impl Worker {
             let file = fetch(&origin, &trust, &token, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Writes a downloaded file beside the socket: a disk can be slow.
+    fn save(&self, number: u64, folder: PathBuf, name: String, bytes: Arc<[u8]>) {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::task::spawn_blocking(move || {
+            let answer = match crate::browse::write_new(&folder, &name, &bytes) {
+                Ok(path) => Ok(Value::String(path.display().to_string())),
+                Err(error) => Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                }),
+            };
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
             wake();
         });
     }
