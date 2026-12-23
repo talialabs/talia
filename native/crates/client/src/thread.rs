@@ -427,7 +427,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
             let shows = |name: &str| {
-                let thread = item.thread_id.as_deref().unwrap_or_default();
+                let thread = item.thread_id.as_str();
                 crate::html::of(name, &item.output, &item.status, thread)
             };
             if let Some(page) = name.as_deref().and_then(shows) {
