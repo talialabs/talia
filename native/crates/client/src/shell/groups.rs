@@ -17,16 +17,30 @@ pub struct Member<'a> {
 /// The projects that are copies of one repository, or one project that is no other's.
 #[derive(Debug)]
 pub struct Group<'a> {
-    key: String,
+    pub(crate) key: String,
     /// What the list of projects calls it.
     pub label: String,
     /// The one that stands for it, where one has to.
     pub representative: Member<'a>,
     /// In the order of the servers and of each server's projects.
     pub members: Vec<Member<'a>>,
+    /// Of each folder the project that speaks for it, in the order of the folders.
+    pub(crate) places: Vec<Member<'a>>,
 }
 
 impl Group<'_> {
+    /// Copies on other servers may disagree: then it is pinned.
+    #[must_use]
+    pub fn pinned(&self) -> bool {
+        self.places.iter().any(|one| one.project.pinned)
+    }
+
+    /// Every copy of it was put away.
+    #[must_use]
+    pub fn archived(&self) -> bool {
+        self.places.iter().all(|one| one.project.archived)
+    }
+
     /// What a row of a thread of this member calls its project: the group's name, but its own
     /// where it is only a folder of the repository (`projectDisplayNameByKey`, `Sidebar.tsx`).
     #[must_use]
@@ -44,16 +58,31 @@ pub fn groups<'a>(
     lists: impl IntoIterator<Item = (&'a str, &'a [Arc<Project>])>,
     preferred: &str,
 ) -> Vec<Group<'a>> {
+    let all = lists.into_iter().flat_map(|(server, projects)| {
+        let projects = projects.iter();
+        projects.map(move |project| Member { server, project })
+    });
+    grouped(all, preferred, |_| false)
+}
+
+/// The group of the projects without a repository or folder of their own. No key of a repository
+/// has a NUL.
+const SCRATCH: &str = "\0no-project";
+
+/// The same of projects in any order, which is that of the groups. Those that are `scratch`, the
+/// folder of threads without a project, are one on all servers (`groupScratchProjects`).
+pub fn grouped<'a>(
+    projects: impl IntoIterator<Item = Member<'a>>,
+    preferred: &str,
+    scratch: impl Fn(Member<'a>) -> bool,
+) -> Vec<Group<'a>> {
     // The projects of one server at one folder are one place (`resolvePhysicalProjects`).
     let mut places: Vec<(String, Vec<Member<'a>>)> = Vec::new();
-    for (server, projects) in lists {
-        for project in projects {
-            let key = format!("{server}:{}", normalized(&project.workspace_root));
-            let member = Member { server, project };
-            match places.iter_mut().find(|(known, _)| *known == key) {
-                Some((_, members)) => members.push(member),
-                None => places.push((key, vec![member])),
-            }
+    for member in projects {
+        let key = place(member);
+        match places.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, members)) => members.push(member),
+            None => places.push((key, vec![member])),
         }
     }
     let mut grouped: Vec<(String, Vec<Place<'a>>)> = Vec::new();
@@ -68,10 +97,14 @@ pub fn groups<'a>(
                 .max_by_key(|one| freshness(*one))
                 .and_then(|one| one.project.repository_identity.as_ref())
         });
-        let key = identity
-            .map(grouping_key)
-            .filter(|key| !key.is_empty() && !key.contains('\0'))
-            .map_or(physical, str::to_owned);
+        let key = if scratch(winner) {
+            SCRATCH.to_owned()
+        } else {
+            identity
+                .map(grouping_key)
+                .filter(|key| !key.is_empty() && !key.contains('\0'))
+                .map_or(physical, str::to_owned)
+        };
         let place = Place {
             winner,
             identity,
@@ -88,6 +121,12 @@ pub fn groups<'a>(
         .collect()
 }
 
+/// What a server's folder is remembered by on this device (`derivePhysicalProjectKey`).
+pub(crate) fn place(member: Member<'_>) -> String {
+    let root = normalized(&member.project.workspace_root);
+    format!("{}:{root}", member.server)
+}
+
 struct Place<'a> {
     /// The newest of the projects at this folder: it speaks for the folder.
     winner: Member<'a>,
@@ -96,10 +135,16 @@ struct Place<'a> {
 }
 
 fn group<'a>(key: String, places: Vec<Place<'a>>, preferred: &str) -> Option<Group<'a>> {
-    let winners = || places.iter().map(|place| place.winner);
+    // One that was put away stands for none while another is there.
+    let open = places.iter().any(|place| !place.winner.project.archived);
+    let winners = || {
+        let winners = places.iter().map(|place| place.winner);
+        winners.filter(move |one| !(open && one.project.archived))
+    };
     let representative = default_of(winners().filter(|one| one.server == preferred))
         .or_else(|| default_of(winners()))?;
     let label = match places.len() {
+        _ if key == SCRATCH => "No project".to_owned(),
         1 => representative.project.title.clone(),
         _ => label(&key, representative.project, &places),
     };
@@ -107,6 +152,7 @@ fn group<'a>(key: String, places: Vec<Place<'a>>, preferred: &str) -> Option<Gro
         key,
         label,
         representative,
+        places: places.iter().map(|place| place.winner).collect(),
         members: places.into_iter().flat_map(|place| place.all).collect(),
     })
 }
@@ -264,7 +310,7 @@ fn is_windows(path: &str) -> bool {
 }
 
 /// `normalizeProjectPathForComparison` (`packages/shared/src/path.ts`).
-fn normalized(path: &str) -> String {
+pub(crate) fn normalized(path: &str) -> String {
     let path = path.trim();
     let bytes = path.as_bytes();
     let root = matches!(path, "/" | "\\")

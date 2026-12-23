@@ -222,7 +222,11 @@ pub struct ThreadRow {
     pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
     /// else when it was made or last taken out of the settled (`activeThreadAnchorTimestampMs`).
-    made_sort: String,
+    pub(crate) made_sort: String,
+    /// When the user last sent to it: what a project's folder is in order of.
+    pub(crate) sent: Millis,
+    /// When it was made.
+    pub(crate) created: Option<Millis>,
 }
 
 impl ThreadRow {
@@ -291,6 +295,8 @@ impl ThreadRow {
             active_at: None,
             active_sort: order::implied(at),
             made_sort: order::implied(at),
+            sent: at,
+            created: Some(at),
         }
     }
 
@@ -767,6 +773,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         active_at,
         active_sort,
         made_sort,
+        sent: sent(thread),
+        created,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),

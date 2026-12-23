@@ -1075,6 +1075,8 @@ fn shell(first: ThreadState) -> ShellView {
             project_icon: None,
             tracks_folders: false,
             pinned: false,
+            archived: false,
+            created_at: String::new(),
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

@@ -106,6 +106,11 @@ pub struct Project {
     /// The user pinned it (the server says when); it is offered first.
     #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
     pub pinned: bool,
+    /// The user put it away: nothing is started in it.
+    #[serde(default, rename = "archivedAt", deserialize_with = "is_said")]
+    pub archived: bool,
+    #[serde(default)]
+    pub created_at: String,
 }
 
 /// Whether a list that may be left out has anything in it.

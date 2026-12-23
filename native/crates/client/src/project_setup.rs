@@ -237,6 +237,8 @@ mod tests {
             project_icon: None,
             tracks_folders: false,
             pinned: false,
+            archived: false,
+            created_at: String::new(),
         };
         let all = [
             project("a", "quay"),
