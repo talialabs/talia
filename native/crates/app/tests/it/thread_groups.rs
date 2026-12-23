@@ -774,5 +774,5 @@ fn a_thread_under_a_heading_has_a_short_row() {
     assert_eq!(mark, Some("Approval"));
     assert!(!inside("t2").any(|one| one.text.as_deref() == Some("Approval")));
     // Its buttons are still there for the pointer and the keyboard.
-    assert!(runtime.find("t2/card/row-settle").is_some());
+    assert!(runtime.find("t2/card/folded/corner/row-settle").is_some());
 }
