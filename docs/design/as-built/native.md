@@ -1196,3 +1196,12 @@ Missing:
 - A card for a link to one comment or commit shows the pull request only.
 - Issues of a tracker that is not the repository's forge (Linear).
 - The settings that send these links to the browser or open pages inside the app.
+
+## Workflows page: what stands beside a run
+
+A run's linked issue, pull request or thread opens beside it on the page, the
+problems of a definition are marked at their lines, a workflow's own thread
+opens with "Workflow started" and its plan in place of the script, and a kind
+filter that hides every question says so. Details are in
+[native-workflows.md](native-workflows.md); runs of linked environments are not
+shown yet.
