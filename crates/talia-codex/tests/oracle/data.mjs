@@ -23,19 +23,3 @@ write(
     ]),
   ),
 );
-
-// What upstream knows about the models and versions of Codex by itself. The
-// policy is the one for the version of upstream it comes with.
-const manifest = JSON.parse(fs.readFileSync(`${process.env.TALIA_UPSTREAM}/apps/server/src/provider/model-manifest.json`, "utf8"));
-const { recommendedVersion = null, recommendedRange = null, ranges } = manifest.compatibility.find(({ driver }) => driver === "codex");
-write("catalog", {
-  compatibility: { recommendedVersion, recommendedRange, ranges },
-  default: manifest.providers.codex.defaults.chat,
-  models: manifest.providers.codex.models.map(({ slug, name, status, badge, adapter }) => ({
-    slug,
-    name,
-    status,
-    badge,
-    minVersion: adapter?.codex?.minVersion,
-  })),
-});

@@ -19,6 +19,8 @@ use crate::managed::{self, Runtimes};
 use crate::probe::{self, Look};
 use crate::usage::{Account, Program, Shown};
 use crate::version;
+use talia_claude::ClaudeModels;
+use talia_claude::provider_catalog::{self, ProviderCatalog};
 
 /// How long `--version` may take.
 const VERSION: Duration = Duration::from_secs(30);
@@ -40,6 +42,8 @@ pub struct Status {
     pub runtimes: Arc<Runtimes>,
     pub(crate) account: Arc<Account>,
     pub found: Mutex<Found>,
+    /// Upstream's model manifest, which says which models are old.
+    pub manifest: Arc<ClaudeModels>,
 }
 
 impl Drop for Status {
@@ -70,6 +74,29 @@ struct Checked {
     error: Option<String>,
     /// The `agy` that answered, unless the check failed.
     program: Option<Program>,
+}
+
+/// `classifyModels`: the manifest's ids can be those of runtime 1.3, which
+/// added the thinking level to the model's name. One marks the listed model it
+/// belongs to.
+fn classify(models: &mut [Value], catalog: Option<&ProviderCatalog>) {
+    let listed: Vec<String> = models
+        .iter()
+        .filter_map(|model| model["slug"].as_str().map(str::to_owned))
+        .collect();
+    provider_catalog::classify(models, catalog, |slug| {
+        if listed.iter().any(|listed| listed == slug) {
+            return slug.to_owned();
+        }
+        // `legacyAntigravityFamily`: the longest listed name it begins with.
+        let family = listed.iter().filter(|family| {
+            let rest = slug.strip_prefix(family.as_str());
+            rest.is_some_and(|rest| rest.starts_with('-'))
+        });
+        family
+            .max_by_key(|family| family.len())
+            .map_or_else(|| slug.to_owned(), Clone::clone)
+    });
 }
 
 impl Status {
@@ -284,6 +311,8 @@ impl Status {
             auth["email"] = json!(email);
         }
         let offered = |list: Vec<Value>| if checked.installed { list } else { Vec::new() };
+        let mut models = offered(known.models);
+        classify(&mut models, self.manifest.provider_catalog(DRIVER).as_ref());
         let mut shown = json!({
             "displayName": "Antigravity",
             "supportsConversationRollback": true,
@@ -300,7 +329,7 @@ impl Status {
                     && self.instance.binary.is_empty()
                     && !checked.on_path,
             },
-            "models": offered(known.models),
+            "models": models,
             "slashCommands": offered(known.commands),
             "skills": [],
             "supportsTextGeneration": false,

@@ -192,6 +192,7 @@ pub fn factory_with(
         managed: None,
         state_dir: home.join("state"),
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
+        manifest: Arc::new(talia_claude::ClaudeModels::bundled()),
     };
     change(&mut host);
     (CodexFactory::new(host), codexes)
