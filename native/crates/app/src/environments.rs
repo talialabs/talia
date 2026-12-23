@@ -339,3 +339,15 @@ pub(crate) fn scene(app: &mut App, dark: bool) {
         main.environment = "Workshop".to_owned();
     }
 }
+
+/// "Rename environment" open over a thread, for a server that takes a name.
+pub(crate) fn renaming(app: &mut App, dark: bool) {
+    scene(app, dark);
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["label"] = "Workshop".into();
+        config["environment"]["capabilities"]["environmentName"] = true.into();
+        main.set_config(&config);
+    }
+    app.ask_to_rename("workshop");
+}

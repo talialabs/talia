@@ -176,6 +176,12 @@ const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
 const FIRST: &[(&str, Scene)] = &[
     ("environments", |app| environments::scene(app, false)),
     ("environments-dark", |app| environments::scene(app, true)),
+    ("rename-environment", |app| {
+        environments::renaming(app, false)
+    }),
+    ("rename-environment-dark", |app| {
+        environments::renaming(app, true);
+    }),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),

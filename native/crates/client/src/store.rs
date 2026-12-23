@@ -1002,6 +1002,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_new_name_is_kept_with_the_server_it_belongs_to() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path());
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        store.rename("environment-a", "Attic").unwrap();
+        store.rename("environment-none", "Nobody").unwrap();
+        let machines = store.machines();
+        let labels: Vec<&str> = machines.iter().map(|one| one.label.as_str()).collect();
+        assert_eq!(labels, ["Attic", "Machine b"]);
+        // The other one is still the current one, and the token is still there.
+        assert!(machines[1].current);
+        let opened = store.open("environment-a").unwrap().ok().unwrap();
+        assert_eq!(opened.token, session("a").token);
+    }
+
     fn files(store: &Store) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(&store.folder)
             .unwrap()
