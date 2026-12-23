@@ -115,6 +115,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             }
         })
         .build(&look.field)
+        // A page's own writing in the web app, not a form field.
+        .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()

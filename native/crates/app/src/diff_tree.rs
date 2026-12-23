@@ -7,6 +7,7 @@ use rune::{Cursor, Drag, El, GrowthSpec, Phase, ScrollSpec, Tx, col, el, icon, r
 use talia_native_client::changes::tree::Line;
 
 use crate::app::{App, Main};
+use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::pane_view;
@@ -225,12 +226,12 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
                 let path = keys.get(index).map(|line| line.path.clone());
                 path.unwrap_or_default().into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 pane_view::later(app, pane, |main| {
                     let one = lines.get(index);
                     one.map_or_else(el, |one| line(app.look(dark), main, of, &changes, one))
                 })
-            },
+            }),
         );
     let column = col()
         .key("diff-tree")

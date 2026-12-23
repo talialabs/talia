@@ -723,6 +723,12 @@ impl App {
     }
 
     #[must_use]
+    /// A switch of this device, also while no server is connected.
+    pub(crate) fn device_on(&self, key: &str) -> bool {
+        self.main()
+            .map_or_else(|| self.store.device().on(key), |main| main.device().on(key))
+    }
+
     pub fn main(&self) -> Option<&Main> {
         match &self.screen {
             Screen::Main(main) => Some(main),

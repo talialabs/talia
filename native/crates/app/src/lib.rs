@@ -39,6 +39,8 @@ pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
 mod banners_view;
+mod broadcast_scenes;
+mod broadcast_view;
 mod browse_scenes;
 mod browse_view;
 pub mod browser_draw_scenes;
@@ -614,6 +616,10 @@ fn claims(pane: El, id: app::PaneId) -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    broadcast_view::shown(app, drawn(app, cx))
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
     // The interface's font size makes everything larger, as the web app's root size does.
     let zoom = app.window_frame.zoom() * app.look(false).scale;

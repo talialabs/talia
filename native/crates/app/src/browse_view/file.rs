@@ -15,6 +15,7 @@ use talia_native_client::file_tools::{self, Form};
 use super::button;
 use crate::app::browse::file::COPIED;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::file_view::{SCROLL, line_key};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -315,7 +316,7 @@ pub(crate) fn listing(
             count,
             high,
             |_: &App, index| line_key(number(index)).into(),
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let Some(words) = lines.get(index) else {
                     return el();
                 };
@@ -355,7 +356,7 @@ pub(crate) fn listing(
                 };
                 // It is built when it is scrolled to, so the walk over the pane misses it.
                 pane_view::own(pane, line)
-            },
+            }),
         );
     let list = col()
         .key(SCROLL)

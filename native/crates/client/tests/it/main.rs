@@ -1,5 +1,6 @@
 //! The client against the real server with a scripted `claude`.
 
+mod broadcast;
 mod device_settings;
 mod dictation;
 mod first_run;

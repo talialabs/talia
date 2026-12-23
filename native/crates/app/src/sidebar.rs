@@ -32,6 +32,7 @@ use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::composer;
 use crate::drafts_view;
 use crate::environments;
@@ -423,7 +424,7 @@ fn cards(
                 let key = keys.get(at).map(|it| it.key.clone());
                 key.unwrap_or_default().into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let entry = lines.as_ref().map(|lines| lines.get(index));
                 let folded = matches!(entry, Some(Some(Entry::Folded(_))));
                 let index = match entry {
@@ -625,9 +626,11 @@ fn cards(
                 };
                 match renaming {
                     Some(_) => draw(Some(title)),
-                    None => memo(&it.key, version, || draw(None)),
+                    None => memo(&it.key, (version, broadcast_view::on(app)), || {
+                        broadcast_view::shown(app, draw(None))
+                    }),
                 }
-            },
+            }),
         );
     // As they were where every card is as tall as the others.
     if estimated.is_none() && !arranged {

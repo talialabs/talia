@@ -9,6 +9,7 @@ use talia_native_client::timeline::Row;
 use crate::app::linked::Read;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -210,7 +211,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 let row = read.and_then(|read| read.rows.get(index));
                 row.map_or("", Row::key).into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let Some(main) = app.main() else { return el() };
                 let Some(read) = main.linked(&of_row.0, &of_row.1) else {
                     return el();
@@ -233,15 +234,16 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                     main.code_blocks.version(),
                     main.pane(),
                     talia_native_client::time::hour12(),
+                    broadcast_view::on(app),
                 );
                 // It is built when it is scrolled to, so the walk over the pane misses it.
                 memo(line.key(), deps, || {
                     let look = app.look(dark);
                     let open = main.open.contains(line.key());
                     let row = rows::view(app, main, look, dark, read, line, &aside, open, tight);
-                    pane_view::own(main.pane(), row)
+                    broadcast_view::shown(app, pane_view::own(main.pane(), row))
                 })
-            },
+            }),
         )
         .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {

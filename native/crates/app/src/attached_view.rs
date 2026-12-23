@@ -8,6 +8,7 @@ use talia_native_client::attached::bytes;
 
 use crate::app::attached_file::{Opened, Shape};
 use crate::app::{App, Main};
+use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 
@@ -206,7 +207,7 @@ fn listing(app: &App, dark: bool, lines: Arc<[String]>) -> El {
             lines.len(),
             LINE,
             |_: &App, index| format!("line:{index}").into(),
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let Some(words) = lines.get(index) else {
                     return el();
                 };
@@ -231,7 +232,7 @@ fn listing(app: &App, dark: bool, lines: Arc<[String]>) -> El {
                             .wrap_anywhere()
                             .selectable(true),
                     )
-            },
+            }),
         );
     col()
         .grow(1.0)

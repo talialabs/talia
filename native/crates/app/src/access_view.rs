@@ -13,6 +13,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::access::{Confirm, Dialog, paired};
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view::{self, Mask};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page::{card, heading};
@@ -254,7 +255,14 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
                 .gap(6.0)
                 .items_center()
                 .child(dot(look.waiting))
-                .child(text(name.clone()).font(TITLE).color(look.text).truncate()),
+                // Who a link is for is not shown to others (`data-broadcast-private`).
+                .child(
+                    text(name.clone())
+                        .font(TITLE)
+                        .color(look.text)
+                        .truncate()
+                        .data(Mask::Private),
+                ),
         )
         .child(
             text(main.link_expires_in(&link.id))
@@ -283,7 +291,10 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
             .expanded(shared)
     });
     let busy = main.revoking(&link.id);
-    let revoke = (main.may(access::WRITE) == Some(true)).then(|| {
+    // What cannot be seen cannot be revoked.
+    let hidden = main.device().on(broadcast_view::ON);
+    let name = if hidden { "Pairing link".into() } else { name };
+    let revoke = (!hidden && main.may(access::WRITE) == Some(true)).then(|| {
         let id = id.clone();
         let label = if busy { "Revoking\u{2026}" } else { "Revoke" };
         button(
@@ -380,7 +391,7 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         .fill(look.code)
         .items_center()
         .child(
-            col().grow(1.0).min_w(0.0).child(
+            col().data(Mask::Private).grow(1.0).min_w(0.0).child(
                 // Secure and shown: drawn as it is, and left out of the accessibility tree.
                 text(url.reveal().to_owned())
                     .secure()
@@ -510,6 +521,7 @@ fn qr(url: &Secret) -> El {
     }
     let whole = at(across - MARGIN);
     el().key("qr")
+        .data(Mask::Private)
         .role("img")
         .label("Pairing link. Scan to open on another device")
         .size(whole, whole)
@@ -558,6 +570,8 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
     let facts = device.details.iter().cloned();
     let facts = facts.chain([paired(device, now)]).collect::<Vec<_>>();
     let about = col()
+        // The whole of who a session is, as in the web app (`data-broadcast-private`).
+        .data(Mask::Private)
         .grow(1.0)
         .min_w(0.0)
         .gap(4.0)
@@ -593,7 +607,8 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             &device.scopes,
         ));
     // This app cannot take its own access away: the server refuses that.
-    let revoke = (!device.current && main.may(access::WRITE) == Some(true)).then(|| {
+    let hidden = main.device().on(broadcast_view::ON);
+    let revoke = (!hidden && !device.current && main.may(access::WRITE) == Some(true)).then(|| {
         let busy = main.revoking(&device.session_id);
         let label = if busy { "Revoking\u{2026}" } else { "Revoke" };
         let id = id.clone();
@@ -611,7 +626,11 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
     row()
         .key(format!("device-{id}"))
         .role("group")
-        .label(device.name.clone())
+        .label(if hidden {
+            "Client session".to_owned()
+        } else {
+            device.name.clone()
+        })
         .px(16.0)
         .py(12.0)
         .gap(12.0)
@@ -723,6 +742,7 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                     Screen::Pairing(_) => &mut app.nowhere,
                 })
                 .build(&look.kit)
+                .data(Mask::Field)
                 .key("link-label")
                 .autofocus(),
         );

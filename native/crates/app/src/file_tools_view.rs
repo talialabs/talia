@@ -15,6 +15,7 @@ use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, 
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
+use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
@@ -295,7 +296,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
             }
             save
         })
-        .build(&look.kit);
+        .build(&look.kit)
+        .data(broadcast_view::Mask::Written);
     let room = col().key(SCROLL).grow(1.0).min_h(0.0);
     let room = if wrapped {
         room.scroll(ScrollSpec::default())

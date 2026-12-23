@@ -36,6 +36,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         })
         .on_submit(|app: &mut App, _: &mut Tx| app.pair())
         .build(&look.kit)
+        // It carries a pairing code, which the web app's own field for one masks.
+        .data(crate::broadcast_view::Mask::Field)
         .key(FIELD);
     let problem = match &pairing.phase {
         Phase::Refused(reason) => Some(alert(look, reason)),

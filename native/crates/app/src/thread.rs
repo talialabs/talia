@@ -5,6 +5,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{
@@ -118,12 +119,12 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 let entry = pane.and_then(|pane| pane.rows.get(index));
                 entry.map_or("", |entry| entry.row.key()).into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let drawn = app.main().and_then(|main| {
                     main.with_pane(pane, |main| row_at(app, main, dark, index, first_sent))
                 });
                 drawn.unwrap_or_else(el)
-            },
+            }),
         )
         .virtual_rows_version(main.revision)
         .virtual_row_estimates(move |app: &App, index| {
@@ -238,6 +239,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         at,
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
+        broadcast_view::on(app),
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
@@ -252,7 +254,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
                 .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
             let row = col().child(row).children(card);
             // It is built when it is scrolled to, so the walk over the pane misses it.
-            pane_view::own(main.pane(), row)
+            broadcast_view::shown(app, pane_view::own(main.pane(), row))
         })
     })
 }

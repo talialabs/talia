@@ -1,0 +1,51 @@
+//! Made-up data for pictures of broadcast mode: an address or a key in a message, in the sidebar,
+//! in the terminal and in the message field. The switch is on in `broadcast` and off in
+//! `broadcast-off`.
+
+use std::sync::Arc;
+
+use serde_json::json;
+use talia_native_client::thread::RunStatus;
+
+use crate::app::right::Surface;
+use crate::app::{App, Main};
+use crate::broadcast_view;
+use crate::scenes::{self, Scene};
+use crate::terminal_scenes;
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("broadcast", |app| scene(app, false, true)),
+    ("broadcast-dark", |app| scene(app, true, true)),
+    ("broadcast-off", |app| scene(app, false, false)),
+];
+
+pub(crate) const ASKED: &str = "Mail name@example.com when the server at 192.0.2.7 is up. \
+Its key is sk-xxxxxxxxxxxxxxxx and it costs $12.50 a month.";
+
+fn scene(app: &mut App, dark: bool, on: bool) {
+    let items = vec![
+        scenes::user("ask", "r1", ASKED),
+        scenes::answer(
+            "answer",
+            "r1",
+            "I will write to **name@**example.com.\n\n```sh\nping 192.0.2.7\n```",
+        ),
+    ];
+    let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
+    scenes::show(app, dark, thread);
+    let Some(main) = app.main_mut() else { return };
+    title(main);
+    main.set_draft_words("Send it to name@example.com today");
+    main.open_surface(Surface::Terminal("term-1".to_owned()));
+    terminal_scenes::shell(main, "term-1", "$ ping 192.0.2.7\r\n$ ");
+    main.keep_preference(broadcast_view::ON, json!(on));
+}
+
+/// A thread whose title has an address.
+fn title(main: &mut Main) {
+    let mut shell = (*main.view.shell).clone();
+    if let Some(row) = shell.threads.get_mut(1) {
+        Arc::make_mut(row).title = "Invite name@example.com".to_owned();
+    }
+    main.view.shell = Arc::new(shell);
+}

@@ -18,6 +18,7 @@ use talia_native_client::browse::{self as calls, Line, Switches};
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::right::Surface;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{hint, keycap};
 use crate::{composer, file_icons, file_view, icons, pane_view};
@@ -392,14 +393,14 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
                     .unwrap_or_default()
                     .into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 pane_view::later(app, pane, |main| {
                     match main.tree().zip(rows.lines.get(index)) {
                         Some((tree, one)) => line(app.look(dark), tree, &rows, one),
                         None => el(),
                     }
                 })
-            },
+            }),
         );
     col()
         .key("files-list")

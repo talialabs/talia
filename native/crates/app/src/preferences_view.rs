@@ -251,7 +251,9 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
         Some(_) if server => false,
         _ => changed,
     };
-    let back = back.then(|| arrow(look, one.id, one.reset, move |main| main.take_back(one)));
+    // A row with no words for its arrow has none, as in the web app.
+    let back = (back && !one.reset.is_empty())
+        .then(|| arrow(look, one.id, one.reset, move |main| main.take_back(one)));
     let elsewhere = server.then(|| shared(look, main, one.key)).flatten();
     let control = match elsewhere {
         Some(said) => Some(said),

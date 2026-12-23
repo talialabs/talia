@@ -586,6 +586,8 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 }
             }
         });
+    // The web app draws its terminal on a canvas, which broadcast mode does not reach.
+    grid = grid.data(crate::broadcast_view::Mask::Canvas);
     if let Some(screen) = &screen {
         let rows = (0u16..)
             .zip(&screen.rows)

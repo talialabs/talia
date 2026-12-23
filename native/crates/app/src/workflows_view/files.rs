@@ -492,6 +492,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
     };
     let code = marked(look, code, &draft.text, listed)
         .build(&look.kit)
+        .data(crate::broadcast_view::Mask::Written)
         .key(EDITOR);
     col()
         .grow(1.0)
