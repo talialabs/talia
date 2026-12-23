@@ -117,10 +117,13 @@ mod link_scenes;
 mod linking_view;
 mod links_scenes;
 mod links_view;
+pub mod live_html_view;
 pub mod look;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
+pub mod mcp_frame_scenes;
+mod mcp_frame_view;
 mod mcp_sign_in_card;
 mod mcp_sign_in_scenes;
 mod media;
@@ -642,6 +645,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
+        .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
