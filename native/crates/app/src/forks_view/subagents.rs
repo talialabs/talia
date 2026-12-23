@@ -279,8 +279,8 @@ fn member_line(
 fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Option<bool>) -> El {
     let child = { one.thread.as_deref() }.and_then(|id| main.view.shell.thread(id));
     // A paired machine, where the task's thread is on one.
-    let there = { one.remote.as_ref() }
-        .and_then(|remote| app.server_screen(&remote.environment_id));
+    let there =
+        { one.remote.as_ref() }.and_then(|remote| app.server_screen(&remote.environment_id));
     let record = one.record.as_deref().and_then(|id| {
         let mut all = main.thread()?.subagents.iter();
         all.find(|record| record.id == id)
@@ -434,9 +434,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
     // Only a machine this app is paired with can be gone to.
     let over_there = one.remote.as_ref().filter(|_| there.is_some()).cloned();
     let words = match (card, over_there.as_ref()) {
-        (Some((told, state, preview)), _) => {
-            subagent::hover(words, &told, state, spent, preview)
-        }
+        (Some((told, state, preview)), _) => subagent::hover(words, &told, state, spent, preview),
         (None, Some(remote)) => {
             let hint = format!("Open on {}", remote.label);
             words.help(one.title.clone()).help_row(hint)

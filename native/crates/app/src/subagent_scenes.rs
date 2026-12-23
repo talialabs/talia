@@ -278,11 +278,7 @@ pub(crate) fn linked(app: &mut App, dark: bool) {
             "completedAt": over.then_some("2026-12-21T11:58:00.000Z"),
             "result": over.then_some(said), "progress": (!over).then_some(said),
             "remoteChild": {"environmentId": environment, "threadId": thread, "label": label}});
-        records.extend(
-            serde_json::from_value::<Record>(record)
-                .ok()
-                .map(Arc::new),
-        );
+        records.extend(serde_json::from_value::<Record>(record).ok().map(Arc::new));
     }
     let mut open = thread_of(items, &[("r1", RunStatus::Running)]);
     open.subagents = records.into();

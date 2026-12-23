@@ -2,11 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
+use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::RunStatus;
 use talia_native_client::thread::agent::Remote;
 use talia_native_client::thread::panel::{self, Child, Elsewhere, Line, Target};
 use talia_native_client::time::{Millis, age_changes_in};
-use talia_native_client::connection::State as Connection;
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
