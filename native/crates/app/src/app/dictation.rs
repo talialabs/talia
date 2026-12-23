@@ -10,14 +10,15 @@ use rune::{Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Heard, Offer, Options, Way, change, hints,
-    project_words,
+    Ask, Capabilities, Capture, Chosen, Draft, Heard, ModelChange, Models, Offer, Options, Way,
+    change, hints, project_words,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, Session, sign_in};
 
 use super::notices::Notice;
 use super::quotes::written_before;
+use super::settings::Page;
 use super::{App, Main, Server};
 use crate::microphone::{Hear, Opened, REFUSED, Recording};
 
@@ -43,6 +44,11 @@ pub struct State {
     offer: Option<Offer>,
     /// The number of the last question for the offer, and what the server's settings were then.
     asked: Option<(u64, Capabilities, Value)>,
+    /// The server's speech models, and the number of the last question for them.
+    models: Option<Result<Models, String>>,
+    models_asked: u64,
+    /// The model whose deletion waits for the user's word.
+    deleting: Option<String>,
     /// Why the server did not say what it offers.
     problem: Option<String>,
     /// A cloud provider waits for the user's consent on the settings page.
@@ -291,10 +297,65 @@ impl Main {
     /// Asks again what the server offers: keys can have been saved from elsewhere.
     pub(super) fn ask_voice_again(&mut self) {
         self.dictation.confirming = None;
+        self.dictation.deleting = None;
         self.dictation.asked = None;
         if self.settings.config().loaded() {
             self.watch_voice();
+            self.ask_models();
         }
+    }
+
+    /// Asks for the server's speech models, while their settings are looked at.
+    fn ask_models(&mut self) {
+        let shown = self.settings_page() == Some(Page::Voice);
+        let config = self.settings.config().value();
+        if !shown || !Capabilities::read(config).engine {
+            return;
+        }
+        let number = self.dictation.number();
+        self.dictation.models_asked = number;
+        self.act(Action::Voice(Ask::Models { number }));
+    }
+
+    #[must_use]
+    pub fn speech_models(&self) -> Option<&Result<Models, String>> {
+        self.dictation.models.as_ref()
+    }
+
+    /// The server could write speech down, has no model for it, and the person has not chosen
+    /// another way: the microphone's button leads to where one is downloaded.
+    #[must_use]
+    pub fn voice_needs_model(&self) -> bool {
+        let state = &self.dictation;
+        state.source.is_some()
+            && state.offer.as_ref().is_some_and(|offer| offer.no_model)
+            && match state.chosen {
+                Chosen::Way(way) => way == Way::Server,
+                Chosen::Nothing => state.local,
+                Chosen::Off => false,
+            }
+    }
+
+    #[must_use]
+    pub fn deleting_model(&self) -> Option<&str> {
+        self.dictation.deleting.as_deref()
+    }
+
+    /// Asks the user before a model's file is deleted.
+    pub fn confirm_delete_model(&mut self, id: Option<String>) {
+        self.dictation.deleting = id;
+    }
+
+    pub fn change_speech_model(&mut self, change: ModelChange, id: &str) {
+        self.dictation.deleting = None;
+        let number = self.dictation.number();
+        let watched = self.dictation.models_asked;
+        self.act(Action::Voice(Ask::Model {
+            number,
+            watched,
+            change,
+            id: id.to_owned(),
+        }));
     }
 
     fn ask_voice(&mut self, capabilities: Capabilities, keys: Value) {
@@ -672,6 +733,23 @@ impl Main {
     }
 
     fn heard_voice(&mut self, number: u64, heard: Heard) {
+        match heard {
+            Heard::Models(models) => {
+                if number == self.dictation.models_asked {
+                    self.dictation.models = Some(models);
+                }
+                return;
+            }
+            Heard::Changed(done) => {
+                if let Err(why) = done {
+                    self.notify(Notice::error(why));
+                }
+                // What can be dictated with changed with it.
+                self.ask_voice_again();
+                return;
+            }
+            _ => {}
+        }
         if let Heard::Offer(offer) = heard {
             if (self.dictation.asked.as_ref()).is_some_and(|(asked, ..)| *asked == number) {
                 match offer {
@@ -691,7 +769,7 @@ impl Main {
             return;
         }
         match heard {
-            Heard::Offer(_) => {}
+            Heard::Offer(_) | Heard::Models(_) | Heard::Changed(_) => {}
             Heard::Partial {
                 committed,
                 tentative,

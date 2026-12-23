@@ -245,6 +245,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let offer = Offer {
         engine: None,
         keys: vec![Provider::Openai],
+        no_model: true,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 
@@ -480,6 +481,7 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
     let offer = Offer {
         engine: Some(engine),
         keys: Vec::new(),
+        no_model: false,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 

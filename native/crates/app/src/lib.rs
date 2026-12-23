@@ -173,6 +173,7 @@ pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
 pub mod speaker;
+mod speech_models_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
