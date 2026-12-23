@@ -100,7 +100,7 @@ impl Main {
         if self.rewinding() {
             return true;
         }
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };

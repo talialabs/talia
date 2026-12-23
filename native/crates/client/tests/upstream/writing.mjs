@@ -33,6 +33,8 @@ const WRITTEN = [
   "*a **b** c*", "**a *b* c**", "**open", "`a``b`", "[link](http://x.y) <tag> &amp; \\*", "2 * 3 * 4",
   "- **x**\n- `y`", "$$\n- not\n$$\ntail", "$$\nx^2\n$$\nafter", "x $a - b$ y\n- z",
   "線性代數\n- 考試 😀\n後",
+  "1. a\n1. b", "3. a\n1. b\ntail", "1. a\n5. b", "1. a\n\n2. b", "- a\n\n- b", "* [ ] x\n+ [x] y",
+  "| a | b |\n|-|-|\n| 1 | 2 |", "1.  a\n10. b",
 ];
 
 // A line break with the caret at `|`: Shift+Return, or Return where Return does not send.

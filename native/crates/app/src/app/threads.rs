@@ -472,7 +472,7 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let context = self.message_context(&id, &text);
         let launch = Launch {
             context,

@@ -13,6 +13,7 @@ use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::{Message, Unsent};
 use talia_native_client::ways::{self, Files, MOST_STASHED};
+use talia_native_client::writing;
 
 use super::notices::Notice;
 use super::*;
@@ -187,9 +188,9 @@ impl Main {
         };
         let text = self.drafts.remove(thread).unwrap_or_default();
         let (model, access) = self.take_changes(Some(&row));
-        let text = text.trim().to_owned();
+        let text = writing::as_sent(&text).trim().to_owned();
         let message = Outgoing {
-            context: self.review_context(thread, &text),
+            context: self.message_context(thread, &text),
             leave_plan: row.plan_mode,
             text,
             queue,
