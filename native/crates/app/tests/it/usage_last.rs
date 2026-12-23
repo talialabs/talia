@@ -154,9 +154,8 @@ fn a_machine_is_pinned_above_the_others_once_the_list_is_opened_again() {
     settle(&mut runtime);
     let mut keys = KeyEvent::from(Key::Text("p".into()));
     keys.mods = Mods {
-        ctrl: true,
         shift: true,
-        ..Mods::default()
+        ..crate::keyboard::primary()
     };
     runtime.key(keys);
     settle(&mut runtime);
