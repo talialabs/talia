@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use rune::{El, Image, col, el, text};
+use rune::{El, Image, Tx, col, el, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_media;
 
@@ -63,6 +63,7 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
         .collect();
     let written = pull_media::shown(words, |address| ready.contains_key(address));
     let keys: Vec<Key> = sources.iter().map(|source| of(source)).collect();
+    let links: HashMap<String, String> = pull_media::linked(&written).into_iter().collect();
     let (cwd, repository) = (detail.workspace_root.clone(), detail.repository.clone());
     let markdown = pulled_markdown(look, key, &written, &detail.provider)
         .images(move |source| ready.get(source).cloned())
@@ -73,17 +74,21 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
                 source: frame.src.to_owned(),
             };
             let alt = frame.alt.to_owned();
-            let name = match frame.alt {
-                "" => "Preview image".to_owned(),
-                alt => format!("Preview {alt}"),
+            let link = links.get(frame.src).cloned();
+            let name = match (&link, frame.alt) {
+                (Some(link), "") => link.clone(),
+                (Some(_), alt) => alt.to_owned(),
+                (None, "") => "Preview image".to_owned(),
+                (None, alt) => format!("Preview {alt}"),
             };
             shown
                 .key("picture")
-                .role("button")
+                .role(if link.is_some() { "link" } else { "button" })
                 .focusable(true)
                 .label(name)
-                .on_press(move |app: &mut App| {
-                    act(app, |main| main.open_pull_picture(&key, &alt));
+                .on_press(move |app: &mut App, tx: &mut Tx| match &link {
+                    Some(link) => crate::git_actions::pull::follow(app, link, tx),
+                    None => act(app, |main| main.open_pull_picture(&key, &alt)),
                 })
         });
     wanting(built(look, markdown), keys)

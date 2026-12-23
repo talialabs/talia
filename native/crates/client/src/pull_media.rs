@@ -360,6 +360,27 @@ fn places(text: &str) -> Places<'_> {
     found
 }
 
+/// The pictures of `text` that stand in a link, each with where it leads: a press follows that and
+/// does not open the picture.
+#[must_use]
+pub fn linked(text: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut link = None;
+    for event in Parser::new_ext(text, Options::all()) {
+        match event {
+            Event::Start(Tag::Link { dest_url, .. }) => link = Some(dest_url.to_string()),
+            Event::End(TagEnd::Link) => link = None,
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if let Some(link) = &link {
+                    found.push((dest_url.to_string(), link.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// The sources of every picture `text` may show, as [`shown`] writes them.
 #[must_use]
 pub fn sources(text: &str) -> Vec<String> {
@@ -435,6 +456,18 @@ mod tests {
             let path = case["path"].as_str().expect("path");
             assert_eq!(previewed(path), case["yes"] == true, "{path}");
         }
+    }
+
+    #[test]
+    fn pull_media_a_picture_in_a_link_keeps_it() {
+        let text = "[![badge](https://x.invalid/b.svg)](https://x.invalid/run) ![free](a.png)";
+        assert_eq!(
+            linked(text),
+            [(
+                "https://x.invalid/b.svg".to_owned(),
+                "https://x.invalid/run".to_owned()
+            )]
+        );
     }
 
     #[test]

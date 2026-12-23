@@ -92,25 +92,28 @@ pub(crate) fn built(look: &Look, markdown: Markdown) -> El {
     markdown.build(&look.kit).selection_group(false)
 }
 
+/// A press on an address in a text of the page. A link into the diff of the page shown is
+/// followed here; only a web address is handed on.
+pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
+    if let Some(main) = app.main_mut()
+        && main.reveal_pull_link(url)
+    {
+        main.answer_pull_reveal(tx);
+        return;
+    }
+    if !(web(url) && crate::links_view::open_web(app, url, tx))
+        && let Some(main) = app.main_mut()
+    {
+        main.notify(Notice::error("Unable to open link").text(url.to_string()));
+    }
+}
+
 fn linked(look: &Look, key: String, words: &str) -> Markdown {
     look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
-        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            // A link into the diff of the page shown is followed here.
-            if let Some(main) = app.main_mut()
-                && main.reveal_pull_link(url)
-            {
-                main.answer_pull_reveal(tx);
-                return;
-            }
-            if !(web(url) && crate::links_view::open_web(app, url, tx))
-                && let Some(main) = app.main_mut()
-            {
-                main.notify(Notice::error("Unable to open link").text(url.to_string()));
-            }
-        })
+        .on_link_tx(follow)
         .wrap_code(true)
 }
 
