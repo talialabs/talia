@@ -34,6 +34,8 @@ pub struct Call {
     pub payload: Value,
     /// Sent again when the connection broke before the answer: [`Call::repeatable`], and a read.
     pub(super) again: bool,
+    /// It changes something.
+    pub(super) changes: bool,
     pub(super) timeout: Duration,
 }
 
@@ -45,6 +47,7 @@ impl Call {
             method,
             payload,
             again: true,
+            changes: false,
             timeout: COMMAND_TIMEOUT,
         }
     }
@@ -56,6 +59,7 @@ impl Call {
     pub fn change(method: &'static str, payload: Value) -> Self {
         Self {
             again: false,
+            changes: true,
             ..Self::read(method, payload)
         }
     }

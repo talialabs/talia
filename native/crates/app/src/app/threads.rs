@@ -140,10 +140,16 @@ impl Draft {
 }
 
 const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
+const STARTED_BEFORE: &str = "The thread was started. Look at it before you send these words.";
 
 impl State {
     fn find(&self, id: &str) -> Option<&Draft> {
         self.drafts.iter().find(|draft| draft.row.id == id)
+    }
+
+    fn unconfirmed(&self, id: &str) -> Option<&Launching> {
+        let draft = self.drafts.iter().find(|draft| draft.row.id == id);
+        draft.and_then(|draft| draft.unconfirmed.as_ref())
     }
 
     fn find_mut(&mut self, id: &str) -> Option<&mut Draft> {
@@ -439,6 +445,7 @@ impl Main {
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
+        self.doubts.remove(&id);
         self.threads.menu = None;
         tx.scroll_to_bottom(SCROLL);
         if pictures.is_empty() {
@@ -471,8 +478,13 @@ impl Main {
         let call = Call::change("orchestration.launchThread", payload).repeatable();
         self.call(call, move |main, answer| match answer {
             Ok(_) => main.launched(&id),
-            // The server may have it, and the list says so.
-            Err(refusal) if refusal.tag == NOT_REACHED && main.view.shell.thread(&id).is_some() => {
+            // The server may have it, and the list says so. After an unanswered launch of other
+            // words the list only says that one of the two was started.
+            Err(refusal)
+                if refusal.tag == NOT_REACHED
+                    && main.view.shell.thread(&id).is_some()
+                    && main.threads.unconfirmed(&id).is_none() =>
+            {
                 main.launched(&id);
             }
             Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
@@ -497,8 +509,14 @@ impl Main {
 
     fn launch_refused(&mut self, id: &str, reason: &str) {
         let draft = self.threads.find_mut(id);
-        if let Some(launching) = draft.and_then(|one| one.launching.take()) {
-            self.launch_failed(&launching.launch, launching.pictures, reason);
+        let Some(launching) = draft.and_then(|one| one.launching.take()) else {
+            return;
+        };
+        self.launch_failed(&launching.launch, launching.pictures, reason);
+        // This launch was refused, but an earlier one of this thread may have started it.
+        if self.threads.unconfirmed(id).is_some() {
+            self.say_launch_unknown(id, reason);
+            self.settle_unanswered();
         }
     }
 
@@ -523,12 +541,21 @@ impl Main {
             return;
         };
         self.launch_failed(&launch, pictures.clone(), reason);
-        self.notice = Some(format!(
-            "{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again."
-        ));
+        self.say_launch_unknown(id, reason);
+        // The server takes one launch of a thread: what it has, if anything, is the first.
         if let Some(draft) = self.threads.find_mut(id) {
-            draft.unconfirmed = Some(Launching { launch, pictures });
+            draft
+                .unconfirmed
+                .get_or_insert(Launching { launch, pictures });
         }
+        // The list may have it already.
+        self.settle_unanswered();
+    }
+
+    fn say_launch_unknown(&mut self, id: &str, reason: &str) {
+        let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
+        self.doubts.insert(id.to_owned(), said.clone());
+        self.notice = Some(said);
     }
 
     /// The list has a thread whose launch was not answered: it was started after all. What went
@@ -550,6 +577,7 @@ impl Main {
             let files = self.take_files(&id);
             let untouched =
                 words.trim() == launch.text && files == launch.files && kept == pictures;
+            let held = !words.is_empty() || !files.is_empty() || !kept.is_empty();
             if !untouched {
                 self.field.give_back(&id, kept);
                 self.give_files_back(&id, files);
@@ -558,8 +586,16 @@ impl Main {
             } else {
                 self.drafts.remove(&id);
             }
-            if open && (self.notice.as_deref()).is_some_and(|one| one.starts_with(UNKNOWN_LAUNCH)) {
+            self.doubts.remove(&id);
+            if (self.notice.as_deref()).is_some_and(|one| one.starts_with(UNKNOWN_LAUNCH)) {
                 self.notice = None;
+            }
+            // Words that stay are not those of the thread that was started, or not all.
+            if !untouched && held {
+                self.doubts.insert(id.clone(), STARTED_BEFORE.to_owned());
+                if open {
+                    self.notice = Some(STARTED_BEFORE.to_owned());
+                }
             }
             self.launched(&id);
         }

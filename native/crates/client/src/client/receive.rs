@@ -223,13 +223,19 @@ impl Worker {
     }
 
     pub(super) fn unsent(&self, origin: Origin, refusal: Refusal) {
+        // What the server did not refuse itself it may have, unless nothing was sent.
+        let lost = refusal.tag == NOT_REACHED && !refusal.never_sent();
         let reason = refusal.text.as_str();
         match origin {
             Origin::Called { number } => self.tell(Event::Answered {
                 number,
                 answer: Err(refusal),
             }),
-            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
+            Origin::Message(sending) => {
+                // Before the last step nothing of the message itself has gone.
+                let maybe_arrived = lost && sending.at_message();
+                self.not_sent(sending.thread, sending.message, reason, maybe_arrived);
+            }
             Origin::Terminal { .. } => self.fail(reason),
             Origin::Request {
                 thread,
@@ -240,6 +246,7 @@ impl Worker {
                 request,
                 feedback,
                 reason: reason.to_owned(),
+                maybe_arrived: lost,
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.

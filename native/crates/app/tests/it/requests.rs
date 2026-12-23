@@ -180,6 +180,7 @@ fn a_message_while_an_approval_waits_declines_it_with_the_text() {
                 request: "delete".into(),
                 feedback: Some("Move them away instead".into()),
                 reason: "Not connected.".into(),
+                maybe_arrived: false,
             });
     });
     settle(&mut runtime);
@@ -209,6 +210,7 @@ fn an_approval_that_did_not_arrive_waits_to_be_given_again() {
                 request: "delete".into(),
                 feedback: None,
                 reason: reason.into(),
+                maybe_arrived: false,
             });
             let view = main.view.clone();
             main.show_at_once(view);

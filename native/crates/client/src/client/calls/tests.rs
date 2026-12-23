@@ -248,6 +248,7 @@ fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
                 number: number as u64,
             },
             again: call.again,
+            until: None,
         });
     }
     worker.lose_calls();
@@ -261,4 +262,71 @@ fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
     assert_eq!(said.try_recv().ok(), None);
     let kept: Vec<_> = worker.commands.iter().map(|one| one.method).collect();
     assert_eq!(kept, ["server.getConfig", "orchestration.dispatchCommand"]);
+}
+
+/// Whether what was told last says that the server may have it.
+fn may_have_arrived(said: &mut mpsc::UnboundedReceiver<Event>) -> bool {
+    match said.try_recv().unwrap() {
+        Event::NotSent { maybe_arrived, .. } | Event::NotAnswered { maybe_arrived, .. } => {
+            maybe_arrived
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn say(access: Option<&'static str>) -> Action {
+    Action::Send {
+        thread: "thread".to_owned(),
+        message: Outgoing {
+            text: "Light the lamp".to_owned(),
+            access,
+            ..Outgoing::default()
+        },
+    }
+}
+
+/// A machine that slept: the runtime's clock stood still, the one on the wall did not.
+#[tokio::test]
+async fn a_change_that_waited_past_its_time_by_the_clock_is_not_sent_again() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut first, _server) = link().await;
+    assert!(worker.act(&mut first, say(None)).await.is_ok());
+    worker.lose_calls();
+    worker.commands[0].until = Some(std::time::SystemTime::UNIX_EPOCH);
+    nothing_goes_again(&mut worker).await;
+    assert!(may_have_arrived(&mut said));
+}
+
+#[tokio::test]
+async fn only_a_message_that_was_on_its_way_may_have_arrived() {
+    // The access goes before the message: without its answer nothing of the message has gone.
+    for (access, maybe) in [(None, true), (Some("approval-required"), false)] {
+        let (mut worker, _actions, mut said) = worker();
+        let (mut first, _server) = link().await;
+        assert!(worker.act(&mut first, say(access)).await.is_ok());
+        worker.commands[0].deadline = Instant::now();
+        worker.expire();
+        assert_eq!(may_have_arrived(&mut said), maybe, "{access:?}");
+    }
+
+    let decide = || Action::Decide {
+        thread: "thread".to_owned(),
+        request: "request".to_owned(),
+        decision: Decision::Accept,
+        feedback: Some("Not like that".to_owned()),
+    };
+    let (mut worker_, _actions, mut said) = worker();
+    let (mut first, _server) = link().await;
+    assert!(worker_.act(&mut first, decide()).await.is_ok());
+    worker_.lose_calls();
+    assert!(may_have_arrived(&mut said));
+
+    // Nothing left this machine.
+    for press in [say(None), decide()] {
+        let (mut worker, actions, mut said) = worker();
+        actions.send(press).unwrap();
+        drop(actions);
+        assert!(worker.pause(None).await.is_err());
+        assert!(!may_have_arrived(&mut said));
+    }
 }

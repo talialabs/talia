@@ -189,8 +189,7 @@ impl Worker {
 
     /// Messages and answers that the server did not confirm, back to whoever wrote them.
     pub(super) fn give_up(&mut self) {
-        const WHY: &str =
-            "The server had not confirmed it. Look at the thread before you send it again.";
+        const WHY: &str = "The server had not confirmed it.";
         for command in std::mem::take(&mut self.commands) {
             if matches!(command.origin, Origin::Message(_) | Origin::Request { .. }) {
                 self.unsent(command.origin, not_reached(WHY));
@@ -206,7 +205,8 @@ impl Worker {
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
         // Every step of a message may arrive twice: the server takes each once, by its id.
-        self.call_again(link, method, payload, origin).await
+        let call = Call::change(method, payload).repeatable();
+        self.start(link, call, origin).await
     }
 
     /// A command of `orchestration.dispatchCommand`, sent once.
@@ -233,12 +233,13 @@ impl Worker {
             method,
             payload,
             again: false,
+            changes: true,
             timeout,
         };
         self.start(link, call, origin).await
     }
 
-    /// [`Worker::call`] for a read, and for a step of a message.
+    /// [`Worker::call`] for a read.
     pub(super) async fn call_again(
         &mut self,
         link: &mut Link,
@@ -256,6 +257,7 @@ impl Worker {
             payload: call.payload,
             request: None,
             deadline: Instant::now() + call.timeout,
+            until: (call.again && call.changes).then(|| SystemTime::now() + call.timeout),
             origin,
             again: call.again,
         };
@@ -293,10 +295,12 @@ impl Worker {
     }
 
     pub(super) fn expire(&mut self) {
-        let now = Instant::now();
+        let (now, on_the_wall) = (Instant::now(), SystemTime::now());
         let (late, rest) = std::mem::take(&mut self.commands)
             .into_iter()
-            .partition(|command| command.deadline <= now);
+            .partition(|command| {
+                command.deadline <= now || command.until.is_some_and(|until| until <= on_the_wall)
+            });
         self.commands = rest;
         let late: Vec<Command> = late;
         for command in late {
@@ -307,11 +311,18 @@ impl Worker {
         }
     }
 
-    pub(super) fn not_sent(&self, thread: String, message: Outgoing, reason: &str) {
+    pub(super) fn not_sent(
+        &self,
+        thread: String,
+        message: Outgoing,
+        reason: &str,
+        maybe_arrived: bool,
+    ) {
         self.tell(Event::NotSent {
             thread,
             message,
             reason: reason.to_owned(),
+            maybe_arrived,
         });
     }
 

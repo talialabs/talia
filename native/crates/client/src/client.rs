@@ -17,7 +17,7 @@ pub use run::{RunView, Script};
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::value::RawValue;
@@ -177,6 +177,8 @@ pub enum Event {
         thread: String,
         message: Outgoing,
         reason: String,
+        /// The server may have the message all the same.
+        maybe_arrived: bool,
     },
     /// Something else the user asked for did not work.
     Failed { reason: String },
@@ -187,6 +189,8 @@ pub enum Event {
         request: String,
         feedback: Option<String>,
         reason: String,
+        /// The server may have the answer all the same.
+        maybe_arrived: bool,
     },
     /// The answer to an [`Action::Call`].
     Answered {
@@ -341,6 +345,9 @@ struct Command {
     origin: Origin,
     /// Sent again when the socket ended before the answer.
     again: bool,
+    /// By the clock on the wall, which a sleeping machine does not stop: a change that may be sent
+    /// again is not sent later than this.
+    until: Option<SystemTime>,
 }
 
 enum Followup {
@@ -510,7 +517,9 @@ impl Worker {
                     Action::Open(thread) => {
                         self.open(thread);
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Branches { .. } => {}
                     Action::Stop { .. }
                     | Action::Queued { .. }
@@ -570,7 +579,9 @@ impl Worker {
                     Action::Open(thread) => {
                         self.open(thread);
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Stop { .. }
                     | Action::Queued { .. }
                     | Action::Switch { .. }
@@ -728,6 +739,8 @@ impl Worker {
         if let Some(run) = &mut self.run {
             run.attach(link).await?;
         }
+        // Not what has waited too long, say while the machine slept.
+        self.expire();
         for command in &mut self.commands {
             command.send(link).await?;
         }

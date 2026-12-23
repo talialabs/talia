@@ -158,6 +158,9 @@ pub struct Main {
     ahead: Vec<String>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
+    /// What to say again at a thread whose words are in its field although the server may have
+    /// them.
+    doubts: HashMap<String, String>,
     pub notice: Option<String>,
     /// Where the server is, for one that is connected to.
     pub origin: String,
@@ -582,6 +585,7 @@ impl Main {
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
+            doubts: HashMap::new(),
             notice: None,
             environment: String::new(),
             details_hidden: false,
@@ -698,6 +702,7 @@ impl Main {
         }
         self.view = view;
         self.settle_unanswered();
+        self.field.settle(&self.view.shell);
         self.forget_started();
         self.watch_setup();
         self.settle_requests();
@@ -732,8 +737,9 @@ impl Main {
                 thread,
                 message,
                 reason,
+                maybe_arrived,
             } => {
-                self.notice = Some(format!("Not sent. {reason}"));
+                self.say_not_sent(&thread, &reason, maybe_arrived);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
@@ -751,6 +757,7 @@ impl Main {
                 request,
                 feedback,
                 reason,
+                maybe_arrived,
             } => {
                 if let Some(card) = self.cards.get_mut(&request) {
                     card.responding = false;
@@ -761,7 +768,7 @@ impl Main {
                     ask.error = Some(reason.clone());
                 }
                 if let Some(text) = feedback {
-                    self.notice = Some(format!("Not sent. {reason}"));
+                    self.say_not_sent(&thread, &reason, maybe_arrived);
                     self.put_back(&thread, text);
                 }
                 self.refold();

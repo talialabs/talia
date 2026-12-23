@@ -4,6 +4,21 @@ use super::*;
 
 impl Main {
     /// What the button beside the field does: the next question, or the message.
+    /// Says why a message is in its field again, and does not call it unsent when the server may
+    /// have it.
+    pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
+        if !maybe_arrived {
+            self.notice = Some(format!("Not sent. {reason}"));
+            return;
+        }
+        let said = format!(
+            "It is not known whether the message was sent. {reason} Look at the thread before you \
+             send it again."
+        );
+        self.doubts.insert(thread.to_owned(), said.clone());
+        self.notice = Some(said);
+    }
+
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
         // What was typed since stays.
@@ -47,17 +62,26 @@ impl Main {
             self.launch(tx);
             return;
         }
-        self.leave_quotes();
-        // Another `TextEdit` would lose the keyboard's focus.
-        self.draft.replace_text("");
-        self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
             .filter(|approval| approval.waiting.reply != Reply::Lost)
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
+        // The words would be the reason of an answer that is already on its way: they stay.
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && !attached
+            && self.cards.get(request).is_some_and(|card| card.responding)
+        {
+            self.notice = Some("The answer to the approval is still on its way.".into());
+            return;
+        }
+        self.leave_quotes();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.doubts.remove(&thread);
+        tx.scroll_to_bottom(SCROLL);
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {

@@ -70,7 +70,11 @@ impl Main {
         }
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
-        self.notice = None;
+        // What may have arrived is said again for as long as its words are here.
+        if kept.is_empty() && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
+            self.doubts.remove(id);
+        }
+        self.notice = self.doubts.get(id).cloned();
         self.open.clear();
         self.cards.clear();
         self.advance_at = None;

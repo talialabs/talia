@@ -250,6 +250,7 @@ impl Main {
             old.drafts.insert(open.clone(), words);
         }
         self.drafts = old.drafts;
+        self.doubts = old.doubts;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);

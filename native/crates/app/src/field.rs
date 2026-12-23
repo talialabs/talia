@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
 use talia_native_client::send::Picture;
-use talia_native_client::shell::{Access, ThreadRow};
+use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
 
 use crate::app::Main;
@@ -30,7 +30,7 @@ struct Chosen {
 
 #[derive(Default)]
 pub struct Field {
-    pictures: HashMap<String, Vec<Picture>>,
+    pub(crate) pictures: HashMap<String, Vec<Picture>>,
     chosen: HashMap<String, Chosen>,
     menu: Option<Menu>,
 }
@@ -48,9 +48,25 @@ impl Field {
     /// The model to send along, when another one than the thread's was chosen.
     fn changes(&mut self, row: Option<&ThreadRow>) -> Option<serde_json::Value> {
         let row = row?;
-        let chosen = self.chosen.remove(&row.id).unwrap_or_default();
-        let model = chosen.model.filter(|model| *model != row.selection);
-        model.as_ref().map(catalog::selection)
+        let chosen = self.chosen.get(&row.id)?;
+        let model = chosen
+            .model
+            .as_ref()
+            .filter(|model| **model != row.selection);
+        model.map(catalog::selection)
+    }
+
+    /// Drops what the threads have by now. Until then a choice stays in the field and goes with
+    /// every message: one that did not arrive must not leave the next with more access than was
+    /// chosen.
+    pub(crate) fn settle(&mut self, shell: &ShellView) {
+        self.chosen.retain(|thread, chosen| {
+            if let Some(row) = shell.thread(thread) {
+                chosen.access = chosen.access.filter(|one| *one != mode(row.access));
+                chosen.model = chosen.model.take().filter(|one| *one != row.selection);
+            }
+            chosen.access.is_some() || chosen.model.is_some()
+        });
     }
 
     /// Drops what was chosen for a thread that has it by now.
@@ -199,7 +215,7 @@ impl Main {
     }
 
     /// What goes along with a message: the model and the mode, where they differ from what the
-    /// thread has. What was chosen is taken with it.
+    /// thread has.
     pub(crate) fn take_changes(
         &mut self,
         row: Option<&ThreadRow>,
