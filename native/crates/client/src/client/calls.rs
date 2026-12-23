@@ -307,6 +307,7 @@ mod tests {
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
+            watches: Default::default(),
         };
         // What a write that failed leaves behind: no request.
         for (number, call) in [
