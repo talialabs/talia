@@ -30,10 +30,10 @@ use talia_native_client::unsent::{Message, New, Unsent};
 use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
-use super::{Main, folders};
 use super::notices::Notice;
 use super::spread::Route;
 use super::ways::Then;
+use super::{Main, folders};
 
 #[derive(Default)]
 pub struct State {

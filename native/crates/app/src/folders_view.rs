@@ -97,7 +97,10 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
             Dot::Working => look.working,
             Dot::Unread => look.done,
         };
-        el().key("folder-dot").size(6.0, 6.0).radius(3.0).fill(color)
+        el().key("folder-dot")
+            .size(6.0, 6.0)
+            .radius(3.0)
+            .fill(color)
     });
     let chevron = if folder.open {
         &icons::CHEVRON_DOWN
@@ -184,11 +187,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         .justify_end()
         .child(new.group_opacity(0.0, 1.0));
     let moves = app.main().is_some_and(|main| app.folders_move(main));
-    let line = if moves {
-        movable(line, folder)
-    } else {
-        line
-    };
+    let line = if moves { movable(line, folder) } else { line };
     let line = if folder.lifted {
         line.opacity(0.5)
     } else if folder.over {
@@ -196,12 +195,7 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
     } else {
         line
     };
-    let place = el()
-        .w_full()
-        .h(32.0)
-        .hover_group()
-        .child(line)
-        .child(over);
+    let place = el().w_full().h(32.0).hover_group().child(line).child(over);
     col()
         .key(format!("folder:{key}"))
         .h(HEADING)
@@ -388,7 +382,11 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
                 .min_w(0.0),
         })
         .children(beside)
-        .children(thread.pinned.then(|| icon(&icons::PIN, 12.0).color(look.faint)));
+        .children(
+            thread
+                .pinned
+                .then(|| icon(&icons::PIN, 12.0).color(look.faint)),
+        );
     // Keyed: what comes and goes before it would else move its buttons.
     let top = top.child(
         el().key("corner")

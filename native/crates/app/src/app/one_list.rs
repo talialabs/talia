@@ -13,8 +13,8 @@ use talia_native_client::shell::groups::{Group, groups};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
-use super::thread_groups::Entry;
 use super::folders;
+use super::thread_groups::Entry;
 use super::tidy::working_shelf;
 use super::{App, Main, Screen};
 use crate::composer;

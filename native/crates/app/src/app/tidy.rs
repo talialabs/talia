@@ -242,9 +242,7 @@ pub fn drawn(app: &App) -> Vec<Pick> {
             .into_iter()
             .map(|it| it.key)
             .collect();
-        let hidden = |key: &str| {
-            !drawn.contains(key) && pinned.iter().any(|it| it.key == key)
-        };
+        let hidden = |key: &str| !drawn.contains(key) && pinned.iter().any(|it| it.key == key);
         app.folder_rows(main, &all, hidden)
     } else {
         of(top_rows(&all, working_shelf(main)), Section::Active)

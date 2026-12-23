@@ -143,11 +143,10 @@ fn the_palette_turns_the_folders_on_and_off_on_a_device_that_knows_labs() {
             runtime.key(KeyEvent::from(Key::Text(one.to_string())));
         }
         settle(runtime);
-        let found = runtime.elements().into_iter().find_map(|one| {
+        runtime.elements().into_iter().find_map(|one| {
             let name = one.accessible_name?.to_string();
             name.ends_with("boring sidebar").then_some(name)
-        });
-        found
+        })
     };
     assert_eq!(offered(&mut runtime), None);
     runtime.key(KeyEvent::from(Key::Escape));
@@ -249,7 +248,10 @@ fn an_order_that_cannot_be_saved_is_put_back() {
     drag(&mut runtime, "Harbour", "Lighthouse", None);
     assert_eq!(names(&runtime), BY_SERVER);
     let said = toasted(&runtime).map(|one| one.0);
-    assert_eq!(said, toast("The folders were not saved", "").map(|one| one.0));
+    assert_eq!(
+        said,
+        toast("The folders were not saved", "").map(|one| one.0)
+    );
 }
 
 #[test]
@@ -298,7 +300,10 @@ fn the_project_filter_leaves_the_folders_of_what_is_picked() {
     settle(&mut runtime);
     assert_eq!(names(&runtime), ["Tide gauge", "Harbour"]);
     let listed = rows(&runtime);
-    assert!(!listed.iter().any(|one| one.starts_with('t') && one != "t1"), "{listed:?}");
+    assert!(
+        !listed.iter().any(|one| one.starts_with('t') && one != "t1"),
+        "{listed:?}"
+    );
 }
 
 #[test]

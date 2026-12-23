@@ -2723,7 +2723,10 @@ and what a folder says are recorded from the web app's own code
   listed in a closed one, and a closed one has a dot for what waits in it.
 - A folder folds by a press, or by Right and Left, and has a menu (New thread,
   Copy path, Pin, Project settings) and a button for a new thread. A thread let
-  go on another folder is asked to be moved there.
+  go on another folder is asked to be moved there. In this list nothing else is
+  moved by hand: a row goes to a message field or onto a folder.
+- A folder's row shows what the row layout does not hide; with two lines, the
+  card's other lines stand under the title as one.
 - "Project order" (General): last message, created, or manual. It orders the
   folders, the palette's and the pickers' projects, and the project filters.
   With manual, a folder is dragged within the pinned, the other or the archived

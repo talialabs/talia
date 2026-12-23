@@ -92,12 +92,9 @@ fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &s
         let holds = |key| preferences::setting(key);
         one.page == web
             && one.section == name
-            && one
-                .with
-                .and_then(holds)
-                .is_none_or(|other| {
-                    !matches!(main.setting_value(other), Value::Null | Value::Bool(false))
-                })
+            && one.with.and_then(holds).is_none_or(|other| {
+                !matches!(main.setting_value(other), Value::Null | Value::Bool(false))
+            })
     };
     TABLE
         .iter()

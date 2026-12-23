@@ -530,8 +530,7 @@ impl Main {
             .collect();
         let screens = [(&*server, self)];
         let tree = tree(&screens, self, &server, &listed);
-        let top = { tree.pinned.iter() }
-            .chain(tree.folders.iter().flat_map(|folder| &folder.rows));
+        let top = { tree.pinned.iter() }.chain(tree.folders.iter().flat_map(|folder| &folder.rows));
         top.filter_map(|&at| listed.get(at))
             .map(|it| it.row.id.clone())
             .collect()
