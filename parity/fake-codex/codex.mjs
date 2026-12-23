@@ -22,6 +22,12 @@
 //   PARITY RECALL   names every "the password is X" its conversation has
 //   anything else   one final answer
 //
+// A goal (`thread/goal/set`) that is active goes on in turns of its own:
+//
+//   PARITY GOAL n     n turns, and then it is complete
+//   PARITY GOAL HOLD  one turn, and one that goes on until it is interrupted
+//   PARITY GOAL REST  one turn, and then nothing, though it is active
+//
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_CODEX_LOG.go`.
 //
@@ -199,6 +205,30 @@ class Interrupted extends Error {}
 /** The server orders what is shown by time, and then by random ids. */
 const apart = () => delay(5);
 
+function saveGoal(threadId, change) {
+  const thread = readThreads()[threadId];
+  const goal = change && { threadId, tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 1, steps: 0, ...thread.goal, ...change };
+  writeThread(threadId, { ...thread, goal });
+  return goal;
+}
+const shownGoal = (goal) => {
+  if (!goal) return null;
+  const { steps: _, ...shown } = goal;
+  return shown;
+};
+const tellGoal = (threadId, turnId = null) => {
+  const goal = shownGoal(readThreads()[threadId].goal);
+  if (goal) notify("thread/goal/updated", { threadId, turnId, goal });
+  else notify("thread/goal/cleared", { threadId });
+};
+const isAtWork = (goal) => goal?.status === "active" && !(goal.steps > 0 && goal.objective.includes("PARITY GOAL REST"));
+
+/** The next turn of an active goal, which nobody asked for. */
+function goOn(threadId) {
+  if (running.has(threadId) || !isAtWork(readThreads()[threadId]?.goal)) return;
+  start({ threadId, input: [], goes: true });
+}
+
 /** Codex tells whole seconds, which would come before or after what is shown beside
  * them by chance. So subagents begin an hour before everything else. Not days before: a thread
  * that was quiet for days is settled on its own, at a moment that differs from run to run. */
@@ -209,6 +239,19 @@ const overloads = new Map();
 
 /** Who waits for the server to have read a thread. */
 const reads = new Map();
+
+function start(params) {
+  const turn = new Turn(params.threadId, params);
+  running.set(params.threadId, turn);
+  setImmediate(() =>
+    turn.play().catch((error) => {
+      if (!(error instanceof Interrupted)) throw error;
+      left.set(turn.threadId, turn.processes);
+      turn.end("interrupted");
+    }),
+  );
+  return turn;
+}
 
 class Turn {
   constructor(threadId, params) {
@@ -429,7 +472,9 @@ class Turn {
       this.fail({ message: "Selected model is at capacity. Please try a different model.", codexErrorInfo: "serverOverloaded", additionalDetails: null });
       return;
     }
-    if (overloaded === 0) {
+    if (this.params.goes || does("GOAL") || (input.length === 0 && readThreads()[this.threadId].goal)) {
+      await this.goal();
+    } else if (overloaded === 0) {
       this.say("There is room again.", "final_answer");
     } else if (does("PAIR")) {
       const one = this.spawns("Look one up.", async (child) => child.say("One.", "final_answer"));
@@ -709,6 +754,21 @@ class Turn {
     this.say("Everything is done.", "final_answer");
   }
 
+  /** One step of the thread's goal, which the server makes active once this turn runs. */
+  async goal() {
+    const goalOf = () => readThreads()[this.threadId].goal;
+    while (goalOf()?.status !== "active") await Promise.race([delay(5), this.stopped]);
+    const steps = goalOf().steps + 1;
+    // The server shows the goal once it has the answer that made it active.
+    if (!this.params.goes) await delay(60);
+    const wanted = Number(/PARITY GOAL (\d+)/u.exec(goalOf().objective)?.[1]);
+    this.say(`Step ${steps}.`, "final_answer");
+    if (steps > 1 && goalOf().objective.includes("PARITY GOAL HOLD")) await this.stopped;
+    saveGoal(this.threadId, { steps, tokensUsed: steps * 100, ...(steps === wanted ? { status: "complete" } : {}) });
+    tellGoal(this.threadId, this.id);
+    await apart();
+  }
+
   /** The turn Codex makes for `thread/compact/start`. */
   compact() {
     notify("thread/status/changed", { threadId: this.threadId, status: { type: "active", activeFlags: [] } });
@@ -756,6 +816,7 @@ class Turn {
         ...more,
       }),
     });
+    if (status === "completed") setImmediate(() => goOn(this.threadId));
   }
 }
 
@@ -895,6 +956,7 @@ const METHODS = {
     const thread = readThreads()[params.threadId];
     if (!thread) refuse(`no rollout found for thread id ${params.threadId}`);
     hold(params.threadId);
+    if (thread.goal) setImmediate(() => (tellGoal(params.threadId), goOn(params.threadId)));
     return { ...loaded(thread, params), initialTurnsPage: null };
   },
   "thread/read": ({ threadId, includeTurns }) => {
@@ -945,7 +1007,22 @@ const METHODS = {
     setImmediate(() => notify("thread/name/updated", { threadId, threadName: name }));
     return {};
   },
-  "thread/goal/get": () => ({ goal: null }),
+  "thread/goal/get": ({ threadId }) => ({ goal: shownGoal(threadOf(threadId).goal) }),
+  "thread/goal/set": ({ threadId, ...change }) => {
+    if (!change.objective && !threadOf(threadId).goal) refuse("no goal exists");
+    const goal = saveGoal(threadId, change);
+    if (change.status === "paused" && !running.has(threadId)) tellGoal(threadId);
+    else setImmediate(() => (tellGoal(threadId), goOn(threadId)));
+    return { goal: shownGoal(goal) };
+  },
+  "thread/goal/clear": ({ threadId }) => {
+    const cleared = Boolean(threadOf(threadId).goal);
+    saveGoal(threadId, null);
+    // Before the answer: right behind it, either could be handled first, and the
+    // thread is shown once or twice.
+    if (cleared) tellGoal(threadId);
+    return { cleared };
+  },
   "thread/unsubscribe": ({ threadId }) => {
     if (!holds.delete(threadId)) return { status: "notLoaded" };
     release(threadId);
@@ -971,16 +1048,7 @@ const METHODS = {
   },
   "turn/start": (params) => {
     if (running.has(params.threadId)) refuse("a turn is already running");
-    const turn = new Turn(params.threadId, params);
-    running.set(params.threadId, turn);
-    setImmediate(() =>
-      turn.play().catch((error) => {
-        if (!(error instanceof Interrupted)) throw error;
-        left.set(turn.threadId, turn.processes);
-        turn.end("interrupted");
-      }),
-    );
-    return { turn: turn.record("inProgress") };
+    return { turn: start(params).record("inProgress") };
   },
   "thread/compact/start": ({ threadId }) => {
     if (running.has(threadId)) refuse("a turn is already running");
