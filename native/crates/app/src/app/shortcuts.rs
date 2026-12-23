@@ -16,12 +16,17 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
+use talia_native_client::browser::Input;
+use talia_native_client::preferences::Return;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
+use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
@@ -52,16 +57,47 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 const DONE: &[(&str, Reach, Run)] = &[
     // Over the file that is shown; there is no search in the conversation yet.
     ("chat.find", Reach::Thread, browse_view::find_in_file),
+    ("thread.copyReference", Reach::Thread, |main, tx| {
+        let target = main.reference();
+        if let Some(target) = &target {
+            tx.copy(target.value.clone());
+            main.copied_reference(target.done, &target.value);
+        }
+        target.is_some()
+    }),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
         quotes_view::cite(main, tx);
         true
     }),
-    ("chat.new", Reach::List, |main, tx| {
-        main.new_thread();
-        composer::focus(tx);
+    ("chat.newLocal", Reach::List, |main, tx| {
+        main.new_thread_here();
+        composer::focus(main, tx);
         true
     }),
+    ("chat.newWithoutProject", Reach::List, |main, tx| {
+        let started = main.new_without_project();
+        if started {
+            composer::focus(main, tx);
+        }
+        started
+    }),
+    ("chat.new", Reach::List, |main, tx| {
+        main.new_thread();
+        composer::focus(main, tx);
+        true
+    }),
+    ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.sendAndNextThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::Next)
+    }),
+    // Of a new thread: it starts, and the window goes on to another new one.
+    ("composer.sendBackground", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
@@ -96,6 +132,38 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::toggle_picker(main, tx);
         true
     }),
+    // The preview's, while the page or its address has the keyboard. The web app has no find bar
+    // for a page the server draws.
+    ("preview.find", Reach::Thread, |main, _| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            main.notify(Notice::info("Find on page isn't available for this page"));
+        }
+        there
+    }),
+    ("preview.focusUrl", Reach::Thread, |main, tx| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            tx.focus(ADDRESS, true);
+        }
+        there
+    }),
+    ("preview.refresh", Reach::Thread, |main, _| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            main.tell_browser(&Input::Reload);
+        }
+        there
+    }),
+    ("preview.resetZoom", Reach::Thread, |main, _| {
+        zoom(main, None)
+    }),
+    ("preview.zoomIn", Reach::Thread, |main, _| {
+        zoom(main, Some(true))
+    }),
+    ("preview.zoomOut", Reach::Thread, |main, _| {
+        zoom(main, Some(false))
+    }),
     ("projectSearch.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_search(main, tx);
         true
@@ -107,6 +175,24 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
         main.sidebar_hidden = !main.sidebar_hidden;
         true
+    }),
+    ("layout.focusDown", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Down)
+    }),
+    ("layout.focusLeft", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Left)
+    }),
+    ("layout.focusRight", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Right)
+    }),
+    ("layout.focusUp", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Up)
+    }),
+    ("layout.splitDown", Reach::List, |main, tx| {
+        tabs_view::split(main, tx, Direction::Down)
+    }),
+    ("layout.splitRight", Reach::List, |main, tx| {
+        tabs_view::split(main, tx, Direction::Right)
     }),
     ("tab.close", Reach::List, tabs_view::close),
     ("tab.new", Reach::List, tabs_view::new),
@@ -147,14 +233,13 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
     }),
+    ("usage.open", Reach::List, |_, _| false),
     ("view.reopenClosed", Reach::List, tabs_view::reopen),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
-    "chat.newLocal",
-    "chat.newWithoutProject",
     "composer.branch",
     "composer.decreaseEffort",
     "composer.dictation",
@@ -164,20 +249,12 @@ pub const WAITING: &[&str] = &[
     "composer.mode",
     "composer.previousWorktree",
     "composer.sendAlternate",
-    "composer.sendAndNewThread",
-    "composer.sendAndNextThread",
-    "composer.sendBackground",
-    "composer.stash",
     "composer.workspace",
     "layout.centerColumn",
     "layout.cycleColumnWidth",
     "layout.fill",
-    "layout.focusDown",
     "layout.focusFirstColumn",
     "layout.focusLastColumn",
-    "layout.focusLeft",
-    "layout.focusRight",
-    "layout.focusUp",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
     "layout.moveDown",
@@ -192,19 +269,11 @@ pub const WAITING: &[&str] = &[
     "layout.pullLeft",
     "layout.pullRight",
     "layout.shortcutSheet",
-    "layout.splitDown",
-    "layout.splitRight",
     "modelPicker.jump",
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",
     "modelPicker.toggle",
-    "preview.find",
-    "preview.focusUrl",
-    "preview.refresh",
-    "preview.resetZoom",
     "preview.toggle",
-    "preview.zoomIn",
-    "preview.zoomOut",
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
@@ -214,7 +283,6 @@ pub const WAITING: &[&str] = &[
     "terminal.splitVertical",
     "theme.select",
     "themeEditor.toggle",
-    "thread.copyReference",
     "thread.editQueuedMessage",
     "thread.steerQueuedMessage",
     "thread.stop",
@@ -222,7 +290,6 @@ pub const WAITING: &[&str] = &[
     "threadPanel.toggle",
     "usage.cost",
     "usage.limits",
-    "usage.open",
     "usage.period.day",
     "usage.period.month",
     "usage.period.quarter",
@@ -232,12 +299,30 @@ pub const WAITING: &[&str] = &[
     "workspace.focusPrevious",
 ];
 
+fn zoom(main: &mut Main, inwards: Option<bool>) -> bool {
+    let Some(tab) = main.shown_browser_tab().map(str::to_owned) else {
+        return false;
+    };
+    main.browser_zoom(&tab, inwards);
+    true
+}
+
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let went = main.step_thread(back);
     if went {
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
     went
+}
+
+/// Sends the message and goes where `then` says.
+fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    let queue = main.follow_up_queues(false);
+    let taken = main.send_then(tx, queue, Some(then));
+    if taken {
+        composer::focus(main, tx);
+    }
+    taken
 }
 
 /// The name a command has in [`DONE`] and [`WAITING`], and its number: `thread.jump.3` is
@@ -263,11 +348,14 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return false;
     };
     // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after; what it leaves comes back here. Escape is first for whatever is open.
+    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
+    // here. Escape is first for whatever is open.
     let in_program = tx
         .focused()
         .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program && !matches!(command.as_str(), "thread.previous" | "thread.next");
+    let kept = in_program
+        && !matches!(command.as_str(), "thread.previous" | "thread.next")
+        && !command.starts_with("preview.");
     if first && (kept || command == "thread.stop") {
         return false;
     }
@@ -318,7 +406,10 @@ impl Main {
             mac,
             terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
             editable_focus: tx.text_focused(),
-            composer_focus: focused == Some("message"),
+            // The key of the element with the focus is the one inside the field.
+            composer_focus: tx.focus_within(composer::FIELD),
+            // The "Send shortcut" then moves the other ways of sending to Shift and Return.
+            composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.draft.text.is_empty()
                 && self.pictures().is_empty()
                 && self.files().is_empty(),
@@ -328,7 +419,6 @@ impl Main {
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: focused.is_some_and(|key| key == PAGE || key == ADDRESS),
             assistant_selection: self.citable().is_some(),
-            ..Context::default()
         }
     }
 
@@ -368,11 +458,16 @@ impl Main {
             palette_view::toggle(self, now, tx);
             return true;
         }
+        // It has to be told what time it is.
+        if name == "usage.open" {
+            self.open_usage(now);
+            return true;
+        }
         match number {
             Some(number) if name == "thread.jump" => {
                 let went = self.jump_thread(number);
                 if went {
-                    composer::focus(tx);
+                    composer::focus(self, tx);
                 }
                 went
             }

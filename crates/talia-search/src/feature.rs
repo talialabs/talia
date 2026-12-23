@@ -20,6 +20,7 @@ use talia_store::Store;
 use tokio::sync::{Semaphore, mpsc};
 
 use crate::find::thread::{self, Kept};
+use crate::kept::Older;
 use crate::messages::{self, MessageHit};
 use crate::read::{self, CancelOnDrop, Cancelled, Reader};
 use crate::subjects::OlderSettled;
@@ -44,6 +45,8 @@ struct Services {
     turns: Arc<Semaphore>,
     /// The last thread find rendered.
     kept: Kept,
+    /// The older settled threads the last letter scored.
+    older: Older,
 }
 
 impl Services {
@@ -235,7 +238,7 @@ impl Services {
             environment_label: input.environment_label,
             message_thread_ids,
         };
-        let ids = titles::older_settled(&reader, cancelled, self.now(), search)
+        let ids = titles::older_settled(&reader, &self.older, cancelled, self.now(), search)
             .await
             .map_err(|error| failed(&error))?;
         let ids = ids
@@ -346,6 +349,7 @@ impl Feature for SearchFeature {
             providers: app.wants::<dyn ProviderSnapshots>(),
             turns: read::turns(),
             kept: Kept::default(),
+            older: Older::default(),
         };
         app.provides::<dyn ThreadSearch>(Arc::new(services.clone()));
         let found = services.clone();
