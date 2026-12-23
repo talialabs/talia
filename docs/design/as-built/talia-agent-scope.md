@@ -22,8 +22,9 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
 - Terminals (`terminal`, no thread) and the preview's browser (`preview-browser`), as upstream. Nothing stops a
   terminal's scope: it ends with its last process. It lies in `app-talia-agents.slice` itself, not in the slice of
   the state directory, so the clean-up at the next start cannot reach it, and no thread owns it, so a force stop
-  cannot either (`leftovers::terminals_that_survive_are_in_another_slice`).
-- Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent)
+  cannot either (`leftovers::terminals_that_survive_are_in_another_slice`). The browser's is in that slice: it ends
+  with the browser, and one that a killed server left is stopped at the next start.
+- Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent),
   `talia-cmd-control` (force stop) and `talia-host` (`groups()`: what the agents use, for the host's pressure).
 
 ## Leftovers of an earlier server
