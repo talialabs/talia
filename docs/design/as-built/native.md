@@ -8,7 +8,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons, the keys, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Approvals | the card, its buttons (no key answers it), a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
 | Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
