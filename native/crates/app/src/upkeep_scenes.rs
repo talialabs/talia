@@ -29,8 +29,8 @@ fn config() -> Value {
 
 fn report() -> Value {
     json!({
-        "trigger": "manual", "startedAt": "2025-12-22T09:00:00.000Z",
-        "finishedAt": "2025-12-22T09:00:01.000Z", "omittedCount": 0, "bytesFreed": 48_300_000,
+        "trigger": "manual", "startedAt": "2026-12-22T09:00:00.000Z",
+        "finishedAt": "2026-12-22T09:00:01.000Z", "omittedCount": 0, "bytesFreed": 48_300_000,
         "counts": {"removed": 1, "kept": 1, "failed": 0},
         "entries": [
             {"kind": "worktree", "outcome": "removed", "reason": "pull request was merged",
