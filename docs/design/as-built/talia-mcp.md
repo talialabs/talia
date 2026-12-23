@@ -44,7 +44,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 ## Linked environments
 
 - **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the five accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
-- **A client that is no link** (`t3 thread`, or one an upstream home signed in) comes in by its bearer token too (`LinkSessions::authenticate_mcp`, `OutsideClient { linked: false }`). It has its access and the mode limit, and none of what holds for a link alone: no fence around threads it did not start, no link origin on what it starts, the headers about a sender, a label and questions unread, the usual bound on a wait, no new end told. Its open streams end with its session. `it::linked` compares three accesses of such a client with upstream. Unlike upstream, links to threads it is told are `t3-thread://` ones, not hosted web links.
+- **A client that is no link** (`t3 thread`, or one an upstream home signed in) comes in by its bearer token too (`LinkSessions::authenticate_mcp`, `OutsideClient { linked: false }`). It has its access and the mode limit, and none of what holds for a link alone: no fence around threads it did not start, no link origin on what it starts, the headers about a sender, a label and questions unread, the usual bound on a wait, no new end told. Its open streams end with its session. `it::linked` compares three accesses of such a client with upstream. The links to threads it is told are web addresses at the origin it reached this server at (`links::thread_link_for`), as upstream gives where its hosted app may not connect; an agent and a linked environment get `t3-thread://` ones. A web link given back as a thread id is not read, as upstream reads only those of its hosted app.
 - A stream open to a link ends at once when the link is revoked or expires (`LinkSessions::ended`).
 - A request to `/mcp` may have 64 MiB and is answered 413 beyond; upstream reads one of any size.
 - `DELETE /mcp` ends the session it names, whoever's it is: upstream asks only for the id too, which is random and told only to who began the session.
@@ -182,7 +182,7 @@ What the machine's and the project's settings name goes to every session when it
 - Values of headers and variables are in the settings' secret store, in what the agent is handed (on its standard input or in a file of its own, never a command line) and nowhere else.
 - `mcpGateway.servers` (`gateway_list.rs`) is what Settings → Tools lists. A server that is reached over HTTP is asked for its headers only (`outbound.rs`), to tell `unreachable` apart.
 - `tools.list` (`tool_list.rs`) is what a thread's sessions get, or what a new thread of a project would: the servers with their switches and the skills of every agent, those of the thread's folder first asked for. The web app of the pinned commit calls neither it nor `thread.tool-overrides.set`; other clients do. A thread whose worktree is gone is not scanned from the project's folder instead, as upstream does (`workspaceScanDirectory`).
-- `mcpGateway.serverIcons`, and `icon` in the list, are the favicon of a server's site (`icons.rs`): 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none). Upstream first asks a signed-in server for the icon it advertises in `initialize`; that belongs with signing in and is not built. Compared with upstream by scenario 26.
+- `mcpGateway.serverIcons`, and `icon` in the list, come from `icons.rs`: what a server talia holds a grant for advertises first in `initialize` (inline, or at its own origin), else the favicon of its site. 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none), signed in and not apart. Compared with upstream by the two scenarios `26-mcp-server-*`. A request the server makes of the client during `initialize` is not answered.
 - **The seam for signing in** is `McpSignIns` (`sign_ins.rs`), which `McpSignInFeature` provides; without it no sign-in is held and a server that wants one says `no-sign-in`.
 
 ## The gateway for the user's servers
@@ -205,7 +205,6 @@ Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `
 
 Not as upstream:
 
-- The icon a signed-in server advertises in `initialize` is not asked for.
 
 ## Sign-ins the agent runs
 
