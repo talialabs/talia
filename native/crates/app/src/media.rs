@@ -223,12 +223,11 @@ fn card(look: &Look, file: &Attached) -> El {
         .on_press(move |app: &mut App| {
             let folder = app.downloads.clone();
             let Some(main) = app.main_mut() else { return };
-            match folder {
-                Some(folder) => main.download_attachment(folder, &id, &name),
-                None => main.notify(
-                    Notice::error(format!("Could not download {shown}"))
-                        .text("There is no folder for downloads."),
-                ),
+            if let Some(folder) = folder {
+                main.download_attachment(folder, &id, &name);
+            } else {
+                let why = Notice::error(format!("Could not download {shown}"));
+                main.notify(why.text("There is no folder for downloads."));
             }
         })
         .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));

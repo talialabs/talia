@@ -26,7 +26,7 @@ pub fn view(app: &App, main: &Main, dark: bool, id: &str, name: &str) -> El {
         .gap(4.0)
         .items_center()
         .child(text("Attachment").font(TINY).color(look.muted))
-        .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(look.muted))
+        .child(text("\u{203a}").font(TINY).color(look.muted))
         .child(text(name).font(TINY).color(look.text).truncate().min_w(0.0))
         .child(text(size).font(TINY).color(look.muted))
         .child(el().grow(1.0))

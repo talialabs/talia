@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::client::{NOT_REACHED, Refusal};
+use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::app::Main;
 use crate::app::conversation::{Picture, large};
