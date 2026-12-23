@@ -35,7 +35,7 @@ pub(crate) fn serve(
 }
 
 /// The same, and the session that filled it: the printed link signs in once.
-fn serve_signed_in(
+pub(crate) fn serve_signed_in(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
     thread: &str,
