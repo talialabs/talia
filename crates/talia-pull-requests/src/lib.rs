@@ -58,6 +58,7 @@ mod sync;
 mod talk;
 mod tool;
 mod viewed;
+mod viewed_here;
 mod watch;
 
 pub use activity::reactions;

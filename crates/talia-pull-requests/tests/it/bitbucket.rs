@@ -19,6 +19,7 @@ use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::github::NoSettings;
 use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
+use talia_store::{Options, StateDir, Store};
 
 use crate::fake::{Answer, Fake, Seen};
 use crate::list::Projects;
@@ -116,6 +117,10 @@ fn same_writes(api: &str, seen: &[Seen], asked: &Value, name: &str) {
 }
 
 fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<Listing>> {
+    Ok(Arc::new(unshared(fake, env)?))
+}
+
+fn unshared(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Listing> {
     let project = serde_json::from_value(json!({
         "id": "app",
         "title": "app",
@@ -145,7 +150,7 @@ fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<List
         Arc::new(SystemClock::new()),
     )
     .with_bitbucket(env, Arc::new(NoSettings));
-    Ok(Arc::new(listing))
+    Ok(listing)
 }
 
 /// What differs from one run to the next, or is not built.
@@ -170,9 +175,6 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     if method == "detail" && answer["ok"].is_object() {
         let ok = &mut answer["ok"];
         ok["observedAt"] = json!(0);
-        // Files ticked as viewed are not built for Bitbucket.
-        let capabilities = ok["capabilities"].as_object_mut().unwrap();
-        capabilities.shift_remove("viewedFiles");
     }
     answer
 }
@@ -774,5 +776,94 @@ async fn a_log_is_followed_to_its_storage_without_the_token() -> anyhow::Result<
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].path, "/signed");
     assert_eq!(stored[0].header("authorization"), None);
+    Ok(())
+}
+
+/// The columns of one tick, as the recording names them.
+const SCOPED: [&str; 7] = [
+    "provider",
+    "host",
+    "repository",
+    "number",
+    "viewer",
+    "path",
+    "revision",
+];
+
+async fn ticks(store: &Store) -> anyhow::Result<Vec<Value>> {
+    let read = store.read(|conn| -> Result<Vec<Value>, talia_store::Error> {
+        let mut statement = conn.prepare(
+            "SELECT provider, host, repository, number, viewer, path, revision
+             FROM pull_request_files_viewed ORDER BY viewer, path",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(json!({
+                "provider": row.get::<_, String>(0)?,
+                "host": row.get::<_, String>(1)?,
+                "repository": row.get::<_, String>(2)?,
+                "number": row.get::<_, i64>(3)?,
+                "viewer": row.get::<_, String>(4)?,
+                "path": row.get::<_, String>(5)?,
+                "revision": row.get::<_, Option<String>>(6)?,
+            }))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    });
+    Ok(read.await?)
+}
+
+#[tokio::test]
+async fn files_ticked_as_viewed_are_kept_as_upstream_keeps_them() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    for case in recorded["viewed"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let directory = tempfile::tempdir()?;
+        let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
+        for mark in case["marks"].as_array().unwrap() {
+            let values: Vec<_> = SCOPED.iter().map(|column| mark[*column].clone()).collect();
+            let written = store.write(move |tx| -> Result<(), talia_store::Error> {
+                let text = |at: usize| values[at].as_str().map(str::to_owned);
+                tx.execute(
+                    "INSERT INTO pull_request_files_viewed
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '2026-01-01T00:00:00.000Z')",
+                    (
+                        text(0),
+                        text(1),
+                        text(2),
+                        values[3].as_i64(),
+                        text(4),
+                        text(5),
+                        text(6),
+                    ),
+                )?;
+                Ok(())
+            });
+            written.await?;
+        }
+        let fake = Fake::start().await?;
+        replay(&fake, api, std::slice::from_ref(case));
+        let listing = unshared(&fake, environment(&fake, true))?.with_store(store.clone());
+        for step in case["steps"].as_array().unwrap() {
+            let input = &step["input"];
+            let said = match step["method"].as_str().unwrap() {
+                "filesViewed" => listing.files_viewed(input).await,
+                _ => listing.set_files_viewed(input).await.map(|()| Value::Null),
+            };
+            let said = match said {
+                Ok(found) => json!({ "ok": found }),
+                Err(error) => json!({ "error": error }),
+            };
+            assert_eq!(said, step["answer"], "{name}");
+        }
+        let mut theirs = case["rows"].as_array().unwrap().clone();
+        theirs.sort_by_key(|row| (row["viewer"].to_string(), row["path"].to_string()));
+        let mut ours = ticks(&store).await?;
+        ours.sort_by_key(|row| (row["viewer"].to_string(), row["path"].to_string()));
+        assert_eq!(ours, theirs, "{name}");
+        let seen = fake.server.seen();
+        assert!(seen.iter().all(|one| one.method == "GET"), "{name}");
+        store.close().await;
+    }
     Ok(())
 }

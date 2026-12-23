@@ -263,7 +263,7 @@ const pages = (options) => {
           resolveHandle: () => Effect.die("no remote is unrecognized"),
         }),
       ),
-      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({ list: () => Effect.succeed([]) })),
+      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)(options?.viewed ?? { list: () => Effect.succeed([]) })),
       Layer.provide(
         Layer.succeed(ReadCache.PullRequestReadCache, {
           get: (_key, lookup) => lookup,
@@ -610,6 +610,82 @@ for (const test of RUNS) {
   console.log(test.name, answered.error ? (answered.error.detail ?? answered.error.requirement) : JSON.stringify(answered.ok).slice(0, 160));
 }
 
+// Files ticked as viewed, which Bitbucket does not keep, so the server does.
+// The store is a list of rows here; what is in it at the end is recorded.
+const SCOPE = ["provider", "host", "repository", "number", "viewer"];
+const tickStore = (rows) => {
+  const same = (scope) => (row) => SCOPE.every((field) => row[field] === scope[field]);
+  return {
+    list: (scope) =>
+      Effect.sync(() => ({
+        files: rows.filter(same(scope)).map(({ path, revision }) => ({ path, revision })).sort((a, b) => (a.path < b.path ? -1 : 1)),
+        truncated: false,
+      })),
+    set: ({ files, viewedAt: _at, ...scope }) =>
+      Effect.sync(() => {
+        for (const file of files) {
+          const at = rows.findIndex((row) => same(scope)(row) && row.path === file.path);
+          if (at !== -1) rows.splice(at, 1);
+          if (file.viewed) rows.push({ ...scope, path: file.path, revision: file.revision });
+        }
+      }),
+  };
+};
+const VIEW_DIFF = [
+  "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\nindex 9999999..8888888\n",
+  "diff --git a/src/gone.ts b/src/gone.ts\ndeleted file mode 100644\nindex 3333333..0000000\n--- a/src/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n",
+  "diff --git a/old name.ts b/new name.ts\nsimilarity index 90%\nrename from old name.ts\nrename to new name.ts\nindex 4444444..5555555 100644\n--- a/old name.ts\t\n+++ b/new name.ts\t\n@@ -1 +1 @@\n-a\n+b\n",
+  'diff --git "a/\\303\\251.ts" "b/\\303\\251.ts"\nindex 6666666..7777777 100644\n--- "a/\\303\\251.ts"\n+++ "b/\\303\\251.ts"\n@@ -1 +1 @@\n-a\n+b\n',
+  "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n",
+].join("");
+const viewDiff = (over) => (url, method) => (url.pathname.endsWith("/diff") ? { body: VIEW_DIFF } : over?.(url, method));
+const mark = (path, revision, viewer = "octo") => ({ provider: "bitbucket", host: "bitbucket.org", repository: "bitbucket.org/acme/web", number: 4, viewer, path, revision });
+const MARKS = [
+  mark("src/a.ts", "1111111"),
+  mark("src/gone.ts", "0000000"),
+  mark("new name.ts", "5555555"),
+  mark("é.ts", "7777777"),
+  mark("run.sh", "1234567"),
+  mark("not-in-it.ts", ""),
+  mark("unknown.ts", null),
+  mark("another.ts", "1", "somebody"),
+];
+const seen = { method: "filesViewed", input: reference };
+const tick = (files) => ({ method: "setFilesViewed", input: { ...reference, files } });
+const unshown = (path) => ({ path, viewed: true });
+const refusedOn = (suffix, code) => viewDiff(status(code, suffix));
+const failingOn = (suffix, code) => (url, method) => status(code, suffix)(url) ?? viewDiff()(url, method);
+const VIEWED = [
+  { name: "nothing ticked", steps: [seen], change: viewDiff() },
+  {
+    name: "ticked and unticked",
+    steps: [
+      tick([unshown("src/a.ts"), { path: "src/shown.ts", viewed: true, revision: "abc1234" }, unshown("src/gone.ts"), unshown("not-in-it.ts"), unshown("new name.ts"), unshown("é.ts"), unshown("run.sh")]),
+      seen,
+      tick([{ path: "src/a.ts", viewed: false }, { path: "never.ts", viewed: false }]),
+      seen,
+    ],
+    change: viewDiff(),
+  },
+  { name: "the head moved", marks: MARKS, steps: [seen], change: viewDiff() },
+  { name: "the patch cannot be read", marks: MARKS, steps: [seen, tick([unshown("src/b.ts")]), seen], change: failingOn("/diff", 500) },
+  { name: "the reader cannot be told", marks: MARKS, steps: [seen, tick([unshown("src/b.ts")])], change: failingOn("/user", 401) },
+];
+const viewed = [];
+for (const { change, marks = [], ...test } of VIEWED) {
+  const rows = structuredClone(marks);
+  const reader = pages({ change, viewed: tickStore(rows) });
+  const steps = [];
+  for (const step of test.steps) {
+    const answered = await reader.call(step.method, step.input);
+    if (answered.error) delete answered.error.cause;
+    steps.push({ ...step, answer: answered.error ? answered : { ok: answered.ok ?? null } });
+    console.log(test.name, step.method, JSON.stringify(steps.at(-1).answer).slice(0, 300));
+  }
+  await reader.dispose();
+  viewed.push({ ...test, marks, steps, rows, asked: reader.taken() });
+}
+
 // What the git actions ask of the provider to open a pull request.
 const creation = [];
 const temporary = mkdtempSync(join(tmpdir(), "bitbucket-"));
@@ -668,4 +744,4 @@ for (const test of CREATION) {
 }
 rmSync(temporary, { recursive: true });
 
-writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes, runs });
+writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes, runs, viewed });

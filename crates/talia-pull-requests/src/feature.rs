@@ -751,7 +751,8 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
-        .with_kept(kept);
+        .with_kept(kept)
+        .with_store(self.store.get().as_ref().clone());
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(
             github.clone(),

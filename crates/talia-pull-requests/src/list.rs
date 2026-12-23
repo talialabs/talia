@@ -128,6 +128,8 @@ pub struct Listing {
     pub(crate) behind: TaskTracker,
     /// What outlives a restart.
     pub(crate) kept: Option<Arc<Kept>>,
+    /// Where the files ticked as viewed are recorded, for a host that does not.
+    pub(crate) store: Option<talia_store::Store>,
     /// The reads under way that others wait for instead of asking again.
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by login and pull request.
@@ -496,6 +498,7 @@ impl Listing {
             marks: Mutex::default(),
             behind: TaskTracker::new(),
             kept: None,
+            store: None,
             glab: None,
             gt: None,
             bitbucket: None,
@@ -523,6 +526,11 @@ impl Listing {
 
     /// Keeps stacks across a restart.
     #[must_use]
+    pub fn with_store(mut self, store: talia_store::Store) -> Self {
+        self.store = Some(store);
+        self
+    }
+
     pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
         self.kept = Some(kept);
         self

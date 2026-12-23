@@ -518,7 +518,7 @@ struct Part {
 }
 
 impl Listing {
-    async fn bitbucket_viewer(
+    pub(crate) async fn bitbucket_viewer(
         &self,
         api: &Bitbucket,
         host: &str,
