@@ -994,6 +994,13 @@ impl ClaudeEvents {
         }
     }
 
+    /// The last message of the thread's last turn, when that completed.
+    #[must_use]
+    pub fn settled_cursor(&self, native_thread_id: &str) -> Option<&str> {
+        let native = self.native_thread_id(native_thread_id);
+        self.settled(native)?.cursor.as_deref()
+    }
+
     pub(crate) fn settled(&self, native_thread_id: &str) -> Option<&TurnState> {
         self.ended
             .get(native_thread_id)

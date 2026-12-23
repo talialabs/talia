@@ -2,6 +2,7 @@
 //! Upstream says nothing of one that a run checked out and left without
 //! uncommitted work (`undo_with_a_repository_nobody_had_seen` has the other).
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -170,7 +171,9 @@ impl Late {
         let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, Some(&task));
         let folders = folders.await?;
         let left = folders.restore(&self.checkpoints, &id(UNDO)).await?;
-        self.checkpoints.forget_restore(UNDO, &root).await;
+        let repository = Path::new(root.cwd.as_str());
+        let forgotten = self.checkpoints.forget_restore(UNDO, &root, repository);
+        forgotten.await.unwrap();
         let left = left.into_iter().flat_map(|it| it.repositories);
         Ok(left.map(|name| name.to_string()).collect())
     }
