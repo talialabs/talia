@@ -11,7 +11,8 @@ step. The version before stays. Older ones are removed when they were neither
 installed nor in use within the hour, no process runs from them, nothing of
 yours is in them, and no service, no command on the PATH and no script of yours
 names them. A `talia-app` that is a folder, as older installations are, is moved
-into talia-apps first, if nothing runs from it and nothing of yours is in it. Nothing is started, stopped or restarted: a running talia
+into talia-apps first, if nothing runs from it. Nothing is installed while
+something of yours, data for example, is in the version that is used. Nothing is started, stopped or restarted: a running talia
 keeps the files it started with.
 
 --home is the home folder to install for; default: yours. See docs/running.md.
@@ -73,6 +74,21 @@ def other_in(folder):
             if not known or ".sqlite" in name or name.endswith(".db") or name == ".git":
                 return os.path.join(at, name)
     return unread[0] if unread else None
+
+
+def refuse_other_in(folder, home):
+    """The next version would not have it, and it would go with this one, once that is removed."""
+    other = other_in(folder)
+    if other is None:
+        return
+    to = shlex.quote(os.path.join(home, "talia-data"))
+    raise Refused(
+        f"{other} is in the folder of the installed talia and is no part of it. The next version "
+        "would not find it, and it would be removed with this one later. Stop talia and move it "
+        f"out, for example:\n    mv {shlex.quote(other)} {to}\n"
+        "If it is your data, commit what is in its worktrees before, because threads look for them "
+        f"in the old place, and start talia with --base-dir {to} then. A service is uninstalled "
+        "first and installed again with that.")
 
 
 def files_of(folder):
@@ -420,11 +436,7 @@ def install(package, home, home_given, locked):
                 raise Refused(f"{link} is the installed one; name the new package")
             if read_version(link) is None:
                 raise Refused(f"{link} exists and holds something else than talia")
-            other = other_in(link)
-            if other:
-                raise Refused(f"{other} is in the folder of the installed talia and is no part of it. "
-                              "Move it to another place first; if it is your data, start talia with "
-                              "its new place then.")
+            refuse_other_in(link, home)
             running = processes()
             if running is None:
                 raise Refused(f"{link} is a folder, and whether something runs from it cannot be "
@@ -435,6 +447,9 @@ def install(package, home, home_given, locked):
                               "(Ctrl+C in its terminal), then install again.")
         elif os.path.islink(link):
             current = os.path.realpath(link) if os.path.isdir(link) else None
+            # What is elsewhere is never removed.
+            if current and os.path.dirname(current) == apps:
+                refuse_other_in(current, home)
             refuse_followers(link, home)
         elif os.path.lexists(link):
             raise Refused(f"{link} exists and is neither a folder nor a link")
@@ -514,7 +529,7 @@ def install(package, home, home_given, locked):
             elif pids:
                 print(f"Kept {old}: process {pids[0]} runs from it.")
             elif other_in(old):
-                print(f"Kept {old}: {other_in(old)} is no part of talia.")
+                print(f"Kept {old}: {other_in(old)} is no part of talia. Move it out if you need it.")
             else:
                 remove(old)
 

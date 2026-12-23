@@ -33,6 +33,7 @@ use std::time::Duration;
 
 use talia_prims::{Clock, DateTimeUtc};
 
+pub use crate::command::misplaced;
 pub use crate::fetch::Fetch;
 pub use crate::github::Token;
 use crate::manager::{Manager, State};
@@ -681,6 +682,10 @@ impl Service<'_> {
         let ours = before.as_ref().filter(|_| state.is_up());
         self.check_free(options, &state, ours)?;
         self.keep_running().await?;
+        // A new data folder there is refused where the options are read.
+        if let Some(misplaced) = misplaced(&self.around.home, &options.base_dir, true) {
+            (self.around.progress)(&misplaced);
+        }
 
         let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
         if tells

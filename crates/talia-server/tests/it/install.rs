@@ -343,17 +343,33 @@ fn what_somebody_put_into_a_version_is_not_moved_and_not_removed() {
 
     std::fs::rename(&data, home.link().join("web/mine")).unwrap();
     assert!(home.refuses(&two).contains("web/mine/statev2.sqlite is in"));
+
+    // The command that is printed moves it out.
     std::fs::rename(home.link().join("web/mine"), &data).unwrap();
-    std::fs::remove_dir_all(&data).unwrap();
+    let said = home.refuses(&two);
+    let command = said.lines().find(|line| line.contains("mv ")).unwrap();
+    let ran = Command::new("sh").args(["-c", command]).status().unwrap();
+    assert!(ran.success());
+    let mine = home.top().join("talia-data");
     std::fs::write(home.link().join(".DS_Store"), "").unwrap();
     home.installs(&two);
-    let mine = home.version("1111111").join("web/mine.db");
-    std::fs::write(&mine, "mine").unwrap();
+
+    // As a talia from before this leaves it: in the version of the link, and
+    // then in the one before.
+    let data = home.version("2222222").join("data");
+    std::fs::rename(&mine, &data).unwrap();
+    let said = home.refuses(&three);
+    assert!(said.contains("2222222/data is in the folder"), "{said}");
+    assert_eq!(home.installed(), Path::new("talia-apps/2222222"));
+    assert_eq!(home.versions(), ["1111111", "2222222"]);
+    let data = home.version("1111111").join("data");
+    std::fs::rename(home.version("2222222").join("data"), &data).unwrap();
     home.age("1111111");
     let said = home.installs(&three);
-    assert!(said.contains("web/mine.db is no part of talia"), "{said}");
-    assert!(mine.is_file());
-    std::fs::remove_file(mine).unwrap();
+    assert!(said.contains("1111111/data is no part of talia"), "{said}");
+    let database = std::fs::read_to_string(data.join("statev2.sqlite"));
+    assert_eq!(database.unwrap(), "mine");
+    std::fs::remove_dir_all(data).unwrap();
     home.age("1111111");
     home.age("2222222");
     home.installs(&two);

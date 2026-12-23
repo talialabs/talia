@@ -223,10 +223,54 @@ fn other_than(parts: &[&str], folder: &Path) -> Option<PathBuf> {
     })
 }
 
+/// How to take `path`, which may be a data folder, out of a version.
+fn move_out(home: &Path, path: &Path) -> String {
+    let to = shown(home, &home.join("talia-data"));
+    format!(
+        "Stop talia and move it out, for example with `mv {} {to}`. If it is your data, commit what is \
+         in its worktrees before, because threads look for them in the old place, and start talia \
+         with `--base-dir {to}` then. A service is uninstalled first and installed again with that.",
+        shown(home, path)
+    )
+}
+
+/// `path` with its links resolved, as far as it is there.
+fn real(path: &Path) -> PathBuf {
+    let mut above = path.ancestors();
+    let known = above.find_map(|above| Some((above, above.canonicalize().ok()?)));
+    known.map_or_else(
+        || path.to_owned(),
+        |(above, real)| match path.strip_prefix(above) {
+            Ok(rest) if rest != Path::new("") => real.join(rest),
+            _ => real,
+        },
+    )
+}
+
+/// Why data does not belong in `base_dir`, and what to do when it is there
+/// already (`has_data`). None: it is not among talia's versions.
+#[must_use]
+pub fn misplaced(home: &Path, base_dir: &Path, has_data: bool) -> Option<String> {
+    let folders = [home.join(APP), home.join(APPS)];
+    let folder = folders
+        .iter()
+        .find(|folder| base_dir.starts_with(folder) || real(base_dir).starts_with(real(folder)))?;
+    let what = match has_data {
+        true => move_out(home, base_dir),
+        false => "Name a folder elsewhere, or none for ~/.talia.".to_owned(),
+    };
+    Some(format!(
+        "{} is in {}, where the versions of talia are: an update puts another one in its place, \
+         and old ones are removed. {what}",
+        shown(home, base_dir),
+        shown(home, folder)
+    ))
+}
+
 /// Refuses when the data of `base_dir` is in one of `folders`, which are to be
 /// moved or removed. The state or the database alone can be there, too, through
 /// a link.
-fn check_data(base_dir: &Path, folders: &[PathBuf]) -> Result<(), Refused> {
+fn check_data(home: &Path, base_dir: &Path, folders: &[PathBuf]) -> Result<(), Refused> {
     let state = server::state(base_dir);
     for data in [base_dir, state.path(), &state.database()] {
         let Ok(data) = data.canonicalize() else {
@@ -238,9 +282,10 @@ fn check_data(base_dir: &Path, folders: &[PathBuf]) -> Result<(), Refused> {
         });
         if let Some(folder) = around_it {
             return Err(Refused(format!(
-                "Your data is in {}, which is part of {}. Move it first. Nothing was changed.",
+                "Your data is in {}, which is part of {}. Nothing was changed. Move it first. {}",
                 data.display(),
-                folder.display()
+                folder.display(),
+                move_out(home, base_dir)
             )));
         }
     }
@@ -252,7 +297,7 @@ fn check_data(base_dir: &Path, folders: &[PathBuf]) -> Result<(), Refused> {
 /// `base_dir` is where the data is.
 pub(crate) fn check_installed(around: &Around, base_dir: &Path) -> Result<(), Refused> {
     let (app, apps) = (around.home.join(APP), around.home.join(APPS));
-    check_data(base_dir, &[app.clone(), apps.clone()])?;
+    check_data(&around.home, base_dir, &[app.clone(), apps.clone()])?;
     let folder = match around.has_folder() {
         true => app,
         // Where a link leads to otherwise, nothing is ever removed.
@@ -264,9 +309,9 @@ pub(crate) fn check_installed(around: &Around, base_dir: &Path) -> Result<(), Re
     if let Some(other) = other_than(&PARTS, &folder) {
         return Err(Refused(format!(
             "{} is in the folder of the installed talia and is no part of it. An update would leave \
-             it with the old version, which is removed later. Move it to another place first; if it \
-             is your data, start talia with its new place then. Nothing was changed.",
-            other.display()
+             it with the old version, which is removed later. Nothing was changed. {}",
+            other.display(),
+            move_out(&around.home, &other)
         )));
     }
     if around.has_folder() && !is_version(&folder) {
@@ -618,7 +663,7 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         )));
     }
     let folders: Vec<PathBuf> = found.app.iter().chain(&found.versions).cloned().collect();
-    check_data(data, &folders)?;
+    check_data(&around.home, data, &folders)?;
     let mut lines = String::from("This removes:");
     if options.is_some() {
         lines.push_str("\n  the service, which is stopped first");

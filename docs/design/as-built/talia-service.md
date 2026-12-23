@@ -30,7 +30,9 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   or repository anywhere below (a `.DS_Store` of Finder is nobody's): a new part has to be added to `PARTS`,
   here and in `scripts/install`, which keeps an old version by the same rule. An update refuses by the same
   check (`check_installed`), and when the data is in `talia-app` or `talia-apps`, before anything is fetched
-  and again right before the folder is moved. The script only with exactly talia's
+  and again right before the folder is moved. `scripts/install` refuses by the rule, too, before it copies.
+  New data is not put there: `serve`, `service install` and `import --to` refuse a folder below `talia-app` or
+  `talia-apps` (`misplaced`); one that has a database there still starts, and says how to move it out. The script only with exactly talia's
   text. Under the lock (`talia-apps/.lock`, one for update, install and uninstall) it looks again at all that was shown and at who uses a version, its
   program or its web app; then the service goes, and the versions, each first renamed to what `scripts/install`
   calls half a version. Each is looked at once more just before, because a stop can take minutes. The link and

@@ -201,6 +201,8 @@ pub struct Options {
     pub test_session: Option<String>,
     /// Where the log's warnings go for the diagnostics page.
     pub recorder: Recorder,
+    /// What to say of data that is where an update does not leave it.
+    pub misplaced: Option<String>,
 }
 
 #[derive(Debug)]
@@ -505,6 +507,21 @@ impl Surroundings<'_> {
         Ok(base_dir)
     }
 
+    /// Refuses new data among the versions of talia, which come and go. What is
+    /// there already still starts: gives what to say of it.
+    fn misplaced(&self, base_dir: &Path, state_dir: &Path) -> Result<Option<String>, UsageError> {
+        let Some(home) = &self.home else {
+            return Ok(None);
+        };
+        let state = StateDir::new(state_dir);
+        let is_there = |database: PathBuf| std::fs::symlink_metadata(database).is_ok();
+        let has_data = is_there(state.database()) || is_there(state.legacy_database());
+        match talia_service::misplaced(home, base_dir, has_data) {
+            Some(why) if !has_data => Err(UsageError(why)),
+            why => Ok(why),
+        }
+    }
+
     /// Two servers on one database lose data, and T3 Code's own may not even
     /// run now. Only the folder it uses by default: tests open other homes of
     /// its server on purpose.
@@ -566,9 +583,11 @@ fn import(
             .or_else(|| Some(home?.join(name)))
             .ok_or_else(|| UsageError(format!("{option} is needed: there is no home directory")))
     };
+    let to = below_home(to, "--to", DEFAULT_BASE_DIR)?;
+    around.misplaced(&to, &to.join("userdata"))?;
     Ok(Command::Import(Import {
         from: below_home(from, "--from", OTHER_BASE_DIR)?,
-        to: below_home(to, "--to", DEFAULT_BASE_DIR)?,
+        to,
         replace,
     }))
 }
@@ -997,6 +1016,8 @@ pub fn parse(
     } else {
         "userdata"
     };
+    let state_dir = base_dir.join(state);
+    let misplaced = around.misplaced(&base_dir, &state_dir)?;
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
@@ -1093,7 +1114,7 @@ pub fn parse(
         server: ServerOptions {
             host,
             port: 0,
-            state_dir: base_dir.join(state),
+            state_dir,
             base_dir,
             cwd: match &flags.cwd {
                 Some(cwd) => path(cwd)?,
@@ -1125,6 +1146,7 @@ pub fn parse(
         watch_parent,
         envelope: line,
         recorder: Recorder::default(),
+        misplaced,
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,
@@ -1267,6 +1289,62 @@ mod tests {
         std::fs::create_dir_all(home.join("test/userdata")).unwrap();
         start("test").unwrap();
         start("~/.t3/worktrees/talia/target/home").unwrap();
+    }
+
+    #[test]
+    fn new_data_is_not_put_among_the_versions() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path();
+        let share = home.join(".local/share");
+        std::fs::create_dir_all(share.join("talia-apps/1111111")).unwrap();
+        std::os::unix::fs::symlink("talia-apps/1111111", share.join("talia-app")).unwrap();
+        std::os::unix::fs::symlink(share.join("talia-app"), home.join("link")).unwrap();
+        let read = |line: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some(home.into()),
+                cwd: home.into(),
+                program: None,
+            };
+            parse(line.split_whitespace().map(OsString::from), &around)
+        };
+        let commands = [
+            "serve --base-dir",
+            "service install --base-dir",
+            "import --to",
+        ];
+        for command in commands {
+            for place in [
+                "~/.local/share/talia-app/data",
+                ".local/share/talia-apps/1111111/data/more",
+                ".local/share/talia-apps",
+                "link/data",
+            ] {
+                let error = read(&format!("{command} {place}")).unwrap_err().to_string();
+                assert!(
+                    error.contains("where the versions of talia are")
+                        && error.ends_with("Name a folder elsewhere, or none for ~/.talia."),
+                    "{error}"
+                );
+            }
+            read(&format!("{command} .local/share/talia-data")).unwrap();
+        }
+        // What somebody has there still starts.
+        let state = share.join("talia-apps/1111111/data/userdata");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join("statev2.sqlite"), "").unwrap();
+        for command in commands {
+            let command = read(&format!("{command} ~/.local/share/talia-app/data")).unwrap();
+            if let Command::Run(options) = command {
+                let said = options.misplaced.unwrap();
+                let how = "`mv ~/.local/share/talia-app/data ~/talia-data`";
+                assert!(said.contains(how), "{said}");
+            }
+        }
+        let Command::Run(options) = read("serve").unwrap() else {
+            panic!("not a server");
+        };
+        assert_eq!(options.misplaced, None);
     }
 
     #[test]

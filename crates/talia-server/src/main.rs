@@ -82,6 +82,9 @@ fn start_log(options: &Options, version: &str) {
     if let Some(folder) = &options.server.static_dir {
         tracing::info!("web app files from {}", folder.display());
     }
+    if let Some(misplaced) = &options.misplaced {
+        tracing::warn!("{misplaced}");
+    }
 }
 
 fn main() -> ExitCode {

@@ -189,7 +189,7 @@ It finds the newest release on GitHub, checks what it downloads and installs it.
 restarts, after a question (`--yes` asks nothing), and goes back when the new version does not start, as
 below. Without a service it says how to start the new one, and the command to go back to the one before.
 Stopping talia interrupts its agent turns and terminals. Data of yours inside `~/.local/share/talia-app` has
-to be moved elsewhere first: it refuses until then. `--channel` follows another channel;
+to be moved elsewhere first: this and `scripts/install` refuse until then, and say how. `--channel` follows another channel;
 `--allow-downgrade` also takes an older version, and is needed once to come from one that you built. For a
 release that is not public: `GH_TOKEN="$(gh auth token)" talia update`.
 
@@ -235,8 +235,8 @@ stop it first.)
 `ln -sfn talia-apps/<version> ~/.local/share/talia-app` makes one of them the installed one. (A version from before
 `talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
 before stays. Older ones are removed by the next install, but never one that something runs from, that a
-service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed or
-in use less than an hour ago.
+service, a link or script of yours on the `PATH` or your shell's profile names, that has something of yours
+in it, or that was installed or in use less than an hour ago.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to

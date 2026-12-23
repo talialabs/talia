@@ -604,7 +604,13 @@ async fn data_in_the_installed_version_keeps_it_where_it_is() {
     };
     let refused = update(machine, named).await.unwrap_err();
     assert!(refused.starts_with("Your data is in "), "{refused}");
-    assert!(refused.ends_with("Move it first. Nothing was changed."));
+    assert!(
+        refused.contains(
+            "Nothing was changed. Move it first. Stop talia and move it out, for example with `mv \
+             ~/.local/share/talia-app/data ~/talia-data`"
+        ),
+        "{refused}"
+    );
     // It was not said where the data is.
     let refused = update(machine, asked_for()).await.unwrap_err();
     assert!(
@@ -615,7 +621,10 @@ async fn data_in_the_installed_version_keeps_it_where_it_is() {
     // The service has it there.
     let mut with = crate::options(machine);
     with.base_dir = app.join("data");
+    told();
     machine.run(Command::Install(with)).await.unwrap();
+    let told = told();
+    assert!(told.contains("where the versions of talia are"), "{told}");
     let refused = update(machine, asked_for()).await.unwrap_err();
     assert!(refused.starts_with("Your data is in "), "{refused}");
     let new = package(&machine.home().join("new"), "2222222");
