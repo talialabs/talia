@@ -178,6 +178,57 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     assert_eq!(threads, ["t4", "t3", "t5"]);
 }
 
+/// The row of `thread` carried to a point and let go there; whether a line showed a place.
+fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
+    let [x, y, w, h] = row_of(runtime, thread);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x + w / 2.0 + 20.0, y + h / 2.0);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_move(to.0, to.1);
+    settle(runtime);
+    let line = runtime.find("drop-line").is_some();
+    runtime.pointer_up(to.0, to.1);
+    settle(runtime);
+    line
+}
+
+#[test]
+fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
+    let mut runtime = scene("tools");
+    let into = runtime.elements();
+    let into = into
+        .iter()
+        .find(|one| one.key.as_deref() == Some("composer"));
+    let [left, top, wide, high] = into.expect("the message field").rect;
+    let field = (left + wide / 2.0, top + high / 2.0);
+    let at = |runtime: &Runtime<App>, thread| row_of(runtime, thread)[1];
+    let was = (at(&runtime, "t3"), at(&runtime, "t5"));
+
+    assert!(!carry(&mut runtime, "t5", field), "a line off the list");
+    assert!(
+        main_of(&runtime)
+            .draft_words()
+            .contains("/thread/thread_t5)")
+    );
+    assert_eq!((at(&runtime, "t3"), at(&runtime, "t5")), was);
+
+    // A settled thread cannot be arranged, and is added all the same.
+    runtime.click("Settled");
+    settle(&mut runtime);
+    assert!(!carry(&mut runtime, "t6", field));
+    assert!(
+        main_of(&runtime)
+            .draft_words()
+            .contains("/thread/thread_t6)")
+    );
+
+    let words = main_of(&runtime).draft_words();
+    let [x, y, w, _] = row_of(&runtime, "t3");
+    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no line");
+    assert!(at(&runtime, "t5") < at(&runtime, "t3"));
+    assert_eq!(main_of(&runtime).draft_words(), words);
+}
+
 #[test]
 fn escape_closes_the_list_until_another_one_is_begun() {
     let mut runtime = scene("tools");

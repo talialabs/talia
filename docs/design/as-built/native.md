@@ -290,8 +290,10 @@ task).
   (`app/src/app/drag.rs`, `shell::order::drop_at`): among the active or the
   pinned threads of every server, and from one block to the other, which pins or
   unpins it. A line shows where it goes; the list reads so at once (`Held`) and
-  goes back with a message if a server refuses. As in the web app nothing else is
-  dragged until the servers have it. Not built: dragging to or from the shelves
+  goes back with a message if a server refuses. As in the web app no other move
+  is made until the servers have it. It is the same drag that adds the thread to
+  a message field (row 50), so a ghost of the row follows the pointer and the
+  list takes the drop only over one of its cards (not above or below the list). Not built: dragging to or from the shelves
   (the web app settles, un-settles and wakes by a drop), and a row that scrolls
   out of the list while dragged keeps the place it had. Missing:
   thread groups (a Labs switch).
@@ -635,10 +637,12 @@ Each becomes a link in the words and a record with the message; the record is
 compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 `aside.mjs`, `pull-mentions.mjs`).
 
-- Selected terminal output ("Add to chat", with the terminal), picked lines of a
-  file (a review comment), a file or folder from the tree.
+- Selected terminal output ("Add to chat", with the terminal), comments on lines
+  of a file (with Shift and a line number the comment being written reaches to
+  that line), a file or folder from the tree.
 - Another thread: offered by `@` and `#`, "Add to message" on its row, or
-  dragged from the list into the message.
+  dragged from the list into the message (also a settled one). A row of another
+  server says that it cannot be added.
 - `@` also offers machines: paired ones and those this server links.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
 - Missing: threads of other machines; copying in the transcript of a thread
