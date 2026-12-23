@@ -174,6 +174,7 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   profile decode to the same pictures as ffmpeg's; 10 bits are refused (and the
   app says so and takes screenshots). Pictures are shown in the order they
   arrive, so a stream with B-frames would jitter; a live encoder has none.
+- Panes that show the same device share one stream and one picture.
 - Only the tab that is shown watches. A device that an agent opens gets a tab; a
   tab you closed stays closed.
 - Tried only against made-up pictures: the iOS stream and turning it, Simlock

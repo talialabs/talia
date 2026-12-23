@@ -55,7 +55,8 @@ pub struct Shown {
     pub live: Option<Live>,
 }
 
-/// The device that is watched.
+/// The device that is watched. Panes that show the same device share one stream: each has its own
+/// of these, with the same number and picture.
 pub struct Live {
     pub thread: String,
     pub target: Target,
@@ -228,13 +229,17 @@ impl Main {
         if same {
             return self.device_in_front();
         }
-        if let Some(live) = self.device.live.take() {
+        if let Some(live) = self.device.live.take()
+            && !self.watched_beside(live.number)
+        {
             self.act(Action::Unwatch {
                 number: live.number,
             });
         }
         if let Some((thread, tab, kind)) = wanted {
-            self.start_watching(thread, &tab.target, tab.platform, kind);
+            if !self.join_watching(&thread, &tab.target) {
+                self.start_watching(thread, &tab.target, tab.platform, kind);
+            }
             self.device_in_front();
         }
     }
@@ -252,6 +257,43 @@ impl Main {
             number,
             message: message.to_owned(),
         });
+    }
+
+    /// Whether another pane watches the stream of this number.
+    fn watched_beside(&self, number: u64) -> bool {
+        let same = |live: &Live| live.number == number;
+        self.other_panes()
+            .any(|pane| pane.device.live.as_ref().is_some_and(same))
+    }
+
+    /// Takes part in another pane's stream of this device, where there is one.
+    fn join_watching(&mut self, thread: &str, target: &Target) -> bool {
+        let other = self.other_panes().find_map(|pane| {
+            let live = pane.device.live.as_ref()?;
+            (live.target == *target).then(|| Live {
+                thread: thread.to_owned(),
+                target: live.target.clone(),
+                platform: live.platform,
+                protocol: live.protocol,
+                number: live.number,
+                picture: live.picture.clone(),
+                away: live.away,
+                size: live.size,
+                input: live.input,
+                lost: live.lost.clone(),
+                error: live.error.clone(),
+                slow: live.slow.clone(),
+                screen: live.screen,
+                finger: None,
+                last_home: None,
+                saving: false,
+            })
+        });
+        let joined = other.is_some();
+        if joined {
+            self.device.live = other;
+        }
+        joined
     }
 
     fn start_watching(
@@ -288,12 +330,14 @@ impl Main {
         });
     }
 
-    /// Watches the shown device anew, after its pictures failed.
+    /// Watches the shown device anew, after its pictures failed: in every pane that shows it.
     pub fn reconnect_device(&mut self) {
         if let Some(live) = self.device.live.take() {
-            self.act(Action::Unwatch {
-                number: live.number,
+            let number = live.number;
+            self.each_pane(|main| {
+                main.device.live.take_if(|live| live.number == number);
             });
+            self.act(Action::Unwatch { number });
         }
         self.sync_devices();
     }
@@ -328,7 +372,8 @@ impl Main {
                         live.error = value["error"].as_str().map(str::to_owned);
                     }
                 }
-                Some("saved") => {
+                // Only the pane that asked says how it went.
+                Some("saved") if live.saving => {
                     live.saving = false;
                     match value["error"].as_str() {
                         Some(error) => {

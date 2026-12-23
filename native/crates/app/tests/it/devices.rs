@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Server};
-use talia_native::devices_scenes::{says, seen, state};
+use talia_native::app::{App, Main, Server};
+use talia_native::devices_scenes::{beside, says, seen, state};
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::{Action, Event, Store};
@@ -460,4 +460,62 @@ fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
     assert_eq!(shots() - before, 0);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn two_panes_on_one_device_share_one_stream() {
+    let mut runtime = scene("beside-streaming");
+    let main = runtime.state.main().expect("the main screen");
+    let panes = ["t1", "t3"].map(|thread| main.pane_of(thread).expect("a pane"));
+    runtime.update(|app, _| beside(app.main_mut().expect("the main screen"), panes));
+    settle(&mut runtime);
+    let streams = |runtime: &Runtime<App>| {
+        let numbers = |action: &Action| match action {
+            Action::Screen { number, .. } => Some(("watch", *number)),
+            Action::Unwatch { number } => Some(("end", *number)),
+            _ => None,
+        };
+        actions(runtime)
+            .iter()
+            .filter_map(numbers)
+            .collect::<Vec<_>>()
+    };
+    let lives = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        panes.map(|pane| {
+            let live = main.pane_ref(pane)?.device.live.as_ref()?;
+            Some((live.size, live.input))
+        })
+    };
+    let first = streams(&runtime);
+    assert!(matches!(first.as_slice(), [("watch", _)]), "{first:?}");
+    screen_says(&mut runtime, Seen::Size(90, 200));
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "input", "connected": true})),
+    );
+    assert_eq!(lives(&runtime), [Some((Some((90, 200)), true)); 2]);
+
+    // Asked for again in one pane: one new stream for both.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.in_pane(panes[1], Main::reconnect_device);
+    });
+    settle(&mut runtime);
+    let again = streams(&runtime);
+    assert!(
+        matches!(again.as_slice(), [("watch", a), ("end", b), ("watch", c)] if a == b && a != c),
+        "{again:?}"
+    );
+
+    // One pane closes and the other keeps the stream.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.in_pane(panes[1], |main| {
+            main.close_shown_tab();
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(streams(&runtime).len(), 3);
+    assert_eq!(lives(&runtime)[0], Some((None, false)));
 }
