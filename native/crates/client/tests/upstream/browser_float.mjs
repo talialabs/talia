@@ -25,7 +25,12 @@ writeFileSync(file, source);
 const layout = await import(pathToFileURL(file).href);
 rmSync(folder, { recursive: true });
 
-const SOURCE = { width: 320, height: 200 };
+// A browser's picture, and a phone's screen upright and on its side.
+const SOURCES = [
+  [320, 200],
+  [1080, 2400],
+  [2400, 1080],
+];
 const rooms = [
   [1200, 800],
   [640, 700],
@@ -57,39 +62,47 @@ const drags = [
 ];
 
 const cases = [];
-for (const [wide, high] of rooms) {
-  for (const composer of composers(wide)) {
-    for (const at of places) {
-      for (const width of widths) {
-        const container = { width: wide, height: high };
-        const obstacles = { composer, detailsCard: null };
-        const frame = layout.resolvePreviewMiniPlayerFrame({
-          width,
-          position: at && { x: at[0], y: at[1] },
-          source: SOURCE,
-          container,
-          obstacles,
-        });
-        const one = { room: [wide, high], composer, at, width, frame };
-        // A drag from every fifth place is enough.
-        if (cases.length % 5 === 0) {
-          one.resized = edges.flatMap((direction) =>
-            drags.map(([x, y]) => [
-              direction,
-              x,
-              y,
-              layout.resizePreviewMiniPlayer({
-                start: frame,
+for (const [sourceWidth, sourceHeight] of SOURCES) {
+  const SOURCE = { width: sourceWidth, height: sourceHeight };
+  // Every third of a phone's cases, or the file would be large.
+  const every = sourceWidth === 320 ? 1 : 3;
+  let seen = 0;
+  for (const [wide, high] of rooms) {
+    for (const composer of composers(wide)) {
+      for (const at of places) {
+        for (const width of widths) {
+          if (seen++ % every !== 0) continue;
+          const container = { width: wide, height: high };
+          const obstacles = { composer, detailsCard: null };
+          const frame = layout.resolvePreviewMiniPlayerFrame({
+            width,
+            position: at && { x: at[0], y: at[1] },
+            source: SOURCE,
+            container,
+            obstacles,
+          });
+          const source = [sourceWidth, sourceHeight];
+          const one = { room: [wide, high], composer, source, at, width, frame };
+          // A drag from every fifth place is enough.
+          if (cases.length % 5 === 0) {
+            one.resized = edges.flatMap((direction) =>
+              drags.map(([x, y]) => [
                 direction,
-                delta: { x, y },
-                source: SOURCE,
-                container,
-                obstacles,
-              }),
-            ]),
-          );
+                x,
+                y,
+                layout.resizePreviewMiniPlayer({
+                  start: frame,
+                  direction,
+                  delta: { x, y },
+                  source: SOURCE,
+                  container,
+                  obstacles,
+                }),
+              ]),
+            );
+          }
+          cases.push(one);
         }
-        cases.push(one);
       }
     }
   }

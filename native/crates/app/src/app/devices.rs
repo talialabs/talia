@@ -133,6 +133,8 @@ pub struct State {
     /// What the setup waits for.
     pub configuring: Option<Configure>,
     pub checking: bool,
+    /// The list's "Float over chat": a device that is opened goes over the chat.
+    pub float_over: bool,
     pub menu: Option<MenuOf>,
     /// The devices were asked for again since they were last looked at.
     probed: bool,
@@ -219,7 +221,10 @@ impl Main {
         self.every_pane(|main| {
             let mut shown = shown.iter().flatten();
             let own = shown.find(|(pane, _)| *pane == main.pane());
-            main.watch_device(own.and_then(|(_, tab)| tab.clone()));
+            let own = own.and_then(|(_, tab)| tab.clone());
+            main.settle_float();
+            let own = own.or_else(|| main.floating_device().cloned());
+            main.watch_device(own);
             main.sync_device_tools();
             main.sync_device_fold();
         });
@@ -282,7 +287,7 @@ impl Main {
     }
 
     /// Takes part in another pane's stream of this device, where there is one.
-    fn join_watching(&mut self, thread: &str, target: &Target) -> bool {
+    pub(super) fn join_watching(&mut self, thread: &str, target: &Target) -> bool {
         let other = self.other_panes().find_map(|pane| {
             let live = pane.device.live.as_ref()?;
             (live.target == *target).then(|| Live {
@@ -451,6 +456,7 @@ impl Main {
                 }
             }
         }
+        self.unfloat_ended(&service);
         self.devices.service = Some(service);
         for (thread, tab) in new {
             let surface = Surface::Device(Some(tab));
@@ -548,6 +554,10 @@ impl Main {
                 platform: device.platform,
                 name: device.name.clone(),
             };
+            if main.devices.float_over && main.thread_id() == Some(thread.as_str()) {
+                main.float_device(tab);
+                return;
+            }
             let surface = Surface::Device(Some(tab));
             main.put_surface(&thread, &surface, &Surface::Device(None), true);
             main.sync_devices();

@@ -4,19 +4,39 @@
 //! A pane has one socket, so the player is shown while the panel shows no page of its own.
 
 use talia_native_client::Action;
-use talia_native_client::browser_float::{Composer, Edge, Frame, Room};
+use talia_native_client::browser_float::{Composer, Edge, Frame, Room, SOURCE};
+use talia_native_client::devices::{Platform, Service};
 
 use super::Main;
+use super::devices::DeviceTab;
 use super::right::Surface;
 use crate::look::COLUMN_PAD;
 
 /// A drag shorter than this is no drag yet (`HANDLE_TAP_SLOP_PX`).
 const SLOP: f64 = 6.0;
 
-/// A thread's floating browser: the tab, and where and how wide it was put.
+/// What floats over a chat: there is one player for a thread.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Floated {
+    Browser(String),
+    Device(DeviceTab),
+}
+
+impl Floated {
+    /// The panel shows it itself.
+    fn is(&self, surface: &Surface) -> bool {
+        match (self, surface) {
+            (Self::Browser(tab), Surface::Browser(one)) => one == tab,
+            (Self::Device(tab), Surface::Device(Some(one))) => one.target == tab.target,
+            _ => false,
+        }
+    }
+}
+
+/// A thread's floating player: what is in it, and where and how wide it was put.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Float {
-    pub tab: String,
+    pub what: Floated,
     pub at: Option<(f64, f64)>,
     pub width: Option<f64>,
 }
@@ -44,13 +64,14 @@ pub struct Spot {
 impl Spot {
     /// The chat as the player keeps off its message field.
     #[must_use]
-    pub fn room(&self) -> Room {
+    pub fn room(&self, source: (f64, f64)) -> Room {
         let (width, height) = self.chat;
         // The field's column, as the composer lays it out.
         let inside = (width - 2.0 * COLUMN_PAD - 8.0).max(0.0);
         let field = inside.min(self.column);
         let left = COLUMN_PAD + (inside - field) / 2.0;
         Room {
+            source,
             width: width.into(),
             height: height.into(),
             composer: (self.under > 0.0).then(|| Composer {
@@ -63,23 +84,63 @@ impl Spot {
 }
 
 impl Main {
-    /// The tab that floats over the open thread's chat.
+    /// What floats over the open thread's chat.
     #[must_use]
     pub fn float(&self) -> Option<&Float> {
-        let float = self.floats.get(self.thread_id()?)?;
-        self.browser_tab(&float.tab)?;
+        let thread = self.thread_id()?;
+        let float = self.floats.get(thread)?;
+        match &float.what {
+            Floated::Browser(tab) => {
+                self.browser_tab(tab)?;
+            }
+            Floated::Device(tab) => {
+                let service = self.devices.service.as_ref()?;
+                service.session(thread, &tab.target)?;
+            }
+        }
         Some(float)
     }
 
-    /// The floating tab, while it is on the screen: over the chat, and not where a pane shows it.
+    /// The floating browser's tab, while it is on the screen: over the chat, and not where a pane
+    /// shows it.
     #[must_use]
     pub fn floating_tab(&self) -> Option<&str> {
         if self.page().is_some() || self.held().is_some() {
             return None;
         }
-        let tab = self.float()?.tab.as_str();
-        let docked = |one: &Surface| matches!(one, Surface::Browser(id) if id == tab);
+        let what = &self.float()?.what;
+        let Floated::Browser(tab) = what else {
+            return None;
+        };
+        (!self.shows_beside(|one| what.is(one))).then_some(tab)
+    }
+
+    /// The floating device, while it is on the screen. A pane watches one device, so none floats
+    /// while the panel shows one.
+    #[must_use]
+    pub fn floating_device(&self) -> Option<&DeviceTab> {
+        if self.page().is_some() || self.held().is_some() {
+            return None;
+        }
+        let Floated::Device(tab) = &self.float()?.what else {
+            return None;
+        };
+        let docked = |one: &Surface| matches!(one, Surface::Device(_));
         (!self.shows_beside(docked)).then_some(tab)
+    }
+
+    /// The shape of what floats: of a device, its picture's, or a phone's while there is none.
+    fn float_source(&self, what: &Floated) -> (f64, f64) {
+        let Floated::Device(tab) = what else {
+            return SOURCE;
+        };
+        let live = self.device.live.as_ref();
+        let live = live.filter(|live| live.target == tab.target);
+        match live.and_then(|live| live.size) {
+            Some((width, height)) => (width.into(), height.into()),
+            None if tab.platform == Platform::Ios => (9.0, 19.5),
+            None => (9.0, 20.0),
+        }
     }
 
     /// Something stands beside the open thread's conversation.
@@ -96,47 +157,67 @@ impl Main {
     #[must_use]
     pub fn float_frame(&self) -> Option<Frame> {
         let float = self.float()?;
-        let room = self.page.float.room();
+        let room = self.page.float.room(self.float_source(&float.what));
         (room.width > 0.0 && room.height > 0.0).then(|| room.frame(float.width, float.at))
     }
 
-    /// Keeps the player's place when another tab takes it.
-    fn float_in(&mut self, thread: String, tab: String) {
+    /// Keeps the player's place when something else takes it.
+    fn float_in(&mut self, thread: String, what: Floated) {
         let float = self.floats.entry(thread).or_insert_with(|| Float {
-            tab: String::new(),
+            what: what.clone(),
             at: None,
             width: None,
         });
-        float.tab = tab;
+        float.what = what;
     }
 
     /// "Float preview over chat": the tab goes over the chat, and the panel goes.
     pub fn float_browser(&mut self, tab: &str) {
+        self.float_over_chat(Floated::Browser(tab.to_owned()));
+    }
+
+    /// "Float device over chat", the same for a device.
+    pub fn float_device(&mut self, tab: DeviceTab) {
+        self.float_over_chat(Floated::Device(tab));
+    }
+
+    fn float_over_chat(&mut self, what: Floated) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        // A device is named first: what is drawn anew as the panel goes keeps its stream. A page
+        // is named after, or the panel's going would float what was in front of it instead.
+        if let Floated::Device(tab) = &what {
+            self.float_in(thread.clone(), what.clone());
+            self.hand_device_to_chat(&thread, tab);
+        }
         if self.beside_shown() {
             self.toggle_side_tabs();
         }
         // After the panel has gone, which floats what was in front of it.
-        self.float_in(thread, tab.to_owned());
+        self.float_in(thread, what);
         self.sync_browser();
+        self.sync_devices();
     }
 
     pub fn close_float(&mut self) {
         if let Some(thread) = self.thread_id().map(str::to_owned) {
             self.floats.remove(&thread);
             self.sync_browser();
+            self.sync_devices();
         }
     }
 
     /// "Open preview in right panel".
     pub fn dock_float(&mut self) {
-        let Some(tab) = self.float().map(|float| float.tab.clone()) else {
+        let Some(what) = self.float().map(|float| float.what.clone()) else {
             return;
         };
         self.close_float();
-        self.open_surface(Surface::Browser(tab));
+        self.open_surface(match what {
+            Floated::Browser(tab) => Surface::Browser(tab),
+            Floated::Device(tab) => Surface::Device(Some(tab)),
+        });
     }
 
     /// What stood beside the conversation was put away with this in front: a browser's page
@@ -147,7 +228,7 @@ impl Main {
             return;
         };
         if !self.browser_url(thread, tab).is_empty() {
-            self.float_in(thread.to_owned(), tab.to_owned());
+            self.float_in(thread.to_owned(), Floated::Browser(tab.to_owned()));
             self.hand_socket_to_chat(thread, tab);
         }
     }
@@ -181,6 +262,20 @@ impl Main {
         });
     }
 
+    /// The conversation's pane takes part in the device's stream before the panel's pane goes,
+    /// so that the picture stays.
+    fn hand_device_to_chat(&mut self, thread: &str, tab: &DeviceTab) {
+        let chat = |main: &Self| main.held().is_none() && main.thread_id() == Some(thread);
+        let to = { self.panes().into_iter() }.find(|id| self.with_pane(*id, chat) == Some(true));
+        if let Some(to) = to {
+            self.in_pane(to, |main| {
+                if main.device.live.is_none() {
+                    main.join_watching(thread, &tab.target);
+                }
+            });
+        }
+    }
+
     /// Somebody else, such as the agent, asks for a tab to be seen (`revealServerTabs`). `had`:
     /// the thread had its tab before.
     pub(super) fn reveal_browser(&mut self, thread: &str, tab: String, forced: bool, had: bool) {
@@ -198,11 +293,11 @@ impl Main {
             })
         };
         if !had || !self.of_all_panes(shown).contains(&true) {
-            self.float_in(thread.to_owned(), tab);
+            self.float_in(thread.to_owned(), Floated::Browser(tab));
         }
     }
 
-    /// The player goes when the panel shows its tab, and when the tab is gone.
+    /// The player goes when the panel shows what is in it, and when that is gone.
     pub(super) fn settle_float(&mut self) {
         let Some(thread) = self.thread_id() else {
             return;
@@ -210,13 +305,29 @@ impl Main {
         let Some(float) = self.floats.get(thread) else {
             return;
         };
-        let tab = float.tab.clone();
-        let docked = self.shows_beside(|one| matches!(one, Surface::Browser(id) if *id == tab));
-        let listed = self.browser_listed(thread);
-        if docked || listed && self.browser_tab(&float.tab).is_none() {
+        let docked = self.shows_beside(|one| float.what.is(one));
+        // A device whose session ends is taken away by the snapshot that says so
+        // (`unfloat_ended`): one that was just opened may not be in a snapshot yet.
+        let gone = matches!(&float.what, Floated::Browser(tab)
+            if self.browser_listed(thread) && self.browser_tab(tab).is_none());
+        if docked || gone {
             let thread = thread.to_owned();
             self.floats.remove(&thread);
         }
+    }
+
+    /// The sessions that were there and are not in `now` take their floating players with them.
+    pub(super) fn unfloat_ended(&mut self, now: &Service) {
+        let Some(before) = &self.devices.service else {
+            return;
+        };
+        self.floats.retain(|thread, float| {
+            let Floated::Device(tab) = &float.what else {
+                return true;
+            };
+            before.session(thread, &tab.target).is_none()
+                || now.session(thread, &tab.target).is_some()
+        });
     }
 
     /// The chat was laid out.
@@ -243,6 +354,9 @@ impl Main {
     /// The pointer is this far from where it was pressed.
     pub fn drag_float(&mut self, dx: f32, dy: f32) {
         let by = (f64::from(dx), f64::from(dy));
+        let source = self
+            .float()
+            .map_or(SOURCE, |float| self.float_source(&float.what));
         let Some(grab) = &mut self.page.float.grab else {
             return;
         };
@@ -254,7 +368,7 @@ impl Main {
         // The gesture knows only the chat's edges; the message field is kept off when drawn.
         let room = Room {
             composer: None,
-            ..self.page.float.room()
+            ..self.page.float.room(source)
         };
         let (at, width) = match edge {
             None => (

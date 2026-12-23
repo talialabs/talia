@@ -699,3 +699,34 @@ fn two_panes_on_one_device_share_one_stream() {
     assert_eq!(streams(&runtime).len(), 3);
     assert_eq!(lives(&runtime)[0], Some((None, false)));
 }
+
+#[test]
+fn a_device_floats_over_the_chat_and_goes_back_into_the_panel() {
+    let mut runtime = scene("device");
+    let watches = watched(&runtime).len();
+    runtime.click("device:more");
+    settle(&mut runtime);
+    runtime.click("device-float");
+    settle(&mut runtime);
+    assert!(named(&runtime, "Floating device preview"));
+    assert!(runtime.find("device:home").is_none(), "the panel is gone");
+    // The same stream goes on, and the screen there takes the pointer.
+    assert_eq!(watched(&runtime).len(), watches);
+    let before = told(&runtime).len();
+    runtime.click("device-screen");
+    assert_eq!(told(&runtime).len(), before + 2);
+
+    runtime.click("float-dock");
+    settle(&mut runtime);
+    assert!(!named(&runtime, "Floating device preview"));
+    assert!(runtime.find("device:home").is_some());
+
+    // A session that ends takes its player with it.
+    runtime.click("device:more");
+    settle(&mut runtime);
+    runtime.click("device-float");
+    settle(&mut runtime);
+    let thread = thread(&runtime);
+    server_says(&mut runtime, state(&thread, &[]));
+    assert!(!named(&runtime, "Floating device preview"));
+}

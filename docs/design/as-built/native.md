@@ -264,15 +264,16 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   the device names as shown, which touches go to. The two panels' own feeds are
   used only by the 3D model, so the halves are not drawn side by side. Both were
   tried only with scripted stand-ins.
+- The floating player is the browser's (`client/src/browser_float.rs` takes the
+  shape of what it shows): "Float device over chat" in the rail's menu, and the
+  list's "Float over chat" switch for a device that is opened (kept until the
+  app quits; the web app keeps it on disk). A thread has one player, a page or a
+  device, and a device floats only while the panel shows none.
 - Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
   `supportsHostRetry` is not read yet; check whether Settings needs
-  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view, the
-  floating player, renaming a tab.
+  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view,
+  renaming a tab.
 - Left of the video's row, none of it begun:
-  - The floating player: the web app's mini player over the chat takes a device
-    as its source (`previewMiniPlayerStore.ts`,
-    `components/preview/ThreadPreviewMiniPlayerHost.tsx`). Meant: draw the
-    pane's `Live` there, sharing its stream as two panes do.
   - Recording: no record button was found in the web app's device views, so
     check what it offers for a device before building (`browserRecording.ts`
     records preview tabs with the browser's `MediaRecorder`). If it is wanted,
