@@ -707,9 +707,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
     ("side-commands", |app| {
-        tools(app, false);
-        forks_scenes::offers_side_chats(app);
         mentions(app, false, "/");
+        forks_scenes::offers_side_chats(app);
+        if let Some(main) = app.main_mut() {
+            main.typed(NOW);
+        }
     }),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
