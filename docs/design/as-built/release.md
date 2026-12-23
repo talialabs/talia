@@ -41,8 +41,9 @@ build attestation.
 notarytool (the head of `native/scripts/sign-mac` says how).
 
 1. A dry run on `main` for the version and commit, and its run id.
-2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it fetches the zip and its sum
-   from that run, compares them, signs, notarizes and writes `signed/talia-mac-app-arm64.zip`.
+2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
+   workflow that was started by hand on this repository's `main`, fetches the zip and its sum from it,
+   compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), notarizes and writes `signed/talia-mac-app-arm64.zip`.
 3. Attach that file to a draft release `v<version>` (`sign-mac` prints the command).
 4. Run the workflow on `main` with `publish=true` for the same version and commit. It checks that the
    zip is of that version and commit, has talia's bundle id, is signed by that team with the hardened

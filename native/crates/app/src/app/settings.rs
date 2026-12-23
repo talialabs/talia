@@ -39,14 +39,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[
-    Page::Projects,
-    Page::Access,
-    Page::Secrets,
-    Page::Worktrees,
-    Page::Maintenance,
-    Page::Diagnostics,
-];
+const NOT_BUILT: &[Page] = &[Page::Projects, Page::Diagnostics];
 
 impl Page {
     /// The page's name in an element's key.
@@ -224,6 +217,7 @@ impl Main {
             self.ask_reader_catalog();
         }
         self.sync_providers();
+        self.sync_codex_setup();
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
@@ -243,6 +237,7 @@ impl Main {
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_providers();
+        self.sync_codex_setup();
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
@@ -298,6 +293,7 @@ impl Main {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
         self.sync_providers();
+        self.sync_codex_setup();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -399,6 +395,7 @@ impl Main {
             self.refold();
             self.watch_voice();
             self.sync_providers();
+            self.sync_codex_setup();
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();

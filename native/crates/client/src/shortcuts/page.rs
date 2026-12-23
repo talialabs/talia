@@ -338,7 +338,7 @@ pub fn shown(shortcut: &Shortcut, mac: bool) -> String {
 }
 
 /// Two shortcuts with the same answer here are the same chord (`shortcutConflictKey`).
-fn chord(shortcut: &Shortcut, mac: bool) -> (String, [bool; 4]) {
+pub(super) fn chord(shortcut: &Shortcut, mac: bool) -> (String, [bool; 4]) {
     let meta = shortcut.meta || shortcut.primary && mac;
     let ctrl = shortcut.ctrl || shortcut.primary && !mac;
     (

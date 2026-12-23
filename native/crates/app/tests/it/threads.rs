@@ -513,7 +513,7 @@ fn an_opened_thread_can_be_written_to_at_once() {
 }
 
 /// The row of a thread in the sidebar.
-fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
+pub(crate) fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     let card = format!("{thread}/card");
     let elements = runtime.elements();
     let found = elements.iter().find(|one| one.path.ends_with(&card));
