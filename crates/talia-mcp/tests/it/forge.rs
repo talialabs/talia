@@ -60,11 +60,10 @@ fn key(method: &str, path: &str, body: &Value, accept: &str) -> String {
                 .nth(1)
                 .unwrap_or_default();
             // talia asks the redesign's question for the conversation, which
-            // names two more variables than the pin's.
+            // names one more variable than the pin's.
             let mut variables = body["variables"].clone();
             if let Some(variables) = variables.as_object_mut() {
                 variables.remove("requestEvents");
-                variables.remove("requestedReviewers");
             }
             json!({ "name": named, "variables": variables })
         }

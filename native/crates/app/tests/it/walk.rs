@@ -104,6 +104,27 @@ pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     })
 }
 
+/// Whether it is the row, in a list of search results, of the thread that is open already.
+fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    if element.role != "option" {
+        return false;
+    }
+    let row = element.accessible_name.as_deref().unwrap_or_default();
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "heading")
+        .filter_map(|one| one.accessible_name)
+        // The heading's name begins with the project's sign.
+        .filter_map(|name| name.split_once(' ').map(|(_, title)| title.to_owned()))
+        .any(|title| row.starts_with(&title))
+}
+
+/// Whether a second press of the same button only says again what is wrong, as a form does with a
+/// field that is still empty.
+fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &ElementInfo) -> bool {
+    parent.is_some_and(|parent| name(parent) == name(element))
+        && runtime.elements().iter().any(|one| one.role == "alert")
+}
+
 /// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
 /// row that is scrolled away.
 fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
@@ -197,8 +218,10 @@ fn walk(
     let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
         let start = Instant::now();
         let (mut runtime, here) = screens.find(parent, control)?;
-        let chosen = chosen(&runtime, &here);
-        let did = press(&mut runtime, &here)? || chosen;
+        let expected = chosen(&runtime, &here)
+            || open_already(&runtime, &here)
+            || says_again(&runtime, parent, &here);
+        let did = press(&mut runtime, &here)? || expected;
         pressed += 1;
         let after = parent.map_or_else(String::new, |parent| format!(" after {}", name(parent)));
         println!(
