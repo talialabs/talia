@@ -1149,6 +1149,9 @@ fn a_tab_beside_a_page_is_closed_on_the_server_of_its_half() {
     assert_eq!(left(&two, A), ["2", "3", "4"]);
     assert_eq!(left(&two, B), ["1", "3", "4"]);
     let (x, y) = at_middle(&two, A, &tab(3));
+    // The pointer comes there first: the half that it is over gets the keyboard by the press.
+    two.runtime.pointer_move(x, y);
+    two.runtime.frame(FRAME);
     two.runtime.secondary_down(x, y);
     two.runtime.secondary_up(x, y);
     settle(&mut two.runtime);
