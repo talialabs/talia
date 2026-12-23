@@ -88,6 +88,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "tools" => Page::Tools,
         "threads" => Page::Threads,
         "browser" => Page::Browser,
+        "devices" => Page::Devices,
         "labs" => Page::Labs,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,
@@ -159,6 +160,7 @@ impl Main {
         self.preferences.fields.clear();
         self.leave_profile_question();
         self.snooze_options.leave();
+        self.keep_settings();
     }
 
     /// The server's settings, with the projects' entries that are on their way.

@@ -15,6 +15,7 @@ use talia_native::microphone::{Opened, Recording};
 use talia_native::read_aloud_scenes::{Told, speaker};
 use talia_native::usage_scenes;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::dictation::Shortcut;
 use talia_native_client::dictation::order::Entry;
 use talia_native_client::dictation::{
     Ask, Chosen, ChosenMicrophone, Failure, Heard, KeyFailure, ModelChange, Offer, Provider,
@@ -1377,6 +1378,29 @@ fn the_keys_of_dictation_record_and_write_down_and_may_be_held() {
         woken(runtime);
     };
     let later = |millis| NOW.with(|now| now.set(now.get() + millis));
+    let mode = |runtime: &mut Runtime<App>, mode| {
+        runtime.update(|app, _| app.choose_voice_device(|device| device.shortcut = mode));
+        settle(runtime);
+    };
+
+    // "Hold": even a short press ends when let go.
+    mode(&mut runtime, Shortcut::Hold);
+    press(&mut runtime);
+    later(100);
+    up(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "short");
+
+    // "Toggle": letting go after any time says nothing.
+    mode(&mut runtime, Shortcut::Toggle);
+    press(&mut runtime);
+    later(900);
+    up(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    press(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "long");
+    mode(&mut runtime, Shortcut::Auto);
 
     // A short press: it records until the keys are pressed again.
     press(&mut runtime);
@@ -1453,6 +1477,30 @@ fn the_dictionary_is_kept_and_goes_with_a_recording() {
         .expect("a recording begun");
     assert_eq!(sent["speechRemoveFillerWords"], false);
     assert_eq!(sent["speechCustomWords"][0]["term"], "Talia");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn the_shortcut_does_what_its_mode_says() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "voice-shortcut-toggle");
+    assert_eq!(
+        Store::new(folder.clone()).voice_device().shortcut,
+        Shortcut::Toggle
+    );
+    click(&mut runtime, "voice-shortcut-hold");
+    assert_eq!(
+        Store::new(folder.clone()).voice_device().shortcut,
+        Shortcut::Hold
+    );
     let _ = std::fs::remove_dir_all(folder);
 }
 

@@ -7,8 +7,10 @@ use talia_provider::AdapterEvent;
 
 use super::State;
 use super::emit::Emit;
+use super::subagents::{Subagent, is_over};
 use super::turn::{Ending, Turn};
-use crate::flavor::{SubagentEnd, SubagentReport, SubagentStatus};
+use crate::flavor::{SharedFlavor, SubagentEnd, SubagentReport, SubagentStatus};
+use crate::model::ToolCall;
 use crate::update::Update;
 
 impl State {
@@ -25,7 +27,9 @@ impl State {
             let mut working = turn.working_subagents(emit);
             // A child that is told of as a session is kept with its turn.
             let children = &self.work.children;
-            working.retain(|it| !it.session().is_some_and(|session| children.knows(session)));
+            working.retain(|it| !children.shows(it, turn));
+            // One that ended meanwhile was kept for what is still said of it.
+            self.carried.retain(Subagent::is_working);
             self.carried.extend(working);
             // The next turn counts them as its own.
             self.work.children.left_working |= !self.carried.is_empty();
@@ -44,7 +48,9 @@ impl State {
 
     pub(super) fn close_carried(&mut self, emit: &mut Emit<'_>, status: SubagentStatus) {
         for mut subagent in std::mem::take(&mut self.carried) {
-            subagent.over(emit, status, None);
+            if subagent.is_working() {
+                subagent.over(emit, status, None);
+            }
         }
     }
 
@@ -57,23 +63,6 @@ impl State {
             out,
         };
         self.close_carried(&mut emit, SubagentStatus::Interrupted);
-    }
-
-    /// Whether the call of `report` is that of a kept subagent, which it then
-    /// speaks of.
-    pub(super) fn carried_by_call(&mut self, report: &SubagentReport, emit: &mut Emit<'_>) -> bool {
-        let known = self.carried.iter().position(|it| it.task() == report.task);
-        let Some(at) = known else {
-            return false;
-        };
-        if !matches!(
-            report.status,
-            SubagentStatus::Running | SubagentStatus::Pending
-        ) {
-            let mut subagent = self.carried.remove(at);
-            subagent.over(emit, report.status, report.result.clone());
-        }
-        true
     }
 
     /// The agent says that a subagent is over.
@@ -96,43 +85,106 @@ impl State {
             turn.end_subagent(&mut emit, child, end.status, end.result);
             return;
         }
-        let known = self
-            .carried
-            .iter()
-            .position(|it| it.session() == Some(child));
-        if let Some(at) = known {
-            self.carried
-                .remove(at)
-                .over(&mut emit, end.status, end.result);
+        let mut carried = self.carried.iter_mut();
+        if let Some(known) = carried.find(|it| it.session() == Some(child) && it.is_working()) {
+            known.over(&mut emit, end.status, end.result);
         }
     }
 
-    /// Updates of the session of a kept subagent. They are read while a turn
-    /// runs, as upstream does.
-    pub(super) fn carried_update(
+    /// Updates of the session of a subagent (`projectSubagentSessionUpdate`).
+    /// One that outlived its turn is heard without a turn too.
+    pub(super) fn child_update(
         &mut self,
+        flavor: &SharedFlavor,
         session: &str,
         updates: Vec<Update>,
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
     ) {
+        if self.turn.is_none() && (self.background.stopped || self.loading.is_some()) {
+            return;
+        }
         let names = self.names.clone();
         let mut emit = Emit {
             names: &names,
             now,
             out,
         };
-        let known = self
-            .carried
-            .iter_mut()
-            .find(|it| it.session() == Some(session));
-        let (Some(subagent), Some(turn)) = (known, self.turn.as_mut()) else {
-            return;
-        };
         for update in updates {
-            subagent.hear(&mut emit, turn, update);
+            let mut commands = None;
+            let update = match update {
+                Update::ToolCall(call) => {
+                    let call = flavor.normalize_call(*call);
+                    if let Some(report) = self.reported(flavor, &call) {
+                        // Of itself; what it says of another is not shown.
+                        if let Some(turn) = self.turn.as_mut()
+                            && let Some(known) = turn.subagent_of(session)
+                            && known.is_of(&report)
+                        {
+                            turn.subagent(&mut emit, report);
+                        }
+                        continue;
+                    }
+                    commands = self.terminal_commands.get(&call.id);
+                    Update::ToolCall(Box::new(call))
+                }
+                other => other,
+            };
+            let turn = self.turn.as_mut();
+            if let Some(known) = turn.and_then(|turn| turn.subagent_of(session)) {
+                known.hear(&mut emit, update, commands);
+                continue;
+            }
+            let mut carried = self.carried.iter_mut();
+            if let Some(known) = carried.find(|it| it.session() == Some(session)) {
+                known.hear(&mut emit, update, commands);
+                // Nothing wakes a turn for words held of one that is not its own.
+                known.flush(&mut emit);
+            }
         }
-        // Nothing wakes a turn for words held of a subagent that is not its own.
-        subagent.flush(&mut emit);
+    }
+
+    /// Whether a call of the thread's own session only says how a subagent of
+    /// an earlier turn is doing (`updateCarryoverSubagentStatus`). The end of
+    /// one is written once; a call that tells of it again changes nothing, and
+    /// makes no second one of it in the turn that runs.
+    pub(super) fn carried_call(
+        &mut self,
+        flavor: &SharedFlavor,
+        update: &Update,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) -> bool {
+        let Update::ToolCall(call) = update else {
+            return false;
+        };
+        if self.carried.is_empty() && !self.work.children.keeps_turns() {
+            return false;
+        }
+        let Some(report) = self.reported(flavor, &flavor.normalize_call(*call.clone())) else {
+            return false;
+        };
+        let mut emit = Emit {
+            names: &self.names,
+            now,
+            out,
+        };
+        if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
+            if is_over(report.status) && known.is_working() {
+                known.over(&mut emit, report.status, report.result);
+            }
+            return true;
+        }
+        self.work.children.report(&mut emit, report)
+    }
+
+    /// The subagent a call tells of, if this agent's are read.
+    pub(super) fn reported(
+        &self,
+        flavor: &SharedFlavor,
+        call: &ToolCall,
+    ) -> Option<SubagentReport> {
+        let reads = !flavor.subagents_need_work_state() || self.work.follows;
+        reads.then(|| flavor.subagent(call)).flatten()
     }
 }
