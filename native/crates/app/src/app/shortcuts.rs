@@ -745,7 +745,10 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
         let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
-        program && !taken_from_program(&command, terminal)
+        // While an annotation is up the dictation keys are its own, not the page's.
+        let annotation =
+            key == PAGE && command == "composer.dictation" && main.mark_field_at().is_some();
+        program && !annotation && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;
