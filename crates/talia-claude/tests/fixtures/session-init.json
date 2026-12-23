@@ -1,0 +1,111 @@
+[
+  {
+    "name": "once a process",
+    "turns": [
+      {},
+      {}
+    ],
+    "processes": [
+      2
+    ],
+    "messages": [
+      "system",
+      "result"
+    ],
+    "reported": [
+      [
+        "work"
+      ],
+      [
+        "work"
+      ]
+    ]
+  },
+  {
+    "name": "said twice in one turn",
+    "turns": [
+      {}
+    ],
+    "processes": [
+      1
+    ],
+    "messages": [
+      "system",
+      "system",
+      "result"
+    ],
+    "reported": [
+      [
+        "work"
+      ]
+    ]
+  },
+  {
+    "name": "no folder",
+    "policy": {
+      "cwd": null
+    },
+    "turns": [
+      {}
+    ],
+    "processes": [
+      1
+    ],
+    "messages": [
+      "system",
+      "result"
+    ],
+    "reported": [
+      []
+    ]
+  },
+  {
+    "name": "another process",
+    "turns": [
+      {},
+      {}
+    ],
+    "processes": [
+      1,
+      1
+    ],
+    "ends": true,
+    "messages": [
+      "system",
+      "result"
+    ],
+    "reported": [
+      [
+        "work"
+      ],
+      [
+        "work",
+        "work"
+      ]
+    ]
+  },
+  {
+    "name": "another folder",
+    "turns": [
+      {},
+      {
+        "cwd": "other"
+      }
+    ],
+    "processes": [
+      2
+    ],
+    "messages": [
+      "system",
+      "result"
+    ],
+    "reported": [
+      [
+        "work"
+      ],
+      [
+        "work"
+      ]
+    ]
+  }
+]
