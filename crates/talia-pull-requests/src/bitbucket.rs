@@ -292,6 +292,7 @@ impl Bitbucket {
 
 /// What an answer that was not followed on means.
 fn read(answer: Answer, credentialed: bool) -> Result<Body, BitbucketError> {
+    // A 204 among them, which upstream takes for a body it could not read.
     let status = answer.status;
     match status {
         200..300 => Ok(Body {

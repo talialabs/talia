@@ -52,7 +52,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003448502,
+       "observedAt": 1798003662192,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -80,7 +80,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003448502,
+       "observedAt": 1798003662192,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -170,7 +170,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1798003448531,
+       "observedAt": 1798003662213,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -242,7 +242,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1798003448538,
+       "observedAt": 1798003662217,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -270,7 +270,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1798003448538,
+       "observedAt": 1798003662217,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -342,7 +342,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1798003448543,
+       "observedAt": 1798003662220,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -370,7 +370,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1798003448543,
+       "observedAt": 1798003662220,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -398,7 +398,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1798003448543,
+       "observedAt": 1798003662220,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -426,7 +426,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003448543,
+       "observedAt": 1798003662220,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -454,7 +454,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003448543,
+       "observedAt": 1798003662220,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -531,7 +531,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003448554,
+       "observedAt": 1798003662224,
        "viewerReviewRequested": true,
        "labels": []
       }
@@ -604,7 +604,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003448560,
+       "observedAt": 1798003662227,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -632,7 +632,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003448560,
+       "observedAt": 1798003662227,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -714,7 +714,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003448570,
+       "observedAt": 1798003662232,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -742,7 +742,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003448570,
+       "observedAt": 1798003662232,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -848,7 +848,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003448582,
+     "observedAt": 1798003662241,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1029,7 +1029,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1798003448602,
+     "observedAt": 1798003662261,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1199,7 +1199,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1798003448615,
+     "observedAt": 1798003662266,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "closedAt": null,
      "reviewers": [],
@@ -1369,7 +1369,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1798003448626,
+     "observedAt": 1798003662272,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00.000Z",
      "reviewers": [],
@@ -1746,7 +1746,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1798003448656,
+     "observedAt": 1798003662291,
      "isDraft": true,
      "author": {
       "login": "author-one",
@@ -1806,7 +1806,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003448661,
+     "observedAt": 1798003662295,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1866,7 +1866,7 @@
      "closedAt": null,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1798003448666,
+     "observedAt": 1798003662297,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1926,7 +1926,7 @@
      "closedAt": "2026-01-03T00:00:00.000Z",
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1798003448669,
+     "observedAt": 1798003662300,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2237,7 +2237,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003448771,
+     "observedAt": 1798003662328,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -2357,7 +2357,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003448876,
+     "observedAt": 1798003662341,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2485,7 +2485,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003448891,
+     "observedAt": 1798003662352,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -5427,6 +5427,1488 @@
      "_tag": "PullRequestOperationError",
      "operation": "runAction",
      "detail": "This host cannot update a branch by rebase."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "comments on lines",
+   "method": "submitReview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "body": "added",
+      "position": {
+       "kind": "added",
+       "newLine": 3
+      }
+     },
+     {
+      "path": "src/a.ts",
+      "body": "deleted",
+      "position": {
+       "kind": "deleted",
+       "oldLine": 4
+      }
+     },
+     {
+      "path": "src/a.ts",
+      "body": "left of context",
+      "position": {
+       "kind": "context",
+       "oldLine": 5,
+       "newLine": 6,
+       "side": "left"
+      }
+     },
+     {
+      "path": "src/b c.ts",
+      "body": "Say \"more\" — à é\n\n`code`",
+      "position": {
+       "kind": "context",
+       "oldLine": 5,
+       "newLine": 6,
+       "side": "right"
+      }
+     }
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"added\"},\"inline\":{\"path\":\"src/a.ts\",\"to\":3}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"deleted\"},\"inline\":{\"path\":\"src/a.ts\",\"from\":4}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"left of context\"},\"inline\":{\"path\":\"src/a.ts\",\"from\":5}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"Say \\\"more\\\" — à é\\n\\n`code`\"},\"inline\":{\"path\":\"src/b c.ts\",\"to\":6}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an approval with comments and a summary",
+   "method": "submitReview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "Good.",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "body": "nit",
+      "position": {
+       "kind": "added",
+       "newLine": 3
+      }
+     }
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"nit\"},\"inline\":{\"path\":\"src/a.ts\",\"to\":3}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"Good.\"}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/approve",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an approval whose line comment fails",
+   "method": "submitReview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "Good.",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "body": "nit",
+      "position": {
+       "kind": "added",
+       "newLine": 3
+      }
+     }
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "Bitbucket returned HTTP 400."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"nit\"},\"inline\":{\"path\":\"src/a.ts\",\"to\":3}}",
+     "reply": {
+      "status": 400,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a reply",
+   "method": "replyToThread",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2",
+    "body": "Say \"more\" — à é\n\n`code`"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"Say \\\"more\\\" — à é\\n\\n`code`\"},\"parent\":{\"id\":2}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an empty reply",
+   "method": "replyToThread",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2",
+    "body": " "
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "replyToThread",
+     "detail": "A reply cannot be empty."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "a reply that is refused",
+   "method": "replyToThread",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2",
+    "body": "a"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "replyToThread",
+     "detail": "Your Bitbucket token can't access this repository or action."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"a\"},\"parent\":{\"id\":2}}",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "resolve",
+   "method": "setThreadResolution",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2",
+    "resolved": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/2/resolve",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unresolve",
+   "method": "setThreadResolution",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2",
+    "resolved": false
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "setThreadResolution",
+     "detail": "Bitbucket returned HTTP 204."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "DELETE",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/2/resolve",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 204,
+      "body": ""
+     }
+    }
+   ]
+  },
+  {
+   "name": "resolve a thread named oddly",
+   "method": "setThreadResolution",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2/3?x",
+    "resolved": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/2%2F3%3Fx/resolve",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "resolve that is gone",
+   "method": "setThreadResolution",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "threadId": "2",
+    "resolved": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "setThreadResolution",
+     "detail": "Bitbucket returned HTTP 404.",
+     "reason": "not-found"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/2/resolve",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a new title",
+   "method": "update",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "Say \"more\" — à é\n\n`code`"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\" — à é\\n\\n`code`\"}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a new description",
+   "method": "update",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "body": ""
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"description\":\"\"}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "both",
+   "method": "update",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "T",
+    "body": "Say \"more\" — à é\n\n`code`"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"T\",\"description\":\"Say \\\"more\\\" — à é\\n\\n`code`\"}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "nothing to change",
+   "method": "update",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "update",
+     "detail": "Nothing was changed."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "maintainer edits",
+   "method": "update",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "T",
+    "maintainerCanModify": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "update",
+     "detail": "This host does not support maintainer edits."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "a title that is refused",
+   "method": "update",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "T"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "update",
+     "detail": "Your Bitbucket token can't access this repository or action."
+    }
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"T\"}",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a comment rewritten",
+   "method": "updateComment",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "1",
+    "kind": "issue-comment",
+    "body": "Say \"more\" — à é\n\n`code`"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/1",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"Say \\\"more\\\" — à é\\n\\n`code`\"}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a line comment rewritten",
+   "method": "updateComment",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "2",
+    "kind": "review-comment",
+    "body": "b"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/2",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"b\"}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a comment rewritten to nothing",
+   "method": "updateComment",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "1",
+    "kind": "issue-comment",
+    "body": " "
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "updateComment",
+     "detail": "A comment cannot be empty."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "somebody else's comment",
+   "method": "updateComment",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "1",
+    "kind": "issue-comment",
+    "body": "b"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "updateComment",
+     "detail": "Your Bitbucket token can't access this repository or action."
+    }
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/comments/1",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"content\":{\"raw\":\"b\"}}",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "ask for a review",
+   "method": "requestReviewers",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "reviewers": [
+     {
+      "id": "{uuid-new}",
+      "kind": "user"
+     },
+     {
+      "id": "{uuid-octo}",
+      "kind": "user"
+     }
+    ],
+    "requested": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"reviewers\":[{\"uuid\":\"{uuid-octo}\"},{\"uuid\":\"{uuid-author-two}\"},{\"uuid\":\"{uuid-new}\"}]}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "ask no longer",
+   "method": "requestReviewers",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "reviewers": [
+     {
+      "id": "{uuid-octo}",
+      "kind": "user"
+     }
+    ],
+    "requested": false
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"reviewers\":[{\"uuid\":\"{uuid-author-two}\"}]}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "asking is refused",
+   "method": "requestReviewers",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "reviewers": [
+     {
+      "id": "{uuid-new}",
+      "kind": "user"
+     }
+    ],
+    "requested": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "requestReviewers",
+     "detail": "Bitbucket returned HTTP 400."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"reviewers\":[{\"uuid\":\"{uuid-octo}\"},{\"uuid\":\"{uuid-author-two}\"},{\"uuid\":\"{uuid-new}\"}]}",
+     "reply": {
+      "status": 400,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "asking where the pull request cannot be read",
+   "method": "requestReviewers",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "reviewers": [
+     {
+      "id": "{uuid-new}",
+      "kind": "user"
+     }
+    ],
+    "requested": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "requestReviewers",
+     "detail": "Bitbucket returned HTTP 500."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 500,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": ""
+   },
+   "answer": {
+    "ok": {
+     "candidates": [
+      {
+       "login": "author-two",
+       "name": "author-two Person",
+       "avatarUrl": "https://example.test/author-two.png",
+       "id": "{uuid-author-two}",
+       "kind": "user",
+       "isRequested": true
+      },
+      {
+       "login": "octo",
+       "name": "octo Person",
+       "avatarUrl": "https://example.test/octo.png",
+       "id": "{uuid-octo}",
+       "kind": "user",
+       "isRequested": true
+      }
+     ],
+     "truncated": true
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}}},{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}}}],\"next\":\"https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask, by name",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": " Person "
+   },
+   "answer": {
+    "ok": {
+     "candidates": [
+      {
+       "login": "author-two",
+       "name": "author-two Person",
+       "avatarUrl": "https://example.test/author-two.png",
+       "id": "{uuid-author-two}",
+       "kind": "user",
+       "isRequested": true
+      },
+      {
+       "login": "octo",
+       "name": "octo Person",
+       "avatarUrl": "https://example.test/octo.png",
+       "id": "{uuid-octo}",
+       "kind": "user",
+       "isRequested": true
+      },
+      {
+       "login": "newcomer",
+       "name": "newcomer Person",
+       "avatarUrl": "https://example.test/newcomer.png",
+       "id": "{uuid-newcomer}",
+       "kind": "user",
+       "isRequested": false
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"nickname\":\"octo\",\"display_name\":\"Octo Person\",\"account_id\":\"id-octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}}},{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}}}],\"next\":\"https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"newcomer\",\"display_name\":\"newcomer Person\",\"account_id\":\"id-newcomer\",\"uuid\":\"{uuid-newcomer}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/newcomer.png\"}}}},{\"user\":{\"display_name\":\"No Uuid\"}}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask, by login",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": "OCTO"
+   },
+   "answer": {
+    "ok": {
+     "candidates": [
+      {
+       "login": "octo",
+       "name": "octo Person",
+       "avatarUrl": "https://example.test/octo.png",
+       "id": "{uuid-octo}",
+       "kind": "user",
+       "isRequested": true
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"nickname\":\"octo\",\"display_name\":\"Octo Person\",\"account_id\":\"id-octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}}},{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}}}],\"next\":\"https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"newcomer\",\"display_name\":\"newcomer Person\",\"account_id\":\"id-newcomer\",\"uuid\":\"{uuid-newcomer}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/newcomer.png\"}}}},{\"user\":{\"display_name\":\"No Uuid\"}}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask, by account id",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": "id-newcomer"
+   },
+   "answer": {
+    "ok": {
+     "candidates": [
+      {
+       "login": "id-newcomer",
+       "name": "newcomer Person",
+       "avatarUrl": "https://example.test/newcomer.png",
+       "id": "{uuid-newcomer}",
+       "kind": "user",
+       "isRequested": false
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"nickname\":\"octo\",\"display_name\":\"Octo Person\",\"account_id\":\"id-octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}}},{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}}}],\"next\":\"https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"newcomer\",\"display_name\":\"newcomer Person\",\"account_id\":\"id-newcomer\",\"uuid\":\"{uuid-newcomer}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/newcomer.png\"}}}},{\"user\":{\"display_name\":\"No Uuid\"}}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask, by uuid",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": "{uuid-newcomer}"
+   },
+   "answer": {
+    "ok": {
+     "candidates": [
+      {
+       "login": "newcomer",
+       "name": "newcomer Person",
+       "avatarUrl": "https://example.test/newcomer.png",
+       "id": "{uuid-newcomer}",
+       "kind": "user",
+       "isRequested": false
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"nickname\":\"octo\",\"display_name\":\"Octo Person\",\"account_id\":\"id-octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}}},{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}}}],\"next\":\"https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"newcomer\",\"display_name\":\"newcomer Person\",\"account_id\":\"id-newcomer\",\"uuid\":\"{uuid-newcomer}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/newcomer.png\"}}}},{\"user\":{\"display_name\":\"No Uuid\"}}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask, without an account to hold them by",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": "new"
+   },
+   "answer": {
+    "ok": {
+     "candidates": [
+      {
+       "login": "newcomer",
+       "name": "newcomer Person",
+       "avatarUrl": "https://example.test/newcomer.png",
+       "id": "{uuid-newcomer}",
+       "kind": "user",
+       "isRequested": false
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 403,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}}},{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}}}],\"next\":\"https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50&page=2",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"user\":{\"nickname\":\"newcomer\",\"display_name\":\"newcomer Person\",\"account_id\":\"id-newcomer\",\"uuid\":\"{uuid-newcomer}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/newcomer.png\"}}}},{\"user\":{\"display_name\":\"No Uuid\"}}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "who to ask cannot be read",
+   "method": "reviewerCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "query": ""
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "reviewerCandidates",
+     "detail": "Your Bitbucket token can't access this repository or action."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fweb%22",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "label choices",
+   "method": "labelCandidates",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "labelCandidates",
+     "detail": "This host cannot change the labels on a change request."
     }
    },
    "asked": []

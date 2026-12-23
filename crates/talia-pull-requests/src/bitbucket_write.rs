@@ -1,15 +1,19 @@
-//! The writes of the pages on a Bitbucket pull request: the checks of
-//! `PullRequestService`, then the requests of `BitbucketPullRequestApi`.
+//! The writes of the pages on a Bitbucket pull request, and who can be asked
+//! for a review: the checks of `PullRequestService`, then the requests of
+//! `BitbucketPullRequestApi`.
 //!
 //! Every change is one request that is not sent again, whatever answers it. A
 //! review is several, in upstream's order, the verdict last: the first that
 //! fails ends it, so that a review sent in part never leaves an approval.
 
+use futures_util::future::join;
 use serde_json::{Value, json};
 
 use crate::act::{Refused, access_refusal, is_head_sha, moved};
 use crate::bitbucket::{Bitbucket, BitbucketError};
-use crate::bitbucket_page::{literal, read_pull, repository_path, trimmed, unavailable};
+use crate::bitbucket_page::{
+    MAX_PAGES, PAGE, actor, literal, pages, pull, read_pull, repository_path, trimmed, unavailable,
+};
 use crate::github::Method;
 use crate::list::{Listing, Repository};
 use crate::remote::encode_component;
@@ -19,6 +23,8 @@ use crate::remote::encode_component;
 pub(crate) const ACTIONS: [&str; 2] = ["merge", "close"];
 const METHODS: [&str; 3] = ["merge", "squash", "rebase"];
 const VERDICTS: [&str; 3] = ["comment", "approve", "request-changes"];
+const CANDIDATES: &str = "listReviewerCandidates";
+const MEMBERS_TTL_MS: i64 = 60_000;
 
 /// What the pages offer for a Bitbucket pull request.
 pub(crate) fn capabilities() -> Value {
@@ -32,17 +38,17 @@ pub(crate) fn capabilities() -> Value {
         "mentions": false,
         "referenceSigils": [],
         "review": {
-            "inlineComment": false,
-            "reply": false,
-            "resolve": false,
+            "inlineComment": true,
+            "reply": true,
+            "resolve": true,
             "verdicts": VERDICTS,
         },
         "reviewers": {
-            "request": false,
-            "listCandidates": false,
-            "searchCandidates": false,
+            "request": true,
+            "listCandidates": true,
+            "searchCandidates": true,
         },
-        "edit": { "changeRequest": false, "comment": false },
+        "edit": { "changeRequest": true, "comment": true },
     })
 }
 
@@ -102,6 +108,69 @@ fn merge_strategy(method: Option<&str>) -> &'static str {
 
 fn comment_of(body: &str) -> Value {
     json!({ "content": { "raw": body } })
+}
+
+/// A review's comment on a line: `to` names a line of the new file, `from` one
+/// of the old (`bitbucketReviewPosition`).
+fn line_comment(draft: &Value) -> Value {
+    let position = &draft["position"];
+    let old = match position["kind"].as_str() {
+        Some("deleted") => true,
+        Some("context") => position["side"] == "left",
+        _ => false,
+    };
+    let (end, line) = match old {
+        true => ("from", &position["oldLine"]),
+        false => ("to", &position["newLine"]),
+    };
+    let mut comment = comment_of(draft["body"].as_str().unwrap_or_default());
+    comment["inline"] = json!({ "path": draft["path"] });
+    comment["inline"][end] = line.clone();
+    comment
+}
+
+/// JavaScript's `Number(id)` of a comment's id, as the body of a reply has it.
+fn numbered(id: &str) -> Value {
+    let id = talia_prims::js::trim(id);
+    match id.is_empty() {
+        true => json!(0),
+        false => id.parse::<u64>().map_or(Value::Null, Value::from),
+    }
+}
+
+/// The reviewers of a pull request by id, which a write replaces as a whole,
+/// and its author.
+async fn reviewers_of(
+    api: &Bitbucket,
+    path: &str,
+) -> Result<(Vec<String>, Option<String>), BitbucketError> {
+    const OPERATION: &str = "getPullRequest";
+    let raw = api.json(path, OPERATION).await?;
+    let read = pull(&raw).ok_or(BitbucketError::Unreadable(OPERATION))?;
+    let listed = raw["reviewers"].as_array().into_iter().flatten();
+    let mut ids: Vec<String> = Vec::new();
+    for id in listed.filter_map(|reviewer| trimmed(&reviewer["uuid"])) {
+        if !ids.iter().any(|held| held == id) {
+            ids.push(id.to_owned());
+        }
+    }
+    let author = read
+        .author
+        .as_ref()
+        .and_then(|author| author["login"].as_str());
+    Ok((ids, author.map(str::to_owned)))
+}
+
+/// A workspace's member as somebody to ask, with Atlassian's account id, which
+/// is matched and never sent: a write names the UUID.
+fn member(raw: &Value) -> Option<(Value, Option<String>)> {
+    let user = &raw["user"];
+    let id = trimmed(&user["uuid"])?;
+    let mut candidate = actor(user)?;
+    candidate["id"] = json!(id);
+    candidate["kind"] = json!("user");
+    candidate["isRequested"] = json!(false);
+    Some((candidate, trimmed(&user["account_id"]).map(str::to_owned)))
 }
 
 /// The pull request a write is for.
@@ -203,14 +272,14 @@ impl Written<'_> {
         if !VERDICTS.contains(&verdict) {
             return self.refuse(format!("This host cannot {verdict} a change request."));
         }
-        if !comments.is_empty() {
-            return self.refuse("This host cannot comment on a line of a change request.");
-        }
-        if verdict != "approve" && !said {
+        if verdict != "approve" && !said && comments.is_empty() {
             return self.refuse("A review needs a summary or at least one comment.");
         }
         self.writes().await?;
         self.pinned(input).await?;
+        for draft in comments {
+            self.post("/comments", Some(line_comment(draft))).await?;
+        }
         if said {
             self.post("/comments", Some(comment_of(body))).await?;
         }
@@ -220,9 +289,160 @@ impl Written<'_> {
             _ => Ok(()),
         }
     }
+
+    async fn reply(&self, input: &Value) -> Result<(), Refused> {
+        self.writes().await?;
+        let mut reply = comment_of(input["body"].as_str().unwrap_or_default());
+        let thread = input["threadId"].as_str().unwrap_or_default();
+        reply["parent"] = json!({ "id": numbered(thread) });
+        self.post("/comments", Some(reply)).await
+    }
+
+    async fn resolve(&self, input: &Value) -> Result<(), Refused> {
+        self.writes().await?;
+        let thread = input["threadId"].as_str().unwrap_or_default();
+        let below = format!("/comments/{}/resolve", encode_component(thread));
+        let method = match input["resolved"] == true {
+            true => Method::POST,
+            false => Method::DELETE,
+        };
+        self.send(method, &below, None).await
+    }
+
+    async fn rewrite(&self, input: &Value) -> Result<(), Refused> {
+        if !input["maintainerCanModify"].is_null() {
+            return self.refuse("This host does not support maintainer edits.");
+        }
+        // Only what is named is sent: the rest may have changed meanwhile.
+        let mut changed = json!({});
+        for (ours, theirs) in [("title", "title"), ("body", "description")] {
+            if let Some(value) = input.get(ours).filter(|value| value.is_string()) {
+                changed[theirs] = value.clone();
+            }
+        }
+        if changed.as_object().is_none_or(serde_json::Map::is_empty) {
+            return self.refuse("Nothing was changed.");
+        }
+        self.send(Method::PUT, "", Some(changed)).await
+    }
+
+    async fn edit_comment(&self, input: &Value) -> Result<(), Refused> {
+        let id = input["commentId"].as_str().unwrap_or_default();
+        let below = format!("/comments/{}", encode_component(id));
+        let body = input["body"].as_str().unwrap_or_default();
+        self.send(Method::PUT, &below, Some(comment_of(body))).await
+    }
+
+    /// Asks `reviewers` for a review, or no longer. Bitbucket takes the whole
+    /// list, so it is read just before.
+    async fn ask_review(&self, input: &Value) -> Result<(), Refused> {
+        self.writes().await?;
+        let read = reviewers_of(self.api, &self.path).await;
+        let (mut ids, _) = read.map_err(|error| self.failed(error))?;
+        let named = input["reviewers"].as_array().into_iter().flatten();
+        for id in named.filter_map(|reviewer| reviewer["id"].as_str()) {
+            match input["requested"] == true {
+                true if !ids.iter().any(|held| held == id) => ids.push(id.to_owned()),
+                true => {}
+                false => ids.retain(|held| held != id),
+            }
+        }
+        let listed: Vec<Value> = ids.iter().map(|id| json!({ "uuid": id })).collect();
+        let body = json!({ "reviewers": listed });
+        self.send(Method::PUT, "", Some(body)).await
+    }
 }
 
 impl Listing {
+    /// Everybody of the workspace, held a minute for one account: a search
+    /// asks with each letter typed. Without an account to hold them by, they
+    /// are read every time.
+    async fn bitbucket_members(
+        &self,
+        api: &Bitbucket,
+        first: &str,
+    ) -> Result<Vec<Value>, BitbucketError> {
+        let user = api.json("/user", "getViewer").await.ok();
+        let account = user
+            .as_ref()
+            .and_then(|user| trimmed(&user["account_id"]).or_else(|| trimmed(&user["uuid"])));
+        let key = account.map(|account| format!("bitbucket members {account} {first}"));
+        if let Some(key) = &key
+            && let Some(Value::Array(held)) = self.held(key, MEMBERS_TTL_MS, MEMBERS_TTL_MS)
+        {
+            return Ok(held);
+        }
+        let (found, _) = pages(api, first.to_owned(), CANDIDATES, MAX_PAGES).await?;
+        let members: Vec<Value> = found.into_iter().flatten().collect();
+        if let Some(key) = key {
+            self.hold(key, Value::Array(members.clone()));
+        }
+        Ok(members)
+    }
+
+    /// `pullRequests.reviewerCandidates`: the workspace's members but for the
+    /// author. Bitbucket asks only people, and lists a repository's own to
+    /// admins alone.
+    pub(crate) async fn bitbucket_candidates(
+        &self,
+        api: &Bitbucket,
+        repository: &Repository,
+        input: &Value,
+    ) -> Result<Value, Value> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        let failed = |error: BitbucketError| unavailable(&error, "reviewerCandidates");
+        let writes = can_write(api, &repository.name).await;
+        writes.map_err(failed)?;
+        let path = repository_path(&repository.name).map_err(failed)?;
+        let path = format!("{path}/pullrequests/{number}");
+        let workspace = repository.name.split('/').next().unwrap_or_default();
+        let workspace = encode_component(talia_prims::js::trim(workspace));
+        let first = format!("/workspaces/{workspace}/members?pagelen={PAGE}");
+        let query = input["query"].as_str().unwrap_or_default();
+        let query = talia_prims::js::trim(query).to_lowercase();
+        let members = async {
+            if !query.is_empty() {
+                let members = self.bitbucket_members(api, &first).await?;
+                return Ok((members, false));
+            }
+            let (members, next) = api.page(&first, CANDIDATES).await?;
+            Ok((members, next.is_some()))
+        };
+        let (pull, members) = join(reviewers_of(api, &path), members).await;
+        let (requested, author) = pull.map_err(failed)?;
+        let (members, truncated) = members.map_err(failed)?;
+        let matches = |value: &Value| {
+            let value = value.as_str().map(str::to_lowercase);
+            value.is_some_and(|value| value.contains(&query))
+        };
+        let candidates: Vec<Value> = members
+            .iter()
+            .filter_map(member)
+            .filter_map(|(mut candidate, account)| {
+                if author.is_some() && candidate["login"].as_str() == author.as_deref() {
+                    return None;
+                }
+                let id = candidate["id"].as_str().unwrap_or_default();
+                let asked = requested.iter().any(|held| held == id);
+                candidate["isRequested"] = json!(asked);
+                // Shown as the login, so that what matches logins takes it.
+                if let Some(account) = account
+                    && account.to_lowercase() == query
+                {
+                    candidate["login"] = json!(account);
+                    return Some(candidate);
+                }
+                let id = candidate["id"].as_str().map(str::to_lowercase);
+                let found = query.is_empty()
+                    || matches(&candidate["login"])
+                    || matches(&candidate["name"])
+                    || id.as_deref() == Some(query.as_str());
+                found.then_some(candidate)
+            })
+            .collect();
+        Ok(json!({ "candidates": candidates, "truncated": truncated }))
+    }
+
     /// A write of upstream's `pullRequests.*` on a Bitbucket pull request.
     pub(crate) async fn bitbucket_act(
         &self,
@@ -245,13 +465,11 @@ impl Listing {
             "runAction" => written.run(input).await,
             "comment" => written.comment(input).await,
             "submitReview" => written.review(input).await,
-            "update" => written.refuse("This host cannot rewrite a change request."),
-            "updateComment" => written.refuse("This host cannot rewrite a comment."),
-            "replyToThread" => written.refuse("This host cannot reply to a review conversation."),
-            "setThreadResolution" => {
-                written.refuse("This host cannot resolve a review conversation.")
-            }
-            "requestReviewers" => written.refuse("This host cannot ask somebody for a review."),
+            "update" => written.rewrite(input).await,
+            "updateComment" => written.edit_comment(input).await,
+            "replyToThread" => written.reply(input).await,
+            "setThreadResolution" => written.resolve(input).await,
+            "requestReviewers" => written.ask_review(input).await,
             "setReaction" => written.refuse("This host has no reactions."),
             "setLabels" => {
                 written.refuse("This host cannot change the labels on a change request.")

@@ -257,6 +257,13 @@ impl Listing {
         {
             return self.forgejo_label_choices(gt, &repository, input).await;
         }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            if method == "labelCandidates" {
+                let detail = "This host cannot change the labels on a change request.";
+                return Err(Refused::say(method, detail).0);
+            }
+            return self.bitbucket_candidates(api, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let listed = match Target::new(method, repository, input) {
             Ok(target) if method == "labelCandidates" => self.label_choices(&target).await,

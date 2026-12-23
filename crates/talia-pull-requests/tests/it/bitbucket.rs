@@ -167,14 +167,9 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     if method == "detail" && answer["ok"].is_object() {
         let ok = &mut answer["ok"];
         ok["observedAt"] = json!(0);
-        // Built: what is commented, decided and done.
-        let capabilities = ok["capabilities"].take();
-        ok["capabilities"] = json!({
-            "comment": capabilities["comment"],
-            "actions": capabilities["actions"],
-            "mergeMethods": capabilities["mergeMethods"],
-            "verdicts": capabilities["review"]["verdicts"],
-        });
+        // Files ticked as viewed are not built for Bitbucket.
+        let capabilities = ok["capabilities"].as_object_mut().unwrap();
+        capabilities.shift_remove("viewedFiles");
     }
     answer
 }
@@ -640,11 +635,24 @@ async fn the_pages_write_to_bitbucket_what_upstream_writes() -> anyhow::Result<(
         let credentialed = case["credentialed"] != false;
         let listing = listing(&fake, environment(&fake, credentialed))?;
         let method = case["method"].as_str().unwrap();
-        let done = listing.act(method, &case["input"]).await;
+        let input = &case["input"];
+        let done = match method {
+            "reviewerCandidates" | "labelCandidates" => listing.choices(method, input).await,
+            _ => listing.act(method, input).await.map(|root| json!(root)),
+        };
         match done {
-            Ok(root) => {
-                assert_eq!(root, "/work/app", "{name}");
-                assert!(case["answer"].get("error").is_none(), "{name}");
+            // Upstream reads no body where there is none, and says that a
+            // conversation it reopened failed. Ours does not.
+            Ok(_) if name == "unresolve" => {
+                let theirs = &case["answer"]["error"]["detail"];
+                assert_eq!(theirs, "Bitbucket returned HTTP 204.");
+            }
+            Ok(found) => {
+                let theirs = case["answer"].get("ok").expect(name);
+                match method {
+                    "reviewerCandidates" => assert_eq!(&found, theirs, "{name}"),
+                    _ => assert_eq!(found, "/work/app", "{name}"),
+                }
             }
             Err(error) => {
                 assert!(!error.to_string().contains(TOKEN), "{name}");

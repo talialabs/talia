@@ -403,6 +403,14 @@ const said_ = 'Say "more" — à é\n\n`code`';
 const writing = (name, method, more, options = {}) => ({ name, method, input: { ...reference, ...more }, ...options });
 const review = (name, verdict, more, options) => writing(name, "submitReview", { verdict, body: "", comments: [], ...more }, options);
 const run = (name, action, more, options) => writing(name, "runAction", { action, ...more }, options);
+// Two pages of a workspace; the first says where the second is.
+const members = (url) => {
+  if (!url.pathname.endsWith("/members")) return undefined;
+  const listed = (...names) => names.map((name) => ({ user: user(name) }));
+  return url.searchParams.get("page") === "2"
+    ? { body: { values: [...listed("newcomer"), { user: { display_name: "No Uuid" } }] } }
+    : { body: { values: listed("author-one", "author-two", "octo"), next: `${API}/workspaces/acme/members?pagelen=50&page=2` } };
+};
 const WRITES = [
   writing("a comment", "comment", { body: said_ }),
   writing("an empty comment", "comment", { body: "  \n " }),
@@ -441,6 +449,45 @@ const WRITES = [
   run("delete the branch", "delete-branch"),
   run("merge of a stack", "merge", { stackNumber: 1, expectedStackHeads: [] }),
   run("merge after an update", "merge", { updateMethod: "rebase" }),
+  review("comments on lines", "comment", {
+    comments: [
+      { path: "src/a.ts", body: "added", position: { kind: "added", newLine: 3 } },
+      { path: "src/a.ts", body: "deleted", position: { kind: "deleted", oldLine: 4 } },
+      { path: "src/a.ts", body: "left of context", position: { kind: "context", oldLine: 5, newLine: 6, side: "left" } },
+      { path: "src/b c.ts", body: said_, position: { kind: "context", oldLine: 5, newLine: 6, side: "right" } },
+    ],
+  }),
+  review("an approval with comments and a summary", "approve", { body: "Good.", comments: [{ path: "src/a.ts", body: "nit", position: { kind: "added", newLine: 3 } }] }),
+  review("an approval whose line comment fails", "approve", { body: "Good.", comments: [{ path: "src/a.ts", body: "nit", position: { kind: "added", newLine: 3 } }] }, { change: failingPost(400, "/comments") }),
+  writing("a reply", "replyToThread", { threadId: "2", body: said_ }),
+  writing("an empty reply", "replyToThread", { threadId: "2", body: " " }),
+  writing("a reply that is refused", "replyToThread", { threadId: "2", body: "a" }, { change: failingPost(403) }),
+  writing("resolve", "setThreadResolution", { threadId: "2", resolved: true }),
+  writing("unresolve", "setThreadResolution", { threadId: "2", resolved: false }),
+  writing("resolve a thread named oddly", "setThreadResolution", { threadId: "2/3?x", resolved: true }),
+  writing("resolve that is gone", "setThreadResolution", { threadId: "2", resolved: true }, { change: failingPost(404) }),
+  writing("a new title", "update", { title: said_ }),
+  writing("a new description", "update", { body: "" }),
+  writing("both", "update", { title: "T", body: said_ }),
+  writing("nothing to change", "update", {}),
+  writing("maintainer edits", "update", { title: "T", maintainerCanModify: true }),
+  writing("a title that is refused", "update", { title: "T" }, { change: failingPost(403) }),
+  writing("a comment rewritten", "updateComment", { commentId: "1", kind: "issue-comment", body: said_ }),
+  writing("a line comment rewritten", "updateComment", { commentId: "2", kind: "review-comment", body: "b" }),
+  writing("a comment rewritten to nothing", "updateComment", { commentId: "1", kind: "issue-comment", body: " " }),
+  writing("somebody else's comment", "updateComment", { commentId: "1", kind: "issue-comment", body: "b" }, { change: failingPost(403) }),
+  writing("ask for a review", "requestReviewers", { reviewers: [{ id: "{uuid-new}", kind: "user" }, { id: "{uuid-octo}", kind: "user" }], requested: true }),
+  writing("ask no longer", "requestReviewers", { reviewers: [{ id: "{uuid-octo}", kind: "user" }], requested: false }),
+  writing("asking is refused", "requestReviewers", { reviewers: [{ id: "{uuid-new}", kind: "user" }], requested: true }, { change: failingPost(400) }),
+  writing("asking where the pull request cannot be read", "requestReviewers", { reviewers: [{ id: "{uuid-new}", kind: "user" }], requested: true }, { change: (url) => (url.pathname.endsWith("/pullrequests/4") ? { status: 500, body: {} } : undefined) }),
+  writing("who to ask", "reviewerCandidates", { query: "" }, { change: members }),
+  writing("who to ask, by name", "reviewerCandidates", { query: " Person " }, { change: members }),
+  writing("who to ask, by login", "reviewerCandidates", { query: "OCTO" }, { change: members }),
+  writing("who to ask, by account id", "reviewerCandidates", { query: "id-newcomer" }, { change: members }),
+  writing("who to ask, by uuid", "reviewerCandidates", { query: "{uuid-newcomer}" }, { change: members }),
+  writing("who to ask, without an account to hold them by", "reviewerCandidates", { query: "new" }, { change: (url) => (url.pathname.endsWith("/user") ? { status: 403, body: {} } : members(url)) }),
+  writing("who to ask cannot be read", "reviewerCandidates", { query: "" }, { change: status(403, "/members") }),
+  writing("label choices", "labelCandidates", {}),
   writing("a reaction", "setReaction", { content: "heart", reacted: true }),
   writing("a label", "setLabels", { labels: ["bug"], applied: true }),
 ];

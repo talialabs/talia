@@ -23,12 +23,12 @@ use crate::remote::encode_component;
 use crate::summary::{ReadFailure, Reason};
 
 /// Upstream's page size, and how far a list and a conversation are followed.
-const PAGE: usize = 50;
+pub(crate) const PAGE: usize = 50;
 const LIST_PAGES: usize = 10;
 const CONVERSATION_PAGES: usize = 10;
 /// Upstream follows the other lists to their end; this stops a list that has
 /// none.
-const MAX_PAGES: usize = 200;
+pub(crate) const MAX_PAGES: usize = 200;
 const FILTERED_READS: usize = 5;
 const TTL_MS: i64 = 30_000;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
@@ -120,7 +120,7 @@ fn iso(text: &str) -> String {
     DateTimeUtc::parse(text).map_or_else(|| text.to_owned(), DateTimeUtc::format_iso)
 }
 
-fn actor(user: &Value) -> Option<Value> {
+pub(crate) fn actor(user: &Value) -> Option<Value> {
     let name = trimmed(&user["display_name"]);
     let login = trimmed(&user["nickname"]).or(name)?;
     Some(json!({
@@ -223,7 +223,7 @@ pub(crate) async fn read_pull(
 
 /// A list's pages up to `pages` of them, in the order asked, and whether more
 /// follow.
-async fn pages(
+pub(crate) async fn pages(
     api: &Bitbucket,
     first: String,
     operation: &'static str,
