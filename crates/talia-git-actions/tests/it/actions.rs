@@ -32,6 +32,8 @@ pub struct Heard {
     pulls: bool,
     worktrees: PathBuf,
     set_up: Mutex<Vec<String>>,
+    /// Another agent than Claude is the writer.
+    pub not_claude: bool,
 }
 
 impl Heard {
@@ -71,6 +73,10 @@ fn push<T>(list: &Mutex<Vec<T>>, item: T) {
 
 #[async_trait]
 impl SourceControlModel for Heard {
+    fn claude_writes(&self, _: Option<&str>) -> bool {
+        !self.not_claude
+    }
+
     async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
         push(&self.questions, question);
         Ok(json!({
@@ -208,6 +214,38 @@ async fn a_model_names_the_commit_and_the_branch() -> Result<()> {
     ensure!(question.prompt.contains("+b"), "{question:?}");
     let held = heard.held.lock().unwrap_or_else(PoisonError::into_inner);
     ensure!(*held == [format!("{}/repo", server.root)], "{held:?}");
+    Ok(())
+}
+
+/// The repository's instructions for Claude go to no other provider.
+#[tokio::test]
+async fn claudes_instructions_go_to_claude_alone() -> Result<()> {
+    for not_claude in [true, false] {
+        let heard = Arc::new(Heard {
+            not_claude,
+            ..Heard::default()
+        });
+        let host = Host {
+            heard: Arc::clone(&heard),
+            writes: true,
+        };
+        let server = Server::with(&[&host]).await?;
+        server.sh(SETUP)?;
+        server.sh("cd repo && echo for-every-agent > AGENTS.md && echo for-claude > CLAUDE.md")?;
+        let run = server.run(payload(&server, json!({}))).await;
+        ensure!(run["exit"]["_tag"] == "Success", "{run}");
+        let questions = heard
+            .questions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let asked = &questions.first().context("asked")?.prompt;
+        ensure!(
+            asked.contains("Local AGENTS.md:\nfor-every-agent"),
+            "{asked}"
+        );
+        let named = asked.contains("Local CLAUDE.md:\nfor-claude");
+        ensure!(named != not_claude, "{asked}");
+    }
     Ok(())
 }
 
@@ -425,6 +463,146 @@ async fn a_merge_request_is_opened_on_gitlab() -> Result<()> {
     let command = serde_json::to_value::<&ClientCommand>(command)?;
     assert_eq!(command["host"], "gitlab.com");
     assert_eq!(command["repository"], "acme/group/app");
+    assert_eq!(command["number"], 4);
+    Ok(())
+}
+
+/// GitLab's template, not the one that lies there for GitHub.
+#[tokio::test]
+async fn a_merge_request_follows_gitlabs_template() -> Result<()> {
+    let server = Server::with_github(&[&Host {
+        heard: Arc::default(),
+        writes: false,
+    }])
+    .await?;
+    server.sh(ON_GITLAB)?;
+    server.sh(
+        r###"cd app && git switch -q main && mkdir -p .gitlab/merge_request_templates .github
+echo "## Of the merge request" > .gitlab/merge_request_templates/Default.md
+echo "## Of the pull request" > .github/pull_request_template.md
+git add -A && git commit -qm Templates && git push -q origin main
+git switch -q topic && git rebase -q main"###,
+    )?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "create_pr",
+        }))
+        .await;
+    ensure!(done["exit"]["_tag"] == "Success", "{done}");
+    let asked = server.sh("cat asked")?;
+    ensure!(asked.contains("## Of the merge request"), "{asked}");
+    ensure!(!asked.contains("## Of the pull request"), "{asked}");
+    Ok(())
+}
+
+/// A checkout of `bitbucket.org:acme/app` with a new branch, served by a
+/// script in place of `ssh`.
+const ON_BITBUCKET: &str = r#"git init -q --bare app.git
+printf '#!/bin/sh\nfor last; do :; done\nexec ${last%%%% *} "%s"\n' "$PWD/app.git" > app.ssh
+chmod +x app.ssh
+git init -q app && cd app
+git config core.sshCommand "$PWD/../app.ssh"
+git config ssh.variant simple
+echo a > a && git add -A && git commit -qm Start
+git remote add origin git@bitbucket.org:acme/app.git
+git push -qu origin main
+git remote set-head origin main
+git switch -qc topic && echo b >> a && git commit -qam More"#;
+
+/// A Bitbucket that lists a pull request once one was posted, and notes every
+/// post.
+async fn bitbucket(posted: Arc<Mutex<Vec<Value>>>) -> Result<String> {
+    use axum::extract::Request;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let base = format!("http://{}/2.0", listener.local_addr()?);
+    let answer = move |request: Request| {
+        let posted = Arc::clone(&posted);
+        async move {
+            let (parts, body) = request.into_parts();
+            let body = axum::body::to_bytes(body, 1 << 20)
+                .await
+                .unwrap_or_default();
+            let mut posted = posted.lock().unwrap_or_else(PoisonError::into_inner);
+            let pull = json!({
+                "id": 4, "title": "More", "state": "OPEN",
+                "source": { "branch": { "name": "topic" },
+                            "repository": { "full_name": "acme/app" } },
+                "destination": { "branch": { "name": "main" },
+                                 "repository": { "full_name": "acme/app" } },
+                "created_on": "2026-01-01T00:00:00+00:00",
+                "updated_on": "2026-01-01T00:00:00+00:00",
+                "links": { "html": { "href": "https://bitbucket.org/acme/app/pull-requests/4" } },
+            });
+            let path = parts.uri.path();
+            let said = if parts.method == "POST" {
+                posted.push(serde_json::from_slice(&body).unwrap_or_default());
+                pull
+            } else if path.ends_with("/pullrequests") {
+                let listed: Vec<Value> = posted.iter().map(|_| pull.clone()).collect();
+                json!({ "values": listed })
+            } else if path.ends_with("/repositories/acme/app") {
+                json!({ "full_name": "acme/app", "mainbranch": { "name": "main" }, "links": {} })
+            } else {
+                json!({})
+            };
+            axum::Json(said)
+        }
+    };
+    let router = axum::Router::new().fallback(answer);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    Ok(base)
+}
+
+#[tokio::test]
+async fn a_pull_request_is_opened_on_bitbucket() -> Result<()> {
+    let heard = Arc::new(Heard::default());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let posted = Arc::new(Mutex::new(Vec::new()));
+    let api = bitbucket(Arc::clone(&posted)).await?;
+    let server = Server::with_environment(
+        &[&host],
+        &[
+            ("T3CODE_BITBUCKET_API_BASE_URL", api.as_str()),
+            ("T3CODE_BITBUCKET_ACCESS_TOKEN", "test-token"),
+        ],
+    )
+    .await?;
+    server.sh(ON_BITBUCKET)?;
+    server.project("app", "app", &json!([])).await?;
+    server.thread("talking", "app", None).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "create_pr",
+            "threadId": "talking",
+        }))
+        .await;
+    ensure!(done["exit"]["_tag"] == "Success", "{done}");
+    let said = done["items"].to_string();
+    ensure!(said.contains("/pull-requests/4"), "{said}");
+    let posted = posted.lock().unwrap_or_else(PoisonError::into_inner);
+    let [new] = &posted[..] else {
+        anyhow::bail!("{posted:?}");
+    };
+    assert_eq!(new["source"]["branch"]["name"], "topic");
+    assert_eq!(new["destination"]["branch"]["name"], "main");
+
+    let commands = heard
+        .commands
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let [Command::Client(command)] = &commands[..] else {
+        anyhow::bail!("{commands:?}");
+    };
+    let command = serde_json::to_value::<&ClientCommand>(command)?;
+    assert_eq!(command["host"], "bitbucket.org");
+    assert_eq!(command["repository"], "acme/app");
     assert_eq!(command["number"], 4);
     Ok(())
 }

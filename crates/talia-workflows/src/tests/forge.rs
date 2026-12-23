@@ -35,7 +35,7 @@ impl Forged {
             .push((method.to_owned(), input.clone()));
     }
 
-    fn calls(&self, method: &str) -> Vec<Value> {
+    pub(super) fn calls(&self, method: &str) -> Vec<Value> {
         let calls = self.calls.lock().unwrap();
         calls
             .iter()

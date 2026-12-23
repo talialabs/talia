@@ -2,9 +2,10 @@
 //! `t3.json` sets up worktrees with, and its removal.
 
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::{ButtonVariant, ScrollBarStyle, TextInput};
 use talia_native_client::places::projects;
 use talia_native_client::project_setup::folders::{self, Declared, MAX_FOLDERS};
+use talia_native_client::starts::approval;
 use talia_native_client::wire;
 
 use crate::app::project_setup::folders::Adding;
@@ -99,37 +100,53 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
     vec![heading(look, "Repositories"), card(look, rows)]
 }
 
-fn command_row(look: &Look, one: &Declared, off: bool) -> El {
+/// One command, with its whole text. `off` is for both presses; `allowed` is false where a policy
+/// turns the commands off, and then only what was approved can be taken back.
+fn command_row(look: &Look, one: &Declared, off: bool, allowed: bool) -> El {
     let approved = one.approved;
-    let kind = one.kind.clone();
+    let command = &one.command;
+    let kind = command.kind.clone();
     let (words, variant, label) = if approved {
         ("Revoke", ButtonVariant::Ghost, "Revoke approval of the")
     } else {
         ("Approve", ButtonVariant::Neutral, "Approve the")
     };
-    let state = text(if approved {
-        "Approved"
-    } else {
-        "Needs approval"
+    let state = text(match (allowed, approved) {
+        (false, _) => "Off",
+        (true, true) => "Approved",
+        (true, false) => "Needs approval",
     });
     let act = button(
         look,
-        &format!("approve-{}", one.kind),
+        &format!("approve-{}", command.kind),
         words,
         variant,
-        off,
+        off || (!approved && !allowed),
         move |main| main.approve_command(&kind, !approved),
     )
-    .label(format!("{label} {} command", one.kind));
+    .label(format!("{label} {} command", command.kind));
+    let title = match command.kind.as_str() {
+        "create" => "Create command",
+        "remove" => "Remove command",
+        other => other,
+    };
     let head = setting(
         look,
-        one.title(),
-        one.about(),
+        title,
+        command.when(),
         None,
         vec![state.font(TINY).color(look.muted), act],
     );
+    // Said outside the box, so that nothing below its edge goes unnoticed.
+    let length = command.length().map(|length| {
+        col()
+            .key("command-length")
+            .px(16.0)
+            .pb(6.0)
+            .child(text(length).font(TINY).color(look.text).wrap())
+    });
     let written = col()
-        .key(format!("command-{}", one.kind))
+        .key(format!("command-{}", command.kind))
         .mx(16.0)
         .mb(12.0)
         .px(10.0)
@@ -141,14 +158,21 @@ fn command_row(look: &Look, one: &Declared, off: bool) -> El {
             stick_bottom: false,
         })
         .child(
-            text(one.command.clone())
+            text(command.shown())
                 .font(TINY.mono())
                 .color(look.text)
-                .wrap(),
+                .wrap_anywhere()
+                .selectable(true),
+        )
+        .scroll_bar_styled(
+            ScrollBarStyle::native(look.muted, look.text)
+                .inside()
+                .always_visible(),
         );
     col()
-        .key(format!("command-of-{}", one.kind))
+        .key(format!("command-of-{}", command.kind))
         .child(head)
+        .children(length)
         .child(written)
 }
 
@@ -165,18 +189,28 @@ pub(super) fn worktree(look: &Look, main: &Main) -> Vec<El> {
             ]
         });
     }
-    let about = note(
-        look,
+    let allowed = approval::policy_allows(main.server_config().value());
+    let words = if allowed {
         "This project's t3.json sets up worktree threads with its own commands. They run on this \
-         environment's machine with your permissions, and only as approved here: a command whose \
-         text changes needs approval again.",
-    );
+         environment's machine with your permissions, outside any agent sandbox, and only as \
+         approved here: a command whose text changes needs approval again."
+    } else {
+        "A managed policy turns a project's worktree commands off here."
+    };
+    let off = places.approving || places.barred;
     let commands = places.commands.iter();
-    let rows = commands.map(|one| command_row(look, one, places.approving));
-    vec![
-        heading(look, "Worktree layout"),
-        card(look, std::iter::once(about).chain(rows).collect()),
-    ]
+    let rows = commands.map(|one| command_row(look, one, off, allowed));
+    let barred = places.barred.then(|| {
+        note(
+            look,
+            "This connection cannot approve commands. Use a client that can use the terminal.",
+        )
+        .key("commands-barred")
+    });
+    let all = std::iter::once(note(look, words).key("commands-about"))
+        .chain(rows)
+        .chain(barred);
+    vec![heading(look, "Worktree layout"), card(look, all.collect())]
 }
 
 pub(super) fn danger(look: &Look, project: &wire::Project) -> Vec<El> {

@@ -15,7 +15,7 @@ use crate::adapter::{DRIVER, Instance, OpenCodeFactory};
 use crate::client::Client;
 use crate::owner::Lease;
 use crate::session::{option_of, parse_model, read_catalog_model};
-use crate::{catalog, prompt, server, version};
+use crate::{catalog, prompt, server, v2, version};
 
 /// `GENERATION_TIMEOUT`
 const LIMIT: Duration = Duration::from_secs(180);
@@ -32,10 +32,15 @@ impl TextGenerator for OpenCodeFactory {
         let id = &question.selection.instance_id;
         let instance = self.writing_instance(id, &question.instance);
         let instance = instance.map_err(|error| error.to_string())?;
-        let written = write(&instance, question);
-        let written = timeout(&*instance.host.env.clock, LIMIT, written).await;
-        let text = written
-            .unwrap_or_else(|| Err("OpenCode did not finish generating in time.".to_owned()))?;
+        // OpenCode 2 speaks another protocol and keeps its own limit.
+        let text = if v2::text::speaks_it(&instance).await {
+            v2::text::write(&instance, question).await?
+        } else {
+            let written = write(&instance, question);
+            let written = timeout(&*instance.host.env.clock, LIMIT, written).await;
+            written
+                .unwrap_or_else(|| Err("OpenCode did not finish generating in time.".to_owned()))?
+        };
         serde_json::from_str(json_object(&text))
             .map_err(|_| "OpenCode returned invalid structured output.".to_owned())
     }
@@ -43,7 +48,7 @@ impl TextGenerator for OpenCodeFactory {
 
 /// Upstream's name for what is written. The question does not say, but its
 /// schema does.
-fn operation(schema: &str) -> &'static str {
+pub(crate) fn operation(schema: &str) -> &'static str {
     let has = |key: &str| schema.contains(&format!("\"{key}\":"));
     if has("needsRefinement") {
         "generateThreadTitle"
@@ -156,9 +161,6 @@ async fn write(instance: &Instance, question: &TextQuestion) -> Result<String, S
     let Some((provider, name)) = parse_model(selection.model.as_str()) else {
         return Err("OpenCode model selection must use the 'provider/model' format.".to_owned());
     };
-    if let Some(second) = instance.second_refusal() {
-        return Err(second);
-    }
     let files = images(instance, &question.attachments).await;
     let (client, version, lease) = reach(instance, &question.cwd).await?;
     if let Some(broken) = version::unusable(&version) {

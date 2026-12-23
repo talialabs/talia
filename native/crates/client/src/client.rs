@@ -32,12 +32,14 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::access;
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::devices::screen::{self, Screen};
+use crate::dictation;
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
 use crate::output::Detail;
@@ -47,6 +49,7 @@ use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::time::Millis;
 use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
 use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
@@ -59,6 +62,36 @@ const PING_AFTER: Duration = Duration::from_secs(10);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 /// As long as upstream waits for a message to be taken.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The words of an [`Action::Tell`]. They may be a sign-in: `Debug` never shows a password.
+#[derive(Clone)]
+pub struct Told(pub String);
+
+impl From<String> for Told {
+    fn from(words: String) -> Self {
+        Self(words)
+    }
+}
+
+impl std::ops::Deref for Told {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match serde_json::from_str::<serde_json::Value>(&self.0) {
+            Ok(mut said) if said.get("password").is_some() => {
+                said["password"] = "…".into();
+                said.to_string().fmt(f)
+            }
+            _ => self.0.fmt(f),
+        }
+    }
+}
 
 /// What the user does.
 #[derive(Clone, Debug)]
@@ -149,6 +182,11 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
+    /// A file of a preview tab. Answered by an [`Event::Answered`].
+    BrowserFile {
+        number: u64,
+        job: crate::browser_files::Job,
+    },
     /// Gets a file and makes its pixels. Answered by an [`Event::Fetched`].
     Fetch {
         number: u64,
@@ -169,18 +207,31 @@ pub enum Action {
         name: String,
         bytes: Arc<[u8]>,
     },
+    /// Dictation. What it hears are [`Event::Voice`].
+    Voice(dictation::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
         watch: Watch,
     },
+    /// A request about who has access. Answered by an [`Event::Access`].
+    Access {
+        number: u64,
+        ask: access::Ask,
+    },
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
         number: u64,
-        message: String,
+        message: Told,
     },
     Unwatch {
         number: u64,
+    },
+    /// Follows something of a device hub. It is told as [`Event::Seen`] and given up by
+    /// [`Action::Unwatch`].
+    DeviceHub {
+        number: u64,
+        follow: crate::devices::hub::Follow,
     },
     /// Watches a device's screen. It is told and given up as a tab of the browser is.
     Screen {
@@ -227,10 +278,20 @@ pub enum Event {
     Streamed { number: u64, news: News },
     /// Of an [`Action::Watch`].
     Seen { number: u64, seen: Seen },
+    /// The answer to an [`Action::Access`].
+    Access {
+        number: u64,
+        answer: Result<access::Reply, Refusal>,
+    },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
         file: Result<File, Refusal>,
+    },
+    /// Of an [`Action::Voice`].
+    Voice {
+        number: u64,
+        heard: dictation::Heard,
     },
 }
 
@@ -335,6 +396,7 @@ impl Client {
             events: outbox,
             state: State::START,
             shell: ShellFold::default(),
+            dictation: dictation::Desk::default(),
             front: None,
             watched: Vec::new(),
             threads: Vec::new(),
@@ -375,6 +437,11 @@ impl Client {
 
     pub fn event(&mut self) -> Option<Event> {
         self.events.try_recv().ok()
+    }
+
+    /// Waits for the next event. For tests and scripts.
+    pub async fn next_event(&mut self) -> Option<Event> {
+        self.events.recv().await
     }
 
     /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
@@ -467,6 +534,7 @@ struct Worker {
     events: mpsc::UnboundedSender<Event>,
     state: State,
     shell: ShellFold,
+    dictation: dictation::Desk,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
@@ -580,6 +648,7 @@ impl Worker {
     async fn pause(&mut self, until: Option<Instant>) -> Result<connection::Event, Closed> {
         loop {
             let deadline = self.commands.iter().map(|command| command.deadline).min();
+            let settling = self.settling();
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
@@ -610,6 +679,7 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Access { number, ask } => self.access_offline(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -627,6 +697,7 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -636,13 +707,16 @@ impl Worker {
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
-                    | Action::Screen { .. }) => self.watching(action),
+                    | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
+                    | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
+                () = at(settling) => self.publish_shell(),
             }
         }
     }
@@ -659,6 +733,7 @@ impl Worker {
         let opened = connect(&session, &trust);
         tokio::pin!(opened);
         let opened = loop {
+            let settling = self.settling();
             tokio::select! {
                 opened = &mut opened => break opened,
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
@@ -688,6 +763,7 @@ impl Worker {
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Access { number, ask } => self.access_offline(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -705,6 +781,7 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -714,11 +791,14 @@ impl Worker {
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
-                    | Action::Screen { .. }) => self.watching(action),
+                    | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
+                    | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
+                () = at(settling) => self.publish_shell(),
             }
         };
         let (socket, capabilities) = match opened {
@@ -789,6 +869,7 @@ impl Worker {
                 None => link.heard + PING_AFTER,
             };
             let write = self.kept.as_ref().and_then(Keeper::due);
+            let settling = self.settling();
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
@@ -826,6 +907,10 @@ impl Worker {
                     if let Some(kept) = &mut self.kept {
                         kept.write_due();
                     }
+                    Ok(())
+                }
+                () = at(settling) => {
+                    self.publish_shell();
                     Ok(())
                 }
             };
@@ -898,6 +983,17 @@ impl Worker {
         });
     }
 
+    /// Dictation, beside the socket.
+    fn voice(&mut self, ask: dictation::Ask) {
+        let wires = dictation::Wires {
+            session: self.session.clone(),
+            trust: self.trust.clone(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.dictation.take(ask, wires);
+    }
+
     /// Sends a file beside the socket.
     fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
@@ -910,6 +1006,28 @@ impl Worker {
             let _ = events.send(Event::Answered { number, answer });
             wake();
         });
+    }
+
+    /// A request about who has access, beside the socket. A change is not sent without one: what a
+    /// person pressed is not done later, nor when they were told that there is no connection.
+    fn access(&self, number: u64, ask: access::Ask) {
+        let (session, trust) = (self.session.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let answer = access::ask(&session, &trust, &ask).await;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Access { number, answer });
+            wake();
+        });
+    }
+
+    fn access_offline(&self, number: u64, ask: access::Ask) {
+        if ask.changes() {
+            let answer = Err(calls::not_reached(NOT_CONNECTED));
+            self.tell(Event::Access { number, answer });
+        } else {
+            self.access(number, ask);
+        }
     }
 
     /// The sockets of the preview browser are beside this one, which they do not need.
@@ -926,8 +1044,27 @@ impl Worker {
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
             }
-            Action::Tell { number, message } => self.watches.send(number, message),
+            Action::DeviceHub { number, follow } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(crate::devices::hub::run(
+                    session, trust, follow, inbox, tell,
+                ));
+            }
+            Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
+            Action::BrowserFile { number, job } => {
+                let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(async move {
+                    let answer = crate::browser_files::run(session, trust, job).await;
+                    // Nobody listens when the app is closing.
+                    let _ = events.send(Event::Answered { number, answer });
+                    wake();
+                });
+            }
             _ => {}
         }
     }
@@ -968,6 +1105,19 @@ impl Worker {
         self.run = None;
         self.publish_run();
     }
+
+    /// The list as it is now, with what is seen of it now ([`ShellFold::observe`]).
+    fn publish_shell(&mut self) {
+        self.shell.observe(wall());
+        let shell = Arc::new(self.shell.view());
+        self.publish(|view| view.shell = shell);
+    }
+
+    /// When a thread that stopped working has been waited for long enough.
+    fn settling(&self) -> Option<Instant> {
+        let left = self.shell.due()? - wall();
+        Some(Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or_default()))
+    }
 }
 
 enum Ended {
@@ -1000,6 +1150,14 @@ impl Command {
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())
     }
+}
+
+/// The time of day, as the server's dates count it.
+fn wall() -> Millis {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| {
+        Millis::try_from(since.as_millis()).unwrap_or(Millis::MAX)
+    })
 }
 
 /// Never, without a time.
@@ -1097,6 +1255,16 @@ async fn fetch(
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
+        Source::Web(address) => match http::foreign(&address, trust).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+        },
         Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
@@ -1126,4 +1294,23 @@ async fn fetch(
         bytes,
         decoded: decoded.ok().flatten(),
     })
+}
+
+#[cfg(test)]
+mod told_tests {
+    use super::*;
+
+    #[test]
+    fn a_password_is_not_printed() {
+        let message = crate::browser_extras::answer_sign_in("who", Some(("ann", "tide")));
+        let action = Action::Tell {
+            number: 1,
+            message: message.into(),
+        };
+        let printed = format!("{action:?}");
+        assert!(
+            printed.contains("ann") && !printed.contains("tide"),
+            "{printed}"
+        );
+    }
 }

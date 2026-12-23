@@ -2,9 +2,11 @@
 //! Approving a command lets it run on the server's machine.
 
 use rune::TextEdit;
+use talia_native_client::attached::Source;
 use talia_native_client::places::projects;
 use talia_native_client::project_setup::folders::{self, Added, Declared, Tracked};
-use talia_native_client::{Call, NOT_REACHED};
+use talia_native_client::starts::approval;
+use talia_native_client::{Call, NOT_REACHED, usage};
 
 use super::super::Main;
 use crate::app::notices::Notice;
@@ -23,6 +25,8 @@ pub struct Places {
     pub commands_problem: Option<String>,
     /// An approval was sent and not answered.
     pub approving: bool,
+    /// The session may not use the terminal, so it may neither approve nor revoke.
+    pub barred: bool,
 }
 
 /// The dialog that adds a folder (`AddTrackedFolderDialog`).
@@ -106,7 +110,7 @@ impl Main {
             }
         });
         let of = project.to_owned();
-        self.call(folders::layout(project), move |main, answer| {
+        self.call(approval::read(project), move |main, answer| {
             let Some(places) = main.places_of(&of) else {
                 return;
             };
@@ -114,7 +118,27 @@ impl Main {
                 Ok(answer) => places.commands = folders::declared(&answer),
                 Err(refusal) => places.commands_problem = Some(refusal.text),
             }
+            if !places.commands.is_empty() {
+                main.ask_may_approve(of);
+            }
         });
+    }
+
+    /// A check that failed says nothing, and the server refuses what may not be done.
+    fn ask_may_approve(&mut self, project: String) {
+        let session = Source::Own(usage::SESSION.to_owned());
+        self.get_file(
+            session,
+            |_| None,
+            move |main, file| {
+                let session = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice::<serde_json::Value>(&file.bytes).ok());
+                if let Some(places) = main.places_of(&project) {
+                    places.barred = session.is_some_and(|one| !approval::may_approve(&one));
+                }
+            },
+        );
     }
 
     /// The state of the project's page, unless another has been opened since.
@@ -268,11 +292,15 @@ impl Main {
         if places.approving {
             return;
         }
-        let Some(shown) = places.commands.iter().find(|one| one.kind == kind) else {
+        let mut declared = places.commands.iter();
+        let Some(shown) = declared.find(|one| one.command.kind == kind) else {
             return;
         };
-        let command = approved.then_some(shown.command.as_str());
-        let call = folders::approve(&places.project, kind, command);
+        let call = if approved {
+            approval::approve(&places.project, std::slice::from_ref(&shown.command))
+        } else {
+            folders::revoke(&places.project, kind)
+        };
         places.approving = true;
         let of = places.project.clone();
         self.call(call, move |main, answer| {

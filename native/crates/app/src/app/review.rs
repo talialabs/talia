@@ -1,7 +1,9 @@
-//! Comments on lines of the diff, which go with the message (`AnnotatableCodeView`,
-//! `DiffReviewTray`). The message points at each with a chip; the record goes beside the words.
+//! Comments on lines of the diff or of a file, which go with the message (`AnnotatableCodeView`,
+//! `DiffReviewTray`, `FilePreviewPanel`). The message points at each with a chip; the record goes
+//! beside the words.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, FileDiff, LineKind, LineRange, LineRef, Side};
@@ -11,6 +13,7 @@ use talia_native_client::review::{self, Change, Excerpt, Hunk, Record, Section, 
 use super::Main;
 use super::changes::Scope;
 use super::quotes;
+use super::right::Surface;
 
 /// The annotation of the comment that is being written.
 pub const WRITING: &str = "writing";
@@ -34,6 +37,11 @@ pub struct Writing {
 }
 
 impl Writing {
+    /// On lines of a file rather than of the diff.
+    fn on_file(&self) -> bool {
+        self.section.id.starts_with("file:")
+    }
+
     #[must_use]
     pub fn range_label(&self) -> &str {
         &self.excerpt.range_label
@@ -95,6 +103,10 @@ impl Main {
                 let title = format!("Turn {}", turn.ordinal);
                 section(format!("turn:{}", turn.run), title)
             }
+            Scope::Call => {
+                let (thread, item) = self.diff_call()?;
+                section(format!("tool-call:{thread}:{item}"), "Tool call".to_owned())
+            }
         }
     }
 
@@ -102,10 +114,14 @@ impl Main {
     #[must_use]
     pub fn writing_line_comment(&self) -> Option<&Writing> {
         let writing = self.review.writing.as_ref()?;
-        // By its id: a commit's subject, its title, comes later than the changes.
-        let section = self.line_comment_section().map(|section| section.id);
-        let here = Some(writing.thread.as_str()) == self.thread_id()
-            && section.as_ref() == Some(&writing.section.id);
+        let shown = if writing.on_file() {
+            matches!(self.surface(), Some(Surface::File(path)) if *path == writing.path)
+        } else {
+            // By its id: a commit's subject, its title, comes later than the changes.
+            let section = self.line_comment_section().map(|section| section.id);
+            section.as_ref() == Some(&writing.section.id)
+        };
+        let here = shown && Some(writing.thread.as_str()) == self.thread_id();
         here.then_some(writing)
     }
 
@@ -147,6 +163,64 @@ impl Main {
         self.mark_line_comments();
     }
 
+    /// A press on the line numbers of a file: a comment on the lines `first` to `last`.
+    pub fn start_file_comment(&mut self, path: &str, first: u32, last: u32) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(contents) = self.file_as_shown(path) else {
+            return;
+        };
+        self.review.writing = Some(Writing {
+            thread,
+            section: review::file_section(path),
+            path: path.to_owned(),
+            excerpt: review::file_excerpt(&contents, first, last),
+            text: TextEdit::new(""),
+        });
+        self.mark_line_comments();
+    }
+
+    /// The text of a file as it is on the screen: the editor's, where it is in one.
+    fn file_as_shown(&self, path: &str) -> Option<Arc<str>> {
+        match self.editing(path) {
+            Some(editing) => Some(Arc::from(editing.edit.text.as_str())),
+            None => self.whole_file(path),
+        }
+    }
+
+    /// The comments on the file at `path` whose chips are in the message. Lines quoted with
+    /// nothing said are not shown on the file.
+    #[must_use]
+    pub fn file_comments(&self, path: &str) -> Vec<&Record> {
+        let records = self.thread_id().and_then(|id| self.review.records.get(id));
+        { records.into_iter().flatten() }
+            .filter(|record| record.on_file() == Some(path) && !record.text.is_empty())
+            .filter(|record| self.chip_is_there(record))
+            .collect()
+    }
+
+    /// The text of the file was typed in: its comments stay with their lines.
+    pub(super) fn follow_file_comments(&mut self, path: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let on_it = |record: &Record| record.on_file() == Some(path);
+        let records = self.review.records.get(&thread);
+        if !records.is_some_and(|records| records.iter().any(on_it)) {
+            return;
+        }
+        let Some(contents) = self.file_as_shown(path) else {
+            return;
+        };
+        let records = self.review.records.get_mut(&thread);
+        for record in records.into_iter().flatten().filter(|one| on_it(one)) {
+            let now = review::file_relocate(&contents, record);
+            (record.start_index, record.end_index) = (now.start_index, now.end_index);
+            (record.range_label, record.diff) = (now.range_label, now.diff);
+        }
+    }
+
     pub fn cancel_line_comment(&mut self) {
         self.review.writing = None;
         self.mark_line_comments();
@@ -173,8 +247,11 @@ impl Main {
             &writing.text.text,
         );
         self.insert_chip(&record);
-        let added = self.review.added.entry(writing.thread.clone()).or_default();
-        added.push(record.context_id.clone());
+        // The diff's tray counts the diff's own.
+        if !writing.on_file() {
+            let added = self.review.added.entry(writing.thread.clone()).or_default();
+            added.push(record.context_id.clone());
+        }
         let records = self.review.records.entry(writing.thread).or_default();
         records.push(record);
         self.mark_line_comments();
@@ -204,6 +281,36 @@ impl Main {
                 records.push(comment);
             }
         }
+    }
+
+    /// Keeps a comment whose chip is put into the message, in the place of an earlier one.
+    pub(super) fn keep_line_comment(&mut self, thread: &str, record: Record) {
+        let records = self.review.records.entry(thread.to_owned()).or_default();
+        records.retain(|one| one.context_id != record.context_id);
+        records.push(record);
+    }
+
+    /// The comments that leave with a thread's draft, and that its way back puts in place again:
+    /// those that `words` link to. The thread keeps those of a message that is on its way, and
+    /// of the field where it holds a queued message or an answer.
+    pub(super) fn take_line_comments(&mut self, thread: &str, words: &str) -> Vec<Record> {
+        let taken = self.linked_line_comments(thread, &[words]);
+        let field = self.pane_of(thread).and_then(|pane| {
+            self.with_pane(pane, |main| {
+                let other = main.own_words_while_editing().is_some() || main.asking.is_some();
+                other.then(|| main.draft_words())
+            })
+        });
+        let mut staying: Vec<&str> = self.sending_words(thread).collect();
+        let field = field.flatten();
+        staying.extend(field.as_deref());
+        let staying = self.linked_line_comments(thread, &staying);
+        if staying.is_empty() {
+            self.review.records.remove(thread);
+        } else {
+            self.review.records.insert(thread.to_owned(), staying);
+        }
+        taken
     }
 
     /// Those of a thread that is gone.
@@ -245,6 +352,25 @@ impl Main {
         let records = self.review.records.get(self.thread_id()?)?;
         let record = records.iter().find(|record| record.context_id == id)?;
         self.chip_is_there(record).then_some(record)
+    }
+
+    /// A press on a comment's chip in the message field: its card, where it was pressed.
+    pub(super) fn peek_line_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
+        let records = self.thread_id().and_then(|id| self.review.records.get(id));
+        let found = { records.into_iter().flatten() }.find(|record| record.link() == link);
+        let Some(id) = found.map(|record| record.context_id.clone()) else {
+            return false;
+        };
+        self.close_comment();
+        self.quotes.peek = Some((id, at));
+        true
+    }
+
+    /// The comment whose card is open, while its chip is in the message.
+    #[must_use]
+    pub fn peeked_line_comment(&self) -> Option<(&Record, [f32; 2])> {
+        let (id, at) = self.quotes.peek.as_ref()?;
+        Some((self.line_comment(id)?, *at))
     }
 
     /// The bin of a comment's card, and "Undo".
@@ -323,7 +449,7 @@ impl Main {
                 (record.range_label, record.diff) = (now.range_label, now.diff);
             }
         }
-        if let Some(writing) = self.writing_line_comment() {
+        if let Some(writing) = self.writing_line_comment().filter(|one| !one.on_file()) {
             let at = { files.iter() }.position(|file| file.entry.path == writing.path);
             if let Some(index) = at {
                 marks.push(Annotation::new(index, line(writing.excerpt.end), WRITING));

@@ -355,7 +355,11 @@ fn string<'a>(object: &'a Map<String, Value>, key: &str) -> &'a str {
 #[must_use]
 pub fn config_value<'a>(entry: &'a Map<String, Value>, key: &str) -> &'a str {
     let config = entry.get("config").and_then(Value::as_object);
-    config.map_or("", |config| string(config, key))
+    config.map_or("", |config| match config.get(key) {
+        // Read from a secret provider: there is a value, and it is not text that was typed.
+        Some(Value::Object(held)) if held.contains_key("provider") => REDACTED,
+        _ => string(config, key),
+    })
 }
 
 /// What a select shows: the value, or its first.

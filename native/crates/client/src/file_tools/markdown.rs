@@ -46,6 +46,24 @@ fn after_break(text: &str) -> Option<&str> {
     rest.or_else(|| text.strip_prefix(['\r', '\n']))
 }
 
+/// The text with the box whose `[` is at `at` ticked or not (`setMarkdownTaskChecked`). None
+/// when there is no box there, or it says so already. A `[~]`, which the app draws as a box of its
+/// own and the web app as text, is one too.
+#[must_use]
+pub fn with_task(text: &str, at: usize, checked: bool) -> Option<String> {
+    let marker = text.as_bytes().get(at..at + 3)?;
+    let [b'[', state @ (b' ' | b'x' | b'X' | b'~'), b']'] = *marker else {
+        return None;
+    };
+    let new = if checked { b'x' } else { b' ' };
+    if state == new {
+        return None;
+    }
+    let mut ticked = text.to_owned();
+    ticked.replace_range(at + 1..at + 2, if checked { "x" } else { " " });
+    Some(ticked)
+}
+
 /// The folder of the file `from`, as a path from the root.
 fn folder(cwd: &str, from: &str) -> String {
     let file = absolute(cwd, from);
@@ -168,6 +186,31 @@ mod tests {
         // Bytes keep their places.
         let text = "---\ntitle: é\n---\nbody";
         assert_eq!(masked(text).len(), text.len());
+    }
+
+    #[test]
+    fn a_box_is_ticked_as_upstream_does() {
+        for one in of(&upstream()["tasks"]) {
+            let text = string(&one["text"]);
+            let units = usize::try_from(one["at"].as_u64().expect("an offset")).expect("small");
+            // Upstream counts in UTF-16, this in bytes.
+            let at = text
+                .char_indices()
+                .scan(0, |seen, (byte, letter)| {
+                    let before = *seen;
+                    *seen += letter.len_utf16();
+                    Some((before, byte))
+                })
+                .find_map(|(before, byte)| (before == units).then_some(byte))
+                .unwrap_or(text.len());
+            let checked = one["checked"] == true;
+            let ticked = with_task(text, at, checked);
+            assert_eq!(
+                ticked.as_deref().unwrap_or(text),
+                string(&one["ticked"]),
+                "{text:?} {units} {checked}"
+            );
+        }
     }
 
     #[test]

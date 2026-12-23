@@ -1,7 +1,9 @@
 //! What goes with the message being written: pictures as small tiles, other files as rows
 //! (`ComposerAttachmentStrip.tsx`).
 
-use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
+use std::sync::Arc;
+
+use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::send::Picture;
@@ -57,6 +59,22 @@ fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
         Some(pixels) => image.pixels_fit(pixels, SurfaceFit::Fill),
         None => image.child(icon(&icons::PICTURE, 16.0).color(look.muted)),
     };
+    // Its right-click menu, with "Copy Image", ready once the pointer is on it.
+    let image = match main.armed_attached(&picture.bytes) {
+        Some(ready) => image.image_menu(ImageMenu::new(ready)),
+        None => image,
+    };
+    let of = Arc::clone(&picture.bytes);
+    let image = image
+        .key("open-picture")
+        .role("button")
+        .focusable(true)
+        .label(format!("Preview {}", picture.name))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_draft_picture(index);
+            }
+        });
     let remove = el()
         .key("remove-picture")
         .absolute(TILE - REMOVE - 4.0, 4.0)
@@ -74,6 +92,11 @@ fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
             }
         });
     el().key(format!("picture-{index}"))
+        .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if on && let Some(main) = app.main_mut() {
+                main.arm_attached(&of);
+            }
+        })
         .role("listitem")
         .label(picture.name.as_str())
         .size(TILE, TILE)

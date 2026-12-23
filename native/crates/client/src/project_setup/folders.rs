@@ -1,12 +1,14 @@
 //! The folders a project works in besides its own, and the commands its `t3.json` sets up
 //! worktrees with: the requests, and what their answers mean
-//! (`ProjectRepositoriesSettings.tsx`, `ProjectWorktreeLayoutSettings.tsx`).
+//! (`ProjectRepositoriesSettings.tsx`, `ProjectWorktreeLayoutSettings.tsx`). Reading, showing and
+//! approving a command is [`crate::starts::approval`]'s, which the question at a start uses too.
 
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
 use crate::Call;
+use crate::starts::approval::Command;
 
 /// How many folders a project can have (`PROJECT_TRACKED_FOLDERS_MAX`).
 pub const MAX_FOLDERS: usize = 128;
@@ -169,62 +171,36 @@ pub fn untrack(command: &str, project: &str, path: &str) -> Call {
     Call::change("projects.mutate", payload)
 }
 
-/// One of the commands a project's `t3.json` declares, as it reads now.
+/// One of the commands a project's `t3.json` declares, approved or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declared {
-    /// `create` or `remove`.
-    pub kind: String,
-    pub command: String,
+    pub command: Command,
     /// A person approved this exact text for this project.
     pub approved: bool,
 }
 
-impl Declared {
-    #[must_use]
-    pub fn title(&self) -> &'static str {
-        if self.kind == "remove" {
-            "Remove command"
-        } else {
-            "Create command"
-        }
-    }
-
-    #[must_use]
-    pub fn about(&self) -> &'static str {
-        if self.kind == "remove" {
-            "Runs when a thread's worktree is removed"
-        } else {
-            "Runs when a worktree thread starts, and when its folder is restored"
-        }
-    }
-}
-
-#[must_use]
-pub fn layout(project: &str) -> Call {
-    Call::read("workspace.layoutCommands", json!({ "projectId": project }))
-}
-
-/// The commands in the answer to [`layout`] and [`approve`].
+/// The commands in the answer to [`crate::starts::approval::read`], and to an approval.
 #[must_use]
 pub fn declared(answer: &Value) -> Vec<Declared> {
     let commands = answer["commands"].as_array().into_iter().flatten();
     commands
         .filter_map(|one| {
             Some(Declared {
-                kind: one["kind"].as_str()?.to_owned(),
-                command: one["command"].as_str()?.to_owned(),
+                command: Command {
+                    kind: one["kind"].as_str()?.to_owned(),
+                    command: one["command"].as_str()?.to_owned(),
+                },
                 approved: one["approved"] == true,
             })
         })
         .collect()
 }
 
-/// Approves the command as it was read, or, with no text, takes the approval back. A file that
-/// changed since is so not approved unseen.
+/// Takes an approval back.
 #[must_use]
-pub fn approve(project: &str, kind: &str, command: Option<&str>) -> Call {
+pub fn revoke(project: &str, kind: &str) -> Call {
     let payload = json!({
-        "projectId": project, "approvals": [{"kind": kind, "command": command}],
+        "projectId": project, "approvals": [{"kind": kind, "command": null}],
     });
     Call::change("workspace.approveLayoutCommands", payload)
 }

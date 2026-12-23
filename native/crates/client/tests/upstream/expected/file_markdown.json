@@ -424,5 +424,103 @@
    "src": "mailto:a@example.test",
    "path": null
   }
+ ],
+ "tasks": [
+  {
+   "text": "- [ ] a\n- [x] b\n",
+   "at": 2,
+   "checked": true,
+   "ticked": "- [x] a\n- [x] b\n"
+  },
+  {
+   "text": "- [ ] a\n- [x] b\n",
+   "at": 2,
+   "checked": false,
+   "ticked": "- [ ] a\n- [x] b\n"
+  },
+  {
+   "text": "- [ ] a\n- [x] b\n",
+   "at": 10,
+   "checked": true,
+   "ticked": "- [ ] a\n- [x] b\n"
+  },
+  {
+   "text": "- [ ] a\n- [x] b\n",
+   "at": 10,
+   "checked": false,
+   "ticked": "- [ ] a\n- [ ] b\n"
+  },
+  {
+   "text": "- [X] é [ ]\r\n  1. [ ] nested",
+   "at": 2,
+   "checked": true,
+   "ticked": "- [x] é [ ]\r\n  1. [ ] nested"
+  },
+  {
+   "text": "- [X] é [ ]\r\n  1. [ ] nested",
+   "at": 2,
+   "checked": false,
+   "ticked": "- [ ] é [ ]\r\n  1. [ ] nested"
+  },
+  {
+   "text": "- [X] é [ ]\r\n  1. [ ] nested",
+   "at": 8,
+   "checked": true,
+   "ticked": "- [X] é [x]\r\n  1. [ ] nested"
+  },
+  {
+   "text": "- [X] é [ ]\r\n  1. [ ] nested",
+   "at": 8,
+   "checked": false,
+   "ticked": "- [X] é [ ]\r\n  1. [ ] nested"
+  },
+  {
+   "text": "- [X] é [ ]\r\n  1. [ ] nested",
+   "at": 18,
+   "checked": true,
+   "ticked": "- [X] é [ ]\r\n  1. [x] nested"
+  },
+  {
+   "text": "- [X] é [ ]\r\n  1. [ ] nested",
+   "at": 18,
+   "checked": false,
+   "ticked": "- [X] é [ ]\r\n  1. [ ] nested"
+  },
+  {
+   "text": "> - [ ] quoted",
+   "at": 4,
+   "checked": true,
+   "ticked": "> - [x] quoted"
+  },
+  {
+   "text": "> - [ ] quoted",
+   "at": 4,
+   "checked": false,
+   "ticked": "> - [ ] quoted"
+  },
+  {
+   "text": "- [] no",
+   "at": 2,
+   "checked": true,
+   "ticked": "- [] no"
+  },
+  {
+   "text": "- [] no",
+   "at": 2,
+   "checked": false,
+   "ticked": "- [] no"
+  },
+  {
+   "text": "é- [ ]",
+   "at": 3,
+   "checked": true,
+   "ticked": "é- [x]"
+  },
+  {
+   "text": "é- [ ]",
+   "at": 3,
+   "checked": false,
+   "ticked": "é- [ ]"
+  }
  ]
 }

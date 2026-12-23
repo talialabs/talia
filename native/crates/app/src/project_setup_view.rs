@@ -22,10 +22,10 @@ use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::{
-    Pick, card, heading, mode_about, model_id, model_sign, models, pick, picked, reset, setting,
-    switch,
+    Pick, card, heading, model_id, model_sign, models, pick, picked, reset, setting, switch,
 };
 use crate::sign_in_view::button;
+use crate::threads_page::mode_about;
 
 pub(crate) fn page(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     if !main.server_config().loaded() {

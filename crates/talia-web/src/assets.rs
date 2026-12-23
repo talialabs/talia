@@ -17,6 +17,7 @@ use talia_rules::{IMAGE_HEADER_BYTES, image_dimensions};
 use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
+use crate::app_icons::App;
 use crate::host_media;
 use crate::input::Fields;
 use crate::mime;
@@ -47,6 +48,7 @@ const THEME_BACKGROUND: &str = "environment-theme-background";
 /// The tag of `AssetSourceControlMediaUrlValidationError`.
 const NO_HOST_MEDIA: &str = "AssetGitHubMediaUrlValidationError";
 const HOST_MEDIA: &str = "github-media";
+const APP_ICON: &str = "native-app-icon";
 const MAX_URL: usize = 2048;
 const MAX_REPOSITORY: usize = 512;
 const MAX_PATH: usize = 4096;
@@ -263,8 +265,13 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         FAVICON => return favicon(web, payload, &resource).await,
         MEDIA_FILE | WORKSPACE_FILE | DRAFT_FILE => return file(web, &resource, tag).await,
         TOOL_IMAGE => return tool_image_url(web, &resource).await,
-        // Nothing to look at: fetching it finds no icon or background here.
-        "native-app-icon" => return unserved(web, payload, tag, "native-app-icon.png").await,
+        // Looked for when it is fetched, not now.
+        APP_ICON => {
+            let app = App::of(&resource.object("app")?)?;
+            let mut values = claims_of(APP_ICON);
+            values.insert("app".into(), app.value());
+            return answer(web, values, "native-app-icon.png").await;
+        }
         // Published themes go to every client, so any may read their images.
         THEME_BACKGROUND => return theme_background(web, &resource).await,
         HOST_MEDIA => return host_media_url(web, &resource).await,
@@ -466,13 +473,6 @@ async fn file(web: &Web, resource: &Fields<'_>, tag: &str) -> Result<Value, RpcE
     Ok(result)
 }
 
-/// A kind with nothing behind it on this server.
-async fn unserved(web: &Web, payload: &Value, tag: &str, name: &str) -> Result<Value, RpcError> {
-    let mut values = claims_of(tag);
-    values.insert("resource".into(), payload["resource"].clone());
-    answer(web, values, name).await
-}
-
 /// One image in the output of a tool.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -636,6 +636,7 @@ pub(crate) enum Signed {
     /// The id of the theme.
     ThemeBackground(String),
     HostMedia(host_media::Wanted),
+    AppIcon(App),
 }
 
 pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
@@ -684,6 +685,9 @@ pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
             repository: text("repository"),
             expires_at: claims["expiresAt"].as_i64()?,
         })),
+        APP_ICON => App::of(&Fields::of(&claims["app"]).ok()?)
+            .ok()
+            .map(Signed::AppIcon),
         _ => None,
     }
 }

@@ -94,6 +94,15 @@ pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
     }
 }
 
+/// The icon of the project of this name, for a place that has no more of it.
+pub(crate) fn named(look: &Look, main: &Main, title: &str, size: f32) -> El {
+    let mut projects = main.view.shell.projects.iter();
+    match projects.find(|one| one.title == title) {
+        Some(project) => of(look, main, &project.id, size),
+        None => tile(look, &icon::monogram(title), icon::color(title), size),
+    }
+}
+
 /// The icon of the project a thread of the list belongs to.
 pub(crate) fn of_thread(look: &Look, main: &Main, thread: &str, size: f32) -> El {
     let row = main.view.shell.thread(thread);

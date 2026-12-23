@@ -19,6 +19,7 @@ with its whole process group.
 | Branches of pull requests | `GitVcsDriverCore.ts`, `git/GitManager.ts` | `change_requests.rs`: fetches into a branch or as a commit, `ensure_remote`, `set_branch_upstream`, `refresh_checked_out_branch` (only what loses nothing) |
 | Branch names | `packages/shared/src/git.ts` | functions in `naming.rs` |
 | Status | `statusDetails*`, `saveIndexRefresh`, the upstream fetch | `status_details`, `status_details_local`, `status_details_remote`, `current_branch`; timings for the broadcaster in `refresh` |
+| Files of a moved thread that are as Git stores them | none | `as_stored.rs`: `list_as_stored`, `as_stored_list`, `as_stored`, `all_but`, `index_as_stored`; see `talia-handoff.md`. A commit asks for the list with one `rev-parse` for each staging, and without one does what upstream does |
 | Refs | `listRefs`, `readRefSnapshot` | `list_refs`, `status_refresh_refs`, `ref_snapshot`, `refs_digest`, `invalidate_refs`, `refs_generation` |
 | Create, switch | `createRef`, `switchRef` | `create_ref`, `switch_ref`, `list_local_branch_names` |
 
@@ -56,6 +57,22 @@ Output that is not UTF-8 is read line by line as GB18030 or EUC-KR
 and, without a submodule, may use the repository's monitor and untracked cache
 (`status/scan.rs`). Background fetches are followed by a repack when due
 (`status/repack.rs`).
+
+The index refresh works on a copy, `index.talia-refresh-<pid>-<n>`, numbered
+for the whole process. It and git's `.lock` of it are removed also when the
+read is dropped. git is then sent SIGTERM and not waited for, so a system
+call it is in at that moment can still make one of the two again.
+
+## A run given up
+
+A dropped run sends its group SIGTERM, so that git removes its lock files, and
+a thread of its own sends SIGKILL a second later, then reaps the child
+(`process.rs`). The child is not reaped before that, so its id cannot be
+anybody else's. A process about to exit calls `wait_for_abandoned`, as
+`talia-server` does after ending its runtime; `std::process::exit` (asked to
+stop twice) does not, and a child that ignores SIGTERM stays then. git acts on
+SIGTERM within milliseconds but not at once: a git started in the same folder
+in that moment can find the lock and fail (a checkpoint capture tries again).
 
 ## Approved push hooks
 
@@ -95,8 +112,10 @@ What an approval does not hold, all as upstream:
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index
   (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
-- Repository hook limits, and macOS and Windows special cases (fsync retry,
-  `xcrun` shim, long paths).
+- Repository hook limits beyond the approved push and the status fetch (which
+  gets no hook file and no hook of Git's configuration, also of a bare
+  repository's own, which upstream does not find), and macOS and Windows
+  special cases (fsync retry, `xcrun` shim, long paths).
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
   as does `CheckpointService`'s orchestration.
 - Not compared with upstream: diffs given a `range`, submodule progress lines,
@@ -104,6 +123,13 @@ What an approval does not hold, all as upstream:
   fetch's ssh environment.
 
 ## What surprised us
+
+- A status answer can name 100,000 files. Its counts are merged with a map and a
+  set (`status/files.rs`), on a blocking thread; searching a list for each file
+  took minutes.
+- A status read can be dropped at any wait: a client that interrupts or goes
+  away, or a poll that is stopped, aborts the task. What it leaves in `.git` is
+  removed by a guard, not by the end of the function.
 
 - Upstream has two git environments. The driver runs `git -C` with
   `LANGUAGE=C`, a discovery ceiling and `VcsProcess*` errors; the worktree and

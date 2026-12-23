@@ -16,6 +16,10 @@ pub const TITLE: &str = "Edit from here?";
 pub const ABOUT: &str = "Rewind chat to before this message. Your prompt and attachments return to \
     the composer. “Revert files too” also undoes your own edits.";
 pub const RESTORE: &str = "Revert files too";
+pub const ABOUT_REPOSITORIES: &str = "Rewind chat to before this message. Your prompt and \
+    attachments return to the composer. “Revert repositories too” also undoes your own edits in \
+    this thread’s repository worktrees. Files in the project folder itself stay as they are.";
+pub const RESTORE_REPOSITORIES: &str = "Revert repositories too";
 pub const KEEP: &str = "Revert and keep changes";
 
 pub const CHANGED: &str = "The thread has changed. Select a message to rewind again.";
@@ -267,11 +271,65 @@ pub fn targets(facts: &Facts, said: &[Said], more_history: bool) -> HashMap<Stri
     targets
 }
 
-/// Whether "Revert files too" is offered. The server restores files only in a worktree of the
-/// thread's own.
+/// What "too" reverts besides the chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restore {
+    Files,
+    /// The repositories of a task folder, whose own folder has no snapshot.
+    Repositories,
+}
+
+/// `repositoryRewindCheckpoint`: whether the marks of one repository can take it back to `turn`.
+fn rewindable(marks: &[&Mark], turn: u32) -> bool {
+    let ready =
+        { marks.iter() }.filter(|mark| mark.status == "ready" && mark.ordinal_in_scope >= turn);
+    let Some(first) = ready.min_by_key(|mark| mark.ordinal_in_scope) else {
+        return false;
+    };
+    // A later run's own snapshot holds that run's changes, not the state before them.
+    if first.ordinal_in_scope != turn && first.run.is_some() {
+        return false;
+    }
+    // A run whose snapshot failed in between may have changed the repository unrecorded.
+    !marks.iter().any(|mark| {
+        mark.run.is_some()
+            && matches!(mark.status.as_str(), "error" | "missing")
+            && mark.ordinal_in_scope > turn
+            && mark.ordinal_in_scope < first.ordinal_in_scope
+    })
+}
+
+/// `rewindFileRestore`. The server restores only in a worktree of the thread's own.
+/// `project_is_worktree` is what the task folder says of itself, once it has been asked: it is
+/// asked only where the folder's own snapshot is missing.
 #[must_use]
-pub fn restores_files(mark: &Mark, worktree: bool) -> bool {
-    worktree && !mark.conversation_only && mark.status == "ready"
+pub fn file_restore(
+    facts: &Facts,
+    mark: &Mark,
+    worktree: bool,
+    project_is_worktree: Option<bool>,
+) -> Option<Restore> {
+    if !worktree || mark.conversation_only {
+        return None;
+    }
+    if mark.status == "ready" {
+        return Some(Restore::Files);
+    }
+    if mark.status != "missing" || project_is_worktree != Some(false) {
+        return None;
+    }
+    let turn = mark.turn.unwrap_or(0);
+    let repositories = facts
+        .scopes
+        .iter()
+        .filter(|scope| scope.repository_path.is_some());
+    let can = repositories.into_iter().any(|scope| {
+        let marks: Vec<&Mark> = { facts.marks.iter() }
+            .filter(|mark| mark.scope == scope.id)
+            .collect();
+        rewindable(&marks, turn)
+    });
+    can.then_some(Restore::Repositories)
 }
 
 /// What has to hold to begin, and again when the answer to the confirmation arrives.
@@ -451,19 +509,34 @@ pub fn resource(carried: &Carried) -> Value {
     }})
 }
 
-/// Whether the message has context that would be gone: excerpts of a terminal, comments on a diff
-/// and the like. Attachments come back as they are, and a mention stays as its words.
+/// Whether the message has context that would be gone: a part of a page, a comment on a pull
+/// request and the like. Attachments come back as they are, a mention stays as its words, and
+/// lines of a diff or of a terminal go back into the field (see [`carried_context`]).
 #[must_use]
 pub fn loses_context(context: &Value) -> bool {
     let records = context["records"].as_array();
     records.is_some_and(|records| {
-        records.iter().any(|record| {
-            !matches!(
-                record["kind"].as_str(),
-                Some("image" | "file" | "thread" | "environment")
-            )
+        records.iter().any(|record| match record["kind"].as_str() {
+            Some("image" | "file" | "thread" | "environment" | "terminal") => false,
+            // This app has nowhere to keep which pull request it is about.
+            Some("review-comment") => !record["pullRequest"].is_null(),
+            _ => true,
         })
     })
+}
+
+/// The records of a message that go back into the field with its words: comments on lines and
+/// excerpts of a terminal.
+#[must_use]
+pub fn carried_context(context: &Value) -> Vec<Value> {
+    let records = context["records"].as_array().into_iter().flatten();
+    records
+        .filter(|record| {
+            matches!(record["kind"].as_str(), Some("review-comment" | "terminal"))
+                && record["contextId"].is_string()
+        })
+        .cloned()
+        .collect()
 }
 
 const ULTRATHINK: &str = "Ultrathink:\n";
@@ -472,8 +545,8 @@ const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additio
 const PLAN_IMPLEMENTATION: &str = "PLEASE IMPLEMENT THIS PLAN:\n";
 const CHIP: &str = "](t3-context://v1/";
 
-/// A line's chips, `[label](t3-context://v1/…)`, as their labels.
-fn without_chips(line: &str) -> String {
+/// A line's chips, `[label](t3-context://v1/…)`, as their labels, except those of `kept`.
+fn without_chips(line: &str, kept: &[Value]) -> String {
     let mut rest = line;
     let mut out = String::new();
     while let Some(at) = rest.find(CHIP) {
@@ -484,10 +557,16 @@ fn without_chips(line: &str) -> String {
             (Some(open), Some(close))
                 if rest[target + close..].starts_with(')') && !rest[open + 1..at].contains(']') =>
             {
-                let before = &rest[..open];
-                out.push_str(before.strip_suffix('!').unwrap_or(before));
-                out.push_str(&rest[open + 1..at]);
-                rest = &rest[target + close + 1..];
+                let end = target + close + 1;
+                let id = rest[target..end - 1].rsplit('/').next();
+                if kept.iter().any(|one| one["contextId"].as_str() == id) {
+                    out.push_str(&rest[..end]);
+                } else {
+                    let before = &rest[..open];
+                    out.push_str(before.strip_suffix('!').unwrap_or(before));
+                    out.push_str(&rest[open + 1..at]);
+                }
+                rest = &rest[end..];
             }
             _ => {
                 out.push_str(&rest[..target]);
@@ -500,9 +579,9 @@ fn without_chips(line: &str) -> String {
 }
 
 /// The text of a sent message as the field can hold it (`recallableComposerPrompt`). Empty for a
-/// message that the app wrote itself.
+/// message that the app wrote itself. The chips of the records of `kept` stay chips.
 #[must_use]
-pub fn restored_prompt(sent: &str) -> String {
+pub fn restored_prompt(sent: &str, kept: &[Value]) -> String {
     let text = sent.trim();
     let text = text.strip_prefix(ULTRATHINK).unwrap_or(text);
     let mut fenced = false;
@@ -516,7 +595,7 @@ pub fn restored_prompt(sent: &str) -> String {
             if fenced {
                 line.to_owned()
             } else {
-                without_chips(line)
+                without_chips(line, kept)
             }
         })
         .collect();
