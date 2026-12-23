@@ -100,6 +100,9 @@ struct Undoing {
     group: Arc<Group>,
 }
 
+/// An action, and how many of its entries each server has.
+type Shares = (Done, Vec<(Arc<str>, usize)>);
+
 impl Group {
     fn of(count: usize) -> Arc<Self> {
         Arc::new(Self {
@@ -112,7 +115,7 @@ impl Group {
 impl App {
     /// The newest action of the window, and how many of its entries each server has. The web app
     /// has one list for all servers, so one "Undo" brings back all that was done at once.
-    fn newest_group(&self, main: &Main) -> Option<(Done, Vec<(Arc<str>, usize)>)> {
+    fn newest_group(&self, main: &Main) -> Option<Shares> {
         let screens: Vec<(&str, &[Entry])> = { self.every_screen(main) }
             .map(|(server, screen)| (server, screen.notices.undos.list.as_slice()))
             .collect();
