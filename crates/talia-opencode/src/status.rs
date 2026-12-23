@@ -243,6 +243,18 @@ impl Instance {
         )
     }
 
+    /// Asks which version this is, when no check has yet.
+    pub(crate) async fn probe(&self) {
+        let probed = if self.external() {
+            self.server_version().await
+        } else {
+            self.cli_version().await
+        };
+        if let Ok(probed) = probed {
+            *self.probed.lock().unwrap_or_else(PoisonError::into_inner) = Some(probed);
+        }
+    }
+
     /// What the check finds, without the models the user added. `probe_ended`
     /// is told whether the version stayed unknown, as soon as that is settled.
     async fn find(&self, probe_ended: oneshot::Sender<bool>) -> Found {

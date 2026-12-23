@@ -91,6 +91,15 @@ impl Listing {
             self.hold_about(key, About::of(&repository, number), activity.clone());
             return Ok(activity);
         }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
+            let activity = self.bitbucket_activity(api, &repository, input).await?;
+            self.hold_about(key, About::of(&repository, number), activity.clone());
+            return Ok(activity);
+        }
         let repository = self.addressed(input).await?;
         let key = format!("activity {} {input}", repository.login);
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
@@ -109,17 +118,20 @@ impl Listing {
     }
 
     /// A pull request's `state` and `checks` read alone, for the watch of a
-    /// host that sends no change events: Forgejo is the one with checks.
+    /// host that sends no change events: Forgejo and Bitbucket have checks.
     pub(crate) async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
-        let Some((gt, repository)) = self.on_forgejo(input).await else {
+        let number = input["number"].as_u64().unwrap_or_default();
+        let checks = if let Some((gt, repository)) = self.on_forgejo(input).await {
+            self.forgejo_checks(gt, &repository, number).await
+        } else if let Some((api, repository)) = self.on_bitbucket(input).await {
+            self.bitbucket_checks(api, &repository, number).await
+        } else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
                 detail: "This host's checks are not read alone.".to_owned(),
                 operation: "checks",
             });
         };
-        let number = input["number"].as_u64().unwrap_or_default();
-        let checks = self.forgejo_checks(gt, &repository, number).await;
         checks.map_err(|error| ReadFailure::of_wire(&error))
     }
 
@@ -137,6 +149,10 @@ impl Listing {
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             let activity = self.forgejo_activity(gt, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let activity = self.bitbucket_activity(api, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
         let repository = self.addressed(input).await;
