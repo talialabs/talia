@@ -490,10 +490,18 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
   so only a server of this machine takes it, any number one after the other. A
   file dropped on a row goes to that thread's message; elsewhere on the list it
   says why not.
-- Missing: the filter by machine,
-  ordering projects by hand (the web app has it only in its folder layout, which
-  is not built), the toast "Title kept", the setting "confirm unpin". Dragging
-  into an order is `drag.rs`.
+- Filter by machine, at the foot of the projects menu, where more than one
+  server is saved: a server that is filtered out has no threads or drafts in the
+  list, no search results and no projects in the menu. Its choice of projects is
+  dropped, "New thread" asks which project, and an empty list offers "Show all
+  environments". Kept in `list.json` ("hidden").
+- New titles asked for several are told once, when the last has ended: how
+  many failed, or else how many were kept (`Tally`, fed by `titles_answered`).
+- "Confirm thread unpinning" (off at first) asks before every way of unpinning,
+  once for a selection; dragging out of the pinned block does not ask, as in the
+  web app.
+- Missing: ordering projects by hand (the web app has it only in its folder
+  layout, which is not built). Dragging into an order is `drag.rs`.
 
 The rest of the details card (audit row 65; `app/details_card.rs`, `details_card_view.rs`,
 `client/details_card.rs`):
@@ -611,16 +619,33 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   refuses unapproved commands itself. `client/src/starts/approval.rs`,
   `app/src/app/starts/approval.rs`, `starts_view/approval.rs`. Beyond the web:
   control and direction characters and look-alike blanks in a command are shown
-  as `<U+XXXX>`. Only this send asks: the project settings, where the web also
-  approves, are row 73.
-- Missing with it: an approval cannot be seen or withdrawn. The web's project
-  settings list the commands as Approved or Needs approval and withdraw with
-  `command: null` (`ProjectWorktreeLayoutSettings.tsx`); here a `remove` that
-  needs approval can be approved only by starting another worktree thread.
+  as `<U+XXXX>`. The project's settings page (row 73) shows the commands
+  as Approved or Needs approval, approves and revokes them, and sends with the
+  same `client/src/starts/approval.rs`.
 - Also left from the review: no cancel while the commands are read; a start that
   became ready while another server was shown goes when that one is shown again.
-- The settings page "Projects" (row 73, area `project_setup`) is not begun: its
-  files are empty and `NOT_BUILT` hides it.
+- The settings page "Projects" (row 73, `project_setup` in client, app and view):
+  the list, and a project's page with its name, icon (`project_setup_view::icon::of`
+  draws it in every list), what new threads start with, its folders, the approval
+  of its worktree commands and its removal. The sidebar's gear and the palette's
+  "Project settings" open it; the old dialog is only the question before a
+  removal. The question and the Danger row say when the server's settings delete
+  worktrees with their threads (the web app does not). A press on Approve or
+  Revoke counts only 500 ms after the commands came, and after an answer that did
+  not arrive they are read again. Every page that changes a project's entry of
+  `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
+  replaces it whole. The Lucide drawings are generated
+  (`client/tests/upstream/project_icons.mjs`).
+- Missing on that page: the grouping rule of a checkout (the Checkouts part; one
+  server's checkouts of a repository are separate projects), the Pin switch (a
+  project is pinned from the project filter and the palette) and Archive, the
+  project's actions, thumbnails in the icon's file list, and the projects of
+  other servers than the shown one.
+- Left of its review: the worktree commands are read only when the page opens
+  and after an approval, so one given elsewhere is not seen, and a read that
+  failed has no Retry. `icon::of` takes the project of the server it is given: a
+  row of another server drawn with the shown one may carry the picture of a
+  project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test
   runs `git init`. A draft that holds an earlier worktree writes it into its row
   (`Draft::hold`), where the message field's lists read the folder.
@@ -1378,6 +1403,15 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
 
+## A side chat's field
+
+`/side` and `/btw` (`client/src/side.rs`, `app/forks/side/command.rs`) start a side
+chat with the rest of the message and its attachments. The side field takes files,
+keeps its draft (`app/forks/side/keep.rs`), and has under it the composer's own
+line of model, effort and access, with its lists (`Main::menu_of` says whose they
+are). No branch is picked there: a side chat works where its thread does. The
+output of an open, running command is followed (`app/forks/side/steps.rs`).
+
 ## A thread's linked pull requests
 
 - `client/src/thread_pulls*`: the links as the shell says them, the web app's
@@ -1606,7 +1640,7 @@ and browser.
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
-## Opening from outside (row 69, slice 1)
+## Opening from outside (row 69)
 
 - One app runs: who holds `running.lock` in the app's folder takes requests from
   `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
@@ -1614,27 +1648,66 @@ and browser.
   behind, and it is kept where no socket can be. `client/src/outside/socket.rs`.
 - `ok` means the window's thread took the request. After 10 s without, the second start
   fails with words and the request is dropped. Beside an app that quits, it starts.
-- `talia-native <folder | file.html | link>`: the folder's project (added if new, never
+- `talia-native <folders | files.html | links>`: the folder's project (added if new, never
   made on disk), the page in the thread's browser (else a new thread without a project,
   with the page beside it), or the thread. Links: the web app's forms only
-  (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
+  (`client/tests/upstream/thread-links.mjs`); a paired server's link named here switches
+  to it. Any other link is read as one from the system.
   Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
 - Options: only those for pictures and scripts, which run alone; any other is refused.
   Eight targets wait at most, one opened after the other, and no time counts while there
-  is no server.
+  is no server, except for `talia app`, whose command is waiting.
 - A folder or a page goes only to a server whose data is on this machine: beside the
   keybindings its configuration names lies its `environment-id` (`data_is_here`). If the
   one shown is not, a paired server at a loopback or own address is switched to. One
   paired by a name of this machine is not found that way while another is shown.
-- talia's server program has no `app` command, so nothing else speaks to this socket.
-  Upstream's `t3 app` sends `open-workspace` and expects the new thread's id in the
-  answer: a `talia app` would need both added here.
-- Missing: prompt links, pairing links, web links; taking `talia://` from the system
-  (`scripts/mac-app` would need `CFBundleURLTypes` and `CFBundleDocumentTypes`, the app
-  would need the system's open events, which a second start does not get on a Mac; Rune
-  has `on_open_url` and `on_open_files`; on Linux a `.desktop` file with
-  `MimeType=x-scheme-handler/talia;text/html`); unarchiving the project of an opened
-  folder; more than the first argument.
+- A link from the system has its own way in (`--link <link>`, `App::open_link`; on a Mac
+  Rune's `on_open_url`) and never reaches the code that reads paths. It is read by
+  `client/src/outside/link.rs` (`client/tests/upstream/outside-links.mjs`): `talia://pair`,
+  `talia://new`, `talia://threads/…`, the web app's forms, and web addresses.
+- Such a link shows a thread or starts a new one unasked (an empty new thread, else another
+  one, as "New thread" does, so a new thread's words stay). It asks before it switches to
+  another server, loads a web address, makes the folder for threads without a project,
+  writes over a draft (the question names the thread; "Replace draft" takes its pictures
+  and files too), or leaves Settings with something being written there. It sends nothing.
+  One question stands at a time.
+- A link's prompt never answers an agent's question: while one has the field, it goes to
+  the message beside it.
+- Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
+  field has it, plain keys typed at that moment are swallowed, Return neither sends nor
+  approves until the message was clicked or changed, a dictation does not send them
+  either, a line under the field says the text came from a link, the words are not kept
+  for the next start until touched, and the buttons of a question about a link take no
+  press in its first half second.
+- A pairing link fills the pairing screen, says where it leads (also after the field is
+  changed) and takes no press on Connect for half a second, counted from the filling, not
+  from when the screen is drawn. It does not write over a link typed there. One that
+  starts the app waits for the screen of that start.
+- Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
+  `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
+- `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
+  `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
+  hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
+  (`client/tests/upstream/app-control.mjs`), 15 s. The folder goes through the function a
+  second start's folder goes through, and the answer names the project and the new thread.
+  It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
+  of this computer, on the pairing screen too. A request the command stopped waiting for is
+  not begun.
+- That socket gives access and asks nobody: whoever can connect adds a project for any
+  folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
+  not listen (another user who takes the name first only stops the command). What lies at
+  the address at start is replaced, a link as itself; later only an empty place is taken
+  again (looked at every second), and on quit only the own inode is removed. Another app
+  that starts takes the address over, as upstream's does. A caller has 5 s and 64 KiB,
+  eight are heard at once.
+- The command is not built here yet, so the two have not been tried against each other.
+  The real program was seen to bind the socket; answering it in a real window was not tried
+  (the build machine has no `libxkbcommon-x11`).
+- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
+  upstream first tries to open it as the pull request in the app
+  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
+  web browser; folders as a document type; unarchiving the project of an opened folder;
+  a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
 
 ## Settings, and names in the tree
 
@@ -2021,9 +2094,13 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
   more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
-  work, "Set up all" (turns on what is off, then one sign-in after another). They are refreshed as
-  the welcome opens. An agent that is not there gets words and its vendor's command; `install` in
-  the view is the one place for the button of row 72.
+  work. They are refreshed as the welcome opens. An agent that is not there has the providers'
+  page's part about its program (`updates_view::install`) where the server can install it, else
+  words and its vendor's command.
+- "Set up all" turns on what is off, installs all that is missing at once, and opens one sign-in
+  after another, each once its installation is over (as the web app after the pin, `6deba9acf3`).
+  An installation that fails or is cancelled is left to the agent's card, and the next one follows.
+  Nothing closes an agent out of the run but that: the web app's per-agent "Cancel" is not here.
 - Projects, once an agent is ready: "Find my projects" (`agentSessions.scan`, with usage access as
   asked by the box; again when another agent is turned on), the list with each folder's agents,
   threads and age, then a project and `agentSessions.import` for each picked folder, one after
@@ -2039,8 +2116,9 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
-- Missing: install from the welcome (row 72); the ACP registry's "Browse"; the row that puts
-  `talia` on the command line's PATH.
+- Missing: the ACP registry's "Browse" (Add provider has no registry yet); the row that puts
+  `talia` on the command line's PATH (the web app asks its desktop shell, and talia's server has no
+  call for it).
 
 ## Going back to a message
 

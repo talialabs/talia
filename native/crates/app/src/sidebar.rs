@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit,
-    Tx, col, el, icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
+    el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use serde_json::Value;
@@ -23,6 +23,7 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
+use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -34,9 +35,10 @@ use crate::glance_view;
 use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
-use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::keycap;
+use crate::project_setup_view::icon;
 use crate::release_view;
 use crate::thread_groups_view;
 use crate::tidy_view;
@@ -84,7 +86,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     // What is written and not sent stands above the threads, and is not searched.
-    let drafts = if searching {
+    let drafts = if searching || main.hides(app.shown_server()) {
         Vec::new()
     } else {
         main.listed_drafts()
@@ -280,9 +282,17 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         "New thread",
         true,
         |app, tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.new_thread();
-                composer::focus(main, tx);
+                // With a machine filtered out, the open thread may be one of its own: the
+                // project is asked for.
+                if main.hidden_servers().is_empty() {
+                    main.new_thread();
+                    composer::focus(main, tx);
+                } else {
+                    main.open_palette(now);
+                    main.palette_enter(Page::NewThreadIn);
+                }
             }
         },
     );
@@ -394,6 +404,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         &counted,
                         (&main.environment, main.server_config().machine()),
                         (&marks, thread.glance.subagents, &hint),
+                        icon::version(main, &thread.project_id),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -433,6 +444,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
+                    let sign = icon::of(look, main, &thread.project_id, 16.0);
                     let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
                     if one_line {
                         let row = Row {
@@ -443,7 +455,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             hint: hint.as_deref(),
                             draft,
                         };
-                        let slim = slim(look, row, &when, &marks, title);
+                        let slim = slim(look, sign, row, &when, &marks, title);
                         let line = col().h(SLIM_PITCH).py(2.0).child(marked(slim));
                         thread_groups_view::member(look, line, member, tint)
                     } else {
@@ -458,6 +470,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         let card = card(
                             look,
                             (&main.environment, main.server_config().machine()),
+                            sign,
                             row,
                             &when,
                             &marks,
@@ -815,6 +828,7 @@ struct Buttons {
 fn card(
     look: &Look,
     (environment, machine): (&str, Machine),
+    sign: El,
     it: Row,
     when: &str,
     marks: &Marks,
@@ -843,7 +857,7 @@ fn card(
         .h(20.0)
         .gap(6.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .child(
             text(thread.project.as_str())
                 .font(TINY)
@@ -1056,7 +1070,7 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .on_press(entry)
 }
 
-fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
+fn slim(look: &Look, sign: El, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
     let Row {
         thread,
         server,
@@ -1082,7 +1096,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
@@ -1142,56 +1156,6 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
-/// The letters and the colour that stand for a project.
-pub fn identity(look: &Look, project: &str) -> (String, Color) {
-    (monogram(project), look.project(colour(project)))
-}
-
-/// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
-pub fn badge(look: &Look, project: &str) -> El {
-    let (letters, ink) = identity(look, project);
-    el().size(16.0, 16.0)
-        .radius(4.0)
-        .center()
-        .fill(ink.alpha(0.14))
-        .child(text(letters).font(BADGE.mono()).color(ink))
-}
-
-/// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
-pub(crate) fn monogram(name: &str) -> String {
-    let mut words = name
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let Some(first) = words.next() else {
-        return "PR".to_owned();
-    };
-    let mut letters = first.chars();
-    let one = letters.next().unwrap_or('P');
-    // One ideograph or syllable block already reads as a mark.
-    if matches!(one, '\u{1100}'..='\u{11ff}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'
-        | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
-    {
-        return one.to_string();
-    }
-    let two = letters
-        .find(|letter| letter.is_numeric())
-        .or_else(|| words.next_back().and_then(|word| word.chars().next()))
-        .or_else(|| first.chars().next_back())
-        .unwrap_or(one);
-    [one, two]
-        .map(|letter| letter.to_uppercase().next().unwrap_or(letter))
-        .iter()
-        .collect()
-}
-
-/// Which of the web app's eighteen colours, by the name (`projectColor`).
-pub(crate) fn colour(name: &str) -> usize {
-    let name = name.trim().to_lowercase();
-    let seed = if name.is_empty() { "project" } else { &name };
-    seed.chars()
-        .fold(0, |index, letter| (index * 31 + letter as usize) % 18)
-}
-
 /// A plain button of this app.
 pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     el().key(key)
@@ -1205,17 +1169,4 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .hover(look.hover)
         .on_press(press)
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_project_has_the_web_apps_letters_and_colour() {
-        let names = ["Lighthouse", "Harbour map", "Keeper log", "go2", "x", ""];
-        assert_eq!(names.map(monogram), ["LE", "HM", "KL", "G2", "XX", "PR"]);
-        // Sky and red, as the web app paints these two.
-        assert_eq!([colour("Lighthouse"), colour("Harbour map")], [10, 1]);
-    }
 }
