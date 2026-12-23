@@ -187,8 +187,10 @@ pub struct Abilities {
     #[serde(deserialize_with = "lenient::or_default")]
     pub stack_actions: bool,
     /// The host arms auto-merge for a layer and all below it.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_auto_merge: bool,
     /// The person may rebase the stack.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_rebase: bool,
     pub comment: bool,
     /// The person may resolve threads; for the host's own abilities see `review`.
