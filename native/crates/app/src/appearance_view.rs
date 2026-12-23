@@ -3,27 +3,31 @@
 //! `TypographySettings.tsx`).
 
 use rune::{El, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption, Slider};
+use rune_kit::{Menu, Placement, Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
-    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face, SEPARATE,
+    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face,
+    HTML_PREVIEW_WIDTH, PANEL_ANIMATION, PANEL_ANIMATION_RANGE, PANEL_ANIMATION_STEP, SEPARATE,
     Width,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
-use talia_native_client::preferences::Device;
+use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS};
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
+use crate::details_card_view::items_menu;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::motion_preview;
 use crate::preferences_view::{marked, section};
 use crate::row_layout_view;
 use crate::settings_page::{card, heading, setting, switch};
+use crate::style_view;
 use crate::themes_view;
 
 /// Under the choice of light and dark.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let rows = vec![
+    let mut rows = vec![
         marked(
             look,
             main,
@@ -37,8 +41,38 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             shared_width(look, main.device()),
         ),
         marked(look, main, "chat-width", width(look, main, layer)),
+        marked(
+            look,
+            main,
+            "html-preview-width",
+            preview_width(look, main, layer),
+        ),
+        marked(
+            look,
+            main,
+            "thread-details-items",
+            thread_details(look, main, layer),
+        ),
     ];
+    // As the web app: only a Mac has these buttons in the window.
+    if cfg!(target_os = "macos") {
+        let row = hide_window_controls(look, main.device());
+        rows.insert(1, marked(look, main, "hide-window-controls", row));
+    }
     let interface = section(look, main, layer, "appearance", "Interface", rows);
+    let motion = col()
+        .key("appearance-motion")
+        .gap(10.0)
+        .child(heading(look, "Motion"))
+        .child(card(
+            look,
+            vec![marked(
+                look,
+                main,
+                "panel-animations",
+                panel_animations(look, main),
+            )],
+        ));
     // A search can lead to a font that only shows with fonts of their own.
     let apart = appearance::separate(main.device())
         || matches!(main.marked_setting(), Some("prompt-font" | "terminal-font"));
@@ -80,7 +114,14 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             "theme",
             themes_view::section(look, main),
         ))
+        .child(marked(
+            look,
+            main,
+            "surface-style",
+            style_view::section(look, main),
+        ))
         .child(interface)
+        .child(motion)
         .child(typography)
         .child(row_layout_view::settings(look, app, main))
 }
@@ -136,6 +177,110 @@ fn contrast(look: &Look, main: &Main) -> El {
         "Adjust the contrast of colors and borders across the interface.",
         reset,
         vec![row().gap(8.0).items_center().child(slider).child(said)],
+    )
+}
+
+/// "Thread details": how much of the card is on, and the card's own menu behind it.
+fn thread_details(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let items = main.details_items();
+    let on = items.iter().filter(|(_, _, shown)| *shown).count();
+    let total = items.len();
+    let reset = (!main.card_is_first()).then(|| {
+        back(
+            look,
+            "thread-details",
+            "Reset thread details to default",
+            |app| {
+                if let Some(main) = app.main_mut() {
+                    main.reset_card();
+                }
+            },
+        )
+    });
+    let button = row()
+        .h(28.0)
+        .px(10.0)
+        .gap(8.0)
+        .radius(7.0)
+        .border(1.0, look.line)
+        .items_center()
+        .role("button")
+        .focusable(true)
+        .label(format!("Thread details: {on} of {total} on"))
+        .hover_fill(look.hover)
+        .child(
+            text(format!("{on} of {total} on"))
+                .font(TINY)
+                .color(look.text),
+        )
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    let menu = Menu::new("thread-details-menu")
+        .label("Thread details")
+        .trigger(button)
+        .placement(Placement::BottomEnd)
+        .open(main.appearance_open() == Some(Open::ThreadDetails))
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_appearance_list(Open::ThreadDetails);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_appearance_list();
+            }
+        });
+    let menu = items_menu(menu, main, Main::close_appearance_list).build(&look.kit, layer);
+    setting(
+        look,
+        "Thread details",
+        "Choose what the thread details card shows. On the card, right-click for this list or \
+         drag an item to move it.",
+        reset,
+        vec![menu],
+    )
+}
+
+fn panel_animations(look: &Look, main: &Main) -> El {
+    let value = appearance::panel_animation(main.device());
+    let (low, high, normal) = PANEL_ANIMATION_RANGE;
+    let said = format!("{value} ms");
+    let reset = (value != normal).then(|| {
+        back(
+            look,
+            "panel-animations",
+            "Reset panel animations to default",
+            |app| app.set_look(PANEL_ANIMATION, Value::Null),
+        )
+    });
+    let slider = Slider::new("panel-animation-duration", f32::from(value))
+        .range(f32::from(low)..=f32::from(high))
+        .step(f32::from(PANEL_ANIMATION_STEP))
+        .label("Panel animation duration")
+        .hide_label()
+        .width(140.0)
+        .value_text(said.clone())
+        .on_change(|app: &mut App, value: f32, _| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "the slider's range"
+            )]
+            app.set_look(PANEL_ANIMATION, json!(value.round() as u16));
+        })
+        .build(&look.kit);
+    let said = el().w(48.0).child(text(said).font(TINY).color(look.muted));
+    let control = row()
+        .gap(12.0)
+        .items_center()
+        .child(motion_preview::view(look, main))
+        .child(said)
+        .child(slider);
+    setting(
+        look,
+        "Panel animations",
+        "Set how fast panels open and close.",
+        reset,
+        vec![control],
     )
 }
 
@@ -216,6 +361,48 @@ fn width(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         look,
         "Chat width",
         "Set how wide messages and the composer can grow on large screens.",
+        reset,
+        vec![control],
+    )
+}
+
+fn preview_width(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let current = appearance::html_preview_width(main.device());
+    let (value, name) = match current {
+        Some(width) => (width.value(), width_name(width)),
+        None => ("chat", "Match chat"),
+    };
+    let options = vec![
+        SelectOption::new("chat", "Match chat (default)"),
+        SelectOption::new(Width::Wide.value(), width_name(Width::Wide)),
+        SelectOption::new(Width::Full.value(), width_name(Width::Full)),
+    ];
+    let reset = current.map(|_| {
+        back(
+            look,
+            "html-preview-width",
+            "Reset HTML preview width to default",
+            |app| {
+                app.set_look(HTML_PREVIEW_WIDTH, Value::Null);
+            },
+        )
+    });
+    let control = select(
+        look,
+        main,
+        layer,
+        (
+            Open::PreviewWidth,
+            "html-preview-width".to_owned(),
+            "HTML preview width",
+        ),
+        (options, value.to_owned(), Some(name.to_owned())),
+        |app, id| app.set_look(HTML_PREVIEW_WIDTH, id.into()),
+    );
+    setting(
+        look,
+        "HTML preview width",
+        "Let HTML previews in a chat grow wider than its messages, which stay centered.",
         reset,
         vec![control],
     )
@@ -427,6 +614,22 @@ fn advanced(look: &Look, unfolded: bool) -> El {
                 main.unfold_typography();
             }
         })
+}
+
+fn hide_window_controls(look: &Look, device: &Device) -> El {
+    let on = device.on(HIDE_WINDOW_CONTROLS);
+    let switch = switch(look, on)
+        .key("set-hide-window-controls")
+        .focusable(true)
+        .label("Hide window controls when the sidebar is collapsed")
+        .on_press(move |app: &mut App| app.set_look(HIDE_WINDOW_CONTROLS, (!on).into()));
+    setting(
+        look,
+        "Hide window controls when the sidebar is collapsed",
+        "They come back when you expand the sidebar.",
+        None,
+        vec![switch],
+    )
 }
 
 fn shared_width(look: &Look, device: &Device) -> El {

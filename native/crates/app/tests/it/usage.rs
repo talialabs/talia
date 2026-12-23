@@ -760,3 +760,34 @@ fn a_login_removed_from_the_settings_first_is_not_written_anew() {
         .collect();
     assert_eq!(agents, ["claudeAgent", "codex"]);
 }
+
+#[test]
+fn a_refresh_the_session_may_not_ask_for_says_why() {
+    let why = "The authenticated token is missing required scope: diagnostics:read.";
+    let said = |tag: &str| {
+        let mut runtime = scene("usage");
+        runtime.click("usage-refresh");
+        settle(&mut runtime);
+        let number = actions(&runtime).iter().find_map(|action| match action {
+            Action::Call { number, call } if call.method == RATES => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("the prices were asked for");
+        let answer = Err(Refusal {
+            tag: tag.to_owned(),
+            text: why.to_owned(),
+        });
+        heard(&mut runtime, Event::Answered { number, answer });
+        // The figures are counted all the same.
+        assert!(asked(&runtime, SUMMARY) > 1);
+        main_of(&runtime).notices_said()
+    };
+    let refused = said("EnvironmentAuthorizationError");
+    let [(_, title, text)] = refused.as_slice() else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(title, "Model prices were not refreshed");
+    assert_eq!(text.as_deref(), Some(why));
+    // A price list that cannot be read for another reason says nothing, as the web app.
+    assert_eq!(said("NotReached"), []);
+}

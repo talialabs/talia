@@ -10,6 +10,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::opened::opened_in_pane;
 
 pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let lines = [
@@ -203,13 +204,30 @@ fn branch(look: &Look, main: &Main) -> Option<El> {
         let title = format!("Switch to {}?", branches.thread);
         let more = "You have uncommitted changes. They'll carry over to the other branch, or \
                     block the switch if they conflict.";
+        let cancel = button(look, "cancel-switch", "Cancel", true, |main, _| {
+            main.keep_branch();
+        });
+        // "Switch branch" comes up where "Restore branch" was pressed: the pointer answers it
+        // once a double click would be over. A key is at "Cancel".
+        let switch = button(look, "confirm-switch", "Switch branch", true, |_, _| {})
+            .on_mount(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.switch_question_shown(tx.clock());
+                }
+            })
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                let (clock, double) = (tx.clock(), tx.double_click_interval());
+                let keys = tx.by_keys();
+                if let Some(main) = app.main_mut()
+                    && (keys || main.takes_switch_answer(clock, double))
+                {
+                    main.restore_branch(true);
+                }
+            })
+            .press_on_return();
         let ends = vec![
-            button(look, "cancel-switch", "Cancel", true, |main, _| {
-                main.keep_branch();
-            }),
-            button(look, "confirm-switch", "Switch branch", true, |main, _| {
-                main.restore_branch(true);
-            }),
+            opened_in_pane(cancel.press_on_return(), "cancel-switch"),
+            switch,
         ];
         return Some(line(
             look,

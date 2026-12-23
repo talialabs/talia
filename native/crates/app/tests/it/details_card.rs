@@ -1443,3 +1443,31 @@ fn the_card_stays_above_a_terminal_and_opens_over_split_panes_and_a_narrow_windo
     press_button(&mut runtime);
     assert!(!there(&runtime));
 }
+
+#[test]
+fn a_card_over_the_window_opens_the_branches_once() {
+    let mut runtime = crate::scene_in("tools", (1100.0, 800.0), || NOW);
+    let lists = |runtime: &Runtime<App>| {
+        let elements = runtime.elements().into_iter();
+        let list = elements.filter(|one| one.path.ends_with("/branch:main"));
+        list.map(|one| one.path).collect::<Vec<_>>()
+    };
+    // Without the card the list stands over the field.
+    runtime.click("branch");
+    settle(&mut runtime);
+    assert_eq!(lists(&runtime).len(), 1, "{:?}", lists(&runtime));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    runtime.click("details-toggle");
+    settle(&mut runtime);
+    let row = { runtime.elements().into_iter() }
+        .find(|one| one.path.contains("/details/") && one.path.ends_with("/branch"))
+        .expect("the card's row");
+    let [x, y, w, h] = row.rect;
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    let found = lists(&runtime);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("/details/"), "{found:?}");
+}
