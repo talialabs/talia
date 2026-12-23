@@ -2201,7 +2201,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
 - About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
-- Connections: local and remote environments, load balancing, pull request sharing (78).
+- Connections: local and remote environments, load balancing (78).
 
 ## Settings: About
 
@@ -2223,6 +2223,20 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   answer was lost, and a connection that is away, show it as open until the server says how it is.
 - Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
   server is offline, agent activity.
+
+## Settings: pull request sharing
+
+- On the page of machines, folded, with two machines or more. It lends one machine's access to a
+  code host to another, so every machine is "Off" until chosen, and both ends need "Read PRs" for a
+  read and "Read and act" for a write. Choices are in `pull-request-routing.json` of the app's
+  store, tied to the machine's saved address, and read again for every call. Removing a machine
+  forgets its choice. No token leaves its machine: the other one is asked over this app's own
+  connection to it.
+- The rules are `client/pull_sharing/route.rs` (the web app's `pullRequestRouting.ts`), checked
+  against calls recorded from the web app's own code (`tests/upstream/pull_routing.mjs`).
+  `app/pull_sharing.rs` holds back a screen's pull request calls while any machine is trusted.
+  A write goes to one machine, and on to the next only when it was refused before it was sent.
+- Not as the web: two calls at once each ask which account is signed in.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 

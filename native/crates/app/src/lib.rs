@@ -178,6 +178,7 @@ mod pull_code_view;
 mod pull_edit_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_sharing_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;

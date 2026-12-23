@@ -87,6 +87,7 @@ mod providers;
 mod publish;
 mod pull_code;
 mod pull_review;
+mod pull_sharing;
 mod pull_timeline;
 mod pulls;
 mod pullwork;
