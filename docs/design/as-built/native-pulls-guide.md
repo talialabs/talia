@@ -31,7 +31,7 @@ code and tried with a scripted server; not compared picture against picture.
 | --- | --- |
 | Rail 16rem beside from 56rem, else folded away | same |
 | Rail stays in sight while the stop is scrolled | same: it is a column of its own |
-| Content at most 100rem, centred | missing: stays at the left |
+| Content at most 100rem, centred | same |
 | Banner above the stop | same |
 | "The diff could not be loaded, so excerpts are missing: …" | same |
 | "This change has no files to tour." | same |
