@@ -1748,6 +1748,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- The keys of the window (send, stash, close, the digits of a question) are for the front pane,
+  the letters for whatever has the caret, and the two go together: a press in a pane takes the
+  caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
+  the right button), and before a key the pane with the caret becomes the front one
+  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  a field the focus. A test of a right click moves the pointer there first.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
