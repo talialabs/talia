@@ -376,7 +376,7 @@ fn check_again(look: &Look) -> El {
 }
 
 /// "Show more" under a list that is cut short, and "Show less" under all of it.
-fn more(
+pub(crate) fn more(
     look: &Look,
     key: &'static str,
     remaining: usize,

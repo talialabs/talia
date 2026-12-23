@@ -9,6 +9,7 @@ pub mod automations;
 pub mod forward;
 pub mod items;
 pub mod load;
+pub mod repositories;
 pub mod tasks;
 
 /// The permission to open pages in the server's browser.

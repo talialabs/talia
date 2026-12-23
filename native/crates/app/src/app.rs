@@ -1343,6 +1343,7 @@ impl Main {
         self.watch_workspace();
         self.sync_browser();
         self.sync_details_card();
+        self.follow_repositories();
         self.sync_devices();
         self.each_pane(Self::follow_links);
         self.follow_action_form();

@@ -577,8 +577,6 @@ fn the_menu_chooses_what_the_card_shows_and_puts_it_back() {
     let mut runtime = scene("details-servers");
     card_menu(&mut runtime);
     assert!(runtime.find("card-item-servers").is_some());
-    // What is not built is not offered.
-    assert!(runtime.find("card-item-repositories").is_none());
     press(&mut runtime, "card-item-servers");
     assert!(
         !has(&runtime, "Servers, 5 running"),
@@ -910,4 +908,192 @@ fn a_real_servers_automation_is_on_the_card_and_paused_from_it() {
     until(&mut runtime, "the pause", |runtime| {
         has(runtime, "Resume Count the lamps")
     });
+}
+
+/// The follows of the status of `cwd`.
+fn status_follows(runtime: &Runtime<App>, cwd: &str) -> Vec<u64> {
+    let of = |action: &Action| match action {
+        Action::Follow { number, follow }
+            if follow.method == "subscribeVcsStatus" && follow.payload["cwd"] == cwd =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(of).collect()
+}
+
+/// The folders that Git actions were started in.
+fn ran_in(runtime: &Runtime<App>) -> Vec<String> {
+    let of = |action: &Action| match action {
+        Action::Follow { follow, .. } if follow.method == "git.runStackedAction" => {
+            follow.payload["cwd"].as_str().map(str::to_owned)
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(of).collect()
+}
+
+#[test]
+fn a_threads_repositories_are_listed_and_followed_while_drawn() {
+    let mut runtime = scene("details-repositories");
+    for wanted in [
+        "api, feat/fog, #41, 12 additions, 3 deletions",
+        "docs, Detached HEAD",
+        "tools, Not a Git repository",
+        "web, main, 4 additions, 0 deletions",
+        "Show 1 more",
+    ] {
+        assert!(has(&runtime, wanted), "{wanted}: {:?}", names(&runtime));
+    }
+    assert!(!has(&runtime, "Repository zebra"));
+    assert!(status_follows(&runtime, "/work/zebra").is_empty());
+    // Without the Git actions on the card, a row has none to open.
+    runtime.click("repository:|work|web/repository-head");
+    settle(&mut runtime);
+    assert!(runtime.find("git-menu").is_none());
+
+    press(&mut runtime, "repositories-more");
+    assert!(has(&runtime, "Repository zebra"), "{:?}", names(&runtime));
+    assert_eq!(status_follows(&runtime, "/work/zebra").len(), 1);
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("repositories", false);
+    });
+    settle(&mut runtime);
+    assert!(!has(&runtime, "Repository api"));
+    let followed = status_follows(&runtime, "/work/api")[0];
+    let gone = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Unfollow { number } if *number == followed));
+    assert!(gone);
+}
+
+#[test]
+fn a_repositorys_git_action_runs_in_its_folder_and_says_which() {
+    let mut runtime = scene("details-repositories");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
+    settle(&mut runtime);
+    let api = "repository:|work|api/repository-head";
+    let web = "repository:|work|web/repository-head";
+    press(&mut runtime, api);
+    let refreshed = calls(&runtime, "vcs.refreshStatus");
+    assert_eq!(
+        refreshed.last().expect("asked").1,
+        json!({"cwd": "/work/api"})
+    );
+    press(&mut runtime, "repository:|work|api/git-menu/git-push");
+    assert_eq!(ran_in(&runtime), ["/work/api"]);
+
+    // On the default branch it asks first, and says of which repository and branch.
+    press(&mut runtime, web);
+    press(
+        &mut runtime,
+        "repository:|work|web/git-menu/git-commit-push",
+    );
+    assert_eq!(ran_in(&runtime), ["/work/api"], "not before the answer");
+    let main = runtime.state.main().expect("a screen");
+    let question = main.commits.question.as_ref().expect("a question");
+    let said = &question.words.description;
+    assert!(said.starts_with("Repository web, branch main."), "{said}");
+    press(&mut runtime, "question-continue");
+    assert_eq!(ran_in(&runtime), ["/work/api", "/work/web"]);
+}
+
+#[test]
+fn a_real_servers_tracked_repository_is_committed_alone() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let user = home.path().join("home");
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&user).expect("the home");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
+    let git = |repository: &str, args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(folder.join(repository))
+            .env("HOME", &user)
+            .output()
+            .expect("git");
+        assert!(output.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    for name in ["api", "web"] {
+        std::fs::create_dir_all(folder.join(name)).expect("a repository's folder");
+        git(name, &["init", "--quiet", "--initial-branch=main"]);
+        std::fs::write(folder.join(name).join("lamp.txt"), "off\n").expect("a file");
+        git(name, &["add", "-A"]);
+        git(name, &["commit", "--quiet", "--message=start"]);
+    }
+    let (_server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        let tracked =
+            |name: &str| json!({"path": folder.join(name).display().to_string(), "name": name});
+        let project = json!({
+            "type": "project.create", "commandId": "command-project",
+            "projectId": PROJECT, "title": "Lighthouse",
+            "workspaceRoot": folder.display().to_string(),
+            "trackedFolders": [tracked("api"), tracked("web")],
+        });
+        call(&session, "projects.mutate", &project).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let message = json!({
+            "type": "message.dispatch", "commandId": "command-ask",
+            "createdBy": "user", "creationSource": "web",
+            "threadId": "one", "messageId": "command-ask",
+            "text": "write api/lamp.txt", "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        call(&session, "orchestration.dispatchCommand", &message).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&user);
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    // A turn that changes a repository puts it on the thread's list.
+    until(&mut runtime, "the first repository", |runtime| {
+        let main = runtime.state.main();
+        has(runtime, "Repository api") && main.is_some_and(|main| !main.is_running())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "write web/lamp.txt");
+    until(&mut runtime, "the second repository", |runtime| {
+        has(runtime, "Repository web")
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
+    let listed = runtime.state.main().expect("a screen").repositories();
+    let api = listed.iter().find(|one| one.name == "api").expect("api");
+    let row = format!("repository:{}", api.path.replace('/', "|"));
+    until(&mut runtime, "the change in it", |runtime| {
+        let main = runtime.state.main();
+        let status = main.and_then(|main| main.git_of(&api.cwd));
+        status.is_some_and(|status| status.has_changes)
+    });
+    runtime.frame(FRAME);
+    press(&mut runtime, &format!("{row}/repository-head"));
+    press(&mut runtime, &format!("{row}/git-menu/git-commit"));
+    runtime.click("commit-message");
+    for letter in "Light".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.frame(FRAME);
+    press(&mut runtime, "commit-submit");
+    until(&mut runtime, "the commit", |_| {
+        git("api", &["log", "-1", "--format=%s"]) == "Light"
+    });
+    assert_eq!(git("web", &["log", "-1", "--format=%s"]), "start");
+    assert!(!git("web", &["status", "--porcelain"]).is_empty());
 }
