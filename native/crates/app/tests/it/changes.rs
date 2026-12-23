@@ -16,6 +16,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
+use crate::sign_in::click;
 use crate::{FRAME, beside, enter, scene, settle};
 
 fn says(runtime: &rune::Runtime<talia_native::app::App>, label: &str) -> bool {
@@ -272,6 +273,149 @@ fn the_scope_is_chosen_from_a_list() {
     answer(&mut runtime, PREVIEW, empty);
     assert_eq!(main_of(&runtime).diff_phase(), Some(&Phase::Ready));
     assert!(paths(&runtime).is_empty());
+}
+
+/// Whether these words stand somewhere as text.
+fn reads(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|one| one.text.as_deref() == Some(words))
+}
+
+#[test]
+fn a_folder_of_repositories_shows_a_turns_patches_of_all_of_them_or_of_one() {
+    let mut runtime = scene("diff-repositories");
+    let (api, web) = ("services/api/src/signal.rs", "web/README.md");
+    assert!(!reads(&runtime, "Not a git repository"));
+    // Each file is named from the project's folder.
+    assert_eq!(paths(&runtime), [api, web]);
+    runtime.click("diff-menu/section:1");
+    settle(&mut runtime);
+    assert_eq!(paths(&runtime), [web]);
+    press(&mut runtime, "Repository: web");
+    runtime.click("diff-menu/section:all");
+    settle(&mut runtime);
+    assert_eq!(paths(&runtime), [api, web]);
+}
+
+#[test]
+fn the_changes_of_a_repository_are_read_in_its_folder() {
+    let mut runtime = scene("diff-repository");
+    // A folder that is none reads the first of them, and offers no branch of its own.
+    assert!(says(&runtime, "Repository: api"));
+    assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/api");
+    assert!(runtime.find("diff-menu/repository:folder").is_none());
+    assert!(runtime.find("diff-menu/repository:2").is_none());
+    runtime.click("diff-menu/repository:1");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Repository: web"));
+    // It is read once the server has said what the folder is like.
+    assert_eq!(main_of(&runtime).diff_phase(), None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::status(main, "/work/web");
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/web");
+}
+
+/// A repository's changes are named from its own folder: pressing one opens that file, not the
+/// file of the thread's folder with the same name.
+#[test]
+fn a_changed_file_of_a_picked_repository_is_opened_in_that_repository() {
+    let mut runtime = scene("diff-repository");
+    // The thread stands in the folder that holds its repositories.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = "/work".into();
+        }
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let folder =
+        |name: &str| json!({"name": name, "path": format!("/work/{name}"), "state": "git"});
+    let folders = json!({"folders": [folder("api"), folder("web")]});
+    answer(&mut runtime, "workspace.listFolders", folders);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::status(main, "/work/api");
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/api");
+    answer(&mut runtime, PREVIEW, diff_scenes::listed());
+    press(&mut runtime, "Open README.md");
+    assert_eq!(beside::tabs(&runtime), ["diff", "file:api/README.md"]);
+}
+
+/// Of a repository outside the thread's folder there is no file tab to open: the folder's own
+/// file of that name is another file.
+#[test]
+fn a_changed_file_of_a_repository_elsewhere_is_not_taken_for_the_folders_own() {
+    let mut runtime = scene("diff-repository");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"availableEditors": ["zed"], "settings": {}}));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "Open README.md");
+    // It is opened in the editor, where it is.
+    let opened = asked(&runtime, "shell.openInEditor");
+    assert_eq!(opened["cwd"], "/work/api/README.md");
+    assert_eq!(beside::tabs(&runtime), ["diff"]);
+}
+
+/// A turn names a repository beside the thread's folder through the parent: the folder's file
+/// tab is not for it.
+#[test]
+fn a_turns_file_of_a_repository_beside_the_folder_has_no_tab_in_it() {
+    let mut runtime = scene("diff-repositories");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.refresh_diff();
+    });
+    settle(&mut runtime);
+    let beside_it = json!({"diff": "", "repositories": [
+        {"repositoryPath": "/work/api", "name": "api", "relativePath": "../api",
+         "diff": "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n\
+                  @@ -1 +1 @@\n-a\n+b\n"},
+    ]});
+    answer(&mut runtime, "orchestration.getTurnDiff", beside_it);
+    assert_eq!(paths(&runtime), ["../api/src/a.rs"]);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_changed_page("../api/src/a.rs");
+    });
+    settle(&mut runtime);
+    assert_eq!(beside::tabs(&runtime), ["diff"]);
+}
+
+#[test]
+fn test_files_are_hidden_counted_and_brought_back() {
+    let mut runtime = scene("diff-tests");
+    let shown = ["README.md", "src/signal.rs"];
+    assert_eq!(paths(&runtime), shown);
+    assert_eq!(main_of(&runtime).diff_tests(), 2);
+    // The switch of the menu is the pull requests' own setting.
+    press(&mut runtime, "Hide test files (2)");
+    assert_eq!(paths(&runtime).len(), 4);
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Hide test files (2)");
+    assert_eq!(paths(&runtime), shown);
+
+    // Of a diff of tests alone, only that they are hidden is said.
+    let only = json!({"sources": [{"kind": "branch-range", "baseRef": "main", "files": [
+        {"path": "tests/fog.rs", "changeType": "new", "additions": 1, "deletions": 0}]}]});
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, only);
+    assert!(paths(&runtime).is_empty());
+    assert!(reads(&runtime, "1 test file hidden"));
+    press(&mut runtime, "Show test files");
+    assert_eq!(paths(&runtime), ["tests/fog.rs"]);
 }
 
 #[test]
@@ -964,4 +1108,29 @@ fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
     settle(&mut runtime);
     show(&mut runtime, Connection::Connected { failures: 0 });
     assert_eq!(previews(&runtime).len(), before.len() + 1);
+}
+
+#[test]
+fn a_files_header_copies_its_path_and_its_name_opens_it() {
+    let mut runtime = scene("diff");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let path = runtime.state.main().expect("the main screen").diff_files()[0]
+        .entry
+        .path
+        .clone();
+    let open = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.diff_files()[0].open
+    };
+    let before = open(&runtime);
+    click(&mut runtime, "file-copy:0");
+    assert_eq!(copied(&board).as_deref(), Some(path.as_str()));
+    assert_eq!(open(&runtime), before, "copying does not fold the file");
+    click(&mut runtime, "file-open:0");
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(
+        main.surface().map(|surface| surface.id()),
+        Some(format!("file:{path}"))
+    );
 }

@@ -72,8 +72,9 @@ More on the import:
 
 - A folder that talia already uses is refused. To import again, stop talia and add `--replace`:
   that puts away everything made in talia since, accounts and threads too, in
-  `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now. Until the import is
-  done, talia cannot be started on that folder; it says that one is running already.
+  `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
+- Until an import is done, also the first one, talia does not start on that folder and says that the
+  import is running. talia's own service stays stopped on Linux after that: `talia service start`.
 - One thread with a damaged record does not stop the import, which names it and what of it is damaged.
   A thread that the list on the left cannot show is not copied, because the whole list would
   stay empty. One that was at work is copied with its work stopped, but may not open or take a message.
@@ -569,8 +570,8 @@ holds the Node installs of the development tools.)
   it. Nothing is lost, and a newer git solves it.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
-  saved nowhere else: a command that begins with an empty folder would delete it. What is gone
-  then comes back as plain checkouts.
+  saved nowhere else, or a checkout that you locked: a command that begins with an empty folder
+  would delete it. What is gone then comes back as plain checkouts.
 - **What the server says of itself** has one thing more: it was installed as `talia`
   (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
   Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the

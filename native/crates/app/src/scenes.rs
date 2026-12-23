@@ -468,6 +468,21 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-stack", |app| pulls_scenes::stack(app, false, false)),
+    ("pulls-stack-open", |app| {
+        pulls_scenes::stack(app, true, false)
+    }),
+    ("pulls-stack-open-dark", |app| {
+        pulls_scenes::stack(app, true, true)
+    }),
+    ("pulls-stack-layers", pulls_scenes::stack_layers),
+    ("pulls-size", |app| pulls_scenes::sizes(app, false, false)),
+    ("pulls-size-stack", |app| {
+        pulls_scenes::sizes(app, true, false)
+    }),
+    ("pulls-size-stack-dark", |app| {
+        pulls_scenes::sizes(app, true, true)
+    }),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
@@ -557,6 +572,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("background-stopping", background_scenes::stopping),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("long-words", |app| {
+        code_blocks_scenes::long_words(app, true)
+    }),
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),
@@ -688,6 +706,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
+    ("pressure", |app| {
+        crate::spread_scenes::pressure(app, false, false)
+    }),
+    ("pressure-machines", |app| {
+        crate::spread_scenes::pressure(app, false, true)
+    }),
+    ("pressure-machines-dark", |app| {
+        crate::spread_scenes::pressure(app, true, true)
+    }),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),
@@ -844,6 +871,24 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("diff-call", |app| diff(app, false, diff_scenes::call)),
     ("diff-call-dark", |app| diff(app, true, diff_scenes::call)),
+    ("diff-repositories", |app| {
+        diff(app, false, diff_scenes::several_of_a_turn)
+    }),
+    ("diff-repositories-dark", |app| {
+        diff(app, true, diff_scenes::several_of_a_turn)
+    }),
+    ("diff-repository", |app| {
+        diff(app, false, diff_scenes::several_to_read)
+    }),
+    ("diff-repository-dark", |app| {
+        diff(app, true, diff_scenes::several_to_read)
+    }),
+    ("diff-tests", |app| {
+        diff(app, false, diff_scenes::tests_hidden)
+    }),
+    ("diff-tests-dark", |app| {
+        diff(app, true, diff_scenes::tests_hidden)
+    }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),

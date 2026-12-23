@@ -15,6 +15,7 @@ use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
@@ -281,6 +282,8 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
         .pt(8.0)
         .gap(6.0)
         .items_center();
+    // It has the keyboard, so that a second press of the key that asked says no.
+    let keep = opened_in_pane(keep.press_on_return(), "keep-side");
     Some(line.child(asked).child(keep).child(delete))
 }
 
@@ -574,9 +577,22 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.attach_files_to(&dropped, paths);
             }
         })
-        .child(col().grow(1.0).min_w(0.0).child(input))
-        .child(attach(look, thread))
-        .child(button)
+        .flex_wrap()
+        .justify_end()
+        .child(
+            col()
+                .grow(1.0)
+                .flex_basis(composer::FIELD_LEAST)
+                .min_w(0.0)
+                .child(input),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .items_end()
+                .child(attach(look, thread))
+                .child(button),
+        )
 }
 
 fn attach(look: &Look, thread: &str) -> El {

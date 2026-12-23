@@ -194,6 +194,7 @@ mod pin_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
+mod pressure_view;
 pub mod printed;
 mod project_mark;
 pub mod project_menu;
@@ -233,6 +234,7 @@ mod pull_timeline_view;
 pub mod pulls_empty_scenes;
 mod pulls_empty_view;
 pub mod pulls_scenes;
+mod pulls_stack_view;
 pub mod pulls_view;
 mod pullwork_scenes;
 mod pullwork_view;
@@ -278,6 +280,7 @@ pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
 mod small_menu_view;
+mod snapshot_linux_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -535,7 +538,7 @@ fn host_in(
                 let now = std::time::SystemTime::now();
                 talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
             }
-            app.hotkeys = Some(app::snapshot_keys::system(keys));
+            app.hotkeys = Some(app::snapshot_linux::hotkeys(app, keys));
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -864,6 +867,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pages_view::panel_menu(app, main, dark, &mut browser);
+            pulls_stack_view::overlays(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });
@@ -911,6 +916,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(floating.into_iter().flatten())
         .children(talk.map(|_| panel::toggle(look, width, expanded)))
         .children(plan::overlays(app, main, dark))
+        .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))

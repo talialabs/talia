@@ -27,6 +27,8 @@ pub struct State {
     branch_shown: RefCell<Option<String>>,
     /// The branch notice whose restore waits to be confirmed.
     restoring: Option<String>,
+    /// When that question came up, by Rune's clock.
+    restore_shown: Option<f64>,
 }
 
 /// A thread that last ran on another branch than is checked out.
@@ -69,6 +71,24 @@ impl Main {
             return;
         }
         let payload = banners::force_stop(&thread, &stop.run);
+        self.send_force_stop(thread, payload);
+    }
+
+    /// Force stop from the list of a machine's heaviest agents, whatever run the thread is on.
+    pub(crate) fn force_stop_agent(&mut self, thread: &str) {
+        if !self.can_force_stop() || self.turns.banners.forcing.is_some() {
+            return;
+        }
+        let payload = serde_json::json!({"threadId": thread});
+        self.send_force_stop(thread.to_owned(), payload);
+    }
+
+    #[must_use]
+    pub(crate) fn forcing_agent(&self, thread: &str) -> bool {
+        self.turns.banners.forcing.as_deref() == Some(thread)
+    }
+
+    fn send_force_stop(&mut self, thread: String, payload: serde_json::Value) {
         self.turns.banners.forcing = Some(thread);
         self.call(Call::change(FORCE_STOP, payload), |main, answer| {
             main.turns.banners.forcing = None;
@@ -201,10 +221,22 @@ impl Main {
         let dirty = self.own_changes().is_some_and(|one| one.dirty);
         if dirty && !confirmed {
             self.turns.banners.restoring = Some(self.branch_key(&was, &now));
+            self.turns.banners.restore_shown = None;
             return;
         }
         self.turns.banners.restoring = None;
         self.choose_branch(&was);
+    }
+
+    pub(crate) fn switch_question_shown(&mut self, clock: f64) {
+        self.turns.banners.restore_shown = Some(clock);
+    }
+
+    /// Whether a press of the pointer may answer it: not until a double click would be over.
+    #[must_use]
+    pub(crate) fn takes_switch_answer(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.turns.banners.restore_shown;
+        shown.is_some_and(|shown| clock - shown >= double_click.max(0.5))
     }
 
     pub fn keep_branch(&mut self) {

@@ -62,7 +62,8 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
         Key::Enter if free && hidden => main.show_workflows_detail(true),
         Key::Up | Key::Down if free => main.step_workflow_row(event.key == Key::Down),
-        Key::Enter if free => {
+        // A Return that is still held from before answers nothing.
+        Key::Enter if free && !tx.key_repeat() => {
             let Some(question) = question(main) else {
                 return false;
             };

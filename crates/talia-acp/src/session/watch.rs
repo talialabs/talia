@@ -354,6 +354,7 @@ impl Shared {
                 return;
             };
             turn.broken = fault.broken;
+            turn.subagents_heard = true;
             state.restart = true;
             state.with_turn(out, now, |_, turn, emit| {
                 turn.end_tools(emit, "failed", false)

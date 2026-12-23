@@ -564,6 +564,8 @@ fn the_lines_over_the_field_do_what_they_offer() {
     settle(&mut runtime);
     runtime.click("restore-branch");
     settle(&mut runtime);
+    // Not until a double click would be over.
+    runtime.frame(1.0);
     runtime.click("confirm-switch");
     settle(&mut runtime);
     let switched = actions(&runtime).last();

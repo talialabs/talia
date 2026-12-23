@@ -85,6 +85,30 @@ fn lines_are_clean(runtime: &Runtime<App>) {
 
 /// The pull request list in a narrow window: the search stays wide enough to type in, and no
 /// button leaves the list. 512 and 640 points are a window of 640 and 800 at 20 px text.
+/// The settings row of the thread rows' editor, and the other rows of its page: where the control
+/// leaves no room for the words it goes under them, as the web app's rows do.
+#[test]
+fn the_words_of_a_settings_row_keep_their_room_on_a_narrow_page() {
+    for width in [512.0, 640.0] {
+        let runtime = crate::scene_in("appearance", (width, 700.0), || scenes::NOW);
+        let all = runtime.elements();
+        for title in ["Sidebar thread rows", "Chat width", "Contrast"] {
+            let at = all
+                .iter()
+                .position(|one| one.text.as_deref() == Some(title));
+            let words = &all[at.unwrap_or_else(|| panic!("no {title} at {width}"))];
+            let (line, _) = words.path.rsplit_once('/').expect("its line");
+            let line = all.iter().find(|one| one.path == line).expect("its line");
+            assert!(
+                holds(line.rect, words.rect),
+                "{title} {:?} leaves {:?} at {width}",
+                words.rect,
+                line.rect
+            );
+        }
+    }
+}
+
 #[test]
 fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
     for width in [512.0, 640.0, 800.0, 1360.0] {
@@ -203,4 +227,88 @@ fn a_notice_over_a_narrow_field_is_read_whole() {
     );
     settle(&mut runtime);
     words_wrap_over_the_field(&runtime, "The server did not take that");
+}
+
+/// In a narrow pane the buttons go under the message field instead of leaving it no width: what is
+/// typed there is seen.
+#[test]
+fn a_message_field_keeps_a_width_to_type_in() {
+    let runtime = three_side_by_side();
+    let all = runtime.elements();
+    let fields = all.iter().filter(|one| one.path.ends_with("/input"));
+    let fields: Vec<_> = fields
+        .filter(|one| one.label.as_deref() == Some("Message"))
+        .collect();
+    assert_eq!(fields.len(), 3);
+    for field in fields {
+        assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
+    }
+    for send in all
+        .iter()
+        .filter(|one| one.label.as_deref() == Some("Send"))
+    {
+        let composer = all.iter().find(|one| {
+            one.path.ends_with("/under/composer")
+                && send.path.starts_with(&format!("{}/", one.path))
+        });
+        let composer = composer.expect("its composer");
+        assert!(holds(composer.rect, send.rect), "{:?}", send.rect);
+    }
+}
+
+/// The side chat's field keeps its width the same way.
+#[test]
+fn a_side_chats_field_keeps_a_width_to_type_in() {
+    let mut runtime = crate::scene_in("turns", (900.0, 640.0), || scenes::NOW);
+    crate::forks::side_faults::open_aside(&mut runtime);
+    let all = runtime.elements();
+    let field = all
+        .iter()
+        .find(|one| one.path.contains("side-field-thread-aside") && one.path.ends_with("/input"));
+    let field = field.expect("the side chat's field");
+    assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
+}
+
+/// In a low window the list of a new thread's projects is as high as what is over the message field,
+/// and scrolls: no project is cut off above it.
+#[test]
+fn a_new_threads_projects_are_not_cut_off_in_a_low_window() {
+    let runtime = crate::scene_in("new-thread", (640.0, 420.0), || scenes::NOW);
+    let all = runtime.elements();
+    let of = |end: &str| all.iter().find(|one| one.path.ends_with(end));
+    let above = of("/panel/above").expect("over the field");
+    let list = of("/panel/above/#0/projects").expect("the projects");
+    assert!(
+        holds(above.rect, list.rect),
+        "{:?} {:?}",
+        above.rect,
+        list.rect
+    );
+}
+
+/// The lists of `@`, `/` and `$` are no wider than the message field's box, as on the web page: in a
+/// narrow pane nothing of a row is cut off at the pane's side.
+#[test]
+fn the_fields_lists_are_no_wider_than_the_field() {
+    for name in ["at", "files", "commands", "skills"] {
+        let runtime = crate::scene_in(name, (640.0, 640.0), || scenes::NOW);
+        let all = runtime.elements();
+        let of = |end: &str| all.iter().find(|one| one.path.ends_with(end));
+        let written = all
+            .iter()
+            .find(|one| {
+                let last = one.path.rsplit('/').next().unwrap_or_default();
+                last.starts_with("written:")
+            })
+            .expect("the field's box");
+        let list = of("/suggestions").expect("the list");
+        let [x, _, w, _] = written.rect;
+        let [a, _, c, _] = list.rect;
+        assert!(
+            a >= x - 0.5 && a + c <= x + w + 0.5,
+            "{name}: {:?} {:?}",
+            written.rect,
+            list.rect
+        );
+    }
 }

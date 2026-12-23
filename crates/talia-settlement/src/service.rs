@@ -12,18 +12,13 @@ use async_trait::async_trait;
 use futures_util::StreamExt;
 use regex::Regex;
 use talia_app::{Need, Want};
-use talia_contracts::{
-    OrchestrationV2AppThreadSettledOverride as Settled, OrchestrationV2ProviderSessionStatus,
-    OrchestrationV2SubagentOrigin,
-};
+use talia_contracts::OrchestrationV2ProviderSessionStatus;
 use talia_kernel::{
     Cause, Dispatcher, Env, EventFilter, EventSink, FirstSweep, ImportedWork, ProjectFolders,
     Reactor, Reads, SettingsReader, SettleScripts, SettlementPullRequests, TerminalActivity,
-    ThreadShells, Write, cause,
+    ThreadShells,
 };
-use talia_model::{
-    Event, EventBody, EventDraft, RunStatus, StoredEvent, Subagent, ThreadId, TurnItem,
-};
+use talia_model::{Event, EventBody, RunStatus, StoredEvent, ThreadId, TurnItem};
 use talia_rules::{TurnItemFields, WorkStatus};
 use talia_store::Store;
 use tokio::sync::{Notify, Semaphore, watch};
@@ -362,55 +357,6 @@ impl Settlement {
             _ => {}
         }
     }
-
-    /// A provider's own subagent has no runs, so the unsettle at the start of
-    /// a run never reaches its thread when the parent resumes the task
-    /// (`ProviderEventIngestor.unsettleResumedSubagentThread`).
-    async fn unsettle_resumed(&self, subagent: &Subagent) -> Result<(), Cause> {
-        let (Some(child), Some(started_at)) = (&subagent.child_thread_id, subagent.started_at)
-        else {
-            return Ok(());
-        };
-        if subagent.origin != OrchestrationV2SubagentOrigin::ProviderNative
-            || !subagent.status.is_work_active()
-        {
-            return Ok(());
-        }
-        let services = &self.0.services;
-        let reads = services.reads.get();
-        // Settled after the work started means the user settled it mid-task.
-        let settled_before = async || -> Result<_, Cause> {
-            let thread = reads.find_thread(child).await.map_err(cause)?;
-            Ok(thread.filter(|thread| {
-                thread.settled_override == Some(Settled::Settled)
-                    && thread.settled_at.is_some_and(|at| at <= started_at)
-            }))
-        };
-        if settled_before().await?.is_none() {
-            return Ok(());
-        }
-        let _lock = services.dispatcher.get().lock_thread(child).await;
-        let Some(mut thread) = settled_before().await? else {
-            return Ok(());
-        };
-        let env = services.env.get();
-        let now = env.now();
-        thread.settled_override = None;
-        thread.settled_at = None;
-        thread.unsettled_at = Some(Some(now));
-        thread.updated_at = now;
-        let draft = EventDraft::new(
-            child.clone(),
-            now,
-            EventBody::ThreadUnsettled(Box::new(thread)),
-        );
-        let write = Write {
-            events: vec![draft.with_id(env.event_id())],
-            ..Write::default()
-        };
-        services.sink.get().write(write).await.map_err(cause)?;
-        Ok(())
-    }
 }
 
 #[async_trait]
@@ -457,9 +403,6 @@ impl Reactor for Settlement {
     }
 
     async fn handle(&self, event: &StoredEvent) -> Result<(), Cause> {
-        if let EventBody::SubagentUpdated(subagent) = &event.event.body {
-            self.unsettle_resumed(subagent).await?;
-        }
         self.follow(&event.event);
         Ok(())
     }

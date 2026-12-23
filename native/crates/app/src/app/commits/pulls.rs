@@ -1,6 +1,7 @@
 //! The pages of the pull requests open in the panel: what was read, and merging.
 
 use crate::app::notices::Notice;
+use crate::app::pulls::Chosen;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -302,6 +303,14 @@ impl Main {
                 one.number,
             ));
         }
+        if let Some(one) = self.issues_page_pull() {
+            return Some(Shown::new(
+                &one.project,
+                Some(&one.host),
+                &one.repository,
+                one.number,
+            ));
+        }
         // On the workflows page no panel is in sight: only what a run links to.
         if self.page() == Some(Open::Workflows) {
             let one = self.workflow_beside()?.pull()?;
@@ -432,6 +441,13 @@ impl Main {
         self.commits.pulls.pages.get(&shown.key)
     }
 
+    /// The state of this one and whether it is a draft, once its page was read.
+    pub(crate) fn read_pull_state(&self, one: &Chosen) -> Option<(&str, bool)> {
+        let shown = Shown::new(&one.project, Some(&one.host), &one.repository, one.number);
+        let detail = self.commits.pulls.pages.get(&shown.key)?.detail.as_ref()?;
+        Some((&detail.state, detail.is_draft))
+    }
+
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
@@ -442,8 +458,14 @@ impl Main {
             | self.drop_stack_question()
     }
 
-    /// The same for the merge button alone: a press anywhere but on it, which another button
-    /// that asks must survive.
+    /// The same for one page's merge button alone: a press anywhere but on it.
+    pub(crate) fn disarm_merge_of(&mut self, key: &str) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.armed = None;
+        }
+    }
+
+    /// Every page's merge button.
     pub(crate) fn disarm_merge(&mut self) -> bool {
         let mut any = false;
         for page in self.commits.pulls.pages.values_mut() {

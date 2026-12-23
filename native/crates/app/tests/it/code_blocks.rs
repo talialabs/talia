@@ -54,6 +54,23 @@ fn a_code_block_names_its_file_or_language() {
     assert_eq!(heads(&runtime), ["src/signal.rs", "Language: sh", "text"]);
 }
 
+/// The web app wraps inside a word when it has to (`overflow-wrap: anywhere`).
+#[test]
+fn a_word_with_no_place_to_break_wraps_and_stays_in_sight() {
+    let runtime = scene("long-words");
+    let part = |key: &str| {
+        let inside = "text:answer/";
+        let found = { runtime.elements().into_iter() }
+            .find(|element| element.key.as_deref() == Some(key) && element.path.contains(inside));
+        found.unwrap_or_else(|| panic!("{key} of the answer is drawn"))
+    };
+    // A paragraph, a list and code in a line: each is several lines, not one that runs out.
+    for key in ["b0", "b1", "b2"] {
+        let rect = part(key).rect;
+        assert!(rect[3] > 60.0, "{key} is {} high", rect[3]);
+    }
+}
+
 #[test]
 fn the_switch_of_a_code_block_lets_its_lines_run_on_and_wraps_them_again() {
     let mut runtime = scene("code");

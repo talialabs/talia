@@ -1,6 +1,7 @@
-// Writes expected/agent-model.json: the model, effort and hover text the redesigned web app gives a
-// subagent (its own `formatModelSlugName`, `formatSubagentEffort`, `formatSelectedEffort`,
-// `resolveSubagentMetadata` and `subagentCardPreview`), for made-up models and texts.
+// Writes expected/agent-model.json: the model, effort, speed sign and hover text the redesigned web
+// app gives a subagent (its own `formatModelSlugName`, `formatSubagentEffort`,
+// `formatSelectedEffort`, `resolveSubagentMetadata`, `subagentCardPreview` and the `speed` of
+// `SubagentTooltipContent`), for made-up models and texts.
 // Needs `. scripts/upstream-env.sh`, then `node agent-model.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -28,6 +29,16 @@ const model = source("packages/shared/src/model.ts");
 const path = source("packages/shared/src/path.ts");
 const execution = source("packages/client-runtime/src/state/threadExecution.ts");
 const display = source("packages/client-runtime/src/state/subagentDisplay.ts");
+
+const traits = source("packages/client-runtime/src/modelTraits.ts");
+const speeds = source("apps/web/src/components/chat/TraitsSpeed.tsx");
+// The hover card picks its speed sign in the middle of its component: that statement as it stands.
+const card = source("apps/web/src/components/chat/SubagentTooltipContent.tsx");
+const picked = card.slice(
+  card.indexOf("  const speed = provider"),
+  card.indexOf("  const driver = props.provider?.driver"),
+);
+if (!picked.includes(".find(Boolean)")) throw new Error("no speed");
 
 const driver = (name) => `const ${name.toUpperCase()}_DRIVER_KIND = "${name}";`;
 const code = [
@@ -71,7 +82,14 @@ const code = [
   declaration(display, "const CHILD_TASK_ENDED"),
   declaration(display, "function markdownText"),
   declaration(display, "function subagentCardPreview"),
-  "export { formatModelSlugName, formatSubagentEffort, formatSelectedEffort, resolveSubagentMetadata, subagentCardPreview };",
+  declaration(traits, "function serviceTierSpeed"),
+  declaration(speeds, "function getTraitsSpeedDisplay"),
+  `function cardSpeed(provider, providerModel, matchingSelection) {
+     const messages = mSource;
+     ${picked}
+     return speed?.speedIcon ?? null;
+   }`,
+  "export { cardSpeed, formatModelSlugName, formatSubagentEffort, formatSelectedEffort, resolveSubagentMetadata, subagentCardPreview };",
 ].join("\n");
 // `msg` with a context is called first and tagged after.
 const plain = stripTypeScriptTypes(code)
@@ -263,8 +281,40 @@ const texts = [
   preview: web.subagentCardPreview({ status, result, progress }),
 }));
 
+const fast = { id: "fastMode", label: "Fast mode", type: "boolean" };
+const tier = (...choices) => select("serviceTier", choices);
+const normal = ["default", "Standard", true];
+const speedCases = [
+  [[fast], { fastMode: true }],
+  [[fast], { fastMode: false }],
+  [[fast], {}],
+  [[effort, fast], { effort: "high", fastMode: true }],
+  [[tier(normal, ["fast", "Fast"])], { serviceTier: "fast" }],
+  [[tier(normal, ["priority", "Priority"])], { serviceTier: "priority" }],
+  [[tier(normal, ["ultrafast", "Turbo"])], { serviceTier: "ultrafast" }],
+  [[tier(normal, ["own-1", "Fast"], ["own-2", "Ultrafast"])], { serviceTier: "own-1" }],
+  [[tier(normal, ["own-1", "Fast"], ["own-2", "Ultrafast"])], { serviceTier: "own-2" }],
+  [[tier(normal, ["flex", "Flex"])], { serviceTier: "flex" }],
+  [[tier(normal, ["fast", "Fast"])], { serviceTier: "default" }],
+  [[tier(normal, ["fast", "Fast"])], { serviceTier: "gone" }],
+  [[tier(normal, ["fast", "Fast"])], {}],
+  [[fast, tier(normal, ["fast", "Fast"])], { fastMode: false, serviceTier: "fast" }],
+  [[fast, tier(normal, ["fast", "Fast"])], { serviceTier: "fast" }],
+  [[tier(normal, ["fast", "Fast"]), fast], { serviceTier: "default", fastMode: true }],
+  [[tier(normal, ["flex", "Flex"]), fast], { serviceTier: "flex", fastMode: true }],
+  [[effort], { fastMode: true }],
+].map(([descriptors, options]) => ({
+  descriptors,
+  options,
+  speed: web.cardSpeed(
+    {},
+    { capabilities: { optionDescriptors: descriptors } },
+    chosen("any", options),
+  ),
+}));
+
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/agent-model.json", import.meta.url),
-  `${JSON.stringify({ models: MODELS, slugs, efforts, stated, metadata, texts }, null, 1)}\n`,
+  `${JSON.stringify({ models: MODELS, slugs, efforts, stated, metadata, texts, speeds: speedCases }, null, 1)}\n`,
 );
