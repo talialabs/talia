@@ -68,6 +68,10 @@ impl State {
     /// The new threads of a screen this one takes the place of.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
+        // This screen's connections are counted from the start.
+        for draft in &mut self.drafts {
+            draft.read_for = None;
+        }
     }
 }
 
@@ -103,6 +107,20 @@ pub struct Draft {
     pub(super) route: Route,
     /// Of the new threads, the later one has the greater number.
     begun: u64,
+    /// What was last asked of its folder, if anything.
+    read_for: Option<Read>,
+}
+
+/// What the answers about the folder of a new thread are answers to: it is asked again once this is
+/// something else.
+#[derive(Clone, PartialEq, Eq)]
+struct Read {
+    /// Which of the connections.
+    connection: u64,
+    project: String,
+    folder: String,
+    /// The project keeps repositories in folders of its own.
+    tracked: bool,
 }
 
 #[derive(Clone)]
@@ -450,6 +468,7 @@ impl Main {
                 tracks: false,
                 route: Route::default(),
                 begun: self.next_begun(),
+                read_for: None,
             };
             draft.aim(
                 &project,
@@ -535,10 +554,18 @@ impl Main {
 
     fn ask_refs(&mut self, id: &str) {
         self.ask_repositories(id);
+        // Nothing can answer now: [`Main::follow_drafts`] asks once something can.
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
         let Some(draft) = self.threads.find(id) else {
             return;
         };
         let (id, cwd) = (id.to_owned(), draft.folder().to_owned());
+        let read = self.folder_read(draft);
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.read_for = Some(read);
+        }
         let call = Call::read("vcs.listRefs", json!({"cwd": cwd}));
         self.call(call, move |main, answer| {
             let Some(draft) = main.threads.find_mut(&id) else {
@@ -553,6 +580,31 @@ impl Main {
                 Err(refusal) => main.say(None, refusal.text),
             }
         });
+    }
+
+    fn folder_read(&self, draft: &Draft) -> Read {
+        Read {
+            connection: self.handoff.connections,
+            project: draft.row.project_id.clone(),
+            folder: draft.folder().to_owned(),
+            tracked: self.tracks_folders(&draft.row.project_id),
+        }
+    }
+
+    /// Asks what the new threads do not know of their folders: the server can answer only now, or
+    /// their project has changed. Once for each such state, however often the list is heard.
+    pub(super) fn follow_drafts(&mut self) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
+        let due: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.stage != Stage::Started)
+            .filter(|draft| draft.read_for.as_ref() != Some(&self.folder_read(draft)))
+            .map(|draft| draft.row.id.clone())
+            .collect();
+        for id in due {
+            self.ask_refs(&id);
+        }
     }
 
     pub fn open_draft_menu(&mut self, menu: Menu) {
@@ -602,6 +654,8 @@ impl Main {
             draft.from_origin(),
         );
         let several = draft.tracks && worktree && draft.held().is_none();
+        // The folder has not been read, so there is no branch to choose.
+        let unread = worktree && draft.held().is_none() && draft.refs.is_none() && chosen.is_none();
         let plain = draft.refs.as_ref().is_some_and(|refs| !refs.is_repo);
         let from_origin = draft.from_origin();
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
@@ -609,7 +663,18 @@ impl Main {
             self.notice = Some("Not sent. Not connected.".into());
             return;
         }
-        let workspace = if several {
+        let server = &self.server_config().value()["environment"]["capabilities"];
+        let workspace = if unread && server["worktreeLaunchWithoutBaseRef"] == true {
+            // No base is named and the server decides (`planComposerTurn`).
+            Some(Workspace::Tracked {
+                base: None,
+                plain_base: None,
+                from_origin,
+                repositories: several
+                    .then(|| self.sent_repositories(&project))
+                    .flatten(),
+            })
+        } else if several {
             talia_native_client::starts::repositories::workspace(
                 workspace,
                 plain,
@@ -980,6 +1045,7 @@ impl Main {
             tracks: false,
             route: Route::default(),
             begun: new.begun,
+            read_for: None,
         };
         let group = new.group.clone().map(Member::drafted);
         draft.row.group = group.map(Arc::new);

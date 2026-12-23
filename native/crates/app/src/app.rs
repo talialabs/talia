@@ -1632,6 +1632,7 @@ impl Main {
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
             main.watch_queued_edit();
