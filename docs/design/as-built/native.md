@@ -448,9 +448,14 @@ task).
   edit when a press on a button left it, which is not copied. A row's menu gains "Move to
   project…" and "Turn into project" ("Organize" holds both). How a new title ended is said when the list says it
   (`lastTitleRegeneration`): "Title kept" or why it failed.
-- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, the menu's entries
-  for groups and guests. The tab's menu also lacks find in the conversation, popping the thread out, the shortcuts
-  beside its entries, and the web app's greying of what a read-only connection may not do. A new thread on a thread's
+- Also there: "Find in thread" (the palette's "Find in current thread" too), "Add to group" and "Remove from
+  group" (with groups to join, a list of them and "New group…"), and on the open thread's menu the user's own keys
+  beside pin, settle and regenerate title. A session the server says may only read sees what changes something greyed,
+  in this menu and a row's, with the reason as the entry's help (`ORCHESTRATION_OPERATE_DENIED_MESSAGE`). The server
+  is asked what the session may do when a menu first opens. A side chat's panel has no find, as in the web app.
+- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, a guest's link,
+  and popping the thread out into a window of its own (`thread.popout`, a Labs feature of the web app's desktop): the
+  app has no second window that shares its connections and drafts, and `thread.popout` does nothing. A new thread on a thread's
   branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
   branch wins on the screen (here as there).
 
@@ -2173,10 +2178,10 @@ the address.
 
 Absent, each a row of its own (files under `apps/web/src`):
 
-- Find in the thread (`components/chat`), find on a browser page (`preview.find`).
+- Find on a browser page (`preview.find`).
 - Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
 - New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
-  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`).
+  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
 - Share with a guest, use in another app (`components/mcp`), port forward
   (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
 - Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
