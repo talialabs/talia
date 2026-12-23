@@ -638,7 +638,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
 /// The titles of what was said in notices.
 fn said(runtime: &Runtime<App>) -> Vec<String> {
     let said = main_of(runtime).notices_said().into_iter();
-    said.map(|(_, title, _)| format!("{title}")).collect()
+    said.map(|(_, title, _)| title.to_string()).collect()
 }
 
 /// Tall enough for the whole of a project's page.
