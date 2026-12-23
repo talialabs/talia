@@ -33,6 +33,12 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // Layout
+    "layout-template",
+    "layout-terminal-placement",
+    "layout-side-pane-placement",
+    "layout-side-pane-opens-on",
+    "layout-new-tab-position",
     // Appearance
     "color-scheme",
     "theme",

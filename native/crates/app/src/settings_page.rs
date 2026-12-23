@@ -42,6 +42,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::General, &icons::SETTINGS),
             (Page::Appearance, &icons::PALETTE),
+            (Page::Layout, &icons::LAYOUT),
             (Page::Voice, &icons::MIC),
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
@@ -134,6 +135,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, &mut layer),
+        Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
             .children(

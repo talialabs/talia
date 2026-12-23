@@ -63,6 +63,8 @@ pub mod issues;
 )]
 mod js;
 pub mod keyboard;
+pub mod layout_prefs;
+pub mod layout_template;
 pub mod limits;
 pub mod link_request;
 pub mod link_subject;

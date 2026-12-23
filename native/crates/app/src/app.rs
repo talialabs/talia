@@ -52,6 +52,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod layout_page;
 pub mod link;
 pub mod link_menu;
 pub mod linking;
@@ -406,6 +407,7 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    pub layout_editor: layout_page::Editor,
     drag: carry::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
@@ -1333,6 +1335,7 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            layout_editor: layout_page::Editor::default(),
             drag: carry::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),

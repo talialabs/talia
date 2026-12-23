@@ -73,6 +73,7 @@ pub fn page_of(web: &str) -> Option<Page> {
     Some(match web {
         "general" => Page::General,
         "appearance" => Page::Appearance,
+        "layout" => Page::Layout,
         "chat" => Page::Chat,
         "diffs" => Page::Diffs,
         "keybindings" => Page::Keybindings,

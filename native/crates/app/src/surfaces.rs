@@ -266,16 +266,10 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing
-/// ever was, what the thread has most use for is opened (`toggleThreadSidePane`).
+/// ever was, the tab of "Side pane opens on" is opened (`toggleThreadSidePane`).
 pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_side_tabs() {
-        if main.own_changes().is_some() {
-            main.open_diff();
-        } else if main.project_folder().is_some() {
-            main.open_surface(Surface::Files);
-        } else {
-            main.open_launcher_beside();
-        }
+        main.open_side_pane();
     }
     tabs_view::focus(main, tx);
 }
