@@ -44,12 +44,10 @@ const logic = [
   "  const anchor = pullRequestUrlHash(url);",
   '  return anchor ? { kind: "timeline", anchor } : null;',
   "};",
-  // Words finds these by rendering. Code is left out here the same way as talia does it, so what
-  // these record is where the comments are cut out, not which are comments.
-  "const markdownHtmlComments = (body) => [...body.matchAll(",
-  "  /(```[^]*?(```|$)|`[^`\\n]*`)|<!--(?!-?>)[^]*?(-->|$)/g)]",
-  "  .filter((found) => !found[1])",
-  "  .map((found) => ({ start: found.index, end: found.index + found[0].length }));",
+  // Upstream's own, over the Markdown reader it renders with (`Words`).
+  `import { renderToHtml } from "${process.env.TALIA_UPSTREAM}/apps/web/node_modules/@pierre/words/dist/index.js";`,
+  "const decoder = new TextDecoder();",
+  cut(read("apps/web/src/markdown/wordsHast.ts"), "markdownHtmlComments"),
   pick("packages/shared/src/pullRequestAnchor.ts", [
     "pullRequestUrlHash",
     "normalizePullRequestCommentAnchor",
@@ -75,7 +73,7 @@ const logic = [
     "buildExplainPullRequestHandoff",
   ].map((name) => cut(whole, name)),
   "export { buildPullRequestCommentContext, buildAskAboutPullRequestHandoff,",
-  "  buildExplainPullRequestHandoff };",
+  "  buildExplainPullRequestHandoff, readableBody };",
 ].join("\n");
 
 const folder = mkdtempSync(join(tmpdir(), "pull-ask-"));
@@ -99,6 +97,37 @@ const said = (id, more) => ({
   ...more,
 });
 const REVIEW = "#pullrequestreview-7";
+// What a reader of each of these sees: nothing that is hidden may go to the agent, nothing that is
+// seen may be lost.
+const bodies = [
+  "Don`t merge yet.\n\n<!-- SECRET -->\n\nIt isn`t ready",
+  "    ```\n<!-- SECRET -->",
+  "``` a`b\n\n<!-- SECRET -->",
+  "Write <!-- in the template. Do not merge this before the migration ran.",
+  "\\<!-- shown -->",
+  "text\n\n    <!-- indented code -->\n\nmore",
+  "- item\n\n  <!-- in a list -->\n- two",
+  "> ```\n> <!-- quoted code -->\n> ```",
+  "<!-- never closed\nthe rest",
+  "a\n<!-- never closed, at a line\nrest",
+  "| a | `<!--` |\n|---|---|\n| <!-- c --> | d |",
+  "<div>\n<!-- in html -->\n</div>",
+  "<pre><!-- preformatted --></pre>",
+  "`a\nb <!-- in a span --> c`",
+  "~~~\n<!-- fenced -->\n~~~\nafter <!-- hidden -->",
+  "a <!----> b <!--> c",
+  "x <!-- a <!-- b --> y --> z",
+  "[link <!-- c -->](x) ![picture <!-- d -->](x)",
+  '<a href="<!-- x -->">k</a>',
+  "# Title <!-- h -->",
+  "- [ ] <!-- task --> do it",
+  "note[^1]\n\n[^1]: <!-- foot --> words",
+  "~~<!-- struck -->~~ ok",
+  "Größe 🙂<!-- é --> gut",
+  "seen\r\n<!-- bot\r\nlines -->\r\nalso seen",
+  "see <!-- two\nlines --> this",
+].map((body) => ({ body, readable: web.readableBody(body) }));
+
 const out = [];
 for (const url of [
   "https://github.com/Harbour/Lighthouse/pull/44",
@@ -169,4 +198,8 @@ for (const url of [
 
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(new URL("expected/pull_ask.json", import.meta.url), `${JSON.stringify(out)}\n`);
+writeFileSync(
+  new URL("expected/pull_ask_bodies.json", import.meta.url),
+  `${JSON.stringify(bodies)}\n`,
+);
 console.log(out.length, out[0].comments.length, out[0].conversations.length);

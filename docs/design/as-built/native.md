@@ -989,9 +989,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
 - A GitHub review's chip takes its link and the line comments it posted, and
-  says when more may exist. A remark goes without its HTML comments; those in
-  indented code blocks are taken for comments too, and a long review is cut
-  between letters, not graphemes.
+  says when more may exist, and a long review is cut between letters, not
+  graphemes. A remark goes without its HTML comments: which those are is what the
+  Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
+  left open inside a line is seen. A record's words are cut to 16,000 UTF-16
+  units.
 - Not built: the web's "Add to agent" of lines chosen in the diff.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,

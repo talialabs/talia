@@ -2,6 +2,10 @@
 //! remark of its conversation (`buildAskAboutPullRequestHandoff`,
 //! `buildExplainPullRequestHandoff`, `buildPullRequestCommentContext`).
 
+use std::ops::Range;
+
+use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
+
 use crate::commits::pulls::Detail;
 use crate::pull_guide::Stop;
 use crate::pull_talk::{Remark, Talk, Thread};
@@ -15,62 +19,43 @@ const REVIEW_MAX: usize = 16_000;
 const ANSWER: &str = "Answer the question asked in this message. Do not change any code, and do \
 not check anything out unless asked to.";
 
-/// The HTML comments outside code, as byte ranges. Indented code blocks are not told apart.
+/// The HTML comments a reader does not see, as byte ranges (`markdownHtmlComments`): each
+/// `<!--` that the Markdown reads as raw HTML, not as code or as text.
 fn html_comments(body: &str) -> Vec<(usize, usize)> {
-    let bytes = body.as_bytes();
-    let run = |at: usize, mark: u8| bytes[at..].iter().take_while(|one| **one == mark).count();
-    let mut found = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let line = body[..at].rfind('\n').map_or(0, |one| one + 1);
-        let mark = bytes[at];
-        if mark == b'`' || mark == b'~' {
-            let length = run(at, mark);
-            let fence = length >= 3 && body[line..at].trim().is_empty();
-            let mut next = at + length;
-            if fence {
-                // To a line of the same mark, at least as long, or to the end.
-                let mut from = body[next..]
-                    .find('\n')
-                    .map_or(body.len(), |one| next + one + 1);
-                next = body.len();
-                while from < body.len() {
-                    let end = body[from..]
-                        .find('\n')
-                        .map_or(body.len(), |one| from + one + 1);
-                    let words = body[from..end].trim();
-                    if words.len() >= length && words.bytes().all(|one| one == mark) {
-                        next = end;
-                        break;
-                    }
-                    from = end;
-                }
-            } else if mark == b'`' {
-                // A span ends at a run as long as the one that began it.
-                let mut from = next;
-                while let Some(one) = body[from..].find('`') {
-                    let begins = from + one;
-                    from = begins + run(begins, b'`');
-                    if from - begins == length {
-                        next = from;
-                        break;
-                    }
-                }
-            }
-            at = next;
-        } else if body[at..].starts_with("<!--")
-            && !body[at + 4..].starts_with('>')
-            && !body[at + 4..].starts_with("->")
-        {
-            let end = { body[at + 4..].find("-->") }.map_or(body.len(), |one| at + 4 + one + 3);
-            found.push((at, end));
-            at = end;
-        } else {
-            // Past the whole letter, which may take several bytes.
-            at += body[at..].chars().next().map_or(1, char::len_utf8);
+    if !body.contains("<!--") {
+        return Vec::new();
+    }
+    let options = Options::ENABLE_TABLES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS;
+    // In the order of the text, none inside another.
+    let mut raw: Vec<Range<usize>> = Vec::new();
+    // What stands in the words of a picture is written as text.
+    let mut pictures = 0_usize;
+    for (event, range) in Parser::new_ext(body, options).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Image { .. }) => pictures += 1,
+            Event::End(TagEnd::Image) => pictures = pictures.saturating_sub(1),
+            Event::Start(Tag::HtmlBlock) | Event::InlineHtml(_) if pictures == 0 => raw.push(range),
+            _ => {}
         }
     }
-    found
+    let read_as_html = |at: usize| {
+        let after = raw.partition_point(|range| range.end <= at);
+        raw.get(after).is_some_and(|range| range.start <= at)
+    };
+    body.match_indices("<!--")
+        .map(|(at, _)| at)
+        .filter(|&at| {
+            let next = &body[at + 4..];
+            !next.starts_with('>') && !next.starts_with("->") && read_as_html(at)
+        })
+        .map(|at| {
+            let close = body[at + 4..].find("-->");
+            (at, close.map_or(body.len(), |one| at + 4 + one + 3))
+        })
+        .collect()
 }
 
 /// `readableBody`: the words without the HTML comments a reader never sees.
@@ -222,11 +207,13 @@ pub fn explain(detail: &Detail, number: u64) -> (String, Record) {
 #[must_use]
 pub fn comment(detail: &Detail, number: u64, said: &Remark, talk: &Talk) -> Option<Record> {
     let path = said.path.as_deref();
-    let mut record = remark(detail, number, &said.id, &said.author, &said.body, path)?;
+    // Cut once, after the line comments have had their room.
+    let mut record = whole_remark(detail, number, &said.id, &said.author, &said.body, path)?;
     let after = line_comments(said, talk);
     if !after.is_empty() {
         record.text = with_review(&record.text, &after.join("\n\n"));
     }
+    record.text = review::clamped(&record.text, review::TEXT_MAX);
     Some(record)
 }
 
@@ -303,6 +290,19 @@ pub fn remark(
     body: &str,
     path: Option<&str>,
 ) -> Option<Record> {
+    let mut record = whole_remark(detail, number, id, author, body, path)?;
+    record.text = review::clamped(&record.text, review::TEXT_MAX);
+    Some(record)
+}
+
+fn whole_remark(
+    detail: &Detail,
+    number: u64,
+    id: &str,
+    author: &str,
+    body: &str,
+    path: Option<&str>,
+) -> Option<Record> {
     let body = readable_body(body)?;
     Some(Record {
         version: 1,
@@ -349,7 +349,7 @@ pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Rec
         start_index: index,
         end_index: index,
         range_label: line,
-        text: said.join("\n"),
+        text: review::clamped(&said.join("\n"), review::TEXT_MAX),
         fence_language: thread
             .path
             .as_deref()
@@ -387,8 +387,40 @@ mod tests {
         assert_eq!(read("`ü <!-- bleibt -->` ñ"), "`ü <!-- bleibt -->` ñ");
         assert_eq!(
             read("```\nü <!-- x -->\n```\nя<!-- 🙂"),
-            "```\nü <!-- x -->\n```\nя"
+            "```\nü <!-- x -->\n```\nя<!-- 🙂"
         );
+    }
+
+    #[test]
+    fn what_a_reader_sees_is_what_goes_to_the_agent() {
+        let recorded = include_str!("../tests/upstream/expected/pull_ask_bodies.json");
+        let recorded: Vec<Value> = serde_json::from_str(recorded).expect("the recorded answers");
+        for one in &recorded {
+            let body = one["body"].as_str().expect("a body");
+            assert_eq!(
+                readable_body(body).as_deref(),
+                one["readable"].as_str(),
+                "{body:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_remark_is_cut_rather_than_dropped() {
+        let detail = Detail::default();
+        let long = "🙂".repeat(9000);
+        let units = |record: &Record| record.text.encode_utf16().count();
+        let one = remark(&detail, 1, "a", "bea", &long, None).expect("a record");
+        assert!(units(&one) <= review::TEXT_MAX && one.text.ends_with("truncated …"));
+        let comments = json!([{"id": "c", "author": {"login": "bea"}, "body": long}]);
+        let talk = pull_talk::read(&json!({"reviewThreads": [
+            {"id": "t", "path": "a.rs", "line": 1, "comments": comments}
+        ]}));
+        let Some(Item::Thread(thread)) = talk.items.first() else {
+            panic!("no thread");
+        };
+        let whole = conversation(&detail, 1, thread).expect("a record");
+        assert!(units(&whole) <= review::TEXT_MAX && whole.text.ends_with("truncated …"));
     }
 
     #[test]

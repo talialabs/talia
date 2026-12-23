@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 const LABEL_MAX: usize = 200;
 const SECTION_MAX: usize = 255;
 const SHORT_MAX: usize = 2_048;
-pub(crate) const TEXT_MAX: usize = 16_000;
+pub const TEXT_MAX: usize = 16_000;
 const DIFF_MAX: usize = 32_000;
 const FENCE_MAX: usize = 64;
 /// `FILE_COMMENT_SECTION_TITLE`, and what a file's lines quoted with nothing said are under.
@@ -322,7 +322,8 @@ fn cut(text: &str, max: usize) -> &str {
 }
 
 /// `clampReviewCommentText`.
-pub(crate) fn clamped(text: &str, max: usize) -> String {
+#[must_use]
+pub fn clamped(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.to_owned();
     }
