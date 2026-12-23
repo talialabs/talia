@@ -883,7 +883,9 @@ impl Main {
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
         self.pull_guide.take_over(old.pull_guide);
-        let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch)
+        // What the list's rows sent goes unanswered with the old connection.
+        let branch_on_its_way = old.pull_review.on_their_way()
+            | self.pull_branch.take_over(&old.pull_branch)
             | self.pull_head.take_over(&old.pull_head)
             | self
                 .pull_stack
