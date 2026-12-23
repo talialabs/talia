@@ -2,7 +2,7 @@
 //! the form of one, the question before it is deleted, and what the one that was run prints.
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 use serde_json::Value;
 use talia_native_client::places::actions::{self, Draft, Offered};
 use talia_native_client::shell::ProjectAction;
@@ -527,7 +527,12 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
             .build(&look.kit)
             .key(key.to_owned())
     };
-    let button = |words: &str, variant: ButtonVariant| Button::new(words).variant(variant);
+    // Small: the card is narrow, and three of them stand side by side.
+    let button = |words: &str, variant: ButtonVariant| {
+        Button::new(words)
+            .variant(variant)
+            .control_size(ControlSize::Small)
+    };
     let title = if typed.editing.is_some() {
         "Edit action"
     } else {
@@ -555,9 +560,11 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
         .py(6.0)
         .gap(6.0)
         .child(text(title).font(SMALL_MEDIUM).color(look.title))
+        .child(text("Name").font(TINY).color(look.muted))
         .child(input(&typed.name, NAME, "Name", "Test", |form| {
             &mut form.name
         }))
+        .child(text("Command").font(TINY).color(look.muted))
         .child(input(
             &typed.command,
             COMMAND,
