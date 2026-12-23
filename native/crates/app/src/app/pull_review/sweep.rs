@@ -18,6 +18,8 @@ struct Batch {
     total: usize,
     left: usize,
     closed: usize,
+    /// Sent, and no answer came: nobody knows whether those were closed.
+    unknown: usize,
     failures: Vec<String>,
 }
 
@@ -42,7 +44,12 @@ fn summary(batch: &Batch) -> Notice {
         return Notice::success(format!("Closed {closed} {}", noun(closed)));
     }
     let said: Vec<&str> = batch.failures.iter().take(3).map(String::as_str).collect();
-    Notice::error(format!("Closed {closed} of {total} {}", noun(total))).text(said.join("\n"))
+    let mut title = format!("Closed {closed} of {total} {}", noun(total));
+    if batch.unknown > 0 {
+        let unknown = batch.unknown;
+        title = format!("{title}; {unknown} more may have been closed");
+    }
+    Notice::error(title).text(said.join("\n"))
 }
 
 /// What one row's refusal says.
@@ -125,6 +132,7 @@ impl Main {
                 total: entries.len(),
                 left: entries.len(),
                 closed: 0,
+                unknown: 0,
                 failures: Vec::new(),
             },
         );
@@ -159,8 +167,10 @@ impl Main {
                         true
                     }
                     Err(refusal) => {
+                        let unsure = pull_review::unsure(&refusal);
+                        held.unknown += usize::from(unsure);
                         held.failures.push(failure(&press.entry, &refusal));
-                        pull_review::unsure(&refusal)
+                        unsure
                     }
                 };
                 let done = held.left == 0;
