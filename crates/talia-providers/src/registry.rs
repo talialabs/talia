@@ -12,6 +12,7 @@ use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
 use talia_app::LimitSources;
+use talia_claude::compatibility;
 use talia_contracts::ServerProvidersItem;
 use talia_kernel::{ProviderStatus, SettingsReader, WorktreeRestore};
 use talia_maintenance::{Maintenance, Program, installed_version};
@@ -212,6 +213,9 @@ pub struct Providers {
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
     probed: Mutex<Option<String>>,
+    /// When the manifest was written that rated the list clients were last
+    /// told of. Only [`Self::changed`] sets it: a reader tells nobody.
+    rated: Mutex<Option<String>>,
     /// Where each instance's last entry is kept, once set.
     kept: OnceLock<PathBuf>,
     /// Knows the worktrees that are gone.
@@ -229,6 +233,7 @@ impl Providers {
     ) -> Arc<Self> {
         let probed = host.models.manifest().updated_at.clone();
         Arc::new_cyclic(|me| Self {
+            rated: Mutex::new(probed.clone()),
             probed: Mutex::new(probed),
             host,
             settings,
@@ -388,37 +393,7 @@ impl Providers {
 
     /// How the model manifest rates `version`.
     pub(crate) fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
-        self.host.models.manifest().compatibility(driver, version)
-    }
-
-    /// Adds how the manifest rates the newest release
-    /// (`applyProviderCompatibility`), which keeps the updates that run by
-    /// themselves from one that does not work. A driver that rates nothing
-    /// gets the whole advisory.
-    fn rate(&self, snapshot: &mut Value) {
-        if snapshot["enabled"] != true || snapshot["installed"] != true {
-            return;
-        }
-        let Some(driver) = snapshot["driver"].as_str() else {
-            return;
-        };
-        let Some(current) = self.compatibility(driver, snapshot["version"].as_str()) else {
-            return;
-        };
-        let latest = snapshot["versionAdvisory"]["latestVersion"]
-            .as_str()
-            .and_then(|latest| self.compatibility(driver, Some(latest)));
-        if snapshot["compatibilityAdvisory"].is_null() {
-            snapshot["compatibilityAdvisory"] = current;
-        }
-        if let Some(advisory) = snapshot["compatibilityAdvisory"].as_object_mut() {
-            match latest {
-                Some(latest) => {
-                    advisory.insert("latestVersionStatus".to_owned(), latest["status"].clone())
-                }
-                None => advisory.remove("latestVersionStatus"),
-            };
-        }
+        self.host.models.compatibility(driver, version)
     }
 
     /// Writes the advisory of the instance's snapshot, without keeping a check
@@ -456,7 +431,6 @@ impl Providers {
                 }
                 let mut next = snapshot.clone();
                 next["versionAdvisory"] = advisory.clone();
-                me.rate(&mut next);
                 *snapshot = encoded(next);
             }
             me.retire_update(slot.instance.id.as_str(), &advisory);
@@ -566,21 +540,52 @@ impl Providers {
         next
     }
 
-    /// The list as it is now.
+    /// The list as it is now, each version rated by the manifest of the moment
+    /// (`classifyCompatibility`).
     pub fn current(&self) -> Vec<Value> {
         let slots = self.slots();
         let updates = lock(&self.updates).clone();
         let shown = |slot: &Arc<Slot>| {
             let mut snapshot = slot.shown();
-            match updates.get(slot.instance.id.as_str()) {
-                Some(state) => {
-                    snapshot["updateState"] = state.clone();
-                    encoded(snapshot)
-                }
-                None => snapshot,
+            if let Some(state) = updates.get(slot.instance.id.as_str()) {
+                snapshot["updateState"] = state.clone();
             }
+            self.host.models.rate(&mut snapshot);
+            encoded(snapshot)
         };
         slots.iter().map(shown).collect()
+    }
+
+    /// `refreshCompatibility`: downloads the manifest beside a check, and
+    /// rates the list again when it is another one.
+    fn rate_again(&self) {
+        let Some(me) = self.me.upgrade() else { return };
+        tokio::spawn(async move {
+            let written = me.host.models.refresh().await.updated_at.clone();
+            if *lock(&me.rated) != written {
+                me.changed();
+            }
+        });
+    }
+
+    /// Why no session of `instance` is opened: the manifest rates its program
+    /// broken (`refuseBroken`).
+    pub async fn refusal(&self, instance: &str) -> Option<String> {
+        self.broken(instance)?;
+        // The last check may predate an update, so look again before refusing.
+        self.refresh(Some(instance)).await;
+        self.broken(instance)
+    }
+
+    fn broken(&self, instance: &str) -> Option<String> {
+        let list = self.current();
+        let snapshot = list.iter().find(|it| it["instanceId"] == instance)?;
+        let name = snapshot["displayName"].as_str();
+        compatibility::broken_detail(
+            name.or_else(|| snapshot["driver"].as_str())?,
+            snapshot["version"].as_str()?,
+            &snapshot["compatibilityAdvisory"],
+        )
     }
 
     /// The same list with where its limits come from.
@@ -605,6 +610,7 @@ impl Providers {
     }
 
     fn changed(&self) {
+        *lock(&self.rated) = self.host.models.manifest().updated_at.clone();
         self.changes.send_modify(|revision| *revision += 1);
     }
 
@@ -680,7 +686,6 @@ impl Providers {
             }
             // What happened while the agent was asked counts over its answer.
             restated(&**status, &mut next);
-            self.rate(&mut next);
             *snapshot = next;
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
@@ -689,6 +694,7 @@ impl Providers {
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if matches!(slot.answers, Answers::Status(_)) {
+            self.rate_again();
             self.advise(slot);
         }
     }

@@ -398,6 +398,87 @@ async fn a_new_model_is_offered_and_sent_the_id_the_cli_names() {
     assert_eq!(sent.api_model_id, "opus");
 }
 
+/// Answers the download with this build's manifest, where every Claude Code is
+/// broken.
+struct AllBroken;
+
+#[async_trait]
+impl ManifestSource for AllBroken {
+    async fn fetch(&self) -> Option<Vec<u8>> {
+        let bundled = include_str!("../../../talia-claude/data/model-manifest.json");
+        let mut manifest: Value = serde_json::from_str(bundled).unwrap();
+        manifest["updatedAt"] = "2027-01-02T00:00:00Z".into();
+        manifest["compatibility"] = json!([{
+            "driver": "claudeAgent",
+            "t3CodeRange": ">=0.0.1",
+            "recommendedRange": ">=9",
+            "ranges": [{"range": ">=0.0.1", "status": "broken"}],
+        }]);
+        Some(manifest.to_string().into_bytes())
+    }
+}
+
+/// A downloaded manifest rates what was checked before it came, and a program
+/// it rates broken is not run.
+#[tokio::test]
+async fn a_downloaded_manifest_warns_of_a_broken_version() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let place = {
+        let clock = Arc::clone(&clock);
+        move || Place {
+            cache: None,
+            clock: Arc::clone(&clock) as _,
+            // Off, so that the check itself downloads nothing.
+            checks: Box::new(|| false),
+        }
+    };
+    let allowed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let place = {
+        let allowed = Arc::clone(&allowed);
+        move || Place {
+            checks: {
+                let allowed = Arc::clone(&allowed);
+                Box::new(move || allowed.load(std::sync::atomic::Ordering::Relaxed))
+            },
+            ..place()
+        }
+    };
+    let mut host = machine.host(Timeouts::default());
+    host.models = Arc::new(ClaudeModels::new(Arc::new(AllBroken), place));
+    let settings = Arc::clone(&machine.settings);
+    let providers = Providers::new(
+        host,
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(talia_kernel::DriverList::default),
+        move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+    );
+
+    let list = providers.refresh(None).await;
+    let version = claude(&list)["version"].as_str().unwrap().to_owned();
+    assert_ne!(claude(&list)["compatibilityAdvisory"]["status"], "broken");
+    assert_eq!(providers.refusal("claudeAgent").await, None);
+
+    allowed.store(true, std::sync::atomic::Ordering::Relaxed);
+    providers.reload_models().await;
+    let list = providers.current();
+    assert_eq!(claude(&list)["compatibilityAdvisory"]["status"], "broken");
+    let why = providers.refusal("claudeAgent").await.expect("refused");
+    assert_eq!(
+        why,
+        format!(
+            "Claude {version} does not work with this T3 Code release. Update Claude to >=9, then retry."
+        )
+    );
+    assert_eq!(
+        machine.version_runs("claudeAgent"),
+        2,
+        "the program is asked again before it is refused"
+    );
+    assert_eq!(providers.refusal("no_such").await, None);
+}
+
 /// A driver whose status leaves the flag out.
 struct Silent;
 

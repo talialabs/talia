@@ -212,11 +212,13 @@ impl Worker {
         let reason = "The connection broke before the server answered.";
         let commands = std::mem::take(&mut self.commands);
         for mut command in commands {
-            let sent = command.request.take().is_some();
-            if sent && !command.again {
-                self.unsent(command.origin, not_reached(reason));
-            } else {
+            command.request = None;
+            // One that may not be asked twice is not kept either, even if it was never written:
+            // sent later, it could overwrite what has changed in between.
+            if command.again {
                 self.commands.push(command);
+            } else {
+                self.unsent(command.origin, not_reached(reason));
             }
         }
         for mut followed in std::mem::take(&mut self.followed) {
@@ -257,5 +259,86 @@ impl Worker {
         let news = News::Ended(why.cloned());
         self.tell(Event::Streamed { number, news });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use tokio::sync::{mpsc, watch};
+    use tokio::time::Instant;
+
+    use super::*;
+    use crate::client::{Command, Origin, View};
+    use crate::connection::State;
+    use crate::store::Session;
+
+    #[test]
+    fn a_change_is_not_kept_for_the_next_connection_even_if_it_was_never_written() {
+        let (_actions, inbox) = mpsc::unbounded_channel();
+        let (publisher, _view) = watch::channel(View {
+            connection: State::START,
+            shell: Arc::default(),
+            thread: None,
+            changes: None,
+            run: None,
+            details: Arc::default(),
+            catalog: Arc::default(),
+            branches: Arc::default(),
+        });
+        let (events, mut said) = mpsc::unbounded_channel();
+        let mut worker = Worker {
+            session: Session {
+                origin: "http://127.0.0.1:1".to_owned(),
+                environment_id: String::new(),
+                label: String::new(),
+                token: String::new(),
+            },
+            trust: crate::transport::Trust::default(),
+            wake: Arc::new(|| {}),
+            inbox,
+            publisher,
+            events,
+            state: State::START,
+            shell: Default::default(),
+            thread: None,
+            details: Default::default(),
+            run: None,
+            commands: Vec::new(),
+            followed: Vec::new(),
+            watches: Default::default(),
+        };
+        // What a write that failed leaves behind: no request.
+        for (number, call) in [
+            Call::change("server.updateSettings", json!({})),
+            Call::read("server.getConfig", json!({})),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            worker.commands.push(Command {
+                method: call.method,
+                payload: call.payload,
+                request: None,
+                deadline: Instant::now(),
+                origin: Origin::Called {
+                    number: number as u64,
+                },
+                again: call.again,
+            });
+        }
+        worker.lose_calls();
+        let refused = not_reached("The connection broke before the server answered.");
+        assert_eq!(
+            said.try_recv().ok(),
+            Some(Event::Answered {
+                number: 0,
+                answer: Err(refused)
+            })
+        );
+        assert_eq!(said.try_recv().ok(), None);
+        let kept: Vec<_> = worker.commands.iter().map(|one| one.method).collect();
+        assert_eq!(kept, ["server.getConfig"]);
     }
 }

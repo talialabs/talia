@@ -40,7 +40,9 @@ pub trait Programs: Send + Sync {
 /// Whether this server runs that Codex version (`providerCompatibility`).
 #[must_use]
 pub fn is_supported_version(version: &str) -> bool {
-    crate::catalog::compatibility(Some(version))["status"] == "supported"
+    let bundled = talia_claude::ClaudeModels::bundled();
+    let rated = bundled.compatibility(crate::adapter::DRIVER, Some(version));
+    rated.is_some_and(|rated| rated["status"] == "supported")
 }
 
 /// Who is signed in.
