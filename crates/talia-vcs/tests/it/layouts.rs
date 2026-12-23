@@ -304,7 +304,7 @@ async fn a_command_that_changed_during_the_wait_does_not_run() -> Result<()> {
 }
 
 /// The undo holds the folder while the command runs, and a command that a
-/// stopped undo started is ended with all it started.
+/// stopped undo started is ended with all it started, after a time to clean up.
 #[tokio::test]
 async fn a_stopped_undo_ends_the_projects_command() -> Result<()> {
     let server = Server::new(json!({})).await?;
@@ -312,7 +312,7 @@ async fn a_stopped_undo_ends_the_projects_command() -> Result<()> {
     let task = Task::new(&server, "task").await?;
     // What it starts holds the pipe open, and so does the shell.
     let command = format!(
-        "exec 3>'{}/alive'; sleep 60 & echo up >&3; wait",
+        "trap 'echo bye > bye.txt; exit' TERM; exec 3>'{}/alive'; sleep 60 & echo up >&3; wait",
         server.root
     );
     lay_out_by(&server, &command).await?;
@@ -332,6 +332,7 @@ async fn a_stopped_undo_ends_the_projects_command() -> Result<()> {
     assert_eq!(said.context("the command still runs")???, "up\n");
     drop(server.leases.undo(folder, true).await);
     assert!(!task.api().exists());
+    assert_eq!(server.output("cat shop/bye.txt")?, "bye\n");
     Ok(())
 }
 
