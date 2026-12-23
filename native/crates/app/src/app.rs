@@ -59,6 +59,7 @@ pub mod handoff_request;
 pub mod html;
 pub mod issue_links;
 pub mod issues;
+pub mod linked;
 mod keeping;
 pub mod keyboard;
 pub mod layout_page;
@@ -396,6 +397,8 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    /// The threads of linked machines that are read through this server.
+    pub linked_threads: linked::State,
     children: children::State,
     pub find: find::State,
     pub background: background::State,
@@ -954,6 +957,7 @@ impl App {
             .chain(panes.into_iter().chain(pages).flatten())
             .chain(recordings)
             .chain(main.side_advance_at())
+            .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
             .chain(main.icons_due())
@@ -1178,6 +1182,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut visit: Option<Millis> = None;
     if let Some(main) = app.main_mut() {
         changed |= main.side_advance_due(now);
+        changed |= main.linked_retry_due(now);
         main.each_pane(|main| {
             if main.advance_at.is_some_and(|due| due <= now) {
                 main.advance();
@@ -1397,6 +1402,7 @@ impl Main {
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            linked_threads: linked::State::default(),
             children: children::State::default(),
             find: find::State::default(),
             background: background::State::default(),

@@ -130,6 +130,7 @@ mod layout_page_view;
 pub mod limits;
 mod link_card;
 mod link_menu_view;
+mod linked_view;
 mod link_scenes;
 mod linking_view;
 mod links_scenes;
