@@ -64,6 +64,20 @@ launchers in the server's state directory. `it::upstream`'s `push_hook_files`
 and `push_hook_configuration` compare what is found and what the digest is taken
 over with upstream's driver.
 
+Hooks that are switched off or taken from the approved folder are named with
+`-c core.hooksPath=` on git's command line, which an inherited
+`GIT_CONFIG_PARAMETERS` cannot undo.
+
+What an approval does not hold, all as upstream:
+
+- A hook file can be swapped between the last look and git's start of it, and
+  what a hook calls is not in the digest.
+- An approval is not tied to the branch.
+- Nothing is asked about other programs a push starts: credential helpers,
+  `core.sshCommand`, `ext::` remotes.
+- The question of an ACP agent becomes a card that `t3_pending_request` may
+  answer.
+
 ## Missing
 
 - Pull requests and forges (left out on purpose), so also `GitManager`'s status

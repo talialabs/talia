@@ -221,6 +221,30 @@ impl AgentPullRequests for Opener {
         if input.title == "refused" {
             return Err(AgentPullRequestError::Failed("Git manager failed in createPullRequest: This repository has no local branch x. Nothing was pushed.".to_owned()));
         }
+        // Hooks that are edited before the push that was approved: `edited`
+        // once, `restless` every time.
+        let reported = match (input.title.as_str(), &input.hooks) {
+            ("edited", PushHooks::Approved(None)) => Some("first".to_owned()),
+            ("edited", PushHooks::Approved(Some(digest))) if digest != "edited" => {
+                Some("edited".to_owned())
+            }
+            ("restless", PushHooks::Approved(digest)) => {
+                let last = digest.as_deref().and_then(|it| it.strip_prefix("edit-"));
+                let next = last.and_then(|it| it.parse::<u32>().ok()).unwrap_or(0) + 1;
+                Some(format!("edit-{next}"))
+            }
+            _ => None,
+        };
+        if let Some(digest) = reported {
+            return Err(AgentPullRequestError::Unapproved(Box::new(
+                UnapprovedPushHooks {
+                    branch: "main".to_owned(),
+                    files: vec![format!("{}/.git/hooks/pre-push", input.cwd)],
+                    commands: Vec::new(),
+                    digest,
+                },
+            )));
+        }
         // A repository with a push hook, which runs only once approved.
         let approved = PushHooks::Approved(Some(HOOKS_DIGEST.to_owned()));
         if input.title == "hooked" && input.hooks != approved && input.hooks != PushHooks::Off {

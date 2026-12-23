@@ -70,13 +70,17 @@ impl ApprovalRequests {
         Some(found.request.clone())
     }
 
-    /// The person's answer in the app. An adapter is handed the message and no
-    /// id, so it counts for every request of the thread asking `message` that
-    /// has no answer yet. A request's first answer stands.
-    pub fn answer(&self, thread: &ThreadId, message: &str, approved: bool) {
+    /// The person's answer in the app to the request an adapter found and
+    /// showed. The adapter is handed no id, so it counts for every request of
+    /// the thread that asks the same about the same: the message shows only
+    /// the start of what is approved, which two sets of hooks can share. A
+    /// request's first answer stands.
+    pub fn answer(&self, thread: &ThreadId, shown: &ApprovalRequest, approved: bool) {
         let mut state = self.state();
         for kept in state.kept.get_mut(thread).into_iter().flatten() {
-            if kept.request.message == message && kept.approved.is_none() {
+            let asks = &kept.request;
+            if asks.message == shown.message && asks.state == shown.state && kept.approved.is_none()
+            {
                 kept.approved = Some(approved);
             }
         }
@@ -107,5 +111,33 @@ impl ApprovalRequests {
 
     pub fn is_shown_by(&self, instance: &ProviderInstanceId) -> bool {
         self.state().shown.contains(instance)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_model::ThreadId;
+
+    use super::{ApprovalRequest, ApprovalRequests};
+
+    fn asking(state: &str) -> ApprovalRequest {
+        ApprovalRequest {
+            message: "Push main and run the hooks (contents 01234567)?".to_owned(),
+            push_hooks: None,
+            state: state.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_yes_counts_for_what_was_shown_and_not_for_another_that_reads_the_same() {
+        let requests = ApprovalRequests::default();
+        let thread = ThreadId::try_from("thread").expect("an id");
+        requests.record(&thread, "one".to_owned(), asking("01234567a 1"));
+        requests.record(&thread, "two".to_owned(), asking("01234567b 1"));
+        let shown = requests.find(&thread, &asking("").message);
+        requests.answer(&thread, &shown.expect("a request"), true);
+        let approved = |id| requests.take(&thread, id).and_then(|kept| kept.approved);
+        assert_eq!(approved("one"), Some(true));
+        assert_eq!(approved("two"), None);
     }
 }

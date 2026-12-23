@@ -3,6 +3,7 @@
 mod creation;
 mod panel_ops;
 mod prepared;
+mod push_hooks;
 mod runner;
 mod status_scan;
 mod support;

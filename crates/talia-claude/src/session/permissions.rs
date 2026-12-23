@@ -331,12 +331,12 @@ impl Shared {
         let decision = decision.map(|(decision, _)| decision);
         // The person's answer in the app is what talia's own tool goes by, so
         // it is left with the request before the CLI carries a reply back.
-        if own.is_some() {
+        if let Some(own) = &own {
             let approved = matches!(
                 decision,
                 Some(ProviderApprovalDecision::Accept | ProviderApprovalDecision::AcceptForSession)
             );
-            approvals.answer(&thread, &request.message, approved);
+            approvals.answer(&thread, own, approved);
         }
         Ok(match decision {
             Some(ProviderApprovalDecision::AcceptForSession) => {

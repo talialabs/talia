@@ -49,7 +49,12 @@ fn answer(method: &str, path: &str, body: &Value, made: &Made) -> (StatusCode, V
     match (method, route.as_str()) {
         // The open pull requests of a head branch: what was made here.
         ("POST", "/graphql") => {
-            let listed: Vec<Value> = made.lock().unwrap().iter().map(node).collect();
+            let listed: Vec<Value> = made
+                .lock()
+                .expect("the requests")
+                .iter()
+                .map(node)
+                .collect();
             let mut data = serde_json::Map::new();
             let asked = body["variables"].as_object().into_iter().flatten();
             for alias in asked.filter_map(|(name, _)| name.strip_suffix("_head")) {
@@ -62,7 +67,7 @@ fn answer(method: &str, path: &str, body: &Value, made: &Made) -> (StatusCode, V
         ("GET", "/repos/acme/app") => (StatusCode::OK, repository),
         ("GET", "/repos/acme/app/pulls") => (StatusCode::OK, json!([])),
         ("POST", "/repos/acme/app/pulls") => {
-            made.lock().unwrap().push(body.clone());
+            made.lock().expect("the requests").push(body.clone());
             let pull = json!({"number": 7, "html_url": URL, "title": body["title"],
                 "state": "open", "draft": false, "merged_at": null, "closed_at": null,
                 "updated_at": "2026-01-01T00:00:00Z",
@@ -77,7 +82,9 @@ fn answer(method: &str, path: &str, body: &Value, made: &Made) -> (StatusCode, V
 async fn serve(State(made): State<Made>, request: Request) -> impl IntoResponse {
     let method = request.method().to_string();
     let path = request.uri().to_string();
-    let body = to_bytes(request.into_body(), usize::MAX).await.unwrap();
+    let body = to_bytes(request.into_body(), usize::MAX)
+        .await
+        .expect("a body");
     let body = serde_json::from_slice(&body).unwrap_or_default();
     let (status, body) = answer(&method, &path, &body, &made);
     let json = [(header::CONTENT_TYPE, "application/json")];
