@@ -352,7 +352,7 @@ fn action(look: &Look, main: &Main) -> El {
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let moved = main.handoff_closes_composer();
     let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
-    let can = can && !main.sending_is_held() && !main.rewinding();
+    let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -367,6 +367,7 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if main.asks_commands() => send.help("Waiting for this project's worktree commands."),
         None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")

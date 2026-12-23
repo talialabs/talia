@@ -147,7 +147,7 @@ impl Main {
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
-            self.launch(tx);
+            self.launch(tx, then);
             // It said why, if it was not started.
             let writing = |draft: &Draft| draft.stage == Stage::Writing;
             if self.new_draft().is_none_or(writing) {

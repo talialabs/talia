@@ -560,19 +560,32 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   a plain folder the branch to start from. The choice and that branch are kept per
   project on this device. `client/src/starts/repositories.rs` (checked against the
   web app's code by `tests/upstream/repositories.mjs`),
-  `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. Unlike the
-  web app, its tooltip of that control is not there.
+  `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. The
+  control's tooltip says where they start.
 - `chat.newWithoutProject` opens a new thread without a project, or says why the
   server has none.
 - A publish of a new project's repository that failed offers "Try again" on its
-  notice; nothing else in this app publishes a repository.
-- Not built and needing a reviewer of its own, because it decides which commands
-  run on the machine: approving a project's worktree commands
-  (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
-  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). Read from the
-  server's code and not tried: a start into a new worktree of a project whose
-  command is not approved is refused, and the refusal says to approve it in the
-  web or desktop app.
+  notice. A folder with no `origin` is published from the git control (below,
+  `app/src/app/publish.rs`).
+- Before a send that makes a new worktree, the project's worktree commands that
+  are not approved are shown and asked about, as `worktreeLayoutApproval.ts`
+  does: `workspace.layoutCommands`, then "Approve and continue" sends exactly the
+  commands shown to `workspace.approveLayoutCommands`, and only then the message
+  goes. "Cancel" and Escape send nothing and keep the words. A session without
+  `terminal:operate` is told it cannot approve, and nothing starts; words or
+  thread changed while the question was open stop the send too. A list that
+  cannot be read does not hold the send back (the web does the same): the server
+  refuses unapproved commands itself. `client/src/starts/approval.rs`,
+  `app/src/app/starts/approval.rs`, `starts_view/approval.rs`. Beyond the web:
+  control and direction characters and look-alike blanks in a command are shown
+  as `<U+XXXX>`. Only this send asks: the project settings, where the web also
+  approves, are row 73.
+- Missing with it: an approval cannot be seen or withdrawn. The web's project
+  settings list the commands as Approved or Needs approval and withdraw with
+  `command: null` (`ProjectWorktreeLayoutSettings.tsx`); here a `remove` that
+  needs approval can be approved only by starting another worktree thread.
+- Also left from the review: no cancel while the commands are read; a start that
+  became ready while another server was shown goes when that one is shown again.
 - The settings page "Projects" (row 73, area `project_setup`) is not begun: its
   files are empty and `NOT_BUILT` hides it.
 - For tests: the folder of `Home::new()` is not a git repository until the test
@@ -1179,7 +1192,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   button, one request per folder is on its way at a time (closing the dialog
   does not forget it, worktrees and a new project's own publishing share it).
   A lost answer, and any refusal not known to come before creation, says the
-  repository may have been made. Nothing is created once the folder has a
+  repository may have been made. While it runs the form's choices and fields are
+  disabled. Nothing is created once the folder has a
   remote, from a detached head, or for an owner or name the server would read
   as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).

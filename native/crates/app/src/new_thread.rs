@@ -223,6 +223,18 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             "Repositories in the new worktree",
             words.clone(),
         );
+        // A plain folder has no branch picker of its own, so the control says where they start.
+        let chip = match &draft.row.project_id {
+            project if !draft.is_repo() => {
+                let base = main.repository_base(project);
+                chip.help(if base.is_empty() {
+                    "Each repository starts from its own default branch".to_owned()
+                } else {
+                    format!("Repositories start from {base} where they have it")
+                })
+            }
+            _ => chip,
+        };
         if selection.needs_choice {
             chip.border(1.0, look.waiting)
         } else {

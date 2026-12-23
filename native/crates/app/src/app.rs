@@ -930,6 +930,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
+        changed |= main.send_approved(tx);
         changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
