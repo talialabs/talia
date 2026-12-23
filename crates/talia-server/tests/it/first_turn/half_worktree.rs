@@ -307,3 +307,62 @@ async fn a_half_worktree_of_a_killed_server_is_left_to_a_person() {
     drop(path);
     server.stop().await;
 }
+
+/// The launch never bound its half worktree to the thread, so nothing works in
+/// it, and it stays.
+#[tokio::test]
+async fn a_launch_that_was_cut_off_leaves_its_half_worktree_alone() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    repository(&home);
+
+    let server = Server::start(&home).await;
+    let mut path = steps(&home, &server).await;
+    path.create_project().await;
+    arm(&home, &server);
+    let new = json!({"type": "worktree", "baseRef": "main"});
+    path.client
+        .request(
+            "orchestration.launchThread",
+            launch_input("cut", "write cut.txt", new),
+        )
+        .await;
+    let Steps { client, .. } = path;
+    died(server).await;
+    drop(client);
+    let list = git(&home.project(), &["worktree", "list", "--porcelain"]);
+    let last = list
+        .lines()
+        .rev()
+        .find_map(|it| it.strip_prefix("worktree "));
+    let tree: PathBuf = last.expect("a worktree").into();
+    assert_half(&tree);
+    let left = contents(&tree);
+
+    let server = Server::start(&home).await;
+    let mut path = steps(&home, &server).await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let run = path.send("next", "write next.txt").await;
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    watch.captured(&mut path.client, &run).await;
+    assert_eq!(contents(&tree), left, "{}", path.trouble());
+    let stored = Stored::read(&home);
+    let in_the_half = stored.events.iter().any(|(kind, payload)| {
+        kind.starts_with("thread.") && payload["worktreePath"] == tree.display().to_string()
+    });
+    assert!(!in_the_half, "{}", path.trouble());
+    // The thread has no worktree, and works in the project's folder.
+    assert!(
+        home.project().join("next.txt").exists(),
+        "{}",
+        path.trouble()
+    );
+    path.dispatch(json!({
+        "type": "thread.delete", "commandId": "command-delete", "threadId": THREAD,
+    }))
+    .await;
+    drop(path);
+    server.stop().await;
+    assert_eq!(contents(&tree), left);
+}
