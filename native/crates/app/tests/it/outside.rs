@@ -15,8 +15,10 @@ use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::outside::control::{self, Address};
+use talia_native_client::preferences;
+use talia_native_client::starts::pull;
 use talia_native_client::time::Millis;
-use talia_native_testing::{Home, PROJECT, Server};
+use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
@@ -374,6 +376,88 @@ fn a_link_from_the_system_shows_and_asks() {
     });
     assert_eq!(runtime.state.outside_waiting(), 0);
     drop((first, second));
+}
+
+/// The app paired with a server whose one project is a checkout of `acme/lantern` on GitHub,
+/// with a thread that shows its pull request 7 and another thread, which is open.
+fn lantern(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
+    let folder = home.path().join("project");
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["remote", "add", "origin", "git@github.com:acme/lantern.git"],
+    ] {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(done.expect("git").success());
+    }
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "thread-a", "The lamp").await;
+        server.create_thread(&session, "thread-b", "The wick").await;
+        let seven = "https://github.com/acme/lantern/pull/7";
+        let mut linked = pull::link("thread-a", seven).expect("a request");
+        linked["commandId"] = "command-link".into();
+        call(&session, "orchestration.dispatchCommand", &linked).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    let pairing = format!("talia://pair?pairingUrl={}", query(&link));
+    assert!(follow(&mut runtime, &pairing));
+    rest(&mut runtime);
+    runtime.click("connect");
+    until(&mut runtime, "the project and the link", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let shell = &main.view.shell;
+            let known = { shell.projects.iter() }.any(|one| one.repository_identity.is_some());
+            known
+                && shell
+                    .thread("thread-a")
+                    .is_some_and(|row| !row.pulls.is_empty())
+        })
+    });
+    runtime.update(|app, _| app.main_mut().expect("a server").open_thread("thread-b"));
+    settle(&mut runtime);
+    (server, runtime)
+}
+
+fn open_thread(runtime: &Runtime<App>) -> Option<String> {
+    let main = runtime.state.main().expect("a server");
+    main.thread_id().map(str::to_owned)
+}
+
+#[test]
+fn a_pull_requests_web_address_opens_it_here() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, mut runtime) = lantern(&tokio, &home);
+    let seven = "https://github.com/acme/lantern/pull/7";
+
+    assert!(follow(&mut runtime, seven));
+    let main = runtime.state.main().expect("a server");
+    let chosen = main.pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(7));
+
+    // Settings can say that these are pages like any other.
+    runtime.update(|app, _| {
+        let setting = preferences::setting("pullRequestLinksOpenInApp").expect("a setting");
+        app.set_setting(setting, false.into());
+        app.main_mut().expect("a server").open_thread("thread-b");
+    });
+    rest(&mut runtime);
+    follow(&mut runtime, seven);
+    assert_eq!(open_thread(&runtime).as_deref(), Some("thread-b"));
+    if home.browser() {
+        assert!(says(&runtime, "Open a page of github.com?"));
+    }
+    drop(server);
 }
 
 /// What the command sends for a folder.

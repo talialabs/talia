@@ -29,6 +29,8 @@ use super::notices::Notice;
 use super::right::Surface;
 use super::{App, Main, Phase, Screen};
 
+mod web;
+
 const WAKE: WakeKey = WakeKey::new(69);
 /// The wake-up that ends the half second after a link moved the window.
 const MOVED: WakeKey = WakeKey::new(171);
@@ -435,7 +437,7 @@ impl App {
             Opening::File(path) => main.open_in_browser(Page::File(path)),
             Opening::Thread(link, prompt) => main.open_linked(&link, prompt),
             Opening::New(new) => main.open_new(new),
-            Opening::Web(address) => main.ask_web_page(address),
+            Opening::Web(address) => main.open_web_link(address),
         }
     }
 }

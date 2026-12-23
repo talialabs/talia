@@ -1784,6 +1784,11 @@ and browser.
   changed) and takes no press on Connect for half a second, counted from the filling, not
   from when the screen is drawn. It does not write over a link typed there. One that
   starts the app waits for the screen of that start.
+- A pull request's web address, given by the system or the command line, opens the app's
+  pull request page (`app/src/app/outside/web.rs`, upstream's
+  `DesktopWebLinkCoordinator.tsx`) where `pullRequestLinksOpenInApp` is set and a project
+  has the repository; else it is a web page like any other. It only shows: a server or a
+  request that cannot be read says so on that page.
 - Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
   `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
 - `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
@@ -1804,9 +1809,7 @@ and browser.
 - The command is not built here yet, so the two have not been tried against each other.
   The real program was seen to bind the socket; answering it in a real window was not tried
   (the build machine has no `libxkbcommon-x11`).
-- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
-  upstream first tries to open it as the pull request in the app
-  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
+- Missing: a `pr=` link; offering to clone the repository a link names; Linux as the
   web browser; folders as a document type; unarchiving the project of an opened folder;
   a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
 
