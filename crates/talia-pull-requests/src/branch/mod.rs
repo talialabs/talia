@@ -68,7 +68,7 @@ struct Cached {
 
 /// A listing that failed, and why in upstream's words.
 struct Unlisted {
-    error: GitHubError,
+    error: Box<GitHubError>,
     said: Option<String>,
 }
 
@@ -258,33 +258,33 @@ impl BranchLookup {
             let listed = self.glab.merge_requests(&cwd, selector, wanted, PAGE);
             return listed.await.map_err(|error| Unlisted {
                 said: Some(words::gitlab(error)),
-                error: GitHubError::Request {
+                error: Box::new(GitHubError::Request {
                     host: "gitlab".to_owned(),
                     operation: "listMergeRequests".to_owned(),
                     cause: error.to_string(),
-                },
+                }),
             });
         }
         if forge.kind == "bitbucket" {
             let listed = self.bitbucket_list(repo, selector, wanted, PAGE);
             return listed.await.map_err(|error| Unlisted {
                 said: None,
-                error: GitHubError::Request {
+                error: Box::new(GitHubError::Request {
                     host: "bitbucket".to_owned(),
                     operation: "listPullRequests".to_owned(),
                     cause: error.to_string(),
-                },
+                }),
             });
         }
         if forge.kind == "azure-devops" {
             let listed = self.azure_list(repo, forge, selector, wanted, PAGE);
             return listed.await.map_err(|error| Unlisted {
                 said: None,
-                error: GitHubError::Request {
+                error: Box::new(GitHubError::Request {
                     host: "azure-devops".to_owned(),
                     operation: "listPullRequests".to_owned(),
                     cause: error.to_string(),
-                },
+                }),
             });
         }
         if forge.kind == "forgejo" {
@@ -295,11 +295,11 @@ impl BranchLookup {
                     .pull_requests(&cwd, &forge.remote_url, selector, open_only, PAGE as usize);
             return listed.await.map_err(|error| Unlisted {
                 said: None,
-                error: GitHubError::Request {
+                error: Box::new(GitHubError::Request {
                     host: "forgejo".to_owned(),
                     operation: "listPullRequests".to_owned(),
                     cause: error.to_string(),
-                },
+                }),
             });
         }
         let Some(repository) = head::listing_repository(repo, forge).await else {
@@ -311,6 +311,7 @@ impl BranchLookup {
                 account: None,
                 repository_visible: false,
             };
+            let error = Box::new(error);
             return Err(Unlisted { error, said: None });
         };
         let listed = self
@@ -318,7 +319,7 @@ impl BranchLookup {
             .pull_requests_by_head(&repository, selector, wanted, PAGE, false);
         listed.await.map_err(|error| Unlisted {
             said: Some(words::github(&error, &repository)),
-            error,
+            error: Box::new(error),
         })
     }
 
