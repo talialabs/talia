@@ -35,7 +35,7 @@ fn clock() -> Millis {
 /// The thread of a scene, with a clock that the test turns.
 fn window() -> Runtime<App> {
     NOW.set(scenes::NOW);
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), clock);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -426,6 +426,40 @@ fn settling_is_undone_from_the_sidebars_foot_for_five_seconds() {
     done(&mut runtime, "t4", RowAction::Settle);
     done(&mut runtime, "t4", RowAction::Unsettle);
     assert_eq!(offer(&runtime), None);
+}
+
+/// Beside "Undo" the word of what was done stands whole or not at all.
+#[test]
+fn no_word_is_cut_beside_undo_at_the_sidebars_foot() {
+    let mut runtime = window();
+    done(&mut runtime, "t4", RowAction::Settle);
+    // The sidebar at its widest, then at its smallest.
+    for (width, shown) in [(352.0, true), (208.0, false)] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a window");
+            main.resize_list(width, SIZE.0);
+        });
+        pass(&mut runtime, 0);
+        let elements = runtime.elements();
+        let of = |key: &str| {
+            let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+            found.unwrap_or_else(|| panic!("no {key}"))
+        };
+        let (word, undo) = (of("undo-summary"), of("undo-last"));
+        assert!(!word.text_cut, "{width}: {:?}", word.rect);
+        // Seen whole, or cut away whole.
+        let [.., seen_width, seen_height] = word.visible;
+        if shown {
+            assert_eq!(word.visible, word.rect, "{width}");
+        } else {
+            assert!(
+                seen_width * seen_height == 0.0,
+                "{width}: {:?}",
+                word.visible
+            );
+        }
+        assert_eq!(undo.visible, undo.rect, "{width}");
+    }
 }
 
 #[test]

@@ -70,13 +70,6 @@ impl Stop {
 /// A last look: an error is why it stays.
 pub(crate) type MayGo<'a> = &'a (dyn Fn() -> BoxFuture<'a, Result<(), Stop>> + Send + Sync);
 
-async fn nobody_in(folder: &Path) -> Result<(), Stop> {
-    match occupied(folder).await {
-        Some(reason) => Err(Stop::Kept(reason)),
-        None => Ok(()),
-    }
-}
-
 fn kept(reason: &str) -> Stop {
     Stop::Kept(reason.to_owned())
 }
@@ -121,6 +114,13 @@ fn at_risk(loss: Loss) -> Stop {
 }
 
 impl Services {
+    async fn nobody_in(&self, folder: &Path) -> Result<(), Stop> {
+        match occupied(&self.processes, folder).await {
+            Some(reason) => Err(Stop::Kept(reason)),
+            None => Ok(()),
+        }
+    }
+
     /// The folders for worktrees that are really inside the server's home.
     pub(crate) async fn own_worktree_roots(&self) -> Vec<PathBuf> {
         let home = match self.worktrees.parent() {
@@ -407,7 +407,7 @@ impl Services {
             Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
             None => None,
         };
-        nobody_in(&real).await?;
+        self.nobody_in(&real).await?;
         let git = &self.workflow.git;
         let count = CountToo {
             ignored: request.keep_ignored_files,
@@ -438,7 +438,7 @@ impl Services {
         let bytes = lost().await.map_err(at_risk)?;
         self.users_of(&real, &request.path, &request.threads)
             .await?;
-        nobody_in(&real).await?;
+        self.nobody_in(&real).await?;
         if request.dry_run {
             return Ok(WorktreeRemoval::WouldRemove { shipped });
         }
@@ -458,7 +458,7 @@ impl Services {
                 {
                     return Err(Stop::Kept(format!("has ignored files ({file})")));
                 }
-                nobody_in(&real).await
+                self.nobody_in(&real).await
             };
             looked.boxed()
         };
@@ -481,7 +481,7 @@ impl FolderInUse for Shared {
         if let Err(stop) = self.get().users_of(&real, named, &[]).await {
             return Some(stop.into_reason());
         }
-        if let Some(reason) = occupied(&real).await {
+        if let Some(reason) = occupied(&self.get().processes, &real).await {
             return Some(reason);
         }
         // Itself as a submodule: its own `.git` is what is asked about.

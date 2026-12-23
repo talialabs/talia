@@ -38,7 +38,7 @@ use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
     browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    surfaces, tabs_view, terminal_view,
+    sign_in_terminal_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -591,14 +591,19 @@ fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     true
 }
 
-/// `appearance.cycle`, in the web app's order; there is no black chrome here.
+/// `appearance.cycle`, in the web app's order.
 fn cycle_appearance(app: &mut App) -> bool {
     let (next, name) = match app.appearance() {
         Appearance::System => (Appearance::Light, "Light"),
+        Appearance::Light if !app.black_chrome() => (Appearance::Light, "Black chrome"),
         Appearance::Light => (Appearance::Dark, "Dark"),
         Appearance::Dark => (Appearance::System, "System"),
     };
-    app.set_appearance(next);
+    if name == "Black chrome" {
+        app.set_black_chrome();
+    } else {
+        app.set_appearance(next);
+    }
     if let Some(main) = app.main_mut() {
         main.notify(Notice::success(format!("Appearance: {name}")).lasting(1500));
     }
@@ -727,7 +732,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // whatever is open.
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
-        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+        let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
+        program && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;

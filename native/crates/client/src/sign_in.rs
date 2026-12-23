@@ -92,6 +92,77 @@ pub fn cancel(id: &str, flow: &str) -> Value {
     json!({ "instanceId": id, "flowId": flow })
 }
 
+/// The most `data` of one answer to a terminal step, in UTF-16 units.
+const TERMINAL_MAX: usize = 4_096;
+
+/// What was typed into a sign-in's terminal, as it is sent: in parts the contract takes, each to
+/// be answered before the next goes. No data is still one part.
+#[must_use]
+pub fn terminal_parts(data: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut rest = data;
+    loop {
+        let mut units = 0;
+        let end = rest
+            .char_indices()
+            .find(|(_, c)| {
+                units += c.len_utf16();
+                units > TERMINAL_MAX
+            })
+            .map_or(rest.len(), |(at, _)| at);
+        let (part, left) = rest.split_at(end);
+        parts.push(part);
+        rest = left;
+        if rest.is_empty() {
+            return parts;
+        }
+    }
+}
+
+#[must_use]
+pub fn terminal_data(id: &str, flow: &str, interaction: &str, data: &str) -> Value {
+    json!({ "instanceId": id, "flowId": flow, "interactionId": interaction,
+        "response": { "type": "terminal", "data": data } })
+}
+
+/// The grid the terminal has here, at most what the contract takes.
+#[must_use]
+pub fn terminal_size(id: &str, flow: &str, interaction: &str, cols: u16, rows: u16) -> Value {
+    json!({ "instanceId": id, "flowId": flow, "interactionId": interaction,
+        "response": { "type": "terminal", "data": "",
+            "size": { "cols": cols.clamp(1, 500), "rows": rows.clamp(1, 200) } } })
+}
+
+/// What a screen that was given `written` units of the output is still to be given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feed<'a> {
+    Nothing,
+    /// The end of the output, after what is there.
+    More(&'a str),
+    /// All of it, on an empty screen: what is missing is no longer kept.
+    Anew(&'a str),
+}
+
+/// The server keeps the end of the output, and says how much there ever was (`offset`), both
+/// counted in UTF-16 units (`ProviderAuthTerminal.tsx`).
+#[must_use]
+pub fn terminal_feed(output: &str, offset: u64, written: u64) -> Feed<'_> {
+    if offset == written {
+        return Feed::Nothing;
+    }
+    let Some(missing) = offset.checked_sub(written) else {
+        return Feed::Anew(output);
+    };
+    let mut units = 0;
+    for (at, c) in output.char_indices().rev() {
+        units += c.len_utf16() as u64;
+        if units >= missing {
+            return Feed::More(&output[at..]);
+        }
+    }
+    Feed::Anew(output)
+}
+
 /// A link is opened only when it is a web address.
 #[must_use]
 pub fn is_web_address(link: &str) -> bool {
@@ -152,7 +223,12 @@ pub enum Step {
     DeviceCode {
         code: String,
     },
-    Terminal,
+    /// A login program asks in a terminal. What it printed, and how much it ever printed.
+    Terminal {
+        id: String,
+        output: String,
+        offset: u64,
+    },
     Credentials {
         id: String,
         fields: Vec<Field>,
@@ -211,7 +287,15 @@ impl Auth {
             Some("deviceCode") => Some(Step::DeviceCode {
                 code: string(&asked["userCode"]).unwrap_or_default(),
             }),
-            Some("terminal") => Some(Step::Terminal),
+            Some("terminal") => {
+                let output = asked["output"].as_str().unwrap_or_default();
+                let all = || output.encode_utf16().count() as u64;
+                Some(Step::Terminal {
+                    id,
+                    output: output.to_owned(),
+                    offset: asked["outputOffset"].as_u64().unwrap_or_else(all),
+                })
+            }
             Some("credentials") => Some(Step::Credentials {
                 id,
                 fields: asked["fields"]
@@ -445,7 +529,7 @@ impl Account<'_> {
     #[must_use]
     pub fn description(&self, environment: &str) -> String {
         if let Some(auth) = self.auth.filter(|auth| auth.active()) {
-            let terminal = matches!(auth.step, Some(Step::Terminal));
+            let terminal = matches!(auth.step, Some(Step::Terminal { .. }));
             let credentials =
                 matches!(auth.step, Some(Step::Credentials { .. })) && auth.link.is_none();
             if auth.phase == Phase::Starting {
@@ -926,5 +1010,48 @@ mod tests {
             let expected = Some(&case["expected"]).filter(|value| !value.is_null());
             assert_eq!(said.as_ref(), expected, "{}", case["provider"]);
         }
+    }
+
+    #[test]
+    fn what_is_typed_goes_in_parts_the_contract_takes() {
+        assert_eq!(terminal_parts(""), [""]);
+        assert_eq!(terminal_parts("ls\r"), ["ls\r"]);
+        // A letter of two units is not cut.
+        let long = format!("{}😀z", "a".repeat(TERMINAL_MAX - 1));
+        let parts = terminal_parts(&long);
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].len(), TERMINAL_MAX - 1);
+        assert_eq!(parts[1], "😀z");
+        assert_eq!(parts.concat(), long);
+    }
+
+    #[test]
+    fn a_screen_is_given_what_it_has_not_had() {
+        assert_eq!(terminal_feed("", 0, 0), Feed::Nothing);
+        assert_eq!(terminal_feed("abc", 3, 0), Feed::More("abc"));
+        assert_eq!(terminal_feed("abc😀", 5, 3), Feed::More("😀"));
+        assert_eq!(terminal_feed("abc", 3, 3), Feed::Nothing);
+        // More was printed than is kept, or it is another run.
+        assert_eq!(terminal_feed("abc", 9, 2), Feed::Anew("abc"));
+        assert_eq!(terminal_feed("ab", 2, 7), Feed::Anew("ab"));
+    }
+
+    #[test]
+    fn a_terminal_step_is_read_with_its_output() {
+        let mut asked = state("waiting");
+        asked["interaction"] = json!({"type": "terminal", "id": "terminal", "output": "Code: 😀"});
+        assert!(matches!(
+            Auth::read(&asked).step,
+            Some(Step::Terminal { id, output, offset: 8 }) if id == "terminal" && output == "Code: 😀"
+        ));
+        asked["interaction"]["outputOffset"] = 20_000.into();
+        assert!(matches!(
+            Auth::read(&asked).step,
+            Some(Step::Terminal { offset: 20_000, .. })
+        ));
+        assert_eq!(
+            terminal_size("w", "f", "terminal", 900, 0)["response"]["size"],
+            json!({"cols": 500, "rows": 1})
+        );
     }
 }

@@ -6,6 +6,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::settings_scenes;
 use talia_native::{SIZE, host_with};
+use talia_native_client::access::{Ask, Reply, WRITE};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia};
@@ -66,6 +67,25 @@ fn answered(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
     settle(runtime);
 }
 
+/// The number of the last question about what this session may do.
+fn session_asked(runtime: &Runtime<App>) -> u64 {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scene has no server");
+    };
+    let numbers = actions.iter().rev().find_map(|action| match action {
+        Action::Access {
+            number,
+            ask: Ask::Session,
+        } => Some(*number),
+        _ => None,
+    });
+    numbers.expect("the session was asked about")
+}
+
+fn said(runtime: &Runtime<App>) -> String {
+    format!("{:?}", runtime.elements())
+}
+
 fn lost() -> Refusal {
     Refusal {
         tag: NOT_REACHED.into(),
@@ -102,6 +122,53 @@ fn the_tunnel_is_closed_until_opened_and_holds_what_the_server_says() {
     press(&mut runtime, "preview-tunnel");
     answered(&mut runtime, Ok(json!({"enablePreviewTunnel": false})));
     assert!(!open(&runtime));
+}
+
+/// The page is asked anew each time it is opened: what the session may do comes after it is drawn.
+#[test]
+fn an_access_not_yet_known_says_nothing_and_the_switch_keeps_its_place() {
+    let mut runtime = scene("access");
+    heard(
+        &mut runtime,
+        &config(&json!({"enablePreviewTunnel": false})),
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(Page::General);
+    });
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Access));
+    settle(&mut runtime);
+    let place = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let switch = elements
+            .iter()
+            .find(|element| element.accessible_name.as_deref() == Some("Allow the preview tunnel"));
+        switch.expect("the switch").path.clone()
+    };
+    let unknown = place(&runtime);
+    assert_eq!(main_of(&runtime).may(WRITE), None);
+    assert!(!said(&runtime).contains("cannot change"));
+
+    for (scopes, refused) in [(vec![WRITE.to_owned()], false), (Vec::new(), true)] {
+        let number = session_asked(&runtime);
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("main");
+            let policy = None;
+            let answer = Ok(Reply::Session { scopes, policy });
+            main.heard(Event::Access { number, answer });
+        });
+        settle(&mut runtime);
+        assert_eq!(place(&runtime), unknown);
+        assert_eq!(said(&runtime).contains("cannot change its access"), refused);
+        if !refused {
+            // Asked again, as when the page is opened again.
+            runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::General));
+            settle(&mut runtime);
+            runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Access));
+            settle(&mut runtime);
+        }
+    }
 }
 
 #[test]

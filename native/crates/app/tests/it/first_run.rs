@@ -280,7 +280,7 @@ fn the_welcomes_scenes_show_it() {
         ("welcome", "1 agent ready"),
         ("welcome-projects", "harbour-review"),
     ] {
-        let store = Store::new(std::env::temp_dir().join("talia-native-no-session-here"));
+        let store = Store::new(crate::scene_folder());
         let host = host_with(store, now);
         let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
         let (_, fill) = { scenes::ALL.iter() }

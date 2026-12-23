@@ -202,7 +202,7 @@ struct Screens {
 
 impl Screens {
     fn open(&self) -> Runtime<App> {
-        let folder = std::env::temp_dir().join("talia-native-no-session-here");
+        let folder = crate::scene_folder();
         let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
         let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
         let (_, fill) = { scenes::ALL.iter() }
@@ -320,6 +320,19 @@ fn walk(
 /// Controls that are right to do nothing here, each with why.
 const EXPECTED: &[(&str, &str)] = &[
     (
+        "tab \"Code\" after button \"Ask an agent: What if the write fails?\"",
+        "the notice of what was done stands over the tabs until it is closed, as in the web app",
+    ),
+    (
+        "button \"Stop 1: The lamp keeps its state\"",
+        "the stop that is shown already: a press goes to its top, where the screen stands",
+    ),
+    (
+        "button \"Stop 1: The lamp keeps its state\" after button \"Ask an agent: What if the write \
+         fails?\"",
+        "the same beside the new thread",
+    ),
+    (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
     ),
@@ -348,6 +361,10 @@ const EXPECTED: &[(&str, &str)] = &[
         "button \"Reset zoom\"",
         "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
          web app",
+    ),
+    (
+        "button \"SnapShot shortcut\"",
+        "it waits for the keys already in the scene of it",
     ),
 ];
 

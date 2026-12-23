@@ -52,7 +52,7 @@ fn wait() {
 }
 
 fn page_of_p1() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

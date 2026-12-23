@@ -9,6 +9,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::themes::{self, Colors, Mode, Theme, color};
 
+use super::theme_search::Search;
 use crate::app::{App, Main, Notice, Screen};
 
 /// The two colours of a guided theme.
@@ -71,6 +72,7 @@ pub struct Editor {
     pub colors: [Colors; 2],
     /// The appearances the changed theme has.
     modes: Vec<Mode>,
+    syntax: Option<Value>,
     /// The fields of the colours, by appearance and role.
     fields: [BTreeMap<&'static str, TextEdit>; 2],
     pub problem: Option<String>,
@@ -95,6 +97,8 @@ impl Editor {
                 modes.push(one);
             }
         }
+        // The code colours of the theme it is made from, which the draft keeps.
+        let syntax = source.and_then(|theme| theme.syntax.clone());
         let label = source.filter(|_| editing.is_some());
         let mut editor = Self {
             name: TextEdit::new(label.map_or("", |theme| theme.label.as_str())),
@@ -104,6 +108,7 @@ impl Editor {
             advanced: source.is_some_and(|theme| !theme.managed),
             colors,
             modes,
+            syntax,
             fields: [BTreeMap::new(), BTreeMap::new()],
             problem: None,
         };
@@ -157,6 +162,11 @@ impl Editor {
 
     fn field_mut(&mut self, mode: Mode, role: &'static str) -> &mut TextEdit {
         self.fields[at(mode)].entry(role).or_default()
+    }
+
+    /// The code colours the draft has: those of the theme it is made from.
+    pub fn syntax(&self) -> Option<&Value> {
+        self.syntax.as_ref()
     }
 
     /// The draft for the light and the dark screen, and the appearance both show where one was
@@ -218,6 +228,8 @@ pub struct Adding {
     /// Themes whose ids are taken, until the person says which stays.
     pub conflicts: Vec<Theme>,
     conflicts_file: Option<String>,
+    /// "Search community themes" is shown in place of the file and the text.
+    pub search: Option<Search>,
 }
 
 #[derive(Default)]
@@ -254,12 +266,12 @@ fn read(path: &Path) -> Result<String, String> {
 
 impl Main {
     /// The installed themes as they are kept, also what of them this build does not read.
-    fn library(&self) -> Vec<Value> {
+    pub(super) fn library(&self) -> Vec<Value> {
         let held = self.device().value(themes::LIBRARY);
         held.as_array().cloned().unwrap_or_default()
     }
 
-    fn keep_library(&mut self, library: Vec<Value>) {
+    pub(super) fn keep_library(&mut self, library: Vec<Value>) {
         let value = if library.is_empty() {
             Value::Null
         } else {
@@ -293,7 +305,7 @@ impl Main {
     }
 
     /// Says which themes were added or updated.
-    fn say_themes(&mut self, labels: &[String], updated: bool) {
+    pub(super) fn say_themes(&mut self, labels: &[String], updated: bool) {
         let done = if updated { "updated" } else { "added" };
         let title = match labels {
             [] => return,
@@ -348,7 +360,7 @@ impl Main {
 
 impl App {
     /// Sets the looks anew, after a theme changed.
-    fn wear(&mut self) {
+    pub(super) fn wear(&mut self) {
         if let Some(device) = self.main().map(|main| main.device().clone()) {
             self.restyle(&device);
         }

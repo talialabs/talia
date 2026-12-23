@@ -191,7 +191,8 @@ fn files_and_pictures_go_to_every_model() {
     let (number, _) = calls(&runtime, "attachments.createUploadUrl")
         .pop()
         .expect("an address is asked for");
-    let uploaded = json!({"attachmentId": "upload-1", "relativeUrl": "/uploads/1"});
+    let uploaded =
+        json!({"attachmentId": "upload-1", "relativeUrl": "/api/attachments/upload/t.s"});
     answer(&mut runtime, number, Ok(uploaded));
     let number = { actions(&runtime).iter().rev() }
         .find_map(|action| match action {

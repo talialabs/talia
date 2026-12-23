@@ -1,11 +1,15 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{CONTRAST, Face, HTML_PREVIEW_WIDTH, SEPARATE};
+use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, HTML_PREVIEW_WIDTH, SEPARATE};
 use talia_native_client::themes::Mode;
+use talia_native_client::themes::open_vsx::Extension;
 
 use crate::app::App;
+use crate::app::appearance::Open;
 use crate::app::palette::Page as Palette;
 use crate::app::settings::Page;
+use crate::code_blocks_scenes;
+use crate::diff_scenes;
 use crate::scenes::{self, Scene};
 use crate::{html_scenes, palette_scenes, settings_scenes};
 
@@ -34,13 +38,42 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-palette-dark", |app| {
         themes_of_palette(app, true)
     }),
+    ("appearance-theme-search", |app| search(app, false)),
+    ("appearance-theme-search-dark", |app| search(app, true)),
     ("appearance-editor", |app| editor(app, false)),
     ("appearance-editor-dark", |app| editor(app, true)),
     ("appearance-large", |app| large(app, false)),
     ("appearance-large-dark", |app| large(app, true)),
+    ("code-colours", |app| coloured(app, false)),
+    ("code-colours-dark", |app| coloured(app, true)),
+    ("code-colours-diff", |app| coloured_diff(app, false)),
+    ("code-colours-diff-dark", |app| coloured_diff(app, true)),
     ("appearance-restore", |app| restore(app, false)),
     ("appearance-restore-dark", |app| restore(app, true)),
+    ("appearance-black", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        black(app);
+    }),
+    ("appearance-black-options", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        black(app);
+        if let Some(main) = app.main_mut() {
+            main.toggle_appearance_list(Open::LightChrome);
+        }
+    }),
+    ("appearance-black-thread", |app| {
+        scenes::tools(app, false);
+        black(app);
+    }),
 ];
+
+/// Black chrome, without keeping it: all scenes of a test run share the device's file.
+fn black(app: &mut App) {
+    let Some(main) = app.main() else { return };
+    let mut device = main.device().clone();
+    device.set(BLACK_CHROME, true.into());
+    app.restyle(&device);
+}
 
 /// The page with every font of its own, and "Advanced" unfolded.
 fn fonts(app: &mut App, dark: bool) {
@@ -124,6 +157,53 @@ fn themes_of_palette(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.palette_enter(Palette::Theme);
     }
+}
+
+/// "Add theme" searching Open VSX, with made-up results.
+fn search(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    app.add_theme();
+    app.open_theme_search();
+    let night = "A calm dark theme with warm accents and quiet comments.";
+    let found = vec![
+        Extension::made_up("keeper", "Harbour Night", night, 128_000.0),
+        Extension::made_up("lantern", "Paper Day", "Black on warm white.", 940.0),
+    ];
+    if let Some(main) = app.main_mut() {
+        main.show_theme_results("harbour", found);
+    }
+}
+
+/// A theme with colours of code of its own, on both screens.
+const HARBOUR: &str = r##"{"version": 1, "name": "Harbour", "appearance": "light",
+    "colors": {"canvas": "#fdf6e3"}, "variants": {"dark": {"canvas": "#0d1b2a"}},
+    "syntax": {
+        "light": {"foreground": {"color": "#1b263b"}, "keyword": {"color": "#9a3412", "font_weight": 700},
+            "string": {"color": "#0f766e"}, "comment": {"color": "#64748b"},
+            "number": {"color": "#7c2d12"}, "type": {"color": "#3f6212"}},
+        "dark": {"foreground": {"color": "#e0e1dd"}, "keyword": {"color": "#ffb703", "font_weight": 700},
+            "string": {"color": "#8ecae6"}, "comment": {"color": "#778da9"},
+            "number": {"color": "#fb8500"}, "type": {"color": "#90be6d"}}}}"##;
+
+/// Code blocks in a theme that was added with its colours of code.
+fn coloured(app: &mut App, dark: bool) {
+    code_blocks_scenes::code(app, dark);
+    wear_harbour(app);
+}
+
+/// The diff in that theme.
+fn coloured_diff(app: &mut App, dark: bool) {
+    scenes::diff(app, dark, diff_scenes::opened);
+    wear_harbour(app);
+}
+
+fn wear_harbour(app: &mut App) {
+    app.add_theme();
+    app.theme_paste_field().replace_text(HARBOUR.to_owned());
+    app.import_pasted_theme();
+    // It is there already where the folder of the device's settings has been here before.
+    app.close_add_theme();
+    app.choose_theme("harbour");
 }
 
 /// The theme editor over the page, on a new theme with all its colours.

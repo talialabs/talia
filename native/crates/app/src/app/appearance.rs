@@ -8,8 +8,11 @@ use talia_native_client::appearance::{self, Face, kept};
 
 use super::{App, Main};
 
+mod server_themes;
+mod theme_search;
 mod themes;
 
+pub use theme_search::Search;
 pub(crate) use themes::own_look;
 pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
 
@@ -20,6 +23,8 @@ pub enum Open {
     PreviewWidth,
     Family(Face),
     Size(Face),
+    /// The menu of the card "Light".
+    LightChrome,
 }
 
 #[derive(Default)]
@@ -34,6 +39,8 @@ pub struct State {
     pub(super) classic: bool,
     /// The cards of themes' packages.
     pub(super) packages: super::theme_previews::Packages,
+    /// What the server last published, as it is kept; none until it says.
+    server_themes: Option<Value>,
     /// "Restore device defaults" was pressed and is asked about.
     pub(super) restore: Option<super::restore::Asked>,
 }

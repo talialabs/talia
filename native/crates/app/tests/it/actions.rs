@@ -218,6 +218,27 @@ fn the_action_run_last_stands_for_the_list() {
     assert_eq!(ran, ["cargo clippy", "cargo clippy"]);
 }
 
+#[test]
+fn an_actions_terminal_has_a_number_for_a_name() {
+    let mut runtime = scene("actions");
+    press(&mut runtime, "actions");
+    press(&mut runtime, "run-action-1");
+    // Again at once: the server has not listed the first one's terminal yet.
+    press(&mut runtime, "run-action");
+    let main = runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let names: Vec<String> = actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Run(script) => Some(main.terminal_title(&script.terminal)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, ["Terminal 1", "Terminal 2"]);
+}
+
 /// Holds the pointer down on `key`, lets `meanwhile` happen, and lets go at the same place.
 fn press_across(runtime: &mut Runtime<App>, key: &str, meanwhile: impl FnOnce(&mut Runtime<App>)) {
     let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
@@ -571,7 +592,7 @@ fn the_action_run_last_is_first_again_after_a_restart() {
 
 #[test]
 fn the_form_is_saved_from_a_window_it_is_taller_than() {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((SIZE.0, 500.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

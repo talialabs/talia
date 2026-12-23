@@ -300,6 +300,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
             }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
             Kind::Page(page) => f32::from(u16::try_from(page.height).unwrap_or(u16::MAX)) + 12.0,
+            Kind::HomeWidget => 70.0,
             // As tall as an app stands before it says.
             Kind::App(_) => 360.0,
             _ => 32.0,

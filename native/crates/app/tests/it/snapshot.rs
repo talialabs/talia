@@ -4,9 +4,15 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
 use rune::privacy::{self, Permission, PermissionStatus};
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{
+    Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, Shortcut, ShortcutError,
+};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::app::snapshot_settings::{
+    Bound, Choices, ENABLED, Hotkeys, SHORTCUT, Sound, Step,
+};
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
 use talia_native_client::snapshot::{self, Ask, Desktop, Failure, Taken};
@@ -57,11 +63,52 @@ impl Desktop for Stood {
     fn needs_screen_recording(&self) -> bool {
         self.asks_leave
     }
+
+    fn can_flash(&self) -> bool {
+        true
+    }
+}
+
+/// The chords asked of the system, which answers when a test says so.
+#[derive(Default)]
+struct Keys(Mutex<Vec<Option<String>>>);
+
+impl Hotkeys for Keys {
+    fn bind(&self, chord: Option<Shortcut>) {
+        let mut asked = self.0.lock().expect("lock");
+        asked.push(chord.map(|chord| chord.to_string()));
+    }
+}
+
+fn keyed(runtime: &mut Runtime<App>) -> Arc<Keys> {
+    let keys = Arc::new(Keys::default());
+    runtime.state.hotkeys = Some(keys.clone());
+    keys
+}
+
+fn asked(keys: &Keys) -> Vec<Option<String>> {
+    std::mem::take(&mut *keys.0.lock().expect("lock"))
+}
+
+fn bound(runtime: &mut Runtime<App>, chord: &str, result: Result<(), ShortcutError>) {
+    let chord = chord.parse().ok();
+    runtime.update(move |app, _| app.snapshot_shortcut_bound(chord, result));
+    settle(runtime);
+}
+
+fn page(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(Page::SnapShots);
+    });
+    settle(runtime);
 }
 
 fn with(stood: Stood) -> Runtime<App> {
     let mut runtime = scene("tools");
     runtime.state.snapshots = Some(Arc::new(stood));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
     runtime
 }
 
@@ -172,6 +219,8 @@ fn a_new_thread_s_first_message_says_what_the_picture_is_of() {
 fn a_message_to_several_models_says_it_to_each() {
     let mut runtime = many::writing();
     runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
     choose(&mut runtime);
     answered(&mut runtime);
     runtime.click("message");
@@ -319,6 +368,8 @@ fn a_capture_ends_in_the_server_that_asked_after_another_was_shown() {
         waits: Some(Mutex::new(waits)),
         ..Stood::default()
     }));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
     runtime.update(|app, _| app.take_snapshot());
     runtime.click("environments");
     runtime.click("add-environment");
@@ -376,6 +427,10 @@ fn a_mac_that_has_not_allowed_it_is_asked_and_told() {
     let said = toasted(&runtime).expect("a notice");
     assert_eq!(said.0, "Snapshot failed");
     assert!(said.1.contains("System Settings"), "{}", said.1);
+    // Nor is its key taken from other programs.
+    let keys = keyed(&mut runtime);
+    runtime.update(|app, _| app.sync_snapshot_shortcut());
+    assert!(keys.0.lock().expect("lock").is_empty());
     assert_eq!(privacy::take_open_settings_requests().len(), 1);
     privacy::clear_headless_state();
 }
@@ -394,4 +449,263 @@ fn a_system_that_cannot_has_no_row_for_it() {
         .iter()
         .any(|action| matches!(action, Action::SnapShot { .. }));
     assert!(!asked);
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(Page::Keybindings);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("nav-keybindings").is_some());
+    assert!(runtime.find("nav-snap-shot").is_none());
+    runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    settle(&mut runtime);
+    runtime.update(|_, _| {});
+    assert!(runtime.find("nav-snap-shot").is_some());
+}
+
+#[test]
+fn turning_it_on_sets_it_up_with_the_shortcut() {
+    let mut runtime = with(Stood::default());
+    let keys = keyed(&mut runtime);
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(false));
+    page(&mut runtime);
+    assert!(runtime.find("snap-shot-shortcut").is_none());
+
+    press(&mut runtime, "snap-shot-enable");
+    assert!(runtime.find("snap-shot-setup").is_some());
+    assert_eq!(asked(&keys), [Some("ctrl+shift+2".to_owned())]);
+    press(&mut runtime, "snap-shot-continue");
+    assert!(
+        runtime.find("snap-shot-done").is_none(),
+        "the system has not answered"
+    );
+    assert_eq!(runtime.state.snap.bound, Bound::Binding);
+    bound(&mut runtime, "ctrl+shift+2", Ok(()));
+    press(&mut runtime, "snap-shot-done");
+    assert!(runtime.find("snap-shot-setup").is_none());
+    assert!(Choices::of(&runtime.state.snapshot_device()).enabled);
+
+    // Turned off, the shortcut is let go.
+    press(&mut runtime, "snap-shot-enable");
+    assert_eq!(asked(&keys), [None]);
+}
+
+#[test]
+fn a_set_up_left_unfinished_turns_it_off_again() {
+    let mut runtime = with(Stood::default());
+    let keys = keyed(&mut runtime);
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(false));
+    page(&mut runtime);
+    press(&mut runtime, "snap-shot-enable");
+    press(&mut runtime, "snap-shot-later");
+    assert!(!Choices::of(&runtime.state.snapshot_device()).enabled);
+    assert_eq!(
+        asked(&keys),
+        [Some("ctrl+shift+2".to_owned()), None],
+        "asked for and let go"
+    );
+}
+
+#[test]
+fn a_refused_shortcut_is_said_and_can_be_tried_again() {
+    let mut runtime = with(Stood::default());
+    let keys = keyed(&mut runtime);
+    page(&mut runtime);
+    runtime.update(|app, _| app.sync_snapshot_shortcut());
+    bound(&mut runtime, "ctrl+shift+2", Err(ShortcutError::Conflict));
+    asked(&keys);
+    press(&mut runtime, "snap-shot-again");
+    assert_eq!(asked(&keys), [Some("ctrl+shift+2".to_owned())]);
+    // The answer about a chord that was given up changes nothing.
+    runtime.update(|app, _| app.set_snapshot_shortcut("ctrl+alt+s".parse().ok().as_ref()));
+    bound(&mut runtime, "ctrl+shift+2", Ok(()));
+    assert_eq!(runtime.state.snap.bound, Bound::Binding);
+    assert_eq!(asked(&keys), [Some("ctrl+alt+s".to_owned())]);
+}
+
+fn struck(runtime: &mut Runtime<App>, key: PhysicalKeyCode, mods: Mods) {
+    for pressed in [true, false] {
+        runtime.physical_input(PhysicalInput::Key {
+            key,
+            mods,
+            pressed,
+            repeat: false,
+            text: None,
+            consumed_mods: Mods::default(),
+        });
+    }
+    settle(runtime);
+}
+
+/// The page with `ctrl+shift+2` held.
+fn holding() -> (Runtime<App>, Arc<Keys>) {
+    let mut runtime = with(Stood::default());
+    let keys = keyed(&mut runtime);
+    page(&mut runtime);
+    runtime.update(|app, _| app.sync_snapshot_shortcut());
+    bound(&mut runtime, "ctrl+shift+2", Ok(()));
+    asked(&keys);
+    (runtime, keys)
+}
+
+fn chosen(runtime: &Runtime<App>) -> Option<String> {
+    let choices = Choices::of(&runtime.state.snapshot_device());
+    choices.shortcut.map(|chord| chord.to_string())
+}
+
+#[test]
+fn a_press_into_the_open_recorder_takes_no_picture() {
+    let (mut runtime, _) = holding();
+    press(&mut runtime, "snap-shot-shortcut");
+    assert!(runtime.state.snap.recorder.is_recording());
+    runtime.update(|app, _| app.snapshot_pressed());
+    settle(&mut runtime);
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|action| matches!(action, Action::SnapShot { .. }))
+    );
+    // Left open on a page that is gone, it holds nothing back.
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    runtime.update(|app, _| app.snapshot_pressed());
+    settle(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
+}
+
+#[test]
+fn a_refused_chord_leaves_the_one_that_works() {
+    let (mut runtime, keys) = holding();
+    let other = || "ctrl+alt+s".parse::<Shortcut>().ok();
+    runtime.update(move |app, _| app.set_snapshot_shortcut(other().as_ref()));
+    assert_eq!(asked(&keys), [Some("ctrl+alt+s".to_owned())]);
+    // Not kept before the system gives it.
+    assert_eq!(chosen(&runtime).as_deref(), Some("ctrl+shift+2"));
+    bound(&mut runtime, "ctrl+alt+s", Err(ShortcutError::Conflict));
+    assert_eq!(chosen(&runtime).as_deref(), Some("ctrl+shift+2"));
+    assert_eq!(runtime.state.snap.bound, Bound::On);
+    assert_eq!(
+        main_of(&runtime).snapshot_refusal(),
+        Some(&ShortcutError::Conflict)
+    );
+    let shown = runtime
+        .state
+        .snap
+        .recorder
+        .shortcut()
+        .map(ToString::to_string);
+    assert_eq!(shown.as_deref(), Some("ctrl+shift+2"));
+    assert!(runtime.find("snap-shot-bound").is_some());
+    assert!(asked(&keys).is_empty());
+
+    runtime.update(move |app, _| app.set_snapshot_shortcut(other().as_ref()));
+    bound(&mut runtime, "ctrl+alt+s", Ok(()));
+    assert_eq!(chosen(&runtime).as_deref(), Some("ctrl+alt+s"));
+    assert_eq!(main_of(&runtime).snapshot_refusal(), None);
+
+    // Said while the page stays; the next visit starts clean.
+    runtime.update(|app, _| {
+        app.set_snapshot_shortcut("ctrl+alt+d".parse::<Shortcut>().ok().as_ref());
+    });
+    bound(&mut runtime, "ctrl+alt+d", Err(ShortcutError::Conflict));
+    assert!(main_of(&runtime).snapshot_refusal().is_some());
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).snapshot_refusal(), None);
+}
+
+#[test]
+fn a_refusal_nobody_recorded_leaves_no_key_taken() {
+    let (mut runtime, keys) = holding();
+    // Another chord is in the preferences, as a second talia leaves them.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference(SHORTCUT, json!("ctrl+alt+s"));
+        app.sync_snapshot_shortcut();
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&keys), [Some("ctrl+alt+s".to_owned())]);
+    bound(&mut runtime, "ctrl+alt+s", Err(ShortcutError::Conflict));
+    assert_eq!(asked(&keys), [None]);
+    assert_eq!(
+        runtime.state.snap.bound,
+        Bound::Failed(ShortcutError::Conflict)
+    );
+}
+
+#[test]
+fn a_chord_that_other_programs_need_is_not_taken() {
+    let none = Mods::default();
+    let ctrl = Mods { ctrl: true, ..none };
+    let logo = Mods { logo: true, ..none };
+    for (key, mods) in [
+        (PhysicalKeyCode::F5, none),
+        (PhysicalKeyCode::KeyC, ctrl),
+        (PhysicalKeyCode::KeyC, logo),
+        (PhysicalKeyCode::KeyK, logo),
+        (PhysicalKeyCode::BracketLeft, logo),
+        (PhysicalKeyCode::Slash, logo),
+    ] {
+        let (mut runtime, keys) = holding();
+        press(&mut runtime, "snap-shot-shortcut");
+        struck(&mut runtime, key, mods);
+        let recorder = &runtime.state.snap.recorder;
+        assert!(
+            recorder.rejection().is_some(),
+            "{key:?} {mods:?}: recording {} {recorder:?} {:?}",
+            recorder.is_recording(),
+            keys.0.lock().expect("lock")
+        );
+        assert!(asked(&keys).is_empty(), "{key:?} {mods:?}");
+        assert_eq!(chosen(&runtime).as_deref(), Some("ctrl+shift+2"));
+    }
+}
+
+#[test]
+fn a_cleared_shortcut_can_finish_the_first_set_up() {
+    let mut runtime = with(Stood::default());
+    let keys = keyed(&mut runtime);
+    page(&mut runtime);
+    runtime.update(|app, _| {
+        app.open_snapshot_setup(Step::Shortcut, false);
+        app.set_snapshot_shortcut(None);
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&keys).last(), Some(&None));
+    press(&mut runtime, "snap-shot-done");
+    assert!(Choices::of(&runtime.state.snapshot_device()).enabled);
+}
+
+#[test]
+fn the_shortcut_takes_a_picture_only_while_it_is_on() {
+    let mut runtime = with(Stood::default());
+    runtime.update(|app, _| app.snapshot_pressed());
+    settle(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
+    assert_eq!(runtime.state.snap.played, Some(Sound::Whoosh));
+
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(false));
+    runtime.update(|app, _| app.snapshot_pressed());
+    settle(&mut runtime);
+    let said = toasted(&runtime).expect("a notice");
+    assert_eq!(said.0, "Enable SnapShots in Settings first.");
+}
+
+#[test]
+fn the_sound_is_chosen_or_silenced() {
+    let mut runtime = with(Stood::default());
+    page(&mut runtime);
+    press(&mut runtime, "snap-shot-click");
+    assert_eq!(runtime.state.snap.played, Some(Sound::Click));
+    press(&mut runtime, "snap-shot-silent");
+    let chosen = Choices::of(&runtime.state.snapshot_device());
+    assert_eq!(chosen.sound, None);
+    assert!(chosen.flash);
+    press(&mut runtime, "snap-shot-flash");
+    assert!(!Choices::of(&runtime.state.snapshot_device()).flash);
 }

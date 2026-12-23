@@ -8,10 +8,12 @@ use talia_native_client::scheduled;
 use talia_native_client::time::Millis;
 
 use crate::app::schedule_form::{Editor, Field, List};
+use crate::app::webhook::Hook;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::{model_id, model_sign, models, picked, switch};
 use crate::sign_in_view::{alert, button, over_window};
+use crate::webhook_view;
 
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /// Monday first, as the web app offers them.
@@ -58,7 +60,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
             "Model",
             model(look, main, editor, &mut layer),
         ))
-        .child(schedule(look, main, editor, now));
+        .child(schedule(look, main, editor, &mut layer, now));
     let gone = main.edited_task_is_gone();
     let problem = gone
         .then_some("This scheduled task no longer exists.")
@@ -77,6 +79,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
         content,
     )];
     all.append(&mut layer);
+    all.extend(webhook_view::rotate_question(look, editor, window));
     all
 }
 
@@ -121,20 +124,33 @@ fn footer(look: &Look, editor: &Editor, gone: bool) -> El {
         ))
 }
 
-fn labelled(look: &Look, label: &str, control: El) -> El {
+pub(crate) fn labelled(look: &Look, label: &str, control: El) -> El {
     col()
         .gap(5.0)
         .child(text(label.to_owned()).font(SMALL_MEDIUM).color(look.text))
         .child(control)
 }
 
-fn hint(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn hint(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
 }
 
-fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &str) -> El {
-    TextInput::new(editor.field(field))
-        .label(label)
+pub(crate) fn input(
+    look: &Look,
+    editor: &Editor,
+    field: Field,
+    label: &str,
+    placeholder: &str,
+) -> El {
+    // A row that is gone is not drawn, so there is always a field to show.
+    let Some(typed) = editor.field(field) else {
+        return el();
+    };
+    let mut made = TextInput::new(typed);
+    if field == Field::Hook(Hook::Secret) {
+        made = made.secure();
+    }
+    made.label(label)
         .placeholder(placeholder)
         .width(None)
         .on_submit(|app: &mut App, _: &mut Tx| {
@@ -144,25 +160,43 @@ fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &
         })
         .on_edit(move |app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.task_editor_mut() {
-                Some(editor) => editor.field_mut(field),
+                Some(editor) => editor.field_mut(field).unwrap_or(&mut app.nowhere),
                 None => &mut app.nowhere,
             },
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
-        .key(match field {
-            Field::Title => "task-form-title",
-            Field::Prompt => "task-form-prompt",
-            Field::Time => "task-form-time",
-            Field::RunAt => "task-form-run-at",
-            Field::Minutes => "task-form-minutes",
-            Field::Base => "task-form-base",
-            Field::Path => "task-form-path",
-        })
+        .key(field_key(field))
+}
+
+fn field_key(field: Field) -> String {
+    let key = match field {
+        Field::Title => "task-form-title",
+        Field::Prompt => "task-form-prompt",
+        Field::Time => "task-form-time",
+        Field::RunAt => "task-form-run-at",
+        Field::Minutes => "task-form-minutes",
+        Field::Base => "task-form-base",
+        Field::Path => "task-form-path",
+        Field::Hook(Hook::MaxAge) => "task-form-max-age",
+        Field::Hook(Hook::ReplayKey) => "task-form-replay-key",
+        Field::Hook(Hook::CoalesceKey) => "task-form-coalesce-key",
+        Field::Hook(Hook::Window) => "task-form-window",
+        Field::Hook(Hook::Header) => "task-form-header",
+        Field::Hook(Hook::Prefix) => "task-form-prefix",
+        Field::Hook(Hook::Secret) => "task-form-secret",
+        Field::Hook(Hook::Path(row)) => return format!("task-form-path-{row}"),
+        Field::Hook(Hook::Value(row)) => return format!("task-form-value-{row}"),
+    };
+    key.to_owned()
 }
 
 fn prompt(look: &Look, editor: &Editor) -> El {
-    TextArea::new(editor.field(Field::Prompt))
+    // The dialog always has a prompt.
+    let Some(typed) = editor.field(Field::Prompt) else {
+        return el();
+    };
+    TextArea::new(typed)
         .spellcheck(true)
         .label("Prompt")
         .placeholder("What should the agent do each time this runs?")
@@ -170,7 +204,7 @@ fn prompt(look: &Look, editor: &Editor) -> El {
         .auto_grow(4, 8)
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.task_editor_mut() {
-                Some(editor) => editor.field_mut(Field::Prompt),
+                Some(editor) => editor.field_mut(Field::Prompt).unwrap_or(&mut app.nowhere),
                 None => &mut app.nowhere,
             },
             Screen::Pairing(_) => &mut app.nowhere,
@@ -180,9 +214,9 @@ fn prompt(look: &Look, editor: &Editor) -> El {
 }
 
 /// A select of the dialog.
-fn select(
+pub(crate) fn select(
     editor: &Editor,
-    (list, key, name): (List, &'static str, &'static str),
+    (list, key, name): (List, &str, &'static str),
     options: Vec<SelectOption>,
     current: Option<String>,
     then: impl Fn(&mut Main, &str) + Clone + 'static,
@@ -369,11 +403,12 @@ fn workspace(look: &Look, editor: &Editor) -> El {
     }
 }
 
-fn schedule(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
+fn schedule(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>, now: Millis) -> El {
     let ways = [
         (Mode::Time, "task-form-at-time", "At a time"),
         (Mode::Once, "task-form-once", "Once"),
         (Mode::Interval, "task-form-interval", "Every interval"),
+        (Mode::Webhook, "task-form-webhook", "On webhook"),
     ];
     let buttons = row()
         .gap(6.0)
@@ -434,5 +469,6 @@ fn schedule(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
                 )))
                 .child(hint(look, "minutes")),
         )),
+        Mode::Webhook => all.child(webhook_view::fields(look, main, editor, layer, now)),
     }
 }

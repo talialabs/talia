@@ -1,12 +1,15 @@
 //! Providers: several accounts, keys and variables, models, installing and updating.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, QuitResponse, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::providers::{Scope, Text};
+use talia_native::app::settings::Page;
+use talia_native::app::{App, quit_requested};
 use talia_native::{host_with, scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
@@ -26,7 +29,7 @@ pub(crate) fn tall(name: &str) -> Runtime<App> {
 }
 
 pub(crate) fn sized(name: &str, size: (f32, f32)) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -248,9 +251,19 @@ fn a_variable_is_read_from_a_secret_provider_checked_and_typed_again() {
     let source = format!("provider-var-source-{id}");
     let path = format!("{row}-reference");
     type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
-    let before = actions(&runtime).len();
     pick(&mut runtime, &source, "Team vault");
-    // Picking sends nothing, and what was typed is not kept behind the other field.
+    // Leaving the field for the picker sends what was typed, as any way out of it does. The
+    // picking itself sends nothing, and the value is not kept behind the other field.
+    let (number, payload) = asked(&runtime);
+    assert_eq!(saved_variables(&payload)[1]["value"], TYPED);
+    // As the server keeps it: the value is not said back.
+    let mut settings = as_it_is(&runtime);
+    let mut kept = payload["providerInstanceMutation"]["instance"].clone();
+    kept["environment"][1]["value"] = json!("");
+    kept["environment"][1]["valueRedacted"] = json!(true);
+    settings["providerInstances"]["claude_work"] = kept;
+    answer(&mut runtime, number, Ok(settings));
+    let before = actions(&runtime).len();
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), "");
     assert!(runtime.find(&format!("{row}-check")).is_none());
 
@@ -390,6 +403,81 @@ fn taking_the_mask_off_does_not_show_what_was_typed() {
     press(&mut runtime, &format!("provider-var-sensitive-{id}"));
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), "");
     assert!(!all_said(&runtime).contains(TYPED));
+}
+
+#[test]
+fn a_stored_secret_is_not_unmasked_and_the_lock_says_why() {
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let lock = format!("provider-var-sensitive-{key}");
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| one.key.as_deref() == Some(lock.as_str()));
+    let one = one.expect("the lock");
+    assert!(one.disabled);
+    let why = "Stored as a secret. Remove the variable to keep it as plain text.";
+    assert_eq!(one.help.as_deref(), Some(why));
+    let sent = calls_made(&runtime);
+    press(&mut runtime, &lock);
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let row = rows.iter().find(|one| one.id == key).expect("the row");
+    assert!(row.sensitive);
+    assert_eq!(calls_made(&runtime), sent);
+}
+
+#[test]
+fn a_secret_that_is_refused_or_cannot_be_sent_is_spoken_of_when_its_card_is_left() {
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let value = format!("provider-var-value-{key}");
+    let connection = |runtime: &mut Runtime<App>, state: Connection| {
+        runtime.update(|app, _| app.main_mut().expect("main").view.connection = state);
+        settle(runtime);
+    };
+    let quit = |runtime: &mut Runtime<App>| {
+        let mut answer = None;
+        runtime.update(|app, tx| answer = Some(quit_requested(app, tx)));
+        settle(runtime);
+        answer.expect("an answer")
+    };
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    type_in(&mut runtime, &value, TYPED);
+    // With a connection the value goes as the app quits, and nothing is asked.
+    assert_eq!(quit(&mut runtime), QuitResponse::Quit);
+    let waiting = Connection::Waiting {
+        failures: 2,
+        reason: "gone".to_owned(),
+    };
+    connection(&mut runtime, waiting);
+    assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of "), "{said}");
+    assert!(!said.contains(TYPED));
+    press(&mut runtime, "parting-no");
+
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    type_in(&mut runtime, &value, TYPED);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    settle(&mut runtime);
+    // Other things are followed once the settings are gone, so the change is not the last.
+    let mut changes = actions(&runtime).iter().rev();
+    let (number, payload) = changes
+        .find_map(|one| match one {
+            Action::Call { number, call } if call.method == "server.updateSettings" => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .expect("the change");
+    assert!(payload.to_string().contains(TYPED));
+    answer(&mut runtime, number, Err(&format!("Bad key {TYPED}")));
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "Could not update provider instance",
+            "The settings update failed."
+        )
+    );
 }
 
 #[test]
@@ -990,21 +1078,31 @@ fn read(path: &std::path::Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The files under `folder` that have these words in them.
+fn holding(folder: &Path, words: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return found;
+    };
+    for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+        if path.is_dir() {
+            found.extend(holding(&path, words));
+        } else {
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            if bytes
+                .windows(words.len())
+                .any(|part| part == words.as_bytes())
+            {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
 /// Whether any file under `folder` holds these words.
 fn holds(folder: &std::path::Path, words: &str) -> bool {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return false;
-    };
-    entries.filter_map(Result::ok).any(|entry| {
-        let path = entry.path();
-        if path.is_dir() {
-            return holds(&path, words);
-        }
-        let bytes = std::fs::read(path).unwrap_or_default();
-        bytes
-            .windows(words.len())
-            .any(|window| window == words.as_bytes())
-    })
+    !holding(folder, words).is_empty()
 }
 
 #[test]
@@ -1434,4 +1532,114 @@ fn favourites_need_only_the_right_to_write_settings() {
     told(&mut runtime, true);
     assert!(stars(&runtime).iter().all(|(_, off)| !off));
     assert!(runtime.find("models-add").is_some());
+}
+
+/// A value typed into a sensitive variable is kept however the field is left: for another field,
+/// another page or provider, with the settings closed or the app quit. One left as it was found
+/// keeps what is stored. The server's secrets are the only files that have a value.
+#[test]
+fn a_typed_secret_is_kept_however_its_field_is_left() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the providers", |runtime| {
+        let config = runtime.state.main().map(|main| main.server_config());
+        config.is_some_and(|config| config.value()["providers"].as_array().is_some())
+    });
+
+    let secrets = home.path().join("base/userdata/secrets");
+    let kept_only_by_the_server = |value: &str| {
+        let found = holding(home.path(), value);
+        !found.is_empty() && found.iter().all(|file| file.starts_with(&secrets))
+    };
+    let card = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(Page::Providers);
+        main.show_provider("claudeAgent");
+        settle(runtime);
+    };
+    type Leave = fn(&mut Runtime<App>);
+    let ways: [(&str, Leave); 5] = [
+        ("FIELD", |runtime| {
+            runtime.key(KeyEvent::from(Key::Tab));
+        }),
+        ("PAGE", |runtime| {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.open_settings(Page::General);
+        }),
+        ("PROVIDER", |runtime| {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.show_provider("codex");
+        }),
+        ("CLOSE", |runtime| {
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.close_settings();
+        }),
+        ("QUIT", |runtime| {
+            runtime.update(talia_native::app::quit);
+        }),
+    ];
+    let value = |way: usize| format!("zq-lantern-{way}{way}{way}");
+    for (way, (name, leave)) in ways.iter().enumerate() {
+        if *name == "QUIT" {
+            // A stored secret whose field is only visited is not written over.
+            card(&mut runtime);
+            let id = row_id(&runtime, "PASS_FIELD");
+            press(&mut runtime, &format!("provider-var-value-{id}"));
+            runtime.key(KeyEvent::from(Key::Tab));
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.close_settings();
+            settle(&mut runtime);
+        }
+        card(&mut runtime);
+        press(&mut runtime, "provider-var-add");
+        let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+        let id = rows.last().expect("the new row").id;
+        let name_of_it = format!("PASS_{name}");
+        type_in(
+            &mut runtime,
+            &format!("provider-var-name-{id}"),
+            &name_of_it,
+        );
+        type_in(
+            &mut runtime,
+            &format!("provider-var-value-{id}"),
+            &value(way),
+        );
+        leave(&mut runtime);
+        settle(&mut runtime);
+        let start = Instant::now();
+        while !kept_only_by_the_server(&value(way)) {
+            assert!(start.elapsed() < PATIENCE, "not kept: {name}");
+            runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if *name != "QUIT" {
+            // Heard, so the next change does not wait behind this one.
+            until(&mut runtime, "the answer", |runtime| {
+                let config = main_of(runtime).server_config().value();
+                let entry = &config["settings"]["providerInstances"]["claudeAgent"];
+                entry["environment"].to_string().contains(&name_of_it)
+            });
+        }
+    }
+    for (way, (name, _)) in ways.iter().enumerate() {
+        assert!(
+            kept_only_by_the_server(&value(way)),
+            "no longer kept: {name}"
+        );
+    }
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

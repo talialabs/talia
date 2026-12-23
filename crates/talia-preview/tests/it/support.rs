@@ -542,6 +542,13 @@ pub async fn site() -> anyhow::Result<String> {
           href='/second' target='_blank' rel='noreferrer'>link</a>";
     const CLOSER: &str = "<!doctype html><title>closer</title>\
         <script>setTimeout(() => window.close(), 500)</script>";
+    // A button with the fibers React would have hung on it: it belongs to `GoButton`.
+    const REACT: &str = "<!doctype html><title>react</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px'>Go</button>\
+        <script>const button = document.querySelector('button');\
+        const owner = { tag: 0, type: function GoButton() {}, return: null, child: null };\
+        owner.child = { tag: 5, type: 'button', return: owner, stateNode: button };\
+        button.__reactFiber$made = owner.child;</script>";
     const SELECT: &str = "<!doctype html><title>select</title>\
         <select style='position:fixed;left:0;top:0;width:200px;height:40px' \
           onchange=\"document.title='chose '+this.value\">\
@@ -579,7 +586,8 @@ pub async fn site() -> anyhow::Result<String> {
         .route("/opener", get(|| async { Html(OPENER) }))
         .route("/closer", get(|| async { Html(CLOSER) }))
         .route("/", get(|| async { Html(FIRST) }))
-        .route("/second", get(|| async { Html(SECOND) }));
+        .route("/second", get(|| async { Html(SECOND) }))
+        .route("/react", get(|| async { Html(REACT) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     tokio::spawn(async move {
