@@ -75,7 +75,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .items_end()
                 .child(col().grow(1.0).min_w(0.0).child(field))
                 .child(attach(look, is_there))
-                .children(dictation_view::button(look, main, is_there && takes_text(main)))
+                .children(dictation_view::button(
+                    look,
+                    main,
+                    is_there && takes_text(main),
+                ))
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));

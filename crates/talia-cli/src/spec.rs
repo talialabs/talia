@@ -38,6 +38,7 @@ pub(crate) struct Flag {
 pub(crate) struct Positional {
     pub name: &'static str,
     pub description: &'static str,
+    pub optional: bool,
 }
 
 /// A command: a group of commands, or one that runs.
@@ -112,7 +113,7 @@ const LEVELS: &[&str] = &[
 ];
 
 /// Rows of two columns, the second four after the longest of the first.
-fn columns(out: &mut String, title: &str, rows: &[(String, &str)]) {
+fn columns<T: std::fmt::Display>(out: &mut String, title: &str, rows: &[(String, T)]) {
     let width = rows.iter().map(|(left, _)| left.len()).max().unwrap_or(0) + 4;
     let _ = writeln!(out, "\n{title}");
     for (left, right) in rows {
@@ -133,7 +134,11 @@ fn help(program: &str, path: &[&Spec]) -> String {
     if spec.commands.is_empty() {
         usage.push_str(" [flags]");
         for argument in spec.arguments {
-            let _ = write!(usage, " <{}>", argument.name);
+            let _ = if argument.optional {
+                write!(usage, " [<{}>]", argument.name)
+            } else {
+                write!(usage, " <{}>", argument.name)
+            };
         }
     } else {
         usage.push_str(" <subcommand> [flags]");
@@ -143,7 +148,13 @@ fn help(program: &str, path: &[&Spec]) -> String {
         let rows: Vec<_> = spec
             .arguments
             .iter()
-            .map(|argument| (format!("{} string", argument.name), argument.description))
+            .map(|argument| {
+                let optional = if argument.optional { " (optional)" } else { "" };
+                (
+                    format!("{} string", argument.name),
+                    format!("{}{optional}", argument.description),
+                )
+            })
             .collect();
         columns(&mut out, "ARGUMENTS", &rows);
     }
@@ -209,6 +220,9 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
     }
     format!("\n\n  Did you mean this?\n{}", near.concat().trim_end())
 }
+
+/// The flags that may be given more than once. Upstream takes each other once.
+const REPEATED: &[&str] = &["scope", "option", "track"];
 
 /// Effect's words for booleans.
 fn boolean(value: &str) -> Option<&'static str> {
@@ -378,12 +392,22 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
         }
     }
     let spec = path.last().copied().unwrap_or(root);
+    for flag in spec.flags {
+        let given = line.all(flag.name).count();
+        if given > 1 && !REPEATED.contains(&flag.name) {
+            errors.push(format!(
+                "Invalid value for flag --{}: \"{given} occurrences\". Expected: at most 1 value",
+                flag.name
+            ));
+        }
+    }
     let text = help(program, &path);
     if wants_help {
         return Read::Help(text);
     }
     if errors.is_empty()
         && let Some(missing) = spec.arguments.get(line.arguments.len())
+        && !missing.optional
     {
         errors.push(format!("Missing required argument: {}", missing.name));
     }
@@ -407,6 +431,7 @@ mod tests {
         arguments: &[Positional {
             name: "thread",
             description: "Thread id.",
+            optional: false,
         }],
         flags: &[
             Flag {
@@ -455,6 +480,21 @@ mod tests {
             };
             assert_eq!(line.switch("json"), json, "{words}");
             assert_eq!(line.argument(0), "a", "{words}");
+        }
+    }
+
+    #[test]
+    fn a_flag_is_taken_once_as_upstream_takes_it() {
+        for (words, flag) in [
+            ("show a --messages 5 --messages 30", "messages"),
+            ("show a --json --no-json", "json"),
+        ] {
+            assert_eq!(
+                error(words),
+                format!(
+                    "Invalid value for flag --{flag}: \"2 occurrences\". Expected: at most 1 value"
+                )
+            );
         }
     }
 

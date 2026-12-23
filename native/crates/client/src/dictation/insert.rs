@@ -17,7 +17,8 @@ pub struct Draft {
 const WORD_SPACELESS: &[&str] = &["ja", "zh", "cmn", "yue", "th", "lo", "km", "my"];
 
 /// Scripts whose words stand apart.
-const SCRIPTS: &str = r"\p{Latin}\p{Cyrillic}\p{Greek}\p{Hebrew}\p{Hangul}\p{Bengali}\p{Devanagari}\p{Arabic}";
+const SCRIPTS: &str =
+    r"\p{Latin}\p{Cyrillic}\p{Greek}\p{Hebrew}\p{Hangul}\p{Bengali}\p{Devanagari}\p{Arabic}";
 
 /// The draft with `transcript` in it, or nothing when the transcript says nothing. `captured` is
 /// the draft when the recording began, `current` as it is now.
@@ -44,7 +45,11 @@ pub fn commit(captured: &Draft, current: &Draft, transcript: &str, locale: &str)
         let early = map_position(&captured.text, text, captured.end, false);
         early.max(map_position(&captured.text, text, captured.end, true))
     };
-    let start = if unchanged && !keeps { captured.start } else { end };
+    let start = if unchanged && !keeps {
+        captured.start
+    } else {
+        end
+    };
     let language = locale.split(['-', '_']).next().unwrap_or_default();
     let language = language.to_lowercase();
     let mut insertion = replacement.to_owned();
@@ -145,7 +150,11 @@ fn boundaries(text: &str, caret: usize, replacement: &str, language: &str) -> (b
         (&rules.closes, &rules.opens)
     };
     let left_edge = if auto { &rules.left_auto } else { &rules.left };
-    let right_edge = if auto { &rules.right_auto } else { &rules.right };
+    let right_edge = if auto {
+        &rules.right_auto
+    } else {
+        &rules.right
+    };
     let before = (!auto || rules.starts_auto.is_match(replacement))
         && (left_edge.is_match(left)
             || closes.is_match(left) && !rules.punctuation.is_match(replacement))

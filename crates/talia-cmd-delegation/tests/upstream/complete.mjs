@@ -26,6 +26,12 @@ export default cases([
     prepare: [...running, ...delegate("a"), ...parentEnds, says("a"), later],
     watch: ends("a"),
   },
+  {
+    // A background compaction is being made of the child's session, which so stays.
+    name: "complete-with-a-copy",
+    prepare: [...running, ...delegate("a"), says("a"), later, { holdCompaction: child("a") }],
+    watch: ends("a"),
+  },
   { name: "complete-silent", prepare: [...running, ...delegate("a"), ...parentEnds, later], watch: ends("a") },
   {
     name: "complete-failed",

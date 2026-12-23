@@ -339,6 +339,7 @@ fn follow_up(placed: Placed, command_id: CommandId) -> MessageDispatch {
         linked_sender: optional(&message.linked_sender),
         guest_message_id: None,
         idle_compaction: None,
+        retry_of_run_id: None,
         fresh_context: None,
         output_schema: None,
         title_seed: None,

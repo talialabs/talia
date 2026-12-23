@@ -26,12 +26,20 @@ does a method the contract does not have, or has as the other kind.
   (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
   the next head is not there 100 s after an answer (upstream drops an idle one
   after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
-  closes none.
+  closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
+  second small write waits for the client's answer to the first.
+- At start the soft limit on open files is raised to the hard one
+  (`open_files.rs`), as Node does; what the server runs inherits it, as under
+  Node. A limit that stays says so in one line of the log.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+- **The public tunnel** (`tunnel.rs`, `talia-tunnel`): what arrives through it is
+  told apart from this machine's own requests, and every route that is not on its
+  list asks for a session first. Who gets in without one, and why:
+  `talia-tunnel.md`.
 - **`--lan`** (`private_network.rs`, upstream's `startupAccess.ts`): without a
   `--host` of one's own the server listens on 0.0.0.0 and closes, before a byte is
   read, each connection whose near or far end is not loopback or a private range of
@@ -41,9 +49,14 @@ does a method the contract does not have, or has as the other kind.
   lowest, not the kernel's first as upstream. A test of the whole only comes from
   this machine. Upstream's service launcher, which turns it on by itself, is not
   built.
-  Still to call, once `talia-config` has it (T98):
-  `ConfigFeature::new().private_network_only(true)` for `--lan` without a named
-  host, so a cloud machine's private network is not offered to other devices.
+  `--lan` without a named host also reaches `talia-config`, so a cloud machine's
+  private network is not offered to other devices.
+- **`--tailscale-serve`** (`talia-tailscale`): once ready, `run.rs` starts
+  `Serving`, which publishes with `tailscale serve` (another live server's route is
+  left alone, a dead one is taken, repaired every 30 s) and on the way out turns
+  off only the route that still leads here. The https address is one more of the
+  config's `directEndpoints` while it answers as this server, and the address
+  `serve` prints; the print waits for it (five tries, a second apart).
 - **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
   hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.
@@ -151,8 +164,8 @@ beside it.
 
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, Tailscale: refused by name, and
-  so are their variables. Of upstream's other subcommands, `thread`, `project` and
+- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--log-websocket-events`:
+  refused by name, and so are their variables. Of upstream's other subcommands, `thread`, `project` and
   `browser open` are `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,

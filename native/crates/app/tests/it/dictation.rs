@@ -10,9 +10,7 @@ use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::dictation::{
-    Ask, Chosen, Failure, Heard, Provider, Recording, Way,
-};
+use talia_native_client::dictation::{Ask, Chosen, Failure, Heard, Provider, Recording, Way};
 use talia_native_client::{Action, Store};
 
 use crate::window::{actions, main_of};
@@ -89,7 +87,9 @@ fn written(runtime: &mut Runtime<App>, words: &str) {
 
 fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     let elements = runtime.elements();
-    let element = elements.iter().find(|one| one.key.as_deref() == Some(key))?;
+    let element = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))?;
     Some(element.label.clone().unwrap_or_default())
 }
 
@@ -160,7 +160,12 @@ fn a_press_records_and_another_writes_the_words_into_the_field() {
     assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
     let asks = asked(main_of(&runtime));
     let start = asks.iter().find_map(|ask| match ask {
-        Ask::Start { way, options, pcm16, .. } => Some((*way, options.hints.clone(), *pcm16)),
+        Ask::Start {
+            way,
+            options,
+            pcm16,
+            ..
+        } => Some((*way, options.hints.clone(), *pcm16)),
         _ => None,
     });
     let (way, hints, pcm16) = start.expect("a recording began");
@@ -273,7 +278,10 @@ fn a_failure_says_why_and_offers_the_same_recording_again() {
     heard(&mut runtime, Heard::Failed(failure));
     assert_eq!(button(&runtime).as_deref(), Some("Retry transcription"));
     let said = label(&runtime, "dictation-status");
-    assert_eq!(said.as_deref(), Some("Could not transcribe this recording."));
+    assert_eq!(
+        said.as_deref(),
+        Some("Could not transcribe this recording.")
+    );
 
     click(&mut runtime, "dictate");
     let again = asked(main_of(&runtime));

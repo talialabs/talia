@@ -106,7 +106,10 @@ mod recorder {
                 "--latency-msec=30",
             ],
         ),
-        ("arecord", &["-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"]),
+        (
+            "arecord",
+            &["-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"],
+        ),
     ];
 
     const NONE: &str = "No program to record with was found. Install pulseaudio-utils (parecord) \
@@ -164,11 +167,10 @@ mod recorder {
                     Ok(0) | Err(_) => break,
                     Ok(read) => held + read,
                 };
-                let whole = bytes[..read].chunks_exact(2);
+                let (whole, _) = bytes[..read].as_chunks::<2>();
                 samples.clear();
-                samples.extend(whole.map(|two| {
-                    f32::from(i16::from_le_bytes([two[0], two[1]])) / 32_768.0
-                }));
+                let sample = |two: &[u8; 2]| f32::from(i16::from_le_bytes(*two)) / 32_768.0;
+                samples.extend(whole.iter().map(sample));
                 held = read % 2;
                 if held == 1 {
                     bytes[0] = bytes[read - 1];
@@ -219,7 +221,11 @@ mod recorder {
             let (recording, told) = heard("exec cat /dev/zero");
             told.recv_timeout(Duration::from_secs(30)).expect("sound");
             drop(recording);
-            while told.recv_timeout(Duration::from_secs(30)).expect("its end").is_some() {}
+            while told
+                .recv_timeout(Duration::from_secs(30))
+                .expect("its end")
+                .is_some()
+            {}
         }
     }
 }

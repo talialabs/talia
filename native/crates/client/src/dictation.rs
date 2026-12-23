@@ -16,8 +16,8 @@ use std::io;
 use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
-pub use microphone::{Hear, Recording, open as open_microphone};
 pub use insert::{Draft, commit};
+pub use microphone::{Hear, Recording, open as open_microphone};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -162,7 +162,10 @@ pub enum Ask {
 pub enum Heard {
     Offer(Result<Offer, String>),
     /// What a live transcription has so far.
-    Partial { committed: String, tentative: String },
+    Partial {
+        committed: String,
+        tentative: String,
+    },
     Transcript(String),
     Failed(Failure),
 }

@@ -110,7 +110,8 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
     if !matches!(phase, Phase::Recording | Phase::Transcribing) {
         return None;
     }
-    let (committed, tentative) = partial.filter(|(one, other)| !one.is_empty() || !other.is_empty())?;
+    let (committed, tentative) =
+        partial.filter(|(one, other)| !one.is_empty() || !other.is_empty())?;
     let words = format!("{committed}{tentative}");
     let unsure = Span::new(committed.len(), words.len()).color(look.muted);
     Some(
@@ -171,9 +172,15 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         Chosen::Nothing => Some(Chosen::Way(Way::Server)),
         chosen => Some(chosen),
     };
-    let mut options = vec![option(look, "off", "Off", now == Some(Chosen::Off), |app| {
-        app.choose_voice(Chosen::Off);
-    })];
+    let mut options = vec![option(
+        look,
+        "off",
+        "Off",
+        now == Some(Chosen::Off),
+        |app| {
+            app.choose_voice(Chosen::Off);
+        },
+    )];
     for way in &ways {
         let on = now == Some(Chosen::Way(*way));
         options.push(match *way {
@@ -233,13 +240,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         }))
 }
 
-fn option(
-    look: &Look,
-    key: &str,
-    words: &str,
-    on: bool,
-    press: impl Fn(&mut App) + 'static,
-) -> El {
+fn option(look: &Look, key: &str, words: &str, on: bool, press: impl Fn(&mut App) + 'static) -> El {
     row()
         .key(format!("voice:{key}"))
         .role("radio")
@@ -271,7 +272,10 @@ fn consent(
 ) {
     let name = provider.label();
     let way = Way::Cloud(provider);
-    let what = if matches!(way, Way::Cloud(talia_native_client::dictation::Provider::Openrouter)) {
+    let what = if matches!(
+        way,
+        Way::Cloud(talia_native_client::dictation::Provider::Openrouter)
+    ) {
         format!(
             "After you stop, {environment} sends the recording to OpenRouter. OpenRouter chooses \
              who runs your model. The request asks for zero data retention; your OpenRouter \

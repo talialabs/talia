@@ -92,7 +92,9 @@ impl Wires {
 
     /// The answer of a `GET` that worked.
     async fn get(&self, path: &str) -> Option<Value> {
-        let answer = self.request(Method::GET, path, Vec::new(), PATIENCE).await?;
+        let answer = self
+            .request(Method::GET, path, Vec::new(), PATIENCE)
+            .await?;
         answer.0.then_some(answer.1)
     }
 }
@@ -199,9 +201,9 @@ fn cloud_refusal(provider: Provider, reason: &str) -> String {
         "rejected-key" => format!(
             "{name} rejected this API key. Check its permissions and billing in Settings → Voice."
         ),
-        "rate-limit" => format!(
-            "{name} reached a usage limit. Check the account's quota or try again later."
-        ),
+        "rate-limit" => {
+            format!("{name} reached a usage limit. Check the account's quota or try again later.")
+        }
         "model-unavailable" => format!(
             "The chosen model isn’t available on {name}. Choose another model in Settings → Voice."
         ),
@@ -342,11 +344,17 @@ impl Take {
             }
         };
         let body = request_body(samples, &self.options, self.pcm16);
-        let answer = self.wires.request(Method::POST, &path, body, patience).await;
+        let answer = self
+            .wires
+            .request(Method::POST, &path, body, patience)
+            .await;
         let failed = || NOT_WRITTEN.to_owned();
         let (worked, answer) = answer.ok_or_else(failed)?;
         if worked {
-            return answer["text"].as_str().map(str::to_owned).ok_or_else(failed);
+            return answer["text"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(failed);
         }
         match (self.way, answer["_tag"].as_str()) {
             (Way::Cloud(provider), Some("CloudSpeechError")) => Err(cloud_refusal(

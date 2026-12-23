@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rune::{Tx, Waker};
 use serde_json::Value;
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Heard, Hear, Offer, Options, Recording, Way, commit,
+    Ask, Capabilities, Capture, Chosen, Draft, Hear, Heard, Offer, Options, Recording, Way, commit,
     hints, project_words,
 };
 use talia_native_client::time::Millis;
@@ -88,7 +88,9 @@ pub enum Phase {
         again: bool,
     },
     /// Nothing was said. The note goes by itself, at `until`.
-    Silent { until: Option<Millis> },
+    Silent {
+        until: Option<Millis>,
+    },
 }
 
 /// What the composer shows of the open thread's recording.

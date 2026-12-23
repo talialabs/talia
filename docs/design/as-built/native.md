@@ -35,6 +35,15 @@ What `native/` does with a thread. The layout of the workspace is in
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 
+## Keys and the menu bar
+
+- With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
+  shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
+  keyboard sends (`app/tests/it/keys.rs`).
+- On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
+  adds Settings, New Thread and View. Its entries let the window take their key
+  first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+
 ## The terminal
 
 A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
@@ -65,6 +74,66 @@ on the right (where the thread runs, its changed lines, the filled context).
   recorded from its own code by `client/tests/upstream/model-names.mjs`).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
+
+## Threads in the list
+
+`app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
+`app/src/row_menu.rs`, `delete_dialog.rs`, `setup_card.rs`.
+
+- A new thread is launched with its first message
+  (`orchestration.launchThread`), in the project's folder or a new worktree,
+  whose setup is shown above the answer.
+- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Side chats, subagents and workflow steps are in no list
+  (`Section::Unlisted`), except while one waits for an approval or an answer:
+  the parent's row does not say it yet, as it does in the web app. A deletion
+  takes side chats and subagents along (`orchestration.getThreadFamily`, which
+  does not name archived ones), and the question says so.
+- A worktree is removed only after its own question, and only if
+  `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
+  after the thread is gone, and without force. No button of a question answers
+  until a double click would be over.
+- On the desktop, Return on a focused button does not press it unless it has
+  `press_on_return`; the dialog's buttons do.
+- Not built: snooze, the hover button to settle, "Copy link" and the other
+  entries, the menu key.
+
+## Git, editors and pull requests
+
+`client/src/commits.rs` (what is offered, the run of `git.runStackedAction`, its
+progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
+`app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
+commit dialog, default-branch question, list of editors), `…/pulls.rs` and
+`git_actions/pull.rs` (the card's pull request row and its page in the panel:
+reading only).
+
+- The web hides the card's git actions until they are switched on; the native
+  app has no such switch and shows them.
+- Not built: publishing a repository, cancelling a push, keeping the preferred
+  editor across starts; merging, commenting and reviewing on a pull request,
+  its diff.
+- Of several open links the web names the top of a stack; here the newest wins.
+
+## Dictation
+
+`client/src/dictation.rs` and `dictation/` (the calls, the live stream, the
+samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
+`app/src/dictation_view.rs` (the button, the live words, Settings → Voice).
+`client/tests/upstream/dictation.mjs` records the web app's own code.
+
+- The microphone is open exactly while the button says "Finish voice input".
+  Stopping, sending, another thread, a settings page and a closed window close it.
+- macOS records through `cpal`. Linux runs `parecord` or `arecord`, so that the
+  build needs no sound libraries.
+- The web app asks for consent once. Here too: the server's own engine on this
+  machine needs none; a provider is chosen on Settings → Voice.
+- Only `host()` gives the app a microphone. Tests and pictures have made-up ones.
+- talia's server has no speech engine and cannot be pointed at a stand-in
+  provider, so a transcript has only come from a stand-in in the client's test.
+- Not tried: a real microphone on either system, macOS's permission question.
+- Not built: entering a provider's key, the rest of the web's voice settings
+  (language, dictionary, cleanup, local models), the level line over the field,
+  the shortcut, the button's context menu.
 
 ## What is missing
 

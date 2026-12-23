@@ -9,8 +9,8 @@ use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Draft, Engine, Failure, Heard, Offer, Options, Provider, Way,
-    Chosen, commit, hints, request_body,
+    Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options, Provider,
+    Way, commit, hints, request_body,
 };
 use talia_native_client::{Action, Client, Event, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -68,16 +68,26 @@ fn the_samples_and_levels_are_those_of_the_web_apps_worklet() {
             .collect();
         let first: Vec<f64> = first.iter().copied().map(f64::from).collect();
         assert_eq!(first, expected, "{rate} Hz");
-        let bytes = chunks.iter().flatten().flat_map(|sample| sample.to_le_bytes());
+        let bytes = chunks
+            .iter()
+            .flatten()
+            .flat_map(|sample| sample.to_le_bytes());
         let hash = bytes.fold(0x811c_9dc5_u32, |hash, byte| {
             (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
         });
-        assert_eq!(u64::from(hash), case["hash"].as_u64().expect("a hash"), "{rate} Hz");
+        assert_eq!(
+            u64::from(hash),
+            case["hash"].as_u64().expect("a hash"),
+            "{rate} Hz"
+        );
         let expected = case["levels"].as_array().expect("levels");
         assert_eq!(levels.len(), expected.len(), "{rate} Hz");
         for (level, expected) in levels.iter().zip(expected) {
             let expected = expected.as_f64().expect("a level");
-            assert!((f64::from(*level) - expected).abs() < 1e-6, "{level} {expected}");
+            assert!(
+                (f64::from(*level) - expected).abs() < 1e-6,
+                "{level} {expected}"
+            );
         }
     }
 }
@@ -191,7 +201,10 @@ async fn post(session: &Session, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
     let end = answer.windows(4).position(|four| four == b"\r\n\r\n");
     let end = end.expect("a head");
     let status = std::str::from_utf8(&answer[9..12]).expect("a status");
-    (status.parse().expect("a status"), answer[end + 4..].to_vec())
+    (
+        status.parse().expect("a status"),
+        answer[end + 4..].to_vec(),
+    )
 }
 
 /// Against the real server: what it offers, and every step of the road up to where a provider
@@ -245,7 +258,10 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let body = request_body(&[0.5; 3_200], &Options::default(), true);
     let (status, answer) = post(&session, "/api/voice/transcribe", &body).await;
     let answer: Value = serde_json::from_slice(&answer).expect("JSON");
-    assert_eq!((status, &answer["reason"]), (400, &json!("speech_unavailable")));
+    assert_eq!(
+        (status, &answer["reason"]),
+        (400, &json!("speech_unavailable"))
+    );
 
     // The ticket opens the live socket.
     let (status, ticket) = post(&session, "/api/auth/websocket-ticket/media", b"").await;
@@ -347,7 +363,8 @@ async fn serve(
     let request = request.trim_end_matches(" HTTP/1.1").to_owned();
     let authorization = head.lines().find_map(|line| {
         let (name, value) = line.split_once(": ")?;
-        name.eq_ignore_ascii_case("authorization").then(|| value.to_owned())
+        name.eq_ignore_ascii_case("authorization")
+            .then(|| value.to_owned())
     });
     let (status, answer) = match request.split('?').next().unwrap_or_default() {
         "GET /api/voice/status" => (
@@ -476,13 +493,15 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
 async fn a_whole_recording_is_sent_again_when_asked_after_a_refusal() {
     let server = StandIn::start().await;
     let mut client = server.client();
-    let mut uploads = server.uploads.lock().expect("a lock");
-    uploads.push((200, json!({"text": "written down"})));
-    uploads.push((
-        422,
-        json!({"_tag": "CloudSpeechError", "provider": "openrouter", "reason": "rate-limit"}),
-    ));
-    drop(uploads);
+    // Taken from the end: the refusal first.
+    let answers = [
+        (200, json!({"text": "written down"})),
+        (
+            422,
+            json!({"_tag": "CloudSpeechError", "provider": "openrouter", "reason": "rate-limit"}),
+        ),
+    ];
+    server.uploads.lock().expect("a lock").extend(answers);
     start(&client, 7, Way::Cloud(Provider::Openrouter));
     sound(&client, 7, 3_200);
     voice(&client, Ask::Finish { number: 7 });
@@ -542,12 +561,16 @@ fn the_choice_of_where_sound_may_go_is_kept_by_server() {
     assert_eq!(store.voice_choice("one"), Chosen::Nothing);
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
     store.keep_voice_choice("one", openai).expect("written");
-    store.keep_voice_choice("two", Chosen::Off).expect("written");
+    store
+        .keep_voice_choice("two", Chosen::Off)
+        .expect("written");
     let again = Store::new(folder.clone());
     assert_eq!(again.voice_choice("one"), openai);
     assert_eq!(again.voice_choice("two"), Chosen::Off);
     assert_eq!(again.voice_choice("three"), Chosen::Nothing);
-    again.keep_voice_choice("one", Chosen::Way(Way::Server)).expect("written");
+    again
+        .keep_voice_choice("one", Chosen::Way(Way::Server))
+        .expect("written");
     assert_eq!(store.voice_choice("one"), Chosen::Way(Way::Server));
     assert_eq!(store.voice_choice("two"), Chosen::Off);
     std::fs::remove_dir_all(folder).expect("removed");
