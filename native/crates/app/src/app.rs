@@ -208,6 +208,8 @@ pub struct App {
     pub clipboard: fn() -> Option<Picture>,
     /// How this system takes a SnapShot; none where it cannot.
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
+    /// A capture is under way.
+    pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
@@ -579,6 +581,7 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             snapshots: None,
+            capturing: std::sync::Arc::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),

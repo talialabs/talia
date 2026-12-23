@@ -2682,22 +2682,26 @@ server.
 ## SnapShots: taking the picture
 
 "Take snapshot" in the command palette takes a picture of another window and puts it, with what it
-is of (`source`), into the draft of the thread that was in front when it was asked for. The server
-drops `source` when it saves the file, so the client adds it to the stored attachment of the
-message, as the web app does.
+is of (`source`), into the draft of the thread that was in front when it was asked for. Mac only:
+on another system there is no row. The server drops `source` when it saves the file, so
+`send::with_sources` puts it back, on every way of sending. A draft on disk keeps it.
 
-- One way per desktop behind `talia_native_client::snapshot::Desktop`, a file each under
-  `snapshot/`. `mac.rs`: `osascript` (the window list), `screencapture -l`, `sips` when the picture
-  is larger than the window. `portal.rs`: the screenshot portal on Wayland. X11 and Windows have
-  none, and no row in the palette.
-- The window picked on a Mac is checked against upstream's own code
-  (`tests/upstream/snapshot_window.mjs`). Asked from inside talia, its own windows are passed over;
-  the portal is then asked for its chooser, since its front window would be talia.
+- A way of taking it is behind `talia_native_client::snapshot::Desktop`. `mac.rs`: `osascript` (the
+  windows of the app in front), `screencapture -l`, `sips` when the picture is larger than the
+  window. A Wayland way (the screenshot portal) is not offered; it is kept on the branch
+  `wip/native2-snapshot-portal`.
+- The window picked is checked against upstream's own code (`tests/upstream/snapshot_window.mjs`).
+  Asked from inside talia, or with nothing but a sharing mark in front, the app behind is taken.
+- What goes to the agent with the picture, the program's name and the window's title, is on the
+  tile and whole above the opened picture.
+- A message that waits for an upload is taken back, with a notice, when a snapshot arrives, or
+  another picture that was added after the press: nothing leaves that was not seen.
+- One capture at a time. A picture file that a run left by ending mid-capture is swept at the
+  next start.
 - A Mac without Screen Recording is asked for it and its settings are opened.
 
-Missing: the settings page (and so the "enable" switch: the row is always there), the global
-shortcut, app text and the app's icon, sound and flash, the Niri, KDE, Hyprland and GNOME ways,
-bringing a portal picture down in size (`resizeLinuxCapture`).
+Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
+`source` when a sent message is rewound.
 
-Not verified: nothing here has taken a picture of a real screen. A person has to try it on a Mac
-(both the permission and the picture) and on a Wayland desktop.
+Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
+against a real window list. A person has to try both, and the permission, on a Mac.

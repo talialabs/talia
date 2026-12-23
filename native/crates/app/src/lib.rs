@@ -436,8 +436,11 @@ fn host_in(
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
-            let env = |name: &str| std::env::var(name).ok();
-            app.snapshots = talia_native_client::snapshot::desktop(&env).map(Into::into);
+            app.snapshots = talia_native_client::snapshot::desktop().map(Into::into);
+            if app.snapshots.is_some() {
+                let now = std::time::SystemTime::now();
+                talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
+            }
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.

@@ -6,18 +6,16 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::Refusal;
-use crate::send::Picture;
 
 pub mod mac;
-#[cfg(all(unix, not(target_os = "macos")))]
-pub mod portal;
 
 /// The most of a name, as the contract bounds it.
 const APP_NAME: usize = 255;
@@ -35,7 +33,7 @@ pub struct Taken {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
-    /// The person closed the system's chooser.
+    /// The person gave the capture up.
     #[error("Snapshot was cancelled.")]
     Cancelled,
     #[error("Your desktop did not allow the snapshot.")]
@@ -52,6 +50,10 @@ pub enum Failure {
 pub struct Ask {
     /// A folder of this app's own, for the file a program writes.
     pub folder: PathBuf,
+    /// A random id, for the name of that file.
+    pub id: String,
+    /// Set while the capture runs: the app takes no second one meanwhile. [`answer`] clears it.
+    pub running: Arc<AtomicBool>,
     /// This app, when the person asked from inside it: its windows are passed over.
     pub not_process: Option<u32>,
 }
@@ -68,27 +70,34 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
     }
 }
 
-/// The way of the system this app runs on; none where SnapShots are not supported (X11 and
-/// Windows).
+/// The way of the system this app runs on. A Mac only: no other system has SnapShots here.
 #[must_use]
-pub fn desktop(env: &dyn Fn(&str) -> Option<String>) -> Option<Box<dyn Desktop>> {
-    if cfg!(target_os = "macos") {
-        return Some(Box::new(mac::Mac::system()));
+pub fn desktop() -> Option<Box<dyn Desktop>> {
+    cfg!(target_os = "macos").then(|| Box::new(mac::Mac::system()) as Box<dyn Desktop>)
+}
+
+/// What the files a capture writes are called.
+const FILE: &str = "talia-snapshot-";
+/// Older than this, a capture's file belongs to no capture that still runs.
+const LEFT: Duration = Duration::from_secs(120);
+
+/// Removes the pictures that an earlier run of the app left in `folder` by ending in the middle
+/// of a capture.
+pub fn sweep(folder: &Path, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let ours = name.to_str().is_some_and(|name| {
+            name.starts_with(FILE) && Path::new(name).extension().is_some_and(|e| e == "png")
+        });
+        let written = entry.metadata().and_then(|data| data.modified()).ok();
+        let old = written.and_then(|at| now.duration_since(at).ok());
+        if ours && old.is_some_and(|old| old > LEFT) {
+            std::fs::remove_file(entry.path()).ok();
+        }
     }
-    linux(env)
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn linux(env: &dyn Fn(&str) -> Option<String>) -> Option<Box<dyn Desktop>> {
-    let set = |name: &str| env(name).is_some_and(|value| !value.is_empty());
-    let wayland = set("WAYLAND_DISPLAY") || env("XDG_SESSION_TYPE").as_deref() == Some("wayland");
-    let bus = env("DBUS_SESSION_BUS_ADDRESS").filter(|value| !value.is_empty())?;
-    wayland.then(|| Box::new(portal::Portal::at(bus)) as Box<dyn Desktop>)
-}
-
-#[cfg(not(all(unix, not(target_os = "macos"))))]
-fn linux(_: &dyn Fn(&str) -> Option<String>) -> Option<Box<dyn Desktop>> {
-    None
 }
 
 /// At most `most` UTF-16 units, as the contract counts, without half a character or a NUL.
@@ -147,7 +156,9 @@ pub fn source(taken: &Taken, captured_at: &str) -> Value {
 ///
 /// [`Action::SnapShot`]: crate::client::Action::SnapShot
 pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Value, Refusal> {
-    match desktop.take(ask) {
+    let taken = desktop.take(ask);
+    ask.running.store(false, Ordering::Release);
+    match taken {
         Ok(taken) => Ok(json!({
             "png": STANDARD.encode(&taken.png),
             "name": file_name(captured_at),
@@ -166,13 +177,21 @@ pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Val
     }
 }
 
-/// The picture of an answer, with what it was taken from.
+/// The picture of an answer, as it was taken: it is not yet brought to what the server takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shot {
+    pub name: String,
+    pub png: Vec<u8>,
+    pub source: Arc<Value>,
+}
+
 #[must_use]
-pub fn picture(answer: &Value) -> Option<Picture> {
-    let png = STANDARD.decode(answer["png"].as_str()?).ok()?;
-    let mut picture = Picture::new(answer["name"].as_str()?, png)?;
-    picture.source = Some(Arc::new(answer["source"].clone()));
-    Some(picture)
+pub fn shot(answer: &Value) -> Option<Shot> {
+    Some(Shot {
+        name: answer["name"].as_str()?.to_owned(),
+        png: STANDARD.decode(answer["png"].as_str()?).ok()?,
+        source: Arc::new(answer["source"].clone()),
+    })
 }
 
 /// The width and height in a PNG's header; none for what is not a PNG.

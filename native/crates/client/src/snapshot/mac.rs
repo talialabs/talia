@@ -2,7 +2,6 @@
 //! (`MacSnapShot.ts`, `ActiveWindow.ts`).
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -15,35 +14,55 @@ const LOOKUP_LIMIT: Duration = Duration::from_secs(5);
 const CAPTURE_LIMIT: Duration = Duration::from_secs(15);
 const HELPER_STRIP: f64 = 0.25;
 
-/// The windows on the screen, front to back, with the app that owns each, and the app in front.
+/// The windows of the app in front, front to back (`activeWindow.jxa.js`). Its one argument is a
+/// process to pass over: with it in front, or with nothing but a sharing mark in the app in front,
+/// the windows are those of the app behind. No other app's windows are printed, nor their titles
+/// read. A title with half a character in it is mended, or the whole answer could not be read.
 const LOOKUP: &str = r#"ObjC.import("CoreGraphics");
 ObjC.import("AppKit");
-function run() {
+function run(argv) {
+  const passed = Number(argv[0] || 0);
   const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  if (front.isNil()) return "";
   const list = $.CGWindowListCopyWindowInfo(
     $.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements,
     $.kCGNullWindowID,
   );
   $.CFMakeCollectable(list);
   const count = $.CFArrayGetCount(list);
-  const windows = [];
+  const all = [];
   for (let i = 0; i < count; i++) {
     const w = ObjC.castRefToObject($.CFArrayGetValueAtIndex(list, i));
     if (w.objectForKey("kCGWindowLayer").js !== 0) continue;
-    const pid = w.objectForKey("kCGWindowOwnerPID").js;
-    const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
-    const b = ObjC.deepUnwrap(w.objectForKey("kCGWindowBounds"));
-    windows.push({
-      id: w.objectForKey("kCGWindowNumber").js,
-      pid,
-      app: String((app.isNil() ? "" : app.localizedName.js) || ObjC.unwrap(w.objectForKey("kCGWindowOwnerName")) || ""),
-      bundle: String((app.isNil() ? "" : app.bundleIdentifier.js) || ""),
-      title: String(ObjC.unwrap(w.objectForKey("kCGWindowName")) || ""),
-      x: b.X, y: b.Y, width: b.Width, height: b.Height,
+    all.push({
+      w,
+      pid: w.objectForKey("kCGWindowOwnerPID").js,
+      b: ObjC.deepUnwrap(w.objectForKey("kCGWindowBounds")),
       alpha: w.objectForKey("kCGWindowAlpha").js,
     });
   }
-  return JSON.stringify({ front: front.isNil() ? 0 : front.processIdentifier, windows });
+  const text = (value) => String(value || "").replace(/\p{Surrogate}/gu, "\uFFFD");
+  const title = (one) => text(ObjC.unwrap(one.w.objectForKey("kCGWindowName")));
+  const seen = (one) => one.alpha > 0 && one.b.Width > 0 && one.b.Height > 0;
+  const mark = (one) => one.b.Width < 100 && one.b.Height < 28 && title(one) === "Window";
+  let pid = front.processIdentifier;
+  const own = all.filter((one) => one.pid === pid && seen(one));
+  if (pid === passed || (own.length > 0 && own.every(mark))) {
+    const behind = all.find((one) => one.pid !== passed && one.pid !== pid && seen(one) && !mark(one));
+    if (!behind) return "";
+    pid = behind.pid;
+  }
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  const windows = all.filter((one) => one.pid === pid).map((one) => ({
+    id: one.w.objectForKey("kCGWindowNumber").js,
+    pid,
+    app: text((app.isNil() ? "" : app.localizedName.js) || ObjC.unwrap(one.w.objectForKey("kCGWindowOwnerName"))),
+    bundle: text(app.isNil() ? "" : app.bundleIdentifier.js),
+    title: title(one),
+    x: one.b.X, y: one.b.Y, width: one.b.Width, height: one.b.Height,
+    alpha: one.alpha,
+  }));
+  return JSON.stringify({ front: pid, windows });
 }
 "#;
 
@@ -74,17 +93,23 @@ pub fn active_window(printed: &str, not: Option<u32>) -> Option<Window> {
         .filter(|w| w.width > 0.0 && w.height > 0.0)
         .collect();
     let mine = |pid: u64| not.is_some_and(|not| u64::from(not) == pid);
+    let mark = |w: &Window| w.title == "Window" && w.width < 100.0 && w.height < 28.0;
     let mut front = seen["front"].as_u64()?;
-    if mine(front) {
-        front = visible.iter().find(|w| !mine(w.pid))?.pid;
+    let mut own = visible.iter().filter(|w| w.pid == front).peekable();
+    let marks_only = own.peek().is_some() && own.all(mark);
+    if mine(front) || marks_only {
+        let behind = visible.iter();
+        front = behind
+            .filter(|w| w.pid != front)
+            .find(|w| !mine(w.pid) && !mark(w))?
+            .pid;
     }
     let of_app: Vec<&Window> = visible.iter().filter(|w| w.pid == front).collect();
     of_app
         .iter()
         .enumerate()
         .find(|(index, w)| {
-            let sharing_mark = w.title == "Window" && w.width < 100.0 && w.height < 28.0;
-            !sharing_mark
+            !mark(w)
                 && (!w.title.trim().is_empty()
                     || !of_app[index + 1..].iter().any(|under| strip_of(w, under)))
         })
@@ -166,18 +191,12 @@ impl Desktop for Mac {
     }
 
     fn take(&self, ask: &Ask) -> Result<Taken, Failure> {
-        let printed = run(
-            &self.osascript,
-            &["-l", "JavaScript", "-"],
-            LOOKUP,
-            LOOKUP_LIMIT,
-        )
-        .map_err(Failure::Failed)?;
+        let passed = ask.not_process.map(|pid| pid.to_string());
+        let mut args = vec!["-l", "JavaScript", "-"];
+        args.extend(passed.as_deref());
+        let printed = run(&self.osascript, &args, LOOKUP, LOOKUP_LIMIT).map_err(Failure::Failed)?;
         let window = active_window(&printed, ask.not_process).ok_or(Failure::NoWindow)?;
-        // A name of its own: a second capture may run before this one has read its file.
-        static TAKEN: AtomicU64 = AtomicU64::new(0);
-        let number = TAKEN.fetch_add(1, Ordering::Relaxed);
-        let name = format!("talia-snapshot-{}-{number}.png", std::process::id());
+        let name = format!("{}{}.png", super::FILE, ask.id);
         let file = ask.folder.join(name);
         let path = file
             .to_str()

@@ -179,20 +179,26 @@ impl Sending {
             Step::Pictures => {
                 let stored =
                     answer.and_then(|mut answer| answer.get_mut("attachments").map(Value::take));
-                let mut stored = stored.unwrap_or_else(|| json!([]));
-                // The server keeps the file; what a SnapShot says about it goes with the message,
-                // as the web app's upload store adds it.
-                for (at, picture) in self.message.pictures.iter().enumerate() {
-                    if let (Some(source), Some(kept)) = (&picture.source, stored.get_mut(at)) {
-                        kept["source"] = source.as_ref().clone();
-                    }
-                }
-                self.stored = Some(stored);
+                let stored = stored.unwrap_or_else(|| json!([]));
+                self.stored = Some(with_sources(stored, &self.message.pictures));
             }
             Step::Message => return false,
         }
         true
     }
+}
+
+/// What the server answered for the stored pictures, with what each SnapShot says about its own:
+/// the server keeps the file only, and the web app's upload store adds this to every way of
+/// sending.
+#[must_use]
+pub fn with_sources(mut stored: Value, pictures: &[Picture]) -> Value {
+    for (at, picture) in pictures.iter().enumerate() {
+        if let (Some(source), Some(kept)) = (&picture.source, stored.get_mut(at)) {
+            kept["source"] = source.as_ref().clone();
+        }
+    }
+    stored
 }
 
 pub(crate) fn upload(picture: &Picture) -> Value {

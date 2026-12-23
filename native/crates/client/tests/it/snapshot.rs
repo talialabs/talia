@@ -1,10 +1,16 @@
-//! SnapShots with the system stood in: scripts for the Mac's programs, and a bus and portal of
-//! the test's own for Linux. No picture of a screen is ever taken here.
+//! SnapShots with the system stood in by scripts in place of the Mac's programs. No picture of a
+//! screen is ever taken here.
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, SystemTime};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use talia_native_client::send::{LARGEST_PICTURE, Picture, with_sources};
 use talia_native_client::snapshot::mac::{Mac, active_window, smaller};
 use talia_native_client::snapshot::{self, Ask, Desktop, Failure};
 
@@ -116,6 +122,8 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
     let mac = mac(folder, &seen, &capture);
     let ask = Ask {
         folder: folder.to_owned(),
+        id: "window-1".to_owned(),
+        running: Arc::new(true.into()),
         not_process: Some(1),
     };
     let taken = mac.take(&ask).expect("taken");
@@ -131,25 +139,27 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
     let [lookup, capture, resize] = lines[..] else {
         panic!("three programs: {called}");
     };
-    assert_eq!(lookup, "-l JavaScript -");
+    assert_eq!(lookup, "-l JavaScript - 1", "this app is passed over");
     let file = capture
         .strip_prefix("-l 20 -o -x -t png ")
         .expect("capture");
     assert_eq!(resize, format!("-z 500 800 {file}"));
+    assert!(file.ends_with("talia-snapshot-window-1.png"), "{file}");
     assert!(Path::new(file).starts_with(folder));
     assert!(!Path::new(file).exists(), "no file is left");
     let asked = std::fs::read_to_string(folder.join("asked")).expect("asked");
     assert!(asked.contains("CGWindowListCopyWindowInfo"));
 
     let answer = snapshot::answer(&mac, &ask, "2026-01-02T03:04:05.006Z").expect("answer");
-    let picture = snapshot::picture(&answer).expect("picture");
-    assert_eq!(&*picture.name, "window-2026-01-02T03-04-05.006Z.png");
+    assert!(!ask.running.load(Ordering::Acquire), "it no longer runs");
+    let shot = snapshot::shot(&answer).expect("picture");
+    assert_eq!(shot.name, "window-2026-01-02T03-04-05.006Z.png");
     assert_eq!(
-        picture.source.as_deref(),
-        Some(&json!({
+        *shot.source,
+        json!({
             "kind": "snap-shot", "capturedAt": "2026-01-02T03:04:05.006Z",
             "appName": "Notes", "windowTitle": "Notes", "appIdentifier": "test.Notes",
-        }))
+        })
     );
 }
 
@@ -160,6 +170,8 @@ fn a_mac_that_cannot_take_it_says_so() {
     let seen = json!({ "front": 2, "windows": [window(20, 2, "Notes", "x", (800, 500))] });
     let ask = Ask {
         folder: folder.to_owned(),
+        id: "window-2".to_owned(),
+        running: Arc::new(true.into()),
         not_process: None,
     };
     let failing = mac(folder, &seen, "echo no >&2; exit 1");
@@ -170,208 +182,69 @@ fn a_mac_that_cannot_take_it_says_so() {
     );
     assert_eq!(failure.to_string(), "Could not capture the active window.");
 
+    // Nor is a file left when a later step fails.
+    let half = format!(
+        "for last; do :; done; cp {}/large.png \"$last\"; exit 1",
+        folder.display()
+    );
+    mac(folder, &seen, &half)
+        .take(&ask)
+        .expect_err("no picture");
+    assert!(!folder.join("talia-snapshot-window-2.png").exists());
+
     let empty = mac(folder, &json!({ "front": 2, "windows": [] }), "exit 0");
     assert!(matches!(empty.take(&ask), Err(Failure::NoWindow)));
 }
 
-#[cfg(not(target_os = "macos"))]
-mod portal {
-    use std::collections::HashMap;
-    use std::io::{BufRead as _, BufReader};
-    use std::process::{Child, Command, Stdio};
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+#[test]
+fn a_front_app_with_only_a_sharing_mark_gives_the_window_behind_it() {
+    let printed = json!({ "front": 2, "windows": [
+        window(10, 2, "Zoom", "Window", (66, 20)),
+        window(20, 3, "Notes", "Shopping", (800, 500)),
+    ] })
+    .to_string();
+    assert_eq!(active_window(&printed, None).map(|w| w.id), Some(20));
+}
 
-    use rune_dbus::{
-        CallContext, Connection, Decoder, EncodedBody, Interface, MatchRule, MethodError,
-        ObjectPath, Value, VarDict, dbus_properties,
-    };
-    use talia_native_client::snapshot::portal::Portal;
-    use talia_native_client::snapshot::{Ask, Desktop, Failure};
-
-    const PATH: &str = "/org/freedesktop/portal/desktop";
-    const WAIT: Duration = Duration::from_secs(10);
-
-    /// A bus of this test's own.
-    struct Bus(Child, String);
-
-    impl Drop for Bus {
-        fn drop(&mut self) {
-            self.0.kill().ok();
-            self.0.wait().ok();
-        }
+#[test]
+fn a_file_an_ended_run_left_is_swept() {
+    let home = tempfile::tempdir().expect("folder");
+    let folder = home.path();
+    for name in [
+        "talia-snapshot-window-1.png",
+        "talia-snapshot.txt",
+        "other.png",
+    ] {
+        std::fs::write(folder.join(name), "x").expect("write");
     }
+    let left = |folder: &Path| std::fs::read_dir(folder).expect("folder").count();
+    // One that may still be being written stays.
+    snapshot::sweep(folder, SystemTime::now());
+    assert_eq!(left(folder), 3);
+    snapshot::sweep(folder, SystemTime::now() + Duration::from_secs(3600));
+    assert_eq!(left(folder), 2);
+    assert!(!folder.join("talia-snapshot-window-1.png").exists());
+}
 
-    fn bus(folder: &std::path::Path) -> Option<Bus> {
-        let mut child = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
-            .arg(format!("--address=unix:path={}/bus", folder.display()))
-            .stdout(Stdio::piped())
-            .spawn()
-            .ok()?;
-        let mut address = String::new();
-        BufReader::new(child.stdout.take()?)
-            .read_line(&mut address)
-            .ok()?;
-        Some(Bus(child, address.trim().to_owned()))
-    }
+#[test]
+fn what_a_snapshot_says_goes_along_with_what_the_server_stored() {
+    let mut picture = Picture::new("window.png", png(1, 1)).expect("picture");
+    let plain = Picture::new("a.png", png(1, 1)).expect("picture");
+    picture.source = Some(Arc::new(json!({"kind": "snap-shot"})));
+    let stored = json!([{"id": "a"}, {"id": "b"}]);
+    assert_eq!(
+        with_sources(stored, &[plain, picture]),
+        json!([{"id": "a"}, {"id": "b", "source": {"kind": "snap-shot"}}])
+    );
+}
 
-    /// Whether the chooser was asked for, and which target.
-    type Asked = (bool, Option<u32>);
-
-    /// What the portal is like, and what it was asked.
-    #[derive(Clone)]
-    struct Screenshot {
-        version: u32,
-        status: u32,
-        uri: String,
-        asked: Arc<Mutex<Vec<Asked>>>,
-    }
-
-    impl Interface for Screenshot {
-        fn name(&self) -> &'static str {
-            "org.freedesktop.portal.Screenshot"
-        }
-
-        fn call(
-            &self,
-            ctx: &CallContext<'_>,
-            member: &str,
-            args: &mut Decoder<'_>,
-        ) -> Result<EncodedBody, MethodError> {
-            if member != "Screenshot" {
-                return Err(MethodError::unknown_method(member));
-            }
-            let failed = |error: rune_dbus::Error| MethodError::failed(error.to_string());
-            let _parent: String = rune_dbus::DbusDecode::decode(args).map_err(failed)?;
-            let options: VarDict = rune_dbus::DbusDecode::decode(args).map_err(failed)?;
-            let bool_of = |name: &str| {
-                let value = options.get(name).cloned();
-                value.and_then(|value| bool::try_from(value).ok())
-            };
-            let target = options.get("target").cloned();
-            let target = target.and_then(|value| u32::try_from(value).ok());
-            let asked = (bool_of("interactive").unwrap_or(false), target);
-            self.asked.lock().expect("lock").push(asked);
-            let handle = format!(
-                "{PATH}/request/test/{}",
-                self.asked.lock().expect("lock").len()
-            );
-            let results = HashMap::from([("uri", Value::from(self.uri.clone()))]);
-            ctx.conn
-                .emit_signal(
-                    None,
-                    &handle,
-                    "org.freedesktop.portal.Request",
-                    "Response",
-                    &(self.status, results),
-                )
-                .map_err(failed)?;
-            let handle = ObjectPath::try_from(handle).map_err(|_| MethodError::failed("path"))?;
-            Ok(EncodedBody::encode(&(handle,))?)
-        }
-
-        dbus_properties! {
-            self,
-            get: {
-                "version": "u" => Ok::<_, MethodError>(self.version),
-                "AvailableTargets": "u" => Ok::<_, MethodError>(8_u32),
-            }
-        }
-    }
-
-    /// Serves the portal until dropped.
-    struct Served(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
-
-    impl Drop for Served {
-        fn drop(&mut self) {
-            self.0.store(true, Ordering::Relaxed);
-            if let Some(thread) = self.1.take() {
-                thread.join().ok();
-            }
-        }
-    }
-
-    fn serve(address: &str, portal: Screenshot) -> Served {
-        let connection = Connection::connect_address(address, WAIT).expect("connect");
-        connection
-            .request_name("org.freedesktop.portal.Desktop", 0, WAIT)
-            .expect("name");
-        connection.serve_at(PATH, portal);
-        let never = connection
-            .subscribe(MatchRule::signal().member("Never"), WAIT)
-            .expect("subscribe");
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopped = Arc::clone(&stop);
-        let thread = std::thread::spawn(move || {
-            while !stopped.load(Ordering::Relaxed) {
-                // Calls are answered while it waits.
-                connection
-                    .wait_signal(never, Some(Duration::from_millis(20)), None)
-                    .ok();
-            }
-        });
-        Served(stop, Some(thread))
-    }
-
-    #[test]
-    fn the_portal_is_asked_for_the_front_window_or_for_its_chooser() {
-        let home = tempfile::tempdir().expect("folder");
-        let Some(bus) = bus(home.path()) else {
-            eprintln!("no dbus-daemon here: the portal is not tried");
-            return;
-        };
-        let file = home.path().join("a picture.png");
-        std::fs::write(&file, super::png(4, 3)).expect("write");
-        let uri = format!("file://{}", file.display()).replace(' ', "%20");
-        let portal = Screenshot {
-            version: 3,
-            status: 0,
-            uri,
-            asked: Arc::default(),
-        };
-        let desktop = Portal::at(bus.1.clone());
-        let from_outside = Ask {
-            folder: home.path().to_owned(),
-            not_process: None,
-        };
-        let from_here = Ask {
-            not_process: Some(1),
-            ..from_outside.clone()
-        };
-        {
-            let _served = serve(&bus.1, portal.clone());
-            let taken = desktop.take(&from_outside).expect("taken");
-            assert_eq!(taken.png, super::png(4, 3));
-            desktop.take(&from_here).expect("taken");
-            assert!(file.exists(), "the portal's file is left to it");
-        }
-        {
-            let older = Screenshot {
-                version: 2,
-                ..portal.clone()
-            };
-            let _served = serve(&bus.1, older);
-            desktop.take(&from_outside).expect("taken");
-        }
-        let asked = portal.asked.lock().expect("lock").clone();
-        assert_eq!(asked, [(false, Some(8)), (true, None), (true, None)]);
-        for (status, words) in [
-            (1, "Snapshot was cancelled."),
-            (2, "Your desktop did not allow the snapshot."),
-        ] {
-            let _served = serve(
-                &bus.1,
-                Screenshot {
-                    status,
-                    ..portal.clone()
-                },
-            );
-            let failure = desktop.take(&from_here).expect_err("no picture");
-            assert_eq!(failure.to_string(), words);
-        }
-        let none = desktop.take(&from_here).expect_err("no portal");
-        assert!(matches!(none, Failure::Failed(_)), "{none:?}");
-    }
+#[test]
+fn a_picture_past_the_server_s_limit_is_still_handed_on_to_be_shrunk() {
+    let mut large = png(3000, 2000);
+    large.resize(LARGEST_PICTURE + 1, 0);
+    let answer = json!({
+        "png": STANDARD.encode(&large), "name": "window.png", "source": {"kind": "snap-shot"},
+    });
+    let shot = snapshot::shot(&answer).expect("picture");
+    assert_eq!(shot.png.len(), LARGEST_PICTURE + 1);
 }

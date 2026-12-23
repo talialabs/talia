@@ -12,6 +12,7 @@ use crate::app::file_tools::Zoomed;
 use crate::app::notices::Notice;
 use crate::app::viewer::{Open, Origin};
 use crate::app::{App, Main};
+use crate::attachments;
 use crate::look::{Look, SMALL, TINY};
 use crate::{draw_view, file_tools_view, icons, pane_view};
 
@@ -55,12 +56,32 @@ fn dialog(look: &Look, main: &Main) -> Option<El> {
                 }
             })
             .child(bar(look, main, open))
+            .children(snap_shot(look, main, open))
             .child(match &open.drawing {
                 Some(drawing) => draw_view::stage(look, open, drawing).key("drawing-stage"),
                 None => stage(main, open).key(format!("stage-{}", open.at)),
             })
             .children((open.entries.len() > 1).then(|| strip(look, open)))
             .label(format!("Expanded image preview: {}", entry.name)),
+    )
+}
+
+/// What a snapshot of the message being written says about itself, whole: it goes to the agent.
+fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
+    let Origin::Draft(bytes) = &open.entry().origin else {
+        return None;
+    };
+    let (app, title) = attachments::named(main.draft_source(bytes)?);
+    Some(
+        col()
+            .key("snap-shot-source")
+            .w_full()
+            .padding(10.0)
+            .radius(12.0)
+            .fill(look.panel)
+            .on_press(|_: &mut App| {})
+            .child(text(app).font(SMALL).color(look.text))
+            .child(text(title).font(SMALL).color(look.muted)),
     )
 }
 

@@ -4,6 +4,8 @@
 //! writing it smaller takes long, so a window does it on a thread of its own, one at a time and in
 //! the order the pictures were given.
 
+use serde_json::Value;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use rune::Waker;
@@ -18,6 +20,7 @@ struct Job {
     name: String,
     bytes: Vec<u8>,
     resize: bool,
+    source: Option<Arc<Value>>,
 }
 
 struct Made {
@@ -51,8 +54,10 @@ impl Worker {
                 let made = Made {
                     tag: job.tag,
                     // A decoder that gives up must not leave a message waiting for ever.
-                    picture: std::panic::catch_unwind(|| ready(&job.name, job.bytes, job.resize))
-                        .unwrap_or(None),
+                    picture: std::panic::catch_unwind(|| {
+                        ready(&job.name, job.bytes, job.resize, job.source)
+                    })
+                    .unwrap_or(None),
                     name: job.name,
                 };
                 if answer.send(made).is_err() {
@@ -66,11 +71,12 @@ impl Worker {
 }
 
 /// The picture to attach. None where it cannot be brought to what the server takes.
-fn ready(name: &str, bytes: Vec<u8>, resize: bool) -> Option<Picture> {
-    match fit(&bytes, resize)? {
+fn ready(name: &str, bytes: Vec<u8>, resize: bool, source: Option<Arc<Value>>) -> Option<Picture> {
+    let picture = match fit(&bytes, resize)? {
         Fit::Changed(smaller) => Picture::new(name, smaller),
         Fit::Same => Picture::new(name, bytes),
-    }
+    };
+    picture.map(|picture| Picture { source, ..picture })
 }
 
 /// Whether the picture has to be read and written again.
@@ -111,13 +117,24 @@ impl Main {
         waiting.filter(|(_, of)| of == thread).count()
     }
 
+    /// The number of the last picture that was begun beside the window.
+    pub(super) fn pictures_begun(&self) -> u64 {
+        self.field.coming.tags
+    }
+
     /// The thread's message is given up: what is still being made is not wanted.
     pub(super) fn forget_coming(&mut self, thread: &str) {
         self.field.coming.waiting.retain(|(_, of)| of != thread);
     }
 
     /// Puts a picture into the message of `thread`, at once or as soon as it is made ready.
-    pub(crate) fn take_picture(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
+    pub(crate) fn take_picture(
+        &mut self,
+        thread: &str,
+        name: &str,
+        bytes: Vec<u8>,
+        source: Option<Arc<Value>>,
+    ) {
         if !self.room_for(thread) {
             return;
         }
@@ -139,10 +156,11 @@ impl Main {
                 name,
                 bytes,
                 resize,
+                source,
             });
             return;
         }
-        match ready(name, bytes, resize) {
+        match ready(name, bytes, resize, source) {
             Some(picture) => self.put_picture(thread, picture),
             None => self.notice = Some(cannot(name)),
         }
@@ -162,8 +180,15 @@ impl Main {
             heard = true;
             match made.picture {
                 Some(picture) => {
-                    // A message that waits for it goes with it.
-                    self.held_gets(&thread, &picture);
+                    // A message that waits for it goes with it, if the person had added it when
+                    // they pressed. A snapshot is never taken along: they have not seen it.
+                    if picture.source.is_some() || self.added_since_sent(&thread, made.tag) {
+                        let why = "A picture was added after you pressed send. Look at it, then \
+                                   send again.";
+                        self.take_back_held(&thread, why);
+                    } else {
+                        self.held_gets(&thread, &picture);
+                    }
                     self.put_picture(&thread, picture);
                 }
                 None => {

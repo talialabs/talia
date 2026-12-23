@@ -4,6 +4,7 @@
 //! [`client::snapshot`]: talia_native_client::snapshot
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::privacy::{self, Permission};
 use talia_native_client::client::Action;
@@ -13,20 +14,37 @@ use super::{App, Main, Notice};
 
 const FAILED: &str = "Snapshot failed";
 
+const LATE: &str = "A snapshot arrived after you pressed send. Look at it, then send again.";
+
 impl App {
     /// Takes a picture for the thread in front; the answer comes when the system has taken it.
     pub fn take_snapshot(&mut self) {
         let (Some(desktop), captured_at) = (self.snapshots.clone(), self.now) else {
             return;
         };
-        if let Some(main) = self.main_mut() {
-            main.take_snapshot(desktop, talia_native_client::usage::iso(captured_at));
+        let running = Arc::clone(&self.capturing);
+        // One at a time.
+        if running.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let asked = self.main_mut().is_some_and(|main| {
+            let at = talia_native_client::usage::iso(captured_at);
+            main.take_snapshot(desktop, at, Arc::clone(&running))
+        });
+        if !asked {
+            running.store(false, Ordering::Release);
         }
     }
 }
 
 impl Main {
-    fn take_snapshot(&mut self, desktop: Arc<dyn Desktop>, captured_at: String) {
+    /// False when nothing was asked for.
+    fn take_snapshot(
+        &mut self,
+        desktop: Arc<dyn Desktop>,
+        captured_at: String,
+        running: Arc<AtomicBool>,
+    ) -> bool {
         if desktop.needs_screen_recording()
             && !privacy::status(Permission::ScreenRecording).is_granted()
         {
@@ -37,18 +55,20 @@ impl Main {
                 Err(_) => "Allow talia to record the screen in System Settings, then restart it.",
             };
             self.notify(Notice::error(FAILED).text(why));
-            return;
+            return false;
         }
         // The thread that is in front now gets it, wherever the person is by then.
         if self.thread_id().is_none() {
             self.new_thread_here();
         }
         let Some(thread) = self.thread_id().map(str::to_owned) else {
-            self.notify(Notice::error("Snapshot taken, but no project is available"));
-            return;
+            self.notify(Notice::error(FAILED).text("No project is available for a snapshot."));
+            return false;
         };
         let ask = Ask {
             folder: std::env::temp_dir(),
+            id: self.new_id("window"),
+            running,
             not_process: Some(std::process::id()),
         };
         let action = move |number| Action::SnapShot {
@@ -60,6 +80,7 @@ impl Main {
         self.ask_client(action, move |main, answer| {
             main.snapshot_taken(&thread, answer);
         });
+        true
     }
 
     fn snapshot_taken(
@@ -67,22 +88,24 @@ impl Main {
         thread: &str,
         answer: Result<serde_json::Value, talia_native_client::Refusal>,
     ) {
-        match answer {
-            Ok(answer) => {
-                // The person was at another app, or at the system's chooser.
-                rune_notify::bring_to_front();
-                match snapshot::picture(&answer) {
-                    Some(picture) => self.attach_to(thread, picture),
-                    None => {
-                        let why = "The picture is too large to attach.";
-                        self.notify(Notice::error(FAILED).text(why));
-                    }
-                }
+        let failed = match answer {
+            Ok(answer) => snapshot::shot(&answer).ok_or_else(|| {
+                let why = "Could not capture the active window.";
+                why.to_owned()
+            }),
+            Err(refusal) if refusal.tag == "cancelled" => return,
+            Err(refusal) => Err(refusal.text),
+        };
+        // The person was at another app.
+        rune_notify::bring_to_front();
+        match failed {
+            Ok(shot) => {
+                // A message sent off before it came does not take it along unseen.
+                self.take_back_held(thread, LATE);
+                self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
             }
-            Err(refusal) if refusal.tag == "cancelled" => {}
-            Err(refusal) => {
-                rune_notify::bring_to_front();
-                self.notify(Notice::error(FAILED).text(refusal.text));
+            Err(why) => {
+                self.notify(Notice::error(FAILED).text(why));
             }
         }
     }

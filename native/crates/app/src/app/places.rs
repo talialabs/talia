@@ -770,7 +770,7 @@ impl Main {
         if kind == FileKind::File {
             self.attach_file_to(thread, name, bytes);
         } else {
-            self.take_picture(thread, name, bytes);
+            self.take_picture(thread, name, bytes, None);
         }
     }
 
