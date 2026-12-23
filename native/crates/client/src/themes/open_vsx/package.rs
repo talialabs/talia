@@ -2,7 +2,7 @@
 //! directory is checked before anything is unpacked, nothing is written to the disk, and only the
 //! files its own manifest and its themes name are read.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 
 use flate2::read::DeflateDecoder;
@@ -14,6 +14,8 @@ use super::super::{Refused, Theme, id_from_name, refused, vscode};
 use super::{Extension, contributions, license_matches, plist};
 
 const LARGEST_FILE: usize = 256 * 1024;
+/// Data that cannot be packed grows by a few bytes.
+const LARGEST_PACKED: u64 = LARGEST_FILE as u64 + 4 * 1024;
 const MOST_ENTRIES: usize = 5_000;
 const MOST_UNPACKED: u64 = 100 * 1024 * 1024;
 const MOST_RATIO: u64 = 200;
@@ -124,7 +126,8 @@ impl Package<'_> {
             ));
         };
         let too_large = || refused(format!("{described} is too large."));
-        if entry.size > LARGEST_FILE as u64 {
+        // No packer makes a file longer than it was; empty blocks would only cost time.
+        if entry.size > LARGEST_FILE as u64 || entry.packed > LARGEST_PACKED {
             return too_large();
         }
         let unopened =
@@ -246,6 +249,29 @@ const ALSO_USED: [&str; 3] = [
 
 const LINK: &str = "textLink.foreground";
 
+/// What a theme takes of a token rule: a rule may hold anything, of any size.
+pub(super) fn rule(value: &Value) -> Option<Value> {
+    let settings = value.get("settings")?.as_object()?;
+    let mut kept = Map::new();
+    for key in ["foreground", "fontStyle"] {
+        if let Some(one) = settings.get(key).filter(|one| one.is_string()) {
+            kept.insert(key.to_owned(), one.clone());
+        } else if settings.contains_key(key) {
+            // It still wins over the rules before it.
+            kept.insert(key.to_owned(), Value::Null);
+        }
+    }
+    let scope = match value.get("scope") {
+        Some(Value::Array(all)) => {
+            Value::Array(all.iter().filter(|one| one.is_string()).cloned().collect())
+        }
+        Some(scope @ Value::String(_)) => scope.clone(),
+        None => return Some(json!({"settings": kept})),
+        Some(_) => Value::Null,
+    };
+    Some(json!({"scope": scope, "settings": kept}))
+}
+
 /// `sanitizeThemeObject`: what of a theme's file is looked at.
 fn sanitized(value: &Map<String, Value>) -> Map<String, Value> {
     let mut kept = Map::new();
@@ -268,7 +294,7 @@ fn sanitized(value: &Map<String, Value>) -> Map<String, Value> {
     kept.insert("colors".to_owned(), Value::Object(colors));
     match value.get("tokenColors") {
         Some(Value::Array(rules)) => {
-            let rules = rules.iter().take(MOST_RULES).cloned().collect();
+            let rules = rules.iter().take(MOST_RULES).filter_map(rule).collect();
             kept.insert("tokenColors".to_owned(), Value::Array(rules));
         }
         Some(Value::String(path)) if !path.trim().is_empty() => {
@@ -288,24 +314,23 @@ pub(super) fn object(source: &str, described: &str) -> Result<Map<String, Value>
     }
 }
 
+/// The files read so far. Only their names are kept: a chain of includes is read again for every
+/// theme, so that memory holds one chain and never one for each file of the package.
 #[derive(Default)]
-struct Loaded {
-    themes: HashMap<String, Map<String, Value>>,
-    text_mate: HashMap<String, Vec<Value>>,
-    files: usize,
-}
+struct Loaded(HashSet<String>);
 
 impl Loaded {
-    fn count(&mut self) -> Result<(), Refused> {
-        self.files += 1;
-        if self.files > MOST_FILES {
+    fn count(&mut self, path: &str) -> Result<(), Refused> {
+        self.0.insert(path.to_owned());
+        if self.0.len() > MOST_FILES {
             return refused("That extension references too many theme files.");
         }
         Ok(())
     }
 }
 
-/// `loadThemeObject`: a theme's file with what it includes.
+/// `loadThemeObject`: a theme's file with what it includes. The web app keeps what it read, and a
+/// chain that starts at a kept file may be longer than [`DEEPEST_INCLUDE`]; here it may not.
 fn load(
     package: &Package<'_>,
     path: &str,
@@ -318,24 +343,14 @@ fn load(
     if ancestors.iter().any(|one| one == path) {
         return refused("Theme includes contain a cycle.");
     }
-    if let Some(held) = loaded.themes.get(path) {
-        return Ok(held.clone());
-    }
-    loaded.count()?;
+    loaded.count(path)?;
     let mut value = sanitized(&object(&package.text(path, path)?, path)?);
     if let Some(Value::String(named)) = value.get("tokenColors") {
         let at = normalized(named, path)?;
-        let rules = match loaded.text_mate.get(&at) {
-            Some(held) => held.clone(),
-            None => {
-                loaded.count()?;
-                let rules = plist::token_rules(&package.text(&at, &at)?);
-                let mut rules = rules.ok_or_else(|| Refused("not a TextMate theme".to_owned()))?;
-                rules.truncate(MOST_RULES);
-                loaded.text_mate.insert(at, rules.clone());
-                rules
-            }
-        };
+        loaded.count(&at)?;
+        let rules = plist::token_rules(&package.text(&at, &at)?);
+        let mut rules = rules.ok_or_else(|| Refused("not a TextMate theme".to_owned()))?;
+        rules.truncate(MOST_RULES);
         // VS Code takes the rule without a scope for the editor's colour of words.
         let unscoped = rules.iter().rev().find(|rule| {
             let scope = rule.get("scope");
@@ -348,38 +363,31 @@ fn load(
         {
             colors.insert("editor.foreground".to_owned(), json!(color));
         }
+        let rules = rules.iter().filter_map(rule).collect();
         value.insert("tokenColors".to_owned(), Value::Array(rules));
     }
     let Some(include) = value.get("include").and_then(Value::as_str) else {
-        loaded.themes.insert(path.to_owned(), value.clone());
         return Ok(value);
     };
     let at = normalized(include, path)?;
     ancestors.push(path.to_owned());
     let base = load(package, &at, loaded, ancestors);
     ancestors.pop();
-    let base = base?;
-    let mut merged = base.clone();
-    for (key, one) in &value {
-        merged.insert(key.clone(), one.clone());
-    }
+    let mut base = base?;
     let mut colors = Map::new();
-    for from in [&base, &value] {
-        if let Some(more) = from.get("colors").and_then(Value::as_object) {
-            colors.extend(more.clone());
+    // Later rules win ties, so the including theme's follow its base's.
+    let mut rules = Vec::new();
+    for from in [&mut base, &mut value] {
+        if let Some(Value::Object(more)) = from.remove("colors") {
+            colors.extend(more);
+        }
+        if let Some(Value::Array(more)) = from.remove("tokenColors") {
+            rules.extend(more);
         }
     }
-    merged.insert("colors".to_owned(), Value::Object(colors));
-    // Later rules win ties, so the including theme's follow its base's.
-    let rules: Vec<Value> = [&base, &value]
-        .iter()
-        .filter_map(|from| from.get("tokenColors").and_then(Value::as_array))
-        .flatten()
-        .cloned()
-        .collect();
-    merged.insert("tokenColors".to_owned(), Value::Array(rules));
-    loaded.themes.insert(path.to_owned(), merged.clone());
-    Ok(merged)
+    value.insert("colors".to_owned(), Value::Object(colors));
+    value.insert("tokenColors".to_owned(), Value::Array(rules));
+    Ok(value)
 }
 
 fn short_hash(value: &str) -> String {
