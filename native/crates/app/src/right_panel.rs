@@ -100,6 +100,12 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             None => el(),
         }
     };
+    let actions = match shown {
+        Some(Surface::Side(thread)) if !listing && main.side_chat(thread).is_some() => {
+            Some(crate::forks_view::side_actions(look, main, thread))
+        }
+        _ => None,
+    };
     col()
         .w(wide + GAP)
         .h_full()
@@ -111,7 +117,8 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .items_end()
                 .window_drag()
                 .children(tabs)
-                .child(adds),
+                .child(adds)
+                .children(actions),
         )
         .child(
             col()

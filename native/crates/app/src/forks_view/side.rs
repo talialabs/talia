@@ -1,7 +1,7 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
 //! with its own field (`SideThreadPane`).
 
-use rune::{Color, El, GrowthSpec, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
+use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::timeline::Row;
@@ -13,6 +13,9 @@ use crate::rows::{self, Shown};
 use crate::{icons, thread};
 
 mod ask;
+
+/// How far the web app keeps the side chat's words and field from the panel's sides.
+const INSET: f32 = 2.0 * COLUMN_PAD;
 
 /// The card's "Side chats", which a thread without them does not have.
 pub fn section(look: &Look, main: &Main) -> Option<El> {
@@ -124,49 +127,66 @@ pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         conversation(main, dark, chat, thread)
     };
     frame
-        .child(head(look, main, thread))
+        .children(question(look, main, thread))
+        .child(context(look, main))
         .child(read)
         .children(ask::card(look, main, thread))
         .child(field(look, main, chat, thread))
 }
 
-/// What can be done with the side chat as a whole, or the question whether to delete it.
-fn head(look: &Look, main: &Main, thread: &str) -> El {
+/// Whose side chat this is, above what was said in it.
+fn context(look: &Look, main: &Main) -> El {
+    let title = main.thread_row().map_or("", |row| row.title.as_str());
+    row()
+        .key("side-context")
+        .px(INSET)
+        .py(8.0)
+        .gap(4.0)
+        .items_center()
+        .child(text("Context from").font(TINY).color(look.muted))
+        .child(text(title).font(TINY).color(look.muted).truncate())
+}
+
+/// Whether to delete the side chat, while that is asked.
+fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
+    if main.side_delete_asked() != Some(thread) {
+        return None;
+    }
+    let title = { main.view.shell.thread(thread) }.map_or("", |row| row.title.as_str());
+    let words =
+        format!("Delete side chat \"{title}\"? This permanently clears its conversation history.");
+    let asked = text(words).font(SMALL).color(look.text).wrap().grow(1.0);
+    let keep = plain(look, "keep-side", "Cancel", look.text).on_press(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.keep_side();
+        }
+    });
+    let delete =
+        plain(look, "delete-side-confirm", "Delete", look.failed).on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.delete_side();
+            }
+        });
     let line = row()
-        .key("side-head")
-        .px(12.0)
+        .key("side-question")
+        .px(INSET)
         .pt(8.0)
         .gap(6.0)
         .items_center();
-    if main.side_delete_asked() == Some(thread) {
-        let title = { main.view.shell.thread(thread) }.map_or("", |row| row.title.as_str());
-        let words = format!(
-            "Delete side chat \"{title}\"? This permanently clears its conversation history."
-        );
-        let asked = text(words).font(SMALL).color(look.text).wrap().grow(1.0);
-        let keep = plain(look, "keep-side", "Cancel", look.text).on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_side();
-            }
-        });
-        let delete =
-            plain(look, "delete-side-confirm", "Delete", look.failed).on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.delete_side();
-                }
-            });
-        return line.child(asked).child(keep).child(delete);
-    }
+    Some(line.child(asked).child(keep).child(delete))
+}
+
+/// What can be done with the side chat as a whole, at the end of the panel's row of tabs.
+pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
     let can = main.side_written(thread);
-    let ink = if can { look.text } else { look.muted };
-    let added = plain(look, "add-to-chat", "Add to chat", ink)
+    let adds = thread.to_owned();
+    let added = sign(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS)
         .help(if can {
             "Adds this side chat to the main thread's next message."
         } else {
             "Available after the first message."
         })
         .aria_disabled(!can);
-    let adds = thread.to_owned();
     let added = if can {
         added.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -177,23 +197,34 @@ fn head(look: &Look, main: &Main, thread: &str) -> El {
         added.opacity(0.6)
     };
     let deletes = thread.to_owned();
-    let delete = el()
-        .key("delete-side")
-        .role("button")
-        .focusable(true)
-        .label("Delete side chat")
+    let delete = sign(look, "delete-side", "Delete side chat", &icons::TRASH)
         .help("Delete side chat")
-        .size(28.0, 28.0)
-        .center()
-        .radius(8.0)
-        .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.ask_delete_side(&deletes);
             }
-        })
-        .child(icon(&icons::TRASH, 13.0).color(look.muted));
-    line.justify_end().child(added).child(delete)
+        });
+    row()
+        .key("side-actions")
+        .grow(1.0)
+        .justify_end()
+        .mb(4.0)
+        .gap(4.0)
+        .child(added)
+        .child(delete)
+}
+
+/// A button of a sign alone.
+fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
+    el().key(key)
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .size(28.0, 28.0)
+        .center()
+        .radius(8.0)
+        .hover_fill(look.hover)
+        .child(icon(icon_of, 14.0).color(look.muted))
 }
 
 /// A button of words.
@@ -228,7 +259,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
         .role("log")
         .label("Side chat conversation")
         .w_full()
-        .px(16.0)
+        .px(INSET)
         .pb(16.0)
         .selection_group(true)
         .growth(GrowthSpec::default())
@@ -288,7 +319,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let typed = thread.to_owned();
     let input = TextArea::new(&chat.field)
         .label("Side chat message")
-        .placeholder("Message")
+        .placeholder("Ask anything...")
         .plain()
         .width(None)
         .auto_grow(1, 8)
@@ -317,7 +348,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let button = action(look, main, chat, thread);
     row()
         .key("side-composer")
-        .mx(12.0)
+        .mx(INSET)
         .mb(12.0)
         .mt(6.0)
         .pl(6.0)
