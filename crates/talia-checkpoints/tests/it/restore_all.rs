@@ -445,7 +445,7 @@ async fn a_folder_that_is_made_anew_goes_back_alone() {
 async fn a_folder_that_is_made_anew_does_not_go_back_twice_after_a_kill() {
     let is_marked = "[ -e {root}/hang ] && git -C {root}/two for-each-ref | grep -q -- -done-";
     let script = format!(
-        "case \"$* \" in *\"/two \"*\" update-ref --stdin \"*) if {is_marked}; then rm {{root}}/hang; exec sleep 600; fi;; esac"
+        "case \"$* \" in *\"/two \"*\"update-ref --stdin \"*) if {is_marked}; then rm {{root}}/hang; exec sleep 600; fi;; esac"
     );
     let three = Arc::new(Three::new(&script).await);
     assert!(three.undo().await.unwrap());
