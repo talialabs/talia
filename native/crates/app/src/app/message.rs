@@ -3,12 +3,21 @@
 use super::*;
 
 impl Main {
-    /// What the button beside the field does: the next question, or the message.
+    /// Says this of a thread where it is about that thread: over its field now if it is open, and
+    /// otherwise when it is opened, for as long as the words it is about are there.
+    pub(super) fn say_of(&mut self, thread: &str, said: String) {
+        if self.thread_id() == Some(thread) {
+            self.notice = Some(said);
+        } else {
+            self.doubts.insert(thread.to_owned(), said);
+        }
+    }
+
     /// Says why a message is in its field again, and does not call it unsent when the server may
     /// have it.
     pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
         if !maybe_arrived {
-            self.notice = Some(format!("Not sent. {reason}"));
+            self.say_of(thread, format!("Not sent. {reason}"));
             return;
         }
         let said = format!(
@@ -16,7 +25,7 @@ impl Main {
              send it again."
         );
         self.doubts.insert(thread.to_owned(), said.clone());
-        self.notice = Some(said);
+        self.say_of(thread, said);
     }
 
     /// Puts a message that did not arrive back into its thread's field.
@@ -48,6 +57,9 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        if self.dictation_takes_send(queue) {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -67,6 +79,10 @@ impl Main {
         let attached = !self.pictures().is_empty() || !self.files().is_empty();
         // A message waits until the server has its files.
         if text.is_empty() && !attached || !self.files_ready() {
+            return;
+        }
+        // A thread that moved away, or is moving, takes no messages here.
+        if self.handoff_closes_composer() {
             return;
         }
         // Nothing works in a folder whose repository is not there yet.

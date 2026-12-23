@@ -177,6 +177,8 @@ impl Check {
 pub struct Abilities {
     pub actions: Vec<String>,
     pub merge_methods: Vec<String>,
+    pub update_methods: Vec<String>,
+    pub delete_branch: Option<bool>,
     /// The host has stacks of pull requests, and merges them.
     pub stacks: bool,
     pub stack_actions: bool,
@@ -226,6 +228,10 @@ pub struct Detail {
     pub auto_merge_enabled: Option<bool>,
     pub auto_merge_method: Option<String>,
     pub merge_queue: Option<Queued>,
+    /// `behind`, `up-to-date`, where the host compared it with its base.
+    pub base_comparison: Option<String>,
+    pub behind_by: Option<u64>,
+    pub workflow_approvals_required: Option<u64>,
 }
 
 impl Detail {

@@ -33,11 +33,13 @@ use crate::background_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::palette_scenes;
@@ -55,6 +57,7 @@ use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -89,6 +92,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_review_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -155,8 +159,43 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("account-chatgpt", |app| {
+        sign_in_scenes::chatgpt(app, false, true)
+    }),
+    ("account-chatgpt-out", |app| {
+        sign_in_scenes::chatgpt(app, true, false)
+    }),
+    ("accounts", |app| sign_in_scenes::accounts(app, false)),
+    ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("workflows", |app| {
+        workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-dark", |app| {
+        workflows_scenes::page(app, true, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-paused", |app| {
+        workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
+    }),
+    ("workflows-question", |app| {
+        workflows_scenes::question(app, false)
+    }),
+    ("workflows-question-dark", |app| {
+        workflows_scenes::question(app, true)
+    }),
+    ("workflows-thread", |app| {
+        workflows_scenes::in_thread(app, false)
+    }),
+    ("workflows-definitions", |app| {
+        workflows_scenes::definitions(app, false, None);
+    }),
+    ("workflows-definition", |app| {
+        workflows_scenes::definitions(app, false, Some("ship.ts"));
+    }),
+    ("workflows-definition-dark", |app| {
+        workflows_scenes::definitions(app, true, Some("tides.ts"));
+    }),
     ("scheduled", |app| {
         scheduled_scenes::page(app, false, &scheduled_scenes::list())
     }),
@@ -173,6 +212,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
+    ("dictation", |app| dictation_scenes::recording(app, false)),
+    ("dictation-dark", |app| {
+        dictation_scenes::recording(app, true)
+    }),
+    ("dictation-failed", |app| {
+        dictation_scenes::failed(app, false)
+    }),
+    ("voice-settings", |app| {
+        dictation_scenes::settings(app, false)
+    }),
+    ("voice-settings-dark", |app| {
+        dictation_scenes::settings(app, true)
+    }),
+    ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -238,6 +291,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
+    }),
+    ("handoff", |app| handoff_scenes::question(app, false)),
+    ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-moved", |app| {
+        handoff_scenes::moved(app, false, "departed")
+    }),
+    ("handoff-failed", |app| {
+        handoff_scenes::moved(app, true, "failed")
+    }),
+    ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("linked-machines-dark", |app| {
+        handoff_scenes::linked(app, true)
     }),
     ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
     ("linked-pulls-dark", |app| {
@@ -748,6 +813,7 @@ fn shell(first: ThreadState) -> ShellView {
 
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
+        workflows: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),

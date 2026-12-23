@@ -87,6 +87,11 @@ impl State {
             .map(|(id, main)| (id.as_str(), &mut **main))
     }
 
+    /// The same, to look at only.
+    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+        self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {
@@ -142,6 +147,8 @@ impl App {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A server put aside is not polled: its microphone would stay open, unseen.
+            main.dictation_leaves();
             main.keep_unsent();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
@@ -557,6 +564,7 @@ impl Main {
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
+        self.workflows.take_over(old.workflows);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);

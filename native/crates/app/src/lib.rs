@@ -7,9 +7,10 @@
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -47,6 +48,8 @@ mod details_card_scenes;
 mod details_card_view;
 pub mod devices_scenes;
 mod devices_view;
+pub mod dictation_scenes;
+mod dictation_view;
 mod diff_base;
 mod diff_comments;
 mod diff_panel;
@@ -71,6 +74,8 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod handoff_scenes;
+mod handoff_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -84,6 +89,7 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod menu;
+pub mod microphone;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -105,6 +111,8 @@ mod project_setup_scenes;
 mod project_setup_view;
 mod providers_scenes;
 mod providers_view;
+pub mod pull_review_scenes;
+pub mod pull_review_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -163,6 +171,8 @@ pub mod usage_view;
 mod waits_scenes;
 mod window_frame_scenes;
 mod window_frame_view;
+pub mod workflows_scenes;
+mod workflows_view;
 
 use app::{App, Screen};
 
@@ -210,9 +220,19 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // Only the app itself, the one that also notifies, records: a picture or a test is
+        // given no microphone.
+        app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_modifiers(|app: &mut App, mods, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+        }
+    })
+    .on_quit_request(app::quit_requested)
+    .on_close_request(app::close_requested)
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
@@ -275,7 +295,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
-        Screen::Pairing(form) => return pairing::view(app, form, dark),
+        Screen::Pairing(form) => {
+            let pairing = pairing::view(app, form, dark);
+            return match workflows_view::parting(app, look, cx.window_size()) {
+                None => pairing,
+                Some(dialog) => col().w_full().h_full().child(pairing).child(dialog),
+            };
+        }
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
@@ -336,11 +362,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))
+        .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
+        .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

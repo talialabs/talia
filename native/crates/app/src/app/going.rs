@@ -66,6 +66,7 @@ impl Main {
     }
 
     pub(super) fn switch(&mut self, id: &str) {
+        self.dictation_leaves();
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
         // A queued message being edited leaves the field with its thread.
