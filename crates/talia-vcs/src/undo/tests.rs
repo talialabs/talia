@@ -13,6 +13,7 @@ struct Beside {
 fn beside(files: &[(&str, &str)]) -> Beside {
     let root = tempfile::tempdir().unwrap();
     let worktree = root.path().join("one");
+    fs::create_dir(&worktree).unwrap();
     for (name, contents) in files {
         write(&worktree, name, contents);
     }
@@ -160,7 +161,8 @@ fn a_link_replaces_nothing_either() {
 /// Between the look at a checkout and its removal somebody can work in it.
 #[test]
 fn a_checkout_worked_in_since_it_was_looked_at_stays() {
-    let works: [(&str, fn(&Path)); 4] = [
+    type Work = fn(&Path);
+    let works: [(&str, Work); 4] = [
         (CHECKOUT, |_| ()),
         (CHANGED, |it| write(it, "sub/new", "work")),
         // As long as before.
@@ -169,8 +171,11 @@ fn a_checkout_worked_in_since_it_was_looked_at_stays() {
     ];
     for (expected, work) in works {
         let it = beside(&[]);
-        fs::create_dir(it.aside.0.join(FOLDER)).unwrap();
         write(&it.worktree, "sub/x", "mine");
+        // Git takes longer than the clock of the filesystem has steps; this does not.
+        let file = fs::File::open(it.worktree.join("sub/x")).unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
         let clean = listing(&it.worktree).unwrap();
         work(&it.worktree);
         it.aside.take_checkout(&it.worktree, Some(&clean)).unwrap();

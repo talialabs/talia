@@ -131,7 +131,8 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   an undo that puts files back and fails for good, all of them; after one that
   worked, in a notice behind the last turn that is left (`kept_event`), those that no
   other undo's message named. Settings lists them among the unused folders, in words
-  of its own (`talia-vcs/src/unused.rs`).
+  of its own, also beside worktrees of the server the data was imported from
+  (`talia-vcs/src/unused.rs`).
 - A folder that a build before 2026-12-23 set aside has no file `thread`, so no undo
   takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The

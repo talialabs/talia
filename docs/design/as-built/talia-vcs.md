@@ -105,23 +105,38 @@ A removal that a person asked for writes no note. If the server is killed during
 | `superseded` | written before anything moves: the files of which the checkout had another version. A later merge leaves them out, so what an undo deleted since does not come back |
 | `unsure` | written with it: something was left out that may be nowhere else |
 | `merged` | nothing is left to move |
-| `checkout` | the new checkout, while it gives way |
-| `changed` | such a checkout with anything in it that git did not put there. Never deleted |
+| `changed` | a new checkout that gave way, with anything in it that git did not put there, or before that is known. Never deleted |
+| `checkout` | such a checkout in which nothing was written since git was asked. Deleted |
+| `modules` | the repositories of the submodules in `changed`, with their branches and stashes |
 | `kept` | the rest of `folder`. Never deleted |
 | `told` | the request whose message named it, written before the message |
 | `failed` | git's error, of a checkout made only in part that waits for the last attempt |
 
 - `folder` becomes `kept` instead of being deleted when a file in it that git ignores
   differs from the worktree's, when there is `unsure`, or when there is `told` and a file
-  is left in it: a person was told to look there, and may have worked in it. A folder in
-  which `told` cannot be written is not named while it still has a `folder`.
+  is left in it: a person was told to look there, and may have worked in it. A `told`
+  folder that is not merged yet becomes `kept` before the next merge, so nothing of it
+  moves into the worktree, where the undo could delete it. It also becomes `kept` when a
+  file is left that differs and is not in `superseded`: something that still runs in the
+  folder wrote it after the merge. A folder in which `told` cannot be
+  written is not named while it still has a `folder`.
 - A folder that cannot be read, on either side, is left out by itself; the rest arrives.
   A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
 - `.git` in a `changed` is renamed to `.git-was`, also in its submodules: it names git's
-  record, which the worktree made next gets, and a commit would land there. The next undo
-  does it if the server was killed in between. To look at such a folder with git, read
-  the path in `.git-was`. Commits made there without a branch are in the repository only
-  until git's own clean-up.
+  record, which the worktree made next gets, and a commit would land there. Before that,
+  what only the record has is saved, since the next prune deletes it: `modules` moves into
+  the aside (copied if the repository is on another disk), and if no branch is checked out
+  the commit gets the ref `refs/talia/undo/<random>`. Nothing removes that ref: delete it
+  with the folder (`git update-ref -d`). Not saved: a commit that only the worktree's reflog
+  names. After a kill in between, the next undo or start of a turn does all this before
+  it prunes, and fails if it cannot. For git in a submodule of a `changed`, from the aside:
+  `git --git-dir=modules/<name> --work-tree=changed/<path> log`.
+- A merge moves with a rename that replaces nothing (`RENAME_NOREPLACE`, else a hard link),
+  because the agent is open by then. What it made meanwhile stays, and so does the aside's.
+- The last look at a clean checkout, after it was moved, compares names, sizes and times and
+  does not ask git: a submodule names the place where it was.
+- A message names three folders. Only these are `told`; those that no message has named
+  come first.
 - An attempt that will be repeated leaves its checkout in place if anything is in it, and
   the next one goes on with it, so an undo leaves one `changed`, not five with a
   `node_modules` each. If git made the checkout only in part (a hook failed), the
