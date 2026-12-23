@@ -19,7 +19,37 @@ pub enum Page {
     Providers,
     Threads,
     Scheduled,
+    Chat,
+    Diffs,
+    Keybindings,
+    Tools,
+    Projects,
+    SourceControl,
+    Worktrees,
+    Access,
+    Secrets,
+    Maintenance,
+    Diagnostics,
+    About,
+    Archived,
 }
+
+/// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
+const NOT_BUILT: &[Page] = &[
+    Page::Chat,
+    Page::Diffs,
+    Page::Keybindings,
+    Page::Tools,
+    Page::Projects,
+    Page::SourceControl,
+    Page::Worktrees,
+    Page::Access,
+    Page::Secrets,
+    Page::Maintenance,
+    Page::Diagnostics,
+    Page::About,
+    Page::Archived,
+];
 
 impl Page {
     /// The page's name in an element's key.
@@ -30,6 +60,19 @@ impl Page {
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
+            Self::Chat => "chat",
+            Self::Diffs => "diffs",
+            Self::Keybindings => "keybindings",
+            Self::Tools => "tools",
+            Self::Projects => "projects",
+            Self::SourceControl => "source-control",
+            Self::Worktrees => "worktrees",
+            Self::Access => "access",
+            Self::Secrets => "secrets",
+            Self::Maintenance => "maintenance",
+            Self::Diagnostics => "diagnostics",
+            Self::About => "about",
+            Self::Archived => "archived",
         }
     }
 
@@ -40,7 +83,26 @@ impl Page {
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
+            Self::Chat => "Chat",
+            Self::Diffs => "Diffs & pull requests",
+            Self::Keybindings => "Keybindings",
+            Self::Tools => "Tools",
+            Self::Projects => "Projects",
+            Self::SourceControl => "Source control & issues",
+            Self::Worktrees => "Worktrees",
+            Self::Access => "Sharing & access",
+            Self::Secrets => "Secrets",
+            Self::Maintenance => "Maintenance",
+            Self::Diagnostics => "Diagnostics",
+            Self::About => "About",
+            Self::Archived => "Archive",
         }
+    }
+
+    /// Whether the page is in the list.
+    #[must_use]
+    pub fn built(self) -> bool {
+        !NOT_BUILT.contains(&self)
     }
 }
 
