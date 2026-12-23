@@ -206,13 +206,15 @@ fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_
     (lines, height)
 }
 
-/// A row of two lines in a project folder (`folder-multiline`): what stands beside the title, as
-/// the card's title line has it, and under it the card's other lines as one. The folder names the
-/// project, and the time has the row's corner.
+/// A row of two lines in a project folder (`folder-multiline`) or under a group's heading
+/// (`outline`): what stands beside the title, as the card's title line has it, and under it the
+/// card's other lines as one. The folder or the row's icon names the project, and the time has no
+/// place in the lines. Under a group the pull request and the agent end the second line.
 pub(crate) fn folder_lines(
     look: &Look,
     layout: &Layout,
     marks: &Marks,
+    outline: bool,
     mut it: Pieces<'_>,
 ) -> (Vec<El>, Vec<El>) {
     let shown = lines(layout, it.thread, it.environment, marks);
@@ -231,17 +233,46 @@ pub(crate) fn folder_lines(
             )
         }));
     }
+    let ends = |one: &Token| outline && matches!(one.item, Item::PullRequest | Item::Agents);
+    let mut end: Vec<Token> = (beside.iter().chain(&under))
+        .filter(|one| ends(one))
+        .copied()
+        .collect();
+    end.sort_by_key(|one| one.item != Item::PullRequest);
+    beside.retain(|one| !ends(one));
+    under.retain(|one| !ends(one));
+    // At the right where the layout has it there, also after the line that lost its spacers.
+    let right = end.last().is_some_and(|one| sits_right(layout, *one));
     // A spacer with nothing before it would take the line off the title's column.
     let lead = under.iter().take_while(|one| one.item == Item::Spacer);
     let lead = lead.count();
     under.drain(..lead);
-    let mut draw = |tokens: Vec<Token>| {
+    let spaced = under.iter().any(|one| one.item == Item::Spacer);
+    let mut draw = |tokens: Vec<Token>| -> Vec<El> {
         let drawn = tokens.into_iter();
         drawn
             .filter_map(|token| item(look, layout, token, &mut it))
             .collect()
     };
-    (draw(beside), draw(under))
+    let beside = draw(beside);
+    let mut under = draw(under);
+    if right && !spaced {
+        under.push(el().key("outline-end").grow(1.0));
+    }
+    under.extend(draw(end));
+    (beside, under)
+}
+
+/// Whether an item stands at the right of its line in the row layout: after a spacer, or after a
+/// title that stretches on a line without one.
+fn sits_right(layout: &Layout, token: Token) -> bool {
+    let line = Line::SHOWN.iter().map(|line| layout.line(*line));
+    let line = { line }.find(|line| line.iter().any(|one| one.item == token.item));
+    let line = line.unwrap_or_default();
+    let before = line.iter().take_while(|one| one.item != token.item);
+    let after = |item| before.clone().any(|one| one.item == item);
+    let spaced = line.iter().any(|one| one.item == Item::Spacer);
+    after(Item::Spacer) || (after(Item::Title) && !spaced)
 }
 
 /// One item where the layout has it; None where the thread has nothing for it.

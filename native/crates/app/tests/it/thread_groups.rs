@@ -2,8 +2,10 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use std::sync::Arc;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native_client::shell::ThreadState;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::Home;
 
@@ -740,4 +742,37 @@ fn without_the_working_section_rows_and_groups_are_dragged_too() {
     let (mut runtime, _folder) = without();
     drag(&mut runtime, "t4/card", "Drop to pin");
     assert_eq!(kinds(&runtime, "t4"), ["thread.pin"]);
+}
+
+#[test]
+fn a_thread_under_a_heading_has_a_short_row() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in shell.threads.iter_mut().filter(|row| row.id == "t2") {
+            Arc::make_mut(row).state = ThreadState::NeedsApproval;
+        }
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let height = |id: &str| {
+        let end = format!("{id}/card");
+        let row = elements.iter().find(|one| one.path.ends_with(&end));
+        row.unwrap_or_else(|| panic!("no row {id}")).rect[3]
+    };
+    // A card has its project's line above the title; a row under a heading has not.
+    assert_eq!(height("t2"), 54.0);
+    assert!(height("t1") > height("t2") + 10.0, "{}", height("t1"));
+    // The status is its sign, named for who cannot see it, and the word is not drawn.
+    let inside = |id: &str| {
+        let at = format!("{id}/card/");
+        elements.iter().filter(move |one| one.path.contains(&at))
+    };
+    let mark = inside("t2").find(|one| one.path.ends_with("mark"));
+    let mark = mark.and_then(|one| one.accessible_name.as_deref());
+    assert_eq!(mark, Some("Approval"));
+    assert!(!inside("t2").any(|one| one.text.as_deref() == Some("Approval")));
+    // Its buttons are still there for the pointer and the keyboard.
+    assert!(runtime.find("t2/card/row-settle").is_some());
 }

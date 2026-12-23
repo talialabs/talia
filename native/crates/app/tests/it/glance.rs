@@ -1201,7 +1201,7 @@ fn rows_say_which_of_two_accounts_of_a_provider_a_thread_is_on() {
     // Initials of the account's name, on every row of the two that share a logo; none where the
     // logo already says it.
     assert_eq!(badge(&runtime, "t1").as_deref(), Some("CL"));
-    assert_eq!(badge(&runtime, "t2").as_deref(), Some("CW"));
+    assert_eq!(badge(&runtime, "t5").as_deref(), Some("CW"));
     let elements = runtime.elements();
     let faded = |id: &str| elements.iter().any(|one| one.path.ends_with(id));
     assert!(

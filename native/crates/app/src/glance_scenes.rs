@@ -42,7 +42,7 @@ fn two_accounts(app: &mut App, dark: bool) {
     let mut shell = (*main.view.shell).clone();
     for row in &mut shell.threads {
         match row.id.as_str() {
-            "t2" => Arc::make_mut(row).provider = "claude_work".into(),
+            "t5" => Arc::make_mut(row).provider = "claude_work".into(),
             "t3" => Arc::make_mut(row).handed_off_from = ["codex".to_owned()].into(),
             _ => {}
         }
