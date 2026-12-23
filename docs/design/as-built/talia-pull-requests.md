@@ -21,7 +21,8 @@ nothing is written.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
   watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
-  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
+  `cloneUrlForProtocol`, held against `record.sh clone_url`; SSH after HTTPS for every host that
+  is GitHub's), and cancel. What git echoes is redacted as upstream does (`record.sh redact`).
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or

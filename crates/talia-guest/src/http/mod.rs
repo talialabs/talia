@@ -125,8 +125,14 @@ async fn submit(shares: Arc<Shares>, request: Request) -> Answer {
         async move { shares.admit_message(&session, &headers).await }
     };
     let (message, place) = shares.in_turn(&share_id, admission).await?;
-    BodyDeadline::vouch_for_guest(&parts.extensions, shares.pass(session.clone(), place));
-    let submission = read_submission(&parts.headers, body).await?;
+    let pass = shares.pass(session.clone(), place);
+    let ended = pass.ended.clone();
+    BodyDeadline::vouch_for_guest(&parts.extensions, pass);
+    let submission = tokio::select! {
+        submission = read_submission(&parts.headers, body) => submission?,
+        // Nobody would take what still comes.
+        () = ended.cancelled() => return Err(Refusal::Inactive),
+    };
     if param(&parts, "share").as_deref() != Some(&submission.share_id) {
         return Err(Refusal::BadRequest);
     }

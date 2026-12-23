@@ -40,7 +40,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::credentials::Credentials;
 use crate::images::{SentReplies, host_image_type, matches_signature};
-use crate::limits::{Kind, Limits, Place};
+use crate::limits::{Kind, Limits, Place, Turn};
 use crate::refusal::Refusal;
 use crate::uploads::{Draft, Redeem, Submission, Upload, classify, declared_files};
 
@@ -198,13 +198,18 @@ where
 }
 
 /// The frames of a command on their way to a guest.
-struct Frames(mpsc::Sender<Value>);
+struct Frames {
+    out: mpsc::Sender<Value>,
+    /// For what is read before the first of them.
+    turn: Option<Turn>,
+}
 
 #[async_trait::async_trait]
 impl RpcSink for Frames {
     async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed> {
+        self.turn = None;
         for item in items {
-            self.0.send(item).await.map_err(|_| SinkClosed)?;
+            self.out.send(item).await.map_err(|_| SinkClosed)?;
         }
         Ok(())
     }
@@ -842,8 +847,8 @@ impl Shares {
         let place = self.stream_place(&share)?;
         let working = self.listen(&session).await?;
         Ok(when_read(move |out| async move {
-            let _place = place;
-            let mut frames = Frames(out);
+            let turn = place.turn().await;
+            let mut frames = Frames { out, turn };
             let threads = self.threads.get();
             tokio::select! {
                 _ = threads.command_output(&command.thread_id, &command.id, &mut frames) => {}
