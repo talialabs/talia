@@ -441,7 +441,8 @@ impl RollbackEffect {
             if missing.is_own_made_again() {
                 self.forget_restore(checked, &attempt.request_id).await?;
             }
-            self.forget_others(checked, request_id, task).await?;
+            self.forget_others(checked, &attempt.request_id, task)
+                .await?;
         }
         let made = worktrees.make_again_for_undo(thread, missing, lease.cloned(), attempt);
         made.await.map_err(RollbackError::Other)
