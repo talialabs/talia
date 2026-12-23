@@ -175,6 +175,9 @@ impl Stored {
                     || UNBUILT.iter().any(|sign| line.contains(sign))
             })
             .filter(|line| !line.contains("this server has a test session"))
+            // Of the machine, which upstream warns of too: GitHub's Ubuntu
+            // lets no browser use its sandbox until it is set up.
+            .filter(|line| !line.contains("This host blocks the sandbox"))
             .map(str::to_owned);
         let all = events.chain(effects).chain(refused).chain(log);
         all.filter(|line| !line.contains(RACED))
