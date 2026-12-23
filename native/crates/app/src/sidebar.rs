@@ -73,7 +73,6 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         both.extend_from_slice(&these(&|row| row.section == Section::Working));
         shell::without_shelf(both).into()
     };
-    let listed = these(&|row| row.section == Section::Active);
     // What is written and not sent stands above the threads, and is not searched.
     let drafts = if searching {
         Vec::new()
