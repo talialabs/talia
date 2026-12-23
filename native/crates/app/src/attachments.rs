@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
+use serde_json::Value;
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::send::Picture;
@@ -14,7 +15,10 @@ use crate::look::{BODY, Look, TINY};
 
 /// The side of a picture's tile.
 const TILE: f32 = 64.0;
+/// A snapshot's is larger, to say what it is of (`SNAP_SHOT_ATTACHMENT_FRAME_CLASS`).
+const SHOT: (f32, f32) = (208.0, 112.0);
 const REMOVE: f32 = 18.0;
+const DETAILS: f32 = 40.0;
 
 /// The tiles, then the rows; nothing when there is nothing attached.
 pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
@@ -55,7 +59,8 @@ pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
 fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture) -> El {
     let in_thread = thread.to_owned();
     let shown = main.thumbnail(picture);
-    let image = el().size(TILE, TILE).center().fill(look.code);
+    let (width, height) = picture.source.as_ref().map_or((TILE, TILE), |_| SHOT);
+    let image = el().size(width, height).center().fill(look.code);
     let image = match shown {
         Some(pixels) => image.pixels_fit(pixels, SurfaceFit::Fill),
         None => image.child(icon(&icons::PICTURE, 16.0).color(look.muted)),
@@ -79,7 +84,7 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         });
     let remove = el()
         .key("remove-picture")
-        .absolute(TILE - REMOVE - 4.0, 4.0)
+        .absolute(width - REMOVE - 4.0, 4.0)
         .role("button")
         .focusable(true)
         .label(format!("Remove {}", picture.name))
@@ -101,9 +106,53 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         })
         .role("listitem")
         .label(picture.name.as_str())
-        .size(TILE, TILE)
+        .size(width, height)
         .child(image.clip_rounded(8.0))
+        .children(picture.source.as_deref().map(details))
         .child(remove)
+}
+
+/// What a snapshot says about itself, which goes to the agent with it: the program's name and
+/// the window's title (`SnapShotAttachmentDetails`).
+fn details(source: &Value) -> El {
+    let (app, title) = named(source);
+    let letter: String = app.chars().take(1).flat_map(char::to_uppercase).collect();
+    let letter = el()
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .center()
+        .fill(Color::WHITE.alpha(0.2))
+        .child(text(letter).font(TINY).color(Color::WHITE));
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(app).font(TINY).color(Color::WHITE).truncate())
+        .child(
+            text(title)
+                .font(TINY)
+                .color(Color::WHITE.alpha(0.7))
+                .truncate(),
+        );
+    row()
+        .key("snap-shot-details")
+        .absolute(0.0, SHOT.1 - DETAILS)
+        .size(SHOT.0, DETAILS)
+        .px(8.0)
+        .gap(6.0)
+        .items_center()
+        .fill(Color::BLACK.alpha(0.7))
+        .child(letter)
+        .child(words)
+}
+
+/// The program's name and the window's title of a snapshot.
+pub(crate) fn named(source: &Value) -> (String, String) {
+    let said = |name: &str| source[name].as_str().unwrap_or_default().to_owned();
+    let title = Some(said("windowTitle")).filter(|title| !title.is_empty());
+    (
+        said("appName"),
+        title.unwrap_or_else(|| "Captured window".to_owned()),
+    )
 }
 
 fn line(look: &Look, thread: &str, file: &File) -> El {

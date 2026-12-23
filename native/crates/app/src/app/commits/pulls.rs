@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_sharing::route;
 use talia_native_client::pull_talk::{self, Talk};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, pull_branch, pull_review};
@@ -422,6 +423,12 @@ impl Main {
         self.commits.pulls.now
     }
 
+    /// Whether what was pressed at `pressed` may no longer be sent: what had to be read first can
+    /// have waited through the computer's sleep.
+    pub(crate) fn pressed_too_long_ago(&self, pressed: Millis) -> bool {
+        self.time_noted() - pressed > route::SEND_WITHIN
+    }
+
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
         self.check_pull_session();
@@ -824,9 +831,7 @@ impl Main {
     }
 
     fn run_merge(&mut self, shown: Shown, asked: Asked) {
-        let waited =
-            Duration::from_millis((self.commits.pulls.now - asked.at).max(0).unsigned_abs());
-        if waited > CONFIRMED_WITHIN {
+        if self.pressed_too_long_ago(asked.at) {
             let why = "Reading it again took more than 15 seconds. Nothing was sent.";
             self.drop_merge(&shown, not_merged(asked.auto, shown.number, why));
             return;
@@ -850,7 +855,9 @@ impl Main {
             &asked.method,
             Some(asked.head.as_str()),
         );
-        let call = Call::change(pulls::RUN_ACTION, payload).within(MERGE_WITHIN);
+        let call = Call::change(pulls::RUN_ACTION, payload)
+            .within(MERGE_WITHIN)
+            .since(asked.at);
         self.call(call, move |main, answer| {
             let number = shown.number;
             if let Some(page) = main.commits.pulls.pages.get_mut(&shown.key) {

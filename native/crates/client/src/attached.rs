@@ -74,6 +74,8 @@ pub enum Source {
     Own(String),
     /// Of the web, by its address: a picture an answer names.
     Web(String),
+    /// Of the ACP registry: the icon of one of its agents.
+    AgentIcon(String),
     /// Nothing to get: answers, with no bytes, only if the server can be had now and is the one of
     /// this session. Asked before another program is given an address of the server's.
     Reach,

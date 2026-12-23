@@ -23,6 +23,7 @@ mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
+mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
 mod answer;
@@ -121,6 +122,8 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 mod labs_view;
+mod layout_editor_view;
+mod layout_page_view;
 pub mod limits;
 mod link_card;
 mod link_menu_view;
@@ -187,6 +190,7 @@ mod pull_edit_view;
 mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_sharing_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -266,12 +270,15 @@ pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
 pub mod turns_scenes;
+mod updater_view;
 pub mod updates_scenes;
 mod updates_view;
 mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
+pub mod usage_many_scenes;
+mod usage_many_view;
 mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
@@ -281,6 +288,8 @@ pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
 mod voice_keys_view;
+mod voice_mic_view;
+mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -448,6 +457,11 @@ fn host_in(
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
+            app.snapshots = talia_native_client::snapshot::desktop().map(Into::into);
+            if app.snapshots.is_some() {
+                let now = std::time::SystemTime::now();
+                talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
+            }
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -596,6 +610,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .w_full()
                 .h_full()
                 .child(page)
+                .children(updater_view::question(app, dark))
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
                 .children(ssh_view::question(app, look, cx.window_size()))
@@ -610,6 +625,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
             .children(window_frame_view::quit_hint(app, dark));
@@ -662,6 +678,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
+    questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))

@@ -22,14 +22,14 @@ use crate::{ONE_AT_A_TIME, THREAD, answered, send, until};
 
 type Heard = Arc<Mutex<Vec<String>>>;
 
-struct Certificate {
+pub(crate) struct Certificate {
     /// What a client has to trust.
-    root: Vec<u8>,
-    server: TlsAcceptor,
+    pub(crate) root: Vec<u8>,
+    pub(crate) server: TlsAcceptor,
 }
 
 /// A root and a certificate for `name` signed by it, good from yesterday for a month.
-fn certificate(name: &str) -> Certificate {
+pub(crate) fn certificate(name: &str) -> Certificate {
     certificate_of(name, 30)
 }
 

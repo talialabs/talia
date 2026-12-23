@@ -1,0 +1,799 @@
+[
+ {
+  "name": "Agent",
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {},
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {},
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {},
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {},
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {},
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "description": "No prompt yet"
+  },
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "description": "No prompt yet"
+  },
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "description": "No prompt yet"
+  },
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "description": "No prompt yet"
+  },
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "description": "No prompt yet"
+  },
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": null,
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "pending",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "inProgress",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "completed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "completed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "failed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "failed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": "Look around",
+   "model": "haiku"
+  },
+  "status": null,
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": "Look around",
+   "model": "haiku",
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": "Look around",
+   "model": "haiku"
+  },
+  "status": "pending",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": "Look around",
+   "model": "haiku",
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": "Look around",
+   "model": "haiku"
+  },
+  "status": "inProgress",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": "Look around",
+   "model": "haiku",
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": "Look around",
+   "model": "haiku"
+  },
+  "status": "completed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": "Look around",
+   "model": "haiku",
+   "status": "completed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": "Look around",
+   "model": "haiku"
+  },
+  "status": "failed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": "Look around",
+   "model": "haiku",
+   "status": "failed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": true
+  },
+  "status": null,
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": true
+  },
+  "status": "pending",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": true
+  },
+  "status": "inProgress",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": true
+  },
+  "status": "completed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": true
+  },
+  "status": "failed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "failed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": false
+  },
+  "status": null,
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": false
+  },
+  "status": "pending",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": false
+  },
+  "status": "inProgress",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": false
+  },
+  "status": "completed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "completed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": false
+  },
+  "status": "failed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "failed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": 4
+  },
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": 4
+  },
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": 4
+  },
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": 4
+  },
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "description": 4
+  },
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "model": null
+  },
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "model": null
+  },
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "model": null
+  },
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "model": null
+  },
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "model": null
+  },
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": "yes"
+  },
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": "yes"
+  },
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": "yes"
+  },
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": "yes"
+  },
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": "Look.",
+   "run_in_background": "yes"
+  },
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": 4
+  },
+  "status": null,
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": 4
+  },
+  "status": "pending",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": 4
+  },
+  "status": "inProgress",
+  "report": null,
+  "provisional": true
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": 4
+  },
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Agent",
+  "rawInput": {
+   "prompt": 4
+  },
+  "status": "failed",
+  "report": null,
+  "provisional": false
+ },
+ {
+  "name": "Task",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "inProgress",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Task",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "inProgress",
+  "meta": {
+   "claudeCode": {
+    "toolResponse": {
+     "isAsync": true
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Task",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "completed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "completed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Task",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "completed",
+  "meta": {
+   "claudeCode": {
+    "toolResponse": {
+     "isAsync": true
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "running",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Task",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "failed",
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "failed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Task",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "failed",
+  "meta": {
+   "claudeCode": {
+    "toolResponse": {
+     "isAsync": true
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "t",
+   "childSessionId": null,
+   "prompt": "Look.",
+   "title": null,
+   "model": null,
+   "status": "failed",
+   "result": null
+  },
+  "provisional": false
+ },
+ {
+  "name": "Read",
+  "rawInput": {
+   "prompt": "Look."
+  },
+  "status": "completed",
+  "report": null,
+  "provisional": false
+ }
+]

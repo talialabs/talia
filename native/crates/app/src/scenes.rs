@@ -77,6 +77,7 @@ use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
+use crate::usage_many_scenes;
 use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
@@ -291,6 +292,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("voice-key", |app| dictation_scenes::key(app, false)),
+    ("voice-mic-test", |app| {
+        dictation_scenes::mic_test(app, false)
+    }),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)
@@ -325,6 +329,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-many", |app| usage_many_scenes::answered(app, false)),
+    ("usage-many-dark", |app| {
+        usage_many_scenes::answered(app, true)
+    }),
+    ("usage-many-scanning", |app| {
+        usage_many_scenes::three(app, false, Metric::Cost)
+    }),
     ("usage-prices", |app| usage_rest_scenes::prices(app, false)),
     ("usage-prices-dark", |app| {
         usage_rest_scenes::prices(app, true)
@@ -350,6 +361,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
     ("site-icons", |app| favicons_scenes::sites(app, false)),
+    ("agent-icons", |app| favicons_scenes::listed(app, false)),
+    ("agent-icons-dark", |app| favicons_scenes::listed(app, true)),
+    ("agent-icons-card", |app| favicons_scenes::card(app, false)),
+    ("agent-icons-models", |app| {
+        favicons_scenes::models(app, false)
+    }),
+    ("agent-icons-models-dark", |app| {
+        favicons_scenes::models(app, true)
+    }),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-icons", |app| links_scenes::icons(app, false)),
@@ -805,6 +825,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("release-about-newer-dark", |app| {
         release_scenes::about(app, true, true)
     }),
+    ("release-fetched", |app| {
+        release_scenes::fetched(app, false, false)
+    }),
+    ("release-question", |app| {
+        release_scenes::fetched(app, false, true)
+    }),
+    ("release-question-dark", |app| {
+        release_scenes::fetched(app, true, true)
+    }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
     ("clone-failed", |app| cloning(app, false, "failed")),
@@ -1204,6 +1233,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        resume: Default::default(),
     }
 }
 

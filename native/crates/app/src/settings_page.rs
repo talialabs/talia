@@ -8,6 +8,7 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
+use crate::agent_sign;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
@@ -43,6 +44,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::General, &icons::SETTINGS),
             (Page::Appearance, &icons::PALETTE),
+            (Page::Layout, &icons::LAYOUT),
             (Page::Voice, &icons::MIC),
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
@@ -135,6 +137,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, &mut layer),
+        Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
             .children(
@@ -166,7 +169,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Links => col()
             .gap(12.0)
             .child(crate::linking_view::page(look, main, app.now))
-            .children(crate::spread_view::settings(app, look)),
+            .children(crate::spread_view::settings(app, look))
+            .children(crate::pull_sharing_view::settings(
+                app, look, main, &mut layer,
+            )),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
@@ -666,10 +672,12 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .gap(10.0)
             .items_center()
             .child(
-                icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                    look.claude
-                } else {
-                    look.muted
+                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
+                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
+                        look.claude
+                    } else {
+                        look.muted
+                    })
                 }),
             )
             .child(
@@ -753,7 +761,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .children(
             main.server_config()
                 .loaded()
-                .then(|| upkeep_view::providers_advanced(look, main)),
+                .then(|| upkeep_view::providers_advanced(look, main, layer)),
         )
 }
 
@@ -810,7 +818,10 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .h(24.0)
                 .gap(8.0)
                 .items_center()
-                .child(icon(sign(&one.driver), 16.0).color(look.muted))
+                .child(
+                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
+                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
+                )
                 .child(
                     text(one.name.clone())
                         .font(TITLE)
@@ -912,6 +923,9 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
+    if let Some(own) = agent_sign::of(look, main, instance, 14.0, look.muted) {
+        return own;
+    }
     let all = settings::providers(main.server_config());
     let driver = all
         .iter()

@@ -1,7 +1,7 @@
 //! What a row of the thread list says at a glance beyond its word: its pull request, its issues and
 //! its running terminals. What the server has to be asked for them, and what a press does.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use talia_native_client::glance::Link;
 use talia_native_client::glance::marks::{
@@ -46,13 +46,10 @@ fn pull_key(project: &str, repository: &str, number: u64) -> String {
 }
 
 fn issue_key(link: &issues::Link) -> String {
-    let issues::Link {
-        tracker,
-        host,
-        scope,
-        key,
-        ..
-    } = link;
+    issue_key_of(&link.tracker, &link.host, &link.scope, &link.key)
+}
+
+fn issue_key_of(tracker: &str, host: &str, scope: &str, key: &str) -> String {
     format!("{tracker}\n{host}\n{scope}\n{key}")
 }
 
@@ -103,6 +100,10 @@ impl Main {
             .cloned()
             .collect();
         let mut due = None;
+        // A server that can is asked about GitLab's issues together, a tracker project at a time.
+        let batches = &self.server_config().value()["environment"]["capabilities"];
+        let batches = batches["gitLabIssueSummaries"] == true;
+        let mut together: BTreeMap<[String; 3], Vec<(issues::Reference, String)>> = BTreeMap::new();
         for row in rows {
             if let Some(branch) = &row.glance.pull.branch {
                 let key = pull_key(&row.project_id, &branch.repository, branch.number);
@@ -140,7 +141,17 @@ impl Main {
                     continue;
                 }
                 self.glance.issues.insert(key.clone(), None);
-                let call = issues::detail(&link.reference(), false);
+                let reference = link.reference();
+                if batches && reference.tracker == "gitlab" {
+                    let of = [
+                        reference.project_id.clone(),
+                        reference.host.clone(),
+                        reference.scope.clone(),
+                    ];
+                    together.entry(of).or_default().push((reference, key));
+                    continue;
+                }
+                let call = issues::detail(&reference, false);
                 self.call(call, move |main, answer| match answer {
                     Ok(answer) => {
                         if let Ok(read) = Detail::read(answer) {
@@ -155,7 +166,47 @@ impl Main {
                 });
             }
         }
+        for asked in together.into_values() {
+            for batch in asked.chunks(issues::SUMMARY_BATCH) {
+                self.ask_issue_states(batch);
+            }
+        }
         due.filter(|&due| due > now)
+    }
+
+    /// One read for the issues of one tracker project. One that is not in the answer stays unknown.
+    fn ask_issue_states(&mut self, batch: &[(issues::Reference, String)]) {
+        let Some((scope, _)) = batch.first() else {
+            return;
+        };
+        let keys: Vec<String> = batch.iter().map(|(one, _)| one.key.clone()).collect();
+        let call = issues::summaries(scope, &keys);
+        let asked: Vec<(String, String)> = { batch.iter() }
+            .map(|(one, known)| (one.key.clone(), known.clone()))
+            .collect();
+        self.call(call, move |main, answer| match answer {
+            Ok(answer) => {
+                for (key, state) in issues::read_summaries(&answer) {
+                    if let Some((_, known)) = asked.iter().find(|(one, _)| *one == key) {
+                        main.glance.issues.insert(known.clone(), Some(state));
+                    }
+                }
+            }
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                let missed = asked.into_iter().map(|(_, known)| known);
+                main.glance.unanswered.extend(missed);
+            }
+            // The server's own no stands.
+            Err(_) => {}
+        });
+    }
+
+    /// An issue that was read elsewhere, on its page: its row's mark follows.
+    pub(crate) fn note_issue_state(&mut self, entry: &issues::Entry) {
+        let key = issue_key_of(&entry.tracker, &entry.host, &entry.scope, &entry.key);
+        if let Some(held) = self.glance.issues.get_mut(&key) {
+            *held = Some(entry.state.clone());
+        }
     }
 
     /// The connection is there anew: what got no answer is asked again.
