@@ -153,74 +153,113 @@ fn a_waiting_settle_the_server_refuses_is_said() {
 #[test]
 fn what_waits_outlives_the_app_and_is_done_once_on_its_own_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    eprintln!("mark 1");
     let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    eprintln!("mark 2");
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    eprintln!("mark 3");
     let (b, session, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
+    eprintln!("mark 4");
     let folder = own.path().join("home");
+    eprintln!("mark 5");
     let store = Store::in_home(&folder);
+    eprintln!("mark 6");
     let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    eprintln!("mark 7");
     tokio.block_on(b.create_thread(&session, "three", "Third thread"));
+    eprintln!("mark 8");
     let ids = [id_a.as_str(), id_b.as_str()];
+    eprintln!("mark 9");
     let waits = |runtime: &Runtime<App>, id: &str| {
         of_any(runtime, &ids, id, |row| row.pending) == Some(true)
     };
+    eprintln!("mark 10");
     let settled = |runtime: &Runtime<App>, id: &str| {
         of_any(runtime, &ids, id, |row| row.settled) == Some(true)
     };
+    eprintln!("mark 11");
     let snoozed = |runtime: &Runtime<App>, id: &str| {
         of_any(runtime, &ids, id, |row| row.snooze.is_some()) == Some(true)
     };
+    eprintln!("mark 12");
     let port = b.port();
+    eprintln!("mark 13");
     let mut runtime = started(&store);
+    eprintln!("mark 14");
     until(&mut runtime, "both servers' threads", |runtime| {
         ["one/card", "two/card", "three/card"]
             .iter()
             .all(|card| runtime.find(card).is_some())
     });
+    eprintln!("mark 15");
     tokio.block_on(b.kill());
+    eprintln!("mark 16");
     // Pressed until the app has seen that the server is gone.
     runtime.click("two/card/row-settle");
+    eprintln!("mark 17");
     until(&mut runtime, "the settle to wait", |runtime| {
         waits(runtime, "two")
     });
+    eprintln!("mark 18");
     runtime.click("three/card/row-snooze");
+    eprintln!("mark 19");
     settle(&mut runtime);
+    eprintln!("mark 20");
     choose(&mut runtime, "In 1 hour");
+    eprintln!("mark 21");
     until(&mut runtime, "the snooze to wait", |runtime| {
         waits(runtime, "three")
     });
+    eprintln!("mark 22");
     assert!(!waits(&runtime, "one"));
+    eprintln!("mark 23");
     drop(runtime);
+    eprintln!("mark 24");
 
     let mut runtime = started(&store);
+    eprintln!("mark 25");
     until(&mut runtime, "what waits, after a start", |runtime| {
         waits(runtime, "two") && waits(runtime, "three")
     });
+    eprintln!("mark 26");
     assert_eq!(set_aside(&second), Vec::<String>::new());
+    eprintln!("mark 27");
     let b = tokio.block_on(Server::start(&second, port));
+    eprintln!("mark 28");
     until(&mut runtime, "the server's own answers", |runtime| {
         settled(runtime, "two")
             && snoozed(runtime, "three")
             && !waits(runtime, "two")
             && !waits(runtime, "three")
     });
+    eprintln!("mark 29");
     assert!(!settled(&runtime, "one") && !snoozed(&runtime, "one"));
+    eprintln!("mark 30");
     drop(runtime);
+    eprintln!("mark 31");
 
     // Another start finds nothing left to send.
     let mut runtime = started(&store);
+    eprintln!("mark 32");
     until(&mut runtime, "the server's list", |runtime| {
         settled(runtime, "two") && snoozed(runtime, "three")
     });
+    eprintln!("mark 33");
     assert!(!waits(&runtime, "two") && !waits(&runtime, "three"));
+    eprintln!("mark 34");
     drop(runtime);
+    eprintln!("mark 35");
     let once = ["three thread.snoozed", "two thread.settled"];
+    eprintln!("mark 36");
     assert_eq!(set_aside(&second), once);
+    eprintln!("mark 37");
     assert_eq!(set_aside(&first), Vec::<String>::new());
+    eprintln!("mark 38");
     tokio.block_on(async {
         a.kill().await;
         b.kill().await;
     });
+    eprintln!("mark 39");
 }
 
 /// Every settle and snooze in the server's own history, and what took one back.
