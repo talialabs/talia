@@ -115,6 +115,8 @@ fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
     // The field shows the chip, not the link.
     assert_eq!(shown_draft(&runtime), "signal.rs L2 ");
 
+    let card = "comment-delete:review-comment_comment-1";
+    assert!(runtime.find(card).is_some());
     click(&mut runtime, "message");
     enter(&mut runtime, "please");
     settle(&mut runtime);
@@ -135,8 +137,10 @@ fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
     ] {
         assert_eq!(record[field], value, "{field}");
     }
-    // The chip has gone with the words, and the card with it.
-    assert!(!says(&runtime, "Why 900?"));
+    // The chip has gone with the words, and the card with it. The comment stands in the sent
+    // message.
+    assert!(runtime.find(card).is_none());
+    assert!(says(&runtime, "Why 900?"));
     assert!(!says(&runtime, "1 comment added to the composer"));
 }
 
