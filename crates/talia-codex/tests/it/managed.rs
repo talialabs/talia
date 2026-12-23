@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ use talia_provider::{
 use tokio_util::sync::CancellationToken;
 
 use crate::codex::{ensure, factory_with, from, native, policy, selection};
+use crate::play::settle;
+use crate::status::{Ends, tells_skills};
 
 static RECORDED: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../fixtures/managed.json")).unwrap());
@@ -366,8 +369,8 @@ async fn nothing_runs_with_another_login() {
         (None, 0),
         (Some(not_installed), 0),
         (Some(signed_out), 0),
-        // The check, the skills of a folder, a title and a session.
-        (Some(ready), 4),
+        // The check, the skills of a folder (twice), a title and a session.
+        (Some(ready), 5),
     ] {
         let home = tempfile::tempdir().unwrap();
         let mut started = None;
@@ -621,4 +624,48 @@ async fn a_turn_leaves_out_what_is_refused() {
     assert_eq!(json!(sections(&own)), recorded["orchestration"]);
     assert_eq!(json!(sections(&shared)), recorded["orchestration_alone"]);
     assert_ne!(own, shared);
+}
+
+/// The Codex that stays to tell the skills of folders has the program, and
+/// ends when the person signs out.
+#[tokio::test]
+async fn the_codex_of_the_skills_ends_when_the_person_signs_out() {
+    let home = tempfile::tempdir().unwrap();
+    let (held, signed_out) = (Arc::new(()), CancellationToken::new());
+    let ends = Arc::new(AtomicUsize::new(0));
+    let (factory, mut codexes) = factory_with(home.path(), 1, |host| {
+        let server = Arc::new(Server {
+            version: Some("0.156.1".to_owned()),
+            login: RECORDED["statuses"][0]["login"].clone(),
+            held: Arc::clone(&held),
+            pass: SignInPass(vec![signed_out.clone()]),
+            ..Server::default()
+        });
+        host.managed = Some(Managed {
+            programs: Arc::clone(&server) as _,
+            logins: server,
+        });
+        let (spawn, ends) = (Arc::clone(&host.spawn), Arc::clone(&ends));
+        host.spawn = Arc::new(move |command| {
+            let mut connection = spawn(command)?;
+            connection.control = Arc::new(Ends(Arc::clone(&ends)));
+            Ok(connection)
+        });
+    });
+    let config = json!({ "config": { "setupMode": "managed" } });
+    let status = factory.status(&from(json!("codex")), &config);
+    let status = status.unwrap().unwrap();
+    let before = Arc::strong_count(&held);
+    let tells = tells_skills(&mut codexes[0], "/alpha", true);
+    let (catalog, ()) = tokio::join!(status.folder("/alpha", &Value::Null), tells);
+    assert!(catalog.is_some());
+    settle().await;
+    assert_eq!(Arc::strong_count(&held), before + 1);
+    assert_eq!(ends.load(Ordering::Relaxed), 0);
+    signed_out.cancel();
+    settle().await;
+    assert_eq!(ends.load(Ordering::Relaxed), 1);
+    drop(status);
+    settle().await;
+    assert_eq!(Arc::strong_count(&held), before);
 }
