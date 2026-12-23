@@ -36,17 +36,20 @@ export const project = (id, repository) => ({
 /**
  * The service over `answer`, noting each distinct exchange. With `media`, a
  * request for something else than JSON is noted with its `accept`, for a
- * recorder that reads one path both ways.
+ * recorder that reads one path both ways. The rest is for a recorder that
+ * switches accounts, changes settings, moves the clock or restarts: `login`
+ * (see `layers`), `settings` (a `get` and a `changes` effect), `readCache` (a
+ * layer in place of one that keeps nothing) and `under` (layers beneath all).
  */
-export const serve = (answer, projects, { media = false } = {}) => {
+export const serve = (answer, projects, { media = false, login, settings, readCache, under } = {}) => {
   const exchanges = [];
   const { layer } = layers((seen, headers) => {
     const accept = headers.accept ?? "";
     const request = media && /\.(?:diff|raw\+json)$/.test(accept) ? { ...seen, accept } : seen;
-    const reply = answer(request);
+    const reply = answer(request, headers);
     exchanges.push({ request, reply });
     return reply;
-  });
+  }, { login });
   const service = Layer.unwrap(
     Effect.gen(function* () {
       const provider = yield* Provider.make;
@@ -57,12 +60,12 @@ export const serve = (answer, projects, { media = false } = {}) => {
   );
   const listed = (filter) =>
     projects.filter((each) => filter?.projectIds === undefined || filter.projectIds.includes(each.id));
-  const runtime = ManagedRuntime.make(
-    service.pipe(
+  const assembled = service.pipe(
       Layer.provide(
         Layer.mock(Settings.ServerSettingsService)({
-          getSettings: Effect.succeed(Contracts.DEFAULT_SERVER_SETTINGS),
-          subscribeChanges: PubSub.unbounded().pipe(Effect.flatMap(PubSub.subscribe)),
+          getSettings: settings?.get ?? Effect.succeed(Contracts.DEFAULT_SERVER_SETTINGS),
+          subscribeChanges:
+            settings?.changes ?? PubSub.unbounded().pipe(Effect.flatMap(PubSub.subscribe)),
         }),
       ),
       Layer.provide(
@@ -81,15 +84,16 @@ export const serve = (answer, projects, { media = false } = {}) => {
       ),
       Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({})),
       Layer.provide(
-        Layer.succeed(ReadCache.PullRequestReadCache, {
-          get: (_key, lookup) => lookup,
-          invalidate: () => Effect.void,
-        }),
+        readCache ??
+          Layer.succeed(ReadCache.PullRequestReadCache, {
+            get: (_key, lookup) => lookup,
+            invalidate: () => Effect.void,
+          }),
       ),
       Layer.provide(NodeCrypto.layerSecureRandom),
       Layer.provideMerge(layer),
-    ),
-  );
+    );
+  const runtime = ManagedRuntime.make(under === undefined ? assembled : assembled.pipe(Layer.provideMerge(under)));
   const call = (use) =>
     runtime.runPromise(
       Effect.gen(function* () {
@@ -103,6 +107,7 @@ export const serve = (answer, projects, { media = false } = {}) => {
       }),
     );
   return {
+    runtime,
     call,
     /** Each distinct request once, with what it was answered. */
     exchanges: () => [...new Map(exchanges.map((each) => [JSON.stringify(each.request), each])).values()],

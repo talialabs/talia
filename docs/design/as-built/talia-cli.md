@@ -103,9 +103,13 @@ differences:
   typed or piped then does not reach apt or dpkg.
 - Root takes programs from `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin` only, by whole path (not
   `/usr/local`, which some machines let a user write), and hands them little of its environment.
-- The downloaded browser and `ldd` run as the owner of the browser's file, with no further groups
-  and in a session of their own (`setsid`); one of root's runs only where root alone can write.
-  `fc-match` runs the same way, as whoever the server's data is of.
+- The downloaded browser and `ldd` run with no further groups and in a session of their own
+  (`setsid`), as the user the path names: the first part on the way from `/` that is not root's
+  (`browser_setup/owner.rs`). Not as the file's owner, which whoever holds a folder on the way can
+  change between the question and the start. A folder of root's that others can write is passed
+  only when sticky; a way that is all root's is run as root only where root alone can write.
+  `fc-match` runs the same way, on the server's data. ACLs are not looked at, and a user's own
+  folder that they opened to others counts as theirs.
 - A check that could not be made is said, and the host is then not called ready.
 - A half-written profile of talia's is written anew, and one that would not load is removed.
 - A `t3-chrome-headless-shell` profile T3 Code wrote covers the same files, so it is loaded

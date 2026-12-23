@@ -116,6 +116,7 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
         .role("button")
         .focusable(true)
         .label(line.name.clone())
+        .checked(picked)
         .h(30.0)
         .pl(if line.sub { 26.0 } else { 4.0 })
         .pr(8.0)

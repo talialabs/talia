@@ -14,6 +14,7 @@ mod place;
 mod report;
 mod settings;
 mod shared;
+mod sign_ins;
 mod source;
 mod unreadable;
 
@@ -32,6 +33,7 @@ pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::{Stopped, SwitchedOff};
 pub use report::Report;
 pub use shared::ImportFeature;
+pub use sign_ins::SignIn;
 pub use unreadable::Unreadable;
 
 use error::file;
@@ -147,6 +149,17 @@ fn megabytes(bytes: u64) -> String {
     format!("{} MB", bytes.div_ceil(1024 * 1024))
 }
 
+/// A copy of a first-generation database gets no free space back by itself,
+/// and what the upgrade dropped, old pairing codes among it, is still in the
+/// file. Upstream writes the copy anew too.
+async fn give_back(store: &Store, progress: &Progress) -> Result<()> {
+    if store.size().await?.needs_rewrite() {
+        progress("Rewriting the copy to leave its free space out");
+        store.rewrite().await?;
+    }
+    Ok(())
+}
+
 impl Plan {
     /// Also locks the data that is replaced: a server that starts meanwhile (a
     /// service does so by itself) would go on writing into the backup.
@@ -175,8 +188,15 @@ impl Plan {
         // Migrating and stopping work rewrites part of the copy, and keeps the
         // old pages in the log until the end.
         let database = source.database_bytes();
+        // The rewrite of a first-generation copy holds it twice more.
+        let rewrite = if source.is_first_generation() {
+            database * 2
+        } else {
+            0
+        };
         let needed = database
             + database / 2
+            + rewrite
             + files::bytes_in(&source.state().join("attachments"))
             + antigravity::bytes(source.state())?;
         let space = rustix::fs::statvfs(&target).map_err(|error| {
@@ -240,8 +260,16 @@ impl Plan {
         let store = Store::open(options).await?;
         progress("Ending in the copy what was still running");
         let parked = self.park(&store, env, now).await;
+        let sign_ins = sign_ins::read(&store, self.source.state()).await;
+        let older = self.only_older(&store).await;
+        let rewritten = match parked {
+            Ok(_) => give_back(&store, progress).await,
+            Err(_) => Ok(()),
+        };
         store.close().await;
-        let (shared, parked, (threads, old_threads)) = parked?;
+        let (shared, parked, (threads, old)) = parked?;
+        let sign_ins = sign_ins?;
+        rewritten?;
         shared.write(&self.staging)?;
         self.remove_lock()?;
 
@@ -269,9 +297,13 @@ impl Plan {
             backup: self.backup.clone(),
             migrations: (from, HEAD),
             projects: projects.len(),
-            threads: threads + old_threads,
-            old_threads,
+            threads: threads + old.listed,
+            old_threads: old.listed,
+            unreadable_old_threads: old.left_out,
             unreadable,
+            only_older: older.as_ref().map_or(0, |count| *count),
+            older_unread: older.is_err(),
+            sign_ins,
             attachments: copied.attachments,
             stopped,
             switched_off,
@@ -292,16 +324,40 @@ impl Plan {
         store: &Store,
         env: &Env,
         now: String,
-    ) -> Result<(Shared, Parked, (i64, i64))> {
+    ) -> Result<(Shared, Parked, (i64, legacy::Counted))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
         let parked = park::stop_all(store, env).await?;
-        let threads = store.read(|conn| -> Result<(i64, i64), talia_store::Error> {
+        // Threads of the first generation are converted when the server first
+        // starts on the copy, which leaves out what does not read.
+        let at = env.now();
+        let threads = store.read(move |conn| -> Result<_, LegacyError> {
             let sql = "SELECT COUNT(*) FROM orchestration_v2_projection_threads
                  WHERE deleted_at IS NULL";
-            let threads = conn.query_row(sql, [], |row| row.get(0))?;
-            Ok((threads, legacy::unconverted(conn)?))
+            let threads = conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+            let threads = threads.map_err(talia_store::Error::from)?;
+            Ok((threads, legacy::unconverted(conn, at)?))
         });
         Ok((shared, parked, threads.await?))
+    }
+
+    /// The threads that only the older database of the source has.
+    async fn only_older(&self, store: &Store) -> Result<i64> {
+        let ids = tokio::task::block_in_place(|| self.source.older_threads())?;
+        let unknown = store.read(move |conn| -> Result<i64, talia_store::Error> {
+            let mut known = conn.prepare(
+                "SELECT EXISTS (
+                   SELECT 1 FROM orchestration_v2_projection_threads WHERE thread_id = ?1
+                   UNION ALL
+                   SELECT 1 FROM projection_threads WHERE thread_id = ?1)",
+            )?;
+            let mut unknown = 0;
+            for id in ids {
+                let found: bool = known.query_row([id], |row| row.get(0))?;
+                unknown += i64::from(!found);
+            }
+            Ok(unknown)
+        });
+        Ok(unknown.await?)
     }
 
     /// The lock of the server that will use the copy is its own to make.
