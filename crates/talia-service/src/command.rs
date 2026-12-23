@@ -323,20 +323,20 @@ fn remove_version(folder: &Path) -> Result<(), Refused> {
 
 /// `talia uninstall`.
 pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refused> {
-    if around.inside {
+    let service = match Manager::reach(around).await {
+        Ok(manager) => Some(Service::new(around, manager).await),
+        Err(why) if why.has_manager && crate::manager::usual_unit(around).exists() => {
+            return Err(why.why);
+        }
+        Err(_) => None,
+    };
+    if around.inside || service.as_ref().is_some_and(|service| service.inside) {
         return Err(Refused(
             "This runs inside talia, and would end before it is done. Run it in a terminal of \
              your own, over SSH for example."
                 .to_owned(),
         ));
     }
-    let service = match Manager::reach(around).await {
-        Ok(manager) => Some(Service { around, manager }),
-        Err(why) if why.has_manager && crate::manager::usual_unit(around).exists() => {
-            return Err(why.why);
-        }
-        Err(_) => None,
-    };
     if service.as_ref().is_some_and(Service::is_protected) {
         return Err(Refused(format!(
             "The settings of `service protect` are still there, and only talia removes them. Run \
