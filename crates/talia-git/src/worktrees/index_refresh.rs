@@ -237,7 +237,7 @@ mod tests {
                  echo one > a.txt && git add a.txt
                  git config filter.slow.clean \"kill -STOP \\$PPID; : > '$PWD/pipe'; exec sleep 30\"
                  echo '*.txt filter=slow' > .git/info/attributes
-                 touch -d 2001-01-01 a.txt",
+                 touch -d 2001-01-01T00:00:00Z a.txt",
             ])
             .current_dir(root)
             .env_clear()

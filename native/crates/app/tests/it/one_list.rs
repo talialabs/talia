@@ -118,13 +118,12 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
     settle(&mut runtime);
     // A press that cannot be sent to its server fails at once, and says so where it is seen.
     runtime.click("two/card/row-settle");
-    settle(&mut runtime);
-    let said = runtime.state.main().expect("the screen").notices_said();
-    assert!(
+    // The answer comes from the connection's own thread, which no count of frames waits for.
+    until(&mut runtime, "the notice", |runtime| {
+        let said = runtime.state.main().expect("the screen").notices_said();
         said.iter()
-            .any(|(_, title, _)| title == "Failed to settle thread"),
-        "{said:?}"
-    );
+            .any(|(_, title, _)| title == "Failed to settle thread")
+    });
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
     drop(runtime);
     drop(silent);

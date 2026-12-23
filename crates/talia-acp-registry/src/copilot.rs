@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use talia_acp::flavor::{Rewrite, SubagentEnd, SubagentReport, SubagentStatus};
+use talia_acp::flavor::{Rewrite, SessionNotice, SubagentEnd, SubagentReport, SubagentStatus};
 use talia_acp::js::Object;
 use talia_acp::model::{CallStatus, ToolCall};
 
@@ -29,6 +29,27 @@ pub fn client_meta() -> Value {
             ],
         },
     })
+}
+
+/// What a notification says of a session of the thread. Copilot keeps a prompt
+/// open while an async shell of it runs (github/copilot-cli#5293), and tells
+/// of no compaction the protocol's way.
+pub fn notice(method: &str, params: &Value) -> Option<(String, SessionNotice)> {
+    if method != EVENT || params.get("agentId").is_some() {
+        return None;
+    }
+    let data = &params["data"];
+    let notice = match params["type"].as_str()? {
+        "session.compaction_complete" => {
+            // Older builds say nothing of an outcome.
+            let applied = data.get("outcome").is_none_or(|it| it == "applied");
+            (data["success"] == true && applied).then_some(SessionNotice::Compacted)?
+        }
+        "assistant.turn_start" if data["aborted"] != true => SessionNotice::Working,
+        "assistant.idle" if data["aborted"] != true => SessionNotice::Idle,
+        _ => return None,
+    };
+    Some((params["sessionId"].as_str()?.to_owned(), notice))
 }
 
 /// The session talia keeps for the subagent of a call.

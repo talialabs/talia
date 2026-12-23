@@ -1,14 +1,18 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart: what is drawn.
 
-use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    El, Key, KeyEvent, PointerPress, ScrollSpec, SurfaceFit, TextStyle, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::tabs::{Direction, Tab};
 
 use crate::app::companions::Held;
 use crate::app::right::Surface;
+use crate::app::tabs::Name;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, file_tools_view, icons, project_setup_view, surfaces};
+use crate::{composer, drag_view, file_tools_view, icons, project_setup_view, surfaces};
 
 /// The list of a new tab, which has the keyboard when it opens.
 pub const NEW_TAB: &str = "new-tab-list";
@@ -52,10 +56,10 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
 fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let pane = main.tab_pane()?;
-    let tabs = pane
-        .tabs
-        .iter()
-        .map(|one| tab(look, main, one, pane.active.as_ref() == Some(&one.id)));
+    let tabs = pane.tabs.iter().map(|one| {
+        let shown = pane.active.as_ref() == Some(&one.id);
+        drag_view::tab(look, main, &one.id, tab(look, main, one, shown))
+    });
     let add = el()
         .key("new-tab")
         .role("button")
@@ -94,10 +98,40 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
             .grow(1.0)
             .min_w(0.0)
             .items_end()
-            .child(tabs)
-            .child(add)
+            .child(drag_view::strip(main, tabs))
+            .child(drag_view::plus(main, add))
             .children(actions),
     )
+}
+
+/// What a tab shows before its title.
+pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
+    let held = main.held_of(tab);
+    match name.project_id {
+        _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
+        _ if held.is_some() => {
+            let sign = held.as_ref().map(|held| match &held.surface {
+                Surface::Side(thread) if main.side_is_agent(thread) => &icons::AGENT,
+                surface => surfaces::sign(surface),
+            });
+            // A web page's tab has its site's icon.
+            let site = held.as_ref().and_then(|held| match &held.surface {
+                Surface::Browser(id) => look.icons.site(&main.browser_tab(id)?.url),
+                _ => None,
+            });
+            match site {
+                Some(picture) => el()
+                    .key("site-icon")
+                    .size(14.0, 14.0)
+                    .radius(3.0)
+                    .pixels_fit(&picture, SurfaceFit::Fit),
+                None => el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted))),
+            }
+        }
+        _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
+        Some(project) => project_setup_view::icon::of(look, main, project, 16.0),
+        None => el(),
+    }
 }
 
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
@@ -106,19 +140,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let held = main.held_of(tab);
     let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
     let ghost = tab.is_ghost() || preview;
-    let sign = match name.project_id {
-        _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
-        _ if held.is_some() => {
-            let sign = held.as_ref().map(|held| match &held.surface {
-                Surface::Side(thread) if main.side_is_agent(thread) => &icons::AGENT,
-                surface => surfaces::sign(surface),
-            });
-            el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
-        }
-        _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
-        Some(project) => project_setup_view::icon::of(look, main, project, 16.0),
-        None => el(),
-    };
+    let sign = sign(look, main, tab, &name);
     let closes = main.can_close_tab(&tab.id);
     let hides = if closes { 0.0 } else { 1.0 };
     let id = tab.id.clone();
@@ -134,7 +156,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             .group_opacity(0.0, 1.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                act_there(app, tx, |main| main.close_tab(&id));
+                act_there(app, tx, |main| main.close_tab_or_picked(&id));
             })
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
@@ -267,6 +289,15 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 act_there(app, tx, |main| main.close_tab(&close));
             }),
         );
+    }
+    if main.is_tab_picked(&tab.id) {
+        menu = menu.item(MenuItem::new("Close selected tabs").on_select_tx(
+            |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.close_picked();
+                });
+            },
+        ));
     }
     if siblings {
         menu = menu.item(MenuItem::new("Close others").on_select_tx(

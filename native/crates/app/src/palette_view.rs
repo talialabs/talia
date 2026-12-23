@@ -172,7 +172,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             tabs_view::split(main, tx, Direction::Down);
         }
         Command::Layout(command) => {
-            main.lay_out(command);
+            if main.lay_out(command) {
+                tabs_view::focus(main, tx);
+            }
         }
         Command::FocusArea(back) => {
             main.focus_area(back, tx);

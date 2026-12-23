@@ -653,6 +653,8 @@ impl Main {
             || draft.checkout.is_some()
             || draft.several.is_some()
             || self.message_context(id, &self.draft_words()).is_some()
+            // Its record names this machine's thread.
+            || self.with_thread_context(None, &self.draft_words()).is_some()
     }
 
     /// Whether a send of the new thread goes now: else it waits until the machine is looked at.
@@ -712,6 +714,15 @@ impl Main {
     /// Takes the new thread off this server's screen, with what was written and attached.
     fn lift_draft(&mut self, id: &str, by_hand: bool) -> Option<Carried> {
         if self.thread_id() != Some(id) {
+            return None;
+        }
+        // A picture still being made would stay behind.
+        if self.pictures_coming(id) > 0 {
+            self.notify(Notice::info("Wait for the picture to be ready."));
+            return None;
+        }
+        if self.files_coming(id) > 0 {
+            self.notify(Notice::info("Wait for the dropped thread to be read."));
             return None;
         }
         let words = std::mem::take(&mut self.draft);

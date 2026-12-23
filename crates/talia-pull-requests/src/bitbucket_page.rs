@@ -935,7 +935,9 @@ impl Listing {
         }
         let read = self.bitbucket_summary(api, &repository, number).await;
         if let Ok(summary) = &read {
-            self.hold_about(key, About::of(&repository, number), summary.clone());
+            let about = About::of(&repository, number);
+            self.readings.note(about.clone(), summary);
+            self.hold_about(key, about, summary.clone());
         }
         Some(read)
     }
