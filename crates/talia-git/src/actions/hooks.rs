@@ -295,7 +295,7 @@ impl GitDriver {
 
     /// Git skips a hook it may not execute, so a script written the same way
     /// has to have run.
-    async fn starts(&self, folder: &Path) -> std::result::Result<(), String> {
+    pub(crate) async fn starts(&self, folder: &Path) -> std::result::Result<(), String> {
         // Not a hook's name, so git would not start it.
         let probe = folder.join("started");
         write_script(&probe, "#!/bin/sh\nexit 0\n").map_err(|error| error.to_string())?;
@@ -331,7 +331,7 @@ impl GitDriver {
     }
 }
 
-fn write_script(file: &Path, script: &str) -> io::Result<()> {
+pub(crate) fn write_script(file: &Path, script: &str) -> io::Result<()> {
     fs::write(file, script)?;
     fs::set_permissions(file, fs::Permissions::from_mode(0o755))
 }
