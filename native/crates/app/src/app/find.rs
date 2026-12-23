@@ -191,7 +191,9 @@ impl Main {
     /// The projects a picker offers (`pickableProjectGroups`): those not archived, pinned first.
     #[must_use]
     pub fn pickable_projects(&self) -> Vec<&Arc<Project>> {
-        let all = self.view.shell.projects.iter();
+        let all = self
+            .projects_in_order(&self.view.shell.projects)
+            .into_iter();
         let mut open: Vec<&Arc<Project>> = all.filter(|project| !project.archived).collect();
         open.sort_by_key(|project| !project.pinned);
         open

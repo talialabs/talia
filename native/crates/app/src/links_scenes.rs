@@ -132,7 +132,7 @@ const PATHS: &str = "Done. The change is at `src/lamp.rs:12` and the reasons are
 pub(crate) fn paths(app: &mut App, dark: bool) {
     answered(app, dark);
     let Some(main) = app.main_mut() else { return };
-    let config = json!({"homeDirectory": "/home/keeper"});
+    let config = json!({"homeDirectory": "/home/keeper/"});
     main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
     let items = vec![
         user("ask", "r0", "Where does the lamp fix stand?"),
