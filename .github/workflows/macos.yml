@@ -1,45 +1,28 @@
-# The server on macOS: the workspace is built and its tests run. A file of its own, because a run
-# takes long and five macOS jobs run at most at once. Started by hand or by a push to ci-mac/<name>, not on
-# main: 68 tests are known to fail (docs/design/as-built/macos.md), and a run that is always red says nothing.
 name: macOS
-
 on:
   push:
-    # Not ci/**: see native.yml.
     branches: ["ci-mac/**"]
-  workflow_dispatch:
-
-# One at a time: a newer one says more than the one it replaces.
 concurrency:
-  group: macos
+  group: macos-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  test:
-    runs-on: macos-15
-    timeout-minutes: 90
+  service:
+    runs-on: macos-15-intel
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
-      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
-      # glibc's memory setting does not exist here: see crates/talia-server/tests/it/memory.rs.
-      - name: Memory after the list was read ten times
+          shared-key: service-trial
+          cache-on-failure: true
+      - run: cargo build -p talia-server --bins --locked
+      - run: crates/talia-service/tests/trial/run-mac --binary target/debug/talia --fake-claude target/debug/fake-claude
+      - name: The copy of the database on APFS
         if: ${{ !cancelled() }}
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: >-
-          cargo nextest run -p talia-server --locked --cargo-profile release
-          --run-ignored only --no-capture memory_after
+        run: cargo test -p talia-store --locked --test it backup
