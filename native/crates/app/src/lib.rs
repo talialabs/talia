@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -188,13 +188,22 @@ fn host_in(
         on_key: Some(keys::key),
         ..AppSpec::new("talia", SIZE, || unreachable!("the state is given"), view)
     };
+    let frame = store.window().frame;
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .titlebar(Titlebar::new(44.0));
+    .titlebar(Titlebar::new(44.0))
+    .on_placement(app::window_frame::placed)
+    .on_quit(app::window_frame::quitting)
+    .on_quit_key(app::window_frame::quit_key);
+    // The window comes back where and as it was left.
+    let host = match frame {
+        Some(frame) => host.window_placement(app::window_frame::placement(frame)),
+        None => host,
+    };
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
@@ -252,10 +261,16 @@ pub fn clock() -> Millis {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    // Before anything reads the window's size, which is in the app's points.
+    cx.zoom(app.window_frame.zoom());
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
-        Screen::Pairing(form) => return pairing::view(app, form, dark),
+        Screen::Pairing(form) => {
+            let page = pairing::view(app, form, dark).grow(1.0);
+            let quit = window_frame_view::quit_hint(app, dark);
+            return col().w_full().h_full().child(page).children(quit);
+        }
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
@@ -325,4 +340,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        .children(window_frame_view::quit_hint(app, dark))
 }

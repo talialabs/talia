@@ -118,6 +118,7 @@ pub struct App {
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
+    pub window_frame: window_frame::State,
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
@@ -246,7 +247,6 @@ pub struct Main {
     pub archive: archive::State,
     pub tabs: tabs::State,
     pub appearance: appearance::State,
-    pub window_frame: window_frame::State,
     pub shortcuts: shortcuts::State,
     pub notices: notices::State,
     pub offline: offline::State,
@@ -375,6 +375,7 @@ impl App {
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
+            window_frame: window_frame::State::new(&store),
             store,
             waker: None,
             machines: machines::State::default(),
@@ -598,6 +599,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
@@ -686,7 +688,6 @@ impl Main {
             archive: archive::State::default(),
             tabs: tabs::State::default(),
             appearance: appearance::State::default(),
-            window_frame: window_frame::State::default(),
             shortcuts: shortcuts::State::default(),
             notices: notices::State::default(),
             offline: offline::State::default(),

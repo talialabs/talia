@@ -34,6 +34,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || right_panel::key(app, event, tx)
         || git_actions::key(app, event)
         || keyboard_view::key(app, event, tx)
+        || crate::app::window_frame::key(app, event)
     {
         return true;
     }
