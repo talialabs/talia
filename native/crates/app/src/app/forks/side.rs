@@ -460,6 +460,10 @@ impl Main {
             self.notify(Notice::error(format!("Side chat not started. {why}")));
             return;
         }
+        // Its words stay until the one before is with the server.
+        if self.would_overtake(thread) {
+            return;
+        }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };

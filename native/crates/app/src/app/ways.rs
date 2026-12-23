@@ -236,7 +236,7 @@ impl Main {
         }
         let attached = self.attached_files().get(&thread);
         let state = match ways::files(attached.map_or(&[], Vec::as_slice)) {
-            Files::Up if self.is_awaited(&thread) => Files::Going,
+            Files::Up if self.is_awaited(&thread) || self.would_overtake(&thread) => Files::Going,
             state => state,
         };
         match state {

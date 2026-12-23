@@ -4162,3 +4162,7 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
 - Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
   none blinks. A file's card says "Sending…" and cannot be saved.
 - `Main::hear` gives the row its time: a key's handler knows none.
+- A message with pictures uploads them first and could be overtaken by the next. While it is
+  unanswered and has no row of the server's (`would_overtake`), the next waits as one waits for its files (`held-send`); a refusal changes the
+  field, so the one that waits does not go. A side chat's field has no such wait: Return does
+  nothing and the words stay.

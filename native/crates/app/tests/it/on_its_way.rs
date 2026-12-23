@@ -11,6 +11,7 @@ use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, Refusal};
 
+use crate::forks::side_faults::{ASIDE, side_scene};
 use crate::window::{actions, main_of};
 use crate::{enter, scene, settle};
 
@@ -436,6 +437,103 @@ fn a_refused_queued_message_leaves_the_queue() {
     not_sent(&mut runtime, "t1", message, false);
     assert!(runtime.find("queue-rows").is_none());
     assert_eq!(main_of(&runtime).draft_words(), "Later");
+}
+
+/// Pastes a picture into the field that has the keyboard.
+fn paste(runtime: &mut Runtime<App>) {
+    runtime.state.clipboard = || Some(png());
+    runtime.key(command(Key::Text("v".into())));
+    settle(runtime);
+}
+
+/// A message with a picture, which takes a while to get to the server, and words typed after it.
+fn two_messages(runtime: &mut Runtime<App>) -> Outgoing {
+    runtime.click("message");
+    paste(runtime);
+    let first = send(runtime, "Look at this");
+    assert_eq!(first.pictures.len(), 1);
+    write(runtime, "And then that");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+    first
+}
+
+#[test]
+fn a_second_message_waits_while_the_first_still_sends_its_pictures() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_some());
+    assert_eq!(main_of(&runtime).draft_words(), "And then that");
+    accepted(&mut runtime, "t1", &first, 7);
+    let second = sent(&runtime).pop().expect("a send").1;
+    assert_eq!(sent(&runtime).len(), 2);
+    assert_eq!(second.text, "And then that");
+    assert!(second.pictures.is_empty());
+    assert!(runtime.find("held-send").is_none());
+    assert_eq!(words(&runtime), ["Look at this", "And then that"]);
+}
+
+/// The row can come before the answer: the server has the first then.
+#[test]
+fn a_second_message_goes_once_the_first_has_its_row() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    server_says(&mut runtime, |view| row_of(view, "theirs", &first));
+    assert_eq!(sent(&runtime).len(), 2);
+}
+
+#[test]
+fn a_second_message_does_not_go_by_itself_when_the_first_is_refused() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    not_sent(&mut runtime, "t1", first, false);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_none());
+    let main = main_of(&runtime);
+    assert_eq!(main.draft_words(), "Look at this\n\nAnd then that");
+    assert_eq!(main.pictures().len(), 1);
+}
+
+#[test]
+fn a_second_message_that_waited_goes_to_its_thread_while_another_is_open() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    open(&mut runtime, "t2");
+    assert_eq!(sent(&runtime).len(), 1);
+    accepted(&mut runtime, "t1", &first, 7);
+    let (thread, second) = sent(&runtime).pop().expect("a send");
+    assert_eq!(
+        (thread.as_str(), second.text.as_str()),
+        ("t1", "And then that")
+    );
+}
+
+/// A side chat's field has no send that waits: its words stay in it.
+#[test]
+fn a_side_chats_second_message_stays_in_its_field_until_the_first_is_there() {
+    let mut runtime = side_scene("tools");
+    let field = format!("side-field-{ASIDE}");
+    runtime.click(&field);
+    paste(&mut runtime);
+    enter(&mut runtime, "Look at this");
+    settle(&mut runtime);
+    let first = sent(&runtime).pop().expect("a send").1;
+    assert_eq!(first.pictures.len(), 1);
+    enter(&mut runtime, "And then that");
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    let kept = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(ASIDE).expect("the side chat");
+        chat.field.text.clone()
+    };
+    assert_eq!(kept(&runtime), "And then that");
+    accepted(&mut runtime, ASIDE, &first, 7);
+    assert_eq!(sent(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 2);
+    assert_eq!(kept(&runtime), "");
 }
 
 /// The new-thread button, a message and Return.

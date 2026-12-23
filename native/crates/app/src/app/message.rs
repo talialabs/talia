@@ -185,8 +185,9 @@ impl Main {
             Files::Up => {}
         }
         // A new thread's message waits for the checkout that the thread was opened for: it would
-        // start in the project's own folder (`readPendingWorkspaceDefault`).
-        if self.checkout_runs(&thread) {
+        // start in the project's own folder (`readPendingWorkspaceDefault`). And one for a message
+        // before it that is not with the server yet.
+        if self.checkout_runs(&thread) || self.would_overtake(&thread) {
             self.hold(&thread, queue, then);
             return true;
         }

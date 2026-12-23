@@ -26,6 +26,7 @@ struct Sent {
     queued: bool,
     /// Where the server put it in its log, once it has answered.
     sequence: Option<i64>,
+    answered: bool,
 }
 
 /// In the order they were sent.
@@ -122,8 +123,16 @@ impl Main {
             pictures,
             queued,
             sequence: None,
+            answered: false,
         });
         self.refold_sent(thread);
+    }
+
+    /// A message sent to the thread now could reach the server before one that still sends its
+    /// pictures there: it waits, as the web app blocks a send for that long.
+    pub(super) fn would_overtake(&self, thread: &str) -> bool {
+        let mut all = self.on_its_way.0.iter();
+        all.any(|sent| sent.thread == thread && !sent.pictures.is_empty() && !sent.answered)
     }
 
     /// The server has it. Its row may still be on the way.
@@ -131,6 +140,7 @@ impl Main {
         let mut all = self.on_its_way.0.iter_mut();
         if let Some(sent) = all.find(|sent| sent.item.id == id) {
             sent.sequence = sequence;
+            sent.answered = true;
             self.refold_sent(thread);
         }
     }
