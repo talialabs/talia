@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::file_look::{self, Match, Query};
+use talia_native_client::file_tools::{self, Form};
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
@@ -84,10 +85,24 @@ impl Main {
         }
     }
 
+    /// Whether the file at `path` is shown as its lines, not as a picture or rendered.
+    #[must_use]
+    pub fn shows_lines(&self, path: &str) -> bool {
+        match file_tools::form(path) {
+            Form::Picture => false,
+            Form::Markdown => !self.renders_markdown(path),
+            _ => true,
+        }
+    }
+
     /// The find field over the file at `path`.
     #[must_use]
     pub fn file_find(&self, path: &str) -> Option<&Find> {
-        self.browse.file.find.as_ref().filter(|one| one.path == path)
+        self.browse
+            .file
+            .find
+            .as_ref()
+            .filter(|one| one.path == path)
     }
 
     /// The find field's text, for the field to change.
@@ -100,7 +115,7 @@ impl Main {
         let Some(path) = self.shown_file().map(str::to_owned) else {
             return false;
         };
-        if self.file_lines(&path).is_none() {
+        if !self.shows_lines(&path) || self.file_lines(&path).is_none() {
             return false;
         }
         if self.file_find(&path).is_none() {
@@ -153,7 +168,13 @@ impl Main {
         let Some(lines) = self.file_lines(path) else {
             return;
         };
-        if let Some(find) = self.browse.file.find.as_mut().filter(|one| one.path == path) {
+        if let Some(find) = self
+            .browse
+            .file
+            .find
+            .as_mut()
+            .filter(|one| one.path == path)
+        {
             let from = find.at();
             find.search(&lines, from);
         }

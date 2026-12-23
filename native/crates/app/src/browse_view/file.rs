@@ -5,12 +5,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, icon, rich_shared, row,
-    text,
+    El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, rich_shared, row, text,
 };
 use rune_kit::TextInput;
 use rune_kit::syntax::{Highlighter, lang_for_path};
 use talia_native_client::file_look::{self, Match, Query};
+use talia_native_client::file_tools::{self, Form};
 
 use super::button;
 use crate::app::browse::file::COPIED;
@@ -44,7 +44,9 @@ fn show(tx: &mut Tx, line: Option<u32>) {
 }
 
 fn typed(app: &mut App, tx: &mut Tx) {
-    let line = app.main_mut().and_then(|main| main.file_find_changed(|_| {}));
+    let line = app
+        .main_mut()
+        .and_then(|main| main.file_find_changed(|_| {}));
     show(tx, line);
 }
 
@@ -72,17 +74,14 @@ fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// `chat.find` and `preview.find`: the find field over the file that is shown, with what stands in
-/// it selected. False when no file is.
-pub(crate) fn open(app: &mut App, tx: &mut Tx) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
+/// `chat.find`: the find field over the file that is shown, with what stands in it selected. False
+/// when no file's lines are shown.
+pub(crate) fn open(main: &mut Main, tx: &mut Tx) -> bool {
     if !main.open_file_find() {
         return false;
     }
     if let Some(edit) = main.file_find_mut() {
-        edit.select_all();
+        edit.set_selection(0, edit.text.len());
     }
     tx.focus_when_shown(FIELD, false);
     true
@@ -175,13 +174,9 @@ pub(crate) fn find_bar(look: &Look, main: &Main, path: &str) -> Option<El> {
                 query.word,
                 |query| query.word = !query.word,
             ))
-            .child(switch(
-                "find-regex",
-                "Regexp",
-                ".*",
-                query.regex,
-                |query| query.regex = !query.regex,
-            ))
+            .child(switch("find-regex", "Regexp", ".*", query.regex, |query| {
+                query.regex = !query.regex
+            }))
             .child(
                 text(words)
                     .key("find-count")
@@ -307,17 +302,19 @@ pub(crate) fn listing(
                 let spans = painted.lines.get(index).map(Rc::clone);
                 let first = found.partition_point(|one| one.line < index);
                 let lit = found.iter().enumerate().skip(first);
-                let lit = lit.take_while(|(_, one)| one.line == index).map(|(n, one)| {
-                    look.kit
-                        .find_highlight(one.range.clone(), current == Some(n))
-                });
+                let lit = lit
+                    .take_while(|(_, one)| one.line == index)
+                    .map(|(n, one)| {
+                        look.kit
+                            .find_highlight(one.range.clone(), current == Some(n))
+                    });
                 let code = rich_shared(words.as_str(), spans.unwrap_or_else(|| Rc::from([])))
                     .font(SMALL.mono().lh(LINE))
                     .color(look.text)
                     .grow(1.0)
                     .min_w(0.0)
-                    .highlight_texts(lit)
                     .selectable(true);
+                let code = lit.fold(code, El::text_highlight);
                 let line = row()
                     .min_h(LINE)
                     .px(8.0)
@@ -352,7 +349,7 @@ pub(crate) fn listing(
         .min_h(0.0)
         .min_w(0.0)
         .scroll_x()
-        .child(list.min_w(long).shrink(0.0))
+        .child(list.min_w(long))
 }
 
 fn number(index: usize) -> u32 {
@@ -367,6 +364,7 @@ pub(crate) fn buttons(app: &App, main: &Main, path: &str, dark: bool) -> Vec<El>
         return buttons;
     }
     let wrapped = !main.browse.file.unwrapped;
+    let lines = main.shows_lines(path);
     let words = if wrapped {
         "Disable word wrap"
     } else {
@@ -379,8 +377,11 @@ pub(crate) fn buttons(app: &App, main: &Main, path: &str, dark: bool) -> Vec<El>
                 main.toggle_file_wrap();
             }
         });
-    buttons.push(if wrapped { wrap.fill(look.hover) } else { wrap });
-    if let Some(whole) = main.whole_file(path) {
+    if lines {
+        buttons.push(if wrapped { wrap.fill(look.hover) } else { wrap });
+    }
+    let picture = file_tools::form(path) == Form::Picture;
+    if let Some(whole) = main.whole_file(path).filter(|_| !picture) {
         let copied = main.browse.file.copied(path);
         let (words, sign) = if copied {
             ("Copied", &icons::CHECK)

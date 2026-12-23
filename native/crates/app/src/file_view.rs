@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, row, text};
+use rune::{El, col, row, text};
 
 use crate::app::App;
 use crate::app::conversation::Opened;
@@ -12,8 +12,6 @@ use crate::look::{Look, SMALL, TINY};
 
 /// The viewport, to scroll it to a line.
 pub const SCROLL: &str = "file";
-
-const LINE: f32 = 18.0;
 
 /// The key of the line with this number.
 #[must_use]
@@ -47,10 +45,14 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El
     if let Some(body) = main.and_then(|main| file_tools_view::body(app, main, path, dark)) {
         return col().grow(1.0).min_h(0.0).child(head).child(body);
     }
-    let body = match opened {
-        Some(Opened::Ready {
-            lines, truncated, ..
-        }) => {
+    let found = main.and_then(|main| crate::browse_view::find_bar(look, main, path));
+    let body = match main.zip(opened) {
+        Some((
+            main,
+            Opened::Ready {
+                lines, truncated, ..
+            },
+        )) => {
             let note = truncated.then(|| {
                 col().px(12.0).pb(4.0).child(
                     text("The file is large. Only its beginning is shown.")
@@ -62,12 +64,24 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El
                 .grow(1.0)
                 .min_h(0.0)
                 .children(note)
-                .child(listing(Arc::clone(lines), line, dark))
+                .child(crate::browse_view::listing(
+                    app,
+                    main,
+                    path,
+                    Arc::clone(lines),
+                    line,
+                    dark,
+                ))
         }
-        Some(Opened::Failed(reason)) => said(look, reason),
+        Some((_, Opened::Failed(reason))) => said(look, reason),
         _ => said(look, "Loading..."),
     };
-    col().grow(1.0).min_h(0.0).child(head).child(body)
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(head)
+        .children(found)
+        .child(body)
 }
 
 fn said(look: &Look, words: &str) -> El {
@@ -76,63 +90,4 @@ fn said(look: &Look, words: &str) -> El {
         .center()
         .px(16.0)
         .child(text(words).font(SMALL).color(look.muted).wrap())
-}
-
-fn listing(lines: Arc<[String]>, marked: Option<u32>, dark: bool) -> El {
-    let count = lines.len();
-    let width = f32::from(u8::try_from(count.to_string().len()).unwrap_or(9)) * 8.0 + 12.0;
-    let rows = col()
-        .key("lines")
-        .role("list")
-        .w_full()
-        .pb(12.0)
-        .selection_group(true)
-        .growth(GrowthSpec::default())
-        .virtual_rows(
-            count,
-            LINE,
-            |_: &App, index| line_key(number(index)).into(),
-            move |app: &App, index| {
-                let Some(words) = lines.get(index) else {
-                    return el();
-                };
-                let look = app.look(dark);
-                let at = number(index);
-                let line = row()
-                    .min_h(LINE)
-                    .px(8.0)
-                    .gap(10.0)
-                    .child(
-                        row().w(width).justify_end().child(
-                            text(at.to_string())
-                                .font(SMALL.mono().lh(LINE))
-                                .color(look.muted),
-                        ),
-                    )
-                    .child(
-                        text(words.as_str())
-                            .font(SMALL.mono().lh(LINE))
-                            .color(look.text)
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .wrap_anywhere()
-                            .selectable(true),
-                    );
-                if marked == Some(at) {
-                    line.fill(look.hover)
-                } else {
-                    line
-                }
-            },
-        );
-    col()
-        .key(SCROLL)
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .child(rows)
-}
-
-fn number(index: usize) -> u32 {
-    u32::try_from(index + 1).unwrap_or(u32::MAX)
 }

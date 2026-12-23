@@ -28,8 +28,12 @@ const DEEPEST: usize = 64;
 /// Nor does it list more folders than this.
 const MOST_LISTED: usize = 10_000;
 
+pub mod file;
+
 #[derive(Default)]
 pub struct State {
+    /// Looking through an open file.
+    pub file: file::State,
     /// By folder.
     trees: HashMap<String, Tree>,
     /// The tree beside an open file is put away.

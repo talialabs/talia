@@ -379,7 +379,9 @@ impl Main {
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
+        let path = key.1.clone();
         self.conversation.files.insert(key, opened);
+        self.file_read_again(&path);
         self.load_markdown_pictures();
     }
 
