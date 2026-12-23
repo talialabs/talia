@@ -194,6 +194,7 @@ mod pull_edit_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
 mod pull_lines_view;
+mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;

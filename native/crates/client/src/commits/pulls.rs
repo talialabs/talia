@@ -261,6 +261,10 @@ pub struct Detail {
     pub title: String,
     pub body: String,
     pub url: String,
+    /// The folder of the repository on the server.
+    pub workspace_root: String,
+    /// `owner/name` on the host.
+    pub repository: String,
     pub author: Option<Actor>,
     pub state: String,
     pub is_draft: bool,

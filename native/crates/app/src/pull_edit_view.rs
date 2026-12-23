@@ -8,7 +8,7 @@ use talia_native_client::pull_edit::{self, Person};
 
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, pulled, quiet};
+use crate::git_actions::pull::{card, heading, quiet};
 use crate::icons;
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
@@ -178,7 +178,9 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
         None if detail.body.trim().is_empty() => {
             quiet(look, "No description provided.".to_owned()).key("pull-body-none")
         }
-        None => pulled(look, "pull-body".to_owned(), &detail.body, &detail.provider),
+        None => {
+            crate::pull_media_view::pulled(look, main, detail, "pull-body".to_owned(), &detail.body)
+        }
         Some(typed) => {
             let busy = main.pull_saving(Part::Body);
             let page = main.pull_key().unwrap_or_default();

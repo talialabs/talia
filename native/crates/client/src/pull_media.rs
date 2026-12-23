@@ -66,7 +66,10 @@ fn github(url: &Url) -> Option<String> {
     }
     let parts: Vec<&str> = path.strip_prefix('/')?.split('/').collect();
     let word = |part: &str| {
-        !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     };
     let attachment = match parts.as_slice() {
         ["user-attachments", "assets", name] => word(name),
@@ -165,7 +168,9 @@ fn tanstack(url: &Url) -> Option<String> {
         .map(|(_, value)| value.into_owned())
         .filter(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()));
     let pinned = version.map_or_else(String::new, |version| format!("?v={version}"));
-    Some(format!("https://{HOST}/{owner}/{name}/assets/{path}{pinned}"))
+    Some(format!(
+        "https://{HOST}/{owner}/{name}/assets/{path}{pinned}"
+    ))
 }
 
 /// `encodeURIComponent`.
@@ -290,23 +295,38 @@ fn lone_kind(address: &str) -> Option<Lone> {
     if LINE_PICTURES.iter().any(|ending| path.ends_with(ending)) {
         return Some(Lone::Picture);
     }
-    let attached = url.host_str().is_some_and(|host| host.ends_with("github.com"))
+    let attached = url
+        .host_str()
+        .is_some_and(|host| host.ends_with("github.com"))
         && path.contains("/assets/");
     (attached && hosted(address).is_some()).then_some(Lone::Unknown)
 }
 
-/// The places of `text` that are to be written otherwise: the `<img>` tags, and the lone
-/// addresses, each with the address it names.
-fn places(text: &str) -> (Vec<(Range<usize>, String)>, Vec<(Range<usize>, &str, bool)>) {
-    let mut images = Vec::new();
-    let mut lines = Vec::new();
+/// What of a text is to be written otherwise.
+#[derive(Default)]
+struct Places<'a> {
+    /// The `<img>` tags, each with the picture as markdown.
+    tags: Vec<(Range<usize>, String)>,
+    /// The lone addresses.
+    lines: Vec<LoneLine<'a>>,
+}
+
+struct LoneLine<'a> {
+    at: Range<usize>,
+    address: &'a str,
+    /// Only its bytes tell whether it is a picture.
+    unknown: bool,
+}
+
+fn places(text: &str) -> Places<'_> {
+    let mut found = Places::default();
     // How deep in lists, quotes and the like: only a paragraph of the text itself is looked at.
     let mut deep = 0_usize;
     let mut paragraph: Option<Range<usize>> = None;
     for (event, range) in Parser::new_ext(text, Options::all()).into_offset_iter() {
         match event {
             Event::Html(_) | Event::InlineHtml(_) => {
-                tags(&text[range.clone()], range.start, &mut images);
+                tags(&text[range.clone()], range.start, &mut found.tags);
             }
             Event::Start(Tag::Paragraph) if deep == 0 => paragraph = Some(range),
             Event::Start(Tag::BlockQuote(..) | Tag::List(_) | Tag::Table(_)) => deep += 1,
@@ -325,7 +345,11 @@ fn places(text: &str) -> (Vec<(Range<usize>, String)>, Vec<(Range<usize>, &str, 
                         let words = line.trim_end();
                         let start = at + (words.len() - words.trim_start().len());
                         let unknown = matches!(kind, Lone::Unknown);
-                        lines.push((start..at + words.len(), address, unknown));
+                        found.lines.push(LoneLine {
+                            at: start..at + words.len(),
+                            address,
+                            unknown,
+                        });
                     }
                     at += line.len();
                 }
@@ -333,16 +357,16 @@ fn places(text: &str) -> (Vec<(Range<usize>, String)>, Vec<(Range<usize>, &str, 
             _ => {}
         }
     }
-    (images, lines)
+    found
 }
 
 /// The sources of every picture `text` may show, as [`shown`] writes them.
 #[must_use]
 pub fn sources(text: &str) -> Vec<String> {
     let mut found = pictures::sources(&shown(text, |_| false));
-    for (_, address, unknown) in places(text).1 {
-        if unknown && !found.iter().any(|one| one == address) {
-            found.push(address.to_owned());
+    for line in places(text).lines {
+        if line.unknown && !found.iter().any(|one| one == line.address) {
+            found.push(line.address.to_owned());
         }
     }
     found
@@ -355,10 +379,11 @@ pub fn shown(text: &str, is_picture: impl Fn(&str) -> bool) -> Cow<'_, str> {
     if !text.contains("<img") && !text.contains("<IMG") && !text.contains("http") {
         return Cow::Borrowed(text);
     }
-    let (mut changes, lines) = places(text);
-    for (range, address, unknown) in lines {
-        if !unknown || is_picture(address) {
-            changes.push((range, format!("![](<{address}>)")));
+    let places = places(text);
+    let mut changes = places.tags;
+    for line in places.lines {
+        if !line.unknown || is_picture(line.address) {
+            changes.push((line.at, format!("![](<{}>)", line.address)));
         }
     }
     if changes.is_empty() {
@@ -387,10 +412,9 @@ mod tests {
 
     #[test]
     fn pull_media_addresses_as_the_web_app_tells_them() {
-        let expected: Value = serde_json::from_str(include_str!(
-            "../tests/upstream/expected/pull_media.json"
-        ))
-        .expect("json");
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/pull_media.json"))
+                .expect("json");
         for case in expected["media"].as_array().expect("media") {
             let address = case["address"].as_str().expect("address");
             assert_eq!(
@@ -424,7 +448,10 @@ mod tests {
             - https://x.invalid/listed.png\n\n\
             see https://x.invalid/inline.png";
         let out = shown(text, |_| false);
-        assert!(out.starts_with("Before ![a  b ](<https://x.invalid/a.png>) after"), "{out}");
+        assert!(
+            out.starts_with("Before ![a  b ](<https://x.invalid/a.png>) after"),
+            "{out}"
+        );
         assert!(out.contains("`<img src=\"no.png\">`"), "{out}");
         assert!(out.contains("```\n<img src=\"no.png\">\nhttps://x.invalid/no.png\n```"));
         assert!(out.contains("![](<https://x.invalid/shot.gif>)"), "{out}");
