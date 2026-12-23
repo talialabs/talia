@@ -88,7 +88,7 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
 #[test]
 fn a_link_to_a_file_opens_it_in_the_panel_and_a_page_does_not() {
     let mut runtime = scene("file-open");
-    assert!(runtime.find("file-view").is_some());
+    assert!(runtime.find("file-head").is_some());
     let main = main_of(&runtime);
     assert!(matches!(
         main.opened_file("src/signal.rs"),

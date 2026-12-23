@@ -248,6 +248,7 @@ fn scopes(look: &Look, main: &Main) -> El {
             .role("button")
             .focusable(true)
             .label(label.to_owned())
+            .checked(on)
             .h(24.0)
             .px(10.0)
             .radius(6.0)
