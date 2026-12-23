@@ -440,3 +440,62 @@ fn a_page_is_still_followed_after_the_tab_of_a_thread_that_went() {
     assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
     assert_eq!(follows(&runtime), 1);
 }
+
+/// A right press on the tab with this place, which opens its menu.
+fn menu_of_tab(runtime: &mut Runtime<App>, index: usize) {
+    let path = tab(runtime, index);
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&path));
+    let [x, y, w, h] = found.expect("the tab").rect;
+    runtime.secondary_down(x + w * 0.7, y + h / 2.0);
+    runtime.secondary_up(x + w * 0.7, y + h / 2.0);
+    settle(runtime);
+}
+
+/// The open menu's entries, from the top.
+fn entries(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let items = elements.iter().filter(|one| one.role == "menuitem");
+    items.filter_map(|one| one.label.clone()).collect()
+}
+
+#[test]
+fn the_menu_of_a_files_tab_copies_its_path() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        main.open_surface(Surface::File("src/lamp.rs".to_owned()));
+    });
+    settle(&mut runtime);
+    let at = main_of(&runtime).tab_pane().expect("tabs").tabs.len() - 1;
+    menu_of_tab(&mut runtime, at);
+    let entries = entries(&runtime);
+    assert_eq!(entries.first().map(String::as_str), Some("Copy path"));
+    for words in ["Split right", "Split down", "Close", "Close others"] {
+        assert!(entries.iter().any(|one| one == words), "{words} in {entries:?}");
+    }
+    crate::appearance::click(&mut runtime, "tab-copy-path");
+    let copied = runtime.take_copy_request().expect("a copy").to_string();
+    assert!(copied.ends_with("/src/lamp.rs"), "{copied}");
+}
+
+#[test]
+fn a_side_chats_tab_opens_it_in_the_main_view() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        main.open_surface(Surface::Side("t4".to_owned()));
+    });
+    settle(&mut runtime);
+    let at = main_of(&runtime).tab_pane().expect("tabs").tabs.len() - 1;
+    let count = tabs(&runtime).len();
+    menu_of_tab(&mut runtime, at);
+    assert_eq!(
+        entries(&runtime).first().map(String::as_str),
+        Some("Open in main view")
+    );
+    crate::appearance::click(&mut runtime, "tab-main-view");
+    assert_eq!(main_of(&runtime).surface(), None);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert_eq!(tabs(&runtime).len(), count);
+}
