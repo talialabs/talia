@@ -155,6 +155,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("account-chatgpt", |app| {
+        sign_in_scenes::chatgpt(app, false, true)
+    }),
+    ("account-chatgpt-out", |app| {
+        sign_in_scenes::chatgpt(app, true, false)
+    }),
+    ("accounts", |app| sign_in_scenes::accounts(app, false)),
+    ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
     ("scheduled", |app| {

@@ -28,6 +28,7 @@ use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
+use super::notices::Notice;
 use crate::thread::SCROLL;
 
 #[derive(Default)]
@@ -583,14 +584,28 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching);
-        if !self.background_refused(id, reason) {
-            self.notice = Some(format!("Not sent. {reason}"));
-        }
+        // One started in background has its own words for this.
+        let background = self.background_refused(id, reason);
         // This launch was refused, but an earlier one of this thread may have started it.
         if self.threads.unconfirmed(id).is_some() {
             self.say_launch_unknown(id, reason);
             self.settle_unanswered();
+            return;
         }
+        self.say_of(id, format!("Not sent. {reason}"));
+        if !background {
+            self.tell_elsewhere(id, reason);
+        }
+    }
+
+    /// Says over another thread that this one did not start, with the way back to it.
+    fn tell_elsewhere(&mut self, id: &str, why: &str) {
+        if self.thread_id() == Some(id) {
+            return;
+        }
+        let draft = id.to_owned();
+        let notice = Notice::error("Could not start thread").text(why);
+        self.notify(notice.action("Open draft", move |main| main.open_thread(&draft)));
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the
@@ -601,13 +616,9 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching.clone());
-        // Started in background and not open: the toast says it, not the page that is.
-        let said = self.background_refused(id, reason);
-        let notice = self.notice.clone();
+        // Started in background and not open: a toast says so.
+        self.background_refused(id, reason);
         self.say_launch_unknown(id, reason);
-        if said {
-            self.notice = notice;
-        }
         // The server takes one launch of a thread: what it has, if anything, is the first.
         if let Some(draft) = self.threads.find_mut(id) {
             draft.unconfirmed.get_or_insert(launching);
@@ -619,7 +630,7 @@ impl Main {
     fn say_launch_unknown(&mut self, id: &str, reason: &str) {
         let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
         self.doubts.insert(id.to_owned(), said.clone());
-        self.notice = Some(said);
+        self.say_of(id, said);
     }
 
     /// The launches that are under way on a screen this one takes the place of: their answers go
@@ -671,7 +682,7 @@ impl Main {
                 self.drafts.remove(&id);
             }
             self.doubts.remove(&id);
-            if (self.notice.as_deref()).is_some_and(|one| one.starts_with(UNKNOWN_LAUNCH)) {
+            if open && (self.notice.as_deref()).is_some_and(|one| one.starts_with(UNKNOWN_LAUNCH)) {
                 self.notice = None;
             }
             // Words that stay are not those of the thread that was started, or not all.
