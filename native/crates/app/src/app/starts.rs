@@ -11,7 +11,7 @@ use rune::TextEdit;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
-use talia_native_client::{Call, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
@@ -148,12 +148,17 @@ impl Main {
             return;
         };
         // Not if another thread or project was chosen since.
-        let still = self
-            .new_draft()
-            .is_some_and(|draft| draft.row.id == moved && draft.row.project_id == from);
-        if still {
-            self.choose_project(&wanted.project);
-        }
+        let Some(pane) = self.pane_of(&moved) else {
+            return;
+        };
+        self.in_pane(pane, |main| {
+            let still = main
+                .new_draft()
+                .is_some_and(|draft| draft.row.id == moved && draft.row.project_id == from);
+            if still {
+                main.choose_project(&wanted.project);
+            }
+        });
     }
 
     /// The worktree the new thread can take over (`previousWorktreeSeed`).
@@ -305,9 +310,16 @@ impl Main {
             self.go_to_ref(number, id, picked);
             return;
         };
-        // The list can be older than a checkout made in that worktree: ask it there.
-        let call = Call::read("vcs.listRefs", starts::held_refs(&held, &picked.name));
+        // The list can be older than a checkout made in that worktree: ask it there. Asked once:
+        // the answer checks out, which must not happen after a reconnect.
+        let call = Call::change("vcs.listRefs", starts::held_refs(&held, &picked.name));
         self.call(call, move |main, answer| {
+            if let Err(refusal) = &answer
+                && refusal.tag == NOT_REACHED
+            {
+                main.refused("Failed to switch ref.", refusal);
+                return;
+            }
             let found = answer.ok().map(|answer| Refs::read(&answer));
             let holds = found.is_some_and(|found| {
                 { found.refs.iter() }.any(|one| {

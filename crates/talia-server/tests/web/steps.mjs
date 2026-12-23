@@ -3033,6 +3033,52 @@ async function telemetryExport(walk) {
   }
 }
 
+/** With `NODE_USE_ENV_PROXY` in its environment, the server's requests go to the proxy named there. */
+async function companyProxy(walk) {
+  // A stand-in for the proxy. Nothing is behind it: it answers what it is to send on itself.
+  const asked = [];
+  const proxy = createHttpServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      asked.push({ url: request.url, login: request.headers["proxy-authorization"] });
+      response.writeHead(200).end();
+    });
+  });
+  proxy.on("connect", (_request, socket) => {
+    socket.on("error", () => {});
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+  });
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  const address = `http://walk:proxy-secret@127.0.0.1:${proxy.address().port}`;
+  let other;
+  try {
+    other = await walk.another("behind a proxy", {
+      env: {
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: address,
+        HTTPS_PROXY: address,
+        // The lower-case names come first.
+        http_proxy: address,
+        https_proxy: address,
+        // A name that nothing resolves: only the proxy can be given it.
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.invalid:4318",
+        OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+        T3CODE_OTLP_EXPORT_INTERVAL_MS: "500",
+      },
+    });
+    const sent = () => asked.find(({ url }) => url.startsWith("http://collector.invalid:4318/v1/"));
+    await waitUntil(sent, "the proxy is asked to send the telemetry on", 30_000);
+    const login = Buffer.from("walk:proxy-secret").toString("base64");
+    assert.equal(sent().login, `Basic ${login}`);
+    const log = readFileSync(other.sandbox.serverLog, "utf8");
+    assert.ok(!log.includes("proxy-secret") && !log.includes(login), "the proxy's password is in the log");
+  } finally {
+    await other?.stop();
+    proxy.closeAllConnections();
+    proxy.close();
+  }
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -5980,8 +6026,7 @@ async function taskFolder(walk) {
 
 /**
  * What a turn changed in the repositories of the thread's folder, each by its
- * name. When the turn is taken back they keep it (upstream takes it back there
- * too), and the app names them.
+ * name. When the turn is taken back they all go back with it.
  */
 async function repositoryChanges(walk, folder) {
   const { page, settle, shoot } = walk;
@@ -6008,20 +6053,15 @@ async function repositoryChanges(walk, folder) {
   await LOOKS[walk.look].closePanel(page);
 
   writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
-  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
-    prompt: /PARITY WRITE in api a file/,
-    notice: /\bapi\b.* had no snapshot from before these turns/,
-  });
-  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
-  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
-  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
-  // The next turn has something to change again.
-  rmSync(join(folder, "api", "parity.txt"));
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", { prompt: /PARITY WRITE in api a file/ });
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the agent's file is gone from the repository");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "api\n", "the changed file is as it was");
+  assert.deepEqual(readdirSync(join(folder, "web")).toSorted(), [".git", "web.txt"], "the other repository is as it was");
 }
 
 /**
- * A repository that was checked out in the folder while the agent worked is named
- * too, though nobody knows it from before.
+ * A repository that was checked out in the folder while the agent worked: nobody
+ * knows it from before, so it keeps the changes, and the app names it.
  */
 async function repositoryFromTheMiddle(walk, shop, folder) {
   const { page, sandbox, settle, shoot } = walk;
@@ -6042,20 +6082,15 @@ async function repositoryFromTheMiddle(walk, shop, folder) {
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.getByRole("button", { name: "Revert repositories too" }).click();
   await page.getByText("Some repositories were not rewound").first().waitFor();
-  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  await page.getByText(/^\s*tools had no snapshot from before these turns, so it keeps the changes\./).first().waitFor();
   // Until it has slid in.
   await settle(500);
   await shoot("task-folder-not-rewound");
-  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the other repository keeps its file");
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the repository that is known goes back");
   assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
   await settle();
   await empty(page);
   git(tools, "worktree", "remove", "--force", late);
-  // Their worktrees do not go with the thread while they hold work.
-  for (const name of ["api", "web"]) {
-    git(join(folder, name), "checkout", "--quiet", ".");
-    git(join(folder, name), "clean", "--quiet", "--force");
-  }
 }
 
 /** A local page that says to its server what is done to it. */
@@ -6743,6 +6778,7 @@ const STEPS = [
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
   { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
+  { name: "requests go through the company proxy", run: companyProxy, ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },

@@ -119,9 +119,11 @@ impl Bridge {
             .cloned()
             .ok_or_else(|| RpcError::Die("The connection has no session".to_owned()))
             .and_then(|session| {
-                let payload = schema
-                    .decode(payload)
+                let sent = payload;
+                let mut payload = schema
+                    .decode(sent)
                     .map_err(|error| RpcError::Die(error.message()))?;
+                keep_added(method, sent, &mut payload);
                 self.sessions.authorize(&session, method, &payload)?;
                 Ok((session, payload))
             });
@@ -152,6 +154,20 @@ impl Bridge {
             MethodLog::failed(&self.table, method, &error);
             failure(error)
         })
+    }
+}
+
+/// Fields that talia adds to a payload of upstream's, whose schema drops them.
+/// The handler checks them.
+fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
+    let added: &[&str] = match method {
+        "projects.writeFile" => &["expected"],
+        _ => &[],
+    };
+    for name in added {
+        if let (Some(value), Some(decoded)) = (sent.get(name), decoded.as_object_mut()) {
+            decoded.insert((*name).to_owned(), value.clone());
+        }
     }
 }
 
@@ -229,5 +245,24 @@ pub fn router(
         Ok(router)
     } else {
         Err(without_schema)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_field_that_talia_adds_reaches_the_handler() {
+        let sent = json!({ "cwd": "/a", "relativePath": "b", "contents": "c", "expected": "d",
+            "other": "e" });
+        let schema = schema("rpc:projects.writeFile:payload").expect("a schema");
+        let mut decoded = schema.decode(&sent).expect("a payload");
+        assert_eq!(decoded.get("expected"), None);
+        keep_added("projects.writeFile", &sent, &mut decoded);
+        assert_eq!(decoded["expected"], "d");
+        assert_eq!(decoded.get("other"), None);
     }
 }

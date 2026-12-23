@@ -7,24 +7,13 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, sidebar, starts_view};
+use crate::{composer, icons, sidebar, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
 
 pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
     let look = app.look(dark);
-    let tab = row()
-        .key("tab")
-        .role("heading")
-        .h(36.0)
-        .px(10.0)
-        .gap(7.0)
-        .items_center()
-        .corners([9.0, 9.0, 0.0, 0.0])
-        .fill(look.panel)
-        .child(sidebar::badge(look, &draft.row.project))
-        .child(text("New thread").font(SMALL_MEDIUM).color(look.text));
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, words, "Starting…"),
         Stage::Asked(words) => sending(
@@ -40,14 +29,20 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(row().h(44.0).items_end().window_drag().child(tab))
+        .child(
+            row()
+                .h(44.0)
+                .items_end()
+                .window_drag()
+                .children(tabs_view::strip(app, main, dark)),
+        )
         .child(
             col()
                 .key("panel")
                 .role("main")
                 .grow(1.0)
                 .min_h(0.0)
-                .corners([0.0, 12.0, 12.0, 12.0])
+                .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(

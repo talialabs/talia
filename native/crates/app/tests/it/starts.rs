@@ -7,7 +7,7 @@ use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native_client::threads::{Mode, Ref};
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_testing::{Home, PROJECT, call};
 
 use crate::issues::scripted_gh;
@@ -283,6 +283,20 @@ fn a_pick_that_was_overtaken_checks_nothing_out() {
     let none: [&str; 0] = [];
     assert_eq!(overtaken(&|main| main.choose_mode(Mode::Worktree)), none);
     assert_eq!(overtaken(&|_| {}), ["feat/oil-level"]);
+
+    // The look into the worktree is not asked again, and without its answer nothing is checked out.
+    let mut runtime = scene("start-modes");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.pick_ref(held());
+    let (number, call) = asked(&runtime, "vcs.listRefs").expect("a look into the worktree");
+    assert!(!call.asks_again());
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    assert_eq!(switches(&runtime), none);
 }
 
 /// The one request of the invented host.

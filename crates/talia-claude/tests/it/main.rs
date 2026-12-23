@@ -16,6 +16,7 @@ mod routes;
 mod scope;
 mod selections;
 mod session;
+mod session_init;
 mod sign_in;
 mod skills;
 mod tail;

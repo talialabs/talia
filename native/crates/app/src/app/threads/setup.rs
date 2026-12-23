@@ -28,16 +28,12 @@ impl Main {
     /// Follows the setup of the open thread, when it can have one. What is followed stays while
     /// its thread is open: a setup that failed has no worktree left to tell it by.
     pub(in crate::app) fn watch_setup(&mut self) {
-        let watched = self
-            .threads
-            .setup
-            .as_ref()
-            .map(|watch| watch.thread.clone());
+        let watched = self.setup.as_ref().map(|watch| watch.thread.clone());
         let id = self.thread_id().map(str::to_owned);
         if watched.is_some() && watched == id {
             return;
         }
-        if let Some(old) = self.threads.setup.take() {
+        if let Some(old) = self.setup.take() {
             self.unfollow(old.number);
         }
         let Some(id) = id else { return };
@@ -50,7 +46,7 @@ impl Main {
         let follow = Follow::always("subscribeWorktreeSetup", start::follow_setup(&id));
         let thread = id.clone();
         let number = self.follow(follow, move |main, news| main.heard_setup(&thread, news));
-        self.threads.setup = Some(Watch {
+        self.setup = Some(Watch {
             thread: id,
             number,
             setup: None,
@@ -60,7 +56,7 @@ impl Main {
     }
 
     fn heard_setup(&mut self, thread: &str, news: News) {
-        let Some(watch) = &mut self.threads.setup else {
+        let Some(watch) = &mut self.setup else {
             return;
         };
         if watch.thread != thread {
@@ -88,7 +84,7 @@ impl Main {
     /// (`resolveVisibleWorktreeSetup`).
     #[must_use]
     pub fn setup_card(&self) -> Option<(&Setup, &Watch)> {
-        let watch = self.threads.setup.as_ref()?;
+        let watch = self.setup.as_ref()?;
         if self.thread_id() != Some(watch.thread.as_str()) {
             return None;
         }
@@ -124,7 +120,7 @@ impl Main {
     }
 
     pub fn toggle_setup(&mut self, line: &str) {
-        let Some(watch) = &mut self.threads.setup else {
+        let Some(watch) = &mut self.setup else {
             return;
         };
         if !watch.open.remove(line) {
