@@ -1,7 +1,7 @@
 // A thread of OpenCode 2: a streamed answer with its reasoning, a command with
-// its output, a Stop, a failed turn, a compaction, a message and a page shown
-// from inside a script, and the thread going on after the server was restarted.
-// Also what OpenCode was asked to do all along.
+// its output, a Stop, a failed turn, a compaction, an approval and a question,
+// a message and a page shown from inside a script, and the thread going on after
+// the server was restarted. Also what OpenCode was asked to do all along.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
@@ -19,6 +19,12 @@ function asked(t) {
     .filter((entry) => entry.method && entry.method !== "GET" && !/\/(mcp|instructions)\//.test(entry.path))
     .map(({ pid: _pid, ...entry }) => entry);
 }
+
+const card = (type) => (item) =>
+  item.kind === "event" &&
+  item.event.type === "turn-item.updated" &&
+  item.event.payload.type === type &&
+  item.event.payload.status === "waiting";
 
 export default {
   title: "turns against opencode 2",
@@ -81,8 +87,37 @@ export default {
     await sendMessage(t, threadId, "compact", "/compact");
     await turnEnds(thread, "completed", 5);
     await t.settle();
-    await sendMessage(t, threadId, "script", "PARITY SCRIPT");
+
+    // A mode that asks: a command is approved and a question is answered.
+    await t.dispatch("ask from here on", {
+      type: "thread.runtime-mode.set",
+      commandId: t.id("approval-required"),
+      threadId,
+      runtimeMode: "approval-required",
+    });
+    const respond = async (type, name, answer) => {
+      const asked = await thread.waitFor(card(type), type);
+      await t.settle();
+      await t.dispatch(name, {
+        type: "runtime-request.respond",
+        commandId: t.id(name),
+        threadId,
+        requestId: asked.event.payload.requestId,
+        ...answer(asked.event.payload),
+      });
+    };
+    await sendMessage(t, threadId, "approve", "PARITY RUN another command");
+    await respond("approval_request", "accept", () => ({ decision: "accept" }));
     await turnEnds(thread, "completed", 6);
+    await t.settle();
+    await sendMessage(t, threadId, "question", "PARITY ASK me");
+    await respond("user_input_request", "answer", ({ questions: [first] }) => ({
+      answers: { [first.id]: first.options[0].label },
+    }));
+    await turnEnds(thread, "completed", 7);
+    await t.settle();
+    await sendMessage(t, threadId, "script", "PARITY SCRIPT");
+    await turnEnds(thread, "completed", 8);
     await t.settle();
     await thread.close();
 
@@ -90,7 +125,7 @@ export default {
     await t.connect("reconnect");
     const again = await watchThread(t, threadId, "thread after restart");
     await sendMessage(t, threadId, "after", "PARITY hello after");
-    await turnEnds(again, "completed", 7);
+    await turnEnds(again, "completed", 9);
     await t.settle();
     await again.close();
     t.record("what opencode was asked", asked(t));

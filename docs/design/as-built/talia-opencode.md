@@ -79,6 +79,16 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   runs it, the next message fails with upstream's sentence.
 - A prompt to a session somebody else deleted fails, the thread is marked broken
   and forgotten, and the next turn starts a new session.
+- A lost event stream fails the running turns and ends the session's own event
+  stream, so the next message opens a new one.
+- A session of OpenCode is set up by one request at a time, each by itself
+  (`sessionGates`).
+- A subagent's question has nowhere to be shown yet: it is refused (a form is
+  cancelled), and a subagent that still runs when a turn begins is given that
+  turn's rules. Upstream shows it on the calling thread.
+- What an execution OpenCode began by itself ends before the prompt has gone
+  does not end the turn, so the prompt is still sent. Upstream holds such an
+  execution and replays it into the turn (wakes), which talia does not.
 
 Missing: steering, subagents, undo and fork, background work and goals, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
@@ -135,6 +145,9 @@ OpenCode.
 - In both versions a turn of an earlier run that is still open is stopped by the
   next one (a Stop can end a run before its turn shows), where upstream refuses
   the new turn.
+- OpenCode 1 says late that an aborted execution failed (`session.error`), as
+  it says late that it is idle: an abort is not the end of a turn whose prompt
+  is not taken yet.
 - OpenCode 2's events name a session and no turn, so a late end of one execution
   could end the next turn.
 - A server somebody else runs that stops answering leaves its turn running, in

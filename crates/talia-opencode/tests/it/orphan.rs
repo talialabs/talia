@@ -1,6 +1,7 @@
 //! A turn nobody ended, as one whose run was stopped while it began, does not
 //! refuse the thread's next message.
 
+use serde_json::json;
 use talia_provider::{AdapterEvent, TerminalStatus};
 
 use super::fake::Opened;
@@ -49,4 +50,48 @@ async fn the_next_turn_stops_it_on_opencode_2() {
     ));
     assert_eq!(second.requests("/interrupt"), 1);
     assert_eq!(second.requests("/prompt"), 2);
+}
+
+/// The abort of the stopped execution can say so only after the next prompt
+/// went: that is not the end of its turn.
+#[tokio::test]
+async fn a_late_abort_does_not_end_the_turn_that_stopped_it() {
+    let mut opened = Opened::new(false).await;
+    opened.start("one").await;
+    opened.start("two").await;
+    let native = opened.native();
+    let ended = |event| match event {
+        AdapterEvent::TurnTerminal { status, .. } => Some(status),
+        _ => None,
+    };
+    assert!(matches!(
+        opened.event(ended).await,
+        TerminalStatus::Interrupted { .. }
+    ));
+    let properties = json!({
+        "sessionID": native,
+        "error": {"name": "MessageAbortedError", "data": {"message": "aborted"}},
+    });
+    opened
+        .fake
+        .push(json!({"type": "session.error", "properties": properties}));
+    // The server takes the prompt, is busy with it and is done.
+    let prompt = format!("POST /session/{native}/prompt_async");
+    let sent = opened.fake.world().requests(&prompt);
+    let id = sent.last().unwrap()["messageID"].clone();
+    let info = json!({"id": id, "role": "user", "sessionID": native, "time": {"created": 5}});
+    opened.fake.push(json!({
+        "type": "message.updated",
+        "properties": {"sessionID": native, "info": info},
+    }));
+    for status in ["busy", "idle"] {
+        opened.fake.push(json!({
+            "type": "session.status",
+            "properties": {"sessionID": native, "status": {"type": status}},
+        }));
+    }
+    assert!(matches!(
+        opened.event(ended).await,
+        TerminalStatus::Completed { .. }
+    ));
 }

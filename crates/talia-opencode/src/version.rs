@@ -27,6 +27,11 @@ pub(crate) fn precomputes(version: &str) -> bool {
     numbers(version).is_some_and(|found| found >= (2, 3, 1))
 }
 
+/// Whether it loads a new server's tools only a moment after it connects.
+pub(crate) fn slow_tools(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found < (2, 2, 6))
+}
+
 /// OpenCode 2 speaks another protocol, and `v2` holds it.
 pub(crate) fn is_second_generation(version: &str) -> bool {
     numbers(version).is_some_and(|(major, _, _)| major >= 2)

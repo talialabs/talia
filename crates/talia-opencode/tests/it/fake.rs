@@ -279,11 +279,11 @@ fn from<T: serde::de::DeserializeOwned>(value: Value) -> T {
     talia_contracts::stored::as_written(|| serde_json::from_value(value)).unwrap()
 }
 
-fn selection() -> ModelSelection {
+pub fn selection() -> ModelSelection {
     from(json!({"instanceId": "opencode", "model": MODEL}))
 }
 
-fn policy() -> RuntimePolicy {
+pub fn policy() -> RuntimePolicy {
     RuntimePolicy {
         runtime_mode: from(json!("full-access")),
         interaction_mode: from(json!("default")),
