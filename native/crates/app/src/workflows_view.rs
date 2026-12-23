@@ -82,11 +82,7 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .h_full()
         .grow(1.0)
         .min_w(0.0)
-        .child(
-            row()
-                .child(tabs_view::top(app, main, dark).grow(1.0).shrink())
-                .child(header),
-        )
+        .child(tabs_view::top(app, main, dark).child(header))
         .child(panel)
         .children(layer)
 }

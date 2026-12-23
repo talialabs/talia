@@ -96,9 +96,9 @@ pub fn with_beside(
             .fill(look.panel)
             .clip_rounded(12.0)
     };
-    let list = |shown: Vec<El>| {
+    let list = |key: &'static str, shown: Vec<El>| {
         col()
-            .key(column)
+            .key(key)
             .grow(1.0)
             .min_w(0.0)
             .h_full()
@@ -128,7 +128,7 @@ pub fn with_beside(
     };
     let drawn = row().key(key).grow(1.0).min_w(0.0).h_full();
     match beside {
-        None => drawn.child(list(listed.collect())),
+        None => drawn.child(list(column, listed.collect())),
         Some(one) if narrow => {
             let bar = row()
                 .h(40.0)
@@ -139,9 +139,9 @@ pub fn with_beside(
                 .child(close(&one))
                 .child(text(one.title.clone()).font(SMALL_MEDIUM).color(look.text));
             let shown = col().key(one.key).w_full().grow(1.0).min_h(0.0);
-            drawn.child(list(vec![shown.child(bar).child(one.shown)]))
+            drawn.child(list("page-alone", vec![shown.child(bar).child(one.shown)]))
         }
-        Some(one) => drawn.child(list(listed.collect())).child(
+        Some(one) => drawn.child(list(column, listed.collect())).child(
             col()
                 .key(one.key)
                 .w_frac(BESIDE.0)

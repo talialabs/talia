@@ -230,8 +230,7 @@ fn a_page_is_dragged_from_the_foot_of_the_list_beside_the_thread() {
     let mut runtime = scene("tools");
     let main = main_of(&runtime);
     let frame = main.pane_frames()[0].frame;
-    let (x, y, w, h) = runtime.find("open-issues").expect("the button");
-    let from = [x + w / 2.0, y + h / 2.0];
+    let from = <[f32; 2]>::from(runtime.find("open-issues").expect("the button"));
     let to = [
         frame.right as f32 - 20.0,
         f32::midpoint(frame.top as f32, frame.bottom as f32),

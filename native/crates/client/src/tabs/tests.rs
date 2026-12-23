@@ -461,10 +461,11 @@ fn a_tab_of_an_unknown_kind_takes_none_of_the_others_along() {
     let left = pane("left", json!([issues, later("tab:later")]), "tab:later");
     let right = pane("right", json!([later("tab:last")]), "tab:last");
     let read = Layout::read(&layout(vec![left, right.clone()]), ids);
-    let tabs: Vec<_> = read.tabs().map(|tab| &*tab.id).collect();
-    assert_eq!(tabs, ["tab:issues"]);
-    let shown = read.pane().expect("a pane");
-    assert_eq!(shown.active.as_deref(), Some("tab:issues"));
+    let shown: Vec<_> = read.tabs().map(|tab| tab.content.is_launcher()).collect();
+    // A pane that lost all its tabs has a new one.
+    assert_eq!(shown, [false, true]);
+    let left = &read.workspaces[0].columns[0].panes[0];
+    assert_eq!(left.active.as_deref(), Some("tab:issues"));
     // Where none can be read there is a new one.
     let read = Layout::read(&layout(vec![right]), ids);
     assert_eq!(read.tabs().count(), 1);
