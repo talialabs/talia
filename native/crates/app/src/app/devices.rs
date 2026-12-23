@@ -181,11 +181,11 @@ impl Main {
                 main.devices_news(news)
             });
         }
-        let shown = match self.surface() {
-            Some(Surface::Device(tab)) => Some(tab.clone()),
+        let shown = self.of_panes(|main| match main.surface() {
+            Some(Surface::Device(tab)) => Some((main.pane(), tab.clone())),
             _ => None,
-        };
-        if shown.is_none() {
+        });
+        if shown.iter().all(Option::is_none) {
             self.devices.probed = false;
         } else if !self.devices.probed
             && let Some(service) = &self.devices.service
@@ -195,11 +195,15 @@ impl Main {
             self.devices.probed = true;
             self.call(devices::list_again(), |_, _| {});
         }
-        self.watch_device(shown.flatten());
+        self.each_pane(|main| {
+            let mut shown = shown.iter().flatten();
+            let own = shown.find(|(pane, _)| *pane == main.pane());
+            main.watch_device(own.and_then(|(_, tab)| tab.clone()));
+        });
     }
 
     /// Watches the device of the shown tab while its thread has it open, and nothing else.
-    fn watch_device(&mut self, tab: Option<DeviceTab>) {
+    pub(super) fn watch_device(&mut self, tab: Option<DeviceTab>) {
         let thread = self.thread_id().map(str::to_owned);
         let wanted = tab.zip(thread).and_then(|(tab, thread)| {
             let service = self.devices.service.as_ref()?;
@@ -285,17 +289,17 @@ impl Main {
         self.sync_devices();
     }
 
-    pub(super) fn device_seen(&mut self, number: u64, seen: Seen) {
+    pub(super) fn device_seen(&mut self, number: u64, seen: &Seen) {
         let Some(live) = self.device.live.as_mut().filter(|one| one.number == number) else {
             return;
         };
         let thread = live.thread.clone();
         match seen {
             Seen::Size(width, height) => {
-                live.size = Some((width, height));
+                live.size = Some((*width, *height));
                 live.error = None;
             }
-            Seen::Over { code, .. } if code == REFUSED => {
+            Seen::Over { code, .. } if *code == REFUSED => {
                 live.input = false;
                 live.error = Some("The server does not let this app see the device.".to_owned());
             }
@@ -307,7 +311,7 @@ impl Main {
                         live.finger = None;
                     }
                 }
-                Some("screen") => live.screen = Config::read(&value),
+                Some("screen") => live.screen = Config::read(value),
                 Some("video") => {
                     live.error = value["error"].as_str().map(str::to_owned);
                 }

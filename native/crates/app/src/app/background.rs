@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use talia_native_client::Call;
 use talia_native_client::background::{self, Line, STOP_AGAIN_AFTER, STOP_FAILED, Work};
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Call};
 
 use super::Main;
 
@@ -124,11 +124,11 @@ impl Main {
         for item in gone {
             // The item's own row may be open, and asks for the same.
             if !self.open.contains(&item) {
-                self.act(Action::Details { item, open: false });
+                self.act_details(item, false);
             }
         }
         for item in new {
-            self.act(Action::Details { item, open: true });
+            self.act_details(item, true);
         }
     }
 

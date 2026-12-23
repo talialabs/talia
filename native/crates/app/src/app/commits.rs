@@ -137,11 +137,14 @@ impl Main {
         if let Some(old) = self.checkout.take() {
             self.unfollow(old.number);
         }
-        self.commits.menu = false;
-        self.commits.editors_open = false;
-        self.commits.dialog = None;
-        self.commits.question = None;
-        self.commits.excluded.clear();
+        // Those are of the pane with the keyboard.
+        if self.is_front() {
+            self.commits.menu = false;
+            self.commits.editors_open = false;
+            self.commits.dialog = None;
+            self.commits.question = None;
+            self.commits.excluded.clear();
+        }
         let Some(cwd) = cwd else { return };
         let follow = Follow::always(STATUS, json!({ "cwd": cwd }));
         let folder = cwd.clone();
@@ -175,7 +178,8 @@ impl Main {
             .status
             .as_ref()
             .and_then(|one| one.ref_name.clone());
-        if let Some(dialog) = self.commits.dialog.as_mut()
+        if self.is_front()
+            && let Some(dialog) = self.commits.dialog.as_mut()
             && dialog.branch != branch
         {
             dialog.branch = branch;

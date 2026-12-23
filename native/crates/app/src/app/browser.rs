@@ -250,10 +250,12 @@ impl Main {
                 main.browser_news(news)
             });
         }
-        self.list_browser_tabs();
-        self.watch_shown_tab();
+        self.each_pane(|main| {
+            main.list_browser_tabs();
+            main.watch_shown_tab();
+        });
         self.follow_local_servers();
-        self.show_address();
+        self.each_pane(Self::show_address);
     }
 
     /// The open thread's tabs, once.
@@ -358,10 +360,13 @@ impl Main {
             self.drop_surface(thread, &id);
         }
         if let Some((tab, forced)) = shown
-            && self.thread_id() == Some(thread)
-            && (forced || self.panel_tabs().is_none())
+            && let Some(pane) = self.pane_of(thread)
         {
-            self.open_surface(Surface::Browser(tab));
+            self.in_pane(pane, |main| {
+                if forced || main.panel_tabs().is_none() {
+                    main.open_surface(Surface::Browser(tab));
+                }
+            });
         }
     }
 
@@ -393,8 +398,8 @@ impl Main {
             tab.clone(),
             snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
         );
-        if self.thread_id() == Some(thread) {
-            self.open_surface(Surface::Browser(tab));
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| main.open_surface(Surface::Browser(tab)));
         } else {
             self.add_surface(thread, Surface::Browser(tab));
         }
@@ -427,7 +432,7 @@ impl Main {
     }
 
     /// Opens the socket of the tab that is shown, and closes the one before.
-    fn watch_shown_tab(&mut self) {
+    pub(super) fn watch_shown_tab(&mut self) {
         let wanted = self.shown_browser_tab().and_then(|tab| {
             let thread = self.thread_id()?;
             self.browser.threads.get(thread)?.get(tab)?;
@@ -490,9 +495,13 @@ impl Main {
     }
 
     fn follow_local_servers(&mut self) {
-        let blank = self
-            .shown_browser_tab()
-            .is_some_and(|tab| self.browser_tab(tab).is_some_and(|tab| tab.url.is_empty()));
+        let blank = self.of_panes(|main| {
+            let tab = main
+                .shown_browser_tab()
+                .and_then(|tab| main.browser_tab(tab));
+            tab.is_some_and(|tab| tab.url.is_empty())
+        });
+        let blank = blank.contains(&true);
         match (blank, self.browser.servers_stream) {
             (true, None) => {
                 let number = self.follow(browser::follow_local_servers(), |main, news| {
@@ -652,7 +661,7 @@ impl Main {
     }
 
     /// What the watched socket says.
-    pub(super) fn browser_seen(&mut self, number: u64, seen: Seen) {
+    pub(super) fn browser_seen(&mut self, number: u64, seen: &Seen) {
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -671,14 +680,14 @@ impl Main {
                 live.select = None;
                 live.held = 0;
             }
-            Seen::Size(width, height) => live.size = Some((width, height)),
+            Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
                 live.connected = false;
                 live.control = None;
-                live.over = Some((code, reason));
+                live.over = Some((*code, reason.clone()));
             }
             Seen::Said(value) => {
-                if let Some(said) = browser::said(&value) {
+                if let Some(said) = browser::said(value) {
                     self.browser_said(said);
                 }
             }

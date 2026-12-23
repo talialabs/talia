@@ -18,6 +18,9 @@ impl Main {
         }
         self.actions_open = false;
         self.action_form = None;
+        if self.go_to_other_pane(id) {
+            return;
+        }
         if let Some(left) = &self.selected {
             self.past.push(left.clone());
             self.ahead.clear();
@@ -56,7 +59,9 @@ impl Main {
                 to.push(left);
             }
             self.close_page();
-            self.switch(&id);
+            if !self.go_to_other_pane(&id) {
+                self.switch(&id);
+            }
             return;
         }
     }
@@ -84,7 +89,10 @@ impl Main {
         self.open.clear();
         self.cards.clear();
         self.advance_at = None;
-        self.threads.menu = None;
+        self.followed.clear();
+        if self.is_front() {
+            self.threads.menu = None;
+        }
     }
 
     pub(super) fn switch(&mut self, id: &str) {
@@ -96,9 +104,12 @@ impl Main {
         self.settle_requests();
         self.refold();
         self.show_tab_of(id);
-        self.act(Action::Open(self.streamed_thread(id)));
+        if self.is_front() {
+            self.act(Action::Open(self.streamed_thread(id)));
+            self.disarm_pulls();
+        }
+        self.tell_followed();
         self.watch_setup();
-        self.disarm_pulls();
         self.load_shown_pull();
     }
 }

@@ -188,14 +188,17 @@ impl Main {
         }
         // While a question waits the field holds its answer, and while a queued message is edited
         // that one's words: the thread's own are beside it.
-        if let Some(open) = &self.selected {
-            let text = match (self.own_words_while_editing(), &self.asking) {
+        let fields = self.of_panes(|main| {
+            let text = match (main.own_words_while_editing(), &main.asking) {
                 (Some(own), _) => own.to_owned(),
                 (None, Some(asking)) => asking.kept.clone(),
-                (None, None) => self.draft_words(),
+                (None, None) => main.draft_words(),
             };
+            Some((main.selected.clone()?, text))
+        });
+        for (open, text) in fields.into_iter().flatten() {
             if !text.is_empty() {
-                of(&mut all, open).written.text = text;
+                of(&mut all, &open).written.text = text;
             }
         }
         for (thread, pictures) in &self.field.pictures {
@@ -228,9 +231,7 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
-        if !one.sending.is_empty() {
-            self.notice = Some(format!("Not sent. {CLOSED}"));
-        }
+        let unsent = !one.sending.is_empty();
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
         let mut texts = Vec::new();
@@ -244,6 +245,9 @@ impl Main {
         }
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
+        }
+        if unsent {
+            self.notice = Some(format!("Not sent. {CLOSED}"));
         }
         for picture in &pictures {
             self.make_thumbnail(picture);
@@ -304,11 +308,13 @@ impl Main {
 
     /// Throws away what was written for a thread that is gone.
     pub(super) fn forget_unsent(&mut self, thread: &str) {
-        if self.thread_id() == Some(thread) {
-            self.park();
-            self.end_queued_edit();
-            self.leave_quotes();
-            self.set_draft_words("");
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| {
+                main.park();
+                main.end_queued_edit();
+                main.leave_quotes();
+                main.set_draft_words("");
+            });
         }
         self.drafts.remove(thread);
         self.field.forget(thread);

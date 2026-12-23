@@ -71,9 +71,15 @@ impl Main {
     /// Changes what is open, and keeps it. Every change goes through here.
     fn arrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         let before = self.tabs.layout.take();
+        let (here, keeps) = (self.place.clone(), self.keeps_keyboard());
         let layout = self.with_ids(|_, ids| {
             let mut layout = before.clone().unwrap_or_else(|| Layout::new(ids));
+            // Where the change is made is the pane that is worked for.
+            focus(&mut layout, &here, ids);
             change(&mut layout, ids);
+            if let Some(pane) = keeps {
+                focus(&mut layout, &pane, ids);
+            }
             layout
         });
         let changed = before.as_ref() != Some(&layout);
@@ -81,6 +87,18 @@ impl Main {
         if changed {
             self.keep_tabs();
         }
+        self.sync_panes();
+    }
+
+    /// The panes of the layout that is shown, and the one with the keyboard.
+    pub(super) fn tab_places(&self) -> Option<(Vec<String>, String)> {
+        let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)?;
+        let places = layout.workspace().panes().map(|pane| pane.id.clone());
+        Some((places.collect(), layout.pane()?.id.clone()))
+    }
+
+    pub(super) fn focus_place(&mut self, place: &str) {
+        self.rearrange(|layout, ids| layout.focus_pane(place, ids));
     }
 
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
@@ -119,7 +137,10 @@ impl Main {
     pub(super) fn leave_thread(&mut self) {
         self.put_away();
         self.refold();
-        self.act(Action::Open(None));
+        if self.is_front() {
+            self.act(Action::Open(None));
+        }
+        self.tell_followed();
     }
 
     fn chat(&self, thread: &str) -> Content {
@@ -133,9 +154,46 @@ impl Main {
         })
     }
 
-    /// The tab that has the keyboard.
+    /// The tab that is shown in the pane.
     fn shown_tab(&self) -> Option<&Tab> {
-        self.tabs.layout.as_ref()?.tab()
+        self.layout_pane()?.shown()
+    }
+
+    /// The thread of that tab.
+    pub(super) fn tab_thread(&self) -> Option<String> {
+        match &self.shown_tab()?.content {
+            Content::Chat(target) => Some(id_of(target).to_owned()),
+            _ => None,
+        }
+    }
+
+    /// The layout's own pane: before the first change that is the one with the keyboard.
+    fn layout_pane(&self) -> Option<&Pane> {
+        let layout = self.tabs.layout.as_ref()?;
+        if self.place.is_empty() {
+            return layout.pane();
+        }
+        let mut panes = layout.workspace().panes();
+        panes.find(|pane| pane.id == self.place)
+    }
+
+    /// The thread has a tab in the pane.
+    pub(super) fn has_tab(&self, thread: &str) -> bool {
+        let chat = self.chat(thread);
+        let pane = self.layout_pane();
+        pane.is_some_and(|pane| pane.tabs.iter().any(|tab| tab.content.key() == chat.key()))
+    }
+
+    /// Goes to the thread's tab if that is in another pane. A thread is never in two.
+    pub(super) fn go_to_other_pane(&mut self, thread: &str) -> bool {
+        let chat = self.chat(thread);
+        let at = { self.tabs.layout.as_ref() }
+            .and_then(|layout| Some(&layout.pane_at(layout.find_content(&chat)?).id));
+        let elsewhere = at.is_some_and(|at| *at != self.place && self.is_on_screen(at));
+        if elsewhere {
+            self.rearrange(|layout, ids| layout.show(chat, ids));
+        }
+        elsewhere
     }
 
     fn tab_of(&self, thread: &str) -> Option<&Tab> {
@@ -144,12 +202,10 @@ impl Main {
         Some(layout.tab_at(at))
     }
 
-    /// The tabs of the pane that has the keyboard.
+    /// The tabs of the pane.
     #[must_use]
     pub fn tab_pane(&self) -> Option<&Pane> {
-        { self.tabs.layout.as_ref() }
-            .filter(|_| !self.tabs.kept)?
-            .pane()
+        self.layout_pane().filter(|_| !self.tabs.kept)
     }
 
     #[must_use]
@@ -213,6 +269,7 @@ impl Main {
         if self.view.shell.copied {
             self.tabs.unsure = true;
             if kept {
+                self.sync_panes();
                 self.follow_tab();
             }
             return kept && self.selected.is_some();
@@ -477,6 +534,13 @@ impl Main {
         let (id, at) = self.tabs.menu.as_ref()?;
         let tab = self.tab_pane()?.tabs.iter().find(|tab| tab.id == *id)?;
         Some((tab, *at))
+    }
+}
+
+fn focus(layout: &mut Layout, pane: &str, ids: Ids) {
+    let has_it = layout.pane().is_some_and(|focused| focused.id == pane);
+    if !has_it && layout.find_pane(pane).is_some() {
+        layout.focus_pane(pane, ids);
     }
 }
 

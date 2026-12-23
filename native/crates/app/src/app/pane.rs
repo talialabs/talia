@@ -1,6 +1,13 @@
 //! What there is once for each thread on the screen. [`Main`] is read and written as if these were
 //! its own fields: they are those of the pane that is worked for, which is the one with the
 //! keyboard unless something says otherwise.
+//!
+//! - Only [`Main::in_pane`] and [`Main::with_pane`] say otherwise, and only until what they run is
+//!   done. So whoever changes something for a thread asks [`Main::pane_of`] for its pane first.
+//! - Which panes there are follows from the tabs: one for each pane of the layout that is shown
+//!   ([`Main::sync_panes`]). Nothing else makes or closes one.
+//! - An answer of the server runs in the pane that asked, whichever has the keyboard by then
+//!   ([`Main::answer_in`]).
 
 use std::cell::Cell;
 
@@ -9,7 +16,16 @@ use talia_native_client::vcs::Changes;
 
 use super::*;
 
+/// One pane of one server, for as long as it is there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PaneId(u64);
+
 pub struct Pane {
+    id: PaneId,
+    /// The pane of the layout it stands for; none before the first tab.
+    pub(super) place: String,
+    /// It is gone, and only what is being done in it still runs.
+    closed: bool,
     /// The thread the user chose. The view follows a moment later.
     pub(super) selected: Option<String>,
     pub rows: Vec<Entry>,
@@ -41,12 +57,24 @@ pub struct Pane {
     pub device: devices::Shown,
 }
 
-impl Default for Pane {
-    fn default() -> Self {
+impl Pane {
+    /// The pane of the layout it stands for.
+    #[must_use]
+    pub fn place(&self) -> &str {
+        &self.place
+    }
+
+    fn new() -> Self {
+        static PANES: AtomicU64 = AtomicU64::new(0);
+        let id = PANES.fetch_add(1, Ordering::Relaxed);
         Self {
+            id: PaneId(id),
+            place: String::new(),
+            closed: false,
             selected: None,
             rows: Vec::new(),
-            revision: 0,
+            // Rows are keyed by this count: two panes, or two servers, must not share one.
+            revision: id << 32,
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
@@ -67,18 +95,109 @@ impl Default for Pane {
 }
 
 pub(super) struct Panes {
-    /// Never empty.
+    /// Never empty. One that is closed stays until nothing is done in it any more.
     all: Vec<Pane>,
-    /// The one that is worked for.
+    /// The place in `all` of the one that is worked for.
     at: Cell<usize>,
+    /// And of the one with the keyboard.
+    front: usize,
+    /// How many [`Main::in_pane`] are under way.
+    depth: usize,
+    /// What is opened does not take the keyboard along: the user has not asked for it just now.
+    behind: bool,
+    /// Whose answer is being heard, where that is not what the pane shows now.
+    late: Option<Asker>,
+    /// The threads the client was told are on the screen.
+    told: Vec<String>,
+}
+
+/// Who asked the server for something.
+#[derive(Clone)]
+pub(super) struct Asker {
+    pane: PaneId,
+    thread: Option<String>,
+}
+
+/// A pane is worked for until this is given back.
+pub(crate) struct Entered {
+    pane: PaneId,
+    back: usize,
+}
+
+impl App {
+    /// [`Main::in_pane`] for a handler, which gets the whole app and may show another server.
+    pub(crate) fn enter_pane(&mut self, id: PaneId) -> Option<Entered> {
+        let panes = &mut self.main_mut()?.panes;
+        let at = panes.find(id)?;
+        Some(panes.enter(at))
+    }
+
+    pub(crate) fn leave_pane(&mut self, entered: Entered) {
+        let shown = match &mut self.screen {
+            Screen::Main(main) => Some(&mut **main),
+            Screen::Pairing(_) => None,
+        };
+        let mut all = shown.into_iter().chain(self.machines.every_parked());
+        // None when the server was removed.
+        let of = |main: &&mut Main| main.panes.all.iter().any(|pane| pane.id == entered.pane);
+        if let Some(main) = all.find(of) {
+            main.panes.leave(&entered);
+        }
+    }
 }
 
 impl Default for Panes {
     fn default() -> Self {
         Self {
-            all: vec![Pane::default()],
+            all: vec![Pane::new()],
             at: Cell::new(0),
+            front: 0,
+            depth: 0,
+            behind: false,
+            late: None,
+            told: Vec::new(),
         }
+    }
+}
+
+impl Panes {
+    fn find(&self, id: PaneId) -> Option<usize> {
+        let mut all = self.all.iter();
+        all.position(|pane| pane.id == id && !pane.closed)
+    }
+
+    fn open(&self) -> impl Iterator<Item = &Pane> {
+        self.all.iter().filter(|pane| !pane.closed)
+    }
+
+    /// The one place where another pane is worked for. [`Panes::leave`] goes back.
+    fn enter(&mut self, at: usize) -> Entered {
+        self.depth += 1;
+        Entered {
+            pane: self.all[at].id,
+            back: self.at.replace(at),
+        }
+    }
+
+    fn leave(&mut self, entered: &Entered) {
+        self.depth -= 1;
+        self.at.set(entered.back);
+        self.sweep();
+    }
+
+    /// Takes the closed ones away, when nothing is done in any.
+    fn sweep(&mut self) {
+        if self.depth > 0 {
+            return;
+        }
+        let front = self.all[self.front].id;
+        self.all.retain(|pane| !pane.closed || pane.id == front);
+        self.front = self
+            .all
+            .iter()
+            .position(|pane| pane.id == front)
+            .unwrap_or(0);
+        self.at.set(self.front);
     }
 }
 
@@ -97,19 +216,339 @@ impl std::ops::DerefMut for Main {
 }
 
 impl Main {
+    /// The pane that is worked for.
+    #[must_use]
+    pub fn pane(&self) -> PaneId {
+        self.id
+    }
+
+    /// A pane as it is, for what borrows from it.
+    #[must_use]
+    pub fn pane_ref(&self, id: PaneId) -> Option<&Pane> {
+        Some(&self.panes.all[self.panes.find(id)?])
+    }
+
+    /// Every pane on the screen.
+    #[must_use]
+    pub fn panes(&self) -> Vec<PaneId> {
+        self.panes.open().map(|pane| pane.id).collect()
+    }
+
+    /// The pane that is worked for has the keyboard.
+    #[must_use]
+    pub fn is_front(&self) -> bool {
+        self.panes.at.get() == self.panes.front
+    }
+
+    pub(super) fn has_keyboard(&self, pane: PaneId) -> bool {
+        self.panes.all[self.panes.front].id == pane
+    }
+
+    /// The pane that shows a thread. There is never more than one.
+    #[must_use]
+    pub fn pane_of(&self, thread: &str) -> Option<PaneId> {
+        let mut open = self.panes.open();
+        let shows = |pane: &&Pane| pane.selected.as_deref() == Some(thread);
+        open.find(shows).map(|pane| pane.id)
+    }
+
+    pub(super) fn is_on_screen(&self, place: &str) -> bool {
+        self.panes.open().any(|pane| pane.place == place)
+    }
+
+    /// A pane itself, for a field that is typed into. None when it is gone.
+    pub fn pane_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
+        let at = self.panes.find(id)?;
+        Some(&mut self.panes.all[at])
+    }
+
+    /// Runs something as if this pane were the only one. Nothing runs when it is gone.
+    pub fn in_pane<T>(&mut self, id: PaneId, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let at = self.panes.find(id)?;
+        Some(self.at_pane(at, run))
+    }
+
+    fn at_pane<T>(&mut self, at: usize, run: impl FnOnce(&mut Self) -> T) -> T {
+        let entered = self.panes.enter(at);
+        let result = run(self);
+        self.panes.leave(&entered);
+        result
+    }
+
+    /// [`Main::in_pane`] for one that only looks, such as what draws the pane.
+    pub fn with_pane<T>(&self, id: PaneId, look: impl FnOnce(&Self) -> T) -> Option<T> {
+        struct Back<'a>(&'a Cell<usize>, usize);
+        impl Drop for Back<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.1);
+            }
+        }
+        let at = self.panes.find(id)?;
+        let _back = Back(&self.panes.at, self.panes.at.replace(at));
+        Some(look(self))
+    }
+
+    /// In every pane, one after another.
+    pub(super) fn each_pane(&mut self, mut run: impl FnMut(&mut Self)) {
+        for id in self.panes() {
+            self.in_pane(id, &mut run);
+        }
+    }
+
+    /// What every pane says to a question.
+    pub(super) fn of_panes<T>(&self, mut look: impl FnMut(&Self) -> T) -> Vec<T> {
+        let panes = self.panes().into_iter();
+        panes
+            .filter_map(|id| self.with_pane(id, &mut look))
+            .collect()
+    }
+
+    /// What is opened while this runs does not take the keyboard to its pane.
+    fn behind<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.panes.behind, true);
+        let result = run(self);
+        self.panes.behind = before;
+        result
+    }
+
+    /// The pane whose layout pane is to keep the keyboard, whatever is opened now.
+    pub(super) fn keeps_keyboard(&self) -> Option<String> {
+        (self.panes.behind && !self.is_front())
+            .then(|| self.panes.all[self.panes.front].place.clone())
+    }
+
+    /// Who asks now: the pane, with what it shows.
+    pub(super) fn asker(&self) -> Asker {
+        self.panes.late.clone().unwrap_or_else(|| Asker {
+            pane: self.id,
+            thread: self.selected.clone(),
+        })
+    }
+
+    /// Runs what waited for an answer in the pane that asked. When that is gone, or shows another
+    /// thread by now, nothing of it is changed: what is said is said over the window, and words
+    /// that come back are kept for their thread.
+    pub(super) fn answer_in(&mut self, asker: Asker, run: impl FnOnce(&mut Self)) {
+        let there = self.panes.find(asker.pane);
+        self.behind(|main| match there {
+            Some(at) if main.panes.all[at].selected == asker.thread => main.at_pane(at, run),
+            Some(at) => main.at_pane(at, |main| {
+                let said = main.notice.take();
+                main.answer_late(asker, run);
+                main.notice = said;
+            }),
+            None => {
+                let mut nobody = Pane::new();
+                nobody.closed = true;
+                let server = &main.quotes.environment;
+                nobody.quotes.environment.clone_from(server);
+                main.panes.all.push(nobody);
+                main.at_pane(main.panes.all.len() - 1, |main| {
+                    main.answer_late(asker, run)
+                });
+            }
+        });
+    }
+
+    /// Leaves what was said in `notice` empty.
+    fn answer_late(&mut self, asker: Asker, run: impl FnOnce(&mut Self)) {
+        let thread = asker.thread.clone();
+        let before = self.panes.late.replace(asker);
+        run(self);
+        self.panes.late = before;
+        if let Some(words) = self.notice.take() {
+            self.say_in(thread.as_deref(), words);
+        }
+        if self.closed && !self.draft.text.is_empty() {
+            let words = self.draft_words();
+            self.set_draft_words("");
+            if let Some(thread) = thread {
+                self.put_back(&thread, words);
+            }
+        }
+    }
+
+    /// Says something about a thread: at its field where that is on the screen, else over the
+    /// window with its name.
+    pub(super) fn say_in(&mut self, thread: Option<&str>, words: String) {
+        if let Some(pane) = thread.and_then(|thread| self.pane_of(thread)) {
+            self.in_pane(pane, |main| main.notice = Some(words));
+            return;
+        }
+        let title = thread.and_then(|id| {
+            let listed = self.view.shell.thread(id).map(|row| &**row);
+            listed.or_else(|| self.threads.row(id))
+        });
+        let title = title.map(|row| row.title.clone());
+        let notice = Notice::error(words);
+        self.notify(match title {
+            Some(title) => notice.text(title),
+            None => notice,
+        });
+    }
+
+    /// Runs what heard something of a stream: in the pane that asked for it, or in the one with
+    /// the keyboard, as most streams are of the server and outlive the pane.
+    pub(super) fn hear_in(&mut self, pane: PaneId, run: impl FnOnce(&mut Self)) {
+        let at = self.panes.find(pane).unwrap_or(self.panes.front);
+        self.behind(|main| main.at_pane(at, run));
+    }
+
+    /// Gives another pane the keyboard.
+    pub fn focus_pane(&mut self, id: PaneId) {
+        if let Some(place) = self.pane_mut(id).map(|pane| pane.place.clone()) {
+            self.focus_place(&place);
+        }
+    }
+
+    /// Makes the panes those of the layout that is shown: closes and opens them, and shows in each
+    /// the thread of its tab. The one that is worked for is left to whoever changes its tab.
+    pub(super) fn sync_panes(&mut self) {
+        let Some((places, focused)) = self.tab_places() else {
+            return;
+        };
+        // The only pane goes along to another place.
+        if !places.contains(&self.place) && !self.is_on_screen(&focused) {
+            self.place.clone_from(&focused);
+        }
+        let left = self.panes.all[self.panes.front].id;
+        for pane in self.panes() {
+            self.in_pane(pane, |main| {
+                if !places.contains(&main.place) {
+                    main.end_pane();
+                }
+            });
+        }
+        for place in &places {
+            if !self.is_on_screen(place) {
+                let mut pane = Pane::new();
+                pane.place.clone_from(place);
+                pane.quotes.environment.clone_from(&self.quotes.environment);
+                self.panes.all.push(pane);
+            }
+        }
+        let mut all = self.panes.all.iter();
+        if let Some(front) = all.position(|pane| !pane.closed && pane.place == focused) {
+            self.panes.front = front;
+        }
+        self.panes.sweep();
+        let front = self.panes.all[self.panes.front].id;
+        if front != left {
+            self.in_pane(left, Self::lose_keyboard);
+            let thread = self.panes.all[self.panes.front].selected.clone();
+            if let Some(thread) = thread {
+                self.act(Action::Open(self.streamed_thread(&thread)));
+            }
+        }
+        self.follow_tabs_behind();
+        self.tell_followed();
+    }
+
+    /// Shows in the other panes the thread of their tab.
+    fn follow_tabs_behind(&mut self) {
+        let here = self.id;
+        let others = self.of_panes(|main| (main.id, main.tab_thread()));
+        let others: Vec<_> = { others.into_iter() }
+            .filter(|(pane, _)| *pane != here)
+            .collect();
+        // What is written goes with its thread: all of them are left before one is taken up.
+        if self.selected.is_some() && others.iter().any(|(_, thread)| *thread == self.selected) {
+            self.put_away();
+        }
+        for (pane, thread) in &others {
+            self.in_pane(*pane, |main| {
+                // What a new tab was opened from stays behind it, as long as it is a tab there.
+                let stays = main.selected == *thread
+                    || thread.is_none() && main.selected.as_ref().is_none_or(|id| main.has_tab(id));
+                if !stays {
+                    main.put_away();
+                    main.refold();
+                }
+            });
+        }
+        for (pane, thread) in others {
+            self.in_pane(pane, |main| {
+                if let Some(thread) = thread.filter(|id| main.selected.as_ref() != Some(id)) {
+                    main.behind(|main| main.switch(&thread));
+                }
+            });
+        }
+    }
+
+    /// Tells the client which threads are on the screen, when they are several.
+    pub(super) fn tell_followed(&mut self) {
+        let mut threads = Vec::new();
+        if self.panes.open().count() > 1 {
+            let shown = self.of_panes(|main| main.streamed_thread(main.thread_id()?));
+            threads.extend(shown.into_iter().flatten());
+        }
+        if self.panes.told != threads {
+            self.panes.told.clone_from(&threads);
+            self.act(Action::OnScreen(threads));
+        }
+    }
+
+    /// What waits for a second press here waits no longer.
+    fn lose_keyboard(&mut self) {
+        self.commits.question = None;
+        self.commits.menu = false;
+        self.commits.editors_open = false;
+        self.disarm_pulls();
+        self.threads.menu = None;
+        self.terminal.closing = None;
+    }
+
+    /// The pane is gone: what is written in it is kept, and what it follows ends.
+    fn end_pane(&mut self) {
+        self.put_away();
+        self.closed = true;
+        self.follow_checkout();
+        self.watch_setup();
+        self.watch_shown_tab();
+        self.watch_device(None);
+    }
+
     /// What the server has sent of the pane's thread.
     pub(super) fn own_thread(&self) -> Option<&Arc<ThreadView>> {
-        let thread = self.view.thread.as_ref()?;
-        (Some(&thread.id) == self.selected.as_ref()).then_some(thread)
+        let id = self.selected.as_ref()?;
+        let front = self.view.thread.as_ref().filter(|thread| thread.id == *id);
+        front.or_else(|| Some(&self.view.beside.get(id)?.thread))
+    }
+
+    /// The view's own parts are those of the pane with the keyboard, also of a thread that is only
+    /// begun; those of the others are beside it.
+    fn is_in_view(&self) -> bool {
+        let shown = self.view.thread.as_ref().map(|thread| &thread.id);
+        shown.map_or(self.is_front(), |id| Some(id) == self.selected.as_ref())
     }
 
     /// The changes in its folder.
     pub(crate) fn own_changes(&self) -> Option<&Changes> {
-        self.view.changes.as_ref()
+        if self.is_in_view() {
+            return self.view.changes.as_ref();
+        }
+        let beside = self.view.beside.get(self.selected.as_ref()?)?;
+        beside.changes.as_ref()
     }
 
-    /// What its open rows have asked for, by item.
-    pub(crate) fn own_details(&self) -> &HashMap<String, Arc<Detail>> {
-        &self.view.details
+    /// What an open row of it has asked for.
+    pub(crate) fn own_detail(&self, item: &str) -> Option<&Arc<Detail>> {
+        if self.is_in_view() {
+            return self.view.details.get(item);
+        }
+        self.view
+            .beside
+            .get(self.selected.as_ref()?)?
+            .details
+            .get(item)
+    }
+
+    /// A row of its thread was opened or closed.
+    pub(super) fn act_details(&mut self, item: String, open: bool) {
+        let action = match self.selected.clone() {
+            Some(thread) if !self.is_front() => Action::DetailsOf { thread, item, open },
+            _ => Action::Details { item, open },
+        };
+        self.act(action);
     }
 }

@@ -62,7 +62,7 @@ impl Main {
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
-        let detail = |item: &str| self.own_details().get(item).cloned();
+        let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
@@ -134,7 +134,7 @@ impl Main {
         };
         if self.rows.iter().any(is_tool) {
             let item = key.to_owned();
-            self.act(Action::Details { item, open });
+            self.act_details(item, open);
         }
         self.refold();
         // A tool's row is the same row, drawn in another way.
@@ -149,7 +149,10 @@ impl Main {
         let older = self.thread().map(|thread| thread.older);
         let asks = matches!(older, Some(Older::More | Older::Failed));
         if asks {
-            self.act(Action::LoadOlder);
+            match self.selected.clone() {
+                Some(thread) if !self.is_front() => self.act(Action::LoadOlderOf(thread)),
+                _ => self.act(Action::LoadOlder),
+            }
         }
         asks
     }

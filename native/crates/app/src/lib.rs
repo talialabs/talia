@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -89,6 +89,7 @@ mod outside_scenes;
 mod outside_view;
 pub mod pages_view;
 pub mod pairing;
+mod pane_view;
 pub mod panel;
 pub mod plan;
 mod preferences_scenes;
@@ -152,7 +153,7 @@ mod waits_scenes;
 mod window_frame_scenes;
 mod window_frame_view;
 
-use app::{App, Screen};
+use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
 
@@ -275,9 +276,36 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = page.unwrap_or_else(|| match new {
+    let shown = |main: &Main, beside: bool| match main.new_draft() {
         Some(draft) => new_thread::view(app, main, draft, dark),
-        None => thread::view(app, main, dark, details || open),
+        None => thread::view(app, main, dark, beside),
+    };
+    let thread = page.unwrap_or_else(|| match &main.panes()[..] {
+        [_] => pane_view::own(main.pane(), shown(main, details || open)),
+        panes => {
+            let drawn = panes.iter().filter_map(|pane| {
+                let drawn = main.with_pane(*pane, |main| {
+                    let beside = main.is_front() && (details || open);
+                    pane_view::own(*pane, shown(main, beside))
+                });
+                // Its key is the tabs' own, which stays over a restart.
+                let place = main.pane_ref(*pane)?.place();
+                Some(
+                    col()
+                        .key(format!("pane:{place}"))
+                        .grow(1.0)
+                        .flex_basis(0.0)
+                        .min_w(0.0)
+                        .h_full()
+                        .child(drawn?),
+                )
+            });
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .h_full()
+                .children(drawn.collect::<Vec<_>>())
+        }
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
@@ -313,8 +341,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
-        .children(details.then(|| panel::column(app, main, dark)))
+        .children(
+            right.map(|wide| {
+                pane_view::own(main.pane(), right_panel::column(app, main, dark, wide))
+            }),
+        )
+        .children(details.then(|| pane_view::own(main.pane(), panel::column(app, main, dark))))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))

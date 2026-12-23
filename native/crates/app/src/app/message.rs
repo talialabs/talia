@@ -3,7 +3,6 @@
 use super::*;
 
 impl Main {
-    /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
         if self.put_back_side(thread, &text) {
@@ -14,18 +13,23 @@ impl Main {
             "" => text.clone(),
             since => format!("{text}\n\n{since}"),
         };
-        if self.thread_id() != Some(thread) {
+        let Some(pane) = self.pane_of(thread) else {
             let kept = self.drafts.entry(thread.to_owned()).or_default();
             *kept = before(kept);
-        } else if let Some(kept) = self.kept_while_editing() {
-            // The field holds a queued message's words: it goes back with the thread's own.
-            *kept = before(kept);
-        } else {
-            let both = before(&self.draft_words());
-            self.set_draft_words(&both);
-        }
+            return;
+        };
+        self.in_pane(pane, |main| {
+            if let Some(kept) = main.kept_while_editing() {
+                // The field holds a queued message's words: it goes back with the thread's own.
+                *kept = before(kept);
+            } else {
+                let both = before(&main.draft_words());
+                main.set_draft_words(&both);
+            }
+        });
     }
 
+    /// What the button beside the field does: the next question, or the message.
     pub fn send(&mut self, tx: &mut Tx) {
         let queue = self.follow_up_queues(false);
         self.send_as(tx, queue);

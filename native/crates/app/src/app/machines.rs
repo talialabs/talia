@@ -280,19 +280,21 @@ impl Main {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
         old.hear_closing();
-        // An answer in the field stays with its question; the message comes back.
-        old.park();
-        // A queued message being edited gives the field back to the thread's own words.
-        old.end_queued_edit();
-        old.leave_quotes();
+        let open = old.selected.clone();
         old.stop_writing();
-        let open = old.selected.take();
-        if let Some(open) = &open
-            && !old.draft.text.is_empty()
-        {
-            let words = old.draft_words();
-            old.drafts.insert(open.clone(), words);
-        }
+        old.each_pane(|old| {
+            // An answer in the field stays with its question; the message comes back.
+            old.park();
+            // A queued message being edited gives the field back to the thread's own words.
+            old.end_queued_edit();
+            old.leave_quotes();
+            if let Some(open) = old.selected.take()
+                && !old.draft.text.is_empty()
+            {
+                let words = old.draft_words();
+                old.drafts.insert(open, words);
+            }
+        });
         self.drafts = old.drafts;
         self.field = old.field;
         self.places.take_over(old.places);

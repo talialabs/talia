@@ -60,7 +60,7 @@ impl Main {
         for item in files {
             // A row of the change that is open keeps what it has.
             if open || !self.open.contains(&item) {
-                self.act(Action::Details { item, open });
+                self.act_details(item, open);
             }
         }
         self.refold();

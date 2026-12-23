@@ -25,6 +25,7 @@ pub fn focus(tx: &mut Tx) {
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
+    let pane = main.pane();
     let field = TextArea::new(&main.draft)
         .label("Message")
         .placeholder(placeholder(main))
@@ -32,9 +33,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .width(None)
         .auto_grow(1, 10)
         .disabled(!is_there || !takes_text(main))
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => &mut main.draft,
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(move |app: &mut App| {
+            let App {
+                screen, nowhere, ..
+            } = app;
+            let pane = match screen {
+                Screen::Main(main) => main.pane_mut(pane),
+                Screen::Pairing(_) => None,
+            };
+            pane.map_or(nowhere, |pane| &mut pane.draft)
         })
         .on_key_preview(key)
         .on_input_selection(typed)
@@ -204,16 +211,20 @@ fn attach(look: &Look, on: bool) -> El {
     }
     button.on_press(|app: &mut App, tx: &mut Tx| {
         let asked_from = app.place();
+        let pane = app.main().map(Main::pane);
         tx.open_files(
             FileDialogOptions::default(),
             move |app: &mut App, chosen, _: &mut Tx| {
-                // The files were chosen for the thread the button was pressed on.
-                if app.place() != asked_from {
+                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
                     return;
-                }
-                if let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen) {
+                };
+                // The files were chosen for the thread the button was pressed on.
+                if app.place() == asked_from
+                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                {
                     main.attach_files(&paths);
                 }
+                app.leave_pane(entered);
             },
         );
     })

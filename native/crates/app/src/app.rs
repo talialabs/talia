@@ -71,6 +71,7 @@ pub mod workflows;
 
 use notices::Notice;
 use pane::Panes;
+pub use pane::{Pane, PaneId};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -438,9 +439,6 @@ impl App {
         self.screen = match client {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
-                // Rows are keyed by this count: two servers must not share one.
-                static SERVERS: AtomicU64 = AtomicU64::new(0);
-                main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
                 main.origin.clone_from(&origin);
                 main.address = Some((origin.clone(), environment_id.clone()));
@@ -506,17 +504,21 @@ impl App {
                 (None, None) => next(row.at),
             })
             .min();
-        let counts = main.works_since().is_some() || main.setup_since().is_some();
-        let second = (counts || main.rows.iter().any(Entry::counts_seconds))
-            .then(|| self.now - self.now % 1_000 + 1_000);
+        let panes = main.of_panes(|main| {
+            let counts = main.works_since().is_some() || main.setup_since().is_some();
+            let second = (counts || main.rows.iter().any(Entry::counts_seconds))
+                .then(|| self.now - self.now % 1_000 + 1_000);
+            let background = main.background_due(self.now);
+            { second.into_iter().chain(main.advance_at) }
+                .chain(background)
+                .chain(main.browser_due())
+                .min()
+        });
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
-        let background = main.background_due(self.now);
-        { ages.into_iter().chain(second).chain(git).chain(tasks) }
-            .chain(main.advance_at)
-            .chain(background)
+        { ages.into_iter().chain(git).chain(tasks) }
+            .chain(panes.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
-            .chain(main.browser_due())
             .min()
     }
 
@@ -579,23 +581,23 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
     }
-    if let Some(main) = app.main_mut()
-        && main.advance_at.is_some_and(|due| due <= now)
-    {
-        main.advance();
-        changed = true;
-    }
+    let mut visit: Option<Millis> = None;
     if let Some(main) = app.main_mut() {
-        main.send_due_size(now);
+        main.each_pane(|main| {
+            if main.advance_at.is_some_and(|due| due <= now) {
+                main.advance();
+                changed = true;
+            }
+            main.send_due_size(now);
+            visit = visit.into_iter().chain(main.visit(now)).min();
+        });
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.search_tick(now)
     {
         tx.wake_at_unix_key(find::WAKE, due);
     }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.visit(now)
-    {
+    if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
@@ -799,22 +801,26 @@ impl Main {
         self.forget_started();
         self.bring_back_waiting();
         self.launch_again();
-        self.watch_setup();
-        self.watch_queued_edit();
-        self.settle_requests();
-        self.load_pictures();
-        self.load_shown_file();
-        self.refold();
-        self.follow_background();
+        self.each_pane(|main| {
+            main.watch_setup();
+            main.watch_queued_edit();
+            main.settle_requests();
+            main.load_pictures();
+            main.load_shown_file();
+            main.refold();
+            main.follow_background();
+        });
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
         self.open_scratch();
-        self.load_linked_issues();
+        self.each_pane(Self::load_linked_issues);
         self.open_fork();
-        self.name_relatives();
-        self.follow_checkout();
+        self.each_pane(|main| {
+            main.name_relatives();
+            main.follow_checkout();
+        });
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.sync_browser();
@@ -838,10 +844,10 @@ impl Main {
                 reason,
             } => {
                 self.sending_ended(&thread, &message);
-                self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
+                self.say_in(Some(&thread), format!("Not sent. {reason}"));
             }
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
@@ -849,29 +855,34 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            // What watches is found by its number, so that every pane can look for its own.
             Event::Seen { number, seen } if number >= devices::WATCHES => {
-                self.device_seen(number, seen);
+                self.each_pane(|main| main.device_seen(number, &seen));
             }
-            Event::Seen { number, seen } => self.browser_seen(number, seen),
+            Event::Seen { number, seen } => {
+                self.each_pane(|main| main.browser_seen(number, &seen));
+            }
             Event::NotAnswered {
                 thread,
                 request,
                 feedback,
                 reason,
             } => {
-                if let Some(card) = self.cards.get_mut(&request) {
-                    card.responding = false;
-                    card.error = Some(reason.clone());
-                }
+                self.each_pane(|main| {
+                    if let Some(card) = main.cards.get_mut(&request) {
+                        card.responding = false;
+                        card.error = Some(reason.clone());
+                    }
+                });
                 if let Some(ask) = self.asks.get_mut(&request) {
                     ask.responding = false;
                     ask.error = Some(reason.clone());
                 }
                 if let Some(text) = feedback {
-                    self.notice = Some(format!("Not sent. {reason}"));
                     self.put_back(&thread, text);
+                    self.say_in(Some(&thread), format!("Not sent. {reason}"));
                 }
-                self.refold();
+                self.each_pane(Self::refold);
             }
         }
     }

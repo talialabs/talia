@@ -564,8 +564,12 @@ impl Main {
             draft.launching = None;
         }
         self.field.forget(id);
-        if self.thread_id() == Some(id) {
-            self.act(Action::Open(Some(id.to_owned())));
+        match self.pane_of(id) {
+            Some(pane) if self.has_keyboard(pane) => {
+                self.act(Action::Open(Some(id.to_owned())));
+            }
+            Some(_) => self.tell_followed(),
+            None => {}
         }
         self.forget_started();
     }
@@ -582,7 +586,7 @@ impl Main {
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
         self.put_back(id, launching.text);
-        self.notice = Some(format!("Not sent. {reason}"));
+        self.say_in(Some(id), format!("Not sent. {reason}"));
     }
 
     /// The new threads that hold something, for the disk.
