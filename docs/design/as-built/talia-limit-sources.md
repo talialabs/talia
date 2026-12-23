@@ -33,8 +33,6 @@ accounts' tokens into the calls passed on: talia never sees one.
 - The timer asks whether anybody watches rather than upstream's background
   policy, and takes the interval from `providerHealthRefreshInterval` itself,
   not from the background activity profile.
-- A certificate that is not trusted is told in words that do not name
-  `NODE_EXTRA_CA_CERTS`, which talia does not read.
 
 ## Proof
 
