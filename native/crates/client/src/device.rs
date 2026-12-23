@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io;
 use std::sync::atomic::Ordering;
 
+use serde::de::IgnoredAny;
+
 use crate::store::Store;
 
 impl Store {
@@ -25,11 +27,28 @@ impl Store {
     }
 
     /// Writes a file in one step, so that no reader sees half of it, and leaves the old one as
-    /// it was when that does not work. To be called with [`Store::hold_choices`].
+    /// it was when that does not work. One that is there and cannot be read, as another user's,
+    /// is left alone and is an error, and a `.json` one that is not whole is set aside as
+    /// `<name>.bad`: whoever read it took it for none. To be called with [`Store::hold_choices`].
     pub(crate) fn put_file(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let file = self.folder().join(name);
+        let half = match std::fs::read(&file) {
+            Ok(old) => {
+                name.ends_with(".json") && serde_json::from_slice::<IgnoredAny>(&old).is_err()
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error),
+        };
         let new = self.folder().join(format!("{name}.new"));
         std::fs::write(&new, bytes)
-            .and_then(|()| std::fs::rename(&new, self.folder().join(name)))
+            .and_then(|()| {
+                if half {
+                    std::fs::rename(&file, self.folder().join(format!("{name}.bad")))
+                } else {
+                    Ok(())
+                }
+            })
+            .and_then(|()| std::fs::rename(&new, &file))
             .inspect_err(|_| {
                 let _ = std::fs::remove_file(&new);
             })
@@ -68,6 +87,44 @@ mod tests {
         assert_eq!(refused.kind(), io::ErrorKind::StorageFull, "{name}");
         assert_eq!(std::fs::read(folder.path().join(name)).ok(), Some(kept));
         assert!(std::fs::symlink_metadata(new).is_err(), "{name}.new stays");
+    }
+
+    #[test]
+    fn a_half_written_file_is_set_aside_before_it_is_replaced() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let half = r#"{"themes":[{"id":"t3-code-1","name":"Lamp room"}],"diffWo"#;
+        std::fs::write(folder.path().join("preferences.json"), half).expect("written");
+        store
+            .change_device("diffWordWrap", |_| true.into())
+            .expect("kept");
+        let bad = std::fs::read_to_string(folder.path().join("preferences.json.bad"));
+        assert_eq!(bad.expect("what stood there"), half);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_replaced() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let file = folder.path().join("preferences.json");
+        let old = r#"{"themes":[{"id":"t3-code-1","name":"Lamp room"}]}"#;
+        std::fs::write(&file, old).expect("written");
+        let mode = |mode| {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        mode(0o000);
+        // Root reads it all the same, and then there is nothing to see here.
+        if std::fs::read(&file).is_ok() {
+            return;
+        }
+        let changed = store.change_device("diffWordWrap", |_| true.into());
+        mode(0o600);
+        assert_eq!(std::fs::read_to_string(&file).expect("the file"), old);
+        assert_eq!(
+            changed.map(drop).expect_err("refused").kind(),
+            io::ErrorKind::PermissionDenied
+        );
     }
 
     #[test]

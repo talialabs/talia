@@ -207,6 +207,9 @@ impl Shelf {
                 let _ = std::fs::remove_file(shelf.folder.join(&name));
             } else if name.ends_with(".blob") {
                 blobs.push(name);
+            } else if name.ends_with(".bad") {
+                // A file set aside may still name some.
+                broken = true;
             } else if name.ends_with(".json") {
                 let text = std::fs::read_to_string(shelf.folder.join(&name)).unwrap_or_default();
                 match shelf.read(&text) {
@@ -283,6 +286,12 @@ impl Shelf {
         let value = self.write(draft, referred, taken)?;
         let text = talia_json::stringify(&value);
         if self.written.get(&name) != Some(&text) {
+            let file = self.folder.join(&name);
+            // What stands there and was never read, as a half-written file or one of a later
+            // version, is set aside for the person and not written over.
+            if !self.written.contains_key(&name) && file.try_exists()? {
+                std::fs::rename(&file, self.folder.join(format!("{name}.bad")))?;
+            }
             write_private(&self.folder, &name, text.as_bytes())?;
             self.written.insert(name, text);
         }
@@ -737,6 +746,40 @@ mod tests {
         let found = Shelf::open(&store, "a server").1;
         assert_eq!(found, [draft("two", "written", Vec::new())]);
         assert!(!folder.join("half.json.new").exists());
+    }
+
+    #[test]
+    fn what_was_not_read_is_not_written_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path());
+        let drafts = folder_of(&store);
+        std::fs::create_dir_all(&drafts).unwrap();
+        // Half of a file, and one of a later version of the app.
+        let old = [
+            (
+                "t1",
+                r#"{"version":1,"thread":"t1","text":"Trim the lamp bef"#,
+            ),
+            (
+                "t2",
+                r#"{"version":2,"thread":"t2","words":["Oil the clock"]}"#,
+            ),
+        ];
+        for (thread, text) in old {
+            std::fs::write(drafts.join(file_name(thread)), text).unwrap();
+        }
+        let (mut shelf, read) = Shelf::open(&store, "a server");
+        assert!(read.is_empty());
+        let new = [
+            draft("t1", "A new word", Vec::new()),
+            draft("t2", "Another", Vec::new()),
+        ];
+        shelf.keep(&new).unwrap();
+        for (thread, text) in old {
+            let bad = drafts.join(format!("{}.bad", file_name(thread)));
+            assert_eq!(std::fs::read_to_string(bad).unwrap(), text, "{thread}");
+        }
+        assert_eq!(Shelf::open(&store, "a server").1.len(), 2);
     }
 
     #[test]
