@@ -17,10 +17,10 @@ use crate::look::{Look, SMALL};
 use crate::{composer, icons, links_view, pane_view};
 
 /// Between the panel's edge and the letters.
-const PAD_X: f32 = 12.0;
-const PAD_Y: f32 = 8.0;
+pub(crate) const PAD_X: f32 = 12.0;
+pub(crate) const PAD_Y: f32 = 8.0;
 /// Letters of the line that is measured to know how wide one is.
-const PROBE: usize = 40;
+pub(crate) const PROBE: usize = 40;
 
 /// The sixteen colours of the web app's terminal (`TERMINAL_PALETTES`), light and dark.
 const PALETTE: [[u32; 16]; 2] = [
@@ -277,7 +277,7 @@ fn paste_from_clipboard(app: &App, tx: &mut Tx, terminal: String) {
 }
 
 /// The cell under a point of the grid, and whether it is its right half.
-fn cell(screen: &Screen, (wide, high): (f32, f32), x: f32, y: f32) -> (u16, u16, bool) {
+pub(crate) fn cell(screen: &Screen, (wide, high): (f32, f32), x: f32, y: f32) -> (u16, u16, bool) {
     let across = ((x - PAD_X) / wide).max(0.0);
     let down = ((y - PAD_Y) / high).max(0.0);
     #[expect(
@@ -294,7 +294,7 @@ fn cell(screen: &Screen, (wide, high): (f32, f32), x: f32, y: f32) -> (u16, u16,
 }
 
 /// The letters of one row and what is behind them.
-fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
+pub(crate) fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
     let high = look.terminal_font.line_height;
     let top = PAD_Y + f32::from(at) * high;
     let left = |col: u16| PAD_X + f32::from(col) * wide;
@@ -351,7 +351,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
     parts
 }
 
-fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
+pub(crate) fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
     let cursor = screen.cursor?;
     let color = look.terminal_cursor;
     let left = PAD_X + f32::from(cursor.col) * wide;

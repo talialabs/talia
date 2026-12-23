@@ -133,6 +133,8 @@ pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
 pub mod snapshot;
+pub(crate) mod snapshot_keys;
+pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -141,6 +143,7 @@ pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod theme_previews;
 mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
@@ -241,6 +244,9 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where SnapShots' global shortcut goes; none where there is no app window.
+    pub hotkeys: Option<std::sync::Arc<dyn snapshot_settings::Hotkeys>>,
+    pub snap: snapshot_settings::State,
     /// How this system takes a SnapShot; none where it cannot.
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// A capture is under way.
@@ -639,6 +645,8 @@ impl App {
             clipboard: crate::clipboard::picture,
             snapshots: None,
             capturing: std::sync::Arc::default(),
+            hotkeys: None,
+            snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),
@@ -886,6 +894,8 @@ impl App {
         self.away = !focused;
         if focused {
             self.woke(Wake::Seen);
+            // Screen Recording may have been allowed meanwhile.
+            self.sync_snapshot_shortcut();
         } else {
             self.drop_hints();
         }
@@ -1329,6 +1339,7 @@ impl Main {
         wakes.at(LOAD, self.load_tick(now));
         wakes.at(upkeep::diagnostics::WAKE, self.diagnostics_tick(now));
         changed |= self.code_blocks.expire(now);
+        changed |= self.expire_app_code_copied(now);
         changed |= self.browse.file.expire(now);
         changed |= self.file_pictures_arrived();
         changed |= self.hear_pdf();
