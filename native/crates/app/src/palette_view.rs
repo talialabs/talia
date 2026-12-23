@@ -260,7 +260,7 @@ fn time(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.faint))
 }
 
-fn keycap(look: &Look, words: &str) -> El {
+pub(crate) fn keycap(look: &Look, words: &str) -> El {
     el().px(5.0)
         .h(18.0)
         .min_w(18.0)
@@ -366,7 +366,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     if lit { line.fill(look.hover) } else { line }
 }
 
-fn hint(look: &Look, keys: &[&str], does: &str) -> El {
+pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
     row()
         .gap(4.0)
         .items_center()
