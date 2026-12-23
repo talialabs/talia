@@ -9,6 +9,7 @@ use talia_native_client::time::Millis;
 
 use super::{Dictating, Phase, Run};
 use crate::app::Main;
+use crate::app::PaneId;
 use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::pull_code::Tab;
@@ -34,6 +35,8 @@ pub(super) struct Aimed {
     then: Option<(Press, Millis)>,
     /// The project of the pull request, whose words are known to the transcription.
     pub(super) project: String,
+    /// The pane the field is in.
+    pane: PaneId,
 }
 
 impl Aimed {
@@ -115,7 +118,7 @@ impl Main {
     fn reply_drawn(&self, id: &str) -> bool {
         let open = |resolved: bool| !resolved || self.pull_unfolded(id);
         self.pull_may_write()
-            && match self.pull_tab() {
+            && match self.drawn_tab() {
                 Tab::Summary => (self.pull_page())
                     .and_then(|page| page.talk.as_ref())
                     .is_some_and(|talk| {
@@ -143,12 +146,10 @@ impl Main {
         let offered = detail.is_some_and(|detail| !pull_talk::modes(detail).is_empty());
         offered
             && self.pull_may_write()
-            && match self.pull_tab() {
+            && match self.drawn_tab() {
                 Tab::Summary => true,
-                // Where guides are switched off, the summary stands in for theirs.
-                Tab::Guide => !self.pull_guides(),
                 Tab::Code => self.pull_code.lines.review_open && !self.pull_held().is_empty(),
-                Tab::Timeline => false,
+                Tab::Guide | Tab::Timeline => false,
             }
     }
 
@@ -232,12 +233,14 @@ impl Main {
             end,
         };
         self.cancel_dictation();
+        self.close_model_test();
         let thread = format!("pull:{}", at.page);
         let aimed = Aimed {
             field,
             at,
             then: None,
             project,
+            pane: self.pane(),
         };
         self.begin(thread, way, captured.clone(), captured, None, Some(aimed));
     }
@@ -273,6 +276,30 @@ impl Main {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// The pane of the field that is recorded for.
+    pub(super) fn field_pane(&self) -> Option<PaneId> {
+        let run = self.dictation.run.as_ref()?;
+        Some(run.aimed.as_ref()?.pane)
+    }
+
+    /// The keyboard went to another pane than the field's: the words still go into the field, and
+    /// are not sent from where nobody looks.
+    pub(super) fn field_pane_left(&mut self) {
+        let here = self.keyboard_pane();
+        if self.field_pane().is_some_and(|pane| pane != here) {
+            self.field_send_dropped("you went to another pane. The words go into the field.");
+        }
+    }
+
+    /// The tab whose page is drawn: where guides are switched off, the summary stands in for
+    /// theirs.
+    fn drawn_tab(&self) -> Tab {
+        match self.pull_tab() {
+            Tab::Guide if !self.pull_guides() => Tab::Summary,
+            tab => tab,
         }
     }
 
@@ -434,9 +461,11 @@ mod tests {
                 },
                 then,
                 project: "p1".to_owned(),
+                pane: Main::new(Server::Scripted(Vec::new())).pane(),
             }),
             clean: None,
             raw: None,
+            audio: None,
         }
     }
 

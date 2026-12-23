@@ -318,15 +318,17 @@ fn return_with_the_command_key_sends_once_the_words_are_there() {
     let mut runtime = speaking("pull-help");
     typed(&mut runtime, "pull-draft", "Seen.");
     reach(&mut runtime, "dictate:pull-draft");
-    runtime.key(KeyEvent {
-        key: Key::Enter,
-        mods: Mods {
-            cmd: true,
-            ctrl: true,
-            ..Mods::default()
-        },
-    });
-    settle(&mut runtime);
+    for _ in 0..2 {
+        runtime.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods {
+                cmd: true,
+                ctrl: true,
+                ..Mods::default()
+            },
+        });
+        settle(&mut runtime);
+    }
     assert!(asked(&runtime, COMMENT).is_empty());
     told(&mut runtime, Heard::Transcript("Twice.".to_owned()));
     let sent = asked(&runtime, COMMENT);
@@ -365,4 +367,30 @@ fn a_recording_ends_with_a_reply_that_is_folded_away() {
     });
     settle(&mut runtime);
     assert!(cancelled(&runtime));
+}
+
+#[test]
+fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "pull-mode:approve");
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-send");
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+    told(&mut runtime, Heard::Transcript("Good to go.".to_owned()));
+    let sent = asked(&runtime, "pullRequests.submitReview");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["verdict"], "approve");
+    assert_eq!(sent[0]["body"], "Good to go.");
+
+    let mut runtime = speaking("pull-help");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    reach(&mut runtime, "dictate:pull-reply");
+    reach(&mut runtime, "pull-reply-send");
+    assert!(asked(&runtime, "pullRequests.replyToThread").is_empty());
+    told(&mut runtime, Heard::Transcript("Done.".to_owned()));
+    let sent = asked(&runtime, "pullRequests.replyToThread");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Done.");
 }

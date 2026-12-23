@@ -101,6 +101,7 @@ impl Main {
 
     /// "Record", and "Record again".
     pub fn record_mic_test(&mut self) {
+        self.close_model_test();
         self.dictation.test = None;
         if self.dictation.source.is_none() {
             return;

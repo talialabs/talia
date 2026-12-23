@@ -957,9 +957,12 @@ impl Main {
                             // The whole draft goes, as upstream discards it: no picture or
                             // file of it is sent with a link's words.
                             main.cancel_held(&thread);
+                            // The thread was open, so nothing else ends its recording.
+                            main.drop_recording_of(&thread);
                             main.forget_coming(&thread);
                             main.field.take(&thread);
-                            main.take_files(&thread);
+                            let files = main.take_files(&thread);
+                            main.release_recordings(&files);
                             main.fill_field(&linked);
                             main.outside.moved.start();
                         }

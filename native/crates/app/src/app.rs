@@ -410,6 +410,10 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The thread whose card was opened over the window, where it has no place beside.
+    pub(crate) card_floating: Option<String>,
+    /// As last drawn: the card has a place beside the conversation.
+    pub(crate) card_inline: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -1164,6 +1168,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.end_recordings();
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        // A recording under way is not lost: it goes into its draft, which is written below.
+        main.keep_recording();
         main.commit_typed();
         main.flush_unsent();
         main.keep_pull_talk();
@@ -1490,6 +1496,8 @@ impl Main {
             save_again: false,
             environment: String::new(),
             details_hidden: false,
+            card_floating: None,
+            card_inline: std::cell::Cell::new(true),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1870,6 +1878,7 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
+                self.record_seen(number, &seen);
                 if !self.page_socket(number, &seen) {
                     self.every_pane(|main| main.browser_seen(number, &seen));
                 }

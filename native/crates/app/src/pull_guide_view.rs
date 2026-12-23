@@ -328,18 +328,6 @@ fn tour(
         .children(empty)
 }
 
-fn path_button(look: &Look, key: String, words: String, path: &str) -> El {
-    let path = path.to_owned();
-    row().child(button(
-        look,
-        &key,
-        &words,
-        ButtonVariant::Ghost,
-        false,
-        move |main| main.open_pull_path(&path),
-    ))
-}
-
 /// A question of the stop as a button that takes it to an agent; "Ask about this stop" where
 /// `question` is empty. A long question wraps.
 fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question: &str) -> El {
@@ -568,19 +556,31 @@ fn one_stop(
                 .color(look.muted)
                 .key("pull-also"),
         );
-        for (index, file) in others.into_iter().enumerate() {
-            let key = format!("pull-also:{index}");
-            let mut block = col().key(format!("pull-also-block:{index}")).gap(2.0);
-            block = if diff {
-                block.child(path_button(look, key, file.path.clone(), &file.path))
+        let rows = others.into_iter().enumerate().map(|(index, file)| {
+            let block = if diff {
+                crate::pull_guide_lines_view::file(app, main, dark, file, (at, index))
             } else {
-                block.child(said(file.path.clone(), look.text))
+                let mut told = col()
+                    .key(format!("pull-also-block:{index}"))
+                    .px(10.0)
+                    .py(6.0);
+                told = told.child(said(file.path.clone(), look.text));
+                told.children(file.note.clone().map(|note| said(note, look.muted)))
             };
-            if let Some(note) = &file.note {
-                block = block.child(said(note.clone(), look.muted));
+            if index == 0 {
+                block
+            } else {
+                block.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             }
-            view = view.child(block);
-        }
+        });
+        view = view.child(
+            col()
+                .key("pull-also-list")
+                .radius(8.0)
+                .border(1.0, look.line)
+                .clip_rounded(8.0)
+                .children(rows),
+        );
     }
     if !stop.questions.is_empty() {
         view = view.child(
@@ -598,14 +598,13 @@ fn one_stop(
         view = view.child(asking(look, "pull-stop-ask".into(), &page, stop, at, ""));
     }
     let foot = match guide.stops.get(at + 1) {
-        Some(after) => Some(button(
-            look,
-            "pull-stop-on",
-            &format!("Next: {}", after.title),
-            ButtonVariant::Contrast,
-            false,
-            move |main| main.choose_pull_stop(next),
-        )),
+        Some(after) => Some(
+            Button::new(format!("Next: {}", after.title))
+                .variant(ButtonVariant::Contrast)
+                .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
+                .build(&look.kit)
+                .key("pull-stop-on"),
+        ),
         None => may_review(main, detail).then(|| {
             button(
                 look,
