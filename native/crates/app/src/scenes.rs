@@ -105,6 +105,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::appearance_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
+    crate::snapshot_settings_scenes::ALL,
     crate::notices_scenes::ALL,
     crate::recent_scenes::ALL,
     crate::offline_scenes::ALL,
@@ -214,6 +215,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("issue-runs", |app| workflows_scenes::issue_runs(app, false)),
+    ("pull-runs", |app| workflows_scenes::pull_runs(app, false)),
     ("workflows", |app| {
         workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
     }),

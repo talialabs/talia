@@ -1,6 +1,7 @@
 //! The workflows page: the list of runs as the server publishes it while the page is shown, the
 //! run a person has picked, read again whenever it may have changed, and what they do with it.
 
+pub(super) mod about;
 mod beside;
 mod doing;
 mod files;
@@ -59,6 +60,10 @@ pub struct State {
     in_thread: in_thread::State,
     view: view::State,
     beside: beside::State,
+    about: about::State,
+    /// A run asked for from elsewhere: it stays picked while no row of the list is it, as one
+    /// another run invoked, or one older than the list.
+    named: Option<String>,
 }
 
 impl Default for State {
@@ -81,6 +86,8 @@ impl Default for State {
             in_thread: in_thread::State::default(),
             view: view::State::default(),
             beside: beside::State::default(),
+            about: about::State::default(),
+            named: None,
         }
     }
 }
@@ -270,7 +277,24 @@ impl Main {
             Scope::All => list::all_rows(snapshot, "", true).0,
             Scope::NeedsYou => self.question_queue(""),
         };
-        rows.into_iter().find(|row| row.key == *key)
+        let row = rows.into_iter().find(|row| row.key == *key);
+        row.or_else(|| self.named_workflow_row())
+    }
+
+    fn named_workflow_row(&self) -> Option<Row> {
+        let (key, id) = self.workflows.picked.as_ref()?;
+        if self.workflows.named.as_ref() != Some(id) {
+            return None;
+        }
+        let listed = (self.workflows.snapshot.as_ref()).and_then(|snapshot| snapshot.run(id));
+        let read = (self.workflows.detail.as_ref()).filter(|detail| detail.run.id == *id);
+        let run = listed.or_else(|| read.map(|detail| &detail.run))?;
+        Some(Row {
+            key: key.clone(),
+            run_id: id.clone(),
+            run: Some(run.clone()),
+            ask: None,
+        })
     }
 
     /// The pick follows the list: the same row, else the same run, else the first.
@@ -286,14 +310,16 @@ impl Main {
             (rows.iter().find(|row| row.key == *key))
                 .or_else(|| rows.iter().find(|row| row.run_id == *run))
         });
-        let next = kept
-            .or_else(|| {
-                // A skipped run is not the one to open on.
-                rows.iter().find(|row| {
-                    (row.run.as_ref()).is_none_or(|run| run.status != workflows::Status::Skipped)
-                })
-            })
-            .map(|row| (row.key.clone(), row.run_id.clone()));
+        let pair = |row: &Row| (row.key.clone(), row.run_id.clone());
+        let named = (self.workflows.picked.as_ref())
+            .filter(|(_, run)| self.workflows.named.as_ref() == Some(run));
+        let next = kept.map(pair).or_else(|| named.cloned()).or_else(|| {
+            // A skipped run is not the one to open on.
+            let first = rows.iter().find(|row| {
+                (row.run.as_ref()).is_none_or(|run| run.status != workflows::Status::Skipped)
+            });
+            first.map(pair)
+        });
         if next.as_ref().map(|(_, run)| run) != self.workflows.picked.as_ref().map(|(_, run)| run) {
             self.workflows.step = None;
             self.workflows.run_open = false;
@@ -368,6 +394,7 @@ impl Main {
     pub fn open_workflow_run(&mut self, run_id: &str) {
         let key = format!("run:{run_id}");
         self.workflows.scope = Scope::All;
+        self.workflows.named = Some(run_id.to_owned());
         self.pick_workflow_row(&key, run_id);
         self.show_workflows_detail(true);
     }
