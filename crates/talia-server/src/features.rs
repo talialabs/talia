@@ -29,6 +29,8 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_acp_registry::AcpRegistryFeature),
         Box::new(talia_kiro::KiroFeature),
         Box::new(talia_fx::FxFeature),
+        // `PATH` read again for the two methods that rescan.
+        Box::new(crate::path_reread::LoginPathFeature),
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
