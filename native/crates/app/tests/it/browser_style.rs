@@ -29,13 +29,20 @@ fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
     all.iter().map(one).collect()
 }
 
+fn place(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.key.as_deref() == Some(key))
+        .map(|one| one.rect)
+}
+
 /// Scrolls the panel until the whole control is in it, and presses it.
 fn press(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..40 {
-        let (Some(panel), Some(control)) = (runtime.find("browser-style"), runtime.find(key)) else {
+        let (Some(panel), Some(control)) = (place(runtime, "browser-style"), place(runtime, key))
+        else {
             break;
         };
-        let ([x, top, width, height], [_, y, _, tall]) = (panel.rect, control.rect);
+        let ([x, top, width, height], [_, y, _, tall]) = (panel, control);
         if y >= top && y + tall <= top + height {
             break;
         }
