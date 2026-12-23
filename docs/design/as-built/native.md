@@ -1126,8 +1126,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   compared with the web app's code; `app/provider_models.rs`,
   `provider_models_view.rs`). What is hidden, the order and the stars are shown
   with what is still on its way; an own model is part of the instance's entry.
-  Not built: an own model's name and options (the web app's pencil), moving a
-  legacy browser's favourites into the settings.
+  The pencil of an own model opens its name and options (`client/src/model_editor.rs`,
+  compared with the web app's code; `app/model_editor.rs`, `model_editor_view.rs`);
+  the editor stays until the server has what was saved. The web app also moves
+  favourites a browser kept into the settings; this app never kept any of its own.
 - A Codex the server installs (`config.setupMode` `managed`, `client/src/codex_setup.rs`, compared with the web
   app's code; `app/codex_setup.rs`, `codex_setup_view.rs`). Its "ChatGPT account" card installs before it signs in,
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
@@ -1140,18 +1142,25 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   cleanup and test it), switch, remove after a question, list and refresh the
   models (`client/src/text_generators.rs`, compared with the web app's code;
   `app/text_generators.rs`, `text_generators_view.rs`). Unlike the web app, the
-  second step opens only once the server has saved the generator, a form that is
-  cancelled during the check saves nothing, and a sent key leaves its field.
+  second step opens only once the server has saved the generator, and a form that
+  is cancelled during the check saves nothing. A typed key stays in its masked
+  field until the server said it is saved, so that a failed check sends it again.
   The model pickers there are plain lists by provider, without the model
-  picker's favourites and search. A key read from a secret provider is kept but
-  cannot be chosen.
+  picker's favourites and search. The key can be read from a secret provider.
 - "Or choose from ACP Registry" in "Add provider": search, have the server
   prepare the picked agent, add it under its name and open its sign-in on its
   card (`client/src/acp_registry.rs`, compared with the web app's code;
   `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
-  step of the dialog instead. Not built: "Enter manually", "Local ACP command",
-  the agents' icons and their sessions on the card.
-- Not built here: install and update, per-project overrides.
+  step of the dialog instead. "Enter manually" types an official agent in by
+  its id; "Local ACP command" adds an installed program. The card of an agent
+  has its settings and, for a program, its arguments. An argument row is matched
+  by its value when the list changes elsewhere. Unlike the web app, the dialog
+  has no variables for a local program (they are added on its card: the rows are
+  tied to the card), no field of a card shows a lock of the policy's
+  `lockedInstanceFields`, and there are no agents' icons and no list of their
+  sessions.
+- Install and update are under "Installing an agent's program". Not built here:
+  per-project overrides.
 
 ## Keys, notifications, "looked at"
 
@@ -2070,9 +2079,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
   inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
   only against upstream's.
-- Not built: the select on text generators' API key. The native app has no dialog for a
-  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
-  it to. Voice keys are not here (the web app has no source select on them).
+- The form of a text generator has it on its API key: the path is checked and saved by
+  "Connect", and a key that is read from a provider shows its provider and path when edited.
+- Not built: the native app has no dialog for a usage-limit source and no editor for an Expo or
+  Simlock device host, so there is nothing to add it to. Voice keys are not here (the web app has
+  no source select on them).
 
 ## Looking closely at pictures
 

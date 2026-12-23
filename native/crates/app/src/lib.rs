@@ -134,6 +134,7 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
 pub mod navigate_scenes;

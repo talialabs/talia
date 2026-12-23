@@ -35,14 +35,22 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("providers-add-agent", |app| registry(app, false, true)),
     ("providers-add-agent-dark", |app| registry(app, true, true)),
+    ("providers-agent", |app| agent(app, false, false)),
+    ("providers-agent-dark", |app| agent(app, true, false)),
+    ("providers-agent-local", |app| agent(app, false, true)),
+    ("providers-agent-local-dark", |app| agent(app, true, true)),
     ("providers-models", |app| models(app, false)),
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
     ("providers-models-add-dark", |app| adding(app, true)),
+    ("providers-model-edit", |app| editing(app, false)),
+    ("providers-model-edit-dark", |app| editing(app, true)),
     ("generators", |app| generators(app, false)),
     ("generators-dark", |app| generators(app, true)),
     ("generators-add", |app| new_generator(app, false)),
     ("generators-add-dark", |app| new_generator(app, true)),
+    ("generators-key-source", |app| key_source(app, false)),
+    ("generators-key-source-dark", |app| key_source(app, true)),
     ("generators-use", |app| using(app, false)),
     ("generators-use-dark", |app| using(app, true)),
     ("generators-models", |app| listed(app, false)),
@@ -91,15 +99,35 @@ pub(crate) fn second(app: &mut App, dark: bool) {
     }
 }
 
+/// The card of an agent of the registry, or of an installed one run as a local command.
+pub(crate) fn agent(app: &mut App, dark: bool, local: bool) {
+    open(app, dark);
+    let mut config = config();
+    let (name, set_up) = if local {
+        let set_up = json!({"source": "local", "commandPath": "dsh", "commandArgs": ["acp"]});
+        ("Local ACP", set_up)
+    } else {
+        ("Devin", json!({"agentId": "devin"}))
+    };
+    let one = json!({"instanceId": "agent", "driver": "acpRegistry", "displayName": name,
+        "enabled": true, "installed": true, "status": "ready", "models": []});
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.push(one);
+    }
+    config["settings"]["providerInstances"]["agent"] =
+        json!({"driver": "acpRegistry", "displayName": name, "enabled": true, "config": set_up});
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+        main.show_provider("agent");
+    }
+}
+
 /// [`config`] where variables can be read from a secret provider: one of the second account is,
 /// and so is the key of a Grok account.
 fn with_sources() -> Value {
     let mut config = config();
-    config["featureFlags"] = json!({"secretProviders": true});
-    config["secretReferences"] = json!(true);
-    config["environment"]["capabilities"] = json!({"secretSourceCheck": true});
-    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
-        "label": "Team vault", "config": {"account": "lighthouse"}}});
+    config["environment"]["capabilities"] = json!({});
+    offer_sources(&mut config);
     let from = |name: &str, path: &str| {
         json!({"name": name, "value": "", "sensitive": true,
             "secret": {"provider": "team", "reference": path}})
@@ -118,6 +146,15 @@ fn with_sources() -> Value {
         providers.push(grok);
     }
     config
+}
+
+/// Lets `config` read secrets from a 1Password account, and check a path.
+fn offer_sources(config: &mut Value) {
+    config["featureFlags"] = json!({"secretProviders": true});
+    config["secretReferences"] = json!(true);
+    config["environment"]["capabilities"]["secretSourceCheck"] = json!(true);
+    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
+        "label": "Team vault", "config": {"account": "lighthouse"}}});
 }
 
 /// The second account with a variable from a provider, and one whose path is not yet right.
@@ -260,6 +297,17 @@ pub(crate) fn models(app: &mut App, dark: bool) {
     }
 }
 
+/// An added model with its name and options open: one with choices and one on or off.
+fn editing(app: &mut App, dark: bool) {
+    models(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.toggle_model_editor("claude-lantern-preview");
+    main.add_model_option(Some("effort"));
+    main.add_model_option(Some("fastMode"));
+}
+
 /// The list with an id being added that is built in.
 pub(crate) fn adding(app: &mut App, dark: bool) {
     models(app, dark);
@@ -278,6 +326,19 @@ pub(crate) fn remove(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.ask_remove_provider("claude_work", "claudeAgent", false);
     }
+}
+
+/// The form for a new generator whose key is read from a secret provider.
+fn key_source(app: &mut App, dark: bool) {
+    generators(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut config = main.server_config().value().clone();
+    offer_sources(&mut config);
+    main.set_config(&config);
+    main.open_generator_form(None);
+    main.choose_variable_source(SourceAt::Generator, Some("team".to_owned()));
 }
 
 /// A server with two text generators, one of them switched off.
