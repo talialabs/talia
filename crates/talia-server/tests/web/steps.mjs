@@ -3500,10 +3500,17 @@ const LOADING =
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
 
-/** The records of the server's trace file. */
+const traceFile = (sandbox) => join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
+
+/**
+ * The records of the server's trace file and of the ten it put aside, which the
+ * diagnostics page reads as well: a long walk fills more than one.
+ */
 function traced(sandbox) {
-  const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
-  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const file = traceFile(sandbox);
+  const files = [...Array.from({ length: 10 }, (_, older) => `${file}.${10 - older}`), file];
+  return files.filter(existsSync).flatMap((path) =>
+    readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)));
 }
 
 /**
@@ -3530,6 +3537,7 @@ async function everySettingsPage(walk) {
   writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
   const registry = await serveRegistry(walk);
+  const began = Date.now();
   // A fresh load: what a step before had open would be read again after the
   // restart below, from a GitHub that step has closed.
   await page.goto(origin);
@@ -3578,12 +3586,24 @@ async function everySettingsPage(walk) {
   };
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
-    await visit(name);
-    // The calls made so far are in the server's trace file, which the page reads. Its
-    // lists have ten places, which after a long walk the web app's own spans fill.
+    // The calls of this step are in the server's trace file, and the page counts all that is
+    // there, also what was put aside. A walk of few steps has not filled the file: it is put
+    // aside here. The page's lists have ten places, which the web app's own spans can fill.
     if (name === "diagnostics") {
-      assert.ok(traced(sandbox).some((record) => record.name.startsWith("ws.rpc.")), "no call is in the trace file");
+      const file = traceFile(sandbox);
+      const recorded = traced(sandbox);
+      const calls = recorded.filter((record) => record.name.startsWith("ws.rpc.") && Number(record.startTimeUnixNano) / 1e6 >= began);
+      assert.ok(calls.length > 0, `none of the ${recorded.length} records in the trace files is a call of this step`);
+      if (!existsSync(`${file}.1`)) renameSync(file, `${file}.1`);
+      await visit(name);
       await page.getByRole("heading", { name: "Top Span Names" }).waitFor();
+      const count = page.getByText("Spans", { exact: true }).locator("xpath=../following-sibling::div");
+      const counted = async () => Number((await count.innerText()).replaceAll(/\D/g, ""));
+      await waitUntil(async () => (await counted()) >= recorded.length, `the page counts the ${recorded.length} records`);
+      // What is recorded from now on is in a file of its own.
+      await waitUntil(() => existsSync(file), "the trace file is made again");
+    } else {
+      await visit(name);
     }
     await check(name);
     if (name === "tools") {
