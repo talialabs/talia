@@ -376,6 +376,25 @@ struct Sent {
     lease: u64,
 }
 
+/// Whether all that is missing is in a repository that was read: then it is
+/// missing for every credential, and asking again would blame whichever one
+/// cannot read the repository (`missingInRepository`).
+fn missing_in_repository(errors: &[Value]) -> bool {
+    let is_alias = |name: &str| {
+        name == "repository"
+            || (name.strip_prefix('_'))
+                .and_then(|rest| rest.strip_suffix("_repository"))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    !errors.is_empty()
+        && errors.iter().all(|error| {
+            let path = error["path"].as_array();
+            error["type"] == "NOT_FOUND"
+                && path
+                    .is_some_and(|path| path.len() == 2 && path[0].as_str().is_some_and(is_alias))
+        })
+}
+
 /// Whether an answer says the app's sign-in does not reach what was asked.
 fn refused_to_app(response: &RestResponse) -> bool {
     let says_so = |message: &str| {
@@ -389,10 +408,11 @@ fn refused_to_app(response: &RestResponse) -> bool {
         // GraphQL answers 200 and leaves out what this token may not see.
         200 => response.json().is_some_and(|body| {
             body["errors"].as_array().is_some_and(|errors| {
-                errors.iter().any(|error| {
-                    matches!(error["type"].as_str(), Some("NOT_FOUND" | "FORBIDDEN"))
-                        || error["message"].as_str().is_some_and(says_so)
-                })
+                !missing_in_repository(errors)
+                    && errors.iter().any(|error| {
+                        matches!(error["type"].as_str(), Some("NOT_FOUND" | "FORBIDDEN"))
+                            || error["message"].as_str().is_some_and(says_so)
+                    })
             })
         }),
         _ => false,
@@ -878,5 +898,27 @@ impl GitHub {
             credential: Some(sent.credential.source),
             account: sent.credential.account.clone(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_missing_in_a_repository_that_was_read_is_not_asked_for_again() {
+        let not_found = |path: Value| serde_json::json!({ "type": "NOT_FOUND", "path": path });
+        for path in [["repository", "pullRequest"], ["_12_repository", "issue"]] {
+            let errors = [not_found(serde_json::json!(path))];
+            assert!(missing_in_repository(&errors), "{errors:?}");
+        }
+        let all = [
+            not_found(serde_json::json!(["repository"])),
+            not_found(serde_json::json!(["_x_repository", "issue"])),
+        ];
+        for error in all {
+            assert!(!missing_in_repository(&[error]));
+        }
+        assert!(!missing_in_repository(&[]));
     }
 }

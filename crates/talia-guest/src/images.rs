@@ -49,14 +49,38 @@ fn find_img(text: &str) -> Option<usize> {
     { bytes.windows(4) }.position(|four| four.eq_ignore_ascii_case(b"<img"))
 }
 
-/// What the attribute `src` of each `<img>` says.
+/// What the attribute `src` of each `<img>` says. One that a comment or an
+/// attribute only names is no element, and nothing shows it.
 fn html_sources(mut html: &str, found: &mut Vec<String>) {
-    while let Some(at) = find_img(html) {
-        html = &html[at + 4..];
-        // `<imgs>` is something else.
-        if !html.starts_with(|c: char| c.is_ascii_whitespace() || c == '/') {
+    while let Some(at) = html.find('<') {
+        html = &html[at + 1..];
+        if let Some(comment) = html.strip_prefix("!--") {
+            match comment_end(comment) {
+                Some(rest) => html = rest,
+                None => return,
+            }
             continue;
         }
+        let closing = html.strip_prefix('/');
+        if !closing
+            .unwrap_or(html)
+            .starts_with(|c: char| c.is_ascii_alphabetic())
+        {
+            // `<!x`, `<?x` and `</ x` are comments up to the next `>`.
+            if closing.is_some() || html.starts_with(['!', '?']) {
+                match html.split_once('>') {
+                    Some((_, rest)) => html = rest,
+                    None => return,
+                }
+            }
+            continue;
+        }
+        let tag = closing.unwrap_or(html);
+        let end = tag.find(|c: char| c.is_ascii_whitespace() || matches!(c, '/' | '>'));
+        let (name, rest) = tag.split_at(end.unwrap_or(tag.len()));
+        // The `src` of a closing tag says nothing.
+        let is_img = closing.is_none() && name.eq_ignore_ascii_case("img");
+        html = rest;
         let mut source = None;
         loop {
             html = html.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '/');
@@ -87,8 +111,21 @@ fn html_sources(mut html: &str, found: &mut Vec<String>) {
             }
             html = rest;
         }
-        found.extend(source);
+        found.extend(source.filter(|_| is_img));
     }
+}
+
+/// What follows the comment whose `<!--` stands before `text`.
+fn comment_end(text: &str) -> Option<&str> {
+    if let Some(rest) = text.strip_prefix('>').or_else(|| text.strip_prefix("->")) {
+        return Some(rest);
+    }
+    let ends = |end: &str| text.find(end).map(|at| (at, &text[at + end.len()..]));
+    [ends("-->"), ends("--!>")]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(at, _)| *at)
+        .map(|(_, rest)| rest)
 }
 
 /// The sources of the pictures a reply shows (`chatMarkdownImageSources`).
@@ -259,6 +296,18 @@ mod tests {
             shown(text),
             ["/tmp/a b.png", "/tmp/c d.png", "/tmp/e.png", "/tmp/f.png"]
         );
+    }
+
+    #[test]
+    fn a_picture_that_is_only_named_in_a_comment_is_not_shown() {
+        let hidden = "<!-- <img src=\"/a.png\"> -->\n\n\
+                      text <!-- <img src=/b.png> --> and <!--\n<img src=/c.png>\n--> more\n\n\
+                      <a title='<img src=/d.png>'>x</a> </img src=/e.png>\n\n\
+                      <div>\n<!-- ![g](/g.png) <img src=/g.png>\n";
+        assert_eq!(shown(hidden), Vec::<String>::new());
+        let seen = "<!----><img src=/a.png><!--> <img src=/b.png> <!-- x ---><IMG/src=/c.png>\n\n\
+                    <a title='<!--'>x</a> <img src=/d.png>\n";
+        assert_eq!(shown(seen), ["/a.png", "/b.png", "/c.png", "/d.png"]);
     }
 
     #[test]
