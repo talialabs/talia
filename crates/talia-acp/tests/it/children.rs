@@ -285,3 +285,39 @@ async fn a_child_asks_for_what_it_wants_to_do() {
         panic!("the turn completes");
     };
 }
+
+/// A child that was over when its turn completed and is given more in a later
+/// one: upstream shows the card in that turn, what was asked and what the child
+/// says (`tests/oracle/fuzz.mjs`: a card `completed`, "Look again.", "Still fine.").
+#[tokio::test]
+async fn a_child_that_was_over_shows_what_it_does_in_a_later_turn() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    says(&agent, "It is fine.");
+    finished(&agent);
+    idle(&agent);
+    assert_eq!(states(&session.until(over).await), ["running", "completed"]);
+
+    go_on(&agent, &mut session).await;
+    announced(&agent, "running");
+    delegated(&agent, "d2", "Look again.");
+    let content = json!({"type": "text", "text": "Still fine."});
+    child(
+        &agent,
+        json!({"sessionUpdate": "agent_message_chunk", "messageId": "c2", "content": content}),
+    );
+    finished(&agent);
+    idle(&agent);
+    let events = session.until(over).await;
+    let said = items(&events, true);
+    let text = |kind: &str, text: &str| (kind.to_owned(), text.to_owned());
+    assert!(
+        said.contains(&text("user_message", "Look again."))
+            && said.contains(&text("assistant_message", "Still fine.")),
+        "the second turn shows of the child: {said:?}, its card: {:?}",
+        states(&events)
+    );
+    assert_eq!(states(&events), ["running", "completed"]);
+}
