@@ -168,7 +168,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Links => col()
             .gap(12.0)
             .child(crate::linking_view::page(look, main, app.now))
-            .children(crate::spread_view::settings(app, look))
+            .children(crate::spread_view::settings(app, look, &mut layer))
             .children(crate::pull_sharing_view::settings(
                 app, look, main, &mut layer,
             )),

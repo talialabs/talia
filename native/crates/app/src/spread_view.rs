@@ -1,14 +1,15 @@
 //! "Run on": the machine of a new thread, in its strip, and "Load balancing" in the settings of
 //! linked machines (`BranchToolbar.tsx`, `LoadBalancingSettings.tsx`).
 
-use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, SegmentedControl};
+use rune::{El, Key, KeyEvent, Tx, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Select, SelectOption};
 use talia_native_client::spread::PREFERENCES;
 
 use crate::app::spread::{Choice, Facts};
 use crate::app::threads::Menu;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::pull_sharing_view::{Head, environment_row, folded, note};
 use crate::starts_view::{dim, frame, heading, line, words};
 use crate::{composer, icons};
 
@@ -121,8 +122,9 @@ fn automatic(look: &Look, facts: &Facts) -> El {
     .on_press(|app: &mut App, tx: &mut Tx| app.choose_auto_machine(tx))
 }
 
-/// "Load balancing": on or off, and what each machine is preferred by. None with one machine.
-pub(crate) fn settings(app: &App, look: &Look) -> Option<El> {
+/// "Load balancing": on or off, and what each machine is preferred by, folded until looked at.
+/// None with one machine.
+pub(crate) fn settings(app: &App, look: &Look, layer: &mut Vec<El>) -> Option<El> {
     let machines = app.balanced_machines();
     if machines.len() < 2 {
         return None;
@@ -144,45 +146,72 @@ pub(crate) fn settings(app: &App, look: &Look) -> Option<El> {
         .label("Automatically balance load")
         .role("switch")
         .checked(on);
-    let head = row()
-        .key("balancing-head")
-        .gap(8.0)
-        .items_center()
-        .child(text("Load balancing").font(SMALL_MEDIUM).color(look.text))
-        .child(el().grow(1.0))
-        .child(switch);
-    let names: Vec<&str> = PREFERENCES.iter().map(|one| one.0).collect();
-    let rows = machines.into_iter().map(|(environment, label)| {
-        let weight = chosen.preference(&environment);
-        let at = PREFERENCES.iter().position(|one| one.1 == weight);
-        let id = environment.clone();
-        let preference = SegmentedControl::new(&names, at)
-            .on_pick(move |app: &mut App, at, tx: &mut Tx| {
-                if let Some((_, weight)) = PREFERENCES.get(at) {
-                    app.set_load_preference(&id, *weight);
-                    app.spread_tick(tx);
-                }
-            })
-            .build(&look.kit)
-            .key(format!("balancing-preference:{environment}"))
-            .label(format!("{label} load preference"));
-        row()
-            .key(format!("balancing:{environment}"))
-            .gap(8.0)
-            .items_center()
-            .child(text(label).font(SMALL).color(look.text))
-            .child(el().grow(1.0))
-            .child(preference)
-    });
-    Some(
-        col()
-            .key("balancing")
-            .gap(8.0)
-            .pt(12.0)
-            .child(head)
-            .child(text(NOTE).font(TINY).color(look.muted).wrap())
-            .children(
-                on.then(|| crate::settings_page::card(look, rows.collect()).key("balancing-list")),
-            ),
-    )
+    let open = app.spread.unfolded;
+    let mut rows = Vec::new();
+    if open {
+        rows.push(note(look, "balancing-note", NOTE));
+        for (environment, label) in machines {
+            let weight = chosen.preference(&environment);
+            let at = PREFERENCES.iter().position(|one| one.1 == weight);
+            let shown = at.and_then(|at| PREFERENCES.get(at)).map(|one| one.0);
+            // Off, the preference is shown and cannot be changed, as on the web.
+            let control = if on {
+                preference(app, look, layer, &environment, &label, shown)
+            } else {
+                text(shown.unwrap_or_default())
+                    .font(SMALL)
+                    .color(look.muted)
+            };
+            let key = format!("balancing:{environment}");
+            let origin = app.machine_origin(&environment);
+            rows.push(environment_row(look, key, label, origin, control));
+        }
+    }
+    let head = Head {
+        key: "balancing",
+        title: "Load balancing",
+        summary: vec![if on { "On" } else { "Off" }.to_owned()],
+        control: Some(switch),
+        open,
+    };
+    let toggle = |app: &mut App| {
+        app.spread.unfolded = !app.spread.unfolded;
+        app.spread.choosing = None;
+    };
+    Some(folded(look, head, toggle, rows))
+}
+
+/// The list of what a machine can be preferred by.
+fn preference(
+    app: &App,
+    look: &Look,
+    layer: &mut Vec<El>,
+    environment: &str,
+    label: &str,
+    shown: Option<&'static str>,
+) -> El {
+    let options: Vec<SelectOption> = PREFERENCES
+        .iter()
+        .map(|one| SelectOption::new(one.0, one.0))
+        .collect();
+    let toggled = environment.to_owned();
+    let set = environment.to_owned();
+    Select::options(format!("balancing-preference:{environment}"), options)
+        .label(format!("{label} load preference"))
+        .current(shown)
+        .current_label(shown)
+        .open(app.spread.choosing.as_deref() == Some(environment))
+        .on_toggle(move |app: &mut App| {
+            let open = app.spread.choosing.as_deref() == Some(toggled.as_str());
+            app.spread.choosing = (!open).then(|| toggled.clone());
+        })
+        .on_close(|app: &mut App| app.spread.choosing = None)
+        .on_choose(move |app: &mut App, value, tx| {
+            app.spread.choosing = None;
+            if let Some((_, weight)) = PREFERENCES.iter().find(|one| one.0 == value) {
+                app.set_load_preference(&set, *weight);
+                app.spread_tick(tx);
+            }
+        })
+        .build(&look.kit, layer)
 }
