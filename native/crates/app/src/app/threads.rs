@@ -49,6 +49,19 @@ pub enum Menu {
     Base,
 }
 
+impl State {
+    /// The new threads of a screen this one takes the place of. A launch that was not answered is
+    /// sent again.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        for draft in &mut self.drafts {
+            if let Some(launching) = &mut draft.launching {
+                launching.asked = false;
+            }
+        }
+    }
+}
+
 /// A thread that is being written.
 pub struct Draft {
     pub row: ThreadRow,
@@ -509,6 +522,18 @@ impl Main {
     }
 
     /// Nothing was started: the message is the field's again.
+    /// Nothing goes by itself to an address the user has not sent it to: a launch that was not
+    /// answered goes back into its field.
+    pub(super) fn hold_launches(&mut self) {
+        let waiting: Vec<Launching> = { self.threads.drafts.iter_mut() }
+            .filter_map(|draft| draft.launching.take())
+            .collect();
+        for one in waiting {
+            let reason = "The server has another address now.";
+            self.launch_failed(&one.launch, one.pictures, reason);
+        }
+    }
+
     fn launch_failed(&mut self, launch: &Launch, pictures: Vec<Picture>, reason: &str) {
         if let Some(draft) = self.threads.find_mut(&launch.thread) {
             draft.stage = Stage::Writing;

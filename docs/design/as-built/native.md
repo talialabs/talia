@@ -17,6 +17,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
+| `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
 
 ## What surprised
 
@@ -29,6 +31,9 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
+- The web app connects to every saved environment at once and lists their
+  threads together. This app shows one server at a time; one that was opened
+  stays connected, with what was written there, until the app is closed.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with

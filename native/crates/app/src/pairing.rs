@@ -11,6 +11,19 @@ pub const FIELD: &str = "link";
 pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     let look = app.look(dark);
     let asking = pairing.phase == Phase::Asking;
+    // With a server already paired this is where another one is added.
+    let more = app.can_go_back();
+    let (title, words) = if more {
+        (
+            "Add environment",
+            "Pair another environment to this client. Start it with “talia serve” and paste the link after “Pairing URL:”.",
+        )
+    } else {
+        (
+            "Connect to your server",
+            "Start it with “talia serve” and paste the link after “Pairing URL:”.",
+        )
+    };
     let field = TextInput::new(&pairing.link)
         .label("Pairing link")
         .placeholder("http://127.0.0.1:4773/pair#token=…")
@@ -31,8 +44,22 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .color(look.failed)
                 .wrap(),
         ),
-        Phase::Editing | Phase::Asking => None,
+        Phase::Editing | Phase::Asking | Phase::Replace { .. } => None,
     };
+    let question = match &pairing.phase {
+        Phase::Replace { was, session, .. } => Some(replace(app, dark, was, &session.origin)),
+        _ => None,
+    };
+    let connect = question.is_none().then(|| {
+        Button::new(if asking { "Connecting…" } else { "Connect" })
+            .variant(ButtonVariant::Contrast)
+            .disabled(asking)
+            .on_press(|app: &mut App| app.pair())
+            .build(&look.kit)
+            .key("connect")
+    });
+    // The question has its own way out.
+    let connect_shown = connect.is_some();
     col()
         .w_full()
         .h_full()
@@ -49,27 +76,50 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .radius(16.0)
                 .fill(look.raised)
                 .box_shadow(look.raised_shadow)
-                .child(
-                    text("Connect to your server")
-                        .role("heading")
-                        .font(HEADING)
-                        .color(look.text),
-                )
-                .child(
-                    text("Start it with “talia serve” and paste the link after “Pairing URL:”.")
-                        .font(SMALL.lh(19.0))
-                        .color(look.muted)
-                        .wrap(),
-                )
+                .child(text(title).role("heading").font(HEADING).color(look.text))
+                .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
                 .child(field)
                 .children(problem)
-                .child(
-                    Button::new(if asking { "Connecting…" } else { "Connect" })
-                        .variant(ButtonVariant::Contrast)
-                        .disabled(asking)
-                        .on_press(|app: &mut App| app.pair())
+                .children(question)
+                .children(connect)
+                .children((more && connect_shown).then(|| {
+                    Button::new("Cancel")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
                         .build(&look.kit)
-                        .key("connect"),
-                ),
+                        .key("cancel-pairing")
+                })),
+        )
+}
+
+/// Asked before the address of a saved server is replaced.
+fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
+    let look = app.look(dark);
+    let words = format!(
+        "The server at {now} says it is the one saved with the address {was}. Replace that address only if you know that your server moved."
+    );
+    col()
+        .key("replace")
+        .gap(8.0)
+        .child(
+            text(words)
+                .role("alert")
+                .font(SMALL.lh(19.0))
+                .color(look.text)
+                .wrap(),
+        )
+        .child(
+            Button::new("Keep the old one")
+                .variant(ButtonVariant::Contrast)
+                .on_press(|app: &mut App| app.answer_replace(false))
+                .build(&look.kit)
+                .key("replace-cancel"),
+        )
+        .child(
+            Button::new("Replace the address")
+                .variant(ButtonVariant::Ghost)
+                .on_press(|app: &mut App| app.answer_replace(true))
+                .build(&look.kit)
+                .key("replace-confirm"),
         )
 }

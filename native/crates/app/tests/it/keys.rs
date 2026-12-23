@@ -259,6 +259,6 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
         })
         .expect("kept");
     runtime.update(|app, _| app.resume());
-    runtime.update(|app, _| app.pair_again());
+    runtime.update(|app, _| app.add_machine());
     assert_eq!(*told.borrow(), [true, false]);
 }

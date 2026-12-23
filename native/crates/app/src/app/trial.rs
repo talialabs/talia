@@ -1,11 +1,11 @@
-//! What `scripts/mac-run` asks of the built app through `TALIA_TRIAL`, on a machine where nobody can
-//! click or look: that it says on stderr what the server has answered, and with `new-thread` that it
-//! goes on to the new-thread page. Without the variable nothing happens.
+//! What `scripts/mac-run` asks of the built app through `TALIA_APP_TRIAL`, on a machine where
+//! nobody can click or look: that it says on stderr what the server has answered, and with
+//! `new-thread` that it goes on to the new-thread page. Without the variable nothing happens.
 
 use super::Main;
 
 /// The variable, read once a view has arrived.
-const NAME: &str = "TALIA_TRIAL";
+const NAME: &str = "TALIA_APP_TRIAL";
 
 impl Main {
     /// After a view from the server is shown; the two flags say what was there before it.
