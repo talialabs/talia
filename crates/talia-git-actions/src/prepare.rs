@@ -243,6 +243,9 @@ impl Checkouts {
         pull: &NamedPullRequest,
         repository: &str,
     ) -> Done<String> {
+        if let Some(private) = self.private_remote(cwd, pull).await? {
+            return Ok(private);
+        }
         let folder = cwd.to_string_lossy();
         let provider = self.provider(cwd, &pull.url).await?;
         let urls = provider
@@ -267,27 +270,37 @@ impl Checkouts {
         Ok(self.git.ensure_remote(cwd, preferred, &url, &key).await?)
     }
 
-    /// A private pull request of TanStack Source has its commits in a private
-    /// repository beside the public one: a push of `branch`, also by git itself,
-    /// goes there and nowhere else, whatever push defaults say. Upstream does
-    /// so only for a checkout in the project's folder.
-    async fn keep_private(
-        &self,
-        cwd: &Path,
-        pull: &NamedPullRequest,
-        branch: &str,
-        remote: &str,
-    ) -> Done<()> {
+    /// The remote of the private repository that holds the commits of a private
+    /// pull request of TanStack Source, added when there is none. The host is not
+    /// asked where that is: it may not answer.
+    async fn private_remote(&self, cwd: &Path, pull: &NamedPullRequest) -> Done<Option<String>> {
+        let repository = repository_of(&pull.url);
+        let repository = repository.trim_start_matches('@');
+        let private = format!("{repository}.private");
         let head = pull.head_repository.as_deref().unwrap_or_default();
-        let private = format!(
-            "{}.private",
-            repository_of(&pull.url).trim_start_matches('@')
-        );
-        let owner = self.requests(cwd).forge_of(&pull.url).await?;
-        if owner.kind() == "tanstack-source" && head.eq_ignore_ascii_case(&private) {
+        if !head.eq_ignore_ascii_case(&private) {
+            return Ok(None);
+        }
+        let forge = self.requests(cwd).forge_of(&pull.url).await?;
+        if forge.kind() != "tanstack-source" {
+            return Ok(None);
+        }
+        let provider = self.provider(cwd, &pull.url).await?;
+        let owner = head.split('/').next().unwrap_or("private");
+        let url = format!("https://{}/@{head}.git", host_of(&pull.url));
+        let key = |url: &str| provider.repository_key(url);
+        let remote = self.git.ensure_remote(cwd, owner, &url, &key);
+        Ok(Some(remote.await?))
+    }
+
+    /// Has a push of `branch`, also by git itself, go to the private repository
+    /// of a private pull request and nowhere else, whatever push defaults say.
+    /// Upstream does so only for a checkout in the project's folder.
+    async fn keep_private(&self, cwd: &Path, pull: &NamedPullRequest, branch: &str) -> Done<()> {
+        if let Some(remote) = self.private_remote(cwd, pull).await? {
             let key = format!("branch.{branch}.pushRemote");
             let operation = "GitManager.preparePullRequestThread.keepPrivate";
-            let set = Invoke::new(operation, cwd, ["config", &key, remote]);
+            let set = Invoke::new(operation, cwd, ["config", &key, &remote]);
             self.git.run(set).await?;
         }
         Ok(())
@@ -303,7 +316,7 @@ impl Checkouts {
                 None if pull.cross_repository => return Ok(()),
                 None => self.git.primary_remote_name(cwd).await?,
             };
-            self.keep_private(cwd, pull, branch, &remote).await?;
+            self.keep_private(cwd, pull, branch).await?;
             let head = &pull.head;
             self.git.fetch_tracking_branch(cwd, &remote, head).await?;
             self.git
@@ -898,6 +911,7 @@ impl Preparation {
             let cause = errors::defect("AggregateError", failures.join("\n"));
             return Err(self.refused(cwd, &detail, Some(cause)));
         };
+        of.keep_private(cwd, pull, branch).await?;
         self.git().create_branch(cwd, branch, &found).await?;
         Ok(found)
     }
@@ -951,11 +965,10 @@ impl Preparation {
     async fn fetch_source_into(&self, pull: &NamedPullRequest, branch: &str) -> Done<()> {
         let cwd = self.cwd();
         let head = &pull.head;
+        // Before there is anything to push.
+        self.checkouts.keep_private(cwd, pull, branch).await?;
         if let Some(repository) = &pull.head_repository {
             let remote = self.checkouts.head_remote(cwd, pull, repository).await?;
-            // Before there is anything to push.
-            let of = &self.checkouts;
-            of.keep_private(cwd, pull, branch, &remote).await?;
             self.git()
                 .fetch_into_local_branch(cwd, &remote, head, branch)
                 .await?;
@@ -1080,7 +1093,7 @@ mod tests {
         let checkouts = Checkouts {
             git: GitDriver::new(settings, Arc::new(CountingUuids::default())),
             gh: false,
-            github: None,
+            github: Some(Arc::new(Silent)),
             cwd: cwd.to_string_lossy().into_owned(),
         };
         for (branch, url, head, private) in [
@@ -1115,10 +1128,15 @@ mod tests {
                 head_repository: Some(head.to_owned()),
                 head_owner: Some("acme".to_owned()),
             };
-            let kept = checkouts.keep_private(Path::new(cwd), &pull, branch, "acme");
+            let kept = checkouts.keep_private(Path::new(cwd), &pull, branch);
             assert!(kept.await.is_ok());
             let set = git(&["config", "--get", &format!("branch.{branch}.pushRemote")]);
-            assert_eq!(set.trim() == "acme", private, "{url} from {head}: {set:?}");
+            let address = git(&["config", "--get", &format!("remote.{}.url", set.trim())]);
+            let expected = match private {
+                true => "https://source.tanstack.com/@Acme/app.private.git",
+                false => "",
+            };
+            assert_eq!(address.trim(), expected, "{url} from {head}: {set:?}");
         }
     }
 
@@ -1166,10 +1184,9 @@ mod tests {
         }
     }
 
-    /// Found by T161, reading 710cb4a85: a closed private pull request whose
-    /// last commit is still here gets its branch without the host. When the host
-    /// then does not say where the private repository is, that is only logged,
-    /// and the branch is one of the public remote.
+    /// A closed private pull request whose last commit is still here gets its
+    /// branch without the host, which may not say where the private repository
+    /// is.
     #[tokio::test]
     async fn a_closed_private_request_stays_private_when_its_host_is_silent() {
         let folder = tempfile::tempdir().unwrap();

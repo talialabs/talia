@@ -1,6 +1,7 @@
 //! Where a branch is pushed, and the push (`resolvePushDestination` and
 //! `pushCurrentBranch`).
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -131,24 +132,64 @@ impl GitDriver {
         self.read_config(cwd, "remote.pushDefault").await
     }
 
-    /// The remote of `tracked` when that is private and `branch` names no
-    /// other: what follows it is not for the public remote, whatever push
-    /// defaults say. Upstream publishes it there.
+    /// The private repository that `branch` belongs to, unless its settings name
+    /// a push remote: what it follows is there, or it holds a commit that is
+    /// there and not at `target`, where it would go. Whatever push defaults say,
+    /// that is not for the public remote. Upstream publishes it there.
     async fn private_remote(
         &self,
         cwd: &Path,
         branch: &str,
-        tracked: &Upstream,
+        tracked: Option<&Upstream>,
+        target: Option<&str>,
     ) -> Result<Option<String>> {
+        let listing = Exec::new(
+            "GitVcsDriver.pushCurrentBranch.privateRemotes",
+            cwd,
+            ["config", "--get-regexp", r"^remote\..*\.url$"],
+        )
+        .allow_failure();
+        let listing = self.stdout(listing).await?;
+        let companions: Vec<&str> = { listing.lines() }
+            .filter_map(|line| line.split_once(' '))
+            .filter(|(_, url)| is_private_companion(url))
+            .filter_map(|(key, _)| key.strip_prefix("remote.")?.strip_suffix(".url"))
+            .collect();
         let own = format!("branch.{branch}.pushRemote");
-        if self.read_config(cwd, &own).await?.is_some() {
+        if companions.is_empty() || self.read_config(cwd, &own).await?.is_some() {
             return Ok(None);
         }
-        let url = format!("remote.{}.url", tracked.remote);
-        let url = self.read_config(cwd, &url).await?;
-        Ok(url
-            .is_some_and(|url| is_private_companion(&url))
-            .then(|| tracked.remote.clone()))
+        let named = |remote: &str| companions.iter().find(|name| **name == remote);
+        if let Some(followed) = tracked.and_then(|tracked| named(&tracked.remote)) {
+            return Ok(Some((*followed).to_owned()));
+        }
+        let Some(target) = target.filter(|target| named(target).is_none()) else {
+            return Ok(None);
+        };
+        let there = format!("--remotes={target}");
+        let missing = |from: &str| {
+            Exec::new(
+                "GitVcsDriver.pushCurrentBranch.privateCommits",
+                cwd,
+                ["rev-list", "--max-count=50000", from, "--not", &there],
+            )
+            .max_output(4 * 1024 * 1024)
+        };
+        // A branch without a commit is nothing to push.
+        let ours = missing(&format!("refs/heads/{branch}")).allow_failure();
+        let ours = self.stdout(ours).await?;
+        let ours: HashSet<&str> = ours.lines().collect();
+        if ours.is_empty() {
+            return Ok(None);
+        }
+        for companion in companions {
+            let private = missing(&format!("--remotes={companion}"));
+            let private = self.stdout(private).await?;
+            if private.lines().any(|commit| ours.contains(commit)) {
+                return Ok(Some(companion.to_owned()));
+            }
+        }
+        Ok(None)
     }
 
     async fn push_remote_of(
@@ -205,16 +246,11 @@ impl GitDriver {
                     gone_base = Some(upstream);
                 }
             }
-            let private = match gone.as_ref().or(gone_base.as_ref()) {
-                Some(tracked) => self.private_remote(cwd, branch, tracked).await?,
-                None => None,
-            };
             let fallback = gone.as_ref().map(|gone| gone.remote.as_str());
-            let remote = match private {
-                Some(private) => Some(private),
-                None => self.push_remote_of(cwd, branch, fallback).await?,
-            };
-            let Some(remote) = remote else {
+            let target = self.push_remote_of(cwd, branch, fallback).await?;
+            let tracked = gone.as_ref().or(gone_base.as_ref());
+            let private = self.private_remote(cwd, branch, tracked, target.as_deref());
+            let Some(remote) = private.await?.or(target) else {
                 return Ok(None);
             };
             let name = match gone {
@@ -238,7 +274,9 @@ impl GitDriver {
             };
             // A local upstream is a base: publish under the whole local name,
             // so that `origin/main` never lands on the remote's `main`.
-            let Some(remote) = or_default(self.push_remote_of(cwd, branch, None).await)? else {
+            let target = or_default(self.push_remote_of(cwd, branch, None).await)?;
+            let private = self.private_remote(cwd, branch, None, target.as_deref());
+            let Some(remote) = private.await?.or(target) else {
                 return Ok(None);
             };
             return Ok(Some(Destination {
@@ -274,11 +312,11 @@ impl GitDriver {
             branch: name,
             full,
         };
-        let private = self.private_remote(cwd, branch, &upstream).await?;
         if same_branch(branch, &upstream.branch, &upstream.full) {
             // A fork pushes to its push remote and keeps the upstream for pulls,
             // as a plain `git push` does.
-            let push_remote = match private {
+            let private = self.private_remote(cwd, branch, Some(&upstream), None);
+            let push_remote = match private.await? {
                 Some(_) => None,
                 None => or_default(self.configured_push_remote(cwd, branch).await)?
                     .filter(|remote| *remote != upstream.remote),
@@ -293,11 +331,10 @@ impl GitDriver {
                 push_remote,
             }));
         }
-        let remote = match private {
-            Some(private) => private,
-            None => or_default(self.push_remote_of(cwd, branch, None).await)?
-                .unwrap_or_else(|| upstream.remote.clone()),
-        };
+        let target = or_default(self.push_remote_of(cwd, branch, None).await)?
+            .unwrap_or_else(|| upstream.remote.clone());
+        let private = self.private_remote(cwd, branch, Some(&upstream), Some(&target));
+        let remote = private.await?.unwrap_or(target);
         Ok(Some(Destination {
             branch: publish_name(branch, &remote),
             remote,

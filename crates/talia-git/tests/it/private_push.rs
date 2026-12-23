@@ -124,10 +124,9 @@ async fn beside_a_private_one(home: &Path, name: &str) -> (GitDriver, std::path:
     (driver, repo)
 }
 
-/// Found by T161, reading 710cb4a85: the branch was pushed to the private
-/// repository, then its worktree and the branch were deleted, and with the
+/// The branch was pushed to the private repository, then its worktree and the branch were deleted, and with the
 /// branch its settings. A message to the thread makes both again from what was
-/// pushed, without an upstream, and the next push is a public one.
+/// pushed, without an upstream.
 #[tokio::test]
 async fn a_private_branch_that_was_made_again_is_pushed_to_the_private_repository() {
     let dir = tempfile::tempdir().unwrap();
@@ -192,4 +191,48 @@ async fn a_worktree_from_a_local_private_branch_is_not_pushed_to_the_public_remo
     let target = driver.resolve_push_target(cwd, "t3code/ab12cd34", false);
     let target = target.await.unwrap().map(|target| target.remote_name);
     assert_ne!(target.as_deref(), Some("origin"));
+}
+
+/// Any other branch is private as long as it holds a commit that only the
+/// private repository has.
+#[tokio::test]
+async fn a_branch_is_private_while_it_holds_a_private_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    let target = async |branch: &str, has_upstream: bool| {
+        let target = driver.resolve_push_target(&repo, branch, has_upstream);
+        target.await.unwrap().unwrap().remote_name
+    };
+    let commit = ["commit", "-q", "--allow-empty", "-m", "more"];
+    git(&driver, &repo, &["branch", "-q", "from-public"]).await;
+    let switch = ["switch", "-q", "--no-track", "-c", "by-hand"];
+    git(&driver, &repo, &[&switch[..], &["acme/feature/8"]].concat()).await;
+    git(&driver, &repo, &commit).await;
+    // One that follows the public main as its base, and one a local branch.
+    git(&driver, &repo, &["branch", "-q", "on-main"]).await;
+    git(
+        &driver,
+        &repo,
+        &["branch", "-q", "-u", "origin/main", "on-main"],
+    )
+    .await;
+    git(
+        &driver,
+        &repo,
+        &["branch", "-q", "--track", "on-local", "by-hand"],
+    )
+    .await;
+    git(&driver, &repo, &["switch", "-q", "from-public"]).await;
+    git(&driver, &repo, &commit).await;
+
+    assert_eq!(target("by-hand", false).await, "acme");
+    assert_eq!(target("on-main", true).await, "acme");
+    assert_eq!(target("on-local", true).await, "acme");
+    assert_eq!(target("from-public", false).await, "origin");
+
+    // The pull request was merged, so its commits are public now.
+    let merged = ["update-ref", "refs/remotes/origin/main", "acme/feature/8"];
+    git(&driver, &repo, &merged).await;
+    assert_eq!(target("by-hand", false).await, "origin");
+    assert_eq!(target("on-main", true).await, "origin");
 }

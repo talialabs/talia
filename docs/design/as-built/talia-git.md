@@ -113,8 +113,10 @@ What an approval does not hold, all as upstream:
   (`objects/tmp_objdir-talia-*`) for `git gc`. Not tested: alternates, the sealed
   second fetch, a promisor remote, a fetch ended by the time limit.
 - A push differs in one case, on purpose: a branch that follows a private pull request's
-  repository (`owner/name.private` of TanStack Source) is published there, whatever its name
-  and the push defaults; upstream publishes it to the public remote. A `pushRemote` of the
+  repository (`owner/name.private` of TanStack Source), or that holds a commit only that
+  repository has, is published there, whatever its name and the push defaults; upstream
+  publishes it to the public remote. A branch that already follows its own name on the
+  public remote stays there. A `pushRemote` of the
   branch wins. `talia-git-actions` (`keep_private`) also sets one, for git's own push.
 - Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
