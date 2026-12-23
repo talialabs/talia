@@ -4105,3 +4105,5 @@ failed setup or a waiting request.
 Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
 (`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). The web app's "Mixed"
 is for several environments chosen at once, which this app's settings do not do.
+
+A settings row lets its control go under the words when they would get less than 160 points (the web app stacks a row under 26rem); before, the words were squeezed to a sliver and drawn over.
