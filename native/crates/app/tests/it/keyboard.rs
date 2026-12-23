@@ -1,16 +1,18 @@
 //! The keys for threads: next, previous, by number; the arrows in the search.
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native_client::requests::Decision;
 use talia_native_client::shell::Section;
+use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::held_keys::{stroke, tab_to};
 use crate::server::{now, until};
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 /// ⌘ on macOS, Control elsewhere, as the window system reports it.
@@ -382,3 +384,44 @@ fn held_modifiers_show_on_each_row_the_keys_that_open_it_after_a_moment() {
     let within = |hint: &[f32; 4]| hint[1] >= row[1] && hint[1] + hint[3] <= row[1] + row[3];
     assert!(keyed("jump-hint").iter().any(within), "on the draft's row");
 }
+
+/// What the window shows, has the keyboard and has sent after `code` on the button `opener`.
+fn pressed(
+    name: &str,
+    opener: &str,
+    code: Option<PhysicalKeyCode>,
+) -> (Vec<String>, String, usize) {
+    let mut runtime = scene(name);
+    // What has only just come takes no key.
+    runtime.frame(1.0);
+    tab_to(&mut runtime, opener);
+    if let Some(code) = code {
+        stroke(&mut runtime, code, false);
+    }
+    let shown = runtime.elements().into_iter().map(|one| one.path);
+    (shown.collect(), focused(&runtime), actions(&runtime).len())
+}
+
+/// Return presses a focused button wherever Space does, as in a web page.
+#[test]
+fn return_presses_a_focused_button() {
+    for (name, opener) in [
+        ("queue", "send-queued"),
+        ("approval", "approve"),
+        ("pulls", "pull:"),
+        ("lineage", "lineage-heading"),
+        ("lineage", "lineage-actions"),
+        ("subagent-panel", "subagent-main:"),
+    ] {
+        let space = pressed(name, opener, Some(PhysicalKeyCode::Space));
+        assert!(
+            space != pressed(name, opener, None),
+            "{name} {opener}: Space does nothing"
+        );
+        assert!(
+            space == pressed(name, opener, Some(PhysicalKeyCode::Enter)),
+            "{name} {opener}"
+        );
+    }
+}
+
