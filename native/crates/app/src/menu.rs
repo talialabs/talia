@@ -1,0 +1,62 @@
+//! The menu bar of a Mac. Rune already gives the app's own menu (About, Services, Hide, Quit),
+//! Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Close), each sent on as
+//! its key. Here is what this app adds. Every entry does what its key does: the key itself goes to
+//! the window first, and the entry runs when the window has not taken it.
+
+use rune::{MenuItem, Tx};
+
+use crate::app::App;
+use crate::app::settings::Page;
+use crate::{keys, right_panel, terminal_view};
+
+/// The entries, for [`rune::App::menu_item`]. Without a server there is nothing for them to do,
+/// and they are off.
+#[must_use]
+pub fn items(paired: bool) -> Vec<MenuItem<App>> {
+    let items = [
+        item("Settings…", "mod+,", settings),
+        item("New Thread", "mod+n", keys::new_thread).menu("File"),
+        item("Toggle Sidebar", "mod+b", sidebar).menu("View"),
+        item("Toggle Right Panel", "mod+alt+b", panel).menu("View"),
+        item("Toggle Diff", "mod+d", diff).menu("View"),
+        item("Toggle Terminal", "mod+j", terminal).menu("View"),
+    ];
+    items.map(|item| item.enabled(paired)).into()
+}
+
+fn item(title: &str, key: &str, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {
+    let item = MenuItem::new(title, run).keys_first();
+    match key.parse() {
+        Ok(key) => item.key_equivalent(key),
+        Err(_) => item,
+    }
+}
+
+fn settings(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Appearance);
+    }
+}
+
+fn sidebar(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.sidebar_hidden = !main.sidebar_hidden;
+    }
+}
+
+/// The panel is behind the settings page: these three leave it alone, as their keys do.
+fn panel(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
+        right_panel::toggle(main, tx);
+    }
+}
+
+fn diff(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
+        right_panel::toggle_diff(main);
+    }
+}
+
+fn terminal(app: &mut App, tx: &mut Tx) {
+    terminal_view::toggle(app, tx);
+}

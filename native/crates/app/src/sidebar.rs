@@ -16,10 +16,11 @@ use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::find_view;
 use crate::icons;
+use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::project_menu;
-use crate::settings_page;
+use crate::pages_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -51,31 +52,25 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     if main.sidebar_hidden {
         return rail(look);
     }
-    let all = &main.view.shell.threads;
+    let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
+        .filter(|row| row.section != Section::Unlisted && main.in_scope(&row.project_id))
+        .collect();
     let these = |keep: &dyn Fn(&ThreadRow) -> bool| -> Threads {
-        all.iter().filter(|row| keep(row)).cloned().collect()
+        all.iter()
+            .filter(|row| keep(row))
+            .map(|row| Arc::clone(row))
+            .collect()
     };
-    let query = main.search.text.trim().to_lowercase();
-    let searching = !query.is_empty();
-    let listed = if searching {
-        these(&|row| {
-            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
-        })
-    } else {
-        these(&|row| row.section == Section::Active)
-    };
-    let nothing = if searching {
-        "No threads found"
-    } else if all.is_empty() && main.view.shell.loaded {
-        "No threads yet."
-    } else {
-        ""
-    };
-    let list = if listed.is_empty() && !nothing.is_empty() {
-        col()
-            .pt(24.0)
-            .px(4.0)
-            .child(text(nothing).font(SMALL).color(look.muted).wrap())
+    let searching = !main.thread_query().is_empty();
+    let listed = these(&|row| row.section == Section::Active);
+    // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
+    let none = main.view.shell.loaded
+        && all.iter().all(|row| row.section == Section::Settled)
+        && (all.is_empty() || !main.scoped_projects().is_empty());
+    let list = if searching {
+        find_view::results(app, main, dark)
+    } else if none {
+        find_view::no_threads(look, main)
     } else {
         cards("threads", listed, dark)
     };
@@ -115,7 +110,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
-        .child(settings_page::footer(look))
+        .child(pages_view::footer(look, main))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -224,12 +219,14 @@ fn search(look: &Look, main: &Main) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .clear_button_label("Clear search")
+        .on_change(find_view::changed)
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => &mut main.search,
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
-        .key("search")
+        .key(find_view::FIELD)
+        .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
     let new = tool(
@@ -245,18 +242,7 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    let projects = tool(
-        look,
-        project_menu::BUTTON,
-        &icons::FOLDER,
-        "Projects",
-        true,
-        |app, _| {
-            if let Some(main) = app.main_mut() {
-                main.toggle_projects();
-            }
-        },
-    );
+    let projects = find_view::scope_button(look, main);
     row()
         .px(8.0)
         .pt(4.0)
@@ -287,7 +273,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 let look = app.look(dark);
                 let chosen = main.thread_id() == Some(&thread.id);
-                let when = when(thread, app.now);
+                let when = if main.is_deleting(&thread.id) {
+                    DELETING.to_owned()
+                } else {
+                    when(thread, app.now)
+                };
                 let version = (
                     (
                         &thread.title,
@@ -335,6 +325,9 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
             },
         )
 }
+
+/// What a row says while its thread is being deleted.
+const DELETING: &str = "Deleting…";
 
 /// What the corner of a card counts: how long the turn has run, or how old the newest thing is.
 fn when(thread: &ThreadRow, now: Millis) -> String {
@@ -528,7 +521,16 @@ fn card(
                 .truncate(),
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
-        .child(corner(look, thread.state, when));
+        // Over how the thread is doing: it is on its way out.
+        .child(corner(
+            look,
+            if when == DELETING {
+                ThreadState::Idle
+            } else {
+                thread.state
+            },
+            when,
+        ));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use talia_app::{Feature, HookError, Phase, Registry};
 use talia_kernel::{
     AgentServers, AttachmentTexts, CommandOutput, Dispatcher, Env, EventSink, McpCredentials,
-    Reads, SessionEventStore, Sessions, SettingsReader, SignInGate,
+    Reads, SessionEventStore, Sessions, SettingsReader, SignInGate, ThreadViewers,
 };
 use talia_provider::AdapterCatalog;
 use tokio::signal::unix::{SignalKind, signal};
@@ -33,6 +33,7 @@ impl Feature for SessionsFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
             attachment_texts: app.wants::<dyn AttachmentTexts>(),
             agent_servers: app.wants::<dyn AgentServers>(),
+            viewers: app.wants::<dyn ThreadViewers>(),
         });
         app.provides::<dyn Sessions>(Arc::new(manager.clone()));
         app.stream(
@@ -56,6 +57,19 @@ impl Feature for SessionsFeature {
                         () = stop.cancelled() => {}
                     }
                 });
+                Ok::<_, HookError>(())
+            }
+        });
+        // Ends the processes of an instance whose settings have changed.
+        let on_settings = manager.clone();
+        let settings = app.wants::<dyn SettingsReader>();
+        app.on_start(Phase::StartWorkers, move |stop| {
+            let (manager, settings) = (on_settings.clone(), settings.clone());
+            async move {
+                if let Some(settings) = settings.get() {
+                    let changes = settings.changes();
+                    tokio::spawn(async move { manager.follow_settings(changes, stop).await });
+                }
                 Ok::<_, HookError>(())
             }
         });

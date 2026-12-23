@@ -12,7 +12,7 @@ use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, SettingsReader};
+use talia_kernel::{DriverFactory, ImportedWork, Reads, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -72,6 +72,8 @@ impl Spawner for Scripts {
         for step in &mut script.steps {
             if let Step::Send(line) = step
                 && !line["type"].as_str().unwrap().starts_with("control_")
+                // A line may name another session, as after `/clear`.
+                && line.get("session_id").is_none()
             {
                 line["session_id"] = json!(session);
             }
@@ -95,6 +97,8 @@ pub struct Setup {
     pub suggestions: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
+    /// What the server stores, for what the session looks up there.
+    pub reads: Option<Arc<dyn Reads>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -122,6 +126,7 @@ impl Default for Setup {
             imported: None,
             suggestions: false,
             models: None,
+            reads: None,
         }
     }
 }
@@ -268,6 +273,7 @@ impl Session {
             imported: setup.imported.clone(),
             rate_limits: None,
             settings: Some(settings(setup.suggestions)),
+            reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
@@ -359,6 +365,11 @@ impl Session {
         let text = rows.collect::<String>();
         let text = text.replace("<dir>", &self.dir.display().to_string());
         std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+    }
+
+    /// Every event since the thread was first opened.
+    pub fn all_events(&self) -> Vec<&Value> {
+        self.before.iter().chain(&self.events).collect()
     }
 
     fn turns(&self) -> Vec<ProviderTurn> {
@@ -577,8 +588,16 @@ impl Session {
                 attachments: options
                     .get("attachments")
                     .map_or(Vec::new(), |it| read(it.clone())),
-                created_by: if wakes { "agent" } else { "user" }.into(),
-                creation_source: if wakes { "provider" } else { "web" }.into(),
+                created_by: match options["createdBy"].as_str() {
+                    Some(who) => who.into(),
+                    None if wakes => "agent".into(),
+                    None => "user".into(),
+                },
+                creation_source: match options["creationSource"].as_str() {
+                    Some(source) => source.into(),
+                    None if wakes => "provider".into(),
+                    None => "web".into(),
+                },
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),

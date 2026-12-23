@@ -160,10 +160,13 @@ impl Shared {
         if !state.is_live_file(wanted) {
             return Err(self.protocol("Pi turn requested for a different native session"));
         }
+        if state.wake.is_some() && thread.record.app_thread_id.as_ref() != Some(&input.thread_id) {
+            return Err(self.protocol("Pi native wake belongs to a different app thread"));
+        }
         Ok(())
     }
 
-    async fn start(&self, input: &StartTurn) -> Result<(), AdapterError> {
+    async fn start(self: &Arc<Self>, input: &StartTurn) -> Result<(), AdapterError> {
         if json!(input.runtime_policy.interaction_mode) == "plan" {
             return Err(self.protocol("Pi does not support dedicated Plan mode"));
         }
@@ -215,11 +218,15 @@ impl Shared {
             self.drained().await;
         };
         let manual = compact.is_some();
-        let turn = self.new_turn(&mut state, input, command_only, manual)?;
+        let mut turn = self.new_turn(&mut state, input, command_only, manual)?;
+        let wake = self.take_wake(&mut state);
+        turn.adopted_wake = wake.is_some() && !continuation;
         let id = turn.id.clone();
         let thread = turn.thread.clone();
         let mut fields = turn.record.clone();
         state.put_turn(turn);
+        // A run of the thread holds it open again.
+        state.release_wake_holds(None);
         let sent = if let Some(instructions) = compact {
             state
                 .compactions_awaiting
@@ -269,7 +276,22 @@ impl Shared {
             None,
         );
         state.session_status("running", None);
-        if continuation {
+        if let Some(wake) = wake {
+            for event in wake.events {
+                let kind = text(&event, "type").unwrap_or_default().to_owned();
+                // A prompt is under way: what Pi had done before does not end
+                // its turn.
+                if !continuation && kind == "agent_settled" {
+                    if let Some(turn) = state.thread.as_mut().and_then(|it| it.turn.as_mut()) {
+                        turn.native_aborted = event["aborted"] == true;
+                        turn.settle_when_idle = true;
+                    }
+                    continue;
+                }
+                self.dispatch(&mut state, &kind, &event).await;
+            }
+        } else if continuation {
+            // The work was taken or lost, so the run has nothing to show.
             self.finalize(&mut state, true).await;
         }
         if !state.out_of_turn_errors.is_empty() {
@@ -341,6 +363,7 @@ impl Shared {
             message_usage: None::<Map<String, Value>>,
             usage: Usage::default(),
             used_subagents: false,
+            over: false,
             settle_generation: 0,
             settle_when_idle: false,
             compaction_cancelled: false,
@@ -351,6 +374,12 @@ impl Shared {
             unread_steers: std::collections::VecDeque::new(),
             stop_refs: None,
             reported_model: None,
+            adopted_wake: false,
+            rejected: None,
+            input: Box::new(input.clone()),
+            has_model_prompt: false,
+            steers: Vec::new(),
+            last_steer: None,
         })
     }
 
@@ -400,6 +429,7 @@ impl Shared {
         };
         sent.map_err(|error| self.rpc_failed(error))?;
         if let Some(turn) = state.thread.as_mut().and_then(|it| it.turn.as_mut()) {
+            turn.steers.push(input.message.clone());
             turn.settle_generation += 1;
         }
         Ok(())
@@ -457,6 +487,7 @@ impl Shared {
             let mut state = self.state.lock().await;
             let compacting = state.compacting;
             if state.turn().is_none() && restart {
+                self.stop_wake(&mut state).await;
                 return Ok(());
             }
             let turn = state
@@ -605,6 +636,9 @@ impl Shared {
             state.generation += 1;
             state.barrier = None;
             state.out = None;
+            state.open_tools.clear();
+            state.subagents = Default::default();
+            self.drop_wake(&mut state);
         }
         self.drained.notify_waiters();
         self.connection().terminate().await;
@@ -648,6 +682,11 @@ impl SessionRuntime for Session {
 
     fn idle_timeout_ms(&self) -> Option<u64> {
         Some(IDLE_MS)
+    }
+
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
+        let state = self.shared.state.lock().await;
+        state.has_background_work(thread.map(|thread| &thread.id))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {

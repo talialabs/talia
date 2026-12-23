@@ -18,4 +18,6 @@ pub struct Host {
     pub attachments_dir: PathBuf,
     pub mcp: std::sync::Arc<McpSessions>,
     pub continuations: std::sync::Arc<Continuations>,
+    /// `backgroundCompactionEnabled`, read each time it matters.
+    pub background_compaction: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
 }

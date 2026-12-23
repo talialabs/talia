@@ -8,9 +8,11 @@ pub mod chrome;
 mod feature;
 pub mod model;
 mod open_route;
+mod render;
 mod rpc;
 pub mod sessions;
 pub mod stream;
 pub mod tools;
+mod tunnel;
 
 pub use feature::PreviewFeature;

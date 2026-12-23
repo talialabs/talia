@@ -30,9 +30,21 @@ impl LoadKey {
         selection: Option<&ModelSelection>,
         policy: Option<&RuntimePolicy>,
     ) -> Self {
+        let mut selection = selection.cloned();
+        // `normalizeCodexThreadLoadModelSelection`: Codex takes the effort with
+        // each turn, so another one does not load the thread again.
+        if thread.driver.as_str() == "codex"
+            && let Some(selection) = &mut selection
+            && let Some(options) = &mut selection.options
+        {
+            options.retain(|option| option.id.as_str() != "reasoningEffort");
+            if options.is_empty() {
+                selection.options = None;
+            }
+        }
         Self {
             thread: Self::native(thread),
-            selection: selection.cloned(),
+            selection,
             policy: policy.cloned(),
         }
     }
@@ -75,6 +87,37 @@ impl Drop for Starting<'_> {
             // has to load it again.
             inner.forget_loaded(live, &self.thread_id);
         }
+    }
+}
+
+/// Counts as a preparation until dropped, also when its caller gives up.
+struct Preparing<'a>(&'a Exposed);
+
+impl<'a> Preparing<'a> {
+    fn new(exposed: &'a Exposed) -> Self {
+        let (inner, live) = (&exposed.inner, &exposed.live);
+        inner.entry(live, |entry| entry.preparing_compactions += 1);
+        Self(exposed)
+    }
+}
+
+impl Drop for Preparing<'_> {
+    fn drop(&mut self) {
+        let (inner, live) = (&self.0.inner, &self.0.live);
+        inner.entry(live, |entry| entry.preparing_compactions -= 1);
+    }
+}
+
+/// A copy that is applied or discarded no longer holds its session, however the
+/// call ends.
+struct Used<'a>(&'a Exposed, &'a PreparedCompaction);
+
+impl Drop for Used<'_> {
+    fn drop(&mut self) {
+        let (inner, live) = (&self.0.inner, &self.0.live);
+        inner.entry(live, |entry| {
+            entry.ready_compactions.remove(&self.1.native_thread_id)
+        });
     }
 }
 
@@ -152,6 +195,15 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        self.runtime().viewed_idle_timeout_ms()
+    }
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.runtime().model_context_window(selection)
+    }
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        self.runtime().can_reuse_context_usage(previous, next)
+    }
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         self.runtime().mcp_apps()
     }
@@ -220,6 +272,49 @@ impl SessionRuntime for Exposed {
         Ok(())
     }
 
+    fn prepares_compaction(&self) -> bool {
+        self.runtime().prepares_compaction()
+    }
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        self.runtime().compaction_requires_unpinned_head()
+    }
+    async fn compaction_threshold(&self, native_thread_id: &str) -> Option<u64> {
+        self.runtime().compaction_threshold(native_thread_id).await
+    }
+    async fn prepare_compaction(
+        &self,
+        thread: &ProviderThread,
+        selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        let _preparing = Preparing::new(self);
+        let prepared = self.runtime().prepare_compaction(thread, selection);
+        let prepared = prepared.await?;
+        if let Some(copy) = &prepared {
+            self.inner.entry(&self.live, |entry| {
+                entry
+                    .ready_compactions
+                    .insert(copy.native_thread_id.clone())
+            });
+        }
+        Ok(prepared)
+    }
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        let _used = Used(self, prepared);
+        let runtime = self.runtime();
+        runtime
+            .apply_prepared_compaction(thread, prepared, selection)
+            .await
+    }
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        let _used = Used(self, prepared);
+        self.runtime().discard_prepared_compaction(prepared).await;
+    }
+
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         self.inner.touch(&self.live);
         self.prepare(&input.message.attachments).await;
@@ -235,6 +330,16 @@ impl SessionRuntime for Exposed {
             turn: input.provider_turn_id.clone(),
             timeout_ms: 15_000,
         };
+        // As upstream's adapter, whose scope is closing then: the turn of the
+        // run that failed stays running until the next one stops it.
+        if self.live.launch.retired() {
+            return Err(AdapterError::Interrupt {
+                driver: self.driver().clone(),
+                thread: input.provider_thread.id.clone(),
+                turn: input.provider_turn_id.clone(),
+                cause: Some(cause("The provider instance was reconfigured.")),
+            });
+        }
         self.inner.touch(&self.live);
         let clock = &*self.inner.env().clock;
         let interrupt = self.runtime().interrupt_turn(input);
@@ -263,6 +368,12 @@ impl SessionRuntime for Exposed {
         input: AwaitTasks,
     ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
         self.runtime().await_background_tasks(input).await
+    }
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        self.runtime().end_restart_load(thread, run).await;
+    }
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        self.runtime().retry_restart_load(thread, run, retry);
     }
     async fn upload_feedback(
         &self,

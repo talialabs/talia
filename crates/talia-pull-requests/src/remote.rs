@@ -233,7 +233,7 @@ fn scp_host(remote: &str) -> Option<&str> {
 }
 
 /// The host of a remote, with the port of an HTTP one (`parseGitRemoteHost`).
-fn remote_host(remote: &str) -> Option<String> {
+pub(crate) fn remote_host(remote: &str) -> Option<String> {
     let trimmed = trim(remote);
     let host = match scp_host(trimmed).or_else(|| userless_scp_host(trimmed)) {
         Some(host) => host.to_lowercase(),
