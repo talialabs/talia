@@ -117,6 +117,7 @@ mod pull_ask;
 mod pull_branch;
 mod pull_checks;
 mod pull_code;
+mod pull_comment;
 mod pull_diff;
 mod pull_guide;
 mod pull_guide_real;

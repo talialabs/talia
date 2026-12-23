@@ -941,9 +941,11 @@ impl Main {
             Reach::Everywhere => true,
             Reach::List => list,
             Reach::Thread => {
+                // A field of a pull request's page is dictated into on its page.
+                let field = name == "composer.dictation" && self.speaking_field().is_some();
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
-                list && (self.page().is_none() || beside())
+                list && (field || self.page().is_none() || beside())
             }
         }
     }

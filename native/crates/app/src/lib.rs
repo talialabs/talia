@@ -210,6 +210,9 @@ pub mod pull_checks_scenes;
 mod pull_checks_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
+pub mod pull_comment_scenes;
+mod pull_comment_view;
+mod pull_description_view;
 mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
@@ -915,6 +918,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(pull_checks_view::overlay(look, main).into_iter().flatten())
+        .children(comment_help_view::overlay(look, main))
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
