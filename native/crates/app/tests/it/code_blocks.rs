@@ -422,6 +422,31 @@ fn without_word_wrap_a_block_runs_on_until_its_switch_says_otherwise() {
 }
 
 #[test]
+fn alerts_and_insights_are_named_and_keep_their_words() {
+    let runtime = scene("callouts");
+    let words: Vec<(String, String)> = { runtime.elements().into_iter() }
+        .filter_map(|element| Some((element.path, element.text?)))
+        .collect();
+    for (name, said) in [
+        ("Warning", "float sticks"),
+        ("Insight", "second reading"),
+        ("Tip", "Tap the pipe"),
+    ] {
+        let inside = format!("{}/", labelled(&runtime, "note", name).path);
+        let has = |part: &str| {
+            { words.iter() }.any(|(path, text)| path.starts_with(&inside) && text.contains(part))
+        };
+        assert!(has(name) && has(said), "{name}: {words:?}");
+    }
+    let answer = format!("{}/", labelled(&runtime, "article", "Answer").path);
+    let marked: Vec<&(String, String)> = { words.iter() }
+        .filter(|(path, _)| path.starts_with(&answer))
+        .filter(|(_, text)| text.contains("[!") || text.contains('★'))
+        .collect();
+    assert!(marked.is_empty(), "{marked:?}");
+}
+
+#[test]
 fn footnotes_are_numbered_and_listed_below_the_answer() {
     let runtime = scene("footnotes");
     let notes = labelled(&runtime, "group", "Footnotes");

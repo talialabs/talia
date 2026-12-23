@@ -1,8 +1,10 @@
 //! More rows against a real talia server. Row 32, reading an answer aloud: the speech service is a
 //! scripted one of the test's own, which the server reaches as it would the real one, through
 //! `HTTPS_PROXY` and a certificate made here. It passes nothing on, and nothing makes a sound.
+//! Row 63, the buttons of a pull request that delete a branch, revert and let workflows run.
 
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -23,6 +25,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
 
 use crate::pull_review::{reach, typed};
+use crate::real_rows::{Real, github_says, name_of};
 use crate::server::{has_answer, now, until};
 use crate::window::toasted;
 use crate::{FRAME, enter};
@@ -311,21 +314,21 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
     // The key, typed on the Voice page and kept by the server.
     press(&mut runtime, "open-settings");
     press_named(&mut runtime, "Voice");
-    press(&mut runtime, "key-add-elevenlabs");
+    reach(&mut runtime, "key-add-elevenlabs");
     until(&mut runtime, "the form", |runtime| {
         runtime.find("voice-key-field").is_some()
     });
     typed(&mut runtime, "voice-key-field", KEY);
-    press(&mut runtime, "voice-key-save");
+    reach(&mut runtime, "voice-key-save");
     until(&mut runtime, "the saved key", |runtime| {
         runtime.find("key-change-elevenlabs").is_some() && runtime.find("voice-key-field").is_none()
     });
 
     // The provider, after its consent; its models and voices come from the service.
-    press(&mut runtime, "reader-elevenlabs");
-    press(&mut runtime, "reader-use");
-    press(&mut runtime, "model-eleven_flash_v2_5");
-    press(&mut runtime, "voice-voice-bo");
+    reach(&mut runtime, "reader-elevenlabs");
+    reach(&mut runtime, "reader-use");
+    reach(&mut runtime, "model-eleven_flash_v2_5");
+    reach(&mut runtime, "voice-voice-bo");
     let settings = runtime.state.main().expect("main").read_aloud_settings();
     assert_eq!(
         (settings.model.as_str(), settings.voice.as_str()),
@@ -383,4 +386,163 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
     );
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+const HEAD: &str = "1111111111111111111111111111111111111111";
+const OTHER: &str = "3333333333333333333333333333333333333333";
+
+/// The reply upstream got under this name in the recorded case `case` of the server's tests.
+fn acted(case: &str, name: &str) -> Option<Value> {
+    let file: Value = serde_json::from_str(include_str!(
+        "../../../../../crates/talia-pull-requests/tests/upstream/expected/act.json"
+    ))
+    .ok()?;
+    let case = file.as_array()?.iter().find(|one| one["name"] == case)?;
+    let exchange = case["exchanges"].as_array()?.iter().find(|exchange| {
+        let request = &exchange["request"];
+        let method = request["method"].as_str().unwrap_or_default();
+        let path = request["path"].as_str().unwrap_or_default();
+        name_of(&format!("{method} {path}"), &request["body"]).starts_with(name)
+    })?;
+    Some(exchange["reply"]["body"].clone())
+}
+
+/// The branch of the merged pull request has commits the pull request does not.
+static BRANCH_MOVED: AtomicBool = AtomicBool::new(false);
+
+/// The pull request is merged and its branch is still there.
+fn merged_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+    let short = name_of(name, &asked.last()?.1);
+    let case = "the merged branch deleted";
+    match short.as_str() {
+        "PullRequestBranchToDelete" | "DeletePullRequestBranch" => acted(case, &short),
+        "PullRequestSourceBranch" => {
+            let mut answer = acted(case, &short)?;
+            if BRANCH_MOVED.load(Ordering::SeqCst) {
+                answer["data"]["node"]["ref"]["target"]["oid"] = json!(OTHER);
+            }
+            Some(answer)
+        }
+        "GET /user" => acted(case, &short),
+        "PullRequestNodeId" | "RevertPullRequest" => acted("reverted", &short),
+        _ => {
+            let mut answer = github_says(name, asked)?;
+            if short == "PullRequestCore" || short == "PullRequestActionState" {
+                let pull = &mut answer["data"]["repository"]["pullRequest"];
+                pull["state"] = json!("MERGED");
+                pull["mergedAt"] = json!("2026-01-23T00:00:00Z");
+            }
+            Some(answer)
+        }
+    }
+}
+
+#[test]
+fn a_merged_branch_is_deleted_and_the_change_reverted_on_a_real_server() {
+    let mut real = Real::start_with(merged_says);
+    real.opens_the_pull_request();
+
+    // The branch gets commits between the question and the yes: it is kept.
+    real.press("pull-do:delete-branch");
+    real.reads("This deletes feature/one from Acme/App.");
+    assert!(real.github.sent("DeletePullRequestBranch").is_none());
+    BRANCH_MOVED.store(true, Ordering::SeqCst);
+    let asked = std::time::Instant::now();
+    until(&mut real.runtime, "a moment", |_| {
+        asked.elapsed() > Duration::from_millis(600)
+    });
+    real.press("pull-do:delete-branch");
+    real.reads("The source branch has new commits and was not deleted.");
+    assert!(real.github.sent("DeletePullRequestBranch").is_none());
+
+    BRANCH_MOVED.store(false, Ordering::SeqCst);
+    real.twice("pull-do:delete-branch");
+    let sent = real.sent("DeletePullRequestBranch");
+    assert_eq!(
+        sent["variables"]["input"],
+        json!({"repositoryId": "R_1", "refUpdates": [{"name": "refs/heads/feature/one",
+            "beforeOid": HEAD, "afterOid": "0".repeat(40)}]})
+    );
+
+    real.press("pull-do:revert");
+    real.reads("takes #7 (feature/one) out of main.");
+    assert!(real.github.sent("RevertPullRequest").is_none());
+    let asked = std::time::Instant::now();
+    until(&mut real.runtime, "a moment", |_| {
+        asked.elapsed() > Duration::from_millis(600)
+    });
+    real.press("pull-do:revert");
+    let sent = real.sent("RevertPullRequest");
+    assert_eq!(sent["variables"], json!({"pullRequestId": "PR_7"}));
+    real.reads("Revert asked for");
+    real.end();
+}
+
+const APPROVE: &str = "POST /repos/Acme/App/actions/runs/21/approve";
+
+/// A run of the pull request's head waits for approval, until it is approved.
+fn waits_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+    let short = name_of(name, &asked.last()?.1);
+    let case = "waiting workflows approved";
+    if short.starts_with("GET /repos/Acme/App/actions/runs?") {
+        let mut runs = acted(case, "GET /repos/Acme/App/actions/runs?")?;
+        if asked.iter().any(|(name, _)| name == APPROVE) {
+            runs = json!({"total_count": 0, "workflow_runs": []});
+        }
+        return Some(runs);
+    }
+    if short == "PullRequestHeads" || short == APPROVE {
+        return acted(case, &short);
+    }
+    github_says(name, asked)
+}
+
+/// The same, but the head can be pushed to.
+fn pushed_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+    let mut answer = waits_says(name, asked)?;
+    let short = name_of(name, &asked.last()?.1);
+    if HEAD_MOVED.load(Ordering::SeqCst)
+        && (short == "PullRequestCore" || short == "PullRequestActionState")
+    {
+        answer["data"]["repository"]["pullRequest"]["headRefOid"] = json!(OTHER);
+    }
+    Some(answer)
+}
+
+static HEAD_MOVED: AtomicBool = AtomicBool::new(false);
+
+#[test]
+fn waiting_workflows_are_approved_on_a_real_server() {
+    let mut real = Real::start_with(waits_says);
+    real.opens_the_pull_request();
+    real.press("pull-do:approve-workflows");
+    real.reads("This lets 1 workflow run of feature/one at 1111111 run");
+    assert!(real.github.sent(APPROVE).is_none());
+    let asked = std::time::Instant::now();
+    until(&mut real.runtime, "a moment", |_| {
+        asked.elapsed() > Duration::from_millis(600)
+    });
+    real.press("pull-do:approve-workflows");
+    real.sent(APPROVE);
+    until(&mut real.runtime, "nothing left to approve", |runtime| {
+        runtime.find("pull-do:approve-workflows").is_none()
+    });
+    real.end();
+}
+
+#[test]
+fn workflows_are_not_approved_past_a_head_that_moved() {
+    let mut real = Real::start_with(pushed_says);
+    real.opens_the_pull_request();
+    real.press("pull-do:approve-workflows");
+    real.reads("at 1111111 run");
+    HEAD_MOVED.store(true, Ordering::SeqCst);
+    let asked = std::time::Instant::now();
+    until(&mut real.runtime, "a moment", |_| {
+        asked.elapsed() > Duration::from_millis(600)
+    });
+    real.press("pull-do:approve-workflows");
+    real.reads(&format!("The head is now {OTHER}, not {HEAD}."));
+    assert!(real.github.sent(APPROVE).is_none());
+    real.end();
 }
