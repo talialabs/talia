@@ -16,13 +16,14 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::handoff;
 use crate::app::secrets;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, mcp_sign_in_card,
-    plan, printed, quotes_view, secret_card, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, handoff_card, icons,
+    mcp_sign_in_card, plan, printed, quotes_view, secret_card, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -41,6 +42,8 @@ pub struct Shown<'a> {
     pub code: &'a code_blocks::State,
     /// The forms of the secret cards.
     pub secrets: &'a secrets::Secrets,
+    /// What the hand-off cards offer.
+    pub handoffs: &'a handoff::Handoffs,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -216,6 +219,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
         Kind::Secret(asked) => secret_card::view(item, asked, shown),
+        Kind::Handoff(asked) => handoff_card::view(item, asked, shown),
         Kind::McpSignIn(asked) => {
             mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
         }

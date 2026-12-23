@@ -13,6 +13,7 @@ use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
+use crate::handoff_request;
 use crate::mcp_sign_in;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
@@ -137,6 +138,8 @@ pub enum Kind {
     Secret(Box<secret::Request>),
     /// A server the agent needs a sign-in for.
     McpSignIn(Box<mcp_sign_in::Asked>),
+    /// The agent asks to move its thread to another machine.
+    Handoff(Box<handoff_request::Asked>),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -444,11 +447,15 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             }))
         }
         "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
-        // A card it has no screen for yet, or a kind that is newer than it.
         "secret_request" => Some(match secret::read(item, local) {
             Some(asked) => Kind::Secret(Box::new(asked)),
             None => Kind::Unshown,
         }),
+        "handoff_request" => Some(match handoff_request::read(item, local) {
+            Some(asked) => Kind::Handoff(Box::new(asked)),
+            None => Kind::Unshown,
+        }),
+        // A kind that is newer than this app, or a status of a card that is.
         _ => Some(Kind::Unshown),
     }
 }

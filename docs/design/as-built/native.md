@@ -275,6 +275,16 @@ goes when another thread or server is shown. A session without `providers:manage
 Not built: the server's own icon, the toast "Signed in to …" (the card says it), and the buttons
 on the notices that do not ask (they are plain lines).
 
+### The card of a move to another machine
+
+`client/src/handoff_request.rs`, `app/src/app/handoff.rs`, `app/src/handoff_card.rs`. The card asks
+the server which linked machines can take the thread, names the one it is on, and sends nothing
+until "Move" or "Not now". A lost answer says the server did not answer and leaves the card as it
+was. A session without `orchestration:operate` gets the reason instead of the buttons.
+
+Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
+projects, and the machines' own icons.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of

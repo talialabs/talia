@@ -567,6 +567,12 @@ pub struct TurnItem {
     pub mcp_sign_in: Value,
     pub updated_at: Option<String>,
 
+    // A thread the agent asks to move (`handoff_request`).
+    pub handoff_status: Option<String>,
+    pub accepted_label: Option<String>,
+    pub environment_id: Option<String>,
+    pub project_id: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     /// An object on an `error` item, words on a card that failed.

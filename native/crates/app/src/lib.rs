@@ -49,6 +49,8 @@ pub mod find_view;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod handoff_card;
+mod handoff_scenes;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -233,6 +235,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     code_blocks_view::menu(app, main, dark, &mut menus);
+    handoff_card::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }

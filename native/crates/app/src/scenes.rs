@@ -37,6 +37,7 @@ use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::mcp_sign_in_scenes;
@@ -213,6 +214,11 @@ pub const ALL: &[(&str, Scene)] = &[
     ("secret", |app| secret_scenes::asked(app, false)),
     ("secret-dark", |app| secret_scenes::asked(app, true)),
     ("secret-fields", |app| secret_scenes::fields(app, false)),
+    ("hand-off", |app| handoff_scenes::asked(app, false)),
+    ("hand-off-dark", |app| handoff_scenes::asked(app, true)),
+    ("hand-off-projects", |app| {
+        handoff_scenes::projects(app, false)
+    }),
     ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
     ("mcp-sign-in-dialog", |app| {
         mcp_sign_in_scenes::dialog(app, false)

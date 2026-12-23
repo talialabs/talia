@@ -25,6 +25,7 @@ pub mod dictation;
 pub mod file_link;
 pub mod find;
 pub mod forks;
+pub mod handoff_request;
 pub mod http;
 pub mod issues;
 pub mod keyboard;

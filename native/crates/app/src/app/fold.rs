@@ -10,6 +10,7 @@ impl Main {
     pub(super) fn refold(&mut self) {
         self.keep_secret_forms();
         self.keep_mcp_sign_ins();
+        self.keep_handoffs();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread();
         let rows = thread.map_or_else(Vec::new, |thread| {
@@ -58,6 +59,7 @@ impl Main {
         match &item.kind {
             Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
             Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
+            Kind::Handoff(_) => aside.handoff = self.handoffs.revision(&item.id),
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {

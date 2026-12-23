@@ -23,7 +23,7 @@ fn path(runtime: &Runtime<App>, what: &str, wanted: impl Fn(&rune::ElementInfo) 
         .path
 }
 
-fn press(runtime: &mut Runtime<App>, name: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, name: &str) {
     let button = path(runtime, name, |element| {
         element.role == "button" && element.accessible_name.as_deref() == Some(name)
     });
@@ -43,11 +43,11 @@ fn paste(runtime: &mut Runtime<App>, text: &str) {
     settle(runtime);
 }
 
-fn on_screen(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn on_screen(runtime: &Runtime<App>, words: &str) -> bool {
     format!("{:?}", runtime.elements()).contains(words)
 }
 
-fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+pub(crate) fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     let main = runtime.state.main().expect("the main screen");
     let Wire::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -61,7 +61,7 @@ fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     calls.collect()
 }
 
-fn heard(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+pub(crate) fn heard(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
     let number = sent(runtime, method).last().expect("a request").0;
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {

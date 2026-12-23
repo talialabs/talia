@@ -78,6 +78,7 @@ impl App {
             Screen::Main(mut main) => {
                 main.wipe_secrets();
                 main.close_mcp_sign_in();
+                main.handoffs.clear();
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
