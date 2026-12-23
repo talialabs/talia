@@ -56,10 +56,16 @@ pub fn body() -> String {
     )
 }
 
-fn described(app: &mut App) {
+/// What the host has of it.
+#[must_use]
+pub fn detail() -> Value {
     let mut detail = pull_review_scenes::talk_detail();
     detail["body"] = body().into();
     detail["capabilities"]["edit"] = json!({"changeRequest": true, "comment": true});
     detail["viewerPermissions"]["editChangeRequest"] = true.into();
-    pull_review_scenes::open(app, false, &detail);
+    detail
+}
+
+fn described(app: &mut App) {
+    pull_review_scenes::open(app, false, &detail());
 }
