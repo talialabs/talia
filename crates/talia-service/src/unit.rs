@@ -219,17 +219,25 @@ fn words(line: &str) -> Option<Vec<String>> {
     Some(words)
 }
 
+fn command_of(unit: &str) -> Option<Vec<String>> {
+    if unit.starts_with("<?xml") {
+        return words_of_plist(unit);
+    }
+    let line = unit
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))?;
+    words(line)
+}
+
+/// The program that a unit starts.
+pub fn program(unit: &str) -> Option<PathBuf> {
+    command_of(unit)?.into_iter().next().map(PathBuf::from)
+}
+
 /// What a file that [`render`] or [`render_plist`] wrote runs. None for any
 /// other.
 pub fn read(unit: &str) -> Option<Install> {
-    let words = if unit.starts_with("<?xml") {
-        words_of_plist(unit)?
-    } else {
-        let line = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))?;
-        words(line)?
-    };
+    let words = command_of(unit)?;
     let (["serve", "--service"], options) = ({
         let start: Vec<&str> = words.get(1..3)?.iter().map(String::as_str).collect();
         ([*start.first()?, *start.get(1)?], words.get(3..)?)

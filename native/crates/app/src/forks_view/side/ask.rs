@@ -1,0 +1,137 @@
+//! The question of a side chat, above its field (`ComposerPendingUserInputPanel`).
+
+use rune::{El, col, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use talia_native_client::requests::{self, Reply};
+
+use crate::app::{App, Main};
+use crate::ask::option;
+use crate::look::{Look, TINY};
+
+pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
+    let (asked, ask, question, answer) = main.side_asked(thread)?;
+    let total = asked.questions.len();
+    let off = ask.responding || asked.waiting.reply == Reply::Lost;
+    let many = question.multi_select == Some(true);
+    // Digits choose here only while this pane has the keyboard.
+    let badges = !off && main.side_has_keyboard() == Some(thread);
+    let choices = question.options.iter().enumerate().map(|(index, choice)| {
+        let value = requests::value_of(choice).to_owned();
+        let selected = requests::is_selected(question, &answer, &value);
+        let description = (!choice.description.is_empty() && choice.description != choice.label)
+            .then(|| choice.description.clone());
+        let row = option(
+            look,
+            badges.then_some(index),
+            &choice.label,
+            description,
+            many,
+            selected,
+            off,
+        );
+        let row = row.key(format!("side-choice:{index}"));
+        if off {
+            return row;
+        }
+        let thread = thread.to_owned();
+        row.on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.side_pick(&thread, &value, now);
+            }
+        })
+    });
+    let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: ButtonVariant| {
+        let thread = thread.to_owned();
+        Button::new(label)
+            .variant(variant)
+            .control_size(ControlSize::Small)
+            .disabled(off)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    what(main, &thread);
+                }
+            })
+            .build(&look.kit)
+            .key(key)
+    };
+    let dismissible = asked.message || asked.waiting.reply == Reply::Message;
+    let next = if ask.index + 1 < total {
+        "Next"
+    } else if total > 1 {
+        "Submit answers"
+    } else {
+        "Answer"
+    };
+    let footer = row()
+        .key("side-question-footer")
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(if total > 1 {
+                format!("{}/{total}", ask.index + 1)
+            } else {
+                String::new()
+            })
+            .font(TINY)
+            .color(look.muted)
+            .grow(1.0),
+        )
+        .children(dismissible.then(|| {
+            button(
+                "Skip",
+                "side-skip",
+                Main::side_dismiss,
+                ButtonVariant::Ghost,
+            )
+        }))
+        .children((ask.index > 0).then(|| {
+            button(
+                "Previous",
+                "side-previous",
+                Main::side_previous,
+                ButtonVariant::Neutral,
+            )
+        }))
+        .child(button(
+            next,
+            "side-answer",
+            Main::side_advance,
+            ButtonVariant::Contrast,
+        ));
+    let error = ask.error.as_ref().map(|error| {
+        row()
+            .key("side-question-error")
+            .role("alert")
+            .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
+    });
+    Some(
+        col()
+            .key("side-question")
+            .role("group")
+            .label("Question")
+            .mx(12.0)
+            .padding(12.0)
+            .gap(8.0)
+            .radius(14.0)
+            .fill(look.raised)
+            .box_shadow(look.raised_shadow)
+            .child(
+                Markdown::new(&question.question)
+                    .key("side-question-text")
+                    .style(look.markdown.clone())
+                    .selectable(true)
+                    .build(&look.kit),
+            )
+            .child(
+                col()
+                    .key("side-choices")
+                    .role("group")
+                    .label("Choices")
+                    .gap(2.0)
+                    .children(choices),
+            )
+            .child(footer)
+            .children(error),
+    )
+}
