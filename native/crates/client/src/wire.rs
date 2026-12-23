@@ -805,6 +805,8 @@ pub struct TurnItem {
     pub retry: Value,
     /// How many tests a command's run says failed.
     pub failed_test_count: Option<u64>,
+    /// The run of the subagent's turn a `notification` tells of.
+    pub source_run_id: Option<String>,
 
     // Who sent a message, when it was not the user.
     pub created_by: Option<String>,
@@ -839,6 +841,9 @@ pub struct ForkSource {
     pub work: String,
     /// The subagent's thread a `notification` is about.
     pub child_thread_id: Option<String>,
+    /// The delegated tasks it reports.
+    #[serde(deserialize_with = "or_default")]
+    pub task_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

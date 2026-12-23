@@ -9,7 +9,7 @@ use regex::Regex;
 
 mod attempts;
 
-use super::times::{Stamps, stamp};
+use super::times::{Report, Stamps, stamp};
 use super::{Calls, Row, edited, shown_state};
 use crate::changes;
 use crate::thread::agent::State;
@@ -344,6 +344,8 @@ struct Turn<'a> {
     anchor: usize,
     /// Before which of `entries` a word was sent into the turn.
     steers: Vec<usize>,
+    /// Where each run of a subagent's wake begins in `entries`, and its run.
+    wakes: Vec<(usize, &'a str)>,
 }
 
 struct Turns<'a> {
@@ -351,6 +353,8 @@ struct Turns<'a> {
     latest_boundary: Option<usize>,
     /// The last reply before a word sent into the turn, which stays in sight.
     steer_replies: HashSet<usize>,
+    /// Wakes whose result the turn they joined shows already.
+    completed: HashSet<usize>,
 }
 
 /// A word sent into a turn under way, which begins none (`timelineEntryIsSteer`). Where nothing
@@ -376,7 +380,40 @@ fn member(item: &Item) -> bool {
     )
 }
 
-fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
+/// Which run launched each subagent, by its id and by its thread
+/// (`createSubagentWakeMatcher`).
+#[derive(Default)]
+struct Launched<'a> {
+    tasks: HashMap<&'a str, &'a str>,
+    threads: HashMap<&'a str, &'a str>,
+}
+
+impl Launched<'_> {
+    /// Whether all that a notification reports was launched by `run`.
+    fn by(&self, report: &Report, run: &str) -> bool {
+        if matches!(report.outcome.as_str(), "updated" | "unknown") {
+            return false;
+        }
+        match report.of.as_str() {
+            "delegated_task" => {
+                !report.tasks.is_empty()
+                    && (report.tasks.iter()).all(|task| self.tasks.get(task.as_str()) == Some(&run))
+            }
+            "subagent" => {
+                let from = report.run.as_deref().or_else(|| {
+                    let child = report.child.as_deref()?;
+                    self.threads.get(child).copied()
+                });
+                from == Some(run)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// `separate` are the runs whose wakes stand on their own: the running one, and the latest
+/// unless it completed (`separateSubagentWakeRunIds`).
+fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) -> Turns<'a> {
     let key = |run: Option<&'a str>, boundary: usize| match run {
         Some(run) => (Some(run), 0),
         None => (None, boundary),
@@ -405,6 +442,11 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
     let mut opened = None;
     let mut pending: Option<(Option<Millis>, usize)> = None;
     let mut last_reply = None;
+    let mut launched = Launched::default();
+    // The turn a woken run folds into.
+    let mut joined: HashMap<&str, &str> = HashMap::new();
+    let mut completed = HashSet::new();
+    let mut previous: Option<&str> = None;
     for (index, item) in shown.iter().enumerate() {
         let run = item.run.as_deref();
         let again = run.is_some_and(|run| !seen.insert(run));
@@ -416,20 +458,37 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
             true => steers(stamps, item, again),
             false => again,
         };
-        if (user || wake) && !within {
+        let report = (stamps.get(item.id.as_str()))
+            .and_then(|stamp| stamp.report.as_deref())
+            .filter(|_| wake);
+        let mut joins = false;
+        if let (Some(previous), Some(run), Some(report)) = (previous, run, report)
+            && run != previous
+            && !separate.contains(run)
+            && launched.by(report, previous)
+        {
+            joins = true;
+            joined.insert(run, previous);
+            if report.outcome == "completed" && report.of == "delegated_task" {
+                completed.insert(index);
+            }
+        }
+        if (user || wake) && !within && !joins {
             pending = next.map(|next| (stamp(stamps, item).created, next));
             response = Some((run, index));
             opened = Some(index);
             latest_boundary = Some(index);
             last_reply = None;
+            previous = run;
             continue;
         }
-        if user || wake {
+        if user || (wake && !(joins && !within)) {
             if user {
                 steer_replies.extend(last_reply.take());
             }
             let turn = run.or(response.and_then(|(run, _)| run));
-            let turn = turn.and_then(|run| by_key.get(&(Some(run), 0)));
+            let turn = turn
+                .and_then(|run| by_key.get(&(Some(joined.get(run).copied().unwrap_or(run)), 0)));
             if let Some(&turn) = turn
                 && user
             {
@@ -448,11 +507,11 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
         if matches!(item.kind, Kind::Assistant { .. }) {
             last_reply = Some(index);
         }
-        if !member(item) {
+        if !(member(item) || joins) {
             continue;
         }
         let turn = match (run, response) {
-            (Some(run), _) => (Some(run), 0),
+            (Some(run), _) => (Some(joined.get(run).copied().unwrap_or(run)), 0),
             (None, Some((None, boundary))) => (None, boundary),
             _ => continue,
         };
@@ -470,6 +529,19 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
             turns.len() - 1
         });
         let turn = &mut turns[at];
+        if let Some(own) = run
+            && turn.run != Some(own)
+            && turn.wakes.last().is_none_or(|&(_, run)| run != own)
+        {
+            turn.wakes.push((turn.entries.len(), own));
+        }
+        previous = turn.run;
+        if let (Kind::Agent(agent), Some(run)) = (&item.kind, turn.run) {
+            launched.tasks.insert(&agent.id, run);
+            if let Some(thread) = &agent.thread {
+                launched.threads.insert(thread, run);
+            }
+        }
         turn.entries.push(index);
         if let Kind::Assistant { streaming, .. } = item.kind {
             turn.streaming |= streaming;
@@ -482,6 +554,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
         turns,
         latest_boundary,
         steer_replies,
+        completed,
     }
 }
 
@@ -490,6 +563,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
 enum Said<'a> {
     Reply(usize, &'a str),
     Steer,
+    Wake,
     Answer,
     Pause,
     Reasoning,
@@ -591,6 +665,23 @@ fn reply_before<'a>(
     None
 }
 
+/// A turn's entries as the rules of its replies see them, words sent in and wakes marked.
+fn told<'a>(turn: &Turn, mut of: impl FnMut(usize) -> Said<'a>) -> Vec<Said<'a>> {
+    let mut entries = Vec::with_capacity(turn.entries.len());
+    let mut steers = turn.steers.iter().peekable();
+    for (position, &at) in turn.entries.iter().enumerate() {
+        while steers.next_if(|&&steer| steer <= position).is_some() {
+            entries.push(Said::Steer);
+        }
+        if turn.wakes.iter().any(|&(start, _)| start == position) {
+            entries.push(Said::Wake);
+        }
+        entries.push(of(at));
+    }
+    entries.extend(steers.map(|_| Said::Steer));
+    entries
+}
+
 /// The replies a closed turn shows besides its last one (`selectRetainedTurnFoldAssistantIds`):
 /// the one before an answered question, the one a word sent in answered, and an answer that a
 /// short sign-off followed.
@@ -617,6 +708,14 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
                     }
                 }
             }
+            Said::Wake => {
+                if let Some((index, text)) = reply_before(entries, at, |_| false) {
+                    let text = text.trim();
+                    if length(text) >= 120 && !is_interim(text) {
+                        kept.insert(index);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -633,6 +732,7 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
     }
     let (mut housekeeping, mut steps) = (0, 0);
     let reply = reply_before(entries, last, |skipped| match skipped {
+        Said::Wake => true,
         Said::Reply(_, text) => length(text.trim()) < 180,
         skipped if asks(skipped, &HOUSEKEEPING_TOOL) => {
             housekeeping += 1;
@@ -813,6 +913,7 @@ fn fold_of(
                 | Kind::Error(_)
                 | Kind::Notice { .. }
                 | Kind::Compaction { .. }
+                | Kind::Wake(_)
                 | Kind::Unshown
         );
         let trailing = interrupt || (step && item.status != Status::Running && !work::failed(item));
@@ -878,12 +979,32 @@ fn fold_of(
     let reply_end = turn
         .reply
         .and_then(|at| stamp(&thread.stamps, &shown[at]).updated);
-    let ran = times
-        .filter(|_| is_latest)
-        .and_then(|times| Some(times.completed? - times.started?));
-    let took = ran.or_else(|| {
-        let end = [end_of(&shown[last_in_time]), reply_end, stopped_at];
-        Some(end.into_iter().flatten().max()? - turn.started?)
+    let turn_end = [end_of(&shown[last_in_time]), reply_end, stopped_at];
+    let turn_end = turn_end.into_iter().flatten().max();
+    // Each run that woke the agent counts for itself: the wait before it is not work.
+    let spans: Vec<(Option<&str>, usize, Option<Millis>)> = std::iter::once((run, 0, turn.started))
+        .chain(turn.wakes.iter().map(|&(from, run)| {
+            let at = turn.entries.get(from);
+            let created = at.and_then(|&at| stamp(&thread.stamps, &shown[at]).created);
+            (Some(run), from, created.or(turn.started))
+        }))
+        .collect();
+    let took = (spans.iter().enumerate()).try_fold(0, |total, (nth, &(run, from, start))| {
+        let ran = latest
+            .filter(|latest| Some(latest.id.as_str()) == run)
+            .and_then(|latest| Some(latest.completed? - latest.started?));
+        let span = ran.or_else(|| {
+            let end = match spans.get(nth + 1) {
+                None => turn_end,
+                Some(&(_, next, _)) => (from..next)
+                    .filter(|&position| !late(position, turn.entries[position]))
+                    .filter_map(|position| end_of(&shown[turn.entries[position]]))
+                    .max()
+                    .or(start),
+            };
+            Some(end? - start?)
+        });
+        Some(total + span?)
     });
 
     let diff =
@@ -940,11 +1061,16 @@ pub(super) fn rows(
     asking: &HashSet<String>,
     calls: Calls,
 ) {
-    let found = turns(shown, &thread.stamps);
+    let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
+    let separate: HashSet<&str> = latest
+        .filter(|times| times.status != RunStatus::Completed)
+        .map(|times| times.id.as_str())
+        .into_iter()
+        .collect();
+    let found = turns(shown, &thread.stamps, &separate);
     let mut folds: Vec<Fold> = Vec::new();
     // "Zen" has nothing to fold.
     if calls != Calls::Zen {
-        let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
         // The turn under way, and what has woken it, is not folded.
         let running = latest.filter(|times| times.status == RunStatus::Running);
         let mut unfolded: HashSet<&str> = HashSet::new();
@@ -959,31 +1085,16 @@ pub(super) fn rows(
             .collect();
         let mut kept = HashSet::new();
         for turn in &found.turns {
-            let mut entries = Vec::with_capacity(turn.entries.len());
-            let mut steers = turn.steers.iter().peekable();
-            for (position, &at) in turn.entries.iter().enumerate() {
-                while steers.next_if(|&&steer| steer <= position).is_some() {
-                    entries.push(Said::Steer);
-                }
-                entries.push(said(at, &shown[at]));
-            }
-            entries.extend(steers.map(|_| Said::Steer));
-            retained(&entries, &mut kept);
+            retained(&told(turn, |at| said(at, &shown[at])), &mut kept);
         }
         if shown.len() != thread.items.len() {
-            let all = turns(&thread.items, &thread.stamps);
+            let all = turns(&thread.items, &thread.stamps, &separate);
             for turn in &all.turns {
-                let mut entries = Vec::with_capacity(turn.entries.len());
-                let mut steers = turn.steers.iter().peekable();
-                for (position, &at) in turn.entries.iter().enumerate() {
-                    while steers.next_if(|&&steer| steer <= position).is_some() {
-                        entries.push(Said::Steer);
-                    }
+                let entries = told(turn, |at| {
                     let item = &thread.items[at];
                     let known = index.get(item.id.as_str()).copied();
-                    entries.push(said(known.unwrap_or(usize::MAX), item));
-                }
-                entries.extend(steers.map(|_| Said::Steer));
+                    said(known.unwrap_or(usize::MAX), item)
+                });
                 retained(&entries, &mut kept);
             }
         }
@@ -1053,6 +1164,9 @@ pub(super) fn rows(
         }
         if let Some(line) = replaced.lines.get(&at) {
             rows.push(line.clone());
+        }
+        if calls != Calls::Zen && found.completed.contains(&at) {
+            continue;
         }
         if replaced.shut.contains(&at) {
             continue;
