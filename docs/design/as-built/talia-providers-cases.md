@@ -45,8 +45,8 @@ files (`apps/server/src/provider/`), by the line it starts on.
 | 2395 | rebuilds only instances whose CLI is missing | n/a: as 1476 |
 | 2501 | scans a folder that came back during its fallback scan | missing: no `scanCwd`/`fallbackCwd` for a deleted worktree |
 | 2529 | no scan for a provider without workspace models | read |
-| 2545 | rescans a folder that a session asks to have rescanned | missing: Claude's session start asks upstream to rescan the folder; no `workspaceRescannedAt` |
-| 2565 | rescans a folder T3 itself changed | missing: as 2545 (worktree setup scripts) |
+| 2545 | rescans a folder that a session asks to have rescanned | same: refresh `a_folder_something_wrote_into_is_read_again`; talia-claude `session_init` sends the report |
+| 2565 | rescans a folder T3 itself changed | same: refresh `a_folder_something_wrote_into_is_read_again` |
 | 2579 | scans `scanCwd` for a missing folder | missing: as 2501 |
 | 2690 | one untargeted refresh shared | same: refresh `refreshes_at_the_same_time_share_one_check` |
 | 2822 | the enriched snapshot streams before the manual refresh returns | read |

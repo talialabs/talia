@@ -281,6 +281,9 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     when(thread, app.now)
                 };
                 let snoozable = thread.can_snooze(app.now);
+                // While the times are open from the row's clock, its buttons stay.
+                let held = { main.row_menu() }
+                    .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -294,7 +297,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
                         thread.section as u8,
                         thread.pinned,
-                        (thread.settled, thread.retitling, snoozable),
+                        (thread.settled, thread.retitling, snoozable, held),
                         one_line,
                         chosen,
                         dark,
@@ -322,7 +325,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             app.now,
                             chosen,
                             title,
-                            snoozable,
+                            Buttons { snoozable, held },
                         ))
                     }
                 };
@@ -511,6 +514,14 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         })
 }
 
+/// What the buttons of a row depend on.
+#[derive(Clone, Copy)]
+struct Buttons {
+    snoozable: bool,
+    /// They stay without the pointer.
+    held: bool,
+}
+
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
@@ -521,7 +532,7 @@ fn card(
     now: Millis,
     chosen: bool,
     field: Option<El>,
-    snoozable: bool,
+    Buttons { snoozable, held }: Buttons,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
@@ -546,8 +557,8 @@ fn card(
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
         // Over how the thread is doing: it is on its way out.
-        .child(
-            glance_view::corner(
+        .child({
+            let corner = glance_view::corner(
                 look,
                 if when == DELETING {
                     Shown {
@@ -559,21 +570,30 @@ fn card(
                 },
                 when,
                 now,
-            )
-            .group_opacity(1.0, 0.0),
-        );
-    // Over the corner, and as much of the line as they need, on the pointer's arrival.
+            );
+            if held {
+                corner.opacity(0.0)
+            } else {
+                corner.group_opacity(1.0, 0.0)
+            }
+        });
+    // Over the corner, and as much of the line as they need, under the pointer and while the
+    // keyboard is in the row, which a press of the pointer alone does not count as.
     let top = el()
         .h(20.0)
         .child(top.w_full())
         .children((when != DELETING).then(|| {
-            row()
+            let buttons = row()
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h(20.0)
                 .justify_end()
-                .group_opacity(0.0, 1.0)
-                .child(actions(look, thread, snoozable))
+                .child(actions(look, thread, snoozable));
+            if held {
+                buttons
+            } else {
+                buttons.group_opacity(0.0, 1.0)
+            }
         }));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))

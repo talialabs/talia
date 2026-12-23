@@ -14,9 +14,9 @@ use crate::{issues_view, pulls_view, settings_page, usage_view};
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Usage];
 
 /// The page in the thread's place, if one is open.
-pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     match main.page()? {
-        Page::Issues => Some(issues_view::view(app, main, dark)),
+        Page::Issues => Some(issues_view::view(app, main, dark, window)),
         Page::Pulls => Some(pulls_view::view(app, main, dark)),
         Page::Usage => None,
     }
