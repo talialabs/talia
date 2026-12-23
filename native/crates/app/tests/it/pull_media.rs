@@ -251,3 +251,32 @@ fn an_attachment_that_may_be_a_video_is_asked_by_its_type_first() {
         assert_eq!(fetched, whole, "{kind}");
     }
 }
+
+#[test]
+fn only_the_pictures_on_the_screen_are_got() {
+    let mut runtime = scene("pull-media-coming");
+    let comments: Vec<Value> = (0..40)
+        .map(|number| {
+            let body =
+                format!("Look at this.\n\n![shot {number}](https://pictures.invalid/{number}.png)");
+            json!({"id": format!("c{number}"), "kind": "comment", "author": {"login": "bea"},
+                "body": body, "createdAt": format!("2026-12-20T15:{number:02}:00.000Z")})
+        })
+        .collect();
+    runtime.update(|app, _| {
+        talia_native::pull_timeline_scenes::open(app, false);
+        let Some(main) = app.main_mut() else { return };
+        let mut activity = talia_native::pull_timeline_scenes::activity();
+        activity["comments"] = json!(comments);
+        let detail = talia_native::pull_timeline_scenes::detail();
+        talia_native::scenes::answer_pull(main, &detail, &activity);
+    });
+    settle(&mut runtime);
+    let asked: Vec<String> = got(&runtime)
+        .into_iter()
+        .map(|one| one.1)
+        .filter(|address| address.starts_with("https://pictures.invalid/"))
+        .collect();
+    assert!(!asked.is_empty(), "none");
+    assert!(asked.len() < 20, "{asked:?}");
+}

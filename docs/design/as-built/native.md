@@ -1039,6 +1039,13 @@ timeline and body previews are held against the web's code by
   app), and the pictures a text names, fetched by the server where the host asks
   for a sign-in. Videos stay links, and a picture's authored width is not kept.
   The web app has no upload into a comment, and no edit of a held one.
+  The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
+  pictures are got when it is on the screen (a whole text at once, where the web
+  app loads each picture), six at a time, at most 300 a page; 192 MiB of pixels
+  and files are kept, the oldest not on screen go first, and all of a pull
+  request's when its page is left. Each is scaled to 1600 points and refused
+  over 32 MB or 32 million pixels. A failed one stays failed until pressed.
+  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.

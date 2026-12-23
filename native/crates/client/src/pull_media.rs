@@ -297,13 +297,26 @@ fn tags(html: &str, offset: usize, found: &mut Vec<(Range<usize>, String)>) {
     }
 }
 
-/// A line that is one address and nothing else.
-fn lone(line: &str) -> Option<&str> {
+/// A line that is one address and nothing else, or one link and nothing else, with the link's
+/// words (`attachmentFromLine`).
+fn lone(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
+    if line.starts_with('[') {
+        let mut events = Parser::new_ext(line, Options::all()).into_offset_iter();
+        let whole = events.any(|(event, range)| {
+            matches!(event, Event::Start(Tag::Link { .. })) && range == (0..line.len())
+        });
+        let (words, rest) = line[1..].rsplit_once("](")?;
+        let address = rest.split([' ', ')']).next()?;
+        let address = address.strip_prefix('<').unwrap_or(address);
+        let address = address.strip_suffix('>').unwrap_or(address);
+        let web = address.starts_with("https://") || address.starts_with("http://");
+        return (whole && web).then_some((address, words.trim()));
+    }
     let line = line.strip_prefix('<').unwrap_or(line);
     let line = line.strip_suffix('>').unwrap_or(line);
     let web = line.starts_with("https://") || line.starts_with("http://");
-    (web && !line.contains(char::is_whitespace) && !line.contains(['<', '>'])).then_some(line)
+    (web && !line.contains(char::is_whitespace) && !line.contains(['<', '>'])).then_some((line, ""))
 }
 
 /// What a lone address is by itself: a picture by its ending, or one that only its bytes tell.
@@ -341,6 +354,8 @@ struct Places<'a> {
 struct LoneLine<'a> {
     at: Range<usize>,
     address: &'a str,
+    /// The words of the link the line is, if it is one.
+    words: &'a str,
     /// Only its bytes tell whether it is a picture.
     unknown: bool,
 }
@@ -350,11 +365,14 @@ fn places(text: &str) -> Places<'_> {
     // How deep in lists, quotes and the like: only a paragraph of the text itself is looked at.
     let mut deep = 0_usize;
     let mut paragraph: Option<Range<usize>> = None;
+    // A line in a code span that goes over lines is code.
+    let mut code: Vec<Range<usize>> = Vec::new();
     for (event, range) in Parser::new_ext(text, Options::all()).into_offset_iter() {
         match event {
             Event::Html(_) | Event::InlineHtml(_) => {
                 tags(&text[range.clone()], range.start, &mut found.tags);
             }
+            Event::Code(_) => code.push(range),
             Event::Start(Tag::Paragraph) if deep == 0 => paragraph = Some(range),
             Event::Start(Tag::BlockQuote(..) | Tag::List(_) | Tag::Table(_)) => deep += 1,
             Event::End(TagEnd::BlockQuote(..) | TagEnd::List(_) | TagEnd::Table) => {
@@ -366,15 +384,17 @@ fn places(text: &str) -> Places<'_> {
                 };
                 let mut at = range.start;
                 for line in text[range].split_inclusive('\n') {
-                    if let Some(address) = lone(line)
+                    let trimmed = line.trim_end();
+                    let start = at + (trimmed.len() - trimmed.trim_start().len());
+                    if let Some((address, words)) = lone(line)
                         && let Some(kind) = lone_kind(address)
+                        && !code.iter().any(|one| one.start < start && start < one.end)
                     {
-                        let words = line.trim_end();
-                        let start = at + (words.len() - words.trim_start().len());
                         let unknown = matches!(kind, Lone::Unknown);
                         found.lines.push(LoneLine {
-                            at: start..at + words.len(),
+                            at: start..at + trimmed.len(),
                             address,
+                            words,
                             unknown,
                         });
                     }
@@ -506,7 +526,8 @@ pub fn shown(text: &str, is_picture: impl Fn(&str) -> bool) -> Cow<'_, str> {
     let mut changes = places.tags;
     for line in places.lines {
         if !line.unknown || is_picture(line.address) {
-            changes.push((line.at, format!("![](<{}>)", line.address)));
+            let words = line.words.replace(['[', ']'], " ");
+            changes.push((line.at, format!("![{words}](<{}>)", line.address)));
         }
     }
     rewritten(text, changes)
@@ -538,6 +559,21 @@ mod tests {
                 case["url"].as_str().map(str::to_owned),
                 "{case}"
             );
+        }
+        for case in expected["split"].as_array().expect("split") {
+            let body = case["body"].as_str().expect("body");
+            let ours: Vec<(&str, bool, &str)> = (places(body).lines.iter())
+                .map(|line| (line.address, line.unknown, line.words))
+                .collect();
+            let theirs: Vec<(&str, bool, &str)> = (case["media"].as_array().expect("media"))
+                .iter()
+                .map(|one| {
+                    let said = |key: &str| one[key].as_str().expect("word");
+                    (said("url"), said("media") == "unknown", said("label"))
+                })
+                .filter(|one| drawable(one.0))
+                .collect();
+            assert_eq!(ours, theirs, "{body}");
         }
         for case in expected["previewed"].as_array().expect("previewed") {
             let path = case["path"].as_str().expect("path");
