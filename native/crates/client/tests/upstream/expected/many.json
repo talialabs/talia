@@ -1,0 +1,1364 @@
+{
+ "config": {
+  "providers": [
+   {
+    "instanceId": "claudeAgent",
+    "driver": "claudeAgent",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "opus",
+      "name": "Opus",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "effort",
+         "label": "effort",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          },
+          {
+           "id": "high",
+           "label": "high"
+          },
+          {
+           "id": "ultrathink",
+           "label": "ultrathink"
+          }
+         ],
+         "promptInjectedValues": [
+          "ultrathink"
+         ]
+        },
+        {
+         "id": "fastMode",
+         "label": "fastMode",
+         "type": "boolean"
+        },
+        {
+         "id": "ultracode",
+         "label": "ultracode",
+         "type": "boolean"
+        }
+       ]
+      },
+      "aliases": [
+       "big"
+      ]
+     },
+     {
+      "slug": "sonnet",
+      "name": "Sonnet",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "effort",
+         "label": "effort",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "high",
+           "label": "high",
+           "isDefault": true
+          }
+         ],
+         "currentValue": "low"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "haiku",
+      "name": "Haiku",
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     },
+     {
+      "slug": "fast",
+      "name": "Fast",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "fastMode",
+         "label": "fastMode",
+         "type": "boolean",
+         "currentValue": true
+        }
+       ]
+      }
+     }
+    ],
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ]
+   },
+   {
+    "instanceId": "codex",
+    "driver": "codex",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "gpt",
+      "name": "GPT",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "reasoningEffort",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "low"
+          },
+          {
+           "id": "medium",
+           "label": "medium",
+           "isDefault": true
+          }
+         ]
+        },
+        {
+         "id": "fastMode",
+         "label": "fastMode",
+         "type": "boolean"
+        }
+       ]
+      }
+     }
+    ],
+    "supportedRuntimeModes": [
+     "auto-accept-edits",
+     "auto"
+    ]
+   },
+   {
+    "instanceId": "open",
+    "driver": "opencode",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "a/b",
+      "name": "B",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "agent",
+         "label": "agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "build",
+           "label": "build",
+           "isDefault": true
+          },
+          {
+           "id": "plan",
+           "label": "plan"
+          }
+         ],
+         "currentValue": "plan"
+        },
+        {
+         "id": "variant",
+         "label": "variant",
+         "type": "select",
+         "options": [
+          {
+           "id": "t3:default",
+           "label": "t3:default"
+          },
+          {
+           "id": "x",
+           "label": "x"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "slug": "a/c",
+      "name": "C",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "agent",
+         "label": "agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "plan",
+           "label": "plan",
+           "isDefault": true
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "instanceId": "gemini",
+    "driver": "antigravity",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "g-pro",
+      "name": "Pro",
+      "capabilities": {
+       "optionDescriptors": []
+      },
+      "aliases": [
+       "pro"
+      ]
+     }
+    ]
+   },
+   {
+    "instanceId": "gemini-out",
+    "driver": "antigravity",
+    "enabled": true,
+    "installed": false,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "g-pro",
+      "name": "Pro",
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ]
+   },
+   {
+    "instanceId": "gemini-signed",
+    "driver": "antigravity",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {
+      "slug": "g-pro",
+      "name": "Pro",
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ]
+   },
+   {
+    "instanceId": "gemini-unknown",
+    "driver": "antigravity",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "unknown"
+    },
+    "models": []
+   },
+   {
+    "instanceId": "gemini-empty",
+    "driver": "antigravity",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   {
+    "instanceId": "off",
+    "driver": "claudeAgent",
+    "enabled": false,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "opus",
+      "name": "Opus",
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ]
+   },
+   {
+    "instanceId": "warned",
+    "driver": "claudeAgent",
+    "enabled": true,
+    "installed": true,
+    "status": "warning",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "opus",
+      "name": "Opus",
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ]
+   },
+   {
+    "instanceId": "gone",
+    "driver": "claudeAgent",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "opus",
+      "name": "Opus",
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "availability": "unavailable"
+   },
+   {
+    "instanceId": "acp",
+    "driver": "acpRegistry",
+    "enabled": true,
+    "installed": true,
+    "status": "ready",
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "slug": "m",
+      "name": "M",
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "fastMode",
+         "label": "fastMode",
+         "type": "boolean"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "targets": [
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "opus"
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "opus",
+     "options": [
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "opus",
+    "options": [
+     {
+      "id": "effort",
+      "value": "high"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "opus",
+     "options": [
+      {
+       "id": "effort",
+       "value": "high"
+      },
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "opus",
+    "options": [
+     {
+      "id": "effort",
+      "value": "ultrathink"
+     },
+     {
+      "id": "fastMode",
+      "value": true
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "opus",
+     "options": [
+      {
+       "id": "effort",
+       "value": "medium"
+      },
+      {
+       "id": "fastMode",
+       "value": true
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "opus",
+    "options": [
+     {
+      "id": "effort",
+      "value": "ultracode"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "opus",
+     "options": [
+      {
+       "id": "effort",
+       "value": "medium"
+      },
+      {
+       "id": "fastMode",
+       "value": false
+      },
+      {
+       "id": "ultracode",
+       "value": true
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "opus",
+    "options": [
+     {
+      "id": "effort",
+      "value": "nonsense"
+     },
+     {
+      "id": "unknown",
+      "value": "x"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "opus",
+     "options": [
+      {
+       "id": "effort",
+       "value": "medium"
+      },
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "opus",
+    "options": [
+     {
+      "id": "effort",
+      "value": true
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "opus",
+     "options": [
+      {
+       "id": "effort",
+       "value": "medium"
+      },
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "big",
+    "options": [
+     {
+      "id": "effort",
+      "value": " low "
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "big",
+     "options": [
+      {
+       "id": "effort",
+       "value": "low"
+      },
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "Sonnet"
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "Sonnet"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "sonnet",
+    "options": [
+     {
+      "id": "effort",
+      "value": "max"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "sonnet",
+     "options": [
+      {
+       "id": "effort",
+       "value": "low"
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "haiku",
+    "options": [
+     {
+      "id": "effort",
+      "value": "high"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "haiku"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "fast"
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "fast",
+     "options": [
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "fast",
+    "options": [
+     {
+      "id": "fastMode",
+      "value": "yes"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "fast",
+     "options": [
+      {
+       "id": "fastMode",
+       "value": true
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "claudeAgent",
+    "model": "gone-model",
+    "options": [
+     {
+      "id": "effort",
+      "value": "high"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "claudeAgent",
+     "model": "gone-model"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "codex",
+    "model": "gpt",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "codex",
+     "model": "gpt",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      },
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "codex",
+    "model": "gpt"
+   },
+   {
+    "selection": {
+     "instanceId": "codex",
+     "model": "gpt",
+     "options": [
+      {
+       "id": "fastMode",
+       "value": false
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "codex",
+    "model": "lost",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     },
+     {
+      "id": "agent",
+      "value": "plan"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "codex",
+     "model": "lost",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "codex",
+    "model": "lost",
+    "options": [
+     {
+      "id": "agent",
+      "value": "plan"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "codex",
+     "model": "lost"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "open",
+    "model": "a/b",
+    "options": [
+     {
+      "id": "agent",
+      "value": "plan"
+     },
+     {
+      "id": "variant",
+      "value": "x"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "open",
+     "model": "a/b",
+     "options": [
+      {
+       "id": "agent",
+       "value": "build"
+      },
+      {
+       "id": "variant",
+       "value": "x"
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "open",
+    "model": "a/c",
+    "options": [
+     {
+      "id": "agent",
+      "value": "plan"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "open",
+     "model": "a/c"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini",
+    "model": "g-pro"
+   },
+   {
+    "selection": {
+     "instanceId": "gemini",
+     "model": "g-pro"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini",
+    "model": "pro"
+   },
+   {
+    "selection": {
+     "instanceId": "gemini",
+     "model": "pro"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini",
+    "model": "antigravity-default",
+    "options": [
+     {
+      "id": "x",
+      "value": "y"
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "gemini",
+     "model": "antigravity-default"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini",
+    "model": "old"
+   },
+   {
+    "error": "That Antigravity model is no longer available. Choose another model."
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini",
+    "model": "  "
+   },
+   {
+    "error": "Choose an Antigravity model before sending."
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini-out",
+    "model": "g-pro"
+   },
+   {
+    "error": "Install Antigravity in provider settings before sending."
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini-signed",
+    "model": "g-pro"
+   },
+   {
+    "error": "Sign in to Antigravity in provider settings before sending."
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini-unknown",
+    "model": "g-pro"
+   },
+   {
+    "selection": {
+     "instanceId": "gemini-unknown",
+     "model": "g-pro"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "gemini-empty",
+    "model": "g-pro"
+   },
+   {
+    "error": "Refresh Antigravity models in provider settings before sending."
+   }
+  ],
+  [
+   {
+    "instanceId": "off",
+    "model": "opus"
+   },
+   {
+    "error": "Provider for opus is unavailable."
+   }
+  ],
+  [
+   {
+    "instanceId": "warned",
+    "model": "opus"
+   },
+   {
+    "error": "Provider for opus is unavailable."
+   }
+  ],
+  [
+   {
+    "instanceId": "gone",
+    "model": "opus"
+   },
+   {
+    "error": "Provider for opus is unavailable."
+   }
+  ],
+  [
+   {
+    "instanceId": "nobody",
+    "model": "opus"
+   },
+   {
+    "error": "Provider for opus is unavailable."
+   }
+  ],
+  [
+   {
+    "instanceId": "acp",
+    "model": "default",
+    "options": [
+     {
+      "id": "fastMode",
+      "value": true
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "acp",
+     "model": "default"
+    },
+    "text": "hi"
+   }
+  ],
+  [
+   {
+    "instanceId": "acp",
+    "model": "missing",
+    "options": [
+     {
+      "id": "fastMode",
+      "value": true
+     }
+    ]
+   },
+   {
+    "selection": {
+     "instanceId": "acp",
+     "model": "missing",
+     "options": [
+      {
+       "id": "fastMode",
+       "value": true
+      }
+     ]
+    },
+    "text": "hi"
+   }
+  ]
+ ],
+ "words": [
+  [
+   "",
+   "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]"
+  ],
+  [
+   "   ",
+   "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]"
+  ],
+  [
+   "\n\n",
+   "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]"
+  ],
+  [
+   "hello",
+   "hello"
+  ],
+  [
+   "  hello  ",
+   "hello"
+  ],
+  [
+   "\n\n  indented\n    more  \n\n",
+   "  indented\n    more"
+  ],
+  [
+   "  one line ",
+   "one line"
+  ],
+  [
+   "\n \n/plan\n  more",
+   "/plan\n  more"
+  ],
+  [
+   "  /run thing\nand more",
+   "/run thing\nand more"
+  ],
+  [
+   "  / not a command\nmore",
+   "  / not a command\nmore"
+  ],
+  [
+   "  /a/b\nmore",
+   "  /a/b\nmore"
+  ],
+  [
+   "ultrathink about it",
+   "ultrathink about it"
+  ],
+  [
+   "﻿ padded ",
+   "padded"
+  ],
+  [
+   "   \n   ",
+   "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]"
+  ]
+ ],
+ "access": [
+  {
+   "instances": [
+    "claudeAgent"
+   ],
+   "wanted": "approval-required",
+   "modes": [
+    "approval-required",
+    "full-access"
+   ],
+   "mode": "approval-required"
+  },
+  {
+   "instances": [
+    "claudeAgent"
+   ],
+   "wanted": "auto-accept-edits",
+   "modes": [
+    "approval-required",
+    "full-access"
+   ],
+   "mode": "approval-required"
+  },
+  {
+   "instances": [
+    "claudeAgent"
+   ],
+   "wanted": "auto",
+   "modes": [
+    "approval-required",
+    "full-access"
+   ],
+   "mode": "approval-required"
+  },
+  {
+   "instances": [
+    "claudeAgent"
+   ],
+   "wanted": "full-access",
+   "modes": [
+    "approval-required",
+    "full-access"
+   ],
+   "mode": "full-access"
+  },
+  {
+   "instances": [
+    "codex"
+   ],
+   "wanted": "approval-required",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "codex"
+   ],
+   "wanted": "auto-accept-edits",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "codex"
+   ],
+   "wanted": "auto",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto"
+  },
+  {
+   "instances": [
+    "codex"
+   ],
+   "wanted": "full-access",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "codex"
+   ],
+   "wanted": "approval-required",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "approval-required"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "codex"
+   ],
+   "wanted": "auto-accept-edits",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "codex"
+   ],
+   "wanted": "auto",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "auto"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "codex"
+   ],
+   "wanted": "full-access",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "full-access"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "open"
+   ],
+   "wanted": "approval-required",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "approval-required"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "open"
+   ],
+   "wanted": "auto-accept-edits",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "open"
+   ],
+   "wanted": "auto",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "auto"
+  },
+  {
+   "instances": [
+    "claudeAgent",
+    "open"
+   ],
+   "wanted": "full-access",
+   "modes": [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access"
+   ],
+   "mode": "full-access"
+  },
+  {
+   "instances": [
+    "codex",
+    "codex"
+   ],
+   "wanted": "approval-required",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "codex",
+    "codex"
+   ],
+   "wanted": "auto-accept-edits",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto-accept-edits"
+  },
+  {
+   "instances": [
+    "codex",
+    "codex"
+   ],
+   "wanted": "auto",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto"
+  },
+  {
+   "instances": [
+    "codex",
+    "codex"
+   ],
+   "wanted": "full-access",
+   "modes": [
+    "auto-accept-edits",
+    "auto"
+   ],
+   "mode": "auto-accept-edits"
+  }
+ ]
+}

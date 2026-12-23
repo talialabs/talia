@@ -2411,6 +2411,24 @@ pub trait ThreadViewers: Send + Sync {
     fn is_viewed(&self, thread_id: &ThreadId) -> bool;
 }
 
+/// How the server exports one signal (`traces`, `metrics` or `logs`), for the
+/// check of a collector's address. Not `Debug`: the address and the headers can
+/// hold secrets.
+pub struct SignalExport {
+    /// Where it goes now; `None` when it is not exported.
+    pub url: Option<String>,
+    /// Sent with each export to `url`, and nowhere else.
+    pub headers: Vec<(String, String)>,
+    /// `http/protobuf` instead of `http/json`.
+    pub protobuf: bool,
+}
+
+/// What the server exports of itself (`config.otlp*Export`). Always `wants`:
+/// without it nothing is exported. `talia-host`.
+pub trait Exporting: Send + Sync {
+    fn signal(&self, signal: &str) -> SignalExport;
+}
+
 /// Told of an agent command that a person stops from outside its turn
 /// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
 /// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
@@ -3116,9 +3134,14 @@ pub struct ModelQuestion {
 /// commit messages and change request texts. `talia-launch`.
 #[async_trait]
 pub trait SourceControlModel: Send + Sync {
-    /// The object the model answered with. The error is upstream's
-    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    /// The object the model answered with, which fits the question's schema.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+
+    /// Whether Claude is the writer chosen for the project (`isClaudeWriter`):
+    /// only its question takes the repository's `CLAUDE.md` along.
+    fn claude_writes(&self, project_id: Option<&str>) -> bool;
 }
 
 /// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the

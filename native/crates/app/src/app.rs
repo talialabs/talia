@@ -17,6 +17,7 @@ mod calls;
 pub mod changes;
 pub mod code_blocks;
 pub mod commits;
+pub mod companions;
 pub mod conversation;
 pub mod details_card;
 pub mod devices;
@@ -40,6 +41,7 @@ pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod mcp_sign_in;
+pub mod many;
 mod message;
 pub mod model_picker;
 pub mod notices;
@@ -293,6 +295,7 @@ pub struct Main {
     sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
+    pub many: many::State,
     pub unsent: unsent::State,
     pub ways: ways::State,
     pub glance: glance::State,
@@ -860,7 +863,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
-        changed |= main.follow_suggestion();
+        main.each_pane(|main| changed |= main.follow_suggestion());
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
@@ -1040,6 +1043,7 @@ impl Main {
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
+            many: many::State::default(),
             unsent: unsent::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),
@@ -1190,7 +1194,7 @@ impl Main {
         });
         self.find_target();
         self.reveal_thread();
-        self.follow_diff();
+        self.in_pane(self.panel_pane(), Self::follow_diff);
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);
@@ -1285,7 +1289,8 @@ impl Main {
 
     #[must_use]
     pub fn thread_id(&self) -> Option<&str> {
-        self.selected.as_deref()
+        // A terminal's pane is on its thread too.
+        { self.selected.as_deref() }.or_else(|| Some(&self.held()?.thread))
     }
 
     /// The open thread as the sidebar lists it.

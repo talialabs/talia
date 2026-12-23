@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use command_fds::{CommandFdExt, FdMapping};
 use rustix::process::{Pid, Signal, kill_process_group};
+use talia_agent_scope::AgentScopes;
 use tokio::io::AsyncReadExt;
 use tokio::net::unix::pipe;
 use tokio::process::{Child, Command};
@@ -90,6 +91,33 @@ pub struct Launch {
     pub environment: Vec<(OsString, OsString)>,
     /// `Chrome/<major>.0.0.0`, which is all a service worker ever sends.
     pub user_agent: Option<String>,
+    /// Where it runs with a limit on its memory, if that is turned on.
+    pub scopes: AgentScopes,
+}
+
+impl Launch {
+    /// The browser without its arguments. In a scope it keeps the process id,
+    /// the group and the two pipes of what is started. The group is killed as
+    /// always, and with that the scope is gone.
+    async fn command(&self) -> Command {
+        let Some(executable) = self.executable.to_str() else {
+            return Command::new(&self.executable);
+        };
+        let environment = self.environment.iter().cloned().collect();
+        let wrapped = self.scopes.wrap(talia_agent_scope::Launch {
+            command: executable,
+            args: &[],
+            name: "preview-browser",
+            thread: None,
+            env: &environment,
+            survives_restart: false,
+            shared: false,
+        });
+        let wrapped = wrapped.await;
+        let mut command = Command::new(wrapped.command);
+        command.args(wrapped.args);
+        command
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -181,7 +209,7 @@ pub(crate) async fn launch_with(
 ) -> Result<Running, LaunchError> {
     let (their_input, our_output) = pipe_pair()?;
     let (our_input, their_output) = pipe_pair()?;
-    let mut command = Command::new(&launch.executable);
+    let mut command = launch.command().await;
     command.args(arguments);
     let mut profile = OsString::from("--user-data-dir=");
     profile.push(&launch.user_data_dir);
@@ -271,4 +299,77 @@ pub fn sandbox_wanted(environment: &[(OsString, OsString)]) -> bool {
     !environment
         .iter()
         .any(|(name, value)| name == "T3CODE_SERVER_BROWSER_SANDBOX" && value == "0")
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use talia_agent_scope::scripted::Scripted;
+    use talia_prims::{SystemClock, SystemRandom, Uuids};
+
+    use super::*;
+
+    /// Answers the first question on the pipes it was given, then waits.
+    const BROWSER: &str = r#"#!/bin/sh
+printf '{"id":1,"result":{"product":"%s","userAgent":"%s"}}\000' "$1" "$$" >&4
+while read -r _ <&3; do :; done
+"#;
+
+    fn asked(systemd: &Scripted, scopes: AgentScopes) -> Launch {
+        Launch {
+            executable: systemd.program("browser", BROWSER).expect("a program"),
+            user_data_dir: systemd.dir().join("profile"),
+            sandbox: true,
+            environment: systemd.env().into_iter().collect(),
+            user_agent: None,
+            scopes,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_browser_in_a_scope_keeps_its_pipes_and_its_id() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let systemd = Scripted::new(folder.path()).expect("the scripts");
+        let clock = Arc::new(SystemClock::new());
+        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
+        let host = systemd.host(clock, uuids);
+        let asked = asked(&systemd, AgentScopes::on(move || host.clone()));
+        let running = launch(&asked).await.expect("a browser");
+        assert_eq!(running.product, ARGUMENTS[0]);
+        let group = running.group.expect("a group").as_raw_nonzero();
+        assert_eq!(running.user_agent, group.to_string());
+        let calls = systemd.calls().expect("the calls");
+        let browsers = calls.iter().flatten().filter(|word| {
+            word.starts_with("--unit=talia-preview-browser-") && word.ends_with(".scope")
+        });
+        assert_eq!(browsers.count(), 1);
+        running.close_within(Duration::ZERO).await;
+        // It is ended by its group as always. systemd is asked for nothing.
+        let calls = systemd.calls().expect("the calls");
+        let ends = |call: &&Vec<String>| ["stop", "kill"].contains(&&*call[2]);
+        assert_eq!(calls.iter().find(ends), None);
+    }
+
+    #[tokio::test]
+    async fn turned_off_the_browser_itself_is_started() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let systemd = Scripted::new(folder.path()).expect("the scripts");
+        let asked = asked(&systemd, AgentScopes::default());
+        let running = launch(&asked).await.expect("a browser");
+        let id = &running.user_agent;
+        let line = std::fs::read_to_string(format!("/proc/{id}/cmdline")).expect("its command");
+        let profile = format!("--user-data-dir={}", asked.user_data_dir.display());
+        let executable = asked.executable.display().to_string();
+        let expected = ["/bin/sh", &executable].into_iter();
+        let expected: Vec<_> = expected
+            .chain(ARGUMENTS.iter().copied())
+            .chain([&*profile])
+            .collect();
+        let words: Vec<_> = line.trim_end_matches('\0').split('\0').collect();
+        assert_eq!(words, expected);
+        running.close_within(Duration::ZERO).await;
+        assert_eq!(
+            systemd.calls().expect("the calls"),
+            Vec::<Vec<String>>::new()
+        );
+    }
 }

@@ -100,6 +100,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
     crate::model_picker_scenes::ALL,
+    crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
@@ -884,6 +885,7 @@ fn shell(first: ThreadState) -> ShellView {
             title: title.into(),
             scripts: Vec::new(),
             repository_identity: None,
+            tracks_folders: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

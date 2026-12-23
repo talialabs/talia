@@ -1,6 +1,6 @@
 // Writes expected/review.json: what the redesigned web app's own code makes of a comment on lines
-// of a diff (`reviewCommentContext.ts`, `diffExcerpt.ts`, `composerContextRecords.ts`), for made-up
-// patches. Needs `. scripts/upstream-env.sh`, then `node review.mjs`.
+// of a diff or of a file (`reviewCommentContext.ts`, `diffExcerpt.ts`, `composerContextRecords.ts`),
+// for made-up patches and files. Needs `. scripts/upstream-env.sh`, then `node review.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,6 +42,12 @@ try {
       'const COMPOSER_CONTEXT_HREF_PREFIX = "t3-context://v1/";',
       "const pullRequestContextNumber = () => null;",
       "const isPullRequestSummaryContext = () => false;",
+      'const FILE_COMMENT_SECTION_TITLE = "File comment";',
+      'const FILE_EXCERPT_SECTION_TITLE = "File excerpt";',
+      one(format, "isFileReviewSectionId"),
+      one(format, "resolveReviewCommentSectionTitle"),
+      one(format, "inferReviewCommentFenceLanguage"),
+      one(context, "buildFileReviewComment"),
       // Only segments graphemes where a label is over the limit, which none here is.
       one(format, "sliceSurrogateSafe"),
       one(format, "clampReviewCommentText"),
@@ -159,6 +165,23 @@ try {
     moved.push({ diff: built.diff, near: built.startIndex, found: found && [found.startIndex, found.endIndex] });
   }
 
+  const LAMP = "fn light() {\r\n    on(); // ``one``\r    wait();\n}\n";
+  const files = [];
+  for (const [path, contents, from, to, said] of [
+    ["src/lamp.rs", LAMP, 2, 3, " Why? "],
+    ["src/lamp.rs", LAMP, 3, 3, ""],
+    ["src/lamp.rs", LAMP, 4, 2, "Both ways round."],
+    ["src/lamp.rs", LAMP, 4, 9, "Past the end."],
+    [".gitignore", "target\n", 1, 1, "Why?"],
+    ["docs/README", "a\nb\n", 1, 2, ""],
+    ["a.T S", "x", 1, 1, "Why?"],
+    ["Makefile.PL", "x\ny", 2, 2, "Why?"],
+  ]) {
+    const built = web.buildFileReviewComment({ id: "c1", filePath: path, startLine: from, endLine: to, text: said, contents });
+    const record = web.reviewCommentContextRecord(built);
+    files.push({ path, contents, from, to, said, record, link: web.formatComposerContextReference(record) });
+  }
+
   const inputs = Object.fromEntries(
     Object.entries({ ...PATCHES, moved: MOVED }).map(([name, text]) => [name, hunks(file(text))]),
   );
@@ -166,9 +189,9 @@ try {
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(
     new URL("expected/review.json", import.meta.url),
-    `{"patches":${JSON.stringify(inputs)},\n"cases":[\n${rows(cases)}\n],\n"moved":[\n${rows(moved)}\n]}\n`,
+    `{"patches":${JSON.stringify(inputs)},\n"cases":[\n${rows(cases)}\n],\n"moved":[\n${rows(moved)}\n],\n"files":[\n${rows(files)}\n]}\n`,
   );
-  console.log(`${cases.length} cases, ${moved.length} moved`);
+  console.log(`${cases.length} cases, ${moved.length} moved, ${files.length} on files`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

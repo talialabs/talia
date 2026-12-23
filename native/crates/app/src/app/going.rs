@@ -11,8 +11,12 @@ impl Main {
             self.open_side_chat(id);
             return;
         }
+        if let Some(pane) = self.other_talk() {
+            self.in_pane(pane, |main| main.open_thread(id));
+            return;
+        }
         self.close_page();
-        if self.thread_id() == Some(id) {
+        if self.selected.as_deref() == Some(id) {
             self.show_tab_of(id);
             return;
         }
@@ -28,6 +32,11 @@ impl Main {
         self.switch(id);
     }
 
+    /// In a terminal's pane: that of its thread's conversation, where another thread is opened.
+    fn other_talk(&self) -> Option<PaneId> {
+        self.pane_of(&self.held()?.thread)
+    }
+
     /// Whether there is a thread to go back to, or forward again.
     #[must_use]
     pub fn can_go(&self, back: bool) -> bool {
@@ -39,6 +48,10 @@ impl Main {
 
     /// To the thread that was open before, or the one gone back from.
     pub fn go(&mut self, back: bool) {
+        if let Some(pane) = self.other_talk() {
+            self.in_pane(pane, |main| main.go(back));
+            return;
+        }
         loop {
             let from = if back {
                 &mut self.past
@@ -103,11 +116,14 @@ impl Main {
         self.followed.clear();
         if self.is_front() {
             self.threads.menu = None;
-            self.forget_runs();
         }
     }
 
     pub(super) fn switch(&mut self, id: &str) {
+        if let Some(pane) = self.other_talk() {
+            self.in_pane(pane, |main| main.switch(id));
+            return;
+        }
         self.put_away();
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);

@@ -57,6 +57,7 @@ pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod mcp_sign_in;
+pub mod many;
 pub mod model_list;
 pub mod model_names;
 mod model_search;
