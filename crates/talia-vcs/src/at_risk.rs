@@ -6,7 +6,9 @@
 //!
 //! [`what_would_be_lost_beside`] is the one answer to "can something here be lost?":
 //! for the removal after that question, and for the storage cleanup. Whatever
-//! else can hold work belongs in there, not in one of the two.
+//! else can hold work belongs in there, not in one of the two. Both ask it
+//! through [`what_would_be_lost_with_submodules`], which looks into the
+//! submodules of a worktree where the first can only say that there are some.
 
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
@@ -200,8 +202,9 @@ async fn look(folder: &Path) -> Option<Program> {
 #[derive(Debug)]
 pub(crate) enum Loss {
     Work(UnsavedWork),
-    /// Why its submodules cannot go, when they were looked into.
-    Submodule(String),
+    /// Why its submodules cannot go, when they were looked into, and the one
+    /// that keeps it, when it is one of them.
+    Submodule(String, Option<String>),
     Folder(Keep),
     /// That could not be found out.
     Unknown(talia_git::Error),
@@ -251,9 +254,9 @@ pub(crate) async fn what_would_be_lost_with_submodules(
         Err(Loss::Work(UnsavedWork::Submodule)) => {}
         known => return known,
     }
-    match git.submodules(worktree, count).await {
-        SubmoduleWork::Clean(all) => in_the_folder(worktree, &[], &all).await,
-        SubmoduleWork::Keep(reason) => Err(Loss::Submodule(reason)),
+    match git.submodules_named(worktree, count).await {
+        (SubmoduleWork::Clean(all), _) => in_the_folder(worktree, &[], &all).await,
+        (SubmoduleWork::Keep(reason), of) => Err(Loss::Submodule(reason, of)),
     }
 }
 
@@ -280,45 +283,81 @@ pub(crate) async fn program_to_wait_for(clock: &dyn Clock, worktree: &Path) -> O
     None
 }
 
-/// What would be lost with the worktree, as the user is told, or `None`.
-/// A folder that is no linked worktree is left to git, which refuses it, and so
-/// is one with changes unless somebody asked to `force` git.
+/// What counts in submodules when somebody asks for the removal: ignored files
+/// go with the folder, as the worktree's own do, and no thread is left whose
+/// undo would read a snapshot.
+pub(crate) const ASKED: CountToo = CountToo {
+    ignored: false,
+    snapshots: false,
+};
+
+/// A folder that is no linked worktree is left to git, which refuses it.
+async fn is_left_to_git(worktree: &Path) -> bool {
+    match tokio::fs::symlink_metadata(worktree.join(".git")).await {
+        Ok(git) => git.is_dir(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
+}
+
+/// What would be lost with the worktree, as the user is told, or `None`. One
+/// with changes is left to git, which refuses it, unless somebody asked to
+/// `force`. With `force` submodules may go that have nothing of their own, and
+/// without it they keep the worktree, as upstream.
 pub(crate) async fn reason_to_keep(
     git: &GitDriver,
     worktree: &Path,
     force: bool,
 ) -> Option<String> {
-    reason_to_keep_beside(git, worktree, force, &[]).await
+    if !force {
+        return reason_to_keep_beside(git, worktree, force, &[]).await;
+    }
+    if is_left_to_git(worktree).await {
+        return None;
+    }
+    let lost = what_would_be_lost_with_submodules(git, worktree, ASKED).await;
+    let mut lost = lost.err()?;
+    // Changes and new files in a submodule show in the worktree's status too:
+    // then it is said whose they are.
+    if matches!(lost, Loss::Work(UnsavedWork::Changes { .. }))
+        && let (SubmoduleWork::Keep(reason), Some(of)) = git.submodules_named(worktree, ASKED).await
+    {
+        lost = Loss::Submodule(reason, Some(of));
+    }
+    said(lost, force)
 }
 
-/// [`reason_to_keep`] without what is at `nested`, paths below `worktree`.
+/// [`reason_to_keep`] without what is at `nested`, paths below `worktree`, and
+/// with every submodule that is checked out keeping it.
 pub(crate) async fn reason_to_keep_beside(
     git: &GitDriver,
     worktree: &Path,
     force: bool,
     nested: &[PathBuf],
 ) -> Option<String> {
-    match tokio::fs::symlink_metadata(worktree.join(".git")).await {
-        Ok(git) if git.is_dir() => return None,
-        Err(error) if error.kind() == ErrorKind::NotFound => return None,
-        _ => {}
+    if is_left_to_git(worktree).await {
+        return None;
     }
-    let lost = match what_would_be_lost_beside(git, worktree, nested).await {
-        Ok(_) => return None,
-        Err(Loss::Unknown(error)) => {
+    let lost = what_would_be_lost_beside(git, worktree, nested).await;
+    said(lost.err()?, force)
+}
+
+fn said(lost: Loss, force: bool) -> Option<String> {
+    let lost = match lost {
+        Loss::Unknown(error) => {
             return Some(format!(
                 "Could not check what would be lost with the worktree. {error}"
             ));
         }
-        Err(Loss::Folder(Keep::NotInspected)) => {
+        Loss::Folder(Keep::NotInspected) => {
             return Some("The worktree could not be fully inspected, so it stays.".to_owned());
         }
-        Err(Loss::Submodule(reason)) => reason,
-        Err(Loss::Folder(Keep::Repository)) => {
-            "another repository or worktree inside it".to_owned()
+        Loss::Submodule(reason, of) => {
+            let of = of.map(|of| format!("`{of}`: ")).unwrap_or_default();
+            format!("a submodule that cannot go with it ({of}{reason})")
         }
-        Err(Loss::Work(UnsavedWork::Changes { .. })) if !force => return None,
-        Err(Loss::Work(work)) => match work {
+        Loss::Folder(Keep::Repository) => "another repository or worktree inside it".to_owned(),
+        Loss::Work(UnsavedWork::Changes { .. }) if !force => return None,
+        Loss::Work(work) => match work {
             UnsavedWork::IndexLocked => {
                 "a git command that is not finished (its `index.lock` is there)".to_owned()
             }

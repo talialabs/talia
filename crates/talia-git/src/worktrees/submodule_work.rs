@@ -42,8 +42,12 @@ pub struct CountToo {
     pub snapshots: bool,
 }
 
-fn keep(reason: &str) -> Result<SubmoduleWork> {
-    Ok(SubmoduleWork::Keep(reason.to_owned()))
+/// What keeps a worktree, and the submodule that does: its path below the
+/// worktree, or the name of one that is not checked out.
+type Found = (SubmoduleWork, Option<String>);
+
+fn keep(reason: &str, of: Option<String>) -> Result<Found> {
+    Ok((SubmoduleWork::Keep(reason.to_owned()), of))
 }
 
 impl GitDriver {
@@ -51,64 +55,73 @@ impl GitDriver {
     /// [`Self::unsaved_work`] found nothing but submodules. What cannot be
     /// found out keeps it.
     pub async fn submodules(&self, worktree: &Path, count: CountToo) -> SubmoduleWork {
+        self.submodules_named(worktree, count).await.0
+    }
+
+    /// [`Self::submodules`], and which submodule keeps the worktree, when one
+    /// does.
+    pub async fn submodules_named(
+        &self,
+        worktree: &Path,
+        count: CountToo,
+    ) -> (SubmoduleWork, Option<String>) {
         match self.look_into_submodules(worktree, count).await {
             Ok(found) => found,
             Err(error) => {
                 tracing::debug!(%error, worktree = %worktree.display(), "a submodule could not be read");
-                SubmoduleWork::Keep(NOT_INSPECTED.to_owned())
+                (SubmoduleWork::Keep(NOT_INSPECTED.to_owned()), None)
             }
         }
     }
 
-    async fn look_into_submodules(
-        &self,
-        worktree: &Path,
-        count: CountToo,
-    ) -> Result<SubmoduleWork> {
+    async fn look_into_submodules(&self, worktree: &Path, count: CountToo) -> Result<Found> {
         let mut checked_out = Vec::new();
-        let mut stores = vec![self.admin_of(worktree).await?.join("modules")];
+        let modules = self.admin_of(worktree).await?.join("modules");
+        let mut stores = vec![(modules, String::new())];
         let mut pending = vec![worktree.to_owned()];
         let mut declared = None;
         while let Some(repository) = pending.pop() {
             for link in gitlinks(&self.staged(&repository).await?) {
-                if is_misread(link) {
-                    return keep(NOT_INSPECTED);
-                }
                 let folder = repository.join(link);
+                let below = folder.strip_prefix(worktree).unwrap_or(&folder);
+                let below = below.to_string_lossy().into_owned();
+                if is_misread(link) {
+                    return keep(NOT_INSPECTED, Some(below));
+                }
                 if !present(folder.join(".git")).await {
                     // Git says nothing of what is in such a folder.
                     if holds_something(&folder).await {
-                        return keep("submodule has local files");
+                        return keep("submodule has local files", Some(below));
                     }
                     continue;
                 }
                 // Not somewhere else by a link.
                 let real = tokio::fs::canonicalize(&folder).await;
                 if real.ok().as_ref() != Some(&folder) {
-                    return keep(NOT_INSPECTED);
+                    return keep(NOT_INSPECTED, Some(below));
                 }
                 // A clone in the place of a submodule is a repository of its own.
                 if declared.is_none() {
                     declared = Some(self.declared_submodules(worktree).await?);
                 }
                 if !declared.as_ref().is_some_and(|all| all.contains(&folder)) {
-                    return keep("contains a nested Git repository");
+                    return keep("contains a nested Git repository", Some(below));
                 }
                 if let Some(reason) = self.submodule_files(&folder, count.ignored).await? {
-                    return Ok(SubmoduleWork::Keep(reason));
+                    return Ok((SubmoduleWork::Keep(reason), Some(below)));
                 }
                 if checked_out.len() >= MOST_FOLDERS {
-                    return keep(TOO_MANY);
+                    return keep(TOO_MANY, None);
                 }
-                stores.push(self.admin_of(&folder).await?);
+                stores.push((self.admin_of(&folder).await?, below));
                 checked_out.push(folder.clone());
                 pending.push(folder);
             }
         }
         Ok(
             match self.stored_work(worktree, stores, count.snapshots).await? {
-                Some(reason) => SubmoduleWork::Keep(reason),
-                None => SubmoduleWork::Clean(checked_out),
+                Some((reason, of)) => (SubmoduleWork::Keep(reason), of),
+                None => (SubmoduleWork::Clean(checked_out), None),
             },
         )
     }
@@ -191,12 +204,13 @@ impl GitDriver {
     async fn stored_work(
         &self,
         worktree: &Path,
-        mut stores: Vec<PathBuf>,
+        mut stores: Vec<(PathBuf, String)>,
         snapshots: bool,
-    ) -> Result<Option<String>> {
-        let reason = |reason: &str| Ok(Some(reason.to_owned()));
+    ) -> Result<Option<(String, Option<String>)>> {
         let mut seen = HashSet::new();
-        while let Some(store) = stores.pop() {
+        while let Some((store, name)) = stores.pop() {
+            let of = Some(name.clone()).filter(|name| !name.is_empty());
+            let reason = |reason: &str| Ok(Some((reason.to_owned(), of.clone())));
             let real = match tokio::fs::canonicalize(&store).await {
                 Ok(real) => real,
                 Err(error) if error.kind() == ErrorKind::NotFound => continue,
@@ -215,7 +229,11 @@ impl GitDriver {
                 };
                 loop {
                     match entries.next_entry().await {
-                        Ok(Some(entry)) => stores.push(entry.path()),
+                        Ok(Some(entry)) => {
+                            let part = entry.file_name();
+                            let below = Path::new(&name).join(part);
+                            stores.push((entry.path(), below.to_string_lossy().into_owned()));
+                        }
                         Ok(None) => break,
                         Err(_) => return reason("submodule repository could not be inspected"),
                     }
@@ -273,7 +291,7 @@ impl GitDriver {
                     return reason("submodule has undo snapshots of files that were not pushed");
                 }
             }
-            stores.push(store.join("modules"));
+            stores.push((store.join("modules"), name));
         }
         Ok(None)
     }
