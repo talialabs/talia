@@ -403,10 +403,12 @@ pub struct ProviderTurn {
     pub token_usage: Option<TokenUsage>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsage {
     pub updated_at: String,
+    #[serde(default)]
+    pub prompt_cache_ttl_ms: Option<u64>,
     #[serde(flatten)]
     pub context: ContextUsage,
 }
@@ -472,6 +474,8 @@ pub struct RuntimeRequest {
     pub response_capability: ResponseCapability,
     pub created_at: Option<String>,
     pub decision: Option<String>,
+    /// Of an answered question: its words, and what was answered.
+    pub answers: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -555,6 +559,8 @@ pub struct Run {
     pub queue_position: Option<i64>,
     /// How its worktree or branch is made before the agent starts, of a run that needs that.
     pub workspace_preparation: serde_json::Value,
+    pub model_selection: Option<ModelSelection>,
+    pub context_handoff_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -705,6 +711,8 @@ pub struct TurnItem {
     pub linked_sender: Value,
     /// The message started the agent anew.
     pub fresh_context: Option<bool>,
+    /// Why a `/compact` was sent by itself: `onReturn` or `beforeCacheExpires`.
+    pub idle_compaction: Option<String>,
     /// The message is the script of a workflow, or is said not to be.
     pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
@@ -719,6 +727,8 @@ pub struct ForkSource {
     #[serde(rename = "type")]
     pub kind: String,
     pub thread_id: String,
+    /// The turn a fork was made at.
+    pub run_id: Option<String>,
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
