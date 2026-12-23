@@ -77,7 +77,7 @@ pub fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
 fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let name = main.tab_name(tab);
     let sign = match name.project {
-        _ if tab.content.is_launcher() => icon(&icons::PLUS, 14.0).color(look.muted),
+        _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
         Some(project) => sidebar::badge(look, project),
         None => el(),
@@ -155,7 +155,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         })
         .help(match (ghost, name.project) {
             (true, Some(project)) => {
-                format!("{project} / {}. Double-click to keep open", name.title)
+                format!("{project} / {}\nDouble-click to keep open", name.title)
             }
             (_, Some(project)) => format!("{project} / {}", name.title),
             _ => name.title.to_owned(),
@@ -178,7 +178,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
         ));
     }
     if main.can_close_tab(&tab.id) {
-        menu = menu.item(MenuItem::new("Close tab").on_select_tx(
+        menu = menu.item(MenuItem::new("Close").on_select_tx(
             move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.close_tab(&close));
                 focus(app, tx);
@@ -186,7 +186,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
         ));
     }
     if main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1) {
-        menu = menu.item(MenuItem::new("Close other tabs").on_select_tx(
+        menu = menu.item(MenuItem::new("Close others").on_select_tx(
             move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.close_other_tabs(&others));
                 focus(app, tx);
