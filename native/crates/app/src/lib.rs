@@ -281,6 +281,7 @@ fn host_in(
     .on_modifiers(|app: &mut App, mods, _| {
         if let Some(main) = app.main_mut() {
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+            main.alternate_held = mods.cmd || mods.ctrl;
         }
     })
     .on_quit_request(app::quit_requested)

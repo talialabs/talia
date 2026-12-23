@@ -543,6 +543,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-approvals-dark", |app| {
         subagent_scenes::approvals(app, true)
     }),
+    ("subagent-beside", |app| subagent_scenes::beside(app, false)),
+    ("subagent-beside-dark", |app| {
+        subagent_scenes::beside(app, true)
+    }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");

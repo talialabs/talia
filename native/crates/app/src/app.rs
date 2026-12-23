@@ -234,6 +234,8 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// Its server is not the one shown: only its rows are on the screen.
     pub(crate) aside: bool,
+    /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
+    pub(crate) alternate_held: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
@@ -1014,6 +1016,7 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             aside: false,
+            alternate_held: false,
             working_open: None,
             snoozed_open: None,
             settled_open: None,

@@ -1,5 +1,5 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
-//! with its own field (`SideThreadPane`).
+//! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
 use rune_kit::TextArea;
@@ -13,6 +13,7 @@ use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{icons, thread};
 
+mod agent;
 mod ask;
 
 /// How far the web app keeps the side chat's words and field from the panel's sides.
@@ -114,8 +115,16 @@ struct Words {
     gone: &'static str,
     /// Said until there is something to read; a side chat is empty until then.
     loading: Option<&'static str>,
-    /// A side chat says whose it is, and asks before it is deleted.
-    side: bool,
+    above: Above,
+}
+
+/// What stands over the conversation.
+enum Above {
+    /// Whose side chat it is, and the question before it is deleted.
+    Side,
+    /// What the subagent is at, and what can be done with it.
+    Agent,
+    Nothing,
 }
 
 const SIDE: Words = Words {
@@ -123,26 +132,39 @@ const SIDE: Words = Words {
     log: "Side chat conversation",
     gone: "This side chat was deleted.",
     loading: None,
-    side: true,
+    above: Above::Side,
 };
 
-const AGENT: Words = Words {
+const SUBAGENT: Words = Words {
+    group: "Subagent",
+    log: "Subagent conversation",
+    gone: "This thread is no longer available.",
+    loading: None,
+    above: Above::Agent,
+};
+
+const THREAD: Words = Words {
     group: "Thread",
     log: "Conversation of the thread",
     gone: "This thread is no longer there.",
     loading: Some("Loading the thread…"),
-    side: false,
+    above: Above::Nothing,
 };
 
-/// The panel's tab of the side chat `thread`.
+/// The panel's tab of the side chat or subagent `thread`.
 pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
-    read(app, main, dark, thread, &SIDE)
+    let words = if main.side_is_agent(thread) {
+        &SUBAGENT
+    } else {
+        &SIDE
+    };
+    read(app, main, dark, thread, words)
 }
 
 /// Any thread beside something else, read and written to as a side chat is
 /// (`WorkflowThreadPane`). One its provider runs takes no messages.
 pub fn beside(app: &App, main: &Main, dark: bool, thread: &str) -> El {
-    read(app, main, dark, thread, &AGENT)
+    read(app, main, dark, thread, &THREAD)
 }
 
 fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
@@ -171,13 +193,26 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     } else {
         conversation(main, dark, chat, thread, words.log)
     };
-    let takes = words.side || row.is_none_or(|row| row.runs_under.is_none());
+    let above = match words.above {
+        Above::Side => Some(
+            col()
+                .children(question(look, main, thread))
+                .child(context(look, main)),
+        ),
+        Above::Agent => Some(agent::header(app, main, dark, thread)),
+        Above::Nothing => None,
+    };
+    // A subagent of the agent's own program takes no messages.
+    let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
+        (None, _) | (_, Above::Side) => Some(field(look, main, chat, thread)),
+        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
+        (Some(_), Above::Nothing) => None,
+    };
     frame
-        .children(words.side.then(|| question(look, main, thread)).flatten())
-        .children(words.side.then(|| context(look, main)))
+        .children(above.map(|above| above.key("side-above")))
         .child(read)
         .children(ask::card(look, main, thread))
-        .children(takes.then(|| field(look, main, chat, thread)))
+        .children(under)
 }
 
 /// Whose side chat this is, above what was said in it.
@@ -383,8 +418,12 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
     let typed = thread.to_owned();
+    let label = match main.side_is_agent(thread) {
+        true => "Subagent message",
+        false => "Side chat message",
+    };
     let input = TextArea::new(&chat.field)
-        .label("Side chat message")
+        .label(label)
         .placeholder("Ask anything...")
         .plain()
         .width(None)
@@ -436,10 +475,14 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let open = !main.side_deleting(thread);
     let can =
         stops || open && written && matches!(main.view.connection, Connection::Connected { .. });
+    let (stop_words, send_words) = match main.side_is_agent(thread) {
+        true => ("Stop generation", "Send to subagent"),
+        false => ("Stop side chat", "Send to side chat"),
+    };
     let (key, name, sign) = if stops {
-        ("side-stop", "Stop side chat", &icons::STOP)
+        ("side-stop", stop_words, &icons::STOP)
     } else {
-        ("side-send", "Send to side chat", &icons::SEND)
+        ("side-send", send_words, &icons::SEND)
     };
     let (fill, ink) = if can {
         (look.text, look.raised)
