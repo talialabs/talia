@@ -756,8 +756,8 @@ impl Main {
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
-        // The other machine is sent the recording anew: this one's copy goes.
-        self.release_uploads(&files);
+        // The other machine is sent each file anew: this one's copy goes.
+        self.release_sent_anew(&files);
         let chosen = self.field.chosen.remove(id);
         let placed = self.remove_draft(id)?;
         self.drafts.remove(id);

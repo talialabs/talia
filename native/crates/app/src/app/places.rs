@@ -77,6 +77,9 @@ pub struct State {
     pub(super) added: Option<String>,
 }
 
+/// What is said of a file whose upload is gone and cannot be made again.
+pub(super) const EXPIRED: &str = "Uploaded file expired. Remove it and attach it again.";
+
 impl State {
     /// The attached files of a screen this one takes the place of. What was still on its way to
     /// the server is not any more.
@@ -881,6 +884,12 @@ impl Main {
         let Some(file) = self.places.attached.file(&thread, tag) else {
             return;
         };
+        // An empty file is never attached, so no bytes means that only an id was kept: there
+        // is nothing to send.
+        if file.bytes.is_empty() {
+            self.uploaded(&thread, tag, Upload::Failed(EXPIRED.to_owned()));
+            return;
+        }
         file.upload = Upload::UnderWay;
         let (ask, mime, bytes) = (file.ask(), file.mime, Arc::clone(&file.bytes));
         let name = file.name.clone();

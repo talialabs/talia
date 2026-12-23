@@ -18,6 +18,7 @@ use talia_native_client::raw_audio::{MOST_SAMPLES, accepts_audio, name, wav};
 
 use super::{Main, Phase, Sending};
 use crate::app::notices::Notice;
+use crate::app::places::EXPIRED;
 use crate::app::settings::Page;
 
 const TOLD: &str = "This model accepts audio. You can turn on raw audio in Voice settings.";
@@ -30,8 +31,6 @@ const BEFORE_EDIT: &str = "The recording is attached to the thread's own message
 const NOT_OPEN: &str = "Nothing was recorded: the microphone was not open yet.";
 const NO_SOUND: &str = "No speech heard: no recording was attached.";
 const UNVERIFIED: &str = "Uploaded file could not be verified. Retry when the server reconnects.";
-const EXPIRED: &str = "Uploaded file expired. Remove it and attach it again.";
-const NOT_DELETED: &str = "The server did not confirm that the removed file was deleted.";
 
 /// What is known of the files the server was given.
 #[derive(Default)]
@@ -263,6 +262,13 @@ impl Main {
         }
     }
 
+    /// These files are about to be uploaded anew: the copies the server has go. A file of which
+    /// only the id was kept cannot be uploaded anew, so that copy is the only one, and stays.
+    pub(in crate::app) fn release_sent_anew(&mut self, files: &[File]) {
+        let anew = files.iter().filter(|file| !file.bytes.is_empty());
+        self.release_uploads(&anew.cloned().collect::<Vec<_>>());
+    }
+
     /// Deletes an upload that a file no longer names, unless something else does: a draft, a
     /// message that waits or is on its way, the stash, or what can still be brought back.
     fn delete_unheld(&mut self, id: &str) {
@@ -310,13 +316,46 @@ impl Main {
         });
     }
 
+    /// Silent when the server does not confirm it, as the web app is: it deletes an upload that
+    /// no message names after a day by itself.
     fn delete_upload(&mut self, id: &str) {
         let call = Call::change("attachments.delete", json!({ "attachmentId": id }));
-        self.call(call, |main, answer| {
-            if answer.is_err() {
-                let why = "An upload that no message names is deleted there after a day.";
-                main.notify(Notice::error(NOT_DELETED).text(why));
+        self.call(call, |_, _| {});
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::Action;
+
+    use super::*;
+    use crate::app::Server;
+
+    fn kept(tag: u64, bytes: &[u8], id: &str) -> File {
+        let mut file = File::new(tag, "notes.txt", bytes.to_vec());
+        file.upload = Upload::Done(id.to_owned());
+        file
+    }
+
+    /// The ids `attachments.delete` was called with.
+    fn deleted(main: &Main) -> Vec<String> {
+        let Server::Scripted(acts) = &main.server else {
+            panic!("a scripted server");
+        };
+        let calls = acts.iter().filter_map(|act| match act {
+            Action::Call { call, .. } if call.method == "attachments.delete" => {
+                call.payload["attachmentId"].as_str().map(str::to_owned)
             }
+            _ => None,
         });
+        calls.collect()
+    }
+
+    #[test]
+    fn the_copy_of_a_file_that_cannot_be_sent_anew_stays() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        // Only the second one's id was kept over a restart.
+        main.release_sent_anew(&[kept(1, b"here", "a1"), kept(2, b"", "a2")]);
+        assert_eq!(deleted(&main), ["a1"]);
     }
 }

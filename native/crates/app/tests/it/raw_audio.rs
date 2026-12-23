@@ -330,18 +330,15 @@ fn a_removed_recording_is_deleted_on_the_server() {
     settle(&mut runtime);
     assert!(files(&runtime).is_empty());
     assert_eq!(deleted(&runtime), ["a1"]);
-    // A delete that did not happen is said.
+    // One that did not happen says nothing: eight files removed offline would be eight
+    // notices, and the server throws such an upload away after a day.
     let ask = calls(&runtime, "attachments.delete")[0].0;
     let lost = Refusal {
         tag: String::new(),
         text: "Not connected.".to_owned(),
     };
     answered(&mut runtime, ask, Err(lost));
-    let said = toasted(&runtime).expect("a notice").0;
-    assert_eq!(
-        said,
-        "The server did not confirm that the removed file was deleted."
-    );
+    assert_eq!(toasted(&runtime), None);
 }
 
 #[test]
@@ -902,4 +899,16 @@ fn an_undone_discard_during_an_upload_leaves_no_first_copy() {
     woken(&mut runtime);
     assert_eq!(files(&runtime).len(), 1);
     assert_eq!(deleted(&runtime), ["first"]);
+}
+
+#[test]
+fn a_file_of_which_no_bytes_are_here_is_not_uploaded_as_an_empty_one() {
+    let (mut runtime, _) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.attach_file_to(&thread, "notes.txt", Vec::new());
+    settle(&mut runtime);
+    assert!(calls(&runtime, "attachments.createUploadUrl").is_empty());
+    let why = "Uploaded file expired. Remove it and attach it again.";
+    assert_eq!(files(&runtime)[0].upload, Upload::Failed(why.to_owned()));
 }

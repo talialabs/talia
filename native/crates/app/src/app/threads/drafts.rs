@@ -307,7 +307,7 @@ impl Main {
         for file in &mut files {
             if !matches!(file.upload, Upload::Done(_)) {
                 // What that one left on the server, or still brings, is not to stay.
-                self.release_uploads(std::slice::from_ref(file));
+                self.release_sent_anew(std::slice::from_ref(file));
                 self.tag_files(std::slice::from_mut(file));
                 missing.push(file.tag);
             }
