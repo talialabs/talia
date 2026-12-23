@@ -625,6 +625,12 @@ impl Flavor for Kiro {
         subagent(call)
     }
 
+    /// Upstream's Kiro adapter does not leave them idle at the end of a turn
+    /// (no `subagentsIdleOnTurnCompletion`).
+    fn subagents_outlive_turns(&self) -> bool {
+        true
+    }
+
     /// `kiroPromptFailure`: errors of a prompt are written for the user, such as
     /// the one about a model that is not available. Those of other requests are
     /// not shown.
