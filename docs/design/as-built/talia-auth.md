@@ -68,6 +68,13 @@ are as before: thirty days, no renewal. A browser that opens the server's own
 - The address a proof names is the request's `Host` with `https` only when
   `x-forwarded-proto` says so, as upstream reads it.
 - `accessTokenRenewal` and `sessionKeyPairing` are announced by this feature.
+  Upstream's web app then pairs with a key when a server is added by the code of
+  a pairing link.
+- Walked with that app, on talia and on upstream's server (`another server added
+  by its pairing link stays signed in`): add, restart the other server, renew,
+  revoke. The walk does not wait an hour: it tells the app its token has run out.
+  The server's side of the hour and of the thirty days is in the recordings, on a
+  set clock. No phone or desktop app was tried.
 
 ## Left out
 
