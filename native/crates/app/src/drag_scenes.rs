@@ -19,20 +19,24 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("drag-side", |app| side(app, false)),
     ("drag-side-dark", |app| side(app, true)),
-    ("drag-tabs", |app| {
-        beside(app, false, scenes::approval, Some(scenes::streaming));
-        let Some(main) = app.main_mut() else { return };
-        main.open_in_tab("t5");
-        let all = tabs(main);
-        let [first, second, ..] = &*all else { return };
-        main.pick_tab(first, false);
-        main.carry_tab(second);
-        if let Some(pane) = place_of(main, "t3") {
-            let index = Some(1);
-            main.hold_over([900.0, 24.0], Drop::Into { pane, index });
-        }
-    }),
+    ("drag-tabs", |app| tab_over_pane(app, false)),
+    ("drag-tabs-dark", |app| tab_over_pane(app, true)),
 ];
+
+/// A tab held over the pane of another thread.
+fn tab_over_pane(app: &mut App, dark: bool) {
+    beside(app, dark, scenes::approval, Some(scenes::streaming));
+    let Some(main) = app.main_mut() else { return };
+    main.open_in_tab("t5");
+    let all = tabs(main);
+    let [first, second, ..] = &*all else { return };
+    main.pick_tab(first, false);
+    main.carry_tab(second);
+    if let Some(pane) = place_of(main, "t3") {
+        let index = Some(1);
+        main.hold_over([900.0, 24.0], Drop::Into { pane, index });
+    }
+}
 
 /// Three threads in columns beside each other.
 fn columns(app: &mut App, dark: bool) {
