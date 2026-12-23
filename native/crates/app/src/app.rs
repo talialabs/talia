@@ -73,6 +73,7 @@ use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::output::Detail;
+use talia_native_client::preferences::Device;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
@@ -348,7 +349,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
-            looks: [Look::new(false), Look::new(true)],
+            looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -364,6 +365,11 @@ impl App {
     #[must_use]
     pub fn time(&self) -> Millis {
         (self.clock)()
+    }
+
+    /// The colours anew, after a choice of this device.
+    pub(crate) fn restyle(&mut self, device: &Device) {
+        self.looks = Look::both(device);
     }
 
     #[must_use]
@@ -419,6 +425,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment = environment_id;
                 main.load_scope(self.store.clone());
+                main.load_preferences(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
