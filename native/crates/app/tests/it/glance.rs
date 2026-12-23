@@ -934,6 +934,16 @@ fn samples(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
+/// Whether a sample row draws this name of a machine.
+fn drawn_on(runtime: &Runtime<App>, machine: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        one.path.contains("row-samples")
+            && [&one.text, &one.label, &one.accessible_name]
+                .into_iter()
+                .any(|said| said.as_deref() == Some(machine))
+    })
+}
+
 #[test]
 fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
     let mut runtime = editor();
@@ -942,10 +952,10 @@ fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
     assert_eq!(fixed[0], "Add dynamic workflows to mobile, working");
     assert_eq!(fixed[5], "Speed up the build cache, waiting");
     // One server: the samples are on it, until a second machine is asked for.
-    assert!(runtime.find("Studio Mac").is_none());
+    assert!(!drawn_on(&runtime, "Studio Mac"));
     runtime.click("row-several");
     settle(&mut runtime);
-    assert!(runtime.find("Studio Mac").is_some());
+    assert!(drawn_on(&runtime, "Studio Mac"));
     runtime.click("row-shuffle");
     settle(&mut runtime);
     let mixed = samples(&runtime);
