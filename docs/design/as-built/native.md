@@ -546,7 +546,10 @@ task).
   upstream, with talia's own name in them; `row_samples_view.rs`), with
   "Multiple environments" and "Randomize". A draft's card is the same card with
   what a draft has (project, server, title), its Draft mark where the time would
-  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
+  be (`draftCardLines`). The samples' right edge is dragged (208 to 352 points,
+  from the list's width; arrow keys step 16, pressed twice it goes back; not
+  kept), and the card being arranged follows. Unlike the web app, Escape during
+  the drag gives the earlier width back, as with the app's other edges.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -869,6 +872,16 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   lines (`Record::quoted`); a pull request's summary is its chip alone. A press
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
+
+### How their answers are read
+
+- `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
+  row this app cannot read. `null` reads as left out, and such a row is left out alone. Strict on purpose: a pull
+  request's `checks` and changed files, where a silent gap would mislead.
+- `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
+  that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
+- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
+  never show `text` itself for a call of this area.
 
 ## The pull requests page and its page of one (rows 62, 63)
 

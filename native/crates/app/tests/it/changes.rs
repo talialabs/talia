@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, diff_scenes, host_with};
+use talia_native::{SIZE, diff_scenes, host_with, issues_scenes};
 use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
@@ -692,6 +692,39 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     );
     press(&mut runtime, "Automatic");
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+/// The errors of git come as the JSON of their fields.
+#[test]
+fn a_diff_that_git_refuses_says_why() {
+    let refuse = |runtime: &mut Runtime<App>, method: &str| {
+        let error = json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.diff",
+            "command": "git diff", "cwd": "/work", "detail": "This branch has no base."});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let refusal = Refusal {
+                tag: "GitCommandError".to_owned(),
+                text: error.to_string(),
+            };
+            issues_scenes::answer(main, method, Err(refusal));
+        });
+        settle(runtime);
+    };
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    refuse(&mut runtime, "review.getBranchCommits");
+    let said = main_of(&runtime).diff_commits();
+    assert_eq!(said, Some(Err("This branch has no base.")));
+
+    // Another scope asks for its files.
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    refuse(&mut runtime, PREVIEW);
+    let phase = main_of(&runtime).diff_phase();
+    let failed = Phase::Failed("This branch has no base.".to_owned());
+    assert_eq!(phase, Some(&failed));
 }
 
 #[test]

@@ -567,9 +567,20 @@ fn a_repository_is_looked_up_and_then_cloned() {
         looked[0].1,
         json!({"provider": "github", "repository": "acme/lamp"})
     );
-    let no = refused("There is no such repository.");
+    let no = Refusal {
+        tag: "SourceControlRepositoryError".to_owned(),
+        text: json!({"_tag": "SourceControlRepositoryError", "provider": "github",
+            "operation": "lookup", "detail": "There is no such repository."})
+        .to_string(),
+    };
     heard(&mut runtime, "sourceControl.lookupRepository", Err(no));
     assert_eq!(said(&runtime, "Repository lookup failed"), 1);
+    let words = runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .notices_said();
+    assert!(!format!("{words:?}").contains("_tag"), "{words:?}");
 
     press(&mut runtime, "making-go");
     let found = json!({"provider": "github", "nameWithOwner": "acme/lamp",
@@ -747,6 +758,22 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
         let [_, y, _, h] = element(&runtime, key).expect(key).rect;
         assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
     }
+}
+
+/// The branches of a new thread's folder could not be read: git's words, not the error's JSON.
+#[test]
+fn a_look_at_the_branches_that_git_refuses_says_why() {
+    let mut runtime = scene("new-thread");
+    press(&mut runtime, "new-thread");
+    let no = Refusal {
+        tag: "GitCommandError".to_owned(),
+        text: json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.listRefs",
+            "command": "git branch", "cwd": "/code/lamps", "detail": "git took too long."})
+        .to_string(),
+    };
+    heard(&mut runtime, "vcs.listRefs", Err(no));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.notice.as_deref(), Some("git took too long."));
 }
 
 #[test]
