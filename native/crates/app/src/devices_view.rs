@@ -1022,7 +1022,8 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
     };
     let slow = live.slow.as_deref();
     let slow = slow.map(|why| format!("One picture a second: {why}."));
-    room.child(screen)
+    let frames = devices_tools_view::overlay(look, main, wide - 8.0, high - 8.0);
+    room.child(screen.children(frames))
         .children(match (&live.error, lost, slow) {
             (Some(error), ..) => Some(over(error.clone(), Some(reconnect(look)))),
             (None, Some(lost), _) => Some(over(lost, None)),
