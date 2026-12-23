@@ -192,6 +192,7 @@ async fn ask(case: &Value) -> Asked {
         continuations: Default::default(),
         background_compaction: Arc::new(|| false),
         scopes: Default::default(),
+        snapshots: talia_app::Want::absent(),
     }));
     let question = TextQuestion {
         instance: json!({"driver": "opencode", "config": {"serverUrl": url, "serverPassword": PASSWORD}}),

@@ -9,7 +9,8 @@ use serde_json::Value;
 use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ProviderStatus, SettingsReader, TextGenerator,
+    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, SettingsReader,
+    TextGenerator,
 };
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -33,6 +34,7 @@ impl Feature for OpenCodeFeature {
             continuations: app.wants::<Continuations>(),
             scopes: app.wants::<AgentScopes>(),
             settings: app.wants::<dyn SettingsReader>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
             factory: OnceLock::new(),
         });
         app.slot::<DriverList>().0.push(driver.clone());
@@ -64,6 +66,7 @@ struct Driver {
     continuations: Want<Continuations>,
     scopes: Want<AgentScopes>,
     settings: Want<dyn SettingsReader>,
+    snapshots: Want<dyn ProviderSnapshots>,
     factory: OnceLock<Arc<OpenCodeFactory>>,
 }
 
@@ -87,6 +90,7 @@ impl Driver {
                     settings
                         .is_some_and(|settings| settings.current().background_compaction_enabled)
                 }),
+                snapshots: self.snapshots.clone(),
             }))
         })
     }

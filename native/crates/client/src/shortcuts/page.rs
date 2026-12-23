@@ -867,10 +867,10 @@ const JUMPS: &[&str] = &[
     "modelPicker.jump.9",
 ];
 
-/// Whether the page lists this command here.
+/// Whether the page lists this command here. A thread's own window is the web app's alone too.
 #[must_use]
 pub fn listed(command: &str) -> bool {
-    !SCROLLING.contains(&command)
+    !SCROLLING.contains(&command) && command != "thread.popout"
 }
 
 /// The commands a new binding can be for, by name (`buildKeybindingCommandOptions`).

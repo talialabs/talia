@@ -128,6 +128,8 @@ pub enum Command {
     Layout(&'static str),
     /// The keyboard to the next part of the window, or to the one before.
     FocusArea(bool),
+    /// The sheet of every shortcut.
+    ShortcutSheet,
     ChooseSnooze,
     Snooze(String, Preset),
     SnoozeForm(String),
@@ -865,6 +867,11 @@ impl Main {
                 offers.push(action(Command::FocusArea(back), title, &terms).keys(keys));
             }
         }
+        let terms = ["shortcuts", "keyboard", "keys", "help", "cheat sheet"];
+        offers.push(
+            action(Command::ShortcutSheet, "Show every shortcut", &terms)
+                .keys("layout.shortcutSheet"),
+        );
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",

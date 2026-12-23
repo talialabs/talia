@@ -172,8 +172,9 @@ const LOOKS: u32 = 20;
 
 /// What a version consists of: what `scripts/package.sh` packs, the second web
 /// app that docs/running.md says how to add, and what `scripts/release/assemble`
-/// adds to a download. `scripts/install` has the same list.
-const PARTS: [&str; 8] = [
+/// adds to a download. `scripts/install` has the same list. Of `scripts` only
+/// the file `install` is talia's.
+const PARTS: [&str; 9] = [
     "talia",
     "VERSION",
     "web",
@@ -182,6 +183,7 @@ const PARTS: [&str; 8] = [
     "LICENSE-upstream",
     "README.md",
     "THIRD-PARTY.txt",
+    "scripts",
 ];
 
 /// Whether `folder` is a version that `scripts/install` put there, whole or
@@ -219,7 +221,28 @@ fn other_than(parts: &[&str], folder: &Path) -> Option<PathBuf> {
         if !is_known || is_somebodys {
             return Some(entry.path());
         }
-        is_folder.then(|| other_than(&[], &entry.path())).flatten()
+        if !is_folder {
+            None
+        } else if name == "scripts" && parts.contains(&"scripts") {
+            other_than_the_installer(&entry.path())
+        } else {
+            other_than(&[], &entry.path())
+        }
+    })
+}
+
+/// The first thing in the `scripts` of a version that is not its installer.
+fn other_than_the_installer(scripts: &Path) -> Option<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(scripts) else {
+        return Some(scripts.to_owned());
+    };
+    entries.into_iter().find_map(|entry| {
+        let Ok(entry) = entry else {
+            return Some(scripts.to_owned());
+        };
+        let name = entry.file_name();
+        let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+        (!is_file || name != "install" && name != ".DS_Store").then(|| entry.path())
     })
 }
 
