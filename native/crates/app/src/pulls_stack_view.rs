@@ -8,8 +8,9 @@ use talia_native_client::commits::pulls::Check;
 use talia_native_client::issues::{ago, ago_millis};
 use talia_native_client::pull_breakdown::{Breakdown, Lines as Count};
 use talia_native_client::pull_list::{Entry, Label};
+use talia_native_client::pull_list_stack::{self, Doubt, Link};
 use talia_native_client::pull_review;
-use talia_native_client::pull_stack::{self, Doubt, Layer, Link};
+use talia_native_client::pull_stack::Layer;
 use talia_native_client::time::Millis;
 
 use crate::app::notices::Notice;
@@ -35,7 +36,7 @@ fn node(look: &Look, one: &Entry, size: f32) -> El {
         "merged" => node.fill(look.project(13)),
         "closed" => node.fill(look.faint),
         _ if one.is_draft => node.border(1.5, look.faint),
-        _ if pull_stack::blocks(one) => node.fill(look.failed),
+        _ if pull_list_stack::blocks(one) => node.fill(look.failed),
         _ if one.checks_state.as_deref() == Some("pending") => node.fill(look.waiting),
         _ => node.fill(look.done),
     }
@@ -263,6 +264,7 @@ pub(crate) fn overlays(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
         .open(true)
         .placement(Placement::Bottom)
         .label("Changed lines")
+        .min_width(0.0)
         .on_hover_tx(move |app: &mut App, on: bool, tx: &mut Tx| {
             hover(app, tx, |main, now| {
                 if on {
@@ -380,9 +382,9 @@ pub(crate) fn rail(look: &Look, one: &Entry, last: bool) -> El {
 
 /// The layers in a folded row, from the bottom up.
 fn chain(look: &Look, layers: &[&Entry]) -> El {
-    let worst = pull_stack::worst(layers).filter(|worst| pull_stack::blocks(worst));
+    let worst = pull_list_stack::worst(layers).filter(|worst| pull_list_stack::blocks(worst));
     let mut links = Vec::new();
-    for link in pull_stack::chain(layers) {
+    for link in pull_list_stack::chain(layers) {
         if !links.is_empty() {
             links.push(icon(&icons::FORWARD, 11.0).color(look.faint));
         }
@@ -412,18 +414,19 @@ pub(crate) fn stack(
     rows: impl FnOnce() -> Vec<El>,
 ) -> Option<El> {
     let bottom = *layers.first()?;
-    let worst = pull_stack::worst(layers)?;
+    let worst = pull_list_stack::worst(layers)?;
     let open = main.pulls.stacks.is_open(key);
     let count = layers.len();
     let drafts = layers.iter().all(|one| one.state == "open" && one.is_draft);
-    let color = if pull_stack::blocks(worst) {
+    let color = if pull_list_stack::blocks(worst) {
         look.waiting
     } else if drafts {
         look.faint
     } else {
         look.done
     };
-    let alike = { layers.iter() }.all(|one| pull_stack::rank(one) == pull_stack::rank(worst));
+    let alike =
+        { layers.iter() }.all(|one| pull_list_stack::rank(one) == pull_list_stack::rank(worst));
     let state = if drafts {
         let words = if count == 2 {
             "Both drafts".to_owned()
@@ -524,7 +527,7 @@ pub(crate) fn layers(look: &Look, main: &Main, now: i64) -> Option<[El; 2]> {
     let notice = shown.as_ref().and_then(|(_, doubt)| *doubt);
     let mut rows = vec![
         row()
-            .key("pull-stack-head")
+            .key("pull-layers-head")
             .h(28.0)
             .px(8.0)
             .gap(8.0)
@@ -548,7 +551,7 @@ pub(crate) fn layers(look: &Look, main: &Main, now: i64) -> Option<[El; 2]> {
             rows.push(
                 entry(
                     look,
-                    "pull-stack-retry".to_owned(),
+                    "pull-layers-retry".to_owned(),
                     "Retry stack refresh",
                     None,
                 )
@@ -599,11 +602,12 @@ pub(crate) fn layers(look: &Look, main: &Main, now: i64) -> Option<[El; 2]> {
 
 fn layer_row(look: &Look, from: &Entry, layer: &Layer) -> El {
     let current = layer.number == from.number;
-    let (sign, color, state) = match layer.state.as_str() {
-        "merged" => (&icons::MERGE, look.project(13), "Merged"),
-        "closed" => (&icons::PULL_REQUEST, look.failed, "Closed"),
-        _ if layer.is_draft => (&icons::PULL_REQUEST, look.muted, "Draft"),
-        _ => (&icons::PULL_REQUEST, look.done, "Open"),
+    let state = layer.state_words();
+    let (sign, color) = match state {
+        "Merged" => (&icons::MERGE, look.project(13)),
+        "Closed" => (&icons::PULL_REQUEST, look.failed),
+        "Draft" => (&icons::PULL_REQUEST, look.muted),
+        _ => (&icons::PULL_REQUEST, look.done),
     };
     let badge = if current {
         Some(match pull_review::term(&from.provider) {

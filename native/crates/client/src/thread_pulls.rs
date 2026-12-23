@@ -58,6 +58,7 @@ pub struct Snapshot {
 pub struct Stack {
     pub id: String,
     pub number: u64,
+    pub url: String,
     /// The branch the bottom layer goes into.
     pub base: String,
     /// Bottom to top.

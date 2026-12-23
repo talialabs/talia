@@ -1001,8 +1001,37 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: merging, arming or rebasing a whole stack. A layer offers only
-  switching its auto-merge off, by the stack's number, and nothing while queued.
+- A layer of a stack offers on its own only switching auto-merge off, by the
+  stack's number, and nothing while queued; the rest is done to the whole stack.
+
+The whole stack (`pull-stack`): `client/src/pull_stack.rs` (held against the
+web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
+`pull_stack_view.rs`, a card on the page of any of its layers; scenes
+`pull-stack*`.
+
+- The layers, the top one first, and "Merge stack": asks, naming every layer it
+  lands with the commit sent for it, the base, the method and what stays open
+  above. No button of the question answers within a double click; Return says no.
+- After the yes the pull request and the stack are read once more. Where either
+  differs from what was asked about, nothing is sent; where only the stack
+  changed, the question comes again. Upstream sends at once and leaves this to
+  the server, which checks the heads but not the base.
+- One request, never sent again by itself. Then each layer is said to be merged,
+  not merged or unknown, from the stack as read afterwards; what was not read is
+  unknown, also after a refusal.
+- While a request is on its way, or after an answer that leaves it open, nothing
+  is written to any pull request of that stack, on whichever page or project,
+  until the result is dismissed or a read shows it all done. It is kept by the
+  stack's address in `pull-stacks.json`, over a new pairing and a quit. Upstream
+  dims only the menu that sent it.
+- The question names the failing or running checks of this page's pull request,
+  says that the other layers' checks were not read, and marks a layer whose head
+  moved since it was last seen. An arming says that later commits are merged too.
+- A layer that is closed, a draft or without a commit, and commits on this page
+  that were not seen, dim the button and say why.
+- "Rebase stack" goes the same way: the question says the branches are rebased
+  from the bottom up and that a failing layer leaves the earlier ones rebased;
+  each layer is then said to have a new head, not to, or to be unknown.
 
 The rest of the web's menu is a row on the page (`pull-branch`): copy link,
 number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
@@ -3724,13 +3753,13 @@ Tried with the scripted server only.
 
 - `pulls_stack_view::standing` says the first that is so of the web app's words (`PullRequestRow.tsx`). The words on
   checks open the checks, read anew with `pullRequests.detail`.
-- `client/src/pull_stack.rs` folds the layers of one stack in one group into a row, and is held against upstream's
+- `client/src/pull_list_stack.rs` folds the layers of one stack in one group into a row, and is held against upstream's
   `clusterPullRequestStacks` and `chainLinks` (`pull_list.mjs`). The row speaks for its worst layer. A stack unfolds
   by itself once when one of its layers is chosen (`Main::follow_pull_rows`).
 - A layer that stands alone in its group has the mark "1/3", under which `pullRequests.stack` is listed; an answer
   stays while it is asked again, and says so when it may be old.
 
-- Until the host answers, the stack comes from the links of this server's threads (`pull_stack::saved` and `shown`, held
+- Until the host answers, the stack comes from the links of this server's threads (`pull_list_stack::saved` and `shown`, held
   against `savedPullRequestStack` and `pullRequestStackView`): the newest link that knows of the pull request decides,
   also that there is no stack.
 - The card over a size (`pulls_stack_view::overlays`) says what the lines are of: `pullRequests.changeBreakdown`, asked

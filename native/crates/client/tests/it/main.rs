@@ -1,5 +1,6 @@
 //! The client against the real server with a scripted `claude`.
 
+mod approval_text;
 mod comment_help;
 mod composer_tokens;
 mod device_settings;

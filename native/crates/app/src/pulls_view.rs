@@ -7,8 +7,8 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, Label, ListState, Sort};
+use talia_native_client::pull_list_stack::{self, Item};
 use talia_native_client::pull_query::Filters;
-use talia_native_client::pull_stack::{self, Item};
 
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
@@ -726,7 +726,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     }
     for group in &groups {
         rows.extend(head(look, group));
-        for item in pull_stack::folded(&group.entries) {
+        for item in pull_list_stack::folded(&group.entries) {
             match item {
                 Item::Row(one) => rows.push(whole(look, main, one, now, None)),
                 Item::Stack { key, layers } => {

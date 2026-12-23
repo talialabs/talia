@@ -10,7 +10,8 @@ use talia_native_client::commits::pulls::{self, Check, Detail};
 use talia_native_client::issues;
 use talia_native_client::pull_breakdown::{BREAKDOWN, Breakdown};
 use talia_native_client::pull_list::Entry;
-use talia_native_client::pull_stack::{self, Doubt, Stack, key_of};
+use talia_native_client::pull_list_stack::{self, Doubt, key_of};
+use talia_native_client::pull_stack::Stack;
 use talia_native_client::time::Millis;
 
 use super::Main;
@@ -232,11 +233,11 @@ impl Main {
         let read = self.pulls.stacks.layers(entry);
         let threads = self.view.shell.threads.iter();
         let links = threads.flat_map(|thread| thread.pulls.iter());
-        pull_stack::shown(
+        pull_list_stack::shown(
             read.and_then(|read| read.data.as_ref()),
             read.is_some_and(|read| read.error.is_some()),
             read.is_some_and(|read| read.loading),
-            || pull_stack::saved(links, &entry.host, &entry.repository, entry.number),
+            || pull_list_stack::saved(links, &entry.host, &entry.repository, entry.number),
         )
     }
 
