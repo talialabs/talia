@@ -49,15 +49,14 @@ impl From<ReadError> for Refused {
 impl From<DispatchError> for Refused {
     fn from(error: DispatchError) -> Self {
         let departed = matches!(error, DispatchError::ThreadMoved { departed: true, .. });
-        let mut messages = vec![error.to_string()];
-        let mut cause = std::error::Error::source(&error);
-        while let Some(error) = cause {
-            messages.push(error.to_string());
-            cause = error.source();
-        }
-        let told = talia_rules::dispatch_error_message(messages.iter().map(String::as_str));
+        // Upstream words only the orchestrator's own refusals here, so a
+        // database that refused is not told beyond the failed command.
+        let told = match talia_rules::sqlite_error_message(&error) {
+            Some(_) => None,
+            None => talia_rules::user_facing_error(&error),
+        };
         Self {
-            message: told.unwrap_or(&messages[0]).to_owned(),
+            message: told.unwrap_or_else(|| error.to_string()),
             departed,
         }
     }

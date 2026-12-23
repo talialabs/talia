@@ -232,7 +232,8 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
             look,
             format!("+{} −{} · {files}", detail.additions, detail.deletions),
         ))
-        .children(crate::pull_ask_view::actions(look, main, detail));
+        .children(crate::pull_ask_view::actions(look, main, detail))
+        .children(crate::pull_branch_view::more(look, main, page, detail));
 
     let description = card(look)
         .children(crate::pull_edit_view::description(look, main, detail))

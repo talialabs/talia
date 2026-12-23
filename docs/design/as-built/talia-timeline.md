@@ -52,9 +52,31 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
 
 ## Folding
 
-Only for a client that asks. `FOLDING` in `fold.rs` turns all of it off; the
-tests of folds then pass without looking, and `folding_is_on` fails to say so.
-A linked environment is answered whole, as upstream (`talia-thread-stream.md`).
+Only for a client that asks. A linked environment is answered whole, as upstream (`talia-thread-stream.md`).
+
+### To turn it off in a hurry
+
+Two lines of `crates/talia-timeline/src/fold.rs`, and nothing else:
+
+```rust
+pub const FOLDING: bool = false;            // was true
+!std::hint::black_box(FOLDING),             // in the test `folding_is_on`, was without the `!`
+```
+
+The tests of folds then pass without looking. Tried once, on 2026-12-23: the four
+crates compile, the tests and clippy of `talia-timeline` and `talia-thread-stream`
+pass, and all 1,214 requests and subscriptions of the recordings of folds get
+byte for byte what the server before folds (`91aa1e498`) sent. One differs: the
+imported messages up to the plan, which that server left out (fixed along with
+folds, and not part of the switch).
+
+An app that is open meanwhile loses nothing. A fold it still shows asks with its
+old place and gets ordinary older pages, at most five in the recordings (958 old
+places). For a fold of work it takes the rows it needs from them; for a fold of a
+turn it reads the thread once more without folds, by itself. Seen in the unmodified
+web app, with the server exchanged under two open pages.
+
+### How it folds
 
 - More than 150 rows of finished work of one run, attempt and stretch between two
   user messages fold. With turns, so do the replies, subagents and checkpoints
@@ -103,6 +125,22 @@ A known limit: each page of an opened fold reads the fold's whole range again
 (`opened_near`), where upstream walks back 152 rows at a time. In one turn of 10,000
 rows a page took 42 to 54 ms with folded work and 59 to 83 ms with folded turns, all
 66 of them 1.5 and 3.9 s (`what_a_long_fold_costs`). Ordinary turns do not feel it.
+
+### Threads imported from the old format
+
+They never fold, in upstream neither: a converted row has no run, and only
+messages are converted, no work. They open with 500 rows and go back in pages of up
+to 1,000 rows; the app itself hides what was said on the way. Turns after the import
+fold like any other. The same holds for a thread imported from an agent's own
+session, also with its thoughts. Unlike a native row a converted one has
+
+- no run, attempt, node or provider id: a thread has no run at all until it goes on;
+- the id `migration:v1:turn-item:<message id>` and the places 1, 2, 3, … by time and
+  then id, where a real run counts from a million times its number;
+- the old message's times, and the status `completed`, or `interrupted` if the
+  message was still being written.
+
+The thread is made by `system` on the `server` and has `historyOrigin: "v1_import"`.
 
 ## What surprised
 

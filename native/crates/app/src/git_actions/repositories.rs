@@ -105,6 +105,7 @@ pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
     };
     let scrim = el()
         .key("repositories-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

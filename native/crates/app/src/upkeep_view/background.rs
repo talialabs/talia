@@ -4,7 +4,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 
-use super::{Field, back_to, edited, input_events, locked, policy, section};
+use super::{Field, back_to, edited, for_all, input_events, locked, policy, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
@@ -65,6 +65,8 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .flatten()
         .map(|control| locked(control, why.as_deref()))
         .collect();
+    let reset = reset.filter(|_| main.settings_scope().is_none());
+    let controls = for_all(look, main, "backgroundActivity", controls);
     let profile = setting(look, "Background activity", &about, reset, controls).help(
         "This shared policy gates background work such as Git refreshes and provider health \
              probes after their individual intervals elapse.",
@@ -92,8 +94,13 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         "Keep awake while agents work",
         "Stop the computer from going to sleep while agents are working, and let it sleep once \
          they finish. Closing a laptop lid still puts it to sleep.",
-        reset,
-        vec![locked(control, awake_why.as_deref())],
+        reset.filter(|_| main.settings_scope().is_none()),
+        for_all(
+            look,
+            main,
+            "keepAwakeWhileAgentsWork",
+            vec![locked(control, awake_why.as_deref())],
+        ),
     );
     // A policy that arrives while the dialog is open closes it.
     if main.background_dialog_open() && why.is_none() {

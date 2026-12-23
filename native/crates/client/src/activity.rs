@@ -108,6 +108,7 @@ impl Store {
     /// # Errors
     /// When a new one cannot be written.
     pub fn activity_client(&self, fresh: impl FnOnce() -> String) -> io::Result<String> {
+        let _held = self.hold_choices()?;
         let path = self.folder().join(FILE);
         if let Ok(kept) = std::fs::read_to_string(&path)
             && !kept.trim().is_empty()
@@ -115,8 +116,7 @@ impl Store {
             return Ok(kept.trim().to_owned());
         }
         let id = fresh();
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(path, &id)?;
+        self.put_file(FILE, id.as_bytes())?;
         Ok(id)
     }
 }

@@ -92,9 +92,62 @@ const noted = {
 const lettered = { stop: noted, marked: web.letterStopNotes(noted).byExcerpt.map((lines) =>
   lines.map((one) => ({ line: one.line, markers: one.markers.map((mark) => mark.marker) }))) };
 
+// What "a question of this stop" hands to a thread (`buildAskAboutGuideStopHandoff`).
+const asking = execFileSync(
+  "git",
+  ["-C", process.env.TALIA_UPSTREAM, "show", `${WEB}:apps/web/src/components/pullRequest/pullRequestDetail.logic.ts`],
+  { encoding: "utf8", maxBuffer: 1 << 28 },
+);
+const piece = (pattern) => {
+  const found = asking.match(pattern);
+  if (!found) throw new Error(`no ${pattern}`);
+  return found[0].replace(/^export /, "") + "\n";
+};
+const fn = (name) => piece(new RegExp(`^(export )?function ${name}\\b[\\s\\S]*?\\n}\\n`, "m"));
+const handing = [
+  // What the made-up cases need of the shared string helpers: they are plain ASCII.
+  "const graphemeCutIndex = (characters, end) => end;",
+  "const trimCutPrefix = (prefix) => prefix.trimEnd();",
+  'const terminologyForUrl = () => ({ singular: "pull request" });',
+  piece(/^const FINDING_BODY_MAX_LENGTH = .*;$/m),
+  piece(/^const ANSWER_INSTRUCTIONS = \[[\s\S]*?\n\];$/m),
+  ...["bounded", "boundedField", "pullRequestContextComment", "buildAskAboutGuideStopHandoff"].map(fn),
+  "export { buildAskAboutGuideStopHandoff };",
+].join("\n");
+const second = mkdtempSync(join(tmpdir(), "pull-guide-"));
+writeFileSync(join(second, "asking.ts"), handing);
+const hand = await import(join(second, "asking.ts"));
+rmSync(second, { recursive: true });
+
+const pull = {
+  number: 52,
+  title: "Keep the lamp\nlit",
+  url: "https://github.com/acme/lamp/pull/52",
+  headBranch: "feat/wick",
+  baseBranch: "main",
+  state: "open",
+  isDraft: false,
+};
+const asks = [
+  [0, "The lock  is\ttaken late", "  It is taken after the read.\n", "Is the race real? ", [
+    ["src/a.rs", "new", 10, 14], ["src/b.rs", "old", 3, 3]], " Why not take it first? "],
+  [3, "Words only", "Nothing shown.", null, [], ""],
+  [1, "Long", `${"wick ".repeat(400)}end`, `${"oil ".repeat(400)}`, [["a", "new", 1, 2]],
+    `${"horn ".repeat(300)}?`],
+].map(([index, title, summary, attention, excerpts, question]) => {
+  const stop = {
+    index,
+    title,
+    summary,
+    attention,
+    excerpts: excerpts.map(([path, side, start, end]) => ({ path, side, start, end })),
+  };
+  return { stop, question, handoff: hand.buildAskAboutGuideStopHandoff({ ...pull, stop, question }) };
+});
+
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/pull_guide.json", import.meta.url),
-  `${JSON.stringify({ stops, steps, rows, excerpts, lettered })}\n`,
+  `${JSON.stringify({ stops, steps, rows, excerpts, lettered, pull, asks })}\n`,
 );
 console.log(stops.length, steps.length, stops.map((one) => one.subline));
