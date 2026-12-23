@@ -5,8 +5,10 @@
 //! Upstream: `stageLatest` in `cloud/selfUpdate.ts`.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::Value;
+use talia_prims::timeout;
 
 use crate::command::{self, APPS};
 use crate::fetch::{self, Fetch};
@@ -19,6 +21,9 @@ use crate::{Around, Install, Refused, Service, waiting};
 
 /// What a talia is called with for the version its server says (`serverVersion`).
 pub const SPEAKS: [&str; 2] = ["service", "server-version"];
+
+/// How long somebody who pressed waits for GitHub.
+const SOON: Duration = Duration::from_secs(10);
 
 /// The release that this program is of, if it can update itself at all: a
 /// version that `scripts/install` put there from a release, on a machine that
@@ -62,6 +67,12 @@ pub(crate) fn forbidden(around: &Around, channel: Channel) -> Option<String> {
     if !policy.is_object() || updates["mode"] == "off" {
         return Some(manages);
     }
+    if !updates["feedUrl"].is_null() {
+        // A mirror of its own, which has no talia.
+        return Some(format!(
+            "{manages} They come from an address of its own, where talia does not look."
+        ));
+    }
     (updates["allowNightly"] == false && channel != Channel::Stable)
         .then(|| format!("{manages} Only stable releases can be installed."))
 }
@@ -79,15 +90,53 @@ pub(crate) async fn service(around: &Around) -> Result<(Service<'_>, Install), R
     Ok((service, options))
 }
 
-/// The version that waits and is newer than this program.
+/// What a newer release has to be newer than: this program, which is `own`, and
+/// the installed version, which somebody can have changed without a restart.
+/// None: that is not a release.
+fn current(around: &Around, own: &str) -> Option<String> {
+    let installed = around.release_in(&around.installed_folder()?)?;
+    let is_newer = release::compare(&installed, own).is_gt();
+    Some(if is_newer { installed } else { own.to_owned() })
+}
+
+/// The version that waits and is newer than what is here.
 pub(crate) fn newer(around: &Around) -> Option<waiting::Release> {
     let own = own_release(around)?;
     if forbidden(around, Channel::of(own)).is_some() {
         return None;
     }
+    let current = current(around, own)?;
     waiting::there(around).filter(|there| {
-        release::compare(&there.version, own).is_gt()
+        release::compare(&there.version, &current).is_gt()
             && Channel::of(&there.version) == Channel::of(own)
+    })
+}
+
+/// Nothing waits any more, unless somebody else has the lock.
+pub(crate) fn throw_away(around: &Around) -> Result<(), Refused> {
+    let lock = command::lock(around)?;
+    waiting::remove(around, &lock)
+        .map_err(|error| Refused(format!("Could not remove an old package: {error}")))
+}
+
+/// Whether GitHub says that `waits` is no release any more: the newest one of
+/// its channel is older, or there is none. False also when it does not answer.
+pub(crate) async fn is_withdrawn(around: &Around, waits: &waiting::Release) -> bool {
+    let ask = Fetch::ahead(around.home.join(".talia"));
+    let Ok(github) = GitHub::new(around, None) else {
+        return false;
+    };
+    let newest = fetch::newest(&ask, around, &github, Channel::of(&waits.version));
+    match timeout(&*around.clock, SOON, newest).await {
+        Some(Ok(found)) => is_older(found.version(), waits),
+        Some(Err(missing)) => missing.is_none,
+        None => false,
+    }
+}
+
+fn is_older(newest: Option<&str>, waits: &waiting::Release) -> bool {
+    newest.is_some_and(|newest| {
+        release::is_exact(newest) && release::compare(newest, &waits.version).is_lt()
     })
 }
 
@@ -111,24 +160,31 @@ pub(crate) async fn look(
 
     let ask = Fetch::ahead(options.base_dir.clone());
     let github = GitHub::new(around, None).map_err(Refused)?;
-    let found = fetch::newest(&ask, around, &github, channel).await?;
-    let version = found.version().unwrap_or_default();
-    let there = newer(around);
-    // One that was installed at a terminal meanwhile, or that is of another
-    // channel, only takes room.
+    let found = match fetch::newest(&ask, around, &github, channel).await {
+        Ok(found) => Some(found),
+        Err(missing) if missing.is_none => None,
+        Err(missing) => return Err(missing.why),
+    };
+    let mut there = newer(around);
+    if let Some(waits) = &there {
+        let is_withdrawn = found
+            .as_ref()
+            .is_none_or(|found| is_older(found.version(), waits));
+        if is_withdrawn || waiting::package(around, waits).await.is_err() {
+            there = None;
+        }
+    }
+    // One that was withdrawn or is not whole, that was installed at a terminal
+    // meanwhile, or that is of another channel.
     if there.is_none() && waiting::there(around).is_some() {
-        let lock = command::lock(around)?;
-        waiting::remove(around, &lock)
-            .map_err(|error| Refused(format!("Could not remove an old package: {error}")))?;
+        throw_away(around)?;
     }
-    let newest = there.as_ref().map_or(own, |there| &there.version);
-    if !release::is_exact(version) || release::compare(version, own).is_le() {
-        return Ok(there);
-    }
-    let is_whole = there
-        .as_ref()
-        .is_some_and(|there| waiting::package(around, there).is_ok());
-    if is_whole && release::compare(version, newest).is_le() {
+    let (Some(found), Some(current)) = (found, current(around, own)) else {
+        return Ok(None);
+    };
+    let version = found.version().unwrap_or_default();
+    let newest = there.as_ref().map_or(&current, |there| &there.version);
+    if !release::is_exact(version) || release::compare(version, newest).is_le() {
         return Ok(there);
     }
     let mark = fetch::mark(&found);
@@ -158,17 +214,16 @@ pub(crate) async fn look(
         }
     };
     let checked = around.check_database(&options.base_dir, &package).await;
-    if let Err(why) = checked {
-        *refused = Some(mark);
-        return Err(why);
+    if let Err(unfit) = checked {
+        if unfit.for_good {
+            *refused = Some(mark);
+        }
+        return Err(unfit.why);
     }
-    let release = waiting::Release {
-        version: version.to_owned(),
-        speaks: says(around, &package).await.unwrap_or(speaks.to_owned()),
-    };
-    waiting::keep(around, &package, &release, &staging.lock)
-        .map_err(|error| Refused(format!("Could not keep talia {version}: {error}")))?;
-    Ok(Some(release))
+    let speaks = says(around, &package).await.unwrap_or(speaks.to_owned());
+    let kept = waiting::keep(around, &package, (version, speaks), &staging.lock).await;
+    kept.map(Some)
+        .map_err(|error| Refused(format!("Could not keep talia {version}: {error}")))
 }
 
 /// What the server of the package will say it is, which a client waits for.

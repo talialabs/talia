@@ -3,6 +3,7 @@
 //! The scripted `systemd-run` only notes what it should run: [`outside`] is that
 //! program.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -113,6 +114,10 @@ impl Drop for Server {
 
 impl Server {
     async fn with(machine: &Machine, around: Around, serves: bool) -> Self {
+        Self::with_data(machine, machine.base_dir(), around, serves).await
+    }
+
+    async fn with_data(machine: &Machine, data: PathBuf, around: Around, serves: bool) -> Self {
         let (over, waits) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
         let clock = Arc::new(Hours {
             system: SystemClock::new(),
@@ -125,8 +130,8 @@ impl Server {
             options: ServerOptions {
                 host: Some("127.0.0.1".to_owned()),
                 port: machine.port,
-                base_dir: machine.base_dir(),
-                state_dir: machine.base_dir().join("userdata"),
+                state_dir: data.join("userdata"),
+                base_dir: data,
                 cwd: machine.home().to_owned(),
                 static_dir: None,
                 no_browser: true,
@@ -234,11 +239,59 @@ async fn finish(machine: &Machine, id: &str) -> Result<String, String> {
     done.map_err(|why| why.to_string())
 }
 
+/// As systemd runs it: again after an error, five times in all.
 async fn outside(machine: &Machine) -> Result<String, String> {
     let id = handed(machine).await;
-    let done = finish(machine, &id).await;
-    machine.set("updater", "ActiveState=inactive\n");
+    let mut done = finish(machine, &id).await;
+    for _ in 1..5 {
+        if done.is_err() {
+            done = finish(machine, &id).await;
+        }
+    }
+    is_over(machine);
     done
+}
+
+/// Systemd has the program outside no more, and launchd neither.
+fn is_over(machine: &Machine) {
+    machine.set("updater", "ActiveState=inactive\n");
+    let _ = std::fs::remove_file(machine.bin().join("update-job"));
+}
+
+/// Somebody has pressed, and nobody has done it yet. Gives the id.
+async fn pressed(machine: &Machine, server: &Server) -> String {
+    let pressing = async {
+        let _ = server.press().await;
+        panic!("nobody does it");
+    };
+    tokio::select! {
+        () = pressing => String::new(),
+        id = handed(machine) => id,
+    }
+}
+
+/// The journal of a program outside that was killed.
+fn leave(machine: &Machine, status: &str, migration: Option<u32>) {
+    let mut record = journal(machine);
+    let state = machine.base_dir().join("userdata");
+    let ready = ["last-ready", "server-runtime.json"]
+        .map(|name| std::fs::read_to_string(state.join(name)).ok());
+    record["status"] = json!(status);
+    if status != "pending" {
+        record["begun"] = json!({
+            "before": apps(machine).join("1111111").canonicalize().unwrap(),
+            "migration": migration, "copies": [], "lastReady": ready,
+        });
+    }
+    std::fs::write(state.join("self-update.json"), record.to_string()).unwrap();
+}
+
+/// Makes a version of this release the installed one.
+fn install(machine: &Machine, commit: &str, version: &str, migration: u32) {
+    let folder = apps(machine).join(commit);
+    of_release(&package_with(&folder, commit, migration), version);
+    std::fs::remove_file(app(machine)).unwrap();
+    std::os::unix::fs::symlink(folder, app(machine)).unwrap();
 }
 
 fn journal(machine: &Machine) -> Value {
@@ -265,8 +318,12 @@ async fn machine() -> Machine {
     machine
 }
 
-fn stages() -> [Value; 2] {
-    ["downloading", "installing"].map(|stage| json!({ "type": "progress", "stage": stage }))
+/// Of the last update: a client that loses the connection knows it by them.
+fn stages(machine: &Machine) -> [Value; 2] {
+    let id = journal(machine)["id"].clone();
+    ["downloading", "installing"].map(|stage| {
+        json!({ "type": "progress", "stage": stage, "updateId": id, "targetVersion": SPEAKS })
+    })
 }
 
 #[tokio::test]
@@ -322,7 +379,7 @@ async fn a_newer_release_is_fetched_ahead_offered_and_installed_by_a_press() {
     let (seen, done) = server.update(&machine).await;
     done.unwrap();
     let id = journal(&machine)["id"].clone();
-    assert_eq!(seen[..2], stages());
+    assert_eq!(seen[..2], stages(&machine));
     assert_eq!(
         seen[2..],
         [
@@ -452,7 +509,7 @@ async fn one_that_dies_at_its_start_makes_room_and_the_person_reads_why() {
     machine.set("bad-version", "2222222");
     machine.set("journal", "it is broken\n");
     let (seen, _) = server.update(&machine).await;
-    assert_eq!(seen[..2], stages());
+    assert_eq!(seen[..2], stages(&machine));
     assert_eq!(installed(&machine), "1111111");
     assert_eq!(count(&machine, "restart talia.service"), 2);
     assert_eq!(last_migration(&state(&machine)).unwrap(), Some(HEAD));
@@ -469,11 +526,8 @@ async fn one_that_dies_at_its_start_makes_room_and_the_person_reads_why() {
             && why.ends_with("The version before runs again."),
         "{why}"
     );
-    // The program outside, started once more, has nothing left to do but that.
-    let id = outcome["id"].as_str().unwrap();
-    std::fs::remove_file(machine.bin().join("bad-version")).unwrap();
-    finish(&machine, id).await.unwrap();
-    assert_eq!(installed(&machine), "1111111");
+    // Upstream's own version, which it is a server for, is no version of talia.
+    assert!(!why.contains(SPEAKS), "{why}");
 }
 
 #[tokio::test]
@@ -500,7 +554,7 @@ async fn one_that_never_gets_ready_makes_room_with_its_database() {
     let outcome = Server::of(&machine).await.updates().outcome().unwrap();
     assert_eq!(outcome["status"], "rolled-back");
     let why = outcome["reason"].as_str().unwrap();
-    assert!(why.contains("It was not ready in half an hour."), "{why}");
+    assert!(why.contains("It was not ready in 27 minutes."), "{why}");
 }
 
 /// A newer version can have a part that this one does not know. Going forward
@@ -528,48 +582,20 @@ async fn a_program_outside_that_was_killed_goes_on() {
         let machine = machine().await;
         let server = Server::of(&machine).await;
         server.hour().await;
-        let (pressed, id) = tokio::join!(
-            async {
-                tokio::select! {
-                    _ = server.press() => panic!("nobody does it"),
-                    () = async { while !machine.bin().join("noted").exists() { tokio::task::yield_now().await } } => {}
-                }
-            },
-            async {
-                let id = handed(&machine).await;
-                machine.set("noted", "");
-                id
-            }
-        );
-        let () = pressed;
-        let mut record = journal(&machine);
-        let before = app(&machine).canonicalize().unwrap();
-        if killed != "pending" {
-            let state = machine.base_dir().join("userdata");
-            let ready = ["last-ready", "server-runtime.json"]
-                .map(|name| std::fs::read_to_string(state.join(name)).ok());
-            record["begun"] = json!({
-                "before": before, "migration": null, "copies": [], "lastReady": ready,
-            });
-            record["status"] = json!("begun");
-        }
-        if killed.starts_with("installed") {
-            record["status"] = json!("installed");
-            let new = apps(&machine).join("2222222");
-            of_release(&package(&new, "2222222"), "0.2.0");
+        let id = pressed(&machine, &server).await;
+        let (status, is_bad) = match killed {
+            "installed-and-bad" => ("installed", true),
+            status => (status, false),
+        };
+        leave(&machine, status, None);
+        if status == "installed" {
+            install(&machine, "2222222", "0.2.0", HEAD);
             // Which this version does not know.
-            for folder in [new, apps(&machine).join(".waiting/package")] {
-                std::fs::write(folder.join("a-new-part"), "x").unwrap();
-            }
-            std::fs::remove_file(app(&machine)).unwrap();
-            std::os::unix::fs::symlink("talia-apps/2222222", app(&machine)).unwrap();
+            std::fs::write(apps(&machine).join("2222222/a-new-part"), "x").unwrap();
         }
-        let is_bad = killed.ends_with("bad");
         if is_bad {
             machine.set("bad-version", "2222222");
         }
-        let path = machine.base_dir().join("userdata/self-update.json");
-        std::fs::write(path, record.to_string()).unwrap();
 
         finish(&machine, &id).await.unwrap();
         let (version, status) = match is_bad {
@@ -583,12 +609,353 @@ async fn a_program_outside_that_was_killed_goes_on() {
         assert!(running.contains("SubState=running"), "{killed}: {running}");
         // Once more: it is over.
         let starts = count(&machine, "restart talia.service");
-        if !is_bad {
+        assert_eq!(finish(&machine, &id).await.unwrap(), NOTHING);
+        assert_eq!(count(&machine, "restart talia.service"), starts);
+    }
+}
+
+/// The same with a database that the new version changes, which the way back
+/// has to undo by what the journal says of the time before.
+#[tokio::test]
+async fn a_way_back_after_an_interruption_brings_the_database_back() {
+    for killed in [
+        "begun",
+        "installed",
+        "going-back",
+        "going-back-with-database",
+    ] {
+        let mut machine = fetch::machine().await;
+        let state = state(&machine);
+        database(&state, HEAD - 1).await;
+        let folder = tempfile::tempdir().unwrap();
+        of_release(&package_with(folder.path(), "2222222", HEAD), "0.2.0");
+        hub_with("0.2.0", packed(folder.path(), "talia-linux-x64")).serve(&mut machine);
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        let id = pressed(&machine, &server).await;
+        let status = match killed {
+            "going-back-with-database" => "going-back",
+            status => status,
+        };
+        leave(&machine, status, Some(HEAD - 1));
+        machine.set("bad-version", "2222222");
+        let migrated = machine.bin().join("migrated");
+        std::fs::create_dir(&migrated).unwrap();
+        database(&StateDir::new(&migrated), HEAD).await;
+        if killed == "begun" {
+            // Killed before the new version was there: that changes it later.
+            machine.set("migrated/number", &HEAD.to_string());
+        } else {
+            install(&machine, "2222222", "0.2.0", HEAD);
+        }
+        if ["installed", "going-back"].contains(&killed) {
+            let data = machine.base_dir().join("userdata");
+            let copy = data.join(format!("statev2.sqlite.before-{HEAD}"));
+            std::fs::rename(state.database(), copy).unwrap();
+            std::fs::copy(migrated.join("statev2.sqlite"), state.database()).unwrap();
+            assert_eq!(last_migration(&state).unwrap(), Some(HEAD));
+        }
+        if killed != "begun" {
+            std::fs::remove_dir_all(migrated).unwrap();
+        }
+        if status == "going-back" {
+            machine.set("state", "ActiveState=inactive\n");
+        }
+
+        finish(&machine, &id).await.unwrap();
+        assert_eq!(journal(&machine)["status"], "rolled-back", "{killed}");
+        assert_eq!(installed(&machine), "1111111", "{killed}");
+        assert_eq!(last_migration(&state).unwrap(), Some(HEAD - 1), "{killed}");
+        let running = std::fs::read_to_string(machine.bin().join("state")).unwrap();
+        assert!(running.contains("SubState=running"), "{killed}: {running}");
+    }
+}
+
+const NOTHING: &str = "There is nothing to finish.\n";
+
+/// Lets the way back fail once, or always.
+#[tokio::test]
+async fn a_way_back_that_fails_is_tried_again_and_ends_with_a_talia_that_was_started() {
+    for once in [true, false] {
+        let machine = machine().await;
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        let id = pressed(&machine, &server).await;
+        machine.set("bad-version", "2222222");
+        machine.set("at-stop", "rm -f \"$here/python3\"\n");
+        let python = machine.bin().join("python3");
+        let real = std::fs::read_link(&python).unwrap();
+        let why = finish(&machine, &id).await.unwrap_err();
+        assert!(why.contains("needs python3"), "{why}");
+        assert_eq!(journal(&machine)["status"], "going-back");
+        // Without it nothing is stopped once more.
+        let stops = count(&machine, "stop talia.service");
+        finish(&machine, &id).await.unwrap_err();
+        assert_eq!(count(&machine, "stop talia.service"), stops);
+
+        if once {
+            std::fs::remove_file(machine.bin().join("at-stop")).unwrap();
+            std::os::unix::fs::symlink(&real, &python).unwrap();
             let said = finish(&machine, &id).await.unwrap();
-            assert_eq!(said, "There is nothing to finish.\n");
-            assert_eq!(count(&machine, "restart talia.service"), starts);
+            assert_eq!(said, "The version before runs again.\n");
+            assert_eq!(installed(&machine), "1111111");
+            assert_eq!(journal(&machine)["status"], "rolled-back");
+            assert_eq!(finish(&machine, &id).await.unwrap(), NOTHING);
+            continue;
+        }
+        for _ in 2..4 {
+            finish(&machine, &id).await.unwrap_err();
+        }
+        let starts = count(&machine, "restart talia.service");
+        finish(&machine, &id).await.unwrap();
+        let outcome = server.updates().outcome().unwrap();
+        assert_eq!(outcome["status"], "failed");
+        let why = outcome["reason"].as_str().unwrap();
+        assert!(why.contains("That was tried 5 times."), "{why}");
+        assert_eq!(count(&machine, "restart talia.service"), starts + 1);
+        assert_eq!(finish(&machine, &id).await.unwrap(), NOTHING);
+    }
+}
+
+/// A new version runs, badly, and nobody could go back from it.
+#[tokio::test]
+async fn without_python_nothing_is_stopped_for_a_way_back() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let id = pressed(&machine, &server).await;
+    leave(&machine, "installed", None);
+    install(&machine, "2222222", "0.2.0", HEAD);
+    machine.set("bad-version", "2222222");
+    std::fs::remove_file(machine.bin().join("python3")).unwrap();
+    finish(&machine, &id).await.unwrap_err();
+    assert_eq!(count(&machine, "stop talia.service"), 0);
+    assert_eq!(journal(&machine)["status"], "installed");
+}
+
+#[tokio::test]
+async fn a_version_that_cannot_be_started_makes_room() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    machine.set("unstartable", "2222222");
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "1111111");
+    let outcome = Server::of(&machine).await.updates().outcome().unwrap();
+    assert_eq!(outcome["status"], "rolled-back");
+    let why = outcome["reason"].as_str().unwrap();
+    assert!(why.contains("it cannot be started"), "{why}");
+}
+
+/// The machine went down on the way back, and the new version starts with it.
+#[tokio::test]
+async fn no_server_says_that_the_version_before_runs_when_it_is_another() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    pressed(&machine, &server).await;
+    leave(&machine, "going-back", None);
+    let before = server.updates().outcome().unwrap();
+    assert_eq!(before["status"], "rolled-back");
+    install(&machine, "2222222", "0.2.0", HEAD);
+    let outcome = Server::of(&machine).await.updates().outcome().unwrap();
+    assert_eq!(outcome["status"], "failed");
+    let why = outcome["reason"].as_str().unwrap();
+    assert!(why.ends_with("Now talia 0.2.0 runs."), "{why}");
+}
+
+#[tokio::test]
+async fn an_update_that_is_over_or_of_another_id_is_not_done_again() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let id = pressed(&machine, &server).await;
+    assert_eq!(finish(&machine, "another-id").await.unwrap(), NOTHING);
+    assert_eq!(journal(&machine)["status"], "pending");
+
+    // Went back, and then somebody installed a newer version in a terminal.
+    leave(&machine, "rolled-back", None);
+    install(&machine, "3333333", "0.3.0", HEAD);
+    let calls = machine.calls().len();
+    assert_eq!(finish(&machine, &id).await.unwrap(), NOTHING);
+    let changes = |call: &String| !call.contains("show");
+    assert!(!machine.calls()[calls..].iter().any(changes));
+
+    // The same while it was not over.
+    for status in ["begun", "installed", "going-back"] {
+        leave(&machine, status, None);
+        let said = finish(&machine, &id).await.unwrap();
+        assert!(said.starts_with("Another version was installed"), "{said}");
+        assert_eq!(journal(&machine)["status"], "failed", "{status}");
+        assert_eq!(installed(&machine), "3333333", "{status}");
+        assert!(!machine.calls()[calls..].iter().any(changes));
+    }
+}
+
+#[tokio::test]
+async fn a_second_program_outside_leaves_the_journal_of_the_first_alone() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let id = pressed(&machine, &server).await;
+    let lock = std::fs::File::open(apps(&machine).join(".lock")).unwrap();
+    lock.lock().unwrap();
+    for status in ["begun", "installed", "going-back"] {
+        leave(&machine, status, None);
+        finish(&machine, &id).await.unwrap_err();
+        assert_eq!(journal(&machine)["status"], status);
+    }
+    drop(lock);
+    leave(&machine, "begun", None);
+    let (first, second) = tokio::join!(finish(&machine, &id), finish(&machine, &id));
+    first.unwrap();
+    // It had no turn, or came after the first.
+    assert!(second.is_err() || second == Ok(NOTHING.to_owned()));
+    assert_eq!(journal(&machine)["status"], "committed");
+    assert_eq!(count(&machine, "restart talia.service"), 1);
+}
+
+/// 0.1.0 runs, and somebody has installed 0.3.0 without a restart.
+#[tokio::test]
+async fn a_press_never_brings_an_older_version_than_the_installed_one() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let id = pressed(&machine, &server).await;
+    let own = around(&machine);
+    install(&machine, "3333333", "0.3.0", HEAD);
+    finish(&machine, &id).await.unwrap();
+    is_over(&machine);
+    assert_eq!(installed(&machine), "3333333");
+    let why = journal(&machine);
+    assert_eq!(why["status"], "failed");
+    assert_eq!(
+        why["reason"],
+        "talia 0.2.0 is not newer than the installed version."
+    );
+    assert_eq!(count(&machine, "restart talia.service"), 0);
+
+    // Neither is it offered, by the one that runs or by its next start.
+    let again = Server::with(&machine, own.clone(), true).await;
+    assert_eq!(again.says(), None);
+    while server.says().is_some() {
+        tokio::task::yield_now().await;
+    }
+    server.hour().await;
+    assert!(!waiting(&machine));
+    // One of another channel is not, either.
+    for (version, is_offered) in [("0.4.0-nightly.20261223.1", false), ("0.4.0", true)] {
+        let about = json!({ "version": version, "speaks": SPEAKS, "files": {} });
+        let folder = apps(&machine).join(".waiting");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("release.json"), about.to_string()).unwrap();
+        let next = Server::with(&machine, own.clone(), true).await;
+        assert_eq!(next.says().is_some(), is_offered, "{version}");
+    }
+}
+
+/// Its makers took 0.2.0 back while it waited here.
+#[tokio::test]
+async fn a_withdrawn_release_is_neither_offered_nor_installed() {
+    let older = fetch::hub("0.1.0").pages.remove(0);
+    for after in [older, json!([])] {
+        let withdrawn = |looks: usize| {
+            let mut hub = hub("0.2.0");
+            let there = hub.pages[0].clone();
+            hub.pages = vec![there; looks];
+            hub.pages.push(after.clone());
+            hub
+        };
+        // The next look sees it.
+        let mut machine = fetch::machine().await;
+        withdrawn(1).serve(&mut machine);
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        assert!(server.says().is_some());
+        server.hour().await;
+        assert_eq!(server.says(), None);
+        assert!(!waiting(&machine));
+        assert_eq!(Server::of(&machine).await.says(), None);
+
+        // Somebody presses before that.
+        for stage_only in [false, true] {
+            let mut machine = fetch::machine().await;
+            withdrawn(1).serve(&mut machine);
+            let server = Server::of(&machine).await;
+            server.hour().await;
+            let press = json!({ "targetVersion": SPEAKS, "stageOnly": stage_only });
+            assert_eq!(
+                server.ask(press).await.unwrap_err(),
+                "talia 0.2.0 was withdrawn by its makers. Nothing was changed."
+            );
+            assert_eq!(server.says(), None);
+            assert!(is_untouched(&machine));
         }
     }
+
+    // GitHub that does not answer says nothing of it.
+    let mut machine = machine().await;
+    Server::of(&machine).await.hour().await;
+    machine.around.stand_in = Some("http://127.0.0.1:9".to_owned());
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert!(server.says().is_some());
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+}
+
+/// A power cut or a disk can do that.
+#[tokio::test]
+async fn a_file_that_changed_while_it_waited_is_not_installed_and_fetched_again() {
+    for file in ["web/index.html", "talia"] {
+        let machine = machine().await;
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        let path = apps(&machine).join(".waiting/package").join(file);
+        std::fs::write(&path, "").unwrap();
+        server.hour().await;
+        assert!(server.says().is_some());
+        assert_ne!(std::fs::read(&path).unwrap(), b"", "{file}");
+
+        // Between the press and the program outside.
+        let id = pressed(&machine, &server).await;
+        std::fs::write(&path, "").unwrap();
+        finish(&machine, &id).await.unwrap();
+        is_over(&machine);
+        assert_eq!(installed(&machine), "1111111");
+        assert_eq!(count(&machine, "restart talia.service"), 0);
+        let why = journal(&machine);
+        assert_eq!(why["status"], "failed");
+        let why = why["reason"].as_str().unwrap();
+        assert!(why.contains("its files have changed"), "{why}");
+        assert!(!waiting(&machine));
+    }
+}
+
+#[tokio::test]
+async fn a_server_with_other_data_than_the_service_updates_nothing() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let data = machine.home().join("other");
+    let other = Server::with_data(&machine, data, around(&machine), true).await;
+    let refused = other.ask(json!({ "targetVersion": SPEAKS })).await;
+    assert_eq!(refused.unwrap_err(), CANNOT);
+    assert_eq!(count(&machine, "systemd-run"), 0);
+}
+
+/// A database that could not be read for a moment says nothing of the release.
+#[tokio::test]
+async fn what_can_pass_does_not_count_against_a_release() {
+    let machine = machine().await;
+    let file = state(&machine).database();
+    std::fs::write(&file, "x".repeat(5000)).unwrap();
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(server.says(), None);
+    std::fs::remove_file(file).unwrap();
+    server.hour().await;
+    assert!(server.says().is_some());
 }
 
 #[tokio::test]
@@ -669,7 +1036,7 @@ async fn systemd_that_does_not_take_it_is_said_and_the_next_press_works() {
         refused.unwrap_err(),
         "systemd did not start the update: it is too busy"
     );
-    assert_eq!(seen, stages()[..1]);
+    assert_eq!(seen, stages(&machine)[..1]);
     assert_eq!(server.updates().outcome().unwrap()["status"], "failed");
     std::fs::remove_file(machine.bin().join("no-run")).unwrap();
 
@@ -706,7 +1073,11 @@ async fn a_client_that_waits_for_the_restart_hears_when_there_is_none() {
     let (kind, ready) = &heard[0];
     assert_eq!(kind, "ready");
     assert_eq!(ready["environment"], json!({ "label": "here" }));
-    assert_eq!(ready["updateOutcome"]["status"], "failed");
+    let outcome = &ready["updateOutcome"];
+    assert_eq!(outcome["status"], "rolled-back");
+    let why = outcome["reason"].as_str().unwrap();
+    assert!(why.contains("it is too busy"), "{why}");
+    assert_eq!(installed(&machine), "1111111");
 }
 
 async fn looked(change: impl FnOnce(&mut Hub)) -> (Machine, Server) {
@@ -820,6 +1191,13 @@ async fn a_talia_that_nobody_may_update_offers_nothing_and_refuses() {
         server.ask(press()).await.unwrap_err(),
         "Example manages T3 Code updates."
     );
+    assert!(is_untouched(&machine));
+    // Its own address for updates, which has no talia.
+    let mirror =
+        r#"{"organization":"Example","limits":{"updates":{"feedUrl":"https://example.invalid/"}}}"#;
+    std::fs::write(policy.join("policy.json"), mirror).unwrap();
+    server.hour().await;
+    assert_eq!(server.says(), None);
     assert!(is_untouched(&machine));
     // Also when it comes while a release waits.
     std::fs::rename(policy.join("policy.json"), policy.join("later")).unwrap();

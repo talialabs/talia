@@ -3,6 +3,7 @@
 //! beside the versions, in a folder that `scripts/install` passes over and
 //! `talia uninstall` removes. Only whoever has the lock changes it.
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,9 @@ pub(crate) struct Release {
     /// What its server says as `serverVersion`: the upstream version that it is
     /// a server for, which a client waits for after an update.
     pub speaks: String,
+    /// The SHA-256 of each file of its package, which a power cut or a broken
+    /// disk can change while it waits.
+    pub files: BTreeMap<String, String>,
 }
 
 /// The release that waits, if it is whole.
@@ -41,15 +45,24 @@ fn folder(around: &Around) -> PathBuf {
     around.home.join(APPS).join(NAME)
 }
 
-/// The package that waits, if it still is that release for this machine.
-pub(crate) fn package(around: &Around, release: &Release) -> Result<PathBuf, Refused> {
+/// The package that waits, if it still is what was fetched. It is up to the
+/// caller, who may have the lock, to throw another one away.
+pub(crate) async fn package(around: &Around, release: &Release) -> Result<PathBuf, Refused> {
     let (os, arch) = around.machine;
     let package = folder(around).join(PACKAGE);
     let platform = release::platform(os, arch).unwrap_or_default();
-    staging::check(&package, &release.version, platform).map_err(|why| {
+    let folder = package.clone();
+    let files = tokio::task::spawn_blocking(move || staging::digests(&folder, false));
+    let files = files.await.map_err(std::io::Error::other).flatten();
+    let is_whole = match files {
+        Err(error) => Err(error.to_string()),
+        Ok(files) if files != release.files => Err("its files have changed".to_owned()),
+        Ok(_) => staging::check(&package, &release.version, platform),
+    };
+    is_whole.map_err(|why| {
         Refused(format!(
             "talia {} waited here and is not whole any more: {why}. It is fetched again within \
-             the hour. Nothing was changed.",
+             the hour.",
             release.version
         ))
     })?;
@@ -57,23 +70,33 @@ pub(crate) fn package(around: &Around, release: &Release) -> Result<PathBuf, Ref
 }
 
 /// Keeps `package` as the one that waits, in the place of an earlier one.
-pub(crate) fn keep(
+pub(crate) async fn keep(
     around: &Around,
     package: &Path,
-    release: &Release,
+    (version, speaks): (&str, String),
     lock: &Lock,
-) -> std::io::Result<()> {
+) -> std::io::Result<Release> {
+    let from = package.to_owned();
+    let files = tokio::task::spawn_blocking(move || staging::digests(&from, true));
+    let release = Release {
+        version: version.to_owned(),
+        speaks,
+        files: files.await.map_err(std::io::Error::other)??,
+    };
     remove(around, lock)?;
     let folder = folder(around);
     std::fs::DirBuilder::new().mode(0o700).create(&folder)?;
     std::fs::rename(package, folder.join(PACKAGE))?;
+    std::fs::File::open(&folder)?.sync_all()?;
     // Last, and at once: without it nothing waits.
-    let text = talia_json::to_string(release).map_err(std::io::Error::other)?;
+    let text = talia_json::to_string(&release).map_err(std::io::Error::other)?;
     let half = folder.join(HALF);
     let mut file = std::fs::File::create_new(&half)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
-    std::fs::rename(half, folder.join(ABOUT))
+    std::fs::rename(half, folder.join(ABOUT))?;
+    std::fs::File::open(&folder)?.sync_all()?;
+    Ok(release)
 }
 
 /// Nothing waits any more.

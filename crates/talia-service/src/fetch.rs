@@ -121,7 +121,7 @@ async fn update(
     progress.status("Checking for updates...");
     let found = newest(fetch, around, &github, channel).await;
     progress.finish();
-    let found = found?;
+    let found = found.map_err(|missing| missing.why)?;
     let Some(version) = found.version() else {
         return refuse("The newest release has no version.");
     };
@@ -274,13 +274,20 @@ fn back_to(around: &Around, folder: &Path) -> String {
     )
 }
 
+/// Why there is no newest release.
+pub(crate) struct Missing {
+    pub why: Refused,
+    /// GitHub has given its list, and none of the channel is in it.
+    pub is_none: bool,
+}
+
 /// The newest release of the channel, or why there is none.
 pub(crate) async fn newest(
     fetch: &Fetch,
     around: &Around,
     github: &GitHub,
     channel: Channel,
-) -> Result<Release, Refused> {
+) -> Result<Release, Missing> {
     let mut drafts = Vec::new();
     let mut others: Vec<(Channel, String)> = Vec::new();
     let mut any = false;
@@ -293,7 +300,10 @@ pub(crate) async fn newest(
             page => (PAGE, page),
         };
         let releases = github.releases(count, page).await;
-        let releases = releases.map_err(|error| listing(fetch, around, &error))?;
+        let releases = releases.map_err(|error| Missing {
+            why: listing(fetch, around, &error),
+            is_none: false,
+        })?;
         let include_drafts = channel == Channel::Preview && github.has_token();
         if let Some(found) = release::newest(&releases, channel, include_drafts) {
             return Ok(found.clone());
@@ -343,7 +353,10 @@ pub(crate) async fn newest(
             channel.name()
         ));
     }
-    refuse(why)
+    Err(Missing {
+        why: Refused(why),
+        is_none: true,
+    })
 }
 
 /// Why there is no list, for a person.
@@ -579,6 +592,12 @@ pub(crate) struct Unfit {
     pub for_good: bool,
 }
 
+impl From<Unfit> for Refused {
+    fn from(unfit: Unfit) -> Self {
+        unfit.why
+    }
+}
+
 /// Fetches, checks and unpacks the package of `release` for `platform`.
 pub(crate) async fn fetched(
     around: &Around,
@@ -737,6 +756,7 @@ async fn install(
     around.check_database(&here.base_dir, package).await?;
     check_folder(around)?;
     command::check_installed(around, &here.base_dir)?;
+    let installer = around.installer().await?;
     underway.begun.set(true);
     if around.has_folder() {
         around.settle(&here.base_dir, lock)?;
@@ -744,7 +764,7 @@ async fn install(
     let before = around.installed_folder();
     underway.before.replace(before.clone());
     (around.progress)("Installing the package ...");
-    let told = around.take(package, lock).await?;
+    let told = installer.take(package, lock, false).await?;
     progress.success(&format!("Installed talia {version}"));
 
     let start = match command::is_on_path(around) {

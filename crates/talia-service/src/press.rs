@@ -7,17 +7,18 @@
 //! release that the server has fetched and checked (`waiting.rs`), by the same
 //! steps as `talia update` ([`Service::update_under`]), under the same lock.
 //!
-//! **When this is killed**, whoever runs it starts it again, and it goes on from
-//! its journal:
+//! **When this is killed, or cannot do a step**, whoever runs it starts it
+//! again, five times in all, and it goes on from its journal:
 //! - before the first change: from the start. The old version runs all the time.
 //! - after it: the version that is installed is started if it was not, and looked
 //!   after. When that does not start, the version from before comes back.
 //! - on the way back: the way back is walked again.
 //!
-//! When it is killed five times, systemd starts the service with whatever is
-//! installed then. When the machine goes down in between, the service starts
-//! with the machine, and nobody goes back by itself: `talia service status`
-//! names the version, and the versions stay on the disk.
+//! It goes on only while the installed version is one of the two. After the last
+//! try the service is started with whatever is installed then. When the machine
+//! goes down in between, the service starts with the machine, and nobody goes
+//! back by itself: `talia service status` names the version, and the versions
+//! stay on the disk.
 
 use std::time::Duration;
 
@@ -25,7 +26,7 @@ use crate::command::{self, Lock};
 use crate::journal::{self, Journal, Status};
 use crate::manager::Manager;
 use crate::update::Underway;
-use crate::{Around, Refused, Service, one_line, waiting};
+use crate::{Around, Refused, Service, one_line, release, waiting};
 
 /// What a talia is called with to do this.
 pub(crate) const COMMAND: &str = "finish-update";
@@ -46,49 +47,79 @@ async fn lock(around: &Around, patience: u32) -> Result<Lock, Refused> {
     }
 }
 
+const NOTHING: &str = "There is nothing to finish.\n";
+
 /// An error only when it is to be started again.
 pub(crate) async fn finish(id: &str, around: &Around) -> Result<String, Refused> {
     let manager = Manager::reach(around).await.map_err(|why| why.why)?;
     let service = Service::new(around, manager).await;
+    if service.installed()?.is_none() {
+        // Removed meanwhile, which is what somebody wanted.
+        return Ok(format!("{}\n", service.not_installed()));
+    }
     let options = service.may_update()?;
     let path = journal::path(&options.base_dir);
-    let is_open = |status| matches!(status, Status::Pending | Status::Begun | Status::Installed);
-    let record = journal::read(&path).filter(|record| record.id == id);
-    let Some(record) =
-        record.filter(|record| is_open(record.status) || record.status == Status::RolledBack)
-    else {
-        return Ok("There is nothing to finish.\n".to_owned());
+    let read = || journal::read(&path).filter(|record| record.id == id && record.status.is_open());
+    let Some(record) = read() else {
+        return Ok(NOTHING.to_owned());
     };
-    let journal = Journal::new(path, record.clone(), around.progress);
-    let is_first = record.begun.is_none();
-    let lock = match lock(around, if is_first { 20 } else { COPYING }).await {
+    let patience = if record.begun.is_none() { 20 } else { COPYING };
+    let taken = lock(around, patience).await;
+    // Whoever had the lock can have been another one of this.
+    let Some(record) = read() else {
+        return Ok(NOTHING.to_owned());
+    };
+    let is_untried = record.status == Status::Pending && record.tries == 0;
+    let journal = Journal::new(path.clone(), record.clone(), around.progress);
+    let nothing = |why: Refused| {
+        journal.note(Status::Failed, Some(why.0.clone()));
+        Ok(format!("{why}\nNothing was changed.\n"))
+    };
+    let lock = match taken {
         Ok(lock) => lock,
-        Err(why) if is_first => {
-            journal.note(Status::Failed, Some(why.0));
-            return Ok("Nothing was changed.\n".to_owned());
-        }
+        Err(why) if is_untried => return nothing(why),
         Err(why) => return Err(why),
     };
-    if record.status == Status::RolledBack {
-        return Ok(match service.back_under(&lock, &journal).await {
-            Ok(()) => "The version before runs again.\n".to_owned(),
-            Err(why) => format!("{why}\n"),
-        });
+    let is_last = journal.begins();
+
+    let installed = around.installed_folder();
+    let version = installed.as_ref().and_then(|now| around.release_in(now));
+    let has_it = version.as_ref() == Some(&record.release);
+    if let Some(begun) = &record.begun {
+        if !has_it && installed.as_ref() != Some(&begun.before) {
+            let why = "Another version was installed before the update was done, and stays.";
+            journal.note(Status::Failed, Some(why.to_owned()));
+            return Ok(format!("{why}\n"));
+        }
+    } else if version.is_none_or(|now| release::compare(&record.release, &now).is_le()) {
+        return nothing(Refused(format!(
+            "talia {} is not newer than the installed version.",
+            record.release
+        )));
     }
-    let release = waiting::there(around).filter(|there| there.version == record.release);
-    let package = release
-        .ok_or_else(|| Refused(format!("talia {} does not wait any more.", record.release)))
-        .and_then(|release| waiting::package(around, &release));
+
+    if record.status == Status::GoingBack {
+        let done = service.back_under(&lock, &journal).await;
+        return match done {
+            Ok(()) => Ok("The version before runs again.\n".to_owned()),
+            Err(why) => again(&service, &journal, why, is_last).await,
+        };
+    }
+    let package = match installed.filter(|_| has_it) {
+        Some(installed) => Ok(installed),
+        None => match waiting::there(around).filter(|there| there.version == record.release) {
+            Some(release) => waiting::package(around, &release).await,
+            None => Err(Refused(format!(
+                "talia {} does not wait any more.",
+                record.release
+            ))),
+        },
+    };
     let package = match package {
         Ok(package) => package,
-        // It is installed, so the folder of the versions has it, too.
-        Err(_) if record.status == Status::Installed => {
-            let installed = around.installed_folder();
-            installed.ok_or_else(|| Refused("The installed version is gone.".to_owned()))?
-        }
         Err(why) => {
-            journal.note(Status::Failed, Some(why.0));
-            return Ok("Nothing was changed.\n".to_owned());
+            forget(around, &lock);
+            return nothing(why);
         }
     };
     let underway = Underway {
@@ -99,26 +130,48 @@ pub(crate) async fn finish(id: &str, around: &Around) -> Result<String, Refused>
     let Some(journal) = &underway.journal else {
         return done;
     };
-    match (done, journal.record().status) {
-        (Ok(said), status) => {
-            if status == Status::Committed {
-                forget(around, &lock);
-            }
-            Ok(said)
-        }
-        (Err(why), Status::Pending | Status::Begun) => {
+    let record = journal.record();
+    if record.status == Status::Committed {
+        forget(around, &lock);
+    }
+    let Err(why) = done else {
+        return done;
+    };
+    let is_changed = record
+        .begun
+        .is_some_and(|begun| around.installed_folder() != Some(begun.before));
+    match record.status {
+        Status::GoingBack => again(&service, journal, why, is_last).await,
+        // Nobody knows yet whether the new version runs.
+        Status::Installed => Err(why),
+        Status::Begun if is_changed => Err(why),
+        Status::Pending | Status::Begun => {
             journal.note(Status::Failed, Some(why.0.clone()));
             Ok(format!("{why}\n"))
         }
-        // Nobody knows yet whether the new version runs.
-        (Err(why), Status::Installed) => Err(why),
-        (Err(why), status) => {
-            if status == Status::Committed {
-                forget(around, &lock);
-            }
-            Ok(format!("{}\n", one_line(&why.0)))
-        }
+        _ => Ok(format!("{}\n", one_line(&why.0))),
     }
+}
+
+/// After a way back that is not at its end: to be started again, or what is left
+/// to do when that was the last time.
+async fn again(
+    service: &Service<'_>,
+    journal: &Journal,
+    why: Refused,
+    is_last: bool,
+) -> Result<String, Refused> {
+    if !is_last {
+        return Err(why);
+    }
+    let why = format!(
+        "{why}\nThat was tried {} times. Then talia was started as it is installed.",
+        journal::TRIES
+    );
+    // Before it starts, which then tells its clients.
+    journal.note(Status::Failed, Some(why.clone()));
+    service.manager.restart().await?;
+    Ok(format!("{why}\n"))
 }
 
 fn forget(around: &Around, lock: &Lock) {

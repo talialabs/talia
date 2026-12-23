@@ -11,15 +11,16 @@ use std::cell::{Cell, RefCell};
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
 use crate::command::{self, APPS, Lock};
+use crate::fetch::Unfit;
 use crate::journal::{Begun, Journal, Status};
 use crate::manager::{State, run, run_with};
-use crate::server;
 use crate::{
     APP, Answer, Around, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line,
-    shown,
+    release, server, shown,
 };
 
 const INSTALLER: &str = include_str!("../../../scripts/install");
@@ -30,6 +31,9 @@ const PRINTING: Duration = Duration::from_secs(30);
 /// How often a new version is looked at, twice a second: half an hour, which is
 /// what upstream gives one that changes a large database.
 pub const PATIENCE: u32 = 60 * 60;
+/// The same after a press: 27 minutes. Upstream's clients give an update up
+/// after 32, and by then the version from before has to run again.
+const PATIENCE_OF_A_CLIENT: u32 = 27 * 60 * 2;
 
 /// What a change of a database takes by upstream's one measurement of a
 /// database that is larger than the memory, for each GiB (`servicePreflight.ts`).
@@ -59,6 +63,76 @@ struct Back<'a> {
     /// The last migration before it, and the copies of the database there were.
     last: Option<u32>,
     kept: &'a [talia_store::Kept],
+    /// The version before stays the installed one also when it does not start:
+    /// it is tried again.
+    is_final: bool,
+}
+
+/// `scripts/install`, written and ready to run.
+pub(crate) struct Installer<'a> {
+    around: &'a Around,
+    script: tempfile::NamedTempFile,
+}
+
+fn unwritten(error: std::io::Error) -> Refused {
+    Refused(format!("Could not write the installer: {error}"))
+}
+
+impl Installer<'_> {
+    async fn python(
+        &self,
+        arguments: &[&str],
+        limit: Duration,
+        input: Stdio,
+    ) -> Result<String, Refused> {
+        match run_with(self.around, "python3", arguments, limit, input).await? {
+            None => Err(Refused(
+                "Installing a package needs python3, and this machine has none.".to_owned(),
+            )),
+            Some(ran) if !ran.ok => Err(Refused(ran.complained)),
+            Some(ran) => Ok(ran.said),
+        }
+    }
+
+    /// Whether it can run now.
+    async fn check(&self) -> Result<(), Refused> {
+        let nothing = ["-I", "-c", ""];
+        let ran = self.python(&nothing, PRINTING, Stdio::null()).await;
+        ran.map(drop)
+    }
+
+    /// Makes the version in `folder` the installed one. Gives what is worth
+    /// telling of that. `back`: an update has changed the version already, so
+    /// what this program does not know in the installed one came with it and
+    /// does not stop anything.
+    pub(crate) async fn take(
+        &self,
+        folder: &Path,
+        lock: &Lock,
+        back: bool,
+    ) -> Result<String, Refused> {
+        let text = |path: &Path| {
+            path.to_str().map(str::to_owned).ok_or_else(|| {
+                Refused(format!(
+                    "{} has a name that is no text, which this cannot install.",
+                    path.display()
+                ))
+            })
+        };
+        let home = text(&self.around.home)?;
+        let (script, folder) = (text(self.script.path())?, text(folder)?);
+        let mut arguments = vec!["-I", &script, &folder, "--home", &home, "--locked"];
+        arguments.extend(back.then_some("--back"));
+        let input = lock.shared().map_err(unwritten)?;
+        let said = self.python(&arguments, COPYING, input).await?;
+        let telling = |line: &&str| {
+            ["Note: ", "Kept ", "Removed "]
+                .iter()
+                .any(|start| line.starts_with(start))
+        };
+        let lines = said.lines().filter(telling);
+        Ok(lines.map(|line| format!("{line}\n")).collect())
+    }
 }
 
 /// How long the servers have to tell their clients that the update goes on,
@@ -125,6 +199,12 @@ impl Around {
         self.home.join(APP).canonicalize().ok()
     }
 
+    /// The release that the version in `folder` is of.
+    pub(crate) fn release_in(&self, folder: &Path) -> Option<String> {
+        let version = (self.version_of)(&folder.join("talia"));
+        release::of_package(&version).map(str::to_owned)
+    }
+
     /// `talia-app` is the version itself, as in older installations and where a
     /// download was put by hand, and not a link to one.
     pub(crate) fn has_folder(&self) -> bool {
@@ -168,56 +248,17 @@ impl Around {
         })
     }
 
-    /// Makes the version in `folder` the installed one. Gives what is worth
-    /// telling of that.
-    pub(crate) async fn take(&self, folder: &Path, lock: &Lock) -> Result<String, Refused> {
-        self.take_with(folder, lock, &[]).await
-    }
-
-    /// The same once an update has changed the version: what this program does
-    /// not know in the installed one came with it and does not stop anything.
-    async fn take_back(&self, folder: &Path, lock: &Lock) -> Result<String, Refused> {
-        self.take_with(folder, lock, &["--back"]).await
-    }
-
-    async fn take_with(
-        &self,
-        folder: &Path,
-        lock: &Lock,
-        more: &[&str],
-    ) -> Result<String, Refused> {
-        let failed =
-            |error: std::io::Error| Refused(format!("Could not write the installer: {error}"));
-        let mut script = tempfile::NamedTempFile::new().map_err(failed)?;
-        script.write_all(INSTALLER.as_bytes()).map_err(failed)?;
-        let text = |path: &Path| {
-            path.to_str().map(str::to_owned).ok_or_else(|| {
-                Refused(format!(
-                    "{} has a name that is no text, which this cannot install.",
-                    path.display()
-                ))
-            })
+    /// Whatever stops an installation at any version is met here, while nothing
+    /// is changed.
+    pub(crate) async fn installer(&self) -> Result<Installer<'_>, Refused> {
+        let mut script = tempfile::NamedTempFile::new().map_err(unwritten)?;
+        script.write_all(INSTALLER.as_bytes()).map_err(unwritten)?;
+        let installer = Installer {
+            around: self,
+            script,
         };
-        let (script, folder, home) = (text(script.path())?, text(folder)?, text(&self.home)?);
-        let mut arguments = vec!["-I", &script, &folder, "--home", &home, "--locked"];
-        arguments.extend(more);
-        let input = lock.shared().map_err(failed)?;
-        let ran = run_with(self, "python3", &arguments, COPYING, input).await?;
-        let Some(ran) = ran else {
-            return Err(Refused(
-                "Installing a package needs python3, and this machine has none.".to_owned(),
-            ));
-        };
-        if !ran.ok {
-            return Err(Refused(ran.complained));
-        }
-        let telling = |line: &&str| {
-            ["Note: ", "Kept ", "Removed "]
-                .iter()
-                .any(|start| line.starts_with(start))
-        };
-        let lines = ran.said.lines().filter(telling);
-        Ok(lines.map(|line| format!("{line}\n")).collect())
+        installer.check().await?;
+        Ok(installer)
     }
 
     /// What a program of talia prints for `words`, if it knows them.
@@ -233,9 +274,18 @@ impl Around {
         &self,
         base_dir: &Path,
         package: &Path,
-    ) -> Result<Option<u32>, Refused> {
+    ) -> Result<Option<u32>, Unfit> {
+        // Room comes, and a disk that did not answer once does the next time.
+        let now = |why: Refused| Unfit {
+            why,
+            for_good: false,
+        };
+        let ever = |why: String| Unfit {
+            why: Refused(why),
+            for_good: true,
+        };
         let state = server::state(base_dir);
-        let last = talia_store::last_migration(&state).map_err(|error| unseen(&error))?;
+        let last = talia_store::last_migration(&state).map_err(|error| now(unseen(&error)))?;
         let Some(has) = last else {
             return Ok(last);
         };
@@ -244,7 +294,8 @@ impl Around {
             return Ok(last);
         };
         // One from before that would take these words for something else.
-        let help = run(self, program, &["--help"], PRINTING).await?;
+        let help = run(self, program, &["--help"], PRINTING).await;
+        let help = help.map_err(now)?;
         if !help.is_some_and(|help| help.ok && help.said.contains("talia service")) {
             return Ok(last);
         }
@@ -253,7 +304,7 @@ impl Around {
             return Ok(last);
         };
         if brings < has {
-            return Err(Refused(format!(
+            return Err(ever(format!(
                 "{} is older than your data and cannot read it: the database is at migration \
                  {has}, and that version knows {brings}. \"How to go back\" in docs/running.md says \
                  how to get an older database. Nothing was changed.",
@@ -274,16 +325,16 @@ impl Around {
                 _ => 0,
             };
             talia_store::check_room_for_copy(&state, first)
-                .map_err(|error| Refused(error.to_string()))?;
+                .map_err(|error| now(Refused(error.to_string())))?;
             if let Some(change) = change_of(talia_store::database_bytes(&state)) {
                 (self.progress)(&change.said);
                 let ask = || (self.ask)("Update now?", true);
                 match change.may_outlast.then(ask) {
                     Some(Answer::Said(false)) => {
-                        return Err(Refused("Nothing was changed.".to_owned()));
+                        return Err(ever("Nothing was changed.".to_owned()));
                     }
                     Some(Answer::Left) => {
-                        return Err(Refused(
+                        return Err(ever(
                             "Nothing was changed: only somebody at a terminal can say yes to that, \
                              with `talia update`."
                                 .to_owned(),
@@ -421,6 +472,7 @@ impl Service<'_> {
             kept.retain(|copy| earlier.copies.contains(&copy.path));
         }
 
+        let installer = self.around.installer().await?;
         if self.around.has_folder() {
             self.check_folder().await?;
             underway.begun.set(true);
@@ -447,9 +499,10 @@ impl Service<'_> {
         underway.before.replace(before.clone());
         // From here on the manager starts the new version when the old one ends.
         (self.around.progress)("Installing the package ...");
-        let told = match earlier {
-            Some(_) => self.around.take_back(&package, lock).await?,
-            None => self.around.take(&package, lock).await?,
+        // One that was killed can have done it.
+        let told = match self.around.installed_folder() == Some(package.clone()) {
+            true if earlier.is_some() => String::new(),
+            _ => installer.take(&package, lock, earlier.is_some()).await?,
         };
         let Some(now) = self.around.installed_folder() else {
             return Err(Refused(
@@ -469,17 +522,37 @@ impl Service<'_> {
             }
         };
 
-        let started = if earlier.is_some() && Self::running_folder(&state).as_ref() == Some(&now) {
-            // Started by the one that was killed. It may be changing the database.
-            self.look_after(&options, None, self.around.patience).await
-        } else {
-            note(Status::Installed, None);
-            if underway.journal.is_some() {
-                self.around.clock.sleep(TELLING).await;
+        let mut patience = self.around.patience;
+        if underway.journal.is_some() {
+            patience = patience.min(PATIENCE_OF_A_CLIENT);
+        }
+        let mut started =
+            if earlier.is_some() && Self::running_folder(&state).as_ref() == Some(&now) {
+                // Started by the one that was killed. It may be changing the database.
+                self.look_after(&options, None, patience).await
+            } else {
+                note(Status::Installed, None);
+                if underway.journal.is_some() {
+                    self.around.clock.sleep(TELLING).await;
+                }
+                self.start_within(&options, &state, patience).await
+            };
+        // Nobody reads that after a press: a version that cannot be started is
+        // one that does not start.
+        if let (Some(journal), Err(why), Some(before)) = (&underway.journal, &started, &before) {
+            let after = self.manager.state().await?;
+            if Self::running_folder(&after).as_ref() != Some(&now) {
+                let is_untouched = after.pid.is_some() && after.pid == state.pid;
+                if is_untouched && after.active == "active" {
+                    let why = Refused(format!("{version} was not started: {why}"));
+                    journal.note(Status::GoingBack, Some(why.0.clone()));
+                    installer.take(before, lock, true).await?;
+                    journal.note(Status::RolledBack, Some(why.0.clone()));
+                    return Err(why);
+                }
+                started = Ok(Started::Failed(vec![one_line(&why.0)]));
             }
-            self.start_within(&options, &state, self.around.patience)
-                .await
-        };
+        }
         let started = started.map_err(|error| {
             let back = before.as_ref().map_or_else(String::new, |before| {
                 format!(" To go back: `{}`.", self.back_to(before))
@@ -510,7 +583,7 @@ impl Service<'_> {
             // Upstream's launcher goes back then, too. Whoever is at a terminal
             // can look for longer.
             Started::Slow if underway.journal.is_some() => {
-                vec!["It was not ready in half an hour.".to_owned()]
+                vec!["It was not ready in 27 minutes.".to_owned()]
             }
             Started::Slow => return Ok(format!("{}\n{told}", self.slow())),
             Started::Failed(why) => why,
@@ -531,6 +604,10 @@ impl Service<'_> {
         if was_ready() {
             return Err(used());
         }
+        // A version that tries again and again is better than none.
+        if underway.journal.is_some() {
+            installer.check().await?;
+        }
         // Not left to try again and again, whatever comes now.
         self.manager.stop().await?;
         // The manager may have started it once more before that.
@@ -547,10 +624,7 @@ impl Service<'_> {
             )));
         };
         // Before it starts, which then tells its clients.
-        note(
-            Status::RolledBack,
-            Some(format!("{failed}\nThe version before runs again.")),
-        );
+        note(Status::GoingBack, Some(failed.clone()));
         let back = Back {
             options: &options,
             now: &now,
@@ -558,52 +632,53 @@ impl Service<'_> {
             before: &before,
             last,
             kept: &kept,
+            is_final: underway.journal.is_some(),
         };
-        match self.go_back(lock, &back, &failed).await {
-            Ok(told) => Err(told),
-            Err(why) => {
-                note(Status::Failed, Some(why.0.clone()));
-                Err(why)
-            }
-        }
+        let told = self.go_back(&installer, lock, &back, &failed).await?;
+        note(Status::RolledBack, Some(failed));
+        Err(told)
     }
 
-    /// Goes on with the way back of an update by a press that was killed on it.
-    /// Nothing is left to do when the version from before runs.
+    /// Goes on with the way back of an update by a press that ended on it. An
+    /// error: it is not at its end.
     pub(crate) async fn back_under(&self, lock: &Lock, journal: &Journal) -> Result<(), Refused> {
         let options = self.may_update()?;
         let record = journal.record();
         let Some(begun) = &record.begun else {
             return Ok(());
         };
+        let failed = record
+            .reason
+            .unwrap_or_else(|| format!("talia {} does not start.", record.release));
+        // Before anything stops.
+        let installer = self.around.installer().await?;
         let installed = self.around.installed_folder();
+        let is_installed = installed.as_ref() == Some(&begun.before);
         let state = self.manager.state().await?;
-        if Self::running_folder(&state).as_ref() == Some(&begun.before)
-            && installed.as_ref() == Some(&begun.before)
-        {
-            return Ok(());
-        }
-        self.manager.stop().await?;
-        let database = server::state(&options.base_dir);
-        let mut kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
-        kept.retain(|copy| begun.copies.contains(&copy.path));
-        let now = installed.unwrap_or_else(|| begun.before.clone());
-        let back = Back {
-            options: &options,
-            now: &now,
-            version: &self.around.version_in(&now),
-            before: &begun.before,
-            last: begun.migration,
-            kept: &kept,
-        };
-        let failed = format!("talia {} does not start.", record.release);
-        match self.go_back(lock, &back, &failed).await {
-            Ok(_) => Ok(()),
-            Err(why) => {
-                journal.note(Status::Failed, Some(why.0.clone()));
-                Err(why)
+        if Self::running_folder(&state).as_ref() == Some(&begun.before) {
+            // It was never stopped, or is started again.
+            if !is_installed {
+                installer.take(&begun.before, lock, true).await?;
             }
+        } else {
+            self.manager.stop().await?;
+            let database = server::state(&options.base_dir);
+            let mut kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
+            kept.retain(|copy| begun.copies.contains(&copy.path));
+            let now = installed.unwrap_or_else(|| begun.before.clone());
+            let back = Back {
+                options: &options,
+                now: &now,
+                version: &self.around.version_in(&now),
+                before: &begun.before,
+                last: begun.migration,
+                kept: &kept,
+                is_final: true,
+            };
+            self.go_back(&installer, lock, &back, &failed).await?;
         }
+        journal.note(Status::RolledBack, Some(failed));
+        Ok(())
     }
 
     /// Makes the version from before the one that runs, with its database, after
@@ -611,6 +686,7 @@ impl Service<'_> {
     /// talia does not run now.
     async fn go_back(
         &self,
+        installer: &Installer<'_>,
         lock: &Lock,
         back: &Back<'_>,
         failed: &str,
@@ -622,6 +698,7 @@ impl Service<'_> {
             before,
             last,
             kept,
+            is_final,
         } = *back;
         let old = self.around.version_in(before);
         (self.around.progress)(&format!(
@@ -651,7 +728,7 @@ impl Service<'_> {
             ))
         })?;
         let database = database.unwrap_or_default();
-        let mut told = self.around.take_back(before, lock).await.map_err(|error| {
+        let mut told = installer.take(before, lock, true).await.map_err(|error| {
             Refused(format!(
                 "{failed}\n{database}It was stopped. Going back to {old} failed: {error}"
             ))
@@ -680,9 +757,13 @@ impl Service<'_> {
         };
         // Then it is probably not the version.
         self.manager.stop().await?;
-        let stays = match self.around.take_back(now, lock).await {
-            Ok(_) => format!("{version} is the installed one"),
-            Err(error) => format!("{old} is the installed one ({error})"),
+        let stays = if is_final {
+            format!("{old} is the installed one")
+        } else {
+            match installer.take(now, lock, true).await {
+                Ok(_) => format!("{version} is the installed one"),
+                Err(error) => format!("{old} is the installed one ({error})"),
+            }
         };
         Err(Refused(format!(
             "{failed}\n{old}, which ran before, does not start any more either:{}\n{database}talia \

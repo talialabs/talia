@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::journal::TRIES;
 use crate::manager::{SHORT, STOP, State, Unreachable, last_sentences, run, usual_unit};
 use crate::unit::{UNIT, UPDATER};
 use crate::{Around, Refused};
@@ -215,6 +216,7 @@ impl<'a> Systemd<'a> {
         let path = path.unwrap_or_default();
         let path = format!("--setenv=PATH={}", path.to_string_lossy());
         let start = format!("--property=OnFailure={UNIT}");
+        let tries = format!("--property=StartLimitBurst={TRIES}");
         let mut all = vec![
             "--user",
             &unit,
@@ -226,7 +228,7 @@ impl<'a> Systemd<'a> {
             "--property=Restart=on-failure",
             "--property=RestartSec=2",
             "--property=StartLimitIntervalSec=3600",
-            "--property=StartLimitBurst=5",
+            &tries,
             &start,
             &home,
             &path,

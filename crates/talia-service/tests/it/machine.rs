@@ -35,6 +35,9 @@ case "$2 $3" in
   "show talia.service") cat "$here/state" ;;
   "show talia-update.service") cat "$here/updater" ;;
   "restart talia.service")
+    if [ -e "$here/unstartable" ] && grep -q -f "$here/unstartable" "$(cat "$here/app")/VERSION"; then
+      echo "ActiveState=failed" > "$here/state"; echo "it cannot be started" >&2; exit 1
+    fi
     cp "$here/next" "$here/state"
     if [ -e "$here/silent-after-restart" ]; then cp "$here/silent-after-restart" "$here/silent"; fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then

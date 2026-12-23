@@ -26,12 +26,25 @@ pub(crate) enum Status {
     Installed,
     /// The new version was ready.
     Committed,
-    /// The new version did not start, and the one before is started again.
+    /// The new version did not start, and the one before is being put back.
+    GoingBack,
+    /// The one before is back. Nothing is left to do.
     RolledBack,
     /// It ended, and the version before was not stopped, or could not be
     /// started again: the reason says which.
     Failed,
 }
+
+impl Status {
+    /// Somebody has to go on with it.
+    pub(crate) fn is_open(self) -> bool {
+        !matches!(self, Self::Committed | Self::RolledBack | Self::Failed)
+    }
+}
+
+/// How often the program outside is started for one update: what systemd is
+/// told, and what is counted here, because launchd does not count.
+pub(crate) const TRIES: u32 = 5;
 
 /// What somebody who goes on has to know of the time before the change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,9 +67,13 @@ pub(crate) struct Record {
     /// What the servers before and after say as `serverVersion`.
     pub from_version: String,
     pub target_version: String,
-    /// The version of talia that is installed.
+    /// The version of talia that ran before, and the one that is installed.
+    pub from_release: String,
     pub release: String,
     pub status: Status,
+    /// How often the program outside has begun with it.
+    #[serde(default)]
+    pub tries: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,13 +84,22 @@ impl Record {
     /// `ServerSelfUpdateOutcome`, for a server of version `own` that is ready.
     /// None: it is not over.
     pub(crate) fn outcome(&self, own: Option<&str>) -> Option<Value> {
-        let status = match self.status {
+        let why = self.reason.clone().unwrap_or_default();
+        let (status, reason) = match self.status {
             // The program outside waits for this server and has not seen it yet.
-            Status::Installed if own == Some(&self.release) => "committed",
+            Status::Installed if own == Some(&self.release) => ("committed", None),
             Status::Pending | Status::Begun | Status::Installed => return None,
-            Status::Committed => "committed",
-            Status::RolledBack => "rolled-back",
-            Status::Failed => "failed",
+            Status::Committed => ("committed", None),
+            // It can have ended on the way, with the new version still there.
+            Status::GoingBack | Status::RolledBack if own == Some(&self.from_release) => (
+                "rolled-back",
+                Some(format!("{why}\nThe version before runs again.")),
+            ),
+            Status::GoingBack | Status::RolledBack => {
+                let own = own.unwrap_or("of another version");
+                ("failed", Some(format!("{why}\nNow talia {own} runs.")))
+            }
+            Status::Failed => ("failed", Some(why)),
         };
         let mut outcome = json!({
             "id": self.id,
@@ -81,7 +107,7 @@ impl Record {
             "targetVersion": self.target_version,
             "status": status,
         });
-        if let Some(reason) = self.reason.as_ref().filter(|_| status != "committed") {
+        if let Some(reason) = reason {
             outcome["reason"] = json!(reason);
         }
         Some(outcome)
@@ -140,6 +166,18 @@ impl Journal {
         write(&self.path, &record)
     }
 
+    /// One more begins with it. Gives whether it is the last one.
+    pub(crate) fn begins(&self) -> bool {
+        if let Err(error) = self.change(|record| record.tries += 1) {
+            self.could_not(&error);
+        }
+        self.record.borrow().tries >= TRIES
+    }
+
+    fn could_not(&self, error: &std::io::Error) {
+        (self.progress)(&format!("Could not write {}: {error}", self.path.display()));
+    }
+
     /// Before the first change. Whoever cannot note it may not begin.
     pub(crate) fn begin(&self, begun: Begun) -> Result<(), Refused> {
         let noted = self.change(|record| {
@@ -162,7 +200,7 @@ impl Journal {
             record.reason = reason;
         });
         if let Err(error) = noted {
-            (self.progress)(&format!("Could not write {}: {error}", self.path.display()));
+            self.could_not(&error);
         }
     }
 }

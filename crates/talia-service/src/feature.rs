@@ -39,7 +39,10 @@ const ASK: u32 = 20;
 
 /// How far a press is.
 enum Step {
-    Stage(&'static str),
+    /// With the id of the update and what it brings, which upstream sends at
+    /// the end alone: a client that loses the connection before that knows by
+    /// them which outcome is its own. Upstream's clients pass over them.
+    Stage(Value),
     Done(Value),
 }
 
@@ -119,10 +122,36 @@ impl Updates {
         waits.clone()
     }
 
+    fn set_waits(&self, waits: Option<waiting::Release>) {
+        *self.waits.lock().unwrap_or_else(PoisonError::into_inner) = waits;
+    }
+
+    /// The package of `waits`, looked at once more before it is installed, here
+    /// and at GitHub. What is not to be installed any more is offered no more.
+    async fn ready(&self, waits: &waiting::Release) -> Result<PathBuf, Refused> {
+        let why = match waiting::package(&self.around, waits).await {
+            Err(why) => why,
+            Ok(package) => {
+                if !ahead::is_withdrawn(&self.around, waits).await {
+                    return Ok(package);
+                }
+                Refused(format!(
+                    "talia {} was withdrawn by its makers. Nothing was changed.",
+                    waits.version
+                ))
+            }
+        };
+        if let Err(error) = ahead::throw_away(&self.around) {
+            tracing::warn!("{error}");
+        }
+        self.set_waits(None);
+        Err(why)
+    }
+
     /// Looks for a newer release until the server stops.
     async fn look_ahead(&self, stop: CancellationToken) {
         let clock = Arc::clone(&self.env.get().clock);
-        let mut refused = None;
+        let (mut refused, mut warned) = (None, None);
         let mut wait = FIRST;
         loop {
             tokio::select! {
@@ -145,17 +174,21 @@ impl Updates {
                     {
                         tracing::info!("talia {} is ready to install", waits.version);
                     }
-                    *self.waits.lock().unwrap_or_else(PoisonError::into_inner) = waits;
+                    warned = None;
+                    self.set_waits(waits);
                 }
                 Err(why) => {
-                    tracing::warn!(
-                        "could not prepare a newer talia: {}",
-                        crate::one_line(&why.0)
-                    );
+                    // A policy says the same every hour.
+                    if warned.as_ref() != Some(&why) {
+                        tracing::warn!(
+                            "could not prepare a newer talia: {}",
+                            crate::one_line(&why.0)
+                        );
+                    }
+                    warned = Some(why);
                     // What waited can have been replaced on the way, or a policy
                     // has come.
-                    *self.waits.lock().unwrap_or_else(PoisonError::into_inner) =
-                        ahead::newer(&self.around);
+                    self.set_waits(ahead::newer(&self.around));
                 }
             }
         }
@@ -209,24 +242,31 @@ impl Updates {
             if self.installing.load(Ordering::SeqCst) {
                 return Err(refusal(ONE_AT_A_TIME));
             }
-            say(Step::Stage("downloading"));
-            waiting::package(&self.around, &waits)?;
+            say(Step::Stage(json!({ "stage": "downloading" })));
+            self.ready(&waits).await?;
             say(Step::Done(result(None)));
             return Ok(());
         }
         if self.installing.swap(true, Ordering::SeqCst) {
             return Err(refusal(ONE_AT_A_TIME));
         }
-        say(Step::Stage("downloading"));
         let id = self.env.get().uuids.v4();
+        let stage = |stage: &str| {
+            say(Step::Stage(
+                json!({ "stage": stage, "updateId": id, "targetVersion": waits.speaks }),
+            ));
+        };
+        stage("downloading");
         let done = match self.hand_over(&id, &waits).await {
             Ok(()) => {
-                say(Step::Stage("installing"));
+                stage("installing");
                 self.follow(&id, || say(Step::Done(result(Some(&id)))))
                     .await
             }
             Err(why) => Err(why.into()),
         };
+        // It can be gone, or older than what somebody else has installed.
+        self.set_waits(ahead::newer(&self.around));
         self.installing.store(false, Ordering::SeqCst);
         done
     }
@@ -239,7 +279,11 @@ impl Updates {
         if options.base_dir != self.options.get().base_dir {
             return Err(Refused(CANNOT.to_owned()));
         }
-        let package = waiting::package(around, waits)?;
+        // One whose journal the next one would overwrite.
+        if service.manager.has_handed_over().await? {
+            return Err(Refused(ONE_AT_A_TIME.to_owned()));
+        }
+        let package = self.ready(waits).await?;
         around.check_database(&options.base_dir, &package).await?;
         // Whoever installs at this moment. It is let go of for the program.
         drop(command::lock(around)?);
@@ -248,9 +292,11 @@ impl Updates {
         let record = Record {
             id: id.to_owned(),
             from_version: self.speaks.to_owned(),
+            from_release: self.own.clone().unwrap_or_default(),
             target_version: waits.speaks.clone(),
             release: waits.version.clone(),
             status: Status::Pending,
+            tries: 0,
             reason: None,
             begun: None,
         };
@@ -295,7 +341,11 @@ impl Updates {
                 }
                 // The next server has said so itself.
                 Status::Committed => return Ok(()),
-                Status::Failed | Status::RolledBack => record.reason.clone().unwrap_or_default(),
+                Status::Failed | Status::RolledBack => {
+                    let outcome = self.outcome().unwrap_or_default();
+                    let why = outcome["reason"].as_str().unwrap_or_default();
+                    why.to_owned()
+                }
                 _ if is_over => {
                     let why = "The program that installs the update ended before it was done. The \
                                version from before runs. `talia update` in a terminal says more.";
@@ -368,9 +418,9 @@ impl Streaming for WithProgress {
                 () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
             };
             match step {
-                Some(Ok(Step::Stage(stage))) => {
-                    sink.send(vec![json!({ "type": "progress", "stage": stage })])
-                        .await?;
+                Some(Ok(Step::Stage(mut stage))) => {
+                    stage["type"] = json!("progress");
+                    sink.send(vec![stage]).await?;
                 }
                 Some(Ok(Step::Done(result))) => {
                     sink.send(vec![json!({ "type": "complete", "result": result })])
