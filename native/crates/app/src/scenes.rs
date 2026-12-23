@@ -115,6 +115,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue", |app| issues_scenes::open(app, false)),
     ("issue-dark", |app| issues_scenes::open(app, true)),
     ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issues-filter-labels", |app| {
+        issues_scenes::filter_labels(app, false)
+    }),
+    ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
+    ("issue-labels-dark", |app| {
+        issues_scenes::pick_labels(app, true)
+    }),
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
