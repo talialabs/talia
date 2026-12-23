@@ -108,7 +108,8 @@ fn a_picture_the_server_cannot_get_is_got_where_it_is() {
         .collect();
     for number in numbers {
         let refusal = Refusal {
-            tag: "AssetSourceControlMediaUrlValidationError".to_owned(),
+            // The class kept the tag of its old name.
+            tag: "AssetGitHubMediaUrlValidationError".to_owned(),
             text: "No.".to_owned(),
         };
         main.heard(Event::Answered {
