@@ -732,40 +732,67 @@ async fn a_merge_on_tanstack_is_published() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The private repository may be a remote of this checkout only, so the branch
-/// says itself that it is private.
-#[tokio::test]
-async fn the_branch_of_a_private_pull_request_is_noted() -> anyhow::Result<()> {
-    let recorded = recorded()?;
-    let detail = case(&recorded, "pages", "a private one")?;
-    let fake = Fake::start().await?;
-    let root = fake.dir.path().to_string_lossy().into_owned();
-    let env: HashMap<String, String> = [
-        ("PATH", "/usr/bin:/bin"),
-        ("HOME", root.as_str()),
-        ("GIT_CONFIG_GLOBAL", "/dev/null"),
-        // Both repositories are folders here; the network is never asked.
-        ("GIT_ALLOW_PROTOCOL", "file"),
-        ("GIT_AUTHOR_NAME", "t"),
-        ("GIT_AUTHOR_EMAIL", "t@t"),
-        ("GIT_COMMITTER_NAME", "t"),
-        ("GIT_COMMITTER_EMAIL", "t@t"),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-    .collect();
-    let sh = |script: &str| -> anyhow::Result<String> {
-        let done = std::process::Command::new("sh")
-            .args(["-ec", script])
-            .current_dir(&root)
-            .env_clear()
-            .envs(&env)
-            .output()?;
-        assert!(done.status.success(), "{done:?}");
-        Ok(String::from_utf8(done.stdout)?.trim().to_owned())
-    };
-    sh(
-        r"git init -q --bare public.git && git init -q --bare private.git
+/// A checkout of `acme/app` whose pull request 8 is in the private companion.
+/// `git` is a script that runs `at-git` first, if there is one.
+struct Private {
+    fake: Fake,
+    env: HashMap<String, String>,
+    lookup: BranchLookup,
+    git: GitDriver,
+    cwd: String,
+    reference: String,
+}
+
+impl Private {
+    async fn start() -> anyhow::Result<Self> {
+        let recorded = recorded()?;
+        let detail = case(&recorded, "pages", "a private one")?;
+        let fake = Fake::start().await?;
+        let root = fake.dir.path().to_string_lossy().into_owned();
+        let path = format!("{root}/bin:/usr/bin:/bin");
+        let env: HashMap<String, String> = [
+            ("PATH", path.as_str()),
+            ("HOME", root.as_str()),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            // Both repositories are folders here; the network is never asked.
+            ("GIT_ALLOW_PROTOCOL", "file"),
+            ("GIT_AUTHOR_NAME", "t"),
+            ("GIT_AUTHOR_EMAIL", "t@t"),
+            ("GIT_COMMITTER_NAME", "t"),
+            ("GIT_COMMITTER_EMAIL", "t@t"),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect();
+        let logins = Logins::new(
+            Arc::new(Environment(true)),
+            Arc::new(Saved(false)),
+            Arc::new(SystemClock::new()),
+            "/work".to_owned(),
+        );
+        let settings = env.iter().map(|(name, value)| (name.into(), value.into()));
+        let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+        let git = GitDriver::new(GitSettings::new(settings.collect()), Arc::new(uuids));
+        let lookup = BranchLookup::new(git.clone(), fake.github(), env.clone());
+        let lookup = lookup.with_hosted(Arc::new(Api {
+            http: replay(std::slice::from_ref(detail)),
+            logins,
+        }));
+        let this = Self {
+            fake,
+            env,
+            lookup,
+            git,
+            cwd: format!("{root}/app"),
+            reference: format!("https://{HOST}/@acme/app/pull/8"),
+        };
+        this.sh(r#"mkdir bin && cat > bin/git <<'END'
+#!/bin/sh
+if [ -f "$HOME/at-git" ]; then . "$HOME/at-git"; fi
+exec /usr/bin/git "$@"
+END
+chmod +x bin/git
+git init -q --bare public.git && git init -q --bare private.git
 git init -q -b main app && cd app
 git config url.../public.git.insteadOf https://source.tanstack.com/@acme/app.git
 git config url.../private.git.insteadOf https://source.tanstack.com/@acme/app.private.git
@@ -773,35 +800,193 @@ git remote add origin https://source.tanstack.com/@acme/app.git
 git commit -q --allow-empty -m Start && git push -qu origin main
 git switch -qc feature/8 && git commit -q --allow-empty -m Private
 git push -q https://source.tanstack.com/@acme/app.private.git feature/8
-git switch -q main && git branch -qD feature/8",
+git switch -q main && git branch -qD feature/8"#)?;
+        Ok(this)
+    }
+
+    fn sh(&self, script: &str) -> anyhow::Result<String> {
+        let done = std::process::Command::new("sh")
+            .args(["-ec", script])
+            .current_dir(self.fake.dir.path())
+            .env_clear()
+            .envs(&self.env)
+            .output()?;
+        assert!(done.status.success(), "{done:?}");
+        Ok(String::from_utf8(done.stdout)?.trim().to_owned())
+    }
+
+    /// Runs `script` before every git command from here on whose words match
+    /// `words`, a pattern of `case`.
+    fn before(&self, words: &str, script: &str) -> anyhow::Result<()> {
+        let at = format!("case \" $* \" in {words}) {script} ;; esac\n");
+        std::fs::write(self.fake.dir.path().join("at-git"), at)?;
+        Ok(())
+    }
+
+    async fn check_out(&self) -> Result<(), String> {
+        let done = self.lookup.check_out(&self.cwd, &self.reference).await;
+        done.map_err(|error| format!("{error:?}"))
+    }
+
+    fn note(&self) -> anyhow::Result<String> {
+        self.sh("git -C app config --get branch.feature/8.talia-private || true")
+    }
+
+    fn pushed_to(&self) -> anyhow::Result<String> {
+        self.sh("git -C app config --get branch.feature/8.pushRemote || true")
+    }
+
+    fn branches(&self) -> anyhow::Result<String> {
+        self.sh("git -C app for-each-ref --format='%(refname:short)' refs/heads")
+    }
+}
+
+const FETCH: &str = r#"*" fetch "*"#;
+
+/// The private repository may be a remote of this checkout only, so the branch
+/// says itself that it is private.
+#[tokio::test]
+async fn the_branch_of_a_private_pull_request_is_noted() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.check_out().await.map_err(anyhow::Error::msg)?;
+    assert_eq!(app.sh("git -C app branch --show-current")?, "feature/8");
+    assert_eq!(app.note()?, "acme/app.private");
+    let followed = app.sh("git -C app rev-parse --abbrev-ref '@{upstream}'")?;
+    assert_eq!(followed, "acme/feature/8");
+    let pushed = app.sh("git -C app config --get branch.feature/8.pushRemote")?;
+    assert_eq!(pushed, "acme");
+    Ok(())
+}
+
+/// What a checkout that is stopped at the fetch leaves: the note, and no branch
+/// with the commits and without it.
+#[tokio::test]
+async fn the_note_is_there_before_the_commits_are() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.before(
+        FETCH,
+        r#"git config --get branch.feature/8.talia-private > "$HOME/seen" || true
+git for-each-ref --format='%(refname:short)' refs/heads >> "$HOME/seen""#,
     )?;
+    app.check_out().await.map_err(anyhow::Error::msg)?;
+    assert_eq!(app.sh("cat seen")?, "acme/app.private\nmain");
+    Ok(())
+}
 
-    let logins = Logins::new(
-        Arc::new(Environment(true)),
-        Arc::new(Saved(false)),
-        Arc::new(SystemClock::new()),
-        "/work".to_owned(),
+#[tokio::test]
+async fn a_private_branch_that_cannot_be_noted_is_not_fetched() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    let write = r#"*" config branch.feature/8.talia-private "*"#;
+    app.before(
+        &format!(r#"{write}) exit 1 ;; {FETCH}"#),
+        r#": > "$HOME/fetched""#,
+    )?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.sh("ls fetched || true")?, "");
+    assert_eq!(app.branches()?, "main");
+    Ok(())
+}
+
+/// A fetch that fails leaves the settings as they were.
+#[tokio::test]
+async fn a_failed_fetch_takes_its_own_note_and_no_older_one() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.before(FETCH, "exit 1")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.note()?, "");
+    // Also of a branch that was here before.
+    app.sh("git -C app branch feature/8 main")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.note()?, "");
+
+    app.sh("git -C app config branch.feature/8.talia-private acme/old.private")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.note()?, "acme/old.private");
+    app.sh("git -C app branch -qD feature/8 && git -C app config branch.feature/8.talia-private acme/old.private")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.note()?, "acme/old.private");
+    assert_eq!(app.branches()?, "main");
+    Ok(())
+}
+
+/// A branch of the name that somebody else makes while the fetch runs is not
+/// moved and not removed. It stays noted, as it may have what was fetched.
+#[tokio::test]
+async fn a_branch_made_by_somebody_else_in_between_is_left_as_it_is() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.before(FETCH, "/usr/bin/git branch -q feature/8 main")?;
+    assert!(app.check_out().await.is_err());
+    let theirs = app.sh("git -C app rev-parse feature/8")?;
+    assert_eq!(theirs, app.sh("git -C app rev-parse main")?);
+    assert_eq!(app.note()?, "acme/app.private");
+    // Their own `git push` does not go to the private repository.
+    assert_eq!(app.pushed_to()?, "");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_checkout_that_fails_puts_push_remote_back() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    // A branch `feature` is in the way of `feature/8`.
+    app.sh("git -C app branch feature main")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(
+        (app.note()?, app.pushed_to()?),
+        (String::new(), String::new())
     );
-    let settings = env.iter().map(|(name, value)| (name.into(), value.into()));
-    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
-    let git = GitDriver::new(GitSettings::new(settings.collect()), Arc::new(uuids));
-    let lookup = BranchLookup::new(git, fake.github(), env.clone()).with_hosted(Arc::new(Api {
-        http: replay(std::slice::from_ref(detail)),
-        logins,
-    }));
-    let cwd = format!("{root}/app");
-    let reference = format!("https://{HOST}/@acme/app/pull/8");
-    let done = lookup.check_out(&cwd, &reference).await;
-    done.map_err(|error| anyhow::anyhow!("{error:?}"))?;
-    let head = sh("git -C app branch --show-current")?;
-    assert_eq!(head, "feature/8");
-    let note = sh("git -C app config --get branch.feature/8.talia-private || true")?;
-    assert_eq!(note, "acme/app.private");
+    app.sh("git -C app config branch.feature/8.pushRemote origin")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.pushed_to()?, "origin");
 
-    // Again, while no setting can be written: the branch is not left without.
-    sh("cd app && git switch -q main && git branch -qD feature/8 && : > .git/config.lock")?;
-    assert!(lookup.check_out(&cwd, &reference).await.is_err());
-    let branches = sh("git -C app for-each-ref --format='%(refname:short)' refs/heads")?;
-    assert_eq!(branches, "main");
+    // A branch that was here, and a failure after the fetch.
+    app.sh("git -C app branch -qD feature && git -C app branch feature/8 main")?;
+    app.sh("git -C app config --unset branch.feature/8.pushRemote")?;
+    app.before(r#"*" --set-upstream-to "*"#, "exit 1")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.pushed_to()?, "");
+    app.sh("git -C app config branch.feature/8.pushRemote origin")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.pushed_to()?, "origin");
+    Ok(())
+}
+
+/// A call beside this one that failed takes back the note and `pushRemote`
+/// while there is no branch yet. Both are written again once there is one.
+#[tokio::test]
+async fn the_note_is_written_again_once_the_branch_is_there() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.before(
+        r#"*" branch --no-track "*"#,
+        "/usr/bin/git config --unset branch.feature/8.talia-private; \
+         /usr/bin/git config --unset branch.feature/8.pushRemote",
+    )?;
+    app.check_out().await.map_err(anyhow::Error::msg)?;
+    assert_eq!(app.note()?, "acme/app.private");
+    assert_eq!(app.pushed_to()?, "acme");
+    Ok(())
+}
+
+/// With the note, the settings and the fetched ref gone, the branch's log
+/// still says where its commits are from.
+#[tokio::test]
+async fn the_log_of_the_branch_says_it_is_private() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.check_out().await.map_err(anyhow::Error::msg)?;
+    app.sh(
+        "cd app && for it in talia-private pushRemote remote merge; do \
+         git config --unset branch.feature/8.$it; done
+         git update-ref -d refs/remotes/acme/feature/8",
+    )?;
+    let cwd = std::path::Path::new(&app.cwd);
+    let of = app
+        .git
+        .private_repository_of(
+            cwd,
+            "refs/heads/feature/8",
+            Some("feature/8"),
+            Some("origin"),
+        )
+        .await?;
+    assert_eq!(of.as_deref(), Some("acme/app.private"));
     Ok(())
 }
