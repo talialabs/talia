@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use talia_preview::tools::broker::Operation;
 
 use crate::agent::World;
+use crate::frames::until_apart;
 use crate::support::{PATIENCE, Server, Viewer, installed_browser};
 
 /// The frame's document. It tells the top page's title what was done in it.
@@ -363,7 +364,11 @@ async fn an_agent_answers_the_picker_of_a_frame_of_another_site() -> anyhow::Res
     let done = |result: Result<Value, _>| result.map_err(|error| anyhow::anyhow!("{error:?}"));
     let act =
         async |operation: Operation, input: Value| agents.call("one", operation, input, None).await;
-    done(act(Operation::Open, json!({ "url": sites.page })).await)?;
+    // The frames of these pages do have sessions of their own.
+    done(act(Operation::Open, json!({ "url": sites.nested })).await)?;
+    until_apart(&world, 2).await?;
+    done(act(Operation::Navigate, json!({ "url": sites.page })).await)?;
+    until_apart(&world, 1).await?;
     tokio::time::timeout(PATIENCE, async {
         while !done(agents.value("document.title").await)?
             .to_string()
