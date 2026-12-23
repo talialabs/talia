@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 talia-acp = { path = "../talia-acp" }
 talia-acp-registry = { path = "../talia-acp-registry" }
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-events = { path = "../talia-claude-events" }

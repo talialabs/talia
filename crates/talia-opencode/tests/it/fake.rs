@@ -328,6 +328,7 @@ impl Opened {
             mcp: Default::default(),
             continuations,
             background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
+            scopes: Default::default(),
         });
         let config = json!({"driver": "opencode", "config": {"serverUrl": fake.url}});
         let adapter = factory.adapter(&from(json!("opencode")), &config).unwrap();

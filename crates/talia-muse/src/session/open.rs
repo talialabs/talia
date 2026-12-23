@@ -32,6 +32,7 @@ pub(super) async fn canonical(path: &str) -> String {
 /// A `muse serve`, greeted, and whether it takes MCP servers of a session.
 async fn start(
     instance: &Instance,
+    thread: &ThreadId,
     environment: &serve::EnvOfSession,
     cwd: &str,
     runtime_mode: &str,
@@ -43,10 +44,20 @@ async fn start(
         ..Serve::default()
     };
     let args = serve.args();
+    let launched = instance.host.scopes.wrap(talia_agent_scope::Launch {
+        command: &instance.settings.binary_path,
+        args: &args,
+        name: "muse",
+        thread: Some(thread.as_str()),
+        env: environment,
+        survives_restart: false,
+        shared: false,
+    });
+    let launched = launched.await;
     let connection = Connection::spawn(
         &Command {
-            program: &instance.settings.binary_path,
-            args: &args,
+            program: &launched.command,
+            args: &launched.args,
             env: environment,
             cwd: Some(Path::new(cwd)),
         },
@@ -56,6 +67,9 @@ async fn start(
             let _ = inbox.send(Inbox::Muse { epoch, event });
         },
     )?;
+    if let Some(unit) = launched.unit {
+        instance.host.scopes.stop_after(unit, connection.gone());
+    }
     match connection
         .initialize(serve.initialize_params(), STARTUP)
         .await
@@ -111,6 +125,7 @@ pub(crate) async fn open(
     let (inbox, received) = mpsc::unbounded_channel();
     let (connection, session_mcp) = start(
         &instance,
+        &input.thread_id,
         &environment,
         &cwd,
         &runtime_mode,
@@ -306,6 +321,7 @@ impl Shared {
         };
         let (connection, session_mcp) = start(
             &self.instance,
+            &self.thread_id,
             &self.environment,
             &self.cwd,
             &self.runtime_mode,

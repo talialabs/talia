@@ -2,3 +2,5 @@
 #![allow(clippy::unwrap_used)]
 
 mod rules;
+#[cfg(target_os = "linux")]
+mod scope;
