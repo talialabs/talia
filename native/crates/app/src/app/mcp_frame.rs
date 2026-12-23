@@ -219,8 +219,7 @@ impl Main {
         }
         if !self.room_for_live() {
             if by_hand {
-                let why = "Answer what the other apps are waiting for first.";
-                self.notify(Notice::error("The app was not run").text(why));
+                self.say_no_room("The app was not run");
             }
             return;
         }
@@ -612,12 +611,13 @@ impl Main {
     }
 
     /// The person wants all of what a question was cut off from.
-    pub fn app_question_all(&mut self, number: u64, token: u32) {
+    pub fn app_question_all(&mut self, number: u64, token: u32, now: Millis) {
         if let Some(run) = self.app_run(number)
             && let Some(first) = run.questions.front_mut()
             && first.token == token
         {
             first.all = true;
+            first.since = Some(now);
             self.html.version += 1;
         }
     }
@@ -633,6 +633,14 @@ impl Main {
         let Some(run) = self.app_run(number) else {
             return;
         };
+        // A press that comes too early starts the wait again.
+        if let Some(first) = run.questions.front_mut()
+            && first.token == token
+            && first.since.is_some_and(|since| now < since + SETTLE)
+        {
+            first.since = Some(now);
+            return;
+        }
         let first = run.questions.front();
         let settled = |one: &Question| one.since.is_some_and(|since| now >= since + SETTLE);
         let answers = |one: &Question| one.token == token && settled(one);
@@ -705,12 +713,21 @@ impl Main {
         }
     }
 
+    /// Messages on their way are still the apps' after pairing again, though the apps are gone:
+    /// one that fails does not go into the person's draft.
+    pub(super) fn take_over_app_sends(&mut self, old: &mut State) {
+        let sends = std::mem::take(&mut old.sends).into_iter();
+        // No app has the number 0: none of this window's is answered for another's message.
+        let gone = sends.map(|(thread, message, _, token)| (thread, message, 0, token));
+        self.mcp_frame.sends.extend(gone);
+    }
+
     /// The end of a message an app had sent: the app is told. False for a message of the person.
     pub(super) fn app_message_ended(
         &mut self,
         thread: &str,
         message: &Outgoing,
-        sent: Result<i64, &str>,
+        sent: Result<i64, (&str, bool)>,
     ) -> bool {
         let mut sends = self.mcp_frame.sends.iter();
         let of_it = |(at, one, ..): &(String, Outgoing, u64, u32)| at == thread && one == message;
@@ -721,10 +738,15 @@ impl Main {
         self.message_answered(thread, sent.ok());
         match sent {
             Ok(_) => self.app_answer(number, token, Ok(Value::Null)),
-            Err(reason) => {
-                let notice = Notice::error("The app's message was not sent");
-                self.notify(notice.text(reason.to_owned()));
-                self.app_answer(number, token, Err(Refusal::Failed(reason.to_owned())));
+            Err((reason, maybe_arrived)) => {
+                let (title, said) = if maybe_arrived {
+                    let title = "The app's message may not have been sent";
+                    (title, format!("{reason} It may have arrived."))
+                } else {
+                    ("The app's message was not sent", reason.to_owned())
+                };
+                self.notify(Notice::error(title).text(said.clone()));
+                self.app_answer(number, token, Err(Refusal::Failed(said)));
             }
         }
         true

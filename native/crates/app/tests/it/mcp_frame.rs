@@ -361,12 +361,14 @@ fn a_long_message_is_read_before_it_is_allowed_and_is_queued_with_nothing_attach
             thread,
             message,
             reason,
-            maybe_arrived: false,
+            maybe_arrived: true,
         },
     );
     let posted = asked.posted(&mut runtime);
     assert_eq!(posted[0]["id"], 2);
-    assert!(posted[0]["error"].is_object(), "{posted:?}");
+    let why = posted[0]["error"]["message"].as_str().unwrap_or_default();
+    assert!(why.ends_with("It may have arrived."), "{posted:?}");
+    assert!(says(&runtime, "The app's message may not have been sent"));
     let main = runtime.state.main_mut().expect("the main screen");
     assert!(!main.draft.text.contains("line"), "{}", main.draft.text);
 }

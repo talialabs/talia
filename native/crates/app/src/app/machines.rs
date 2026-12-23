@@ -732,6 +732,7 @@ impl Main {
             old.in_pane(pane, Self::put_queued_edits_aside);
         }
         self.take_over_files(&mut old);
+        self.take_over_app_sends(&mut old.mcp_frame);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);

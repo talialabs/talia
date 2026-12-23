@@ -1429,7 +1429,8 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
-                if self.app_message_ended(&thread, &message, Err(&reason)) {
+                let failed = Err((reason.as_str(), maybe_arrived));
+                if self.app_message_ended(&thread, &message, failed) {
                     return;
                 }
                 self.message_answered(&thread, None);

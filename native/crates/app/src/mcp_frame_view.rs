@@ -108,8 +108,9 @@ fn question(look: &Look, number: u64, asked: &Question) -> El {
     }
     if cut {
         let all = button("show-all", "Show all", look).on_press(move |app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.app_question_all(number, token);
+                main.app_question_all(number, token, now);
             }
         });
         let more = "More follows. Look at all of it before you allow it.";

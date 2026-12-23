@@ -62,6 +62,19 @@ pub fn wire(frame: El, look: &Look, page: &Page, spot: Spot, state: &State) -> E
     frame
 }
 
+/// Where the list of a `<select>` starts and how high it may be: below what was pressed, or above
+/// it where there is more room, and never beyond the page.
+fn list_place(above: f32, below: f32, page: f32, choices: f32) -> (f32, f32) {
+    let wanted = (choices * 26.0).min(240.0);
+    let under = (page - below).max(0.0);
+    if wanted <= under || under >= above {
+        (below.max(0.0), under.min(240.0))
+    } else {
+        let tall = above.min(wanted);
+        (above - tall, tall)
+    }
+}
+
 fn cursor(css: &str) -> Cursor {
     match css {
         "pointer" => Cursor::Pointer,
@@ -233,12 +246,19 @@ pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
                 }
             });
         #[expect(clippy::cast_possible_truncation, reason = "points of a page")]
-        let (left, top) = (menu.rect[0] as f32, (menu.rect[1] + menu.rect[3]) as f32);
+        let (left, above, below) = (
+            menu.rect[0] as f32,
+            menu.rect[1] as f32,
+            (menu.rect[1] + menu.rect[3]) as f32,
+        );
+        // Inside the page: what holds it may cut what stands out.
+        #[expect(clippy::cast_precision_loss, reason = "a height and a count")]
+        let (top, tall) = list_place(above, below, live.height as f32, menu.options.len() as f32);
         over = over.child(
             col()
                 .key("choices")
-                .absolute(left.max(0.0), top.max(0.0))
-                .max_h(240.0)
+                .absolute(left.max(0.0), top)
+                .max_h(tall)
                 .min_w(160.0)
                 .radius(8.0)
                 .fill(look.raised)

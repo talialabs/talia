@@ -190,6 +190,9 @@ impl Main {
             return;
         }
         if !self.room_for_live() {
+            if by_hand {
+                self.say_no_room("The page was not run");
+            }
             return;
         }
         let number = self.watch_number();
@@ -253,6 +256,12 @@ impl Main {
             self.close_live(number);
         }
         true
+    }
+
+    /// Every place is held by an app that is not done.
+    pub(super) fn say_no_room(&mut self, what: &str) {
+        let why = "Answer what the other apps are waiting for first.";
+        self.notify(Notice::error(what).text(why));
     }
 
     pub(super) fn close_live(&mut self, number: u64) {
