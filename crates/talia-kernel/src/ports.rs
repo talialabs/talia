@@ -471,6 +471,9 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// Reads `cwd` again for every instance that has read it or is reading it,
+    /// after something wrote into it (`rescanWorkspace`). Does not wait.
+    fn rescan_workspace(&self, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -499,6 +502,15 @@ pub trait ProviderSnapshots: Send + Sync {
 #[async_trait]
 pub trait AttachmentTexts: Send + Sync {
     async fn prepare(&self, attachments: &[ChatAttachment]);
+}
+
+/// Keeps a program that the model manifest rates broken from being run
+/// (`ProviderAdapterRegistry.ts`, `refuseBroken`). Always `wants`.
+/// `talia-providers`; `talia-sessions` asks before it opens a session.
+#[async_trait]
+pub trait BrokenRuntimes: Send + Sync {
+    /// Why no session of the instance is opened, written for the user.
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String>;
 }
 
 /// Keeps sessions from opening while the credentials they would use are being
@@ -554,7 +566,7 @@ pub trait MediaSizes: Send + Sync {
 
 /// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
 /// for an agent that hit a limit there and does not say. Always `wants`.
-/// `talia-usage`; `talia-run` asks when a turn has failed.
+/// `talia-limit-sources`; `talia-run` asks when a turn has failed.
 #[async_trait]
 pub trait HubResets: Send + Sync {
     /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
@@ -962,6 +974,8 @@ pub trait WorktreeCleanup: Send + Sync {
     async fn place(&self, worktree: &str) -> WorktreePlace;
     /// Removes the worktree or says why it stays. Goes on when dropped.
     async fn remove(&self, worktree: UnneededWorktree) -> WorktreeRemoval;
+    /// Finishes removals that ended half-way in an earlier sweep.
+    async fn finish(&self, dry_run: bool) -> Result<Vec<FinishedRemoval>, Cause>;
     /// The folders among this server's worktrees that no thread has, not even a
     /// deleted one. They are only reported.
     async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause>;
@@ -1010,6 +1024,8 @@ pub struct UnneededWorktree {
     pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
+    /// What the report says of it, for a later [`FinishedRemoval`].
+    pub entry: serde_json::Value,
     pub kept_since: KeptSince,
 }
 
@@ -1052,6 +1068,23 @@ pub enum WorktreeRemoval {
 pub struct RemovedCheckout {
     pub path: String,
     pub bytes: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Finishing {
+    /// In a dry run, it would be.
+    Removed,
+    Kept,
+    Failed,
+}
+
+/// What became of a removal that had ended half-way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FinishedRemoval {
+    /// [`UnneededWorktree::entry`] of then.
+    pub entry: serde_json::Value,
+    pub outcome: Finishing,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2727,6 +2760,23 @@ pub trait WorkflowRuns: Send + Sync {
     ) -> Result<String, WorkflowRefusal>;
     async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal>;
     async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal>;
+    /// `Workflows.signal`. `address` is `{runId, wait}` or `{workflow, channel}`, the same
+    /// `id` is the same signal and `answered_by` is what the caller's client is called.
+    async fn signal(
+        &self,
+        address: serde_json::Value,
+        value: serde_json::Value,
+        id: &str,
+        answered_by: Option<String>,
+    ) -> Result<SignalDelivery, WorkflowRefusal>;
+    /// Closes an open question without an answer; `false` when none is open.
+    async fn withdraw(
+        &self,
+        run_id: &str,
+        wait: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, WorkflowRefusal>;
     /// What workflows keep under keys that start with `prefix`.
     async fn stored(&self, prefix: &str) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
     /// Keeps `value` under `key`; `None` removes the key.
@@ -2747,6 +2797,17 @@ pub struct WorkflowFilter {
     /// Only runs after the run with this id.
     pub before: Option<String>,
     pub limit: Option<u32>,
+}
+
+/// What became of a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalDelivery {
+    /// It ended a wait.
+    Delivered,
+    /// Nothing waits for it yet; it is kept.
+    Buffered,
+    /// A retry of one that already ended its wait, or an answer to a question that has closed.
+    AlreadyDelivered,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -2789,6 +2850,14 @@ pub trait ServerLaunches: Send + Sync {
         Err(AgentLaunchError::Unavailable)
     }
 
+    /// The new thread of a workflow's agent step (`WorkflowAgentThreads.start`):
+    /// from the system, its title chosen. A launch with the same ids as an
+    /// earlier one answers with that one's thread and starts nothing.
+    async fn launch_for_workflow(&self, launch: WorkflowLaunch) -> Result<ThreadId, String> {
+        let _ = launch;
+        Err("This server launches no threads for workflows.".to_owned())
+    }
+
     /// The registered git worktree of the repository at `root` that `path`
     /// is, as git names it.
     async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
@@ -2803,6 +2872,17 @@ pub trait ServerLaunches: Send + Sync {
         let _ = root;
         None
     }
+}
+
+/// See [`ServerLaunches::launch_for_workflow`].
+#[derive(Debug, Clone)]
+pub struct WorkflowLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The schema of the result the first message asks for.
+    pub output_schema: Option<serde_json::Value>,
+    /// The run and step the thread works for (`OrchestrationV2WorkflowOrigin`),
+    /// upstream's JSON.
+    pub origin: serde_json::Value,
 }
 
 /// See [`ServerLaunches::launch_for_agent`].

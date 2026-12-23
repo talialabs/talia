@@ -44,6 +44,8 @@ pub struct Look {
     pub done: Color,
     pub failed: Color,
     pub markdown: MarkdownStyle,
+    /// Links, and the chips of quotes in the message field.
+    pub link: Color,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -125,6 +127,10 @@ impl Look {
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(22.75))
             .link(link)
+            // Underlined only under the pointer, as in the web app.
+            .link_underline(link.alpha(0.0))
+            // A globe before a link to a web page, GitHub's mark for github.com.
+            .link_icons(14.0, 3.0)
             // Text in a list starts 20 in, as in the web app.
             .list(20.0, 4.0)
             // The bar and the outline are drawn around it, in `rows.rs`.
@@ -179,6 +185,7 @@ impl Look {
             done: c("#006a0f", "#5ed56b"),
             failed: c("#ab0000", "#ff786c"),
             markdown,
+            link,
         }
     }
 

@@ -77,6 +77,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-kiro = { path = "../talia-kiro" }
 talia-launch = { path = "../talia-launch" }
 talia-launch-slots = { path = "../talia-launch-slots" }
+talia-limit-sources = { path = "../talia-limit-sources" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }

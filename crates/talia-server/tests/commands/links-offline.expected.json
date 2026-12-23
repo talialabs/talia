@@ -1,0 +1,300 @@
+[
+ {
+  "args": [
+   "environment",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "No linked environments.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[]\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "unlink",
+   "nobody"
+  ],
+  "code": 0,
+  "stdout": "No linked environment nobody.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "link"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Give an address and --pairing-code, or --from <file>.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "http://127.0.0.1:2"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Give an address and --pairing-code, or --from <file>.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "http://127.0.0.1:2",
+   "--from",
+   "-"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--from takes its addresses and pairing codes from the file.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "--from",
+   "-"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Nothing to link: expected lines of `<url> <pairing-code>`.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "--from",
+   "missing.txt"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "NotFound: FileSystem.readFile (missing.txt)\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "--from",
+   "file.txt"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Nothing to link: expected lines of `<url> <pairing-code>`.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "ftp://files.invalid",
+   "--pairing-code",
+   "CODE"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\nERROR\n  That address is not an http or https address.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "http://example.invalid",
+   "--pairing-code",
+   "CODE"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\nERROR\n  http://example.invalid is plain http, which would send the link's credentials unencrypted. Use its https address, or its Tailscale address.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "http://127.0.0.1:2",
+   "--pairing-code",
+   "CODE"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\nERROR\n  http://<address> did not answer (ECONNREFUSED).\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "http://127.0.0.1:2",
+   "--pairing-code",
+   "CODE",
+   "--access",
+   "everything"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --access: \"everything\". Expected: \"read-only\" | \"approval-required\" | \"auto-accept-edits\" | \"auto\" | \"full-access\"\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "$peer",
+   "--pairing-code",
+   "WRONGCODE234"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\nERROR\n  That pairing code is unknown, expired, or already used.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "$peer",
+   "--pairing-code",
+   "$first"
+  ],
+  "code": 0,
+  "stdout": "Linked Peer box (<uuid>) with approval-required access, until <time>.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "Peer box (<uuid>)\n  reachable, access approval-required, expires <time>\n  http://<address>\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[{\"environmentId\":\"<uuid>\",\"label\":\"Peer box\",\"urls\":[\"http://<address>\"],\"access\":\"approval-required\",\"linkedAt\":\"<time>\",\"expiresAt\":\"<time>\",\"lastReachedAt\":\"<time>\",\"lastError\":null,\"status\":\"reachable\"}]\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "--url",
+   "http://127.0.0.1:2",
+   "--url",
+   "http://127.0.0.1:3",
+   "$peer",
+   "--access",
+   "read-only",
+   "--pairing-code",
+   "$again"
+  ],
+  "code": 0,
+  "stdout": "Linked Peer box (<uuid>) with read-only access, until <time>.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[{\"environmentId\":\"<uuid>\",\"label\":\"Peer box\",\"urls\":[\"http://<address>\",\"http://<address>\",\"http://<address>\"],\"access\":\"read-only\",\"linkedAt\":\"<time>\",\"expiresAt\":\"<time>\",\"lastReachedAt\":\"<time>\",\"lastError\":null,\"status\":\"reachable\"}]\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "--from",
+   "-"
+  ],
+  "code": 1,
+  "stdout": "http://<address>: already linked as Peer box (<uuid>), left as it is\nhttp://<address>: unreachable: http://<address> did not answer (ECONNREFUSED).\nline 5: failed: expected `<url> <pairing-code>`\nline 6: failed: expected `<url> <pairing-code>`\n\n1 of 4 linked.\n\n",
+  "stderr": "3 of 4 environments were not linked.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "unlink",
+   "$id"
+  ],
+  "code": 0,
+  "stdout": "Forgot <uuid> and ended its session there.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "No linked environments.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "--from",
+   "-"
+  ],
+  "code": 0,
+  "stdout": "http://<address>: linked Peer box (<uuid>) with approval-required access\n\n1 of 1 linked.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "link",
+   "$peer",
+   "--pairing-code",
+   "$last",
+   "--access",
+   "full-access"
+  ],
+  "code": 0,
+  "stdout": "Linked Peer box (<uuid>) with full-access access, until <time>.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "Peer box (<uuid>)\n  unreachable, access full-access, expires <time>\n  http://<address>\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "unlink",
+   "$id"
+  ],
+  "code": 0,
+  "stdout": "Forgot <uuid>. It did not answer, so revoke it in that environment's Sharing & access to end its session there.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[]\n\n",
+  "stderr": ""
+ }
+]
