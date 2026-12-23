@@ -15,7 +15,7 @@ const WIDTH: f32 = 560.0;
 pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     let adding = main.places.adding.as_ref()?;
     let panel = col()
-        .key("add-project")
+        .key("add-dialog")
         .role("dialog")
         .label("Add project")
         .w(WIDTH)

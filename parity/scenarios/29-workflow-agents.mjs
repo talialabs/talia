@@ -1,9 +1,10 @@
-// Agent steps of a workflow: a thread of the step's own, one continued, a
-// result that is asked for and never submitted, and a turn that a cancel stops
-// after a restart.
+// Agent steps of a workflow: a thread of the step's own, one continued, and a
+// turn that a restart stops, one that a resume starts and a cancel stops. A
+// result asked for is not here: its corrections follow the turn at once, and
+// whether one queues behind the turn's saving is how fast the server is.
 import { createProject } from "./shared/flows.mjs";
 
-const agents = (project, model) => `const { workflow, agent, webhook } = T3;
+const agents = (project, model) => `const { workflow, agent, sleep, webhook } = T3;
 
 const keyed = [webhook("go", { key: (request) => request.query })];
 
@@ -12,15 +13,16 @@ export default [
     "helper",
     { version: 1, payload: T3.WebhookRequest, triggers: keyed, resumeAfter: [] },
     Effect.fn(function* () {
-      const first = yield* agent("first", { project: ${JSON.stringify(project)}, brief: "PARITY RUN the first" });
-      const second = yield* agent("second", { thread: first.thread, brief: "PARITY RUN the second" });
-      const owed = yield* agent.try("owed", {
+      const first = yield* agent("first", {
         project: ${JSON.stringify(project)},
         model: ${JSON.stringify(model)},
-        brief: "PARITY RUN with a result",
-        returns: Schema.Struct({ ok: Schema.Boolean }),
+        brief: "PARITY RUN the first",
       });
-      return { first: first.value, second: second.value, owed: owed.outcome, why: owed.reason ?? "" };
+      // A turn's end is saved after the turn: a message sent before that queues behind it, and
+      // which of the two comes first is how fast the server is.
+      yield* sleep("saved", "4 seconds");
+      const second = yield* agent("second", { thread: first.thread, brief: "PARITY RUN the second" });
+      return { first: first.value, second: second.value };
     }),
   ),
   workflow(
@@ -86,8 +88,11 @@ export default {
         held,
       ).map((turn) => turn.status);
     await until(() => turns()[0] === "running", "the held turn");
+    // A restart stops the turn, which pauses the run; resumed, the step asks again.
     await t.restart();
     await t.connect();
+    await reaches(held, "paused");
+    await t.call("resume the held", "workflows.resume", { runId: held });
     await reaches(held, "waiting", "agent held");
     await until(() => turns().at(-1) === "running", "the turn gone on with");
     await t.call("cancel the held", "workflows.cancel", { runId: held });

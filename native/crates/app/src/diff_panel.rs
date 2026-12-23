@@ -269,15 +269,19 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
 fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
     let cut = main.diff_truncated().then(|| {
-        row().key("diff-cut").px(12.0).py(8.0).child(
-            text(
+        // A turn's patch is all there is of it: what is cut is counted nowhere.
+        let words = match main.diff_scope() {
+            Scope::Turn(_) => "This preview exceeds the size limit. Changes shown are incomplete.",
+            _ => {
                 "This preview exceeds the size limit. Changes shown are incomplete. \
-                 Totals include all changes.",
-            )
-            .font(TINY)
-            .color(look.waiting)
-            .wrap(),
-        )
+                 Totals include all changes."
+            }
+        };
+        row()
+            .key("diff-cut")
+            .px(12.0)
+            .py(8.0)
+            .child(text(words).font(TINY).color(look.waiting).wrap())
     });
     let beside = if main.changes.tree {
         diff_tree::width(main, wide)
@@ -390,6 +394,12 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
                 .truncate_head()
                 .min_w(0.0),
         )
+        .children(file.cut.then(|| {
+            el().key("cut")
+                .role("img")
+                .label("Partial diff preview")
+                .child(icon(&icons::INFO, 12.0).color(look.muted))
+        }))
         .child(el().grow(1.0))
         .children(counts)
 }
@@ -409,7 +419,7 @@ fn note(look: &Look, file: Option<&File>) -> El {
             failed: Some(reason),
             ..
         }) => reason.clone(),
-        Some(file) => match file.patch() {
+        Some(file) => match file.drawn_patch() {
             None => "Loading diff...".to_owned(),
             Some(patch) if patch.binary => "Binary file".to_owned(),
             Some(_) => "No lines changed".to_owned(),

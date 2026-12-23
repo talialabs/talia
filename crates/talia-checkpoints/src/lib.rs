@@ -15,11 +15,14 @@ mod diff;
 mod isolation;
 mod records;
 mod refresh;
+mod repositories;
+mod repository_diffs;
 mod request;
 mod restore;
 mod rewind;
 mod rollback;
 mod service;
+mod undo;
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -30,7 +33,7 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink, FileIndex,
     FolderLeases, ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads,
-    RootScopeInput, Sessions, ThreadShells, VcsStatusRefresh,
+    RootScopeInput, Sessions, ThreadRepositories, ThreadShells, VcsStatusRefresh,
 };
 use talia_model::CheckpointScope;
 use talia_prims::{Clock, timeout};
@@ -45,6 +48,7 @@ pub use request::RollbackCommands;
 pub use restore::{RestoreError, RestoreFailure};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
+pub use undo::Folders;
 
 /// How long a stopping server waits for folders that are being put back.
 const RESTORES_LIMIT: Duration = Duration::from_secs(10);
@@ -81,6 +85,7 @@ impl SharedCheckpoints {
         options: Need<ServerOptions>,
         env: Need<Env>,
         imported: Want<dyn ImportedWork>,
+        repositories: Want<dyn ThreadRepositories>,
     ) -> Self {
         Self::from_fn(move || {
             let env = env.get();
@@ -91,6 +96,7 @@ impl SharedCheckpoints {
             let git = GitDriver::new(settings, Arc::clone(&env.uuids));
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
                 .with_imported(imported.get().cloned())
+                .with_repositories(repositories.get().cloned())
         })
     }
 
@@ -192,6 +198,7 @@ impl Feature for CheckpointsFeature {
             options,
             services.env.clone(),
             app.wants::<dyn ImportedWork>(),
+            app.wants::<dyn ThreadRepositories>(),
         );
         let checkpoints = Arc::new(checkpoints.with_projects(app.wants::<dyn ProjectFolders>()));
         let stopped = (services.refreshes.clone(), checkpoints.clone());
@@ -213,6 +220,7 @@ impl Feature for CheckpointsFeature {
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ThreadShells>(),
             imported: app.wants::<dyn ImportedWork>(),
+            repositories: app.wants::<dyn ThreadRepositories>(),
             leases: app.wants::<dyn FolderLeases>(),
         };
         let commands = Arc::new(RollbackCommands::new(rollback.clone()));
