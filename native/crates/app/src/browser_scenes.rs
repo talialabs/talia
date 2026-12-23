@@ -61,6 +61,20 @@ fn seen(main: &mut Main, seen: Seen) {
     }
 }
 
+/// An event of the server's browser tabs.
+pub(crate) fn said(main: &mut Main, event: Value) {
+    let followed = |action: &Action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribePreviewEvents" => {
+            Some(*number)
+        }
+        _ => None,
+    };
+    if let Some(number) = last(main, followed) {
+        let news = News::Values(vec![event]);
+        main.heard(Event::Streamed { number, news });
+    }
+}
+
 /// The socket is open and the page is the user's to move.
 fn connected(main: &mut Main) {
     seen(main, Seen::Open);
@@ -102,6 +116,11 @@ pub fn page(app: &mut App, dark: bool) {
     let status = json!({"_tag": "Success", "url": "http://localhost:5173/", "title": "Beacon"});
     tab(app, dark, status);
     let Some(main) = app.main_mut() else { return };
+    painted(main);
+}
+
+/// The watched socket is open, the page is the user's, and a picture of it has come.
+pub(crate) fn painted(main: &mut Main) {
     connected(main);
     let viewport = json!({"type": "viewport", "width": PAGE.0, "height": PAGE.1});
     seen(main, Seen::Said(viewport));

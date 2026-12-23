@@ -827,6 +827,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
                 changed = true;
             }
             main.send_due_size(now);
+            // A file's page follows what was written, read or closed since.
+            main.sync_file_page();
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
     }
@@ -872,6 +874,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if let Some(due) = main.browse_tick(now) {
             tx.wake_at_unix_key(browse::WAKE, due);
         }
+    }
+    if let Some(main) = app.main_mut() {
+        main.close_loose_file_pages();
     }
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);

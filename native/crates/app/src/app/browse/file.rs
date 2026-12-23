@@ -114,7 +114,8 @@ impl Main {
             Form::Picture => false,
             Form::Markdown => !self.renders_markdown(path),
             Form::Table => !self.renders_table(path),
-            _ => true,
+            Form::Page => !self.renders_page(path),
+            Form::Text => true,
         }
     }
 

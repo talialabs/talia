@@ -478,6 +478,7 @@ impl Main {
             self.forget_file(&path);
             self.read_pictures_again();
             self.load_shown_file();
+            self.sync_browser();
         }
     }
 

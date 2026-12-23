@@ -766,8 +766,46 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - Tab types a tab in a file that has lines indented with one, else four spaces.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: PDF (the decoder's name, licence and size go to the lead
-  before it is added), HTML as a page (the browser surface,
-  `Surface::Browser`).
+  before it is added).
+- An HTML file has Preview and Source (kept on the device, Preview first). The
+  app has no web engine, so Preview is a tab of the server's browser that the
+  panel does not list (`app/file_tools/page.rs`, `file_tools_view/page.rs`):
+  asked with `reveal: false` in the `incognito` profile, at the asset URL the web
+  app puts in its `<iframe>` (`workspace-file`; a draft's and a file outside the
+  project as the web app has them). What is typed is written first, and the page
+  is drawn again when the file is read with another text, or on Refresh. It is
+  closed as soon as it is not on the screen, also when another server is shown;
+  ids are kept in `file-pages.json` so that the next run closes what a quit
+  left (one opened just before a quit or a lost connection stays until then). A server without a browser shows
+  the source and says so.
+- Not carried over from the web viewer: "Open in preview browser", keeping the
+  scroll position, reloading when the workspace changes under an open page, and
+  following the app's light or dark.
+
+### What a page of the project can reach
+
+It runs scripts, on the SERVER's machine (the web app's frame runs them on the
+viewer's). `tests/it/file_page.rs` proves the "cannot" list on the real server
+and browser.
+
+- Cannot: the app's session or token (it is in no browser); cookies or storage of
+  its own (the server's `sandbox` policy gives it the origin `null`); the cookies
+  of the person's browser tabs (another profile), also after it navigates away;
+  the server's API and `/ws` (401, refused; `/api/auth/session` says nobody);
+  files above its folder, hidden ones, what a link in the folder leads to
+  outside, and `file:` addresses.
+- Can: read every page, script, style, picture, sound, video, font and PDF under
+  its own folder (the whole project for a page at the root), and send what it
+  reads anywhere; use the network from the server's machine, its `localhost` and
+  local network included (requests without CORS go out, answers to them cannot
+  be read); navigate its tab; submit forms; start downloads as the server's
+  browser allows.
+- Popups: the server's browser does not block them, so `window.open` makes a tab
+  that the panel lists. It keeps the profile and the sandbox, and stays open
+  after the preview closes.
+- Agents of the thread are told of the hidden tab like of any tab; one with no
+  tab of its own could use it.
+
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 

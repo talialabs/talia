@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 mod edit;
+mod page;
 mod quit;
 mod table;
 
@@ -22,6 +23,7 @@ use super::notices::Notice;
 use super::right::Surface;
 
 pub use edit::{Disk, Editing};
+pub use page::{At, Preview};
 pub use quit::{Quitting, Unsaved};
 
 /// The longest side a picture's pixels are kept at.
@@ -42,6 +44,8 @@ type Key = (String, String);
 
 #[derive(Default)]
 pub struct State {
+    /// The tabs of the server's browser that draw files.
+    pages: page::Pages,
     views: Views,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
@@ -183,9 +187,10 @@ impl Main {
         true
     }
 
-    /// The next look at the tab that is shown reads its pictures again.
+    /// The next look at the tab that is shown reads its pictures again, and draws its page anew.
     pub(super) fn read_pictures_again(&mut self) {
         self.file_tools.shown = None;
+        self.close_file_page();
     }
 
     fn load_file_picture(&mut self, key: Key) {
@@ -438,11 +443,19 @@ impl Main {
         file_tools::form(path) == Form::Table && self.renders(path)
     }
 
+    /// Whether an HTML file is shown as the page it is, by the same rule, where the server has a
+    /// browser to draw it.
+    #[must_use]
+    pub fn renders_page(&self, path: &str) -> bool {
+        file_tools::form(path) == Form::Page && self.browser_supported() && self.renders(path)
+    }
+
     /// Whether the other form of a file that has one is chosen, and no line waits to be seen.
     fn renders(&self, path: &str) -> bool {
         let chosen = match file_tools::form(path) {
             Form::Markdown => self.file_tools.views.markdown,
             Form::Table => self.file_tools.views.table,
+            Form::Page => self.file_tools.views.page,
             Form::Picture | Form::Text => false,
         };
         let line = self.opened_line(path);
@@ -456,12 +469,18 @@ impl Main {
         match file_tools::form(path) {
             Form::Markdown => views.markdown = rendered,
             Form::Table => views.table = rendered,
+            Form::Page => views.page = rendered,
             Form::Picture | Form::Text => return,
         }
         let line = self.opened_line(path).filter(|_| rendered);
         self.file_tools.handled = line.map(|line| (path.to_owned(), line));
         self.file_tools.views = views;
         self.load_markdown_pictures();
+        // The page is read from the disk: what is typed goes there first.
+        if self.renders_page(path) {
+            self.write_file_now(path);
+        }
+        self.sync_browser();
         if let Some(store) = &self.file_tools.store
             && let Err(error) = store.keep_file_views(views)
         {

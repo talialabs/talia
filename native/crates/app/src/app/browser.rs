@@ -124,6 +124,8 @@ pub struct Shown {
     due: Option<Millis>,
     /// When the page was last laid out.
     clock: Millis,
+    /// The HTML file that the panel's file tab draws.
+    pub(super) preview: Option<super::file_tools::Preview>,
 }
 
 /// Reads a picture of the page and hands it to the image that shows it.
@@ -231,10 +233,12 @@ impl Main {
         &self.browser.servers
     }
 
-    /// The tab of the panel that shows a page.
+    /// The tab of the server's browser whose page the panel shows: a browser tab's, or the one
+    /// that draws the HTML file of a file tab.
     fn shown_browser_tab(&self) -> Option<&str> {
         match self.surface() {
             Some(Surface::Browser(tab)) => Some(tab),
+            Some(Surface::File(path)) => self.file_page_tab(path),
             _ => None,
         }
     }
@@ -253,8 +257,10 @@ impl Main {
         }
         self.each_pane(|main| {
             main.list_browser_tabs();
+            main.sync_file_page();
             main.watch_shown_tab();
         });
+        self.close_loose_file_pages();
         self.each_pane(Self::show_address);
     }
 
@@ -368,6 +374,12 @@ impl Main {
                 }
             });
         }
+    }
+
+    /// A tab the panel does not list was opened: it is there, whether or not its event has come.
+    pub(super) fn hidden_browser_tab(&mut self, thread: &str, snapshot: &Value) {
+        let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
+        tabs.opened(snapshot);
     }
 
     /// Opens a new tab of the open thread's browser, on an address or blank, and shows it.
@@ -907,6 +919,10 @@ impl Main {
                     // The app's own.
                     'w' | 'n' | 'j' if shortcut => return Pressed::No,
                     'b' if mods.alt => return Pressed::No,
+                    // A file's page has no address field.
+                    'l' if shortcut && matches!(self.surface(), Some(Surface::File(_))) => {
+                        return Pressed::No;
+                    }
                     'l' if shortcut => {
                         return if down {
                             Pressed::Address

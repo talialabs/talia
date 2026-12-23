@@ -260,7 +260,7 @@ fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
 }
 
 /// The room for the page.
-fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
+pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
     let blank = tab.url.is_empty();
     let mut room = el()
         .key(PAGE)
