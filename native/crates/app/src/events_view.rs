@@ -270,6 +270,8 @@ fn own(
             )
         });
         col()
+            // Files that are folded or not come before it, and it stays the same bubble.
+            .key("bubble")
             .role("article")
             .label(name)
             .max_w_frac(0.8)
