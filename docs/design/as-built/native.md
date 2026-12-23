@@ -2038,7 +2038,6 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
-- Not done: the thumbnails of pictures sent in a side chat are not got.
 
 ## A newer version of this app
 

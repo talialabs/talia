@@ -660,6 +660,11 @@ impl Main {
         });
     }
 
+    /// What is in the side chats that were read.
+    pub(crate) fn side_views(&self) -> impl Iterator<Item = &ThreadView> {
+        (self.forks.side.chats.values()).filter_map(|chat| chat.view.as_ref())
+    }
+
     /// The rows of a side chat, with what is open in its pane.
     fn side_rows(&mut self, thread: &str) {
         self.settle_side_ask(thread);
@@ -736,6 +741,7 @@ impl Main {
         }
         self.refold_side();
         self.reask_written();
+        self.load_pictures();
     }
 }
 
