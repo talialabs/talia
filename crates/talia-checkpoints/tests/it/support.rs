@@ -83,6 +83,15 @@ impl Place {
         command
     }
 
+    /// Drops the marks of undos that are done, if the folder is a repository.
+    pub fn drop_marks(&self, folder: &Path) {
+        let script = "git for-each-ref --format='delete %(refname)' | grep -- -done- \\
+            | git update-ref --stdin 2>/dev/null || true";
+        if folder.is_dir() {
+            self.sh(folder.to_str().unwrap(), script);
+        }
+    }
+
     pub fn sh(&self, folder: &str, script: &str) {
         let script = format!("set -e\n{script}");
         let mut command = self.shell(&self.root.join(folder), &script);
@@ -114,7 +123,7 @@ impl Place {
             settings.program = git;
         }
         Checkpoints::new(
-            GitDriver::new(settings, Arc::clone(&env.uuids)),
+            GitDriver::new(settings, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock)),
             env.clone(),
         )
     }

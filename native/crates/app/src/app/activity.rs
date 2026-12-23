@@ -63,7 +63,9 @@ impl Main {
             self.activity.said.push(payload);
             return;
         }
-        self.call(Call::change(REPORT, payload), move |main, answer| {
+        // No press of a person: it may arrive twice.
+        let call = Call::change(REPORT, payload).repeatable();
+        self.call(call, move |main, answer| {
             main.activity.answered = true;
             match answer {
                 Ok(_) => main.activity.taken += 1,
