@@ -9,7 +9,7 @@ use talia_claude::prompt::{attachment_path, text_with_attachments, trim_message_
 use talia_contracts::{ChatAttachment, OrchestrationV2ProviderFailureClass as FailureClass};
 use talia_model::*;
 use talia_prims::{js, timeout};
-use talia_provider::StartTurn;
+use talia_provider::{StartTurn, TurnMessage};
 use talia_rules::{GoalCommand, parse_goal_command};
 use tokio::sync::oneshot;
 
@@ -110,7 +110,7 @@ impl Shared {
                 return self.command(native, turn, body, ends).await;
             }
         }
-        let (text, files) = self.prompt(input).await;
+        let (text, files) = self.prompt(&input.message).await;
         if !self.sending(native, turn) {
             return Ok(());
         }
@@ -266,10 +266,10 @@ impl Shared {
 
     /// The text with the paths of its attachments, and the images OpenCode
     /// reads itself.
-    async fn prompt(&self, input: &StartTurn) -> (String, Vec<Value>) {
+    pub(super) async fn prompt(&self, message: &TurnMessage) -> (String, Vec<Value>) {
         let dir = self.instance.host.attachments_dir.clone();
-        let text = input.message.text.clone();
-        let attachments = input.message.attachments.clone();
+        let text = message.text.clone();
+        let attachments = message.attachments.clone();
         // A server somebody else runs may not share the attachments' folder.
         let external = self.connection.external;
         let read = tokio::task::spawn_blocking(move || {

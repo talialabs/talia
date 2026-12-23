@@ -22,7 +22,7 @@ export default {
   racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
   // What talia does not offer yet of OpenCode 2; take each out as it is built.
   unbuilt: Object.fromEntries(
-    ["supportsActiveSteering", "canWaitForSubagents", "supportsBackgroundWait"].map((key) => [key, "not built"]),
+    ["canWaitForSubagents", "supportsBackgroundWait"].map((key) => [key, "not built"]),
   ),
   agent: "opencode2",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },

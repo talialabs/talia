@@ -3,6 +3,7 @@
 //! fork. Steering and background work are not here yet.
 
 mod history;
+mod steer;
 mod subagents;
 mod submit;
 mod turn;
@@ -13,7 +14,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use hyper::Method;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
 use talia_acp::prompt::{Harness, runtime_instructions};
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
@@ -77,8 +78,7 @@ fn cause(
     Some(Arc::new(error))
 }
 
-const NOT_BUILT: [(&str, &str); 3] = [
-    ("turns", "supportsActiveSteering"),
+const NOT_BUILT: [(&str, &str); 2] = [
     ("subagents", "canWaitForSubagents"),
     ("tools", "supportsBackgroundWait"),
 ];
@@ -140,6 +140,8 @@ struct Thread {
     unsettled_started: bool,
     /// How many executions began, to tell whether one did during a check.
     starts: u64,
+    /// Steers of an ended turn that OpenCode may still hold.
+    stranded: IndexSet<String>,
     /// What it runs beside its turns was read from OpenCode rather than seen,
     /// until a turn begins (`sessionScopedBackground`).
     session_scoped: bool,
@@ -168,6 +170,7 @@ impl Thread {
             unsettled: false,
             unsettled_started: false,
             starts: 0,
+            stranded: IndexSet::new(),
             session_scoped: false,
             published: None,
             child: None,
@@ -384,6 +387,7 @@ impl State {
                 pending.settle(out, "cancelled");
             }
         }
+        thread_stranded(&mut self.threads, native, &turn);
         turn.close_blocks(out, &end);
         let status = end.status();
         self.settle_calls_of(out, native, &turn.id, status);
@@ -620,7 +624,17 @@ impl Shared {
                 }
                 return None;
             }
+            if matches!(kind, "session.inbox.delivered" | "session.inbox.cancelled")
+                && let Some(id) = data["inboxID"].as_str()
+            {
+                let delivered = kind == "session.inbox.delivered";
+                state.steer_left(out, native, id, delivered);
+                return None;
+            }
             let turn = thread.turn.as_mut()?;
+            if kind == "session.execution.started" {
+                turn.held_end = None;
+            }
             if turn.awaiting_start {
                 turn.awaiting_start = kind != "session.execution.started";
                 return None;
@@ -631,7 +645,7 @@ impl Shared {
                 return None;
             }
             if let Some(end) = turn.event(out, kind, data, created) {
-                state.finish(out, native, end);
+                state.end_execution(out, native, end);
             } else if kind == "session.compaction.ended" {
                 let used = state.threads.get(native).is_some_and(|it| {
                     serde_json::to_value(&it.record)
@@ -1461,6 +1475,8 @@ impl Shared {
                 thread.model = Some(model.clone());
             }
         }
+        // What was not read would run first.
+        self.cancel_stranded(&native).await;
         // A rewind that failed would be committed by this prompt.
         let staged = self.lock().staged.contains(&native);
         if staged {
@@ -1660,6 +1676,8 @@ impl Shared {
             cause: cause(Refused(detail)),
         };
         let native = self.native_id(&input.provider_thread)?;
+        // Whether the turn's prompt is unsent, and whether it waits between
+        // two executions.
         let mark = |interrupted: bool| {
             let mut state = self.lock();
             let turn = state
@@ -1669,7 +1687,7 @@ impl Shared {
             match turn {
                 Some(turn) if turn.id == input.provider_turn_id => {
                     turn.interrupted = interrupted;
-                    Some(turn.unsent)
+                    Some((turn.unsent, turn.held_end.is_some()))
                 }
                 _ => None,
             }
@@ -1698,13 +1716,22 @@ impl Shared {
         if reply["interrupted"] == true {
             return Ok(());
         }
-        // Nothing ran: the prompt never went, or the turn has ended since.
+        // Nothing ran: the prompt never went, the turn waits for a steer to be
+        // read, or it has ended since.
         match mark(true) {
-            Some(true) => {
+            Some((_, true)) => {
+                self.update(|state, out| {
+                    state.mark_unsettled(&native);
+                    state.finish(out, &native, End::Interrupted);
+                });
+                self.cancel_stranded(&native).await;
+                Ok(())
+            }
+            Some((true, _)) => {
                 self.update(|state, out| state.finish(out, &native, End::Interrupted));
                 Ok(())
             }
-            Some(false) => {
+            Some((false, _)) => {
                 mark(false);
                 Err(self.protocol(format!(
                     "OpenCode session {native} had nothing running to stop"
@@ -1931,6 +1958,13 @@ fn with_model(
     patched(driver, &record, patch).unwrap_or(record)
 }
 
+/// What the turn that ends did not read may still be in OpenCode's inbox.
+fn thread_stranded(threads: &mut HashMap<String, Thread>, native: &str, turn: &Turn) {
+    if let Some(thread) = threads.get_mut(native) {
+        thread.stranded.extend(turn.steers.keys().cloned());
+    }
+}
+
 /// `updateGoal`: what OpenCode says the thread's goal is, on the thread. What
 /// it cannot mean is left out.
 fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
@@ -2050,10 +2084,7 @@ impl SessionRuntime for Session {
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::SteerUnsupported {
-            driver: self.shared.driver().clone(),
-            thread: input.provider_thread.id,
-        })
+        self.shared.steer(&input).await
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
