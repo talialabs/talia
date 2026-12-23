@@ -471,6 +471,9 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// Reads `cwd` again for every instance that has read it or is reading it,
+    /// after something wrote into it (`rescanWorkspace`). Does not wait.
+    fn rescan_workspace(&self, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(

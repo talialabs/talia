@@ -1,6 +1,7 @@
 //! Pi in a scope of its own. The systemd is two scripts.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::json;
 use talia_agent_scope::AgentScopes;
@@ -70,13 +71,21 @@ async fn pi_runs_in_a_scope_that_ends_after_it() {
     });
     let opened = opened.await.unwrap();
 
-    let calls = systemd.calls().unwrap();
-    let mut units = calls
-        .iter()
-        .flatten()
-        .filter_map(|it| it.strip_prefix("--unit="))
-        .filter(|unit| unit.starts_with("talia-pi-"));
-    let unit = units.next().unwrap().to_owned();
+    // Opening does not wait for Pi, so the script may not have run yet.
+    let unit = async {
+        loop {
+            let calls = systemd.calls().unwrap();
+            let mut words = calls.iter().flatten();
+            // The check before it has a scope of another name.
+            let unit = words.find(|it| it.starts_with("--unit=talia-pi-"));
+            match unit {
+                Some(unit) => break unit["--unit=".len()..].to_owned(),
+                None => tokio::time::sleep(Duration::from_millis(2)).await,
+            }
+        }
+    };
+    let unit = tokio::time::timeout(Duration::from_secs(20), unit);
+    let unit = unit.await.expect("Pi in a scope");
     let left = Unit {
         populated: Some(1),
         oom_kills: Some(0),
