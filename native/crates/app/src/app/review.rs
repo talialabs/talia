@@ -279,6 +279,13 @@ impl Main {
         }
     }
 
+    /// Keeps a comment whose chip is put into the message, in the place of an earlier one.
+    pub(super) fn keep_line_comment(&mut self, thread: &str, record: Record) {
+        let records = self.review.records.entry(thread.to_owned()).or_default();
+        records.retain(|one| one.context_id != record.context_id);
+        records.push(record);
+    }
+
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);

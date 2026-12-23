@@ -1,0 +1,70 @@
+[
+ [
+  "fatal: unable to access 'https://host.test/a/b.git?token=abc'def': The requested URL returned error: 403",
+  "fatal: unable to access 'https://host.test/a/b.git': The requested URL returned error: 403"
+ ],
+ [
+  "fatal: repository 'https://host.test/a/b?token=ab\"cd' not found",
+  "fatal: repository 'https://host.test/a/b' not found"
+ ],
+ [
+  "fatal: could not read \"https://host.test/a?x=1\": failed",
+  "fatal: could not read \"https://host.test/a\": failed"
+ ],
+ [
+  "fatal: repository 'https://host.test/a?token=one two' not found",
+  "fatal: repository 'https://host.test/a' not found"
+ ],
+ [
+  "see https://host.test/a?token=abc'def now",
+  "see https://host.test/a now"
+ ],
+ [
+  "see https://host.test/a?token=abc\"def now",
+  "see https://host.test/a now"
+ ],
+ [
+  "'https://a.test/x?t=1' and 'https://b.test/y?t=2': refused",
+  "'https://a.test/x': refused"
+ ],
+ [
+  "'https://a.test/x?t=1' then 'kept' words",
+  "'https://a.test/x' words"
+ ],
+ [
+  "'https://a.test/x?t=it's' then",
+  "'https://a.test/x' then"
+ ],
+ [
+  "'https://a.test/x?t=1'",
+  "'https://a.test/x'"
+ ],
+ [
+  "'https://a.test/x?t=1'.",
+  "'https://a.test/x"
+ ],
+ [
+  "\"https://a.test/x?t=1' mixed",
+  "\"https://a.test/x mixed"
+ ],
+ [
+  "fatal: unable to access 'https://user:p@ss@host.test/a?sig=x': denied",
+  "fatal: unable to access 'https://host.test/a': denied"
+ ],
+ [
+  "HTTPS://Host.test/a?Q=1 and git+ssh://me@host.test/a",
+  "HTTPS://Host.test/a and git+ssh://host.test/a"
+ ],
+ [
+  "https://host.test/a? https://host.test/b",
+  "https://host.test/a https://host.test/b"
+ ],
+ [
+  "no address here? 'just a question'",
+  "no address here? 'just a question'"
+ ],
+ [
+  "fatal: Authentication failed for 'https://token@host.test/a/'",
+  "fatal: Authentication failed for 'https://host.test/a/'"
+ ]
+]

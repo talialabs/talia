@@ -58,6 +58,8 @@ pub struct Pane {
     pub turns: turns::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
+    /// What that tab asks of the person, and the menus of its panel.
+    pub extras: browser_extras::State,
     pub device: devices::Shown,
 }
 
@@ -105,6 +107,7 @@ impl Pane {
             quotes: quotes::State::default(),
             turns: turns::State::default(),
             page: browser::Shown::default(),
+            extras: browser_extras::State::default(),
             device: devices::Shown::default(),
         }
     }
@@ -376,6 +379,12 @@ impl Main {
     pub(super) fn has_panel(&self) -> bool {
         let front = self.panes.all[self.panes.front].id;
         self.with_pane(front, Self::panel_pane) == Some(self.id) && self.held.is_none()
+    }
+
+    /// The open panes but the one that is worked for.
+    pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
+        let own = self.id;
+        self.panes.open().filter(move |pane| pane.id != own)
     }
 
     /// In every pane with a conversation, one after another.

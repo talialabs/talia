@@ -493,7 +493,7 @@ impl Main {
             return;
         };
         let text = self.draft_words().trim().to_owned();
-        let context = self.review_context(&id, &text);
+        let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
             thread: id.clone(),

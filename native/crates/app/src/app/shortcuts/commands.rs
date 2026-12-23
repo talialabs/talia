@@ -71,73 +71,6 @@ pub(super) fn edit_queued(main: &mut Main) -> bool {
     last.map(|run| main.edit_queued(&run)).is_some()
 }
 
-/// `thread.copyReference`: what the shown tab of the right panel is about, else the thread's pull
-/// request, else the thread (`resolveActiveReferenceCopyTarget`).
-pub(super) fn copy_reference(main: &mut Main, tx: &mut Tx) -> bool {
-    let Some((value, done)) = reference(main) else {
-        return false;
-    };
-    tx.copy(value.clone());
-    main.notify(Notice::success(done).text(value));
-    true
-}
-
-fn reference(main: &Main) -> Option<(String, &'static str)> {
-    let surface = main.panel_tabs().and_then(|(_, shown)| shown);
-    let root = main.thread_row().map(|row| row.cwd.clone());
-    let root = root.filter(|root| !root.is_empty());
-    match surface {
-        Some(Surface::Browser(tab)) => {
-            let url = main.browser_tab(tab).map(|tab| tab.url.trim().to_owned());
-            if let Some(url) = url.filter(|url| !url.is_empty()) {
-                return Some((url, "Browser URL copied"));
-            }
-        }
-        Some(Surface::PullRequest {
-            repository, number, ..
-        }) => {
-            // While it is not known, neither another pull request nor the thread is copied.
-            let row = main.thread_row()?;
-            let link = row
-                .pulls
-                .iter()
-                .find(|link| link.number == *number && &link.repository == repository)?;
-            return Some((link.url.clone(), "PR link copied"));
-        }
-        Some(Surface::Issue { id, .. }) => {
-            let url = main.issues.opened(id).map(|opened| opened.url.clone());
-            return url
-                .filter(|url| !url.is_empty())
-                .map(|url| (url, "Issue link copied"));
-        }
-        Some(Surface::File(path)) => {
-            let path = match &root {
-                Some(root) if !path.starts_with('/') => format!("{root}/{path}"),
-                _ => path.clone(),
-            };
-            return Some((path, "File path copied"));
-        }
-        Some(Surface::Files) => {
-            if let Some(root) = root {
-                return Some((root, "Folder path copied"));
-            }
-        }
-        Some(Surface::Side(side)) => return link(main, side),
-        _ => {}
-    }
-    let row = main.thread_row()?;
-    if let Some(pull) = &row.pull {
-        return Some((pull.url.clone(), "PR link copied"));
-    }
-    main.new_draft().is_none().then(|| link(main, &row.id))?
-}
-
-fn link(main: &Main, thread: &str) -> Option<(String, &'static str)> {
-    let origin = Some(&main.origin).filter(|origin| !origin.is_empty())?;
-    let link = actions::thread_link(origin, &main.quotes.environment, thread);
-    Some((link, "Thread copied"))
-}
-
 /// `modelPicker.toggle`.
 pub(super) fn model_menu(main: &mut Main) -> bool {
     let there = main.selection().is_some();
@@ -273,24 +206,6 @@ pub(super) fn toggle_preview(main: &mut Main) -> bool {
         None => main.new_browser_tab(None),
     }
     true
-}
-
-/// `preview.refresh`.
-pub(super) fn refresh_preview(main: &mut Main) -> bool {
-    let there = matches!(main.surface(), Some(Surface::Browser(_)));
-    if there {
-        main.tell_browser(&Input::Reload);
-    }
-    there
-}
-
-/// `preview.focusUrl`.
-pub(super) fn focus_address(main: &mut Main, tx: &mut Tx) -> bool {
-    let there = matches!(main.surface(), Some(Surface::Browser(_)));
-    if there {
-        tx.focus(ADDRESS, true);
-    }
-    there
 }
 
 /// `pullRequests.toggle`: the tab with the thread's linked pull requests.

@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
+use talia_native_client::browser::Input;
 use talia_native_client::preferences::Return;
 use talia_native_client::settings::Appearance;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
@@ -68,13 +69,25 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("appearance.cycle", Reach::Everywhere, |_, _| false),
     // Over the file that is shown; there is no search in the conversation yet.
     ("chat.find", Reach::Thread, browse_view::find_in_file),
+    ("thread.copyReference", Reach::Thread, |main, tx| {
+        let target = main.reference();
+        if let Some(target) = &target {
+            tx.copy(target.value.clone());
+            main.copied_reference(target.done, &target.value);
+        }
+        target.is_some()
+    }),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
         quotes_view::cite(main, tx);
         true
     }),
     ("chat.new", Reach::List, new_thread),
-    ("chat.newLocal", Reach::List, new_thread),
+    ("chat.newLocal", Reach::List, |main, tx| {
+        main.new_thread_here();
+        composer::focus(main, tx);
+        true
+    }),
     (
         "chat.newWithoutProject",
         Reach::List,
@@ -155,12 +168,40 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("modelPicker.toggle", Reach::Thread, |main, _| {
         commands::model_menu(main)
     }),
-    ("preview.focusUrl", Reach::Thread, commands::focus_address),
-    ("preview.refresh", Reach::Thread, |main, _| {
-        commands::refresh_preview(main)
-    }),
     ("preview.toggle", Reach::Thread, |main, _| {
         commands::toggle_preview(main)
+    }),
+    // The preview's, while the page or its address has the keyboard. The web app has no find bar
+    // for a page the server draws.
+    ("preview.find", Reach::Thread, |main, _| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            main.notify(Notice::info("Find on page isn't available for this page"));
+        }
+        there
+    }),
+    ("preview.focusUrl", Reach::Thread, |main, tx| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            tx.focus(ADDRESS, true);
+        }
+        there
+    }),
+    ("preview.refresh", Reach::Thread, |main, _| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            main.tell_browser(&Input::Reload);
+        }
+        there
+    }),
+    ("preview.resetZoom", Reach::Thread, |main, _| {
+        zoom(main, None)
+    }),
+    ("preview.zoomIn", Reach::Thread, |main, _| {
+        zoom(main, Some(true))
+    }),
+    ("preview.zoomOut", Reach::Thread, |main, _| {
+        zoom(main, Some(false))
     }),
     ("projectSearch.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_search(main, tx);
@@ -235,11 +276,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         }
         true
     }),
-    (
-        "thread.copyReference",
-        Reach::Thread,
-        commands::copy_reference,
-    ),
     ("thread.editQueuedMessage", Reach::Thread, |main, _| {
         commands::edit_queued(main)
     }),
@@ -291,7 +327,7 @@ const DONE: &[(&str, Reach, Run)] = &[
 pub const WAITING: &[&str] = &[
     // No composer for another machine.
     "composer.host",
-    // Dictation is not built.
+    // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
     "composer.dictation",
     // Moving and sizing columns, the other workspaces and the list of the keys are not built.
     "layout.centerColumn",
@@ -315,11 +351,6 @@ pub const WAITING: &[&str] = &[
     // The model list has no rail of providers to step along.
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",
-    // The browser has neither a search in the page nor a zoom of its own.
-    "preview.find",
-    "preview.resetZoom",
-    "preview.zoomIn",
-    "preview.zoomOut",
     // The right panel cannot be maximized, and a terminal cannot be split.
     "rightPanel.toggleMaximized",
     "terminal.split",
@@ -351,6 +382,14 @@ fn cycle_appearance(app: &mut App) -> bool {
     if let Some(main) = app.main_mut() {
         main.notify(Notice::success(format!("Appearance: {name}")).lasting(1500));
     }
+    true
+}
+
+fn zoom(main: &mut Main, inwards: Option<bool>) -> bool {
+    let Some(tab) = main.shown_browser_tab().map(str::to_owned) else {
+        return false;
+    };
+    main.browser_zoom(&tab, inwards);
     true
 }
 
@@ -406,7 +445,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return false;
     };
     // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after; what it leaves comes back here. Escape is first for whatever is open.
+    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
+    // here. Escape is first for whatever is open.
     let in_program = tx
         .focused()
         .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
