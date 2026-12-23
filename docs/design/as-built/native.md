@@ -1707,9 +1707,11 @@ is drawn for each pane, `top` says which of them has the window's corner.
   work. An answer or a stream in a pane never takes the keyboard.
 - The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
   and `composer::focus(main, tx)`. Do not write `tx.focus("message")`.
-- The details card is there only while one pane is; side by side the message field shows
-  what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
-  signs without words.
+- The details card stands beside its conversation while the panes are one column and the
+  window is wide enough (`panel::FITS`); a terminal under it stays at full width. Side by
+  side, or in a narrower window, the button and its key open it over the window
+  (`panel::floating`). Which pane it is about: `Main::card_pane`. In a pane narrower than 500
+  (`NARROW`) the choices under the field are signs without words.
 
 - "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do
