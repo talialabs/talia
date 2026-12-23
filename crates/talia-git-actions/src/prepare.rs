@@ -268,6 +268,32 @@ impl Checkouts {
         Ok(self.git.ensure_remote(cwd, preferred, &url, &key).await?)
     }
 
+    /// A private pull request of TanStack Source has its commits in a private
+    /// repository beside the public one: a push of `branch`, also by git itself,
+    /// goes there and nowhere else, whatever push defaults say. Upstream does
+    /// so only for a checkout in the project's folder.
+    async fn keep_private(
+        &self,
+        cwd: &Path,
+        pull: &NamedPullRequest,
+        branch: &str,
+        remote: &str,
+    ) -> Done<()> {
+        let head = pull.head_repository.as_deref().unwrap_or_default();
+        let private = format!(
+            "{}.private",
+            repository_of(&pull.url).trim_start_matches('@')
+        );
+        let owner = self.requests(cwd).forge_of(&pull.url).await?;
+        if owner.kind() == "tanstack-source" && head.eq_ignore_ascii_case(&private) {
+            let key = format!("branch.{branch}.pushRemote");
+            let operation = "GitManager.preparePullRequestThread.keepPrivate";
+            let set = Invoke::new(operation, cwd, ["config", &key, remote]);
+            self.git.run(set).await?;
+        }
+        Ok(())
+    }
+
     /// Has `branch` track the pull request's own, where that still is
     /// (`configurePullRequestHeadUpstream`). The branch does not move.
     async fn follow_head(&self, cwd: &Path, pull: &NamedPullRequest, branch: &str) {
@@ -278,6 +304,7 @@ impl Checkouts {
                 None if pull.cross_repository => return Ok(()),
                 None => self.git.primary_remote_name(cwd).await?,
             };
+            self.keep_private(cwd, pull, branch, &remote).await?;
             let head = &pull.head;
             self.git.fetch_tracking_branch(cwd, &remote, head).await?;
             self.git
@@ -927,6 +954,9 @@ impl Preparation {
         let head = &pull.head;
         if let Some(repository) = &pull.head_repository {
             let remote = self.checkouts.head_remote(cwd, pull, repository).await?;
+            // Before there is anything to push.
+            let of = &self.checkouts;
+            of.keep_private(cwd, pull, branch, &remote).await?;
             self.git()
                 .fetch_into_local_branch(cwd, &remote, head, branch)
                 .await?;
@@ -963,9 +993,15 @@ impl Preparation {
 
 #[cfg(test)]
 mod tests {
-    use talia_kernel::NamedPullRequest;
+    use std::path::Path;
+    use std::process::Command;
+    use std::sync::Arc;
 
-    use super::{normalized, repository_of, repository_url_of, worktree_branch};
+    use talia_git::{GitDriver, GitSettings};
+    use talia_kernel::NamedPullRequest;
+    use talia_kernel::testing::CountingUuids;
+
+    use super::{Checkouts, normalized, repository_of, repository_url_of, worktree_branch};
 
     #[test]
     fn a_requests_repository_is_read_off_its_url() {
@@ -1026,5 +1062,64 @@ mod tests {
             ..pull
         };
         assert_eq!(worktree_branch(&ours, &[]), "Fix/It now");
+    }
+
+    /// Also what git itself pushes from the worktree of a private pull request
+    /// stays private.
+    #[tokio::test]
+    async fn a_private_requests_branch_is_pushed_to_its_own_repository() {
+        let folder = tempfile::tempdir().unwrap();
+        let cwd = folder.path();
+        let git = |args: &[&str]| {
+            let ran = Command::new("git").args(args).current_dir(cwd).output();
+            String::from_utf8(ran.unwrap().stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        let origin = "https://source.tanstack.com/@acme/app.git";
+        git(&["remote", "add", "origin", origin]);
+        let settings = GitSettings::new(std::env::vars_os().collect());
+        let checkouts = Checkouts {
+            git: GitDriver::new(settings, Arc::new(CountingUuids::default())),
+            gh: false,
+            github: None,
+            cwd: cwd.to_string_lossy().into_owned(),
+        };
+        for (branch, url, head, private) in [
+            (
+                "one",
+                "https://source.tanstack.com/@acme/app/pull/8",
+                "Acme/app.private",
+                true,
+            ),
+            (
+                "two",
+                "https://source.tanstack.com/@acme/app/pull/8",
+                "octo/app",
+                false,
+            ),
+            (
+                "three",
+                "https://github.com/acme/app/pull/8",
+                "acme/app.private",
+                false,
+            ),
+        ] {
+            let pull = NamedPullRequest {
+                number: 8,
+                title: "Fix".to_owned(),
+                url: url.to_owned(),
+                base: "main".to_owned(),
+                head: "feature/8".to_owned(),
+                state: "open",
+                head_sha: None,
+                cross_repository: true,
+                head_repository: Some(head.to_owned()),
+                head_owner: Some("acme".to_owned()),
+            };
+            let kept = checkouts.keep_private(Path::new(cwd), &pull, branch, "acme");
+            assert!(kept.await.is_ok());
+            let set = git(&["config", "--get", &format!("branch.{branch}.pushRemote")]);
+            assert_eq!(set.trim() == "acme", private, "{url} from {head}: {set:?}");
+        }
     }
 }
