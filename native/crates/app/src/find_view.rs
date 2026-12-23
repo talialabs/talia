@@ -497,8 +497,9 @@ fn result(
         .gap(6.0)
         .items_center()
         .radius(8.0)
+        // Its own server's: two servers may have a project of one id.
         .children(
-            app.main()
+            app.server_screen(&row_of.server)
                 .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
         )
         .child(words)

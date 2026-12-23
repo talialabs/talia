@@ -33,6 +33,7 @@ use crate::tools_view;
 use crate::trackers_view;
 use crate::updates_view;
 use crate::upkeep_view;
+use crate::upkeep_view::picker::machine_picker;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -283,6 +284,7 @@ fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) 
                 .color(look.text),
         )
         .child(el().grow(1.0))
+        .children(machine_picker(look, app, main, page, layer))
         .children(preferences_view::scope_picker(look, main, page, layer))
         // Appearance has it beside its first heading.
         .children((page == Page::General).then(|| restore_view::button(look, app, main)))

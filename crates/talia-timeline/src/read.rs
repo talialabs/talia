@@ -11,6 +11,7 @@ use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Error, Result};
+use crate::fold::Fold;
 use crate::item::{self, Item};
 use crate::policy;
 use crate::projection::Projection;
@@ -270,6 +271,7 @@ fn thread_with_history(
                 history_anchor: history_anchor
                     .filter(|anchor| anchor.thread_id != *thread_id)
                     .cloned(),
+                fold: window.fold,
             })
         }
     };
@@ -453,6 +455,8 @@ pub struct SnapshotOptions {
     pub prune_off_window_messages: bool,
     /// Give a window inside a long turn the prompt that started it.
     pub detach_prompt: bool,
+    /// Finished work that the client opens by itself.
+    pub fold: Option<Fold>,
 }
 
 #[derive(Clone, Debug)]
@@ -531,6 +535,7 @@ pub fn snapshot_window(
         row_limit: options.row_limit,
         user_turn_limit: options.user_turn_limit,
         prune_off_window_messages: options.prune_off_window_messages,
+        fold: options.fold,
         ..Window::default()
     };
     let projection = thread_with_history(conn, thread_id, &HashSet::new(), Some(&window), false)?;
