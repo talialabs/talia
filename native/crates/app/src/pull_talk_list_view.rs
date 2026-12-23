@@ -101,7 +101,7 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
                 .color(look.muted)
         });
     let facts = counted.map(|one| {
-        let requests = (one.pinned.len() > 0).then(|| {
+        let requests = (!one.pinned.is_empty()).then(|| {
             let count = one.pinned.len();
             let word = if count == 1 { "request" } else { "requests" };
             format!("{count} change {word}")
