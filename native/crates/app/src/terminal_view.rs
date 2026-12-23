@@ -4,7 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx, WheelEvent, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
+    WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
@@ -42,8 +43,8 @@ pub fn key(terminal: &str) -> String {
 
 fn ink(look: &Look, color: Ink) -> Color {
     match color {
-        Ink::Fg => look.text,
-        Ink::Bg => look.panel,
+        Ink::Fg => look.terminal_text,
+        Ink::Bg => look.terminal_back,
         Ink::Rgb(r, g, b) => Color::srgb_u8(r, g, b),
         Ink::Indexed(index) => match index {
             0..=15 => Color::srgb(PALETTE[usize::from(look.kit.dark)][usize::from(index)]),
@@ -315,11 +316,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
         }
     }
     if let Some((from, to)) = row.selected {
-        let over = if look.kit.dark {
-            Color::srgb(0xcb_cbcb).alpha(0.25)
-        } else {
-            Color::srgb(0x3e_3e3e).alpha(0.2)
-        };
+        let over = look.terminal_selection;
         parts.push(
             el().key(format!("selected:{at}"))
                 .absolute(left(from), top)
@@ -363,11 +360,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
 
 fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
     let cursor = screen.cursor?;
-    let color = if look.kit.dark {
-        Color::srgb(0xcb_cbcb)
-    } else {
-        Color::srgb(0x37_3737)
-    };
+    let color = look.terminal_cursor;
     let left = PAD_X + f32::from(cursor.col) * wide;
     let high = look.terminal_font.line_height;
     let top = PAD_Y + f32::from(cursor.row) * high;
@@ -564,6 +557,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     col()
         .grow(1.0)
         .min_h(0.0)
+        .fill(look.terminal_back)
         .child(probe)
         .child(grid)
         .children(problem)

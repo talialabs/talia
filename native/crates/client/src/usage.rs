@@ -2,7 +2,7 @@
 //! as the web app sums it (`usageMerge.ts`) and worded as it words it (`usageFormat.ts`); what the
 //! web app's own code says of made-up summaries is in `tests/upstream/expected/usage.json`.
 
-mod format;
+pub(crate) mod format;
 pub mod pools;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

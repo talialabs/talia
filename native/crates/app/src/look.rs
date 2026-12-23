@@ -8,6 +8,7 @@ use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{Kit, MarkdownStyle, PaletteSeed, TextAreaMetrics};
 use talia_native_client::appearance::Typography;
 use talia_native_client::preferences::Device;
+use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
 
 pub struct Look {
     pub kit: Kit,
@@ -56,6 +57,11 @@ pub struct Look {
     /// Code, diffs and files.
     pub code_font: TextStyle,
     pub terminal_font: TextStyle,
+    /// A terminal's own ground, words, cursor and selection, which a theme can name.
+    pub terminal_back: Color,
+    pub terminal_text: Color,
+    pub terminal_cursor: Color,
+    pub terminal_selection: Color,
     /// How wide the conversation and the message field grow.
     pub column: f32,
     /// [`Self::kit`] with the message field's font.
@@ -215,6 +221,53 @@ pub(crate) fn code_line(device: &Device) -> f32 {
     lined(Typography::of(device).code, 13.0, 18.0).line_height
 }
 
+/// A theme's colour as the screen shows it.
+#[must_use]
+pub fn painted(colors: &Colors, role: &str) -> Color {
+    let held = theme_color::parse(colors.get(role));
+    let [r, g, b, a] = held.map_or([0.0, 0.0, 0.0, 1.0], theme_color::painted);
+    #[expect(clippy::cast_possible_truncation, reason = "shares of a channel")]
+    Color {
+        r: r as f32,
+        g: g as f32,
+        b: b as f32,
+        a: a as f32,
+    }
+}
+
+/// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.
+fn mixed(other: Color, color: Color, share: f32) -> Color {
+    let (a, b) = (other.to_oklab(), color.to_oklab());
+    Color::from_oklab_mapped(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share))
+}
+
+/// The parts of the ready-made components that a theme names.
+fn dress(kit: &mut Kit, colors: &Colors, contrast: &Contrast) {
+    let of = |role: &str| painted(colors, role);
+    let words = |role: &str| contrast.words(of(role));
+    let lines = |role: &str| contrast.line(of(role));
+    kit.c.text_muted = words("mutedForeground");
+    kit.c.icon_muted = words("iconMuted");
+    kit.c.text_faint = words("placeholder");
+    kit.c.text_accent = words("accent");
+    kit.c.icon_accent = of("accent");
+    kit.c.border_base = lines("border");
+    kit.c.border_muted = lines("border");
+    kit.c.border_strong = lines("input");
+    kit.c.border_focus = of("focus");
+    kit.c.layer_01 = of("surface");
+    kit.c.layer_02 = of("surfaceRaised");
+    kit.c.layer_03 = of("surfaceOverlay");
+    kit.c.surface_base = of("surfaceOverlay");
+    kit.c.surface_weak = of("surface");
+    kit.c.surface_raised = of("surfaceRaised");
+    kit.c.surface_raised_base = of("surfaceRaised");
+    kit.c.submit_fg = of("messageActionForeground");
+    kit.c.submit_icon = of("messageActionForeground");
+    kit.c.danger.fg = words("errorForeground");
+    kit.c.warning.fg = words("warningForeground");
+}
+
 fn color(text: &str) -> Color {
     // Only the literals below come here; a wrong one shows as black in every picture.
     hex(text).unwrap_or(Color::BLACK)
@@ -236,10 +289,33 @@ impl Look {
     /// The light and the dark look, as this device chose.
     #[must_use]
     pub fn both(device: &Device) -> [Self; 2] {
+        let worn = Mode::BOTH.map(|mode| {
+            let theme = themes::chosen(device, mode)?;
+            theme.colors(mode).cloned()
+        });
+        Self::wearing(
+            device,
+            [(false, worn[0].as_ref()), (true, worn[1].as_ref())],
+        )
+    }
+
+    /// The looks while a theme is edited: its colours for the light and the dark screen, or those
+    /// of `only` for both.
+    #[must_use]
+    pub fn preview(device: &Device, colors: &[Colors; 2], only: Option<Mode>) -> [Self; 2] {
+        let of = |mode: Mode| {
+            let mode = only.unwrap_or(mode);
+            let dark = mode == Mode::Dark;
+            (dark, Some(&colors[usize::from(dark)]))
+        };
+        Self::wearing(device, Mode::BOTH.map(of))
+    }
+
+    fn wearing(device: &Device, both: [(bool, Option<&Colors>); 2]) -> [Self; 2] {
         let typography = Typography::of(device);
         use_families(&typography);
-        [false, true].map(|dark| {
-            let mut look = Self::styled(dark, &typography);
+        both.map(|(dark, colors)| {
+            let mut look = Self::styled(dark, &typography, colors);
             // Tailwind's blue and orange, as the web app's "Blue & orange" of the diff colours.
             if device.value("diffColorScheme") == "blue-orange" {
                 let c = |light: &str, night: &str| color(if dark { night } else { light });
@@ -255,19 +331,34 @@ impl Look {
     /// As it is when this device chose nothing.
     #[must_use]
     pub fn new(dark: bool) -> Self {
-        Self::styled(dark, &Typography::default())
+        Self::styled(dark, &Typography::default(), None)
     }
 
-    fn styled(dark: bool, typography: &Typography) -> Self {
+    fn styled(dark: bool, typography: &Typography, theme: Option<&Colors>) -> Self {
         let c = |light: &str, night: &str| color(if dark { night } else { light });
-        let panel = c("#f5f5f5", "#151515");
-        let words = c("#252525", "#d4d4d4");
+        // A theme's colour of this role; without a theme, the app's own.
+        let of = |role: &str, light: &str, night: &str| match theme {
+            Some(colors) => painted(colors, role),
+            None => c(light, night),
+        };
+        let panel = of("canvas", "#f5f5f5", "#151515");
+        let words = of("text", "#252525", "#d4d4d4");
         let contrast = Contrast::new(typography.contrast, dark, panel, words);
         let text = contrast.words(words);
-        let muted = contrast.words(c("#636363", "#8a8a8a"));
-        let line = contrast.line(c("#e2e2e2", "#2b2b2b"));
-        let code = c("#efefef", "#1e1e1e");
-        let edge = contrast.line(c("#d4d4d4", "#303030"));
+        let muted_words = of("mutedForeground", "#636363", "#8a8a8a");
+        let muted = contrast.words(muted_words);
+        let line = contrast.line(of("border", "#e2e2e2", "#2b2b2b"));
+        let code = of("codeBackground", "#efefef", "#1e1e1e");
+        let edge = contrast.line(of("border", "#d4d4d4", "#303030"));
+        // Titles stand out further and ages fade, as the web app's sheet mixes them.
+        let title = match theme {
+            Some(_) => mixed(if dark { Color::WHITE } else { Color::BLACK }, words, 0.45),
+            None => c("#18181b", "#f2f3f7"),
+        };
+        let faint = match theme {
+            Some(_) => mixed(panel, muted_words, 0.84),
+            None => c("#7f7f7f", "#666666"),
+        };
         let code_font = lined(typography.code, 13.0, 18.0).mono();
         let terminal_font = {
             let mut font = lined(typography.terminal, 13.0, 17.0)
@@ -287,10 +378,13 @@ impl Look {
         let mut kit = Kit::from_palette(PaletteSeed {
             bg: panel,
             fg: text,
-            accent: c("#1b4ed8", "#5b8cff"),
+            accent: of("messageAction", "#1b4ed8", "#5b8cff"),
         });
         kit.dark = dark;
-        let code_head = c("#efefef", "#171717");
+        if let Some(colors) = theme {
+            dress(&mut kit, colors, &contrast);
+        }
+        let code_head = of("codeBackground", "#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(22.75))
             .link(link)
@@ -315,8 +409,8 @@ impl Look {
             .table_outline(Some(edge))
             .table_header_fill(code_head)
             .table_header_weight(500.0)
-            .table_rules(c("#dbdbdb", "#2b2b2b"))
-            .table_column_rules(Some(c("#eaeaea", "#212121")))
+            .table_rules(of("border", "#dbdbdb", "#2b2b2b"))
+            .table_column_rules(Some(of("border", "#eaeaea", "#212121")))
             .table_cell_padding(12.0, 6.5)
             .table_margin(PARAGRAPH, PARAGRAPH);
         let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
@@ -336,12 +430,22 @@ impl Look {
             column: typography.width.points().unwrap_or(100_000.0),
             field,
             kit,
-            window: c("#e3e3e3", "#030303"),
+            terminal_back: of("terminalBackground", "#f5f5f5", "#151515"),
+            terminal_text: match theme {
+                Some(colors) => painted(colors, "terminalForeground"),
+                None => text,
+            },
+            terminal_cursor: of("terminalCursor", "#373737", "#cbcbcb"),
+            terminal_selection: match theme {
+                Some(colors) => painted(colors, "terminalSelection"),
+                None => c("#3e3e3e", "#cbcbcb").alpha(if dark { 0.25 } else { 0.2 }),
+            },
+            window: of("sidebar", "#e3e3e3", "#030303"),
             panel,
-            raised: c("#fcfcfc", "#1e1e1e"),
-            strip: c("#fafafa", "#191919"),
-            card: c("#f8f8f8", "#161616"),
-            bubble: c("#fdfdfd", "#252525"),
+            raised: of("surfaceRaised", "#fcfcfc", "#1e1e1e"),
+            strip: of("surface", "#fafafa", "#191919"),
+            card: of("sidebarRowActive", "#f8f8f8", "#161616"),
+            bubble: of("messageSurface", "#fdfdfd", "#252525"),
             raised_shadow: Shadow {
                 y: 1.0,
                 blur: 3.0,
@@ -352,17 +456,17 @@ impl Look {
             code_head,
             edge,
             text,
-            title: contrast.words(c("#18181b", "#f2f3f7")),
+            title: contrast.words(title),
             muted,
-            faint: contrast.words(c("#7f7f7f", "#666666")),
+            faint: contrast.words(faint),
             line,
             hover: text.alpha(0.06),
-            section: contrast.words(c("#71717a", "#a3a3a3")),
+            section: contrast.words(of("sidebarMutedForeground", "#71717a", "#a3a3a3")),
             claude: color("#d97757"),
             working: c("#002dcc", "#97b2ff"),
-            waiting: c("#784b00", "#e6ac3d"),
+            waiting: of("warningForeground", "#784b00", "#e6ac3d"),
             done: c("#006a0f", "#5ed56b"),
-            failed: c("#ab0000", "#ff786c"),
+            failed: of("errorForeground", "#ab0000", "#ff786c"),
             added: c("#006a0f", "#5ed56b"),
             removed: c("#ab0000", "#ff786c"),
             markdown,

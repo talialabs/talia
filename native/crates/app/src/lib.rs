@@ -178,6 +178,7 @@ mod tabs_scenes;
 mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
+mod themes_view;
 pub mod thread;
 mod thread_menu_scenes;
 mod thread_menu_view;
@@ -565,6 +566,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(notices_view::view(app, main, dark, width))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))

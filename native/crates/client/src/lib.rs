@@ -102,6 +102,7 @@ pub mod store;
 pub mod tabs;
 mod term;
 pub mod terminal;
+pub mod themes;
 pub mod thread;
 pub mod thread_menu;
 pub mod thread_pulls;

@@ -1,8 +1,9 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native_client::appearance::{Face, Width, chat_width, size};
+use talia_native_client::themes::{self, Mode, color};
 
 use crate::window::main_of;
 use crate::{scene, settle};
@@ -116,4 +117,176 @@ fn word_wrap_is_turned_off_and_reset() {
     assert!(!runtime.state.word_wrap());
     click(&mut runtime, "reset-word-wrap");
     assert!(runtime.state.word_wrap());
+}
+
+/// ⌘ on a Mac and Ctrl elsewhere, with a key and perhaps Alt or Shift.
+fn chord(key: char, alt: bool, shift: bool) -> KeyEvent {
+    let mac = cfg!(target_os = "macos");
+    KeyEvent {
+        key: Key::Command(key.to_string().into()),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            alt,
+            shift,
+        },
+    }
+}
+
+/// Types in place of what the field holds.
+fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    click(runtime, key);
+    runtime.key(chord('a', false, false));
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// The colour a theme holds for a role, as the screen shows it.
+fn shown(id: &str, mode: Mode, role: &str) -> rune::Color {
+    let theme = themes::built_in().iter().find(|one| one.id == id);
+    let colors = theme.and_then(|one| one.colors(mode)).expect("the theme");
+    let [r, g, b, _] = color::painted(color::parse(colors.get(role)).expect("a colour"));
+    #[expect(clippy::cast_possible_truncation, reason = "shares of a channel")]
+    rune::Color {
+        r: r as f32,
+        g: g as f32,
+        b: b as f32,
+        a: 1.0,
+    }
+}
+
+fn worn(runtime: &Runtime<App>, mode: Mode) -> String {
+    let held = main_of(runtime).device().value(themes::half(mode));
+    held.as_str().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn a_chosen_theme_colours_the_app_until_the_own_look_is_chosen_again() {
+    let mut runtime = scene("appearance");
+    let own = runtime.state.look(false).panel;
+    click(&mut runtime, "theme-card-grove");
+    assert_eq!(worn(&runtime, Mode::Light), "grove");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    for (dark, mode) in [(false, Mode::Light), (true, Mode::Dark)] {
+        let look = runtime.state.look(dark);
+        assert_eq!(look.panel, shown("grove", mode, "canvas"));
+        assert_eq!(look.window, shown("grove", mode, "sidebar"));
+        assert_eq!(look.bubble, shown("grove", mode, "messageSurface"));
+        assert_eq!(
+            look.terminal_back,
+            shown("grove", mode, "terminalBackground")
+        );
+    }
+    click(&mut runtime, "theme-card-t3-code");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    assert_eq!(runtime.state.look(false).panel, own);
+}
+
+#[test]
+fn a_pasted_theme_is_installed_asked_about_and_removed() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-paste");
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    write(&mut runtime, "theme-pasted", file);
+    click(&mut runtime, "theme-add");
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
+    // A theme of one appearance takes that one only.
+    click(&mut runtime, "theme-card-sea");
+    assert_eq!(worn(&runtime, Mode::Dark), "sea");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_1020));
+    click(&mut runtime, "theme-paste");
+    write(&mut runtime, "theme-pasted", file);
+    click(&mut runtime, "theme-add");
+    assert!(runtime.find("theme-taken").is_some());
+    click(&mut runtime, "theme-keep-both");
+    let names: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
+        .map(|one| one.label.clone())
+        .collect();
+    assert_eq!(names, ["Sea", "Sea (1)"]);
+    click(&mut runtime, "theme-remove-sea");
+    click(&mut runtime, "theme-remove-yes-sea");
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+}
+
+#[test]
+fn theme_files_are_checked_before_they_are_taken() {
+    let mut runtime = scene("appearance");
+    let folder = tempfile::tempdir().expect("a folder");
+    let write = |name: &str, content: &str| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, content).expect("a file");
+        path
+    };
+    let good = write(
+        "good.json",
+        r##"{"version":1,"name":"Good","appearance":"light","colors":{"canvas":"#fafafa"},"css":"*{}"}"##,
+    );
+    let long = write("long.json", &" ".repeat(themes::LARGEST_FILE + 1));
+    let bad = write("bad.json", "{}");
+    let paths = [good, long, bad, folder.path().to_path_buf()];
+    runtime.state.import_theme_files(&paths);
+    settle(&mut runtime);
+    let installed = themes::installed(main_of(&runtime).device());
+    assert_eq!(installed.len(), 1);
+    assert!(!installed[0].file().contains("css"));
+    let said = &main_of(&runtime).theme_imports().said;
+    assert_eq!(said.len(), 4, "{said:?}");
+    assert_eq!(said.iter().filter(|one| one.1).count(), 3, "{said:?}");
+    // What is exported is what is read again.
+    let out = folder.path().join("out.json");
+    runtime.state.export_theme("good", &out);
+    let written = std::fs::read(&out).expect("the file");
+    assert_eq!(themes::parse_file(&written).expect("a theme"), installed[0]);
+}
+
+#[test]
+fn a_theme_is_made_in_the_editor_from_two_colours() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-new");
+    write(&mut runtime, "theme-name", "Plum");
+    let before = runtime.state.look(false).panel;
+    write(&mut runtime, "theme-color-light-canvas", "#f0e0f0");
+    // The app wears the draft at once.
+    assert_ne!(runtime.state.look(false).panel, before);
+    click(&mut runtime, "theme-save");
+    assert!(runtime.find("theme-editor").is_none());
+    assert_eq!(worn(&runtime, Mode::Light), "plum");
+    assert_eq!(
+        runtime.state.look(false).panel,
+        rune::Color::srgb(0xf0_e0f0)
+    );
+    // An edit that is given up leaves the theme as it was.
+    click(&mut runtime, "theme-edit-plum");
+    write(&mut runtime, "theme-color-light-canvas", "#000000");
+    click(&mut runtime, "theme-editor-close");
+    assert_eq!(
+        runtime.state.look(false).panel,
+        rune::Color::srgb(0xf0_e0f0)
+    );
+}
+
+#[test]
+fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
+    let mut runtime = scene("appearance");
+    runtime.key(chord('t', true, true));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-editor").is_some());
+    runtime.key(chord('t', true, true));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-editor").is_none());
+    runtime.key(chord('a', true, false));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).palette().is_some());
+    for letter in "ocean".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
 }

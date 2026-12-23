@@ -1,0 +1,515 @@
+//! The web app's themes: the built-in ones, a theme file in its format (`themeFile.ts`), and those
+//! this device installed.
+//!
+//! A theme file is a stranger's: its size is bounded, its form is checked, and nothing but its
+//! name, its appearance and its colours is taken. A file's style sheet and code colours are not.
+
+pub mod color;
+mod derive;
+
+use std::sync::OnceLock;
+
+use icu_normalizer::ComposingNormalizerBorrowed;
+use icu_properties::CodePointMapData;
+use icu_properties::props::{GeneralCategory, GeneralCategoryGroup, Script};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::preferences::Device;
+
+pub use derive::{changed, contrast};
+
+/// Where this device keeps the themes it installed, and which one each appearance has.
+pub const LIBRARY: &str = "themes";
+pub const LIGHT: &str = "themeLight";
+pub const DARK: &str = "themeDark";
+
+/// A theme file is a few KB; a longer one is not read.
+pub const LARGEST_FILE: usize = 256 * 1024;
+/// No device keeps more.
+pub const MOST_THEMES: usize = 100;
+const LONGEST_CSS: usize = 100_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Light,
+    Dark,
+}
+
+impl Mode {
+    pub const BOTH: [Self; 2] = [Self::Light, Self::Dark];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    #[must_use]
+    pub fn other(self) -> Self {
+        match self {
+            Self::Light => Self::Dark,
+            Self::Dark => Self::Light,
+        }
+    }
+
+    fn read(value: &str) -> Option<Self> {
+        Self::BOTH.into_iter().find(|one| one.name() == value)
+    }
+}
+
+/// What the app ships, generated from the web app's source (`tests/upstream/themes.mjs`).
+#[derive(Deserialize)]
+struct Shipped {
+    roles: Vec<String>,
+    reserved: Vec<String>,
+    themes: Vec<ShippedTheme>,
+    stock: ShippedStock,
+}
+
+#[derive(Deserialize)]
+struct ShippedTheme {
+    id: String,
+    label: String,
+    appearance: String,
+    colors: Vec<String>,
+    #[serde(default)]
+    variants: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct ShippedStock {
+    light: Vec<String>,
+    dark: Vec<String>,
+}
+
+fn shipped() -> &'static Shipped {
+    static SHIPPED: OnceLock<Shipped> = OnceLock::new();
+    SHIPPED.get_or_init(|| {
+        // The file is this crate's own; a test reads all of it.
+        serde_json::from_str(include_str!("builtin.json")).unwrap_or_else(|_| Shipped {
+            roles: Vec::new(),
+            reserved: Vec::new(),
+            themes: Vec::new(),
+            stock: ShippedStock {
+                light: Vec::new(),
+                dark: Vec::new(),
+            },
+        })
+    })
+}
+
+/// The names of a theme's colours, in the web app's order.
+#[must_use]
+pub fn roles() -> &'static [String] {
+    &shipped().roles
+}
+
+fn role_at(role: &str) -> Option<usize> {
+    roles().iter().position(|one| one == role)
+}
+
+/// A colour for every role.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Colors(Vec<String>);
+
+impl Colors {
+    #[must_use]
+    pub fn get(&self, role: &str) -> &str {
+        let found = role_at(role).and_then(|at| self.0.get(at));
+        found.map_or("", String::as_str)
+    }
+
+    pub fn set(&mut self, role: &str, value: String) {
+        if let Some(one) = role_at(role).and_then(|at| self.0.get_mut(at)) {
+            *one = value;
+        }
+    }
+
+    fn object(&self) -> Value {
+        let pairs = roles().iter().zip(&self.0);
+        Value::Object(pairs.map(|(r, c)| (r.clone(), json!(c))).collect())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    pub id: String,
+    pub label: String,
+    pub appearance: Mode,
+    pub colors: Colors,
+    /// The colours of the other appearance.
+    pub variant: Option<Colors>,
+    /// Made from two colours, so the editor opens on those two.
+    pub managed: bool,
+}
+
+impl Theme {
+    #[must_use]
+    pub fn colors(&self, mode: Mode) -> Option<&Colors> {
+        if mode == self.appearance {
+            Some(&self.colors)
+        } else {
+            self.variant.as_ref()
+        }
+    }
+
+    /// The object of a theme file.
+    #[must_use]
+    pub fn value(&self) -> Value {
+        let mut value = json!({
+            "version": 1,
+            "id": self.id,
+            "name": self.label,
+            "appearance": self.appearance.name(),
+            "colors": self.colors.object(),
+        });
+        if let Some(variant) = &self.variant
+            && let Some(object) = value.as_object_mut()
+        {
+            let mut variants = Map::new();
+            let name = self.appearance.other().name();
+            variants.insert(name.to_owned(), variant.object());
+            object.insert("variants".to_owned(), Value::Object(variants));
+        }
+        if self.managed
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert("managed".to_owned(), Value::Bool(true));
+        }
+        value
+    }
+
+    /// The theme file as the web app writes it (`serializeThemeFile`).
+    #[must_use]
+    pub fn file(&self) -> String {
+        format!("{}\n", talia_json::stringify_pretty(&self.value()))
+    }
+}
+
+#[must_use]
+pub fn built_in() -> &'static [Theme] {
+    static BUILT: OnceLock<Vec<Theme>> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let all = shipped().themes.iter().filter_map(|one| {
+            let appearance = Mode::read(&one.appearance)?;
+            let variant = one.variants.get(appearance.other().name());
+            Some(Theme {
+                id: one.id.clone(),
+                label: one.label.clone(),
+                appearance,
+                colors: Colors(one.colors.clone()),
+                variant: variant.map(|colors| Colors(colors.clone())),
+                managed: false,
+            })
+        });
+        all.collect()
+    })
+}
+
+/// The colours of the app with no theme (`getStockThemeColors`): what a new theme starts from.
+#[must_use]
+pub fn stock(mode: Mode) -> Colors {
+    let stock = &shipped().stock;
+    Colors(match mode {
+        Mode::Light => stock.light.clone(),
+        Mode::Dark => stock.dark.clone(),
+    })
+}
+
+/// What fills the colours a theme file leaves out (`getDefaultThemeColors`): T3 Chat's.
+fn defaults(mode: Mode) -> Colors {
+    let chat = built_in().iter().find(|one| one.id == "t3-chat");
+    let colors = chat.and_then(|one| one.colors(mode));
+    colors.cloned().unwrap_or_else(|| stock(mode))
+}
+
+/// The whole of a theme from its background and its accent (`createVividThemeColors`).
+#[must_use]
+pub fn vivid(mode: Mode, background: &str, accent: &str) -> Colors {
+    derive::vivid(&defaults(mode), mode, background, accent)
+}
+
+/// Why a theme was not taken, in the web app's words.
+#[derive(Debug, PartialEq, thiserror::Error)]
+#[error("{0}")]
+pub struct Refused(pub String);
+
+fn refused<T>(words: impl Into<String>) -> Result<T, Refused> {
+    Err(Refused(words.into()))
+}
+
+#[must_use]
+pub fn is_reserved(id: &str) -> bool {
+    shipped().reserved.iter().any(|one| one == id)
+}
+
+fn is_id(id: &str) -> bool {
+    let plain = |one: u8| one.is_ascii_lowercase() || one.is_ascii_digit();
+    let bytes = id.as_bytes();
+    bytes.first().is_some_and(|&one| plain(one))
+        && bytes.len() <= 48
+        && bytes.iter().all(|&one| plain(one) || one == b'-')
+}
+
+/// A name of 48 characters at most, as a browser counts them.
+#[must_use]
+pub fn is_label(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name.encode_utf16().count() <= 48
+}
+
+/// `themeIdFromName`: the name in small letters and hyphens, or a hash of it where that would drop
+/// letters of another script.
+#[must_use]
+pub fn id_from_name(name: &str) -> String {
+    let composed = ComposingNormalizerBorrowed::new_nfc().normalize(name.trim());
+    let label = composed.to_lowercase();
+    if label.is_empty() {
+        return "custom-theme".to_owned();
+    }
+    let mut slug = String::new();
+    for one in label.chars() {
+        if one.is_ascii_lowercase() || one.is_ascii_digit() {
+            slug.push(one);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    let scripts = CodePointMapData::<Script>::new();
+    let kinds = CodePointMapData::<GeneralCategory>::new();
+    let letters = GeneralCategoryGroup::Letter.union(GeneralCategoryGroup::Number);
+    let foreign = label.chars().any(|one| {
+        !one.is_ascii_digit()
+            && scripts.get(one) != Script::Latin
+            && letters.contains(kinds.get(one))
+    });
+    if !slug.is_empty() && !foreign {
+        return slug.chars().take(48).collect();
+    }
+    let mut hash: u32 = 2_166_136_261;
+    for unit in label.encode_utf16() {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    let hashed = format!("theme-{}", base36(hash));
+    // The end of the slug stays, as numbered copies are told apart by it.
+    let room = 48 - hashed.len() - 1;
+    let tail = &slug[slug.len().saturating_sub(room)..];
+    let tail = tail.trim_start_matches('-');
+    if tail.is_empty() {
+        hashed
+    } else {
+        format!("{hashed}-{tail}")
+    }
+}
+
+fn base36(mut value: u32) -> String {
+    let mut digits = Vec::new();
+    loop {
+        digits.push(char::from_digit(value % 36, 36).unwrap_or('0'));
+        value /= 36;
+        if value == 0 {
+            break;
+        }
+    }
+    digits.iter().rev().collect()
+}
+
+fn overrides(value: &Value, into: &mut Colors) -> Result<(), Refused> {
+    let Some(colors) = value.as_object() else {
+        return refused("Theme colors must be objects.");
+    };
+    for (role, value) in colors {
+        if role_at(role).is_none() {
+            let role: String = role.chars().take(64).collect();
+            return refused(format!("\"{role}\" is not a supported theme color role."));
+        }
+        let Some(normal) = value.as_str().and_then(color::canonical) else {
+            return refused(format!(
+                "The color for \"{role}\" must be a literal CSS color such as oklch(0.62 0.2 280)."
+            ));
+        };
+        into.set(role, normal);
+    }
+    if colors.is_empty() {
+        return refused("Add at least one color role to the theme file.");
+    }
+    Ok(())
+}
+
+fn collection_is_valid(value: &Value) -> bool {
+    let id = value.get("id").and_then(Value::as_str);
+    let id = id.is_some_and(|id| {
+        let bytes = id.as_bytes();
+        bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+            && bytes.len() <= 128
+            && bytes
+                .iter()
+                .all(|one| one.is_ascii_alphanumeric() || b".:-".contains(one))
+    });
+    let label = value.get("label").and_then(Value::as_str);
+    id && label.is_some_and(is_label)
+}
+
+/// `parseThemeFile`.
+pub fn parse_value(value: &Value) -> Result<Theme, Refused> {
+    let Some(file) = value.as_object() else {
+        return refused("Theme files must contain a JSON object.");
+    };
+    if file.get("version").and_then(Value::as_f64) != Some(1.0) {
+        return refused("This theme file uses an unsupported version. Expected 1.");
+    }
+    let name = file.get("name").and_then(Value::as_str);
+    let Some(name) = name.filter(|name| is_label(name)) else {
+        return refused("Theme files need a name (48 characters or fewer).");
+    };
+    let appearance = file.get("appearance").and_then(Value::as_str);
+    let Some(appearance) = appearance.and_then(Mode::read) else {
+        return refused("Theme files need an appearance of \"light\" or \"dark\".");
+    };
+    let Some(raw) = file.get("colors").filter(|colors| colors.is_object()) else {
+        return refused("Theme files need a colors object.");
+    };
+    let id = match file.get("id") {
+        None => id_from_name(name),
+        Some(id) => id.as_str().unwrap_or_default().to_owned(),
+    };
+    if !is_id(&id) {
+        return refused("Theme ids may only contain lowercase letters, numbers, and hyphens.");
+    }
+    if is_reserved(&id) {
+        return refused(format!("The theme id \"{id}\" is reserved."));
+    }
+    // Checked before the seeds, as upstream does; filled in after them.
+    let mut given = stock(appearance);
+    overrides(raw, &mut given)?;
+    if file
+        .get("collection")
+        .is_some_and(|one| !collection_is_valid(one))
+    {
+        return refused("Theme collections need a valid id and label.");
+    }
+    let css_is_valid = |css: &Value| {
+        css.as_str()
+            .is_some_and(|css| css.encode_utf16().count() <= LONGEST_CSS)
+    };
+    if file.get("css").is_some_and(|css| !css_is_valid(css)) {
+        return refused("Theme CSS must be text of 100000 characters or fewer.");
+    }
+    let seed = |name: &str, value: &Value| match value.as_str() {
+        Some(text) if color::canonical(text).is_some() => Ok(text.to_owned()),
+        _ => refused(format!(
+            "The theme's \"{name}\" must be a literal CSS color."
+        )),
+    };
+    let mut colors = match (file.get("canvas"), file.get("accent")) {
+        (Some(canvas), Some(accent)) => vivid(
+            appearance,
+            &seed("canvas", canvas)?,
+            &seed("accent", accent)?,
+        ),
+        _ => defaults(appearance),
+    };
+    overrides(raw, &mut colors)?;
+    let mut variant = None;
+    if let Some(variants) = file.get("variants") {
+        let Some(variants) = variants.as_object() else {
+            return refused("Theme variants must be an object.");
+        };
+        for (name, raw) in variants {
+            let Some(mode) = Mode::read(name) else {
+                return refused("Theme variants may only be named \"light\" or \"dark\".");
+            };
+            if mode == appearance {
+                let base = mode.name();
+                return refused(format!(
+                    "Theme variants must not repeat the base appearance \"{base}\"."
+                ));
+            }
+            let mut colors = defaults(mode);
+            overrides(raw, &mut colors)?;
+            variant = Some(colors);
+        }
+    }
+    Ok(Theme {
+        id,
+        label: name.trim().to_owned(),
+        appearance,
+        colors,
+        variant,
+        managed: file.get("managed") == Some(&Value::Bool(true)),
+    })
+}
+
+/// A theme file's bytes.
+pub fn parse_file(bytes: &[u8]) -> Result<Theme, Refused> {
+    if bytes.len() > LARGEST_FILE {
+        return refused("Theme files are only a few KB, so this one was not read (limit 256 KB).");
+    }
+    let text = std::str::from_utf8(bytes).ok();
+    let text = text.map(|text| text.strip_prefix('\u{feff}').unwrap_or(text));
+    let value = text.and_then(|text| serde_json::from_str::<Value>(text).ok());
+    match value {
+        Some(value) => parse_value(&value),
+        None => refused("That theme file is invalid."),
+    }
+}
+
+/// The themes this device installed; what of them does not read is left out.
+#[must_use]
+pub fn installed(device: &Device) -> Vec<Theme> {
+    let held = device.value(LIBRARY);
+    let all = held.as_array().into_iter().flatten();
+    let mut themes: Vec<Theme> = Vec::new();
+    for theme in all.filter_map(|one| parse_value(one).ok()) {
+        if themes.len() < MOST_THEMES && themes.iter().all(|one| one.id != theme.id) {
+            themes.push(theme);
+        }
+    }
+    themes
+}
+
+#[must_use]
+pub fn find(device: &Device, id: &str) -> Option<Theme> {
+    let built = built_in().iter().find(|one| one.id == id).cloned();
+    built.or_else(|| installed(device).into_iter().find(|one| one.id == id))
+}
+
+/// Where the choice for an appearance is kept.
+#[must_use]
+pub fn half(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Light => LIGHT,
+        Mode::Dark => DARK,
+    }
+}
+
+/// The theme of an appearance; none is the app's own look.
+#[must_use]
+pub fn chosen(device: &Device, mode: Mode) -> Option<Theme> {
+    let id = device.value(half(mode));
+    let theme = find(device, id.as_str().filter(|id| !id.is_empty())?)?;
+    theme.colors(mode).is_some().then_some(theme)
+}
+
+/// A name no other theme has: "Name (1)", "Name (2)" (`numberedThemeName`).
+#[must_use]
+pub fn copy_name(label: &str, taken: &[Theme]) -> Option<String> {
+    (1..100).find_map(|copy| {
+        let suffix = format!(" ({copy})");
+        let mut name = label.to_owned();
+        while name.encode_utf16().count() + suffix.len() > 48 {
+            name.pop();
+        }
+        let name = format!("{}{suffix}", name.trim_end());
+        let id = id_from_name(&name);
+        (!is_reserved(&id) && taken.iter().all(|one| one.id != id)).then_some(name)
+    })
+}
+
+#[cfg(test)]
+mod tests;
