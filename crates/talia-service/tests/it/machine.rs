@@ -43,6 +43,7 @@ case "$2 $3" in
         fi
       fi
       if [ -e "$here/was-ready" ]; then cat "$here/was-ready" > "$(cat "$here/record-at")"; fi
+      if [ -e "$here/last-ready" ]; then cp "$here/last-ready" "$(dirname "$(cat "$here/record-at")")"; fi
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
     if [ -s "$here/record" ]; then
@@ -53,7 +54,9 @@ case "$2 $3" in
       sed "s/\"host\":\"[^\"]*\",\"privateNetworkOnly\":false/\"host\":\"$host\",\"privateNetworkOnly\":$lan/" \
         "$here/record" > "$(cat "$here/record-at")"
     fi ;;
-  "stop talia.service" | "disable --now") echo "ActiveState=inactive" > "$here/state" ;;
+  "stop talia.service" | "disable --now")
+    if [ -e "$here/ready-at-stop" ]; then mv "$here/ready-at-stop" "$(dirname "$(cat "$here/record-at")")/last-ready"; fi
+    echo "ActiveState=inactive" > "$here/state" ;;
 esac
 "#;
 
@@ -138,7 +141,7 @@ impl Machine {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "grep", "sed", "python3"] {
+        for name in ["dirname", "cat", "cp", "mv", "grep", "sed", "python3"] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()

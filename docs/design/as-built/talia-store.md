@@ -59,8 +59,10 @@ copy is tried.
 
 Two copies are kept, from before the last two updates. A version that fails after one
 of several migrations is started again by systemd and copies again, so nothing is
-removed before all migrations are through, and then, of copies whose threads end at
-the same event, the first stays: that is the one from before the update.
+removed before all migrations are through, and then the first copy of that run stays
+and the later ones go. Which ones those are is written down as they are made
+(`statev2.sqlite.update`), because neither the events in them (none may have been
+written between two updates) nor their times (the clock may have been wrong) say it.
 
 `put_back` is for `talia service update`: the copy at the migration from before takes
 the place of the database, which stays as `statev2.sqlite.failed-update` (or `-2`,

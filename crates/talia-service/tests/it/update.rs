@@ -220,14 +220,18 @@ async fn a_version_that_fails_after_it_migrated_leaves_the_database_from_before(
 }
 
 /// Opens the database again and again, as it is replaced meanwhile, and keeps
-/// it open with a read.
+/// it open with a read. The scripted migration copies over the file, so a read
+/// can find half of it.
 const HOLDER: &str = r#"
 import sqlite3, sys, time
 kept = []
 while True:
     database = sqlite3.connect(sys.argv[1])
-    database.execute("BEGIN")
-    database.execute("SELECT * FROM sqlite_master").fetchone()
+    try:
+        database.execute("BEGIN")
+        database.execute("SELECT * FROM sqlite_master").fetchone()
+    except sqlite3.DatabaseError:
+        continue
     kept.append(database)
     open(sys.argv[2], "w").close()
     time.sleep(0.05)
@@ -247,13 +251,21 @@ async fn a_version_that_was_ready_is_not_taken_back() {
     assert_eq!(installed(&machine), "2222222");
     assert_eq!(count(&machine, "restart talia.service"), 1);
     assert_eq!(count(&machine, "stop talia.service"), 0);
-    // One that was stopped leaves only its log.
-    machine.set("was-ready", "");
-    machine.log(&["2999-01-01T00:00:00.000Z  INFO ready on http://127.0.0.1:1"]);
+    // One that has stopped in good order leaves only this.
+    std::fs::remove_file(machine.bin().join("was-ready")).unwrap();
+    machine.set("last-ready", "x");
     machine.set("bad-version", "1111111");
     let old = machine.home().join(".local/share/talia-apps/1111111");
     let told = refused(&machine, &old).await;
     assert!(told.contains("nothing was put back"), "{told}");
+    // One that systemd had started once more, and that was ready before it was stopped.
+    machine.set("ready-at-stop", "y");
+    machine.set("bad-version", "2222222");
+    let told = refused(&machine, &new).await;
+    assert!(told.contains("nothing was put back"), "{told}");
+    assert_eq!(installed(&machine), "2222222");
+    assert_eq!(count(&machine, "stop talia.service"), 1);
+    assert!(machine.calls().last().unwrap().contains("restart"));
 }
 
 #[tokio::test]

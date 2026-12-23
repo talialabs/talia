@@ -156,9 +156,10 @@ fn set_up(
         // Index builds sort the whole history; let SQLite spill to disk.
         conn.execute_batch("PRAGMA temp_store = FILE")?;
         applied = migrations::run(&mut conn, migrate_through, progress)?;
-        if copies && let Err(error) = backup::prune(path) {
-            tracing::warn!(%error, "could not remove older copies of the database");
-        }
+    }
+    // Also when nothing was left to do: the one before may have ended here.
+    if copies && let Err(error) = backup::finish(path) {
+        tracing::warn!(%error, "could not remove older copies of the database");
     }
     conn.execute_batch("PRAGMA temp_store = MEMORY")?;
     // Stale statistics of once small tables cause scans after they grow.

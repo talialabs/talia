@@ -194,8 +194,10 @@ the copy, with talia stopped:
     mv statev2.sqlite* newer/
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
-`service status` names the copies with their age. If the last update was started several times and did not
-finish, there can be several from that time: the lowest number of these is the one from before it. What was
+`service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
+link, and then these commands belong into that folder, with the name the file has there. If the last update
+was started several times and did not finish, there can be several from that time: the lowest number of
+these is the one from before it. What was
 done since that update is not in the copy; it stays in `newer/`. Sessions you revoked since are good again
 in the copy: revoke them again.
 

@@ -11,8 +11,6 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use talia_prims::DateTimeUtc;
-
 use crate::server;
 use crate::systemd::run;
 use crate::{APP, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown};
@@ -229,7 +227,7 @@ impl Service<'_> {
         }
         let before = before.filter(|before| *before != now);
 
-        let asked = self.around.clock.now_millis();
+        let last_ready = server::last_ready(&options.base_dir);
         let started = self.start_within(&options, &state, PATIENCE).await;
         let started = started.map_err(|error| {
             let back = before.as_ref().map_or_else(String::new, |before| {
@@ -262,18 +260,26 @@ impl Service<'_> {
         };
         // Once it was ready, somebody can have used it, and going back would
         // take that away. It is systemd's then, as at any other time.
-        let since = DateTimeUtc::from_millis(asked).map(DateTimeUtc::format_iso);
-        if since.is_some_and(|since| server::was_ready(&options.base_dir, &since)) {
-            return Err(Refused(format!(
+        let was_ready = || server::was_ready(&options.base_dir, &last_ready);
+        let used = || {
+            Refused(format!(
                 "{version} was ready, and then ended:{}\nIt can have been used meanwhile, so nothing \
                  was put back, and it is started again by itself: `{}` says how it is. \"How to go \
                  back\" in docs/running.md is for the case that it does not stay up.",
                 indented(&why),
                 self.command("service status")
-            )));
+            ))
+        };
+        if was_ready() {
+            return Err(used());
         }
         // Not left to try again and again, whatever comes now.
         self.manager.stop().await?;
+        // systemd may have started it once more before that.
+        if was_ready() {
+            self.manager.restart().await?;
+            return Err(used());
+        }
         let failed = format!("{version} does not start:{}", indented(&why));
         let Some(before) = before else {
             return Err(Refused(format!(

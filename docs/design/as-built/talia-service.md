@@ -29,8 +29,8 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
   server makes before it migrates (`talia-store`, `backup.rs`). When the new version fails, only a copy that
   was not there before this command, and that is at the migration from before, is put back. The migrated
   database is moved aside, not deleted. **A version that was ready is never taken back**, because somebody
-  can have used it: a server writes `server-runtime.json` before it serves, and with `--service` it ends when
-  it cannot. One that was ready and ended is left to systemd. If the copy cannot
+  can have used it: before a server serves it writes `last-ready` with an id of its own, which stays when it
+  has ended, and with `--service` it ends when it cannot. Another id than before the restart says that. One that was ready and ended is left to systemd. If the copy cannot
   be put back (another program has the database open), nothing of it is touched and talia stays stopped,
   because the old version would refuse it. Only the database is put back, as upstream's launcher does; not
   `settings.json` or other files that the new version changed. Refused inside talia, whose end would leave nobody to go back.

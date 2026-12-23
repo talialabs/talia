@@ -4,9 +4,8 @@
 //! (`serviceLauncher.ts`); here the server makes it, so that it is also there
 //! without the service.
 
-use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -29,6 +28,9 @@ const MARK: &str = ".before-";
 
 /// While a copy is made.
 const PARTIAL: &str = ".partial";
+
+/// After the database's name: which copies were made while it was migrated.
+const RUN: &str = ".update";
 
 /// After the database's name: the one that an update which failed had
 /// migrated, moved out of the way of the copy that was put back.
@@ -132,9 +134,7 @@ fn check_room(database: &Path, directory: &Path) -> Result<()> {
 /// copy makes them.
 fn remove_log_of(database: &Path) -> std::io::Result<()> {
     for suffix in ["-wal", "-shm", "-journal"] {
-        let mut beside = database.as_os_str().to_owned();
-        beside.push(suffix);
-        match fs::remove_file(beside) {
+        match fs::remove_file(beside(database, suffix)) {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
             _ => {}
         }
@@ -149,55 +149,73 @@ fn number_of(database: &str, name: &str) -> Option<u32> {
     plain.then(|| digits.parse().ok()).flatten()
 }
 
-/// How far the history of threads goes in a copy.
-fn last_event(copy: &Path) -> Option<i64> {
-    let conn = connection::open(copy, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    let last = "SELECT COALESCE(MAX(sequence), 0) FROM orchestration_events";
-    conn.query_row(last, [], |row| row.get(0)).ok()
+fn beside(database: &Path, suffix: &str) -> PathBuf {
+    let mut path = database.as_os_str().to_owned();
+    path.push(suffix);
+    path.into()
+}
+
+/// The names of the copies made since the database was last fully migrated,
+/// the first of them first. A server that fails half way copies again when it
+/// is started again, and only the first is from before the update.
+fn copies_of_run(database: &Path) -> Vec<String> {
+    let text = fs::read_to_string(beside(database, RUN)).unwrap_or_default();
+    let names: Vec<String> = text.lines().map(str::to_owned).collect();
+    // Without its first one it says nothing: that was put back, or removed.
+    let is_there = names
+        .first()
+        .is_some_and(|first| database.with_file_name(first).is_file());
+    if is_there { names } else { Vec::new() }
+}
+
+fn note_run(database: &Path, directory: &Path, names: &[String]) -> std::io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(names.join("\n").as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(beside(database, RUN))?;
+    File::open(directory)?.sync_all()
 }
 
 /// Once a database is migrated: removes all copies but the one from before
-/// that and the newest of the older ones. A server that fails half way copies
-/// again when it is started again, so of copies with the same threads the first
-/// is the one from before.
-pub(crate) fn prune(database: &Path) -> std::io::Result<()> {
-    let database = database.canonicalize()?;
+/// that and the newest of the older ones.
+pub(crate) fn finish(database: &Path) -> std::io::Result<()> {
+    let database = &resolved(database);
+    let run_file = beside(database, RUN);
+    if !run_file.exists() {
+        return Ok(());
+    }
     let (Some(directory), Some(name)) = (database.parent(), database.file_name()) else {
         return Ok(());
     };
-    let name = name.to_string_lossy();
-    let mut copies: Vec<(SystemTime, u32, PathBuf)> = Vec::new();
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        let file = entry.file_name();
-        if let Some(number) = file.to_str().and_then(|file| number_of(&name, file)) {
-            copies.push((entry.metadata()?.modified()?, number, entry.path()));
+    let run = copies_of_run(database);
+    if !run.is_empty() {
+        let name = name.to_string_lossy();
+        let mut extra = Vec::new();
+        let mut older: Vec<(SystemTime, u32, PathBuf)> = Vec::new();
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            let file = entry.file_name();
+            let Some((file, number)) = file
+                .to_str()
+                .and_then(|file| Some((file, number_of(&name, file)?)))
+            else {
+                continue;
+            };
+            match run.iter().position(|one| one == file) {
+                Some(0) => {}
+                Some(_) => extra.push(entry.path()),
+                None => older.push((entry.metadata()?.modified()?, number, entry.path())),
+            }
+        }
+        older.sort();
+        let more = older.len().saturating_sub(KEPT - 1);
+        extra.extend(older.drain(..more).map(|(_, _, path)| path));
+        for path in extra {
+            remove_log_of(&path)?;
+            fs::remove_file(path)?;
         }
     }
-    copies.sort();
-    let mut extra = Vec::new();
-    let mut kept = Vec::new();
-    while let Some((_, mut number, mut path)) = copies.pop() {
-        if kept.len() == KEPT {
-            extra.push(path);
-            continue;
-        }
-        let event = last_event(&path);
-        while let Some((_, earlier, first)) = copies.pop_if(|(_, earlier, first)| {
-            *earlier < number && event.is_some() && last_event(first) == event
-        }) {
-            extra.push(std::mem::replace(&mut path, first));
-            number = earlier;
-        }
-        // Looking at it made these.
-        remove_log_of(&path)?;
-        kept.push(path);
-    }
-    for path in extra {
-        remove_log_of(&path)?;
-        fs::remove_file(path)?;
-    }
-    Ok(())
+    fs::remove_file(run_file)
 }
 
 /// What a copy that was cut off left, and the journal beside it.
@@ -248,7 +266,7 @@ fn copy(from: &Connection, target: &Path) -> rusqlite::Result<()> {
 }
 
 /// Copies the database that `conn` has open to `<database>.before-<migration>`
-/// beside it. [`prune`] removes older ones when all is migrated.
+/// beside it. [`finish`] removes older ones when all is migrated.
 pub(crate) fn before_migration(
     conn: &Connection,
     database: &Path,
@@ -274,12 +292,10 @@ pub(crate) fn before_migration(
     check_room(database, directory)?;
     let bytes = bytes_of(database);
 
-    let mut target = OsString::from(database);
-    target.push(format!("{MARK}{migration}"));
-    let target = PathBuf::from(target);
-    let mut partial = target.clone().into_os_string();
-    partial.push(PARTIAL);
-    let partial = PathBuf::from(partial);
+    let mut run = copies_of_run(database);
+    let own = format!("{name}{MARK}{migration}");
+    let target = database.with_file_name(&own);
+    let partial = beside(&target, PARTIAL);
     tell(&format!(
         "Copying the database ({}) to {} before migrating it",
         megabytes(bytes),
@@ -300,7 +316,11 @@ pub(crate) fn before_migration(
         // What is left of an older copy of this name is not this one's.
         remove_log_of(&target)?;
         fs::rename(&partial, &target)?;
-        File::open(directory)?.sync_all()
+        File::open(directory)?.sync_all()?;
+        if !run.contains(&own) {
+            run.push(own);
+        }
+        note_run(database, directory, &run)
     })();
     if let Err(error) = made {
         let _ = fs::remove_file(&partial);
@@ -464,12 +484,11 @@ pub fn put_back(state: &StateDir, made: &[Kept], last: u32) -> Result<Option<Pat
     // One from an earlier update is never written over: it can have threads that
     // are nowhere else.
     let aside = |number: u32| {
-        let mut aside = database.clone().into_os_string();
-        aside.push(ASIDE);
-        if number > 1 {
-            aside.push(format!("-{number}"));
-        }
-        PathBuf::from(aside)
+        let more = match number {
+            1 => String::new(),
+            number => format!("-{number}"),
+        };
+        beside(&database, &format!("{ASIDE}{more}"))
     };
     let moved = (|| -> std::io::Result<PathBuf> {
         // At each moment the database is there, whole: first the migrated one
@@ -489,9 +508,7 @@ pub fn put_back(state: &StateDir, made: &[Kept], last: u32) -> Result<Option<Pat
             fs::set_permissions(&copy.path, fs::metadata(&database)?.permissions())?;
             // Looking at them made these, and both are folded.
             for log in ["-wal", "-journal"] {
-                let mut log_file = database.clone().into_os_string();
-                log_file.push(log);
-                if fs::metadata(&log_file).is_ok_and(|found| found.len() > 0) {
+                if fs::metadata(beside(&database, log)).is_ok_and(|found| found.len() > 0) {
                     return Err(std::io::Error::other(
                         "another program writes to the database",
                     ));
@@ -516,6 +533,7 @@ pub fn put_back(state: &StateDir, made: &[Kept], last: u32) -> Result<Option<Pat
             let _ = fs::remove_file(&later.path);
         }
     }
+    let _ = fs::remove_file(beside(&database, RUN));
     Ok(Some(aside))
 }
 

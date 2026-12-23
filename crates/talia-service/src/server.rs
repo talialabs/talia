@@ -98,22 +98,22 @@ pub fn record(base_dir: &Path) -> Option<Running> {
     lives.then_some(running)
 }
 
-/// Whether a server of this folder was ready at some time since then, so that
-/// somebody can have used it, whether it runs or not.
-pub fn was_ready(base_dir: &Path, since: &str) -> bool {
-    // One that was killed leaves its record.
-    let text = std::fs::read_to_string(state_dir(base_dir).join("server-runtime.json"));
-    let running = text
-        .ok()
-        .and_then(|text| talia_json::from_str::<Running>(&text).ok());
-    if running.is_some_and(|running| running.started_at.as_str() >= since) {
-        return true;
-    }
-    // One that was stopped does not, but had said it.
-    let tail = tail_of_log(base_dir);
-    tail.lines()
-        .filter_map(|line| line.split_once(' '))
-        .any(|(time, rest)| time >= since && rest.trim_start().starts_with("INFO ready on "))
+/// What the last server of this folder that was ready has left. Another text
+/// later means that one was ready since, so that somebody can have used it,
+/// whether it runs or not.
+pub fn last_ready(base_dir: &Path) -> [Option<String>; 2] {
+    // The first is there for good. A version from before it has only the
+    // second, which it removes when it is stopped.
+    ["last-ready", "server-runtime.json"]
+        .map(|name| std::fs::read_to_string(state_dir(base_dir).join(name)).ok())
+}
+
+/// `before`: what [`last_ready`] was.
+pub fn was_ready(base_dir: &Path, before: &[Option<String>; 2]) -> bool {
+    let now = last_ready(base_dir);
+    now.iter()
+        .zip(before)
+        .any(|(now, before)| now.is_some() && now != before)
 }
 
 /// Whether some server has the folder.
