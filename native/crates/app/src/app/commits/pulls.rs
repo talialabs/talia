@@ -463,6 +463,7 @@ impl Main {
         self.commits.pulls.reads += 1;
         // What a button asked about may not be so after this.
         self.disarm_pull_branch();
+        self.load_pull_threads(&shown);
         let number = self.commits.pulls.reads;
         let page = self
             .commits

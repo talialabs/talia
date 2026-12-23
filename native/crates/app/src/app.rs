@@ -108,6 +108,7 @@ pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
+pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
@@ -456,6 +457,7 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_head: pull_head::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
@@ -1535,6 +1537,7 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_head: pull_head::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),

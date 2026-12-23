@@ -1,0 +1,344 @@
+//! The header of a pull request's page (`PullRequestDetailCrumbs` and the fold under it): where it
+//! is on the host, who wrote it and when, its branches, the threads it is linked from, and the
+//! short line that stays once the header is scrolled away.
+
+use rune::{El, ScrollPos, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
+use talia_native_client::commits::pulls::Detail;
+use talia_native_client::{issues, pull_head, pull_review};
+
+use crate::app::commits::pulls::Page;
+use crate::app::notices::Notice;
+use crate::app::pull_head::Threads;
+use crate::app::{App, Main};
+use crate::git_actions::pull::{button, colour, quiet, web};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::{icons, pane_view};
+
+/// How far the page is scrolled before the header is out of sight and its short form is said.
+const PAST: f32 = 120.0;
+const THREADS: &str = "pull-threads-menu";
+
+fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+    }
+}
+
+fn does(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
+    move |app: &mut App| act(app, &change)
+}
+
+/// Opens an address the host sent.
+fn open(url: String) -> impl Fn(&mut App, &mut Tx) {
+    move |app: &mut App, tx: &mut Tx| {
+        if !(web(&url) && tx.open_url(&url).is_ok())
+            && let Some(main) = app.main_mut()
+        {
+            main.notify(Notice::error("Unable to open link").text(url.clone()));
+        }
+    }
+}
+
+/// A press on words that leads to the host.
+fn link(look: &Look, key: &str, name: String, inside: Vec<El>, url: String) -> El {
+    row()
+        .key(key.to_owned())
+        .role("link")
+        .focusable(true)
+        .label(name)
+        .min_w(0.0)
+        .h(20.0)
+        .px(3.0)
+        .gap(4.0)
+        .radius(5.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(open(url))
+        .children(inside)
+}
+
+fn first(look: &Look, main: &Main, detail: &Detail) -> El {
+    let state = colour(look, Some(detail.state.as_str()));
+    let repository = text(detail.repository.clone())
+        .font(TINY)
+        .color(look.muted)
+        .truncate()
+        .min_w(0.0);
+    let repository = match pull_head::repository_url(&detail.url) {
+        Some(url) => link(
+            look,
+            "pull-repository",
+            format!("Open {} repository", detail.repository),
+            vec![repository],
+            url.to_owned(),
+        ),
+        None => row().key("pull-repository").min_w(0.0).child(repository),
+    };
+    let number = main.shown_pull().map(|shown| shown.number);
+    let number = number.map(|number| {
+        let term = pull_review::term(&detail.provider);
+        link(
+            look,
+            "pull-number",
+            format!("Open {term} #{number} on host"),
+            vec![
+                text(format!("#{number}")).font(TINY_MEDIUM).color(state),
+                icon(&icons::EXTERNAL, 12.0).color(state),
+            ],
+            detail.url.clone(),
+        )
+    });
+    let private = (detail.visibility.as_deref() == Some("private")).then(|| {
+        row()
+            .key("pull-private")
+            .label("Private")
+            .h(18.0)
+            .px(6.0)
+            .gap(4.0)
+            .radius(5.0)
+            .border(1.0, look.line)
+            .items_center()
+            .child(icon(&icons::LOCK, 11.0).color(look.muted))
+            .child(text("Private").font(TINY).color(look.muted))
+    });
+    let host = format!("Open on {}", issues::provider_name(&detail.provider));
+    row()
+        .key("pull-crumbs")
+        .gap(8.0)
+        .items_center()
+        .flex_wrap()
+        .child(icon(&icons::PULL_REQUEST, 14.0).color(state))
+        .child(text(detail.state_words()).font(TINY_MEDIUM).color(state))
+        .child(repository)
+        .children(number)
+        .children(private)
+        .child(el().grow(1.0))
+        .children(
+            main.pull_threads_linked()
+                .map(|threads| linked(look, main, threads)),
+        )
+        .child(button(
+            look,
+            "pull-refresh",
+            "Refresh",
+            ButtonVariant::Ghost,
+            Main::refresh_pull,
+        ))
+        .child(
+            Button::new(host)
+                .variant(ButtonVariant::Ghost)
+                .on_press(open(detail.url.clone()))
+                .build(&look.kit)
+                .key("pull-browser"),
+        )
+}
+
+/// How many threads it is linked from; a press lists them.
+fn linked(look: &Look, main: &Main, linked: Threads) -> El {
+    let count = linked.threads.len();
+    let name = match count {
+        0 => "Linked threads".to_owned(),
+        1 => "Linked from 1 thread".to_owned(),
+        count => format!("Linked from {count} threads"),
+    };
+    let shown = if count == 0 {
+        "?".to_owned()
+    } else {
+        count.to_string()
+    };
+    let trigger = row()
+        .key("pull-threads")
+        .role("button")
+        .focusable(true)
+        .label(name.clone())
+        .h(26.0)
+        .px(8.0)
+        .gap(5.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::MESSAGE_SQUARE, 14.0).color(look.muted))
+        .child(text(shown).font(TINY_MEDIUM).color(look.muted));
+    let page = linked.page.clone();
+    let trigger = trigger.on_press(move |app: &mut App| {
+        act(app, |main| main.press_pull_threads(&page));
+    });
+    // Nothing to list: the press asks again.
+    if count == 0 {
+        return trigger;
+    }
+    pane_view::opens(main, THREADS, trigger)
+}
+
+/// The list under the count of linked threads.
+fn threads(main: &Main, linked: Threads) -> Menu {
+    let page = linked.page;
+    let mut menu = Menu::new(pane_view::way_back(main, THREADS))
+        .label("Linked threads")
+        .open(linked.listing)
+        .on_close(does(|main| main.close_pull_threads()))
+        .on_toggle(move |app: &mut App| act(app, |main| main.press_pull_threads(&page)));
+    for (id, title) in linked.threads {
+        menu = menu.item(
+            MenuItem::new(title)
+                .key(format!("pull-thread:{id}"))
+                .on_select(move |app: &mut App| {
+                    act(app, |main| {
+                        main.close_pull_threads();
+                        main.open_thread(&id);
+                    });
+                }),
+        );
+    }
+    menu
+}
+
+/// What the header's lists open, drawn above everything.
+pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some(linked) = main.pull_threads_linked().filter(|one| one.listing) else {
+        return;
+    };
+    threads(main, linked).build_overlay(&app.look(dark).kit, layer);
+}
+
+fn author(detail: &Detail) -> String {
+    detail
+        .author
+        .as_ref()
+        .map_or_else(|| "ghost".to_owned(), |author| author.login.clone())
+}
+
+/// When it was last changed, as a time ago; nothing where the host does not say.
+fn age(app: &App, detail: &Detail) -> Option<String> {
+    let at = detail.updated_at.as_deref()?;
+    Some(issues::ago(at, app.now)).filter(|age| !age.is_empty())
+}
+
+/// "base ← head", with the head copied by a press.
+fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
+    let head = detail.head_branch.clone();
+    let copied = head.clone();
+    vec![
+        text(detail.base_branch.clone())
+            .font(TINY)
+            .color(look.muted)
+            .truncate()
+            .min_w(0.0),
+        text("←").font(TINY).color(look.faint),
+        row()
+            .key(key.to_owned())
+            .role("button")
+            .focusable(true)
+            .label(format!(
+                "Copy {} branch: {head}",
+                pull_review::term(&detail.provider)
+            ))
+            .min_w(0.0)
+            .h(18.0)
+            .px(6.0)
+            .radius(5.0)
+            .items_center()
+            .fill(look.section)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                tx.copy(copied.clone());
+                act(app, |main| {
+                    main.notify(Notice::success("Branch name copied"));
+                });
+            })
+            .child(text(head).font(TINY).color(look.muted).truncate()),
+    ]
+}
+
+/// The header of the page.
+pub(crate) fn head(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    let files = if detail.changed_files == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{} files", detail.changed_files)
+    };
+    let by = row()
+        .key("pull-by")
+        .gap(6.0)
+        .items_center()
+        .flex_wrap()
+        .child(text(author(detail)).font(TINY).color(look.muted))
+        .children(age(app, detail).map(|age| {
+            text(format!("· {age} ·"))
+                .font(TINY)
+                .color(look.faint)
+                .key("pull-age")
+        }))
+        .children(branches(look, "pull-head-branch", detail));
+    col()
+        .gap(8.0)
+        .child(first(look, main, detail))
+        .child(crate::pull_edit_view::title(look, main, detail))
+        .child(by)
+        .child(quiet(
+            look,
+            format!("+{} −{} · {files}", detail.additions, detail.deletions),
+        ))
+        .children(crate::pull_ask_view::actions(look, main, detail))
+        .children(crate::pull_branch_view::more(look, main, page, detail))
+}
+
+/// The one line of the header that stays on top once the page is scrolled.
+fn short(app: &App, look: &Look, detail: &Detail) -> El {
+    row()
+        .key("pull-short")
+        .role("group")
+        .label(format!("{}, by {}", detail.title, author(detail)))
+        .h(32.0)
+        .px(20.0)
+        .gap(8.0)
+        .items_center()
+        .fill(look.panel)
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(text(author(detail)).font(SMALL).color(look.muted))
+        .child(
+            text(detail.title.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .children(age(app, detail).map(|age| text(age).font(TINY).color(look.faint)))
+        .child(
+            row()
+                .key("pull-short-branches")
+                .gap(6.0)
+                .min_w(0.0)
+                .items_center()
+                .children(branches(look, "pull-short-branch", detail)),
+        )
+}
+
+/// The page's scroller, with the short header over its top once the whole one is out of sight.
+pub(crate) fn framed(app: &App, look: &Look, main: &Main, scroller: El) -> El {
+    let page = main.pull_key().unwrap_or_default();
+    let detail = main.pull_page().and_then(|page| page.detail.as_ref());
+    let over = detail
+        .filter(|_| main.pull_head_scrolled())
+        .map(|detail| short(app, look, detail).pin(Some(0.0), Some(0.0), None, Some(0.0)));
+    let pane = main.pane();
+    let scroller = scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+        let past = at.offset[1] > PAST;
+        // The walk that gives handlers their pane does not reach this one.
+        let changed = pane_view::act_in(app, pane, |app| {
+            app.main_mut()
+                .is_some_and(|main| main.set_pull_head_scrolled(&page, past))
+        });
+        if !changed {
+            tx.live_only();
+        }
+    });
+    col()
+        .key("pull-framed")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(scroller)
+        .children(over)
+}

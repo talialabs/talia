@@ -208,6 +208,8 @@ pub struct Abilities {
     /// What the host lets be rewritten.
     pub edit: Option<EditAbilities>,
     pub edit_change_request: Option<bool>,
+    /// The person may switch whether maintainers may push to the branch.
+    pub maintainer_edits: Option<bool>,
     /// What a markdown field completes: logins after `@`, and after which other signs.
     pub mentions: Option<bool>,
     #[serde(deserialize_with = "lenient::rows")]
@@ -227,6 +229,7 @@ pub struct ReviewerAbilities {
 pub struct EditAbilities {
     pub change_request: bool,
     pub comment: bool,
+    pub maintainer_edits: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -305,6 +308,10 @@ pub struct Detail {
     pub workflow_approvals_required: Option<u64>,
     /// Who is signed in on the host.
     pub viewer: Option<String>,
+    /// `private`, where the host has private requests and names it.
+    pub visibility: Option<String>,
+    /// Whether maintainers may push to the branch of this request.
+    pub maintainer_can_modify: Option<bool>,
     #[serde(deserialize_with = "lenient::rows")]
     pub labels: Vec<crate::issues::Label>,
     #[serde(deserialize_with = "lenient::rows")]
