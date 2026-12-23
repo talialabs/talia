@@ -34,6 +34,7 @@ use crate::engine::install::{self, Archive, Engine, Installer};
 use crate::engine::node::{Found, Node};
 use crate::fetch::{Fetcher, Remote};
 use crate::local::{self, LocalModels, Runtime};
+use crate::m4a;
 use crate::math::Formulas;
 use crate::platform;
 use crate::reading::Readers;
@@ -71,6 +72,7 @@ pub(crate) struct Speech {
     pub(crate) packages: Option<Vec<Archive>>,
     pub recognizer: Arc<Recognizer>,
     pub formulas: Arc<Formulas>,
+    pub decoder: m4a::Decoder,
     /// A test's model that tidies dictation, instead of upstream's.
     pub tidier: Option<(Remote, Vec<Archive>)>,
     /// The models that read aloud, at work.

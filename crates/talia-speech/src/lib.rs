@@ -17,6 +17,7 @@ mod fetch;
 mod http;
 mod live;
 mod local;
+mod m4a;
 mod math;
 mod mp3;
 mod platform;

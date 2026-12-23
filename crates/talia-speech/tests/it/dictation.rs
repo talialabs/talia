@@ -47,6 +47,14 @@ pub(crate) fn node() -> OsString {
 
 /// A server with `file` linked as the model `echo` or `lost`.
 async fn setup(name: &str, file: &[u8]) -> anyhow::Result<Setup> {
+    setup_with(name, file, |speech| speech).await
+}
+
+async fn setup_with(
+    name: &str,
+    file: &[u8],
+    also: impl FnOnce(SpeechFeature) -> SpeechFeature,
+) -> anyhow::Result<Setup> {
     let engine = tempfile::tempdir()?;
     let package = engine.path().join("node_modules/transcribe-cpp");
     std::fs::create_dir_all(package.join("dist"))?;
@@ -68,7 +76,7 @@ async fn setup(name: &str, file: &[u8]) -> anyhow::Result<Setup> {
         clock: Arc::new(clock.clone()),
         ..talia_kernel::testing::env()
     };
-    let server = Server::of(speech, env)?;
+    let server = Server::of(also(speech), env)?;
     let body = json!({ "path": elsewhere });
     let (status, body) = call(
         &server,
@@ -169,6 +177,31 @@ async fn a_recording_is_written_down() -> anyhow::Result<()> {
     assert_eq!(status, 200);
     assert_eq!(load_state(&server).await?, "unloaded");
     until_gone(&process).await
+}
+
+/// With an `ffmpeg`, a model here takes M4A.
+#[tokio::test]
+async fn a_recording_in_m4a_is_decoded() -> anyhow::Result<()> {
+    let tools = tempfile::tempdir()?;
+    let program = tools.path().join("ffmpeg");
+    // Written by a process of its own, so that it can be run.
+    let copied = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"cp "$1" "$0" && chmod 700 "$0""#])
+        .arg(&program)
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/it/ffmpeg.sh"))
+        .status()?;
+    anyhow::ensure!(copied.success(), "not copied");
+    let Setup {
+        server,
+        engine: _engine,
+        ..
+    } = setup_with("echo", ECHO, |speech| speech.with_decoder(program)).await?;
+    let m4a = b"\0\0\0\x18ftypM4A words";
+    let (status, body) = transcribe(&server, 0x4000_0000, m4a).await?;
+    assert_eq!(status, 200, "{body}");
+    let text = body["text"].as_str().unwrap_or_default();
+    assert!(text.contains(" 2 samples"), "{text}");
+    Ok(())
 }
 
 #[tokio::test]

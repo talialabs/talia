@@ -465,7 +465,16 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
     let _claim = claim.ok_or_else(busy)?;
     speech.require_supported().await?;
     let setup = speech.setup(&settings, model).await?;
-    let samples = samples(upload.audio, upload.encoding).ok_or_else(unreadable)?;
+    let decoded;
+    let (audio, encoding) = if upload.encoding == Encoding::M4a {
+        let clock = Arc::clone(&speech.env.get().clock);
+        let made = speech.decoder.decode(upload.audio, clock.as_ref()).await;
+        decoded = made.ok_or_else(unreadable)?;
+        (&decoded[..], Encoding::Pcm16)
+    } else {
+        (upload.audio, upload.encoding)
+    };
+    let samples = samples(audio, encoding).ok_or_else(unreadable)?;
     let options = &upload.options;
     let language = effective(model, &options.speech_language);
     let translate =
@@ -493,7 +502,7 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
 }
 
 /// The recording as 32-bit floats, if it is what its encoding says
-/// (`decodeSpeechPcm`). There is no decoder of M4A here.
+/// (`decodeSpeechPcm`). M4A is decoded before (`m4a.rs`).
 pub(crate) fn samples(audio: &[u8], encoding: Encoding) -> Option<Cow<'_, [u8]>> {
     match encoding {
         Encoding::Float32 => {

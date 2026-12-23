@@ -21,6 +21,7 @@ use crate::engine::node::Node;
 use crate::fetch::{Digest, Fetcher, Remote};
 use crate::http::{self, Speech};
 use crate::local::LocalModels;
+use crate::m4a;
 use crate::platform;
 use crate::slot::Slot;
 use crate::socket;
@@ -39,6 +40,7 @@ pub struct SpeechFeature {
     home: Option<PathBuf>,
     local: Option<String>,
     tidier: Option<String>,
+    decoder: Option<PathBuf>,
 }
 
 impl SpeechFeature {
@@ -109,6 +111,14 @@ impl SpeechFeature {
         self
     }
 
+    /// For tests: the program that decodes M4A, in place of the `ffmpeg` on
+    /// `PATH`.
+    #[must_use]
+    pub fn with_decoder(mut self, program: PathBuf) -> Self {
+        self.decoder = Some(program);
+        self
+    }
+
     /// For tests: the folder below `speech/engine` the formula packages are
     /// installed into.
     #[must_use]
@@ -163,6 +173,7 @@ impl Feature for SpeechFeature {
             packages: self.packages.as_deref().map(install::made_up),
             recognizer: Arc::default(),
             formulas: Arc::default(),
+            decoder: m4a::Decoder::new(self.decoder.clone().or_else(m4a::find)),
             tidier: self.tidier.as_deref().and_then(tidier),
             readers: Arc::default(),
             silence_retry: AtomicI64::new(i64::MIN),
@@ -177,8 +188,16 @@ impl Feature for SpeechFeature {
             ("voiceTranscription", speech.may_dictate().into()),
             ("cloudVoiceTranscription", true.into()),
             ("voicePcm16", true.into()),
-            // M4A goes to providers as it is; there is no decoder here.
-            ("voiceM4a", "passthrough".into()),
+            // Without a decoder M4A only goes on to providers, as it is.
+            (
+                "voiceM4a",
+                if speech.decoder.present() {
+                    "decode"
+                } else {
+                    "passthrough"
+                }
+                .into(),
+            ),
         ];
         capabilities.extend(flags.map(|(name, value)| (name.to_owned(), value)));
         let opened = Arc::clone(&speech);

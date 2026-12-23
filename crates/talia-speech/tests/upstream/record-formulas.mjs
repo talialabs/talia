@@ -35,7 +35,7 @@ registerHooks({
   resolve: (specifier, context, next) =>
     next(specifier, /^(effect|@t3tools)\b/.test(specifier) && !context.parentURL?.includes("node_modules") ? { ...context, parentURL: server } : context),
 });
-const Effect = await import(import.meta.resolve("effect/Effect", server));
+const Effect = await import("effect/Effect");
 const MathSpeech = await import(pathToFileURL(copy).href);
 
 const program = Effect.gen(function* () {
