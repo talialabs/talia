@@ -18,6 +18,8 @@ pub struct State {
     seen: BTreeMap<String, Option<Millis>>,
     /// The address whose timeline is on the screen.
     showing: Vec<String>,
+    /// How far down each page's timeline was left.
+    scrolled: BTreeMap<String, f32>,
 }
 
 impl Main {
@@ -39,7 +41,22 @@ impl Main {
         Some(rows)
     }
 
+    /// Kept as it is scrolled, so that the way back to the tab ends where it was left.
+    pub fn note_pull_timeline_scroll(&mut self, down: f32) {
+        if let Some(shown) = self.shown_pull() {
+            self.pull_timeline.scrolled.insert(shown.key, down);
+        }
+    }
+
+    #[must_use]
+    pub fn pull_timeline_scrolled(&self) -> Option<f32> {
+        let shown = self.shown_pull()?;
+        let down = self.pull_timeline.scrolled.get(&shown.key).copied();
+        down.filter(|down| *down > 0.0)
+    }
+
     pub fn toggle_pull_timeline_order(&mut self) {
+        self.pull_timeline.scrolled.clear();
         self.pull_timeline.oldest_first = !self.pull_timeline.oldest_first;
     }
 

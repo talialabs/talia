@@ -208,6 +208,7 @@ pub mod pull_branch_scenes;
 mod pull_branch_view;
 pub mod pull_checks_scenes;
 mod pull_checks_view;
+pub mod pull_code_rows_scenes;
 pub mod pull_code_scenes;
 mod pull_code_view;
 pub mod pull_comment_scenes;
