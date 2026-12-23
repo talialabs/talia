@@ -39,3 +39,5 @@
 
 - `lastCommandExitCode` of a terminal, from the shell integration's marks
   (OSC 133;D and 633;D). A shell without the integration says nothing.
+
+- Before a shell starts, `WorktreeRestore::unfinished` is asked for its folder. A reason comes as the session's `error`, like a shell that did not start, since upstream's terminal errors carry no free text.
