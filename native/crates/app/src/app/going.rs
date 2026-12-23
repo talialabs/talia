@@ -12,8 +12,13 @@ impl Main {
             self.open_side_chat(id);
             return;
         }
+        self.open_alone(id);
+    }
+
+    /// Opens `id` in the main view, whatever it is.
+    pub(crate) fn open_alone(&mut self, id: &str) {
         if let Some(pane) = self.other_talk() {
-            self.in_pane(pane, |main| main.open_thread(id));
+            self.in_pane(pane, |main| main.open_alone(id));
             return;
         }
         self.close_page();

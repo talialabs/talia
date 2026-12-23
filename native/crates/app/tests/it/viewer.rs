@@ -1,10 +1,13 @@
 //! Looking closely at pictures: those of a thread over the window, and those an answer names.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
-use talia_native::viewer_scenes::serve;
-use talia_native_client::Action;
+use talia_native::viewer_scenes::{serve, serve_at};
+use talia_native_client::thread::{Item, Kind, Status, ToolKind};
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -189,4 +192,149 @@ fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     settle(&mut runtime);
     assert!(main_of(&runtime).viewer().is_none());
     assert_eq!(main_of(&runtime).pictures()[0].bytes, before.bytes);
+}
+
+/// The path or thread of everything whose address was asked for.
+fn asked_for(runtime: &Runtime<App>, field: &str) -> Vec<String> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.method == "assets.createUrl" => {
+            call.payload["resource"][field].as_str().map(str::to_owned)
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+fn times(runtime: &Runtime<App>, name: &str) -> usize {
+    let paths = asked_for(runtime, "path");
+    paths.iter().filter(|path| path.ends_with(name)).count()
+}
+
+fn fetched(runtime: &Runtime<App>) -> usize {
+    let actions = actions(runtime).iter();
+    actions
+        .filter(|action| matches!(action, Action::Fetch { .. }))
+        .count()
+}
+
+/// Another step of the turn ended: a search that looked at `path`, which writes nothing, or else
+/// a command.
+fn stepped(main: &mut Main, id: &str, path: Option<&str>) {
+    let mut view = main.view.clone();
+    let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+    let mut items = thread.items.to_vec();
+    let step = items.iter().find(|item| matches!(item.kind, Kind::Tool(_)));
+    let mut step: Item = (**step.expect("a step")).clone();
+    step.id = id.to_owned();
+    step.status = Status::Done;
+    if let Kind::Tool(tool) = &mut step.kind {
+        tool.kind = if path.is_some() {
+            ToolKind::Search
+        } else {
+            ToolKind::Command
+        };
+        tool.viewed = path.map(str::to_owned);
+        tool.pictures = 0;
+    }
+    items.push(Arc::new(step));
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+#[test]
+fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
+    let mut runtime = scene("viewed-strip");
+    assert!(says(&runtime, "Preview before.png"));
+    assert!(says(&runtime, "Preview curves.png"));
+    // The one a step under way is opening has a place and is not asked for.
+    assert!(runtime.find("viewed-picture-2").is_some());
+    assert!(!says(&runtime, "Preview next.png"));
+    assert_eq!(times(&runtime, "curves.png"), 1);
+    assert_eq!(times(&runtime, "next.png"), 0);
+    click(&mut runtime, "viewed-picture-1");
+    main_mut(&mut runtime, serve);
+    let viewer = main_of(&runtime).viewer().expect("a viewer");
+    let names: Vec<&str> = { viewer.entries.iter() }
+        .map(|one| one.name.as_str())
+        .collect();
+    assert_eq!((names, viewer.at), (vec!["before.png", "curves.png"], 1));
+}
+
+#[test]
+fn a_side_chats_pictures_are_its_own() {
+    let mut runtime = scene("side-pictures");
+    main_mut(&mut runtime, serve);
+    let threads = asked_for(&runtime, "threadId");
+    assert!(!threads.is_empty() && threads.iter().all(|one| one == "aside"));
+    assert!(says(&runtime, "Preview The two curves"));
+    click(&mut runtime, "picture");
+    main_mut(&mut runtime, serve);
+    let viewer = main_of(&runtime).viewer().expect("a viewer");
+    let names: Vec<&str> = { viewer.entries.iter() }
+        .map(|one| one.name.as_str())
+        .collect();
+    assert_eq!((names, viewer.at), (vec!["before.png", "curves.png"], 1));
+}
+
+#[test]
+fn a_rewritten_file_is_asked_for_again_and_got_only_if_it_changed() {
+    let mut runtime = scene("answer-pictures");
+    assert_eq!(times(&runtime, "curves.png"), 1);
+    let before = fetched(&runtime);
+    main_mut(&mut runtime, |main| {
+        stepped(main, "wrote", None);
+        serve(main);
+    });
+    assert_eq!(times(&runtime, "curves.png"), 2);
+    assert_eq!(fetched(&runtime), before);
+    main_mut(&mut runtime, |main| {
+        stepped(main, "wrote-again", None);
+        serve_at(main, "second");
+    });
+    assert_eq!(times(&runtime, "curves.png"), 3);
+    assert_eq!(fetched(&runtime), before + 1);
+    assert!(says(&runtime, "Preview The two curves"));
+}
+
+/// Refuses the address of every file asked for after the first `answered` actions.
+fn refuse(main: &mut Main, answered: usize) {
+    let talia_native::app::Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let numbers: Vec<_> = (actions[answered..].iter())
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "assets.createUrl" => Some(*number),
+            _ => None,
+        })
+        .collect();
+    for number in numbers {
+        let refusal = Refusal {
+            tag: "AssetNotFound".to_owned(),
+            text: "No such file.".to_owned(),
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    }
+}
+
+#[test]
+fn a_picture_that_failed_is_asked_for_again_when_its_row_is_new() {
+    let mut runtime = scene("viewed-strip");
+    let answered = actions(&runtime).len();
+    main_mut(&mut runtime, |main| {
+        stepped(main, "lost", Some("charts/gone.png"));
+    });
+    main_mut(&mut runtime, |main| refuse(main, answered));
+    assert!(says(&runtime, "Image unavailable: gone.png"));
+    // Not over and over while the row stays.
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, "gone.png"), 1);
+    main_mut(&mut runtime, |main| {
+        stepped(main, "later", Some("charts/late.png"));
+        serve(main);
+    });
+    assert_eq!(times(&runtime, "gone.png"), 2);
 }

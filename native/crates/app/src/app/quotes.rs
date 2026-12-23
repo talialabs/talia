@@ -79,12 +79,16 @@ fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
         return Vec::new();
     };
     // An answer with tables is drawn in parts that count their blocks anew.
-    let before: usize = match rest.strip_prefix(':').and_then(|part| part.parse().ok()) {
-        Some(part) => (crate::tables::parts(text).iter().take(part))
-            .map(|one| quotes::blocks(one.words))
-            .sum(),
-        None => 0,
-    };
+    let part = rest
+        .strip_prefix(':')
+        .and_then(|part| part.parse::<usize>().ok());
+    let before = part
+        .and_then(|part| crate::answer::texts(text).get(part).copied())
+        .map_or(0, |words| {
+            // The part is a slice of the answer: what stands before it is counted as one text.
+            let at = words.as_ptr() as usize - text.as_ptr() as usize;
+            quotes::blocks(&text[..at])
+        });
     let number = |step: &str, kind: &str| step.strip_prefix(kind)?.parse::<usize>().ok();
     let Some(block) = steps.by_ref().find_map(|step| number(step, "b")) else {
         return Vec::new();
@@ -265,7 +269,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    pub(super) fn takes_quote(&self) -> bool {
+    pub(crate) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;

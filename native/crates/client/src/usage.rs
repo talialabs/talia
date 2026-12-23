@@ -3,7 +3,9 @@
 //! web app's own code says of made-up summaries is in `tests/upstream/expected/usage.json`.
 
 mod format;
+pub mod kept;
 pub mod pools;
+pub mod prices;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -784,16 +786,25 @@ pub const SESSION: &str = "/api/auth/session";
 /// (`sessionGrantsScope`).
 #[must_use]
 pub fn may_answer(session: &Value) -> bool {
-    const SCOPE: &str = "providers:manage";
+    grants(session, "providers:manage")
+}
+
+/// And whether it may write the settings, so own prices of models.
+#[must_use]
+pub fn may_write_settings(session: &Value) -> bool {
+    grants(session, "settings:write")
+}
+
+fn grants(session: &Value, scope: &str) -> bool {
     let holds = |key: &str, scope: &str| list(&session[key]).iter().any(|one| one == scope);
     if session["authenticated"] != true {
         return false;
     }
     if session["permissions"].is_array() {
-        return holds("permissions", SCOPE);
+        return holds("permissions", scope);
     }
     // A server without `permissions` gave it with the right to operate.
-    holds("scopes", SCOPE)
+    holds("scopes", scope)
         || (session["auth"]["serverUpdateScope"].is_null()
             && holds("scopes", "orchestration:operate"))
 }

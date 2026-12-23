@@ -32,7 +32,7 @@ pub struct RowMenu {
 pub enum Submenu {
     Snooze,
     Copy,
-    /// "Move to project…" and "Turn into project" together.
+    /// What moves it to another project or into a group.
     Organize,
 }
 

@@ -154,7 +154,7 @@ fn sign(
 }
 
 /// A row of a card: what it is and means, and its control below.
-fn line(look: &Look, title: &str, about: &str, control: El) -> El {
+pub(crate) fn line(look: &Look, title: &str, about: &str, control: El) -> El {
     let about = (!about.is_empty()).then(|| {
         text(about.to_owned())
             .font(SMALL.lh(18.0))
@@ -749,7 +749,12 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         sections.push(section("provider-setup", "Setup", setup));
     }
     if let Some(driver) = driver {
-        let rows = config_rows(look, main, layer, Scope::Detail, driver, &entry);
+        // A Codex the server runs has nothing to set up here, only to be read.
+        let rows = if driver.kind == "codex" && main.codex_is_managed(&one.instance) {
+            crate::codex_setup_view::runtime(look, main, &one.instance)
+        } else {
+            config_rows(look, main, layer, Scope::Detail, driver, &entry)
+        };
         if !rows.is_empty() {
             sections.push(section("provider-runtime", "Runtime", rows));
         }
@@ -841,7 +846,7 @@ fn grid(look: &Look, featured: bool, chosen: &str) -> El {
 }
 
 /// Shown while adding a Claude or Codex account when one is signed in already.
-fn several_accounts(look: &Look, main: &Main, driver: &str) -> Option<El> {
+pub(crate) fn several_accounts(look: &Look, main: &Main, driver: &str) -> Option<El> {
     let name = match driver {
         "codex" => "Codex",
         "claudeAgent" => "Claude",
@@ -942,6 +947,17 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
         rows.push(grid(look, false, chosen).key("add-more-drivers"));
+    }
+    if chosen == "codex" {
+        let other = button(
+            look,
+            "add-chatgpt-account",
+            "Connect a ChatGPT account instead",
+            ButtonVariant::Ghost,
+            false,
+            Main::open_codex_account,
+        );
+        rows.push(row().key("add-chatgpt-row").child(other));
     }
     rows
 }
