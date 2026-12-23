@@ -491,6 +491,175 @@ fn a_value_is_typed_while_the_answer_to_its_name_arrives() {
     assert_eq!(saved_variables(&payload)[2]["value"], TYPED);
 }
 
+#[test]
+fn a_local_agents_program_and_arguments_are_set_up_on_its_card() {
+    let mut runtime = tall("providers-agent-local");
+    let arguments = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).provider_editor().expect("a card");
+        editor.arguments.iter().map(|one| one.0).collect::<Vec<_>>()
+    };
+    let sent = |payload: &Value| {
+        payload["providerInstanceMutation"]["instance"]["config"]["commandArgs"].clone()
+    };
+    let take = |runtime: &mut Runtime<App>, number: u64, payload: &Value| {
+        let mut settings = as_it_is(runtime);
+        settings["providerInstances"]["agent"] =
+            payload["providerInstanceMutation"]["instance"].clone();
+        answer(runtime, number, Ok(settings));
+    };
+    // A new row is saved at once, and is the one that is then typed in.
+    press(&mut runtime, "provider-arg-add");
+    let (first, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["acp", ""]));
+    let added = arguments(&runtime)[1];
+    press(&mut runtime, &format!("provider-arg-{added}"));
+    take(&mut runtime, first, &payload);
+    for letter in "--stdio".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    return_key(&mut runtime);
+    let (second, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["acp", "--stdio"]));
+    take(&mut runtime, second, &payload);
+
+    let kept = arguments(&runtime)[0];
+    press(&mut runtime, &format!("provider-arg-remove-{kept}"));
+    let (_, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["--stdio"]));
+    assert_eq!(arguments(&runtime), [added]);
+}
+
+#[test]
+fn an_installed_program_is_added_as_a_local_agent() {
+    let mut runtime = tall("providers-add-registry");
+    let step = |runtime: &Runtime<App>| main_of(runtime).adding_provider().expect("open").step;
+    let instance = |payload: &Value| payload["providerInstanceMutation"]["instance"].clone();
+    press(&mut runtime, "registry-local");
+    press(&mut runtime, "add-next");
+    assert_eq!(step(&runtime), 0, "there is no program yet");
+    assert!(runtime.find("add-agent-error").is_some());
+    type_in(&mut runtime, "add-config-commandPath", "dsh");
+    press(&mut runtime, "add-arg-add");
+    let id = main_of(&runtime).adding_provider().expect("open").arguments[0].0;
+    type_in(&mut runtime, &format!("add-arg-{id}"), "acp");
+    press(&mut runtime, "add-next");
+    assert_eq!(step(&runtime), 1);
+    press(&mut runtime, "add-instance");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(instance(&payload)["driver"], "acpRegistry");
+    assert_eq!(instance(&payload)["displayName"], "Local ACP");
+    assert_eq!(
+        instance(&payload)["config"],
+        json!({"source": "local", "commandPath": "dsh", "commandArgs": ["acp"]})
+    );
+}
+
+#[test]
+fn an_agent_is_typed_in_by_its_registry_id() {
+    let mut runtime = tall("providers-add-registry");
+    let instance = |payload: &Value| payload["providerInstanceMutation"]["instance"].clone();
+    press(&mut runtime, "registry-manual");
+    type_in(&mut runtime, "add-config-agentId", "devin");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-label", "Night shift");
+    press(&mut runtime, "add-instance");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(instance(&payload)["displayName"], "Night shift");
+    assert_eq!(instance(&payload)["config"], json!({"agentId": "devin"}));
+}
+
+/// The arguments of the local agent were changed somewhere else.
+fn arguments_elsewhere(runtime: &mut Runtime<App>, to: Value) {
+    let mut settings = as_it_is(runtime);
+    settings["providerInstances"]["agent"]["config"]["commandArgs"] = to;
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["settings"] = settings;
+    main.set_config(&config);
+    settle(runtime);
+}
+
+#[test]
+fn an_argument_being_typed_is_saved_when_it_is_left_and_stays_with_its_value() {
+    let mut runtime = tall("providers-agent-local");
+    let rows = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).provider_editor().expect("a card");
+        let rows = editor.arguments.iter();
+        rows.map(|one| (one.0, one.1.text.clone()))
+            .collect::<Vec<_>>()
+    };
+    let sent = |payload: &Value| {
+        payload["providerInstanceMutation"]["instance"]["config"]["commandArgs"].clone()
+    };
+    let [(id, value)] = &rows(&runtime)[..] else {
+        panic!("one argument: {:?}", rows(&runtime));
+    };
+    let (id, key) = (*id, format!("provider-arg-{id}"));
+    assert_eq!(value, "acp");
+
+    // Escape and then leaving the field saves nothing, for the program too.
+    let before = calls_made(&runtime);
+    for field in [key.as_str(), "provider-config-commandPath"] {
+        type_in(&mut runtime, field, "half");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        press(&mut runtime, "provider-name");
+    }
+    assert_eq!(calls_made(&runtime), before);
+    assert_eq!(rows(&runtime), [(id, "acp".to_owned())]);
+
+    // Put before it elsewhere while it is typed in: nothing is dropped or doubled.
+    type_in(&mut runtime, &key, "serve");
+    arguments_elsewhere(&mut runtime, json!(["--quiet", "acp"]));
+    assert_eq!(rows(&runtime)[1], (id, "serve".to_owned()));
+    assert_eq!(rows(&runtime)[0].1, "--quiet");
+    // Leaving the field saves it.
+    press(&mut runtime, "provider-name");
+    let (number, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["--quiet", "serve"]));
+    let mut settings = as_it_is(&runtime);
+    settings["providerInstances"]["agent"] =
+        payload["providerInstanceMutation"]["instance"].clone();
+    answer(&mut runtime, number, Ok(settings));
+
+    // What was typed goes along when a row is added, and is not lost.
+    type_in(&mut runtime, &key, "run");
+    press(&mut runtime, "provider-arg-add");
+    let (number, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["--quiet", "run", ""]));
+    // Leaving the row saved it, and the press asked for the row: both are answered.
+    let mut settings = as_it_is(&runtime);
+    settings["providerInstances"]["agent"] =
+        payload["providerInstanceMutation"]["instance"].clone();
+    answer(&mut runtime, number - 1, Ok(settings.clone()));
+    answer(&mut runtime, number, Ok(settings));
+
+    // Changed elsewhere: nothing says where the typed text belongs.
+    type_in(&mut runtime, &key, "walk");
+    arguments_elsewhere(&mut runtime, json!(["--loud"]));
+    let now: Vec<String> = rows(&runtime).into_iter().map(|one| one.1).collect();
+    assert_eq!(now, ["--loud"]);
+}
+
+#[test]
+fn next_says_what_is_missing_over_the_search_too() {
+    let mut runtime = tall("providers-add-registry");
+    press(&mut runtime, "registry-manual");
+    press(&mut runtime, "registry-back");
+    assert!(runtime.find("add-agent-error").is_none());
+    press(&mut runtime, "add-next");
+    assert!(runtime.find("registry-search").is_some());
+    assert!(runtime.find("add-agent-error").is_some());
+    // Typed in without a name, it is offered an id that leaves the registry's own free.
+    press(&mut runtime, "registry-manual");
+    type_in(&mut runtime, "add-config-agentId", "devin");
+    press(&mut runtime, "add-next");
+    assert_eq!(
+        words_of(&runtime, Scope::Add, Text::Id),
+        "acpRegistry_custom"
+    );
+}
+
 /// The settings the server has, as an answer says them.
 pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()

@@ -600,6 +600,7 @@ impl Held {
                 } else {
                     row.active_key = Some(key.clone());
                     row.active_sort.clone_from(key);
+                    row.made_sort.clone_from(key);
                 }
             }
         }

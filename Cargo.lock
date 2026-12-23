@@ -4858,6 +4858,7 @@ dependencies = [
 name = "talia-service"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "flate2",
  "http-body-util",
  "hyper",
@@ -4865,7 +4866,9 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-app",
  "talia-json",
+ "talia-kernel",
  "talia-net",
  "talia-prims",
  "talia-store",
@@ -4874,6 +4877,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
+ "tracing",
  "url",
 ]
 
