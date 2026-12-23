@@ -1232,7 +1232,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   its usage and the page adds them up (`usage::merge`, `pools::read`, recorded
   from the web's code). A machine that did not answer is named above the sums and
   never counted as zero; while a newly chosen period is read, the old sums stay,
-  marked stale. The web's pinning of machines in that menu is not built.
+  marked stale. A machine
+  is pinned from its row (kept among this computer's preferences as
+  `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
+  once the list is opened again. Missing: the web app's pin shortcut on the
+  highlighted row, and its pins' effect on its other pickers of machines.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
