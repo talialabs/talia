@@ -184,8 +184,15 @@ with a real page in `app/tests/it/browser.rs`.
 - The preview's keys (⌘R, ⌘L, ⌘F, ⌘= ⌘- ⌘0) stand in the table of
   `app/shortcuts.rs` and, as in the web app, go before the page that has the
   keyboard.
-- Missing: sound, input methods, the web app's floating small player.
+- Missing: sound and input methods.
 - Missing too: the empty tab's list of pages used before.
+
+**The page over the chat** (`browser_float*`). A button beside the address, or
+putting the panel away with a page in front, leaves it as a small player in the
+conversation: moved by its dot, sized by its edges, docked back or closed. The
+rules of its place are compared with the web app's (450 cases). The socket goes
+over to the conversation's pane, so the picture stays; docking opens a new one.
+The web app's setting that stops it floating on its own has no place here yet.
 
 **Drawing on a page** (`browser_draw*`). The pencil beside the address takes the
 page as it looks; lines and boxes are drawn on it, a comment is written, and "Add

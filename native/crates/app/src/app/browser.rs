@@ -86,6 +86,13 @@ pub struct Live {
     keys: Vec<(String, String, u32)>,
 }
 
+impl Live {
+    /// The socket's number.
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// The events of all threads' tabs are followed.
@@ -122,6 +129,8 @@ pub struct Shown {
     due: Option<Millis>,
     /// When the page was last laid out.
     clock: Millis,
+    /// The chat the floating browser is over.
+    pub float: super::browser_float::Spot,
     /// The HTML file that the panel's file tab draws.
     pub(super) preview: Option<super::file_tools::Preview>,
 }
@@ -276,6 +285,7 @@ impl Main {
             });
         }
         self.every_pane(|main| {
+            main.settle_float();
             main.list_browser_tabs();
             main.sync_file_page();
             main.watch_shown_tab();
@@ -365,14 +375,16 @@ impl Main {
                 continue;
             }
             let before = self.browser.seen.insert(tab.id.clone(), tab.reveal.clone());
+            let had = (self.surfaces_of(thread).iter())
+                .any(|one| matches!(one, Surface::Browser(id) if *id == tab.id));
             add.push(tab.id.clone());
             // Ours are shown by the answer that opened them.
             if self.browser.opening > 0 {
                 continue;
             }
             let asked = tab.reveal.is_some() && before.as_ref() != Some(&tab.reveal);
-            if asked && tab.forced {
-                shown = Some(tab.id.clone());
+            if before.is_none() && listed || asked {
+                shown = Some((tab.id.clone(), tab.forced, had));
             }
         }
         let is_gone = |surface: &Surface| match surface {
@@ -387,10 +399,17 @@ impl Main {
         for id in gone {
             self.drop_surface(thread, &id);
         }
-        let here = |main: &Self| main.thread_id() == Some(thread);
-        if let Some(tab) = shown.filter(|_| self.of_all_panes(here).contains(&true)) {
-            self.reveal_tab_of(thread, &Surface::Browser(tab));
+        if let Some((tab, forced, had)) = shown {
+            self.reveal_browser(thread, tab, forced, had);
         }
+    }
+
+    /// The thread's tabs have been listed.
+    pub(super) fn browser_listed(&self, thread: &str) -> bool {
+        self.browser
+            .threads
+            .get(thread)
+            .is_some_and(|tabs| tabs.listed)
     }
 
     /// A tab the panel does not list was opened: it is there, whether or not its event has come.
@@ -476,7 +495,7 @@ impl Main {
 
     /// Opens the socket of the tab that is shown, and closes the one before.
     pub(super) fn watch_shown_tab(&mut self) {
-        let wanted = self.shown_browser_tab().and_then(|tab| {
+        let wanted = self.watched_tab().and_then(|tab| {
             let thread = self.thread_id()?;
             self.browser.threads.get(thread)?.get(tab)?;
             Some((thread.to_owned(), tab.to_owned()))
@@ -542,9 +561,7 @@ impl Main {
     fn follow_local_servers(&mut self) {
         let supported = self.browser_supported();
         let wanted = self.of_all_panes(|main| {
-            let tab = main
-                .shown_browser_tab()
-                .and_then(|tab| main.browser_tab(tab));
+            let tab = main.watched_tab().and_then(|tab| main.browser_tab(tab));
             let blank = tab.is_some_and(|tab| tab.url.is_empty());
             (supported && blank) || main.action_port().is_some() || main.wants_servers()
         });
@@ -612,7 +629,7 @@ impl Main {
 
     /// Goes to an address in the tab that is shown.
     pub fn browse_to(&mut self, url: String) {
-        let Some(tab) = self.shown_browser_tab().map(str::to_owned) else {
+        let Some(tab) = self.watched_tab().map(str::to_owned) else {
             self.new_browser_tab(Some(url));
             return;
         };
@@ -687,9 +704,11 @@ impl Main {
         if !operates {
             return;
         }
+        // The floating player shows the page as it is, and does not size it.
+        let sizes = yours && self.shown_browser_tab().is_some();
         self.tell_browser(&Input::FrameCap(most.0, most.1));
         // The page takes its size from whoever moves it.
-        if yours {
+        if sizes {
             self.tell_browser(&Input::Resize(room.0, room.1));
         }
         if let Some(live) = &mut self.page.live {
@@ -814,7 +833,12 @@ impl Main {
                 if self.thread_id() == Some(thread.as_str())
                     && known.is_some_and(|tabs| tabs.get(&tab).is_some())
                 {
-                    self.open_surface(Surface::Browser(tab));
+                    // A page opened from the player floats in its place.
+                    if self.floating_tab().is_some() {
+                        self.float_browser(&tab);
+                    } else {
+                        self.open_surface(Surface::Browser(tab));
+                    }
                 }
             }
             Said::Clipboard(text) => self.browser.copied = Some(text),
