@@ -272,7 +272,7 @@ impl Main {
         let step = if back { areas.len() - 1 } else { 1 };
         match areas[(at + step) % areas.len()] {
             Area::Sidebar => tx.focus_next_in("sidebar", true),
-            Area::Conversation => composer::focus(tx),
+            Area::Conversation => composer::focus(self, tx),
             Area::Panel => tx.focus_next_in("right-panel", true),
         }
         true

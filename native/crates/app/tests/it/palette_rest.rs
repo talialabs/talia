@@ -575,7 +575,7 @@ fn what_the_side_panel_shows_is_what_is_copied() {
     let side = |main: &mut talia_native::app::Main| {
         main.open_surface(Surface::Side("t4".to_owned()));
     };
-    let (runtime, link) = copy_of("tools", side, "Copy thread");
+    let (_, link) = copy_of("tools", side, "Copy thread");
     assert!(link.ends_with("/t4"), "{link}");
 }
 

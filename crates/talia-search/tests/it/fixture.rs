@@ -156,6 +156,16 @@ impl Server {
         Ok(())
     }
 
+    pub async fn copy_to(&self, path: String) -> Result<()> {
+        self.store
+            .read(move |conn| {
+                conn.execute("VACUUM INTO ?1", [path])?;
+                Ok::<_, talia_store::Error>(())
+            })
+            .await?;
+        Ok(())
+    }
+
     pub fn search(&self) -> Result<Arc<dyn ThreadSearch>> {
         Ok(self.search.get().context("registered")?.get().clone())
     }

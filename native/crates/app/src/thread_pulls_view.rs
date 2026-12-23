@@ -50,7 +50,7 @@ fn open(app: &mut App, tx: &mut Tx, which: &Which, url: &str) {
 
 /// What the card lists below the pull request it names, on asking.
 pub fn card(look: &Look, main: &Main) -> Vec<El> {
-    let links = main.linked_pulls();
+    let links = main.live_pulls();
     let others = main.other_pulls(&links);
     if others.is_empty() {
         return Vec::new();
@@ -425,9 +425,10 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
             "The thread's environment is not available.",
         ));
     }
-    let links = main.linked_pulls();
+    let links = main.live_pulls();
     let shown: Vec<&Link> = thread_pulls::visible(&links).collect();
-    if shown.is_empty() {
+    let issues = !main.linked_issues().is_empty();
+    if shown.is_empty() && !issues {
         return col().h_full().child(
             note(
                 "No linked pull requests",
@@ -440,14 +441,21 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
     let lines = thread_pulls::sorted(&links, main.thread_pulls.sort);
     let several = repositories(shown.iter().copied()) > 1;
     let chains = thread_pulls::chains(&links).len();
-    let shared = (!several).then(|| shown[0].repository.clone());
-    let header = (shared.is_some() || chains > 1).then(|| {
+    let shared = shown
+        .first()
+        .filter(|_| !several)
+        .map(|one| one.repository.clone());
+    // Under the issues the pull requests have a heading of their own.
+    let titled = issues && !shown.is_empty();
+    let header = (titled || shared.is_some() || chains > 1).then(|| {
         row()
             .key("linked-pulls-head")
             .h(32.0)
-            .pl(14.0)
+            .pl(if titled { 8.0 } else { 14.0 })
             .pr(8.0)
+            .gap(10.0)
             .items_center()
+            .children(titled.then(|| text("Pull requests").font(TINY).color(look.muted)))
             .child(
                 text(shared.unwrap_or_default())
                     .font(TINY.mono())
@@ -471,17 +479,41 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(
-            text(counted(&shown, open_count, app.now))
-                .font(TINY)
-                .color(look.muted)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
+            text(if shown.is_empty() {
+                String::new()
+            } else {
+                counted(&shown, open_count, app.now)
+            })
+            .font(TINY)
+            .color(look.muted)
+            .grow(1.0)
+            .min_w(0.0)
+            .truncate(),
         )
         .child(link_button(look, "link-pull", ButtonVariant::Ghost));
+    let above = issues.then(|| {
+        col()
+            .key("linked-issues")
+            .role("region")
+            .label("Linked issues")
+            .gap(2.0)
+            .child(
+                col()
+                    .px(8.0)
+                    .py(4.0)
+                    .child(text("Issues").font(TINY).color(look.muted)),
+            )
+            .children(crate::issue_links_view::panel(look, main))
+    });
+    // Without issues the heading stays where it is while the list scrolls.
+    let (fixed, inside) = if issues {
+        (None, header.filter(|_| titled))
+    } else {
+        (header, None)
+    };
     col()
         .h_full()
-        .children(header)
+        .children(fixed)
         .child(
             col()
                 .key("linked-pulls")
@@ -494,6 +526,8 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
                 })
                 .padding(6.0)
                 .gap(2.0)
+                .children(above)
+                .children(inside)
                 .children(lines.iter().map(|one| line(look, main, one, several))),
         )
         .child(footer)
@@ -566,8 +600,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             host,
             repository,
             number,
-            ..
-        }) => Some(format!("{host}/{repository} #{number}")),
+            url,
+        }) => Some((format!("{host}/{repository} #{number}"), url.clone())),
         _ => None,
     };
     let pending = dialog.pending();
@@ -579,11 +613,15 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .text_style(SMALL.mono())
         .leading_icon(&icons::LINK)
         .leading_icon_size(14.0)
-        .on_change(|app: &mut App, _: &mut Tx| {
+        .on_change(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
             act(app, |main| {
                 main.link_reference_typed();
                 if let Some(dialog) = &mut main.thread_pulls.dialog {
                     dialog.dirty = true;
+                }
+                if let Some(due) = main.preview_tick(now) {
+                    tx.wake_at_unix_key(crate::app::pullwork::WAKE, due);
                 }
             });
         })
@@ -628,13 +666,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                 )),
         )
         .child(col().key("link-pull-field").child(field))
-        .children(found.map(|found| {
-            col()
-                .key("link-pull-found")
-                .role("status")
-                .label(found.clone())
-                .child(said(found, look.muted))
-        }))
+        .children(
+            found
+                .as_ref()
+                .map(|(words, url)| crate::pullwork_view::preview(look, main, url, words)),
+        )
         .children(wrong.or_else(|| dialog.error.clone()).map(|why| {
             col()
                 .key("link-pull-wrong")

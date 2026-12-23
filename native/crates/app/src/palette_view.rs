@@ -3,6 +3,7 @@
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{Shortcut, rules};
+use talia_native_client::tabs::Direction;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
@@ -11,7 +12,7 @@ use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{browse_view, composer, find_view, icons, right_panel, sidebar};
+use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
 
 const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -28,7 +29,7 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
 
 fn close(main: &mut Main, tx: &mut Tx) {
     main.close_palette();
-    composer::focus(tx);
+    composer::focus(main, tx);
 }
 
 fn input(app: &mut App) -> &mut TextEdit {
@@ -120,6 +121,12 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
         Command::Beside(letter) => {
             right_panel::open_beside(main, letter, tx);
+        }
+        Command::Layout("layout.splitRight") => {
+            tabs_view::split(main, tx, Direction::Right);
+        }
+        Command::Layout("layout.splitDown") => {
+            tabs_view::split(main, tx, Direction::Down);
         }
         Command::Layout(command) => {
             main.lay_out(command);
@@ -321,7 +328,7 @@ fn time(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.faint))
 }
 
-fn keycap(look: &Look, words: &str) -> El {
+pub(crate) fn keycap(look: &Look, words: &str) -> El {
     el().px(5.0)
         .h(18.0)
         .min_w(18.0)
@@ -427,7 +434,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     if lit { line.fill(look.hover) } else { line }
 }
 
-fn hint(look: &Look, keys: &[&str], does: &str) -> El {
+pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
     row()
         .gap(4.0)
         .items_center()

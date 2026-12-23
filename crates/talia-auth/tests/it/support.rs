@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -113,7 +113,8 @@ pub struct Server {
     pub pairing: Arc<dyn StartupPairing>,
     pub app: App,
     router: Router,
-    _dir: TempDir,
+    host: Option<String>,
+    dir: TempDir,
 }
 
 pub struct Answer {
@@ -131,10 +132,35 @@ pub fn write_private_files(state: &Path) {
 impl Server {
     pub async fn start(host: Option<&str>) -> Self {
         let server = Self::assembled(host).await;
-        for (_, _, hook) in &server.app.start {
+        server.run_hooks().await;
+        server
+    }
+
+    async fn run_hooks(&self) {
+        for (_, _, hook) in &self.app.start {
             hook(CancellationToken::new()).await.unwrap();
         }
+    }
+
+    /// Stops the server and starts it again on the same files, with the same
+    /// clock and script.
+    pub async fn restart(self) -> Self {
+        self.store.close().await;
+        let Self {
+            host,
+            clock,
+            script,
+            dir,
+            ..
+        } = self;
+        let server = Self::in_dir(dir, host.as_deref(), clock, script, None).await;
+        server.run_hooks().await;
         server
+    }
+
+    /// Its state directory.
+    pub fn state(&self) -> PathBuf {
+        self.dir.path().join("userdata")
     }
 
     /// A server that makes up its ids and codes.
@@ -161,13 +187,22 @@ impl Server {
 
     async fn assembled_with(host: Option<&str>, others: Option<&dyn Feature>) -> Self {
         let dir = TempDir::new().unwrap();
+        write_private_files(&dir.path().join("userdata"));
+        let clock = ManualClock::at(START);
+        Self::in_dir(dir, host, clock, Arc::default(), others).await
+    }
+
+    async fn in_dir(
+        dir: TempDir,
+        host: Option<&str>,
+        clock: ManualClock,
+        script: Arc<Script>,
+        others: Option<&dyn Feature>,
+    ) -> Self {
         let state = dir.path().join("userdata");
-        write_private_files(&state);
         let store = Store::open(talia_store::Options::new(StateDir::new(&state)))
             .await
             .unwrap();
-        let clock = ManualClock::at(START);
-        let script = Arc::new(Script::default());
         let found = Arc::default();
         let auth = AuthFeature::new(script.clone());
         let surroundings = Surroundings {
@@ -224,7 +259,8 @@ impl Server {
             pairing: Arc::clone(provided.pairing.get()),
             app,
             router,
-            _dir: dir,
+            host: host.map(str::to_owned),
+            dir,
         }
     }
 
