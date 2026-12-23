@@ -769,7 +769,7 @@ the update check), "Copy Image" on a picture that waits in the message field.
   Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
 - Options: only those for pictures and scripts, which run alone; any other is refused.
   Eight targets wait at most, one opened after the other, and no time counts while there
-  is no server.
+  is no server, except for `talia app`, whose command is waiting.
 - A folder or a page goes only to a server whose data is on this machine: beside the
   keybindings its configuration names lies its `environment-id` (`data_is_here`). If the
   one shown is not, a paired server at a loopback or own address is switched to. One
@@ -779,10 +779,21 @@ the update check), "Copy Image" on a picture that waits in the message field.
   `client/src/outside/link.rs` (`client/tests/upstream/links.mjs`): `talia://pair`,
   `talia://new`, `talia://threads/…`, the web app's forms, and web addresses.
 - Such a link shows a thread or starts a new one unasked. It asks before it switches to
-  another server, loads a web address, makes the folder for threads without a project, or
-  writes over a draft, and it sends nothing. One question stands at a time.
-- A pairing link fills the pairing screen, says where it leads and takes no press on
-  Connect for half a second. It does not write over a link typed there.
+  another server, loads a web address, makes the folder for threads without a project,
+  writes over a draft (the question names the thread; "Replace draft" takes its pictures
+  and files too), or leaves Settings with something being written there. It sends nothing.
+  One question stands at a time.
+- A link's prompt never answers an agent's question: while one has the field, it goes to
+  the message beside it.
+- Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
+  field has it, plain keys typed at that moment are swallowed, Return neither sends nor
+  approves until the message was clicked or changed, a line under the field says the text
+  came from a link, the words are not kept for the next start until touched, and the
+  buttons of a question about a link take no press in its first half second.
+- A pairing link fills the pairing screen, says where it leads (also after the field is
+  changed) and takes no press on Connect for half a second, counted from the filling, not
+  from when the screen is drawn. It does not write over a link typed there. One that
+  starts the app waits for the screen of that start.
 - Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
   `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
 - `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
@@ -791,7 +802,8 @@ the update check), "Copy Image" on a picture that waits in the message field.
   (`client/tests/upstream/app-control.mjs`), 15 s. The folder goes through the function a
   second start's folder goes through, and the answer names the project and the new thread.
   It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
-  of this computer. A request the command stopped waiting for is not begun.
+  of this computer, on the pairing screen too. A request the command stopped waiting for is
+  not begun.
 - That socket gives access and asks nobody: whoever can connect adds a project for any
   folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
   not listen (another user who takes the name first only stops the command). What lies at
@@ -802,7 +814,9 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - The command is not built here yet, so the two have not been tried against each other.
   The real program was seen to bind the socket; answering it in a real window was not tried
   (the build machine has no `libxkbcommon-x11`).
-- Missing: a `pr=` link; offering to clone the repository a link names; Linux as the
+- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
+  upstream first tries to open it as the pull request in the app
+  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
   web browser; folders as a document type; unarchiving the project of an opened folder;
   a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
 
