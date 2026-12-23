@@ -262,8 +262,105 @@ const recorded = await Effect.runPromise(
   }).pipe(Effect.provide(layer), Effect.scoped),
 );
 
+// An investigation, as a review guide asks for one: what the CLI may do, and
+// what of the user's settings goes along.
+const userSettings = (from) => ({
+  env: { FROM: from, TOKEN: "made-up" },
+  hooks: { Stop: [] },
+  permissions: {
+    allow: ["Bash(rm:*)"],
+    ask: ["Read"],
+    deny: ["Read(./secret)", "Bash(curl:*)"],
+    defaultMode: "bypassPermissions",
+    additionalDirectories: ["/"],
+  },
+});
+const launched = JSON.stringify({
+  env: { B: "2" },
+  disableAllHooks: false,
+  permissions: { allow: ["Bash(sh:*)"], deny: ["Bash(curl:*)", "Write"], defaultMode: "acceptEdits" },
+});
+const investigations = [
+  {
+    name: "settings",
+    files: {
+      "claude-home/settings.json": userSettings("home"),
+      "claude-home/.claude/settings.json": userSettings("dot-claude"),
+    },
+    config: { homePath: "claude-home", launchArgs: `--settings '${launched}'` },
+    plan: [ok({ stops: [] })],
+  },
+  {
+    name: "allow-only",
+    files: { "claude-home/settings.json": { permissions: { allow: ["Bash(rm:*)"] } } },
+    config: { homePath: "claude-home" },
+    plan: [ok({ stops: [] })],
+  },
+  { name: "bare", config: {}, plan: [ok({ stops: [] })] },
+  { name: "fails", config: {}, plan: [{ stderr: "Not logged in\n", code: 1 }] },
+];
+const investigated = await Effect.runPromise(
+  Effect.gen(function* () {
+    const results = [];
+    for (const run of investigations) {
+      const folder = NodePath.join(root, "investigate", run.name);
+      const log = NodePath.join(folder, "log");
+      const plan = NodePath.join(folder, "plan");
+      const checkout = NodePath.join(folder, "checkout");
+      const project = NodePath.join(folder, "project");
+      for (const made of [log, plan, checkout, project]) NodeFS.mkdirSync(made, { recursive: true });
+      for (const [path, content] of Object.entries(run.files ?? {})) {
+        const at = NodePath.join(folder, path);
+        NodeFS.mkdirSync(NodePath.dirname(at), { recursive: true });
+        NodeFS.writeFileSync(at, JSON.stringify(content));
+      }
+      run.plan.forEach((step, n) => {
+        for (const part of ["stdout", "stderr", "code"]) {
+          if (step[part] !== undefined) NodeFS.writeFileSync(`${plan}/${n}.${part}`, String(step[part]));
+        }
+      });
+      const settings = { ...run.config };
+      if (settings.homePath) settings.homePath = NodePath.join(folder, settings.homePath);
+      const generation = yield* makeClaudeTextGeneration(
+        decodeSettings({ ...settings, binaryPath: fake }),
+        { PATH: process.env.PATH, HOME: process.env.HOME, FAKE_LOG: log, FAKE_PLAN: plan },
+      );
+      const result = yield* generation
+        .generateReviewGuide({
+          cwd: checkout,
+          projectCwd: project,
+          projectId: "p",
+          number: 7,
+          title: "A change",
+          description: "",
+          baseBranch: "main",
+          baseCommit: "0".repeat(40),
+          settledReview: "",
+          stack: [],
+          modelSelection: { instanceId: "claudeAgent", ...haiku },
+        })
+        .pipe(
+          Effect.map((generated) => ({ guide: generated })),
+          Effect.catch((error) => Effect.succeed({ error: error.detail })),
+        );
+      const starts = NodeFS.readdirSync(log)
+        .sort((a, b) => a - b)
+        .map((n) => {
+          const read = (name) => NodeFS.readFileSync(NodePath.join(log, n, name), "utf8");
+          const argv = read("argv").split("\0").slice(0, -1);
+          const at = argv.indexOf("--settings") + 1;
+          if (NodeFS.existsSync(argv[at])) throw new Error("upstream left the settings file");
+          argv[at] = "$SETTINGS";
+          return { argv, settings: JSON.parse(read("settings")) };
+        });
+      results.push({ ...run, starts, result });
+    }
+    return results;
+  }).pipe(Effect.provide(layer), Effect.scoped),
+);
+
 NodeFS.rmSync(root, { recursive: true, force: true });
 NodeFS.writeFileSync(
   out,
-  `${JSON.stringify({ prompts, branchPrompts, conversations, titles, runs: recorded }, null, 1)}\n`,
+  `${JSON.stringify({ prompts, branchPrompts, conversations, titles, runs: recorded, investigations: investigated }, null, 1)}\n`,
 );

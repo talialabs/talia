@@ -9,6 +9,11 @@ export default {
   title: "a background task of opencode ends",
   priority: 2,
   racing: { "provider-session.updated": "written by the session's own writer beside the events of the run" },
+  // The reply to the task's result is mostly stored all at once, when the run
+  // that takes it is there. Upstream's writer then keeps two or three of the
+  // three writes of its end, by how busy the machine is: against itself it
+  // differed in two of four runs.
+  uncounted: "upstream's writer drops a write that a later one of the same thing overtook while both waited",
   agent: "opencode",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },
   settings: { providerInstances: { opencode: { driver: "opencode", enabled: true, config: {} } } },

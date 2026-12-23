@@ -25,6 +25,8 @@ pub enum Surface {
         repository: String,
         number: u64,
     },
+    /// An issue the thread is linked to: what it is known by here, and how the tracker writes it.
+    Issue { id: String, key: String },
 }
 
 impl Surface {
@@ -44,6 +46,7 @@ impl Surface {
                 let host = host.unwrap_or_default();
                 format!("pull-request:{host}{repository}#{number}")
             }
+            Self::Issue { id, .. } => format!("issue:{id}"),
         }
     }
 
@@ -55,6 +58,7 @@ impl Surface {
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
+            Self::Issue { key, .. } => key.clone(),
         }
     }
 }

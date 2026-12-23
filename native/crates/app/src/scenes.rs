@@ -26,8 +26,12 @@ use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::code_blocks_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
+use crate::find_scenes;
+use crate::forks_scenes;
+use crate::issues_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -106,14 +110,29 @@ pub const ALL: &[(&str, Scene)] = &[
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
     }),
+    ("issues", |app| issues_scenes::page(app, false)),
+    ("issues-dark", |app| issues_scenes::page(app, true)),
+    ("issue", |app| issues_scenes::open(app, false)),
+    ("issue-dark", |app| issues_scenes::open(app, true)),
+    ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-linked", |app| issues_scenes::linked(app, false)),
+    ("issue-beside", |app| issues_scenes::beside(app, false)),
+    ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
+    }),
+    ("code", |app| code_blocks_scenes::code(app, false)),
+    ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("code-unwrapped", |app| {
+        code_blocks_scenes::unwrapped(app, true)
     }),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("forked", |app| forks_scenes::forked(app, false)),
+    ("forked-dark", |app| forks_scenes::forked(app, true)),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -151,6 +170,12 @@ pub const ALL: &[(&str, Scene)] = &[
             app,
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
+    }),
+    ("search", |app| find_scenes::search(app, false)),
+    ("search-dark", |app| find_scenes::search(app, true)),
+    ("project-filter", |app| find_scenes::projects(app, false)),
+    ("project-filter-dark", |app| {
+        find_scenes::projects(app, true)
     }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
@@ -475,6 +500,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        origins: Arc::default(),
     }
 }
 
@@ -486,6 +512,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,
+        message: None,
     })
 }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates tests/fixtures/upstream-config.json and data/ from upstream's real
-# server.
+# server, and tests/fixtures/interval.json (with the drivers' rules in
+# talia-codex and talia-opencode) from its periodic check.
 # Needs the upstream checkout (scripts/setup-upstream.sh); `cargo test` does
 # not. Takes about a minute. The port can be given as the first argument.
 set -eo pipefail
@@ -18,3 +19,4 @@ env -i PATH="$PATH" HOME="$tmp/home" TALIA_UPSTREAM="$TALIA_UPSTREAM" \
   tail -40 "$tmp/server.log" >&2
   exit 1
 }
+env -i PATH="$PATH" HOME="$tmp/home" TALIA_UPSTREAM="$TALIA_UPSTREAM" node "$here/interval.mjs"

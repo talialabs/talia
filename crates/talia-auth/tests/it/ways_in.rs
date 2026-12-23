@@ -9,6 +9,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
+use talia_contracts::AuthEnvironmentScope as Scope;
 use tracing_subscriber::fmt::MakeWriter;
 
 use crate::support::{Server, get_with, post};
@@ -224,24 +225,50 @@ async fn what_is_left_out_is_refused() {
     let server = Server::unscripted().await;
     let who = server.sign_in().await;
     let cookie = [("cookie", who.cookie.as_str())];
-    for (path, body, reason) in [
-        (
-            "/api/auth/connect-devices/approve",
-            json!({ "pairingLinkId": "x" }),
-            "connect_device_approve_failed",
-        ),
-        (
-            "/api/auth/pairing-token",
-            json!({ "access": "read-only" }),
-            "pairing_credential_issuance_failed",
-        ),
-    ] {
-        let stranger = server.send(post(path, &body, &[])).await;
-        assert_eq!(stranger.status, 401);
-        let answer = server.send(post(path, &body, &cookie)).await;
-        assert_eq!(answer.status, 500);
-        assert!(answer.body.contains(reason), "{}", answer.body);
-    }
+    let path = "/api/auth/connect-devices/approve";
+    let body = json!({ "pairingLinkId": "x" });
+    let stranger = server.send(post(path, &body, &[])).await;
+    assert_eq!(stranger.status, 401);
+    let answer = server.send(post(path, &body, &cookie)).await;
+    assert_eq!(answer.status, 500);
+    let reason = "connect_device_approve_failed";
+    assert!(answer.body.contains(reason), "{}", answer.body);
+}
+
+/// What a route is refused with says what is needed, and the older permission
+/// that covers it.
+#[tokio::test]
+async fn a_route_refused_for_a_missing_scope_names_it() {
+    let server = Server::unscripted().await;
+    let owner = server.sign_in().await;
+    let cookie = [("cookie", owner.cookie.as_str())];
+    let limited = json!({ "scopes": ["orchestration:operate"] });
+    let issued = server
+        .send(post("/api/auth/pairing-token", &limited, &cookie))
+        .await;
+    let issued: Value = serde_json::from_str(&issued.body).unwrap();
+    let credential = json!({ "credential": issued["credential"] });
+    let signed = server
+        .send(post("/api/auth/browser-session", &credential, &[]))
+        .await;
+    assert_eq!(signed.status, 200, "{}", signed.body);
+    let theirs = signed.headers["set-cookie"].to_str().unwrap();
+    let theirs = theirs.split(';').next().unwrap();
+    let (parts, _) = get_with("/", &[("cookie", theirs)]).into_parts();
+    let may = server
+        .sessions
+        .authenticate_for(&parts, Scope::OrchestrationOperate);
+    assert!(may.await.is_ok());
+    let refused = server
+        .sessions
+        .authenticate_for(&parts, Scope::FilesystemRead);
+    let refused = refused.await.unwrap_err();
+    assert_eq!(refused.status(), 403);
+    let body = axum::body::to_bytes(refused.into_body(), usize::MAX).await;
+    let body: Value = serde_json::from_slice(&body.unwrap()).unwrap();
+    assert_eq!(body["_tag"], "EnvironmentScopeRequiredError");
+    assert_eq!(body["requiredScope"], "orchestration:read");
+    assert_eq!(body["requiredPermission"], "filesystem:read");
 }
 
 /// `Debug` of what other crates hold must not have a credential in it either.

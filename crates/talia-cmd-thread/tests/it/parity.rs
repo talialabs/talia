@@ -209,6 +209,7 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
             adapters: Want::ready(adapters()),
         })),
         sessions: Want::ready(Arc::new(sessions)),
+        compactions: Want::absent(),
     };
     // Only the server sends a move of the workspace.
     let command = if answer["command"]["type"] == "thread.workspace.move" {
@@ -367,6 +368,8 @@ async fn a_change_that_would_end_background_work_is_refused() {
         "runtime-mode-finished",
         "worktree-ran",
         "move-finished",
+        // `provider.switch`, which hands the conversation to another provider.
+        "switch-finished",
     ] {
         let decided = decide(name, &answer(name), true).await;
         let said = format!("{:?}", decided.result);

@@ -16,9 +16,13 @@ struct RuntimeState<'a> {
     pid: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     host: Option<&'a str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    private_network_only: bool,
     port: u16,
     origin: String,
     started_at: String,
+    /// The version the app is told (`server.getConfig` says the same).
+    server_version: &'a str,
     owner_id: &'a str,
 }
 
@@ -32,6 +36,7 @@ pub struct Published {
 impl Published {
     pub fn write(
         options: &ServerOptions,
+        private_network_only: bool,
         started_at: String,
         owner_id: String,
     ) -> std::io::Result<Self> {
@@ -41,9 +46,11 @@ impl Published {
             version: 1,
             pid: std::process::id(),
             host,
+            private_network_only,
             port: options.port,
             origin: front::origin(host, options.port),
             started_at,
+            server_version: talia_web::SERVER_VERSION,
             owner_id: &owner_id,
         };
         let path = options.state_dir.join("server-runtime.json");

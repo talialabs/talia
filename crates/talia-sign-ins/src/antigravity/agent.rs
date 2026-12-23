@@ -223,6 +223,7 @@ impl Agy {
             self.check_version(runtime)?;
             let method = serde_json::json!({"methodId": self.instance.auth_method});
             runtime.request("authenticate", method).await?;
+            self.catalog.new_login();
             let opened = runtime.open(None, None).await;
             opened.map_err(|error| Failure::Agent {
                 error,

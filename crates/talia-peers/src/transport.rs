@@ -12,7 +12,6 @@ use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue,
 use hyper::{Method, Request, Response, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use rustls::{CertificateError, Error as TlsError};
 use serde::Serialize;
@@ -20,10 +19,12 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_prims::{Clock, timeout};
 
+use crate::proxy::{self, Matcher, Route};
+
 /// More than any answer but a thread needs.
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Pool = Client<HttpsConnector<Route>, Full<Bytes>>;
 
 /// Why no answer came. The codes are Node's, which upstream shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,13 +63,16 @@ pub(crate) fn bearer(token: &str) -> Option<HeaderMap> {
 /// Reading the system's certificates takes a moment, so the pool is made at
 /// the first request.
 #[derive(Clone, Default)]
-pub(crate) struct Transport(Arc<OnceLock<Option<Pool>>>);
+pub(crate) struct Transport {
+    pool: Arc<OnceLock<Option<Pool>>>,
+    proxy: Option<Arc<Matcher>>,
+}
 
 #[allow(
     deprecated,
     reason = "ring: aws-lc-rs is a C library that takes minutes to build"
 )]
-fn connect() -> Option<Pool> {
+fn connect(proxy: Option<Arc<Matcher>>) -> Option<Pool> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
         .with_provider_and_native_roots(provider)
@@ -77,11 +81,19 @@ fn connect() -> Option<Pool> {
         // `address::origin` decides which plain addresses may be used.
         .https_or_http()
         .enable_http1()
-        .build();
+        .wrap_connector(Route::new(proxy));
     Some(Client::builder(TokioExecutor::new()).build(connector))
 }
 
 impl Transport {
+    /// With the proxy of the environment, when Node would use it (`proxy.rs`).
+    pub(crate) fn new(variable: impl Fn(&str) -> Option<String>) -> Self {
+        Self {
+            pool: Arc::default(),
+            proxy: proxy::of_environment(variable).map(Arc::new),
+        }
+    }
+
     /// Sends a request; the body of the answer is still to be read.
     pub(crate) async fn open(
         &self,
@@ -119,7 +131,11 @@ impl Transport {
             .parse::<Uri>()
             .map_err(|_| Unanswered::Connection(None))?;
         *request.headers_mut() = headers;
-        let pool = self.0.get_or_init(connect).as_ref().ok_or(());
+        let pool = self
+            .pool
+            .get_or_init(|| connect(self.proxy.clone()))
+            .as_ref()
+            .ok_or(());
         let response = pool.map_err(unsent)?.request(request).await;
         response.map_err(|error| reason(&error))
     }
