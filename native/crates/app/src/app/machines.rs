@@ -82,6 +82,8 @@ impl App {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A setting that was typed is for this server, not for the next one.
+            main.commit_typed();
             main.keep_unsent();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {

@@ -5,12 +5,26 @@ use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::preferences::{self, Control, Held, Item, SCOPED, Setting, TABLE};
 
+use crate::alerts_view;
 use crate::app::preferences::{SCOPED_PAGES, page_of};
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::settings_page::{card, heading, setting_noted, switch};
+
+/// Notifications, then the sidebar's and the questions' settings, as the web app's General.
+pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let notifications = alerts_view::settings(look, app, main, layer);
+    let sidebar = section(look, main, layer, "general", "Sidebar", Vec::new());
+    let asked = section(look, main, layer, "general", "Confirmations", Vec::new());
+    col()
+        .key("settings-general")
+        .gap(16.0)
+        .child(notifications)
+        .child(sidebar)
+        .child(asked)
+}
 
 pub(crate) fn chat(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     page(look, main, layer, "chat")

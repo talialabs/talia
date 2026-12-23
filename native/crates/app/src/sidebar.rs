@@ -10,7 +10,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
@@ -56,7 +56,14 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .collect()
     };
     let searching = !main.thread_query().is_empty();
-    let listed = these(&|row| row.section == Section::Active);
+    let shelved = main.device().on("sidebarWorkingShelfEnabled");
+    let listed = if shelved {
+        these(&|row| row.section == Section::Active)
+    } else {
+        let mut both = these(&|row| row.section == Section::Active).to_vec();
+        both.extend_from_slice(&these(&|row| row.section == Section::Working));
+        shell::without_shelf(both).into()
+    };
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && all.iter().all(|row| row.section == Section::Settled)
@@ -76,6 +83,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 (Shelf::Settled, Section::Settled),
             ]
             .into_iter()
+            .filter(|(_, section)| shelved || *section != Section::Working)
             .filter_map(|(which, section)| {
                 let threads = these(&|row| row.section == section);
                 shelf(look, main, which, threads, dark)

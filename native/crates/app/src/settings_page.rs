@@ -8,7 +8,6 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
-use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::archive_view;
@@ -108,7 +107,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
     let body = match page {
-        Page::General => alerts_view::settings(look, app, main, &mut layer),
+        Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app),
         Page::Providers => providers(look, main),
         Page::Threads => threads_page::threads(look, main, &mut layer),

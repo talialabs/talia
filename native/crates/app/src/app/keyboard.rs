@@ -1,7 +1,7 @@
 //! The keys for threads: next, previous, by number, search: the state, and what changes it.
 
 use talia_native_client::keyboard;
-use talia_native_client::shell::Section;
+use talia_native_client::shell::{self, Section};
 
 use super::Main;
 
@@ -28,18 +28,27 @@ impl Main {
         let working = open(Section::Working, self.working_open);
         let snoozed = open(Section::Snoozed, self.snoozed_open);
         let settled = open(Section::Settled, self.settled_open);
+        let shelved = self.device().on("sidebarWorkingShelfEnabled");
+        let listed = threads.iter().filter(|row| self.in_scope(&row.project_id));
+        // Without its Working section the list holds what runs, in an order of its own.
+        let (mixed, rest): (Vec<_>, Vec<_>) = listed
+            .cloned()
+            .partition(|row| !shelved && matches!(row.section, Section::Active | Section::Working));
         // The view lists the sections one after the other.
-        threads
+        shell::without_shelf(mixed)
             .iter()
-            .filter(|row| self.in_scope(&row.project_id))
-            .filter(|row| match row.section {
-                Section::Active => true,
-                Section::Working => working,
-                Section::Snoozed => snoozed,
-                Section::Settled => settled,
-                Section::Unlisted => false,
-            })
             .map(|row| row.id.clone())
+            .chain(
+                rest.iter()
+                    .filter(|row| match row.section {
+                        Section::Active => true,
+                        Section::Working => working,
+                        Section::Snoozed => snoozed,
+                        Section::Settled => settled,
+                        Section::Unlisted => false,
+                    })
+                    .map(|row| row.id.clone()),
+            )
             .collect()
     }
 

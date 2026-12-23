@@ -455,7 +455,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
 
-## Settings: chat, threads and diffs (row 67)
+## Settings: general, chat, threads and diffs (row 67)
 
 - `client/src/preferences.rs` holds the web app's list of settings (`preferences/items.json`,
   recorded), the ids this app can find (`BUILT`), and the table of rows that draw themselves
@@ -470,9 +470,18 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - A change the server refuses is said under the page's head, and a typed field shows again what
   holds.
 
-Not offered, since this app has no such function (with the row that would bring it): prompt
-suggestions (43), snooze presets (the snooze menu does not read them), "Clone into host folders"
-(the server has no such thing).
+A setting is offered only when what it sets exists here. Not offered, with the row that would
+bring it:
+
+- General: project grouping and project order (the sidebar lists projects one way), in-app and
+  "join request" notifications, the language (the app is English), the time format and "show
+  usage consumed" (times are written one way and limits say what is left), confirmations for
+  unpinning, archiving, closing a terminal and quitting (nothing is asked there).
+- Chat: rich text in the message field, image resizing, where side chats open, opening at the last
+  message, hiding tool calls, screen reader announcements and window title.
+- Diffs: opening panels by itself.
+- Threads: prompt suggestions (43), snooze presets (the snooze menu does not read them), "Clone
+  into host folders" (the server has no such thing).
 
 ## What is missing
 

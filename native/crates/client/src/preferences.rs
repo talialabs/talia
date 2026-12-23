@@ -33,6 +33,11 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // General
+    "thread-notifications",
+    "notifications-only-when-needed",
+    "working-shelf",
+    "delete-confirmation",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",
@@ -321,6 +326,33 @@ pub const TABLE: &[Setting] = &[
             Val::Text("steer") => "Steer",
         ]),
         default: Val::Text("steer"),
+        with: None,
+    },
+    Setting {
+        id: "working-shelf",
+        page: "general",
+        section: "Sidebar",
+        key: "sidebarWorkingShelfEnabled",
+        held: Held::Device,
+        about: "Fold running threads into a Working section. Needs you stays at the top, newest \
+                first.",
+        label: "Working section",
+        reset: "Reset working section to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "delete-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmThreadDelete",
+        held: Held::Device,
+        about: "Ask before deleting a thread and its chat history.",
+        label: "Confirm thread deletion",
+        reset: "Reset delete confirmation to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
         with: None,
     },
     Setting {

@@ -3,10 +3,15 @@
 
 use serde_json::json;
 
+use crate::alerts_scenes;
 use crate::app::App;
 use crate::app::settings::Page;
 use crate::scenes::Scene;
 use crate::settings_scenes;
+
+fn general_dark(app: &mut App) {
+    alerts_scenes::settings(app, true);
+}
 
 fn chat(app: &mut App) {
     settings_scenes::page(app, false, Page::Chat);
@@ -52,6 +57,7 @@ fn search(app: &mut App) {
 }
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("settings-general-dark", general_dark),
     ("settings-chat", chat),
     ("settings-chat-dark", chat_dark),
     ("settings-diffs", diffs),

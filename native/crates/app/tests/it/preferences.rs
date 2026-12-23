@@ -1,6 +1,6 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one.
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
@@ -57,6 +57,17 @@ fn a_setting_of_this_device_changes_and_goes_back() {
     runtime.click("reset-skills-in-slash-menu");
     settle(&mut runtime);
     assert!(main_of(&runtime).device().on("showSkillsInSlashMenu"));
+}
+
+#[test]
+fn without_its_working_section_the_sidebar_lists_what_runs() {
+    let mut runtime = scene("settings-general");
+    assert!(runtime.find("Working").is_some());
+    let before = main_of(&runtime).listed_order().len();
+    click(&mut runtime, "set-working-shelf");
+    assert!(runtime.find("Working").is_none());
+    // The folded ones are in the list now.
+    assert!(main_of(&runtime).listed_order().len() > before);
 }
 
 #[test]
@@ -387,4 +398,100 @@ fn a_real_server_keeps_a_projects_setting_and_a_typed_one() {
     assert_eq!(field(&runtime, "days-before-auto-settle"), "30");
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// A server with a project, and a way in for the app.
+async fn served(home: &Home) -> (Server, String) {
+    let server = Server::start(home, 0).await;
+    let session = server.pair().await;
+    server.create_project(home, &session).await;
+    let link = server.new_pairing_url(&session).await;
+    (server, link)
+}
+
+/// Types the days of a server's threads and leaves the field as it is.
+fn type_days(runtime: &mut Runtime<App>, days: &str) {
+    until(runtime, "the project and the settings", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            !main.view.shell.projects.is_empty() && main.server_config().loaded()
+        })
+    });
+    runtime.click("open-settings");
+    until(runtime, "the settings", |runtime| {
+        runtime.find("nav-threads").is_some()
+    });
+    runtime.click("nav-threads");
+    until(runtime, "the threads settings", |runtime| {
+        runtime.find("set-days-before-auto-settle").is_some()
+    });
+    type_over(runtime, "set-days-before-auto-settle", days);
+    assert_ne!(settings_of(runtime)["sidebarAutoSettleAfterDays"], 30);
+}
+
+#[test]
+fn what_is_typed_before_a_quit_is_at_the_server_at_the_next_start() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(served(&home));
+    let folder = home.path().join("home");
+    let host = host_with(Store::in_home(&folder), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    type_days(&mut runtime, "30");
+    runtime.request_quit(QuitReason::User);
+    drop(runtime);
+
+    let host = host_with(Store::in_home(&folder), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    until(&mut runtime, "the days", |runtime| {
+        settings_of(runtime)["sidebarAutoSettleAfterDays"] == 30
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second) = (Home::new(), Home::new());
+    let (one, one_link) = tokio.block_on(served(&first));
+    let (two, two_link) = tokio.block_on(served(&second));
+    let store = Store::in_home(&first.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &one_link);
+    until(&mut runtime, "the first server", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let earlier = runtime.state.machines.current.clone().expect("shown");
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    runtime.click("link");
+    enter(&mut runtime, &two_link);
+    until(&mut runtime, "the second server", |runtime| {
+        let current = runtime.state.machines.current.as_ref();
+        runtime.state.main().is_some() && current.is_some_and(|id| *id != earlier)
+    });
+    let later = runtime.state.machines.current.clone().expect("shown");
+
+    type_days(&mut runtime, "30");
+    runtime.update(|app, tx| app.switch_machine(&earlier, tx));
+    until(&mut runtime, "the days, where they were typed", |runtime| {
+        let parked = runtime.state.machines.parked(&later);
+        parked
+            .is_some_and(|main| main.server_config().settings()["sidebarAutoSettleAfterDays"] == 30)
+    });
+    until(&mut runtime, "the other one's settings", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
+    assert_ne!(settings_of(&runtime)["sidebarAutoSettleAfterDays"], 30);
+    drop(runtime);
+    tokio.block_on(one.kill());
+    tokio.block_on(two.kill());
 }
