@@ -3560,13 +3560,23 @@ A question of a stop is a button, and so is "Ask about this stop": the words and
 chips go into the composer of the thread beside, else of a new thread that keeps the guide
 beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 
+Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
+lines opens a field, for a comment of the review or a question to an agent with the lines quoted
+(`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same. Each of these
+diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
+alone, so two diffs of one stop would otherwise share entries.
+
+By the width of the tab, as in the web app: below 896 points the list of stops is folded behind
+"Stop N of M", from 1440 the notes stand in a column beside, below 480 the keys and a folded
+file's note are left out.
+
 Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Commenting on an excerpt's lines and asking about them.
-- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
-- At most 200 lines of one excerpt are drawn.
+- Unchanged lines around an excerpt cannot be expanded, and long lines scroll sideways.
+- A wide tab's content is not centred.
 
 ## A sign-in that asks in a terminal
 

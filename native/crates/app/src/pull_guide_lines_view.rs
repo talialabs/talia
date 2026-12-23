@@ -9,11 +9,12 @@ use rune_kit::diff::{Annotation, DiffSelectPhase, DiffState, DiffView, LineRange
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 
+use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
 use crate::app::{App, Main, Screen};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{comment_help_view, icons, pane_view};
 
 /// Room for the bar, both line numbers and the space beside the code.
 const GUTTER: f32 = 140.0;
@@ -218,6 +219,7 @@ pub(crate) fn file(
     dark: bool,
     file: &File,
     (at, index): (usize, usize),
+    tiny: bool,
 ) -> El {
     let look = app.look(dark);
     let note = { file.note.as_deref() }.filter(|note| !note.trim().is_empty());
@@ -237,7 +239,7 @@ pub(crate) fn file(
         .truncate()
         .min_w(0.0);
     let beside = match note {
-        Some(note) if !open => text(note.to_owned())
+        Some(note) if !open && !tiny => text(note.to_owned())
             .font(TINY)
             .color(look.muted)
             .truncate()
@@ -436,9 +438,10 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)
-        })
-        .build(&look.kit)
-        .key(field_key(at));
+        });
+    // With the list after "@", "#" and "!", as the other fields of the page.
+    let help = Field::Guide(draft.id);
+    let area = comment_help_view::field(look, main, help, &field_key(at), area);
     let ask = if comments {
         ButtonVariant::Neutral
     } else {
