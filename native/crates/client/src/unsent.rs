@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 use crate::places::files::{File, Upload};
 use crate::send::Picture;
 use crate::store::Store;
+use crate::threads::Ref;
 
 /// The most the pictures and files of one server's drafts take on disk. What is past it stays in
 /// the app and is not written.
@@ -52,7 +53,11 @@ pub struct New {
     pub project: String,
     /// A new worktree, or the folder itself; unsaid, the settings say.
     pub worktree: Option<bool>,
-    pub base: Option<String>,
+    /// What a new worktree starts from, where the user said.
+    pub base: Option<Ref>,
+    /// The worktree of an earlier thread that it takes.
+    pub held: Option<String>,
+    pub from_origin: Option<bool>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
 }
@@ -304,7 +309,9 @@ impl Shelf {
             let new = json!({
                 "project": new.project,
                 "worktree": new.worktree,
-                "base": new.base,
+                "base": new.base.as_ref().map(ref_value),
+                "held": new.held,
+                "fromOrigin": new.from_origin,
                 "carried": new.carried,
             });
             value.insert("new".into(), new);
@@ -369,7 +376,9 @@ impl Shelf {
             Some(New {
                 project: text_of(&new["project"])?,
                 worktree: new["worktree"].as_bool(),
-                base: text_of(&new["base"]),
+                base: read_ref(&new["base"]),
+                held: text_of(&new["held"]),
+                from_origin: new["fromOrigin"].as_bool(),
                 carried: some(&new["carried"]),
             })
         });
@@ -474,6 +483,27 @@ fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     std::fs::rename(new, folder.join(name))
 }
 
+/// Of a chosen ref what choosing it said; the rest of it is git's to say anew.
+fn ref_value(one: &Ref) -> Value {
+    json!({
+        "name": one.name,
+        "remote": one.remote,
+        "remoteName": one.remote_name,
+        "worktree": one.worktree,
+    })
+}
+
+fn read_ref(value: &Value) -> Option<Ref> {
+    let text = |value: &Value| value.as_str().map(str::to_owned);
+    Some(Ref {
+        name: text(&value["name"])?,
+        remote: value["remote"] == true,
+        remote_name: text(&value["remoteName"]),
+        worktree: text(&value["worktree"]),
+        ..Ref::default()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -524,7 +554,14 @@ mod tests {
             new: Some(New {
                 project: "talia".into(),
                 worktree: Some(true),
-                base: Some("main".into()),
+                base: Some(Ref {
+                    name: "origin/main".into(),
+                    remote: true,
+                    remote_name: Some("origin".into()),
+                    ..Ref::default()
+                }),
+                held: Some("/work/lamp".into()),
+                from_origin: Some(false),
                 carried: None,
             }),
             asked: Some(one.written.clone()),

@@ -6,6 +6,7 @@
 //! when the server has said that nobody else uses it. No end is silent: what was not done, or may
 //! not have been, is said.
 
+use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -200,22 +201,22 @@ impl Main {
             main.threads.deleting.remove(&row.id);
             if let Err(refusal) = answer {
                 let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
-                    "It is not known whether the thread was deleted."
+                    "It is not known whether the thread was deleted"
                 } else {
-                    "Failed to delete thread."
+                    "Failed to delete thread"
                 };
-                let mut said = format!("{said} {}", refusal.text);
+                let mut why = refusal.text;
                 // The folder was to go after the thread, so it has not.
                 if remove.is_some() {
                     let name = delete::worktree_name(&row.cwd);
-                    said = format!("{said} The worktree {name} was kept.");
+                    why = format!("{why} The worktree {name} was kept.");
                 }
-                main.notice = Some(said);
+                main.notify(Notice::error(said).text(why));
                 return;
             }
             main.forget_unsent(&row.id);
             if let Some(note) = note {
-                main.notice = Some(note);
+                main.notify(Notice::warning(note));
             }
             // Unless the user has gone elsewhere since.
             let leaves = open && main.thread_id() == Some(&row.id);
@@ -245,11 +246,11 @@ impl Main {
             match answer {
                 Err(refusal) => {
                     let why = format!("it is not known who else uses it. {}", refusal.text);
-                    main.notice = Some(kept(&row.cwd, &why));
+                    main.notify(Notice::warning(kept(&row.cwd, &why)));
                     return;
                 }
                 Ok(answer) if !main.orphans(&row, &along, &answer) => {
-                    main.notice = Some(kept(&row.cwd, "another thread uses it."));
+                    main.notify(Notice::warning(kept(&row.cwd, "another thread uses it.")));
                     return;
                 }
                 Ok(_) => {}
@@ -259,12 +260,14 @@ impl Main {
             main.call(call, move |main, answer| {
                 let Err(refusal) = answer else { return };
                 let name = delete::worktree_name(&row.cwd);
-                let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
-                    format!("It is not known whether the worktree {name} was removed.")
+                let notice = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                    let said = format!("It is not known whether the worktree {name} was removed");
+                    Notice::error(said).text(refusal.text)
                 } else {
-                    format!("Failed to delete worktree. Could not remove {name}.")
+                    let why = format!("Could not remove {name}. {}", refusal.text);
+                    Notice::error("Failed to delete worktree").text(why)
                 };
-                main.notice = Some(format!("{said} {}", refusal.text));
+                main.notify(notice);
             });
         });
     }
