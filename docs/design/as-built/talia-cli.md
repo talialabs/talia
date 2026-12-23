@@ -64,12 +64,35 @@ process lives. It then writes itself a session into that database with the serve
 
 - Ctrl+C while `environment link` or `unlink` waits for the other machine ends the command without
   a word, and may leave a session there; it can be revoked in that machine's settings.
-- `project`'s other subcommands, `browser setup`, and the other
+- `project`'s other subcommands, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
 - `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.
+
+## `browser setup`
+
+Upstream's, on upstream's own made-up machines (`tests/oracle/browser-setup.mjs`), with these
+differences:
+
+- As root it lists what it is about to run (and the profile it would write) and asks; upstream
+  just does it. No answer is a no, so a script says `yes | sudo talia browser setup`.
+- Under `sudo` the downloaded browser and `ldd` run as whoever called, not as root: they lie in
+  the user's own folder.
+- As root, programs come from the system's folders, whatever `PATH` was carried through `sudo`.
+- A `t3-chrome-headless-shell` profile T3 Code wrote covers the same files, so it is loaded
+  instead of adding talia's.
+
+Never run for real here: tests make up the machine.
+
+## Hidden commands of upstream that are not built
+
+- `__claude-history`: upstream's server runs itself with it to call the Claude SDK (fork, read
+  messages). talia reads transcripts itself (`talia-claude-cli`); nothing a person sees needs it.
+- `__ssh-helper`: upstream's desktop, over SSH, runs a script that downloads its own `t3`, or
+  takes a `t3` on `PATH` only if `--version` says exactly its version. It never calls talia, and
+  talia's app under `native/` starts no server over SSH.
 
 ## What surprised
 
