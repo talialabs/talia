@@ -10,23 +10,36 @@
 
 pub mod alerts;
 pub mod attached;
+pub mod background;
+pub mod browser;
 pub mod catalog;
 pub mod changes;
 pub mod client;
+pub mod code_blocks;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+pub mod devices;
+pub mod dictation;
 pub mod file_link;
+pub mod find;
+pub mod forks;
 pub mod http;
+pub mod issues;
+pub mod keyboard;
 pub mod limits;
 pub mod machines;
 pub mod model_names;
 pub mod output;
+pub mod pages;
 pub mod pairing;
 pub mod places;
+pub mod read_aloud;
 pub mod requests;
 pub mod retry;
+pub mod rewind;
 pub mod rpc;
+pub mod schedule_form;
 pub mod scheduled;
 pub mod send;
 pub mod settings;
@@ -42,12 +55,15 @@ pub mod timeline;
 pub mod titles;
 pub mod transport;
 pub mod turns;
+pub mod usage;
 pub mod vcs;
 pub mod wire;
 pub mod work;
+pub mod workflows;
 
 pub use client::{
-    Action, Call, Client, Event, Follow, NOT_REACHED, News, RunView, Script, View, new_id,
+    Action, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script, View,
+    new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;

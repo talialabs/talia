@@ -7,6 +7,7 @@ use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
+use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
@@ -25,8 +26,12 @@ use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::code_blocks_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
+use crate::find_scenes;
+use crate::forks_scenes;
+use crate::issues_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -58,6 +63,8 @@ pub const ALL: &[(&str, Scene)] = &[
             main.toggle_git_menu();
         }
     }),
+    ("pull", |app| pull(app, false)),
+    ("pull-dark", |app| pull(app, true)),
     ("commit", |app| {
         git(app, false);
         if let Some(main) = app.main_mut() {
@@ -84,6 +91,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("scheduled-delete", |app| {
         scheduled_scenes::delete(app, false)
     }),
+    ("scheduled-new", |app| {
+        scheduled_scenes::new_task(app, false)
+    }),
+    ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -99,14 +110,29 @@ pub const ALL: &[(&str, Scene)] = &[
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
     }),
+    ("issues", |app| issues_scenes::page(app, false)),
+    ("issues-dark", |app| issues_scenes::page(app, true)),
+    ("issue", |app| issues_scenes::open(app, false)),
+    ("issue-dark", |app| issues_scenes::open(app, true)),
+    ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-linked", |app| issues_scenes::linked(app, false)),
+    ("issue-beside", |app| issues_scenes::beside(app, false)),
+    ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
+    }),
+    ("code", |app| code_blocks_scenes::code(app, false)),
+    ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("code-unwrapped", |app| {
+        code_blocks_scenes::unwrapped(app, true)
     }),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("forked", |app| forks_scenes::forked(app, false)),
+    ("forked-dark", |app| forks_scenes::forked(app, true)),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -145,10 +171,20 @@ pub const ALL: &[(&str, Scene)] = &[
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
     }),
+    ("search", |app| find_scenes::search(app, false)),
+    ("search-dark", |app| find_scenes::search(app, true)),
+    ("project-filter", |app| find_scenes::projects(app, false)),
+    ("project-filter-dark", |app| {
+        find_scenes::projects(app, true)
+    }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("delete-thread", |app| threads_scenes::delete(app, false)),
+    ("delete-thread-dark", |app| {
+        threads_scenes::delete(app, true)
+    }),
     ("setup", |app| threads_scenes::setup(app, false, false)),
     ("setup-dark", |app| threads_scenes::setup(app, true, false)),
     ("setup-failed", |app| {
@@ -301,6 +337,67 @@ fn git(app: &mut App, dark: bool) {
     }
 }
 
+/// A thread with a pull request, its page open and answered.
+fn pull(app: &mut App, dark: bool) {
+    git(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).pull = Some(PullRef {
+            repository: "keeper/lighthouse".to_owned(),
+            number: 12,
+            url: "https://github.com/keeper/lighthouse/pull/12".to_owned(),
+            title: Some("Start the fog signal at once".to_owned()),
+            state: Some("open".to_owned()),
+            ..PullRef::default()
+        });
+    }
+    main.open_pull();
+    let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
+    let detail = serde_json::json!({
+        "title": "Start the fog signal at once",
+        "body": "The signal waited for **two** readings. It now starts with the first one.",
+        "url": "https://github.com/keeper/lighthouse/pull/12",
+        "author": {"login": "keeper"}, "state": "open", "isDraft": false,
+        "mergeability": "mergeable", "additions": 12, "deletions": 4, "changedFiles": 2,
+        "headBranch": "feat/fog-signal", "headSha": "abc123", "baseBranch": "main",
+        "checks": [check("build", "success", "Passed in 2m"), check("test", "pending", "Running")],
+        "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash", "rebase"]},
+        "viewerPermissions": {"actions": ["merge"]},
+        "mergeCapabilities": {"merge": true, "squash": true, "rebase": false},
+    });
+    let activity = serde_json::json!({"comments": [{
+        "author": {"login": "bea"}, "body": "Does it still stop after two clear readings?",
+        "createdAt": "2026-03-01T10:00:00Z",
+    }], "reviewThreads": []});
+    answer_pull(main, &detail, &activity);
+}
+
+/// Answers the page's two reads, which a scene's server never does.
+fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(u64, serde_json::Value)> = actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == pulls::DETAIL => {
+                Some((*number, detail.clone()))
+            }
+            Action::Call { number, call } if call.method == pulls::ACTIVITY => {
+                Some((*number, activity.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, answer) in asked {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    }
+}
+
 fn open(app: &mut App, keys: &[&str]) {
     if let Some(main) = app.main_mut() {
         for key in keys {
@@ -401,6 +498,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        origins: Arc::default(),
     }
 }
 
@@ -412,6 +510,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,
+        message: None,
     })
 }
 

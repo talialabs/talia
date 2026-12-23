@@ -554,7 +554,7 @@ pub trait MediaSizes: Send + Sync {
 
 /// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
 /// for an agent that hit a limit there and does not say. Always `wants`.
-/// `talia-usage`; `talia-run` asks when a turn has failed.
+/// `talia-limit-sources`; `talia-run` asks when a turn has failed.
 #[async_trait]
 pub trait HubResets: Send + Sync {
     /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
@@ -2163,6 +2163,18 @@ pub trait ModelApis: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+}
 
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
