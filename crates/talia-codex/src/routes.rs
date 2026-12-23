@@ -56,3 +56,51 @@ pub(crate) fn spends_native_quota(account: &Value, config: &Value) -> bool {
         && account["account"]["type"] != "apiKey"
         && is_native(config)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// `CodexProvider.test.ts:351`
+    #[test]
+    fn only_a_login_at_openai_on_a_native_route_spends_its_quota() {
+        let hub = json!({
+            "model_provider": "hub",
+            "model_providers": { "hub": { "base_url": "https://hub.example.com/v1" } },
+        });
+        let own = |url: &str| json!({ "openai_base_url": url });
+        let cases = [
+            ("chatgpt", true, json!({}), true),
+            ("chatgpt", true, own("https://chatgpt.com/x"), true),
+            ("chatgpt", true, own("https://proxy.example.com"), false),
+            ("chatgpt", true, hub.clone(), false),
+            (
+                "chatgpt",
+                true,
+                json!({ "model_provider": "missing" }),
+                false,
+            ),
+            ("chatgpt", true, Value::Null, false),
+            ("chatgpt", false, json!({}), false),
+            ("apiKey", true, json!({}), false),
+        ];
+        for (kind, requires, config, expected) in cases {
+            let account = json!({ "account": { "type": kind }, "requiresOpenaiAuth": requires });
+            let spends = spends_native_quota(&account, &config);
+            assert_eq!(spends, expected, "{kind} {requires} {config}");
+        }
+        let endpoints = [
+            (hub, Some("https://hub.example.com")),
+            (
+                own("http://127.0.0.1:8317/v1"),
+                Some("http://127.0.0.1:8317"),
+            ),
+            (own("https://chatgpt.com/x"), None),
+            (json!({}), None),
+        ];
+        for (config, expected) in endpoints {
+            assert_eq!(custom_endpoint(&config).as_deref(), expected, "{config}");
+        }
+    }
+}
