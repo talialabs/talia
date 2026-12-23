@@ -207,7 +207,7 @@ async fn a_certificate_that_does_not_hold_gets_nothing() {
         origin,
         environment_id: "environment".to_owned(),
         label: "A machine".to_owned(),
-        token: "a-made-up-token".to_owned(),
+        token: "a-made-up-token".into(),
     };
     let mut client = Client::start(session, || {}).expect("a thread");
     let view = until(&mut client, "a failed connection", |view| {
@@ -224,10 +224,10 @@ async fn a_certificate_that_does_not_hold_gets_nothing() {
     }
 }
 
-/// The server's description is asked for first and the socket opened after: a certificate that
-/// changes in between stops the token too.
+/// The server is asked who it is and given the token on one connection. A certificate that is
+/// another on the next one gets nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_socket_checks_the_certificate_itself() {
+async fn the_socket_goes_over_the_connection_that_was_checked() {
     let _one = ONE_AT_A_TIME.lock().await;
     let home = Home::new();
     let server = Server::start(&home, 0).await;
@@ -236,12 +236,22 @@ async fn the_socket_checks_the_certificate_itself() {
     let trust = Trust::also(good.root);
     let stranger = certificate("127.0.0.1").server;
     let (origin, heard) = front_changing(good.server, stranger, server.port()).await;
-    let session = Session {
-        origin,
-        environment_id: plain.environment_id.clone(),
-        label: "A machine".to_owned(),
-        token: "a-made-up-token".to_owned(),
-    };
+    let session = Session { origin, ..plain };
+    let mut client =
+        Client::start_trusting(session.clone(), trust.clone(), || {}).expect("a thread");
+    until(&mut client, "a connection", |view| {
+        matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+    let asked = |heard: &Heard| heard.lock().expect("what was heard").clone();
+    let first = asked(&heard);
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert!(
+        first[0].starts_with("GET /.well-known/t3/environment"),
+        "{first:?}"
+    );
+    drop(client);
+
     let mut client = Client::start_trusting(session, trust, || {}).expect("a thread");
     let view = until(&mut client, "a failed connection", |view| {
         matches!(view.connection, State::Waiting { .. })
@@ -251,16 +261,10 @@ async fn the_socket_checks_the_certificate_itself() {
         unreachable!();
     };
     assert!(
-        reason.starts_with("Its certificate is signed by nobody"),
+        reason.contains("Its certificate is signed by nobody"),
         "{reason}"
     );
-    let heard = heard.lock().expect("what was heard").clone();
-    assert_eq!(heard.len(), 1, "{heard:?}");
-    assert!(
-        heard[0].starts_with("GET /.well-known/t3/environment"),
-        "{heard:?}"
-    );
-    assert!(!heard[0].contains("a-made-up-token"), "{heard:?}");
+    assert_eq!(asked(&heard), first);
     drop(client);
     server.kill().await;
 }
