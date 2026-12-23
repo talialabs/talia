@@ -97,7 +97,14 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                             .selectable(true)
                             .build(&look.kit),
                     )
-                    .child(choices(look, question, &answer, off)),
+                    // With the keyboard in a side chat, the digits are its question's.
+                    .child(choices(
+                        look,
+                        question,
+                        &answer,
+                        main.side_has_keyboard().is_none(),
+                        off,
+                    )),
             )
             .child(footer(look, asked, ask, question, &answer, dismissible))
     });
@@ -120,14 +127,28 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: bool) -> El {
+fn choices(
+    look: &Look,
+    question: &Question,
+    answer: &requests::Answer,
+    badges: bool,
+    off: bool,
+) -> El {
     let many = question.multi_select == Some(true);
     let rows = question.options.iter().enumerate().map(|(index, choice)| {
         let value = requests::value_of(choice).to_owned();
         let selected = requests::is_selected(question, answer, &value);
         let description = (!choice.description.is_empty() && choice.description != choice.label)
             .then(|| choice.description.clone());
-        let row = option(look, index, &choice.label, description, many, selected, off);
+        let row = option(
+            look,
+            badges.then_some(index),
+            &choice.label,
+            description,
+            many,
+            selected,
+            off,
+        );
         let row = row.key(format!("choice:{index}"));
         if off {
             return row;
@@ -143,7 +164,7 @@ fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: boo
         let typed = answer.custom.trim();
         let row = option(
             look,
-            question.options.len(),
+            badges.then_some(question.options.len()),
             "Let me write an answer",
             (!typed.is_empty()).then(|| typed.to_owned()),
             many,
@@ -161,16 +182,17 @@ fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: boo
         .children(own)
 }
 
-fn option(
+/// `index`: its place, where pressing that digit would choose it; the badge says so.
+pub(crate) fn option(
     look: &Look,
-    index: usize,
+    index: Option<usize>,
     label: &str,
     description: Option<String>,
     many: bool,
     selected: bool,
     off: bool,
 ) -> El {
-    let digit = (index < 9).then(|| {
+    let digit = index.filter(|index| *index < 9).map(|index| {
         row()
             .size(20.0, 20.0)
             .center()
@@ -323,41 +345,146 @@ pub fn history(look: &Look, asked: &Asked) -> El {
     col().gap(8.0).children(given)
 }
 
-/// Digits pick a choice of the question, as in the web app: with Alt while the field takes typing.
+/// What a digit chooses of a question: a value, or else writing one's own.
+fn digit_choice(question: &Question, digit: usize) -> Option<Option<String>> {
+    let own = question.allow_custom_answer != Some(false) && digit == question.options.len() + 1;
+    let choice = question.options.get(digit - 1);
+    let choice = choice.map(|choice| requests::value_of(choice).to_owned());
+    choice.map(Some).or(own.then_some(None))
+}
+
+/// Digits pick a choice of the question while no field takes typing, as in the web app.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.shift || mods.alt || tx.text_focused() {
+        return false;
+    }
     let rune::Key::Text(typed) = &event.key else {
         return false;
     };
-    let mods = event.mods;
-    if mods.cmd || mods.shift || mods.alt != tx.text_focused() {
-        return false;
+    digit_of(typed).is_some_and(|digit| choose(app, digit, tx))
+}
+
+/// The digits while the answer is typed, before the field takes the key: on a Mac Option types.
+pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let side = app.main().and_then(Main::side_has_keyboard);
+    let answers = tx.focus_within(FIELD)
+        || side.is_some_and(|thread| tx.focus_within(&format!("side-field-{thread}")));
+    let code = tx.physical_key().map(|code| format!("{code:?}"));
+    let digit = answer_digit(event, code.as_deref(), cfg!(target_os = "macos"));
+    match digit {
+        Some(digit) if answers => choose(app, digit, tx),
+        _ => false,
     }
-    let Some(digit) = typed
-        .parse::<usize>()
-        .ok()
-        .filter(|digit| (1..=9).contains(digit))
-    else {
-        return false;
+}
+
+fn digit_of(typed: &str) -> Option<usize> {
+    let digit = typed.parse().ok()?;
+    (1..=9).contains(&digit).then_some(digit)
+}
+
+/// The digit that picks a choice in the answer's field, held with Option or Alt and on a Mac also
+/// with Control (`answerBoxShortcutDigit`). It is that of the key, whatever the key types; but what
+/// Option types on a Mac of ASCII, such as the `#` of a British keyboard, is typed.
+fn answer_digit(event: &KeyEvent, code: Option<&str>, mac: bool) -> Option<usize> {
+    let mods = event.mods;
+    // Off macOS Rune reports Control as `cmd` too.
+    let (meta, control) = if mac {
+        (mods.cmd || mods.logo, mods.ctrl)
+    } else {
+        (mods.logo, mods.ctrl || mods.cmd)
     };
+    if meta || mods.shift || mods.alt == control || control && !mac {
+        return None;
+    }
+    let typed = match &event.key {
+        rune::Key::Text(typed) => typed.as_str(),
+        _ => "",
+    };
+    let Some(code) = code else {
+        // The window did not say which key it was.
+        return digit_of(typed);
+    };
+    let mut letters = typed.chars();
+    let one = letters.next().filter(|_| letters.next().is_none());
+    let ascii = one.is_some_and(|one| one.is_ascii_graphic() && !one.is_ascii_digit());
+    if mac && mods.alt && ascii {
+        return None;
+    }
+    digit_of(code.strip_prefix("Digit")?)
+}
+
+fn choose(app: &mut App, digit: usize, tx: &mut Tx) -> bool {
     let now = app.time();
+    let held = tx.key_repeat();
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // The digit belongs to the question whose field or card has the keyboard.
+    if let Some(thread) = main.side_has_keyboard().map(str::to_owned) {
+        let choice = (main.side_asked(&thread))
+            .filter(|(_, ask, ..)| !ask.responding)
+            .and_then(|(_, _, question, _)| digit_choice(question, digit));
+        match choice {
+            // A held key picks once.
+            Some(Some(_)) if held => {}
+            Some(Some(value)) => main.side_pick(&thread, &value, now),
+            Some(None) => tx.focus(format!("side-field-{thread}"), true),
+            None => return false,
+        }
+        return true;
+    }
     let choice = main.question().zip(main.ask()).and_then(|(asked, ask)| {
         if ask.collapsed || ask.responding {
             return None;
         }
-        let question = asked.questions.get(ask.index)?;
-        let own =
-            question.allow_custom_answer != Some(false) && digit == question.options.len() + 1;
-        let choice = question.options.get(digit - 1);
-        let choice = choice.map(|choice| requests::value_of(choice).to_owned());
-        choice.map(Some).or(own.then_some(None))
+        digit_choice(asked.questions.get(ask.index)?, digit)
     });
     match choice {
+        Some(Some(_)) if held => {}
         Some(Some(value)) => main.pick(&value, now),
         Some(None) => tx.focus(FIELD, true),
         None => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Key, Mods};
+
+    use super::*;
+
+    #[test]
+    fn a_digit_of_the_answer_s_field_is_that_of_the_key() {
+        let press = |typed: &str, mods: Mods| KeyEvent {
+            key: Key::Text(typed.to_owned()),
+            mods,
+        };
+        let alt = Mods {
+            alt: true,
+            ..Mods::default()
+        };
+        let control = Mods {
+            ctrl: true,
+            ..Mods::default()
+        };
+        let digit = |typed, mods, code, mac| answer_digit(&press(typed, mods), code, mac);
+        // Option types another letter on a Mac.
+        assert_eq!(digit("™", alt, Some("Digit2"), true), Some(2));
+        assert_eq!(digit("2", control, Some("Digit2"), true), Some(2));
+        // `#` on a British keyboard is typed, and so is a letter.
+        assert_eq!(digit("#", alt, Some("Digit3"), true), None);
+        assert_eq!(digit("&", alt, Some("Digit1"), false), Some(1));
+        assert_eq!(digit("å", alt, Some("KeyA"), true), None);
+        // The number pad writes a letter's number on Windows.
+        assert_eq!(digit("2", alt, Some("Numpad2"), false), None);
+        assert_eq!(digit("2", Mods::default(), Some("Digit2"), true), None);
+        let off_mac = Mods {
+            cmd: true,
+            ..control
+        };
+        assert_eq!(digit("2", off_mac, Some("Digit2"), false), None);
+        assert_eq!(digit("2", alt, None, true), Some(2));
+    }
 }

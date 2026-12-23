@@ -163,6 +163,7 @@ impl Main {
 
     pub fn open_linked_pull(&mut self, which: &Which) {
         self.open_surface(Surface::PullRequest {
+            project: None,
             host: Some(which.host.clone()).filter(|host| !host.is_empty()),
             repository: which.repository.clone(),
             number: which.number,
@@ -237,7 +238,7 @@ impl Main {
                 None => {
                     if let Err(refusal) = answer {
                         let why = refusal_words(&refusal);
-                        main.notice = Some(format!("Could not link #{named}: {why}"));
+                        main.say(None, format!("Could not link #{named}: {why}"));
                     }
                 }
             }
@@ -259,7 +260,7 @@ impl Main {
         self.call(Call::command(command), move |main, answer| {
             if let Err(refusal) = answer {
                 let why = refusal_words(&refusal);
-                main.notice = Some(format!("Could not unlink #{number}: {why}"));
+                main.say(None, format!("Could not unlink #{number}: {why}"));
             }
         });
     }

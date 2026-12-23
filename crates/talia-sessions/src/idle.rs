@@ -240,7 +240,10 @@ impl Inner {
                 return;
             };
             let next = timeout.min(Duration::from_millis(remaining));
-            self.env().clock.sleep(next).await;
+            tokio::select! {
+                () = self.env().clock.sleep(next) => {}
+                () = live.runtime.viewed_idle_invalidated() => return,
+            }
         }
     }
 

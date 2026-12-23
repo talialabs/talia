@@ -332,3 +332,58 @@ pub async fn while_a_turn_waits(
     terminal.await?;
     Ok(outcome)
 }
+
+/// What a folder of the server's own, outside all worktrees, is asked before
+/// it is deleted (talia-triage's old source clones).
+#[tokio::test]
+async fn a_folder_that_somebody_uses_is_said_to_be_so() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "for it in free project tracked worktree nested; do mkdir -p cache/$it/sub; done; \
+         git init -q cache/free; git init -q cache/nested/sub/inner; mkdir other; \
+         ln -s \"$PWD/cache\" link",
+    )?;
+    server
+        .project("project", "cache/project/sub", &json!([]))
+        .await?;
+    let tracked = format!("{}/cache/tracked/sub", server.root);
+    let tracked = json!([{ "path": tracked }]);
+    server.project("other", "other", &tracked).await?;
+    let worktree = format!("{}/cache/worktree/sub", server.root);
+    server
+        .thread("thread", "other", Some(&worktree), "completed")
+        .await?;
+
+    let asked = async |folder: &str| {
+        let folder = format!("{}/{folder}", server.root);
+        server.used.reason_to_keep(Path::new(&folder)).await
+    };
+    // Its own repository is none inside it. Programs are only seen on Linux.
+    if cfg!(target_os = "linux") {
+        assert_eq!(asked("cache/free").await, None);
+    }
+    let project = Some("contains a project checkout".to_owned());
+    for folder in ["cache/project", "link/project", "cache/tracked"] {
+        assert_eq!(asked(folder).await, project, "{folder}");
+    }
+    let thread = Some("a thread uses it".to_owned());
+    assert_eq!(asked("cache/worktree").await, thread);
+    assert_eq!(asked("link/worktree").await, thread);
+    assert!(asked("cache/gone").await.is_some());
+
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            asked("cache/nested").await.as_deref(),
+            Some("has a repository of its own inside")
+        );
+        let mut program = std::process::Command::new("sleep")
+            .arg("60")
+            .current_dir(format!("{}/cache/free/sub", server.root))
+            .spawn()?;
+        let said = asked("cache/free").await;
+        program.kill()?;
+        program.wait()?;
+        assert!(said.is_some_and(|it| it.contains("runs in it")));
+    }
+    Ok(())
+}

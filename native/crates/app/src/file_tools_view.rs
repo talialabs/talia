@@ -3,42 +3,59 @@
 use rune::{
     Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, CodeEditor, Markdown};
+use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterPhase, Markdown};
+use talia_native_client::file_tools::diff::{Difference, Row, Side};
+use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
+use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Parting};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::{code_blocks_view, icons, keys};
+use crate::{code_blocks_view, diff_comments, icons, keys};
+
+mod table;
 
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
 pub const SCROLL: &str = "file-editor";
+/// The letters of a line of a difference that are drawn.
+const DRAWN: usize = 2_000;
 /// The height of a line of it.
 pub const LINE: f32 = 18.0;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
 pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
-    if file_tools::form(path) != Form::Markdown {
-        return Vec::new();
-    }
-    vec![views(
-        look,
-        path,
-        main.renders_markdown(path),
-        ["Show rendered markdown", "Show markdown source"],
-    )]
+    let (rendered, words, labels) = match file_tools::form(path) {
+        Form::Markdown => (
+            main.renders_markdown(path),
+            "Preview",
+            ["Show rendered markdown", "Show markdown source"],
+        ),
+        Form::Table => (
+            main.renders_table(path),
+            "Table",
+            ["Show table", "Show source"],
+        ),
+        Form::Picture | Form::Text => return Vec::new(),
+    };
+    vec![views(look, path, rendered, words, labels)]
 }
 
 /// The two ways of looking at a file, one of which is on.
-fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> El {
+fn views(
+    look: &Look,
+    path: &str,
+    rendered: bool,
+    name: &'static str,
+    labels: [&'static str; 2],
+) -> El {
     let choice = |id: &'static str, words: &'static str, label: &'static str, on: bool| {
         let path = path.to_owned();
         let one = row()
@@ -54,7 +71,7 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.set_markdown_rendered(&path, id == "view-rendered");
+                    main.set_rendered(&path, id == "view-rendered");
                 }
             })
             .child(
@@ -70,7 +87,7 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
         .role("group")
         .label("File view")
         .gap(2.0)
-        .child(choice("view-rendered", "Preview", show, rendered))
+        .child(choice("view-rendered", name, show, rendered))
         .child(choice("view-source", "Source", source, !rendered))
 }
 
@@ -80,20 +97,36 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let editing = main.editing(path);
     match file_tools::form(path) {
         Form::Picture => Some(picture(look, main, path)),
+        // A file that is edited is rendered from the editor's text: what is typed and not written
+        // yet is in it.
         Form::Markdown if main.renders_markdown(path) => {
-            // What is typed and not written yet is what the page shows.
-            if let Some(editing) = editing.filter(|one| one.is_unsaved()) {
-                let page = rendered(look, main, path, &editing.edit.text, false);
-                return Some(asked(look, path, editing, page));
+            if let Some(editing) = editing {
+                let page = rendered(look, main, path, &editing.edit.text, false, true);
+                return Some(asked(look, main, path, editing, page));
             }
             match main.opened_file(path)? {
                 Opened::Ready {
                     text, truncated, ..
-                } => Some(rendered(look, main, path, text, *truncated)),
+                } => Some(rendered(look, main, path, text, *truncated, false)),
                 _ => None,
             }
         }
-        _ => editing.map(|editing| asked(look, path, editing, editor(look, main, path, editing))),
+        Form::Table if main.renders_table(path) => {
+            if let Some(editing) = editing {
+                let table = table::view(app, main, path, &editing.edit.text, true, dark);
+                return Some(asked(look, main, path, editing, table));
+            }
+            match main.opened_file(path)? {
+                Opened::Ready {
+                    text, truncated, ..
+                } => Some(table::view(app, main, path, text, !truncated, dark)),
+                _ => None,
+            }
+        }
+        _ => editing.map(|editing| {
+            let below = editor(look, main, path, editing);
+            asked(look, main, path, editing, below)
+        }),
     }
 }
 
@@ -119,7 +152,10 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
     let look = &app.look(dark);
     let names: Vec<String> = files.iter().map(named).collect();
     let said = format!("Not saved yet:\n{}", names.join("\n"));
-    let title = "Quit and lose changes?";
+    let (title, lose) = match app.leaving()? {
+        Parting::Quit => ("Quit and lose changes?", "Quit and lose the changes"),
+        Parting::Close => ("Close and lose changes?", "Close and lose the changes"),
+    };
     let button = |key: &'static str, words: &str, variant, press: fn(&mut App, &mut Tx)| {
         Button::new(words)
             .variant(variant)
@@ -139,7 +175,7 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(false, |app: &mut App| app.stay())
+        .modal_tx(false, |app: &mut App, tx: &mut Tx| app.stay(tx))
         .child(text(title).font(TITLE).color(look.text).wrap())
         .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
         .child(
@@ -148,14 +184,14 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
                 .pt(10.0)
                 .child(el().grow(1.0))
                 .child(
-                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, _| {
-                        app.stay();
+                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, tx| {
+                        app.stay(tx);
                     })
                     .autofocus(),
                 )
                 .child(button(
                     "quit-lose",
-                    "Quit and lose the changes",
+                    lose,
                     ButtonVariant::Danger,
                     App::quit_anyway,
                 )),
@@ -189,6 +225,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let lit = { found.into_iter().flatten() }
         .map(|(range, current)| look.kit.find_highlight(range, current));
     let (of, typed, saved) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let noted = path.to_owned();
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
     let field = CodeEditor::new(&editing.edit)
@@ -203,6 +240,20 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
+        // A press or a drag over the line numbers comments on those lines.
+        .on_gutter_press(move |app: &mut App, event: GutterEvent, tx: &mut Tx| {
+            if event.phase == GutterPhase::Up
+                && let Some(main) = app.main_mut()
+                && main.writing_line_comment().is_none()
+            {
+                let number = |line: usize| u32::try_from(line + 1).unwrap_or(u32::MAX);
+                let (from, to) = (number(event.anchor_line), number(event.line));
+                main.start_file_comment(&noted, from, to);
+                tx.focus_when_shown(diff_comments::FIELD, false);
+            }
+            // The editor selects the lines itself.
+            false
+        })
         .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_mut(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
@@ -228,16 +279,92 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
 }
 
 /// The file in the editor under the question that waits, if one does.
-fn asked(look: &Look, path: &str, editing: &Editing, below: El) -> El {
+fn asked(look: &Look, main: &Main, path: &str, editing: &Editing, below: El) -> El {
+    let question = editing.conflict().map(|found| {
+        let between = match found {
+            Disk::Changed(disk) => {
+                let theirs = for_editor(disk);
+                Some(main.file_difference(&theirs, &editing.edit.text))
+            }
+            Disk::Large | Disk::Unreadable(_) => None,
+        };
+        question(look, path, found, between.as_deref())
+    });
     col()
         .key("edited")
         .grow(1.0)
         .min_h(0.0)
-        .children(editing.conflict().map(|found| question(look, path, found)))
+        .children(question)
         .child(below)
 }
 
-fn question(look: &Look, path: &str, found: &Disk) -> El {
+/// Both texts where they differ: the file's lines with "\u{2212}", the person's with "+".
+fn difference(look: &Look, between: &Difference) -> El {
+    let note = |key: String, words: String| {
+        row()
+            .key(key)
+            .px(6.0)
+            .child(text(words).font(TINY).color(look.muted).wrap())
+    };
+    let rows = between.rows.iter().enumerate().map(|(at, one)| match one {
+        Row::Gap(count) => {
+            let plural = if *count == 1 { "" } else { "s" };
+            note(
+                format!("d{at}"),
+                format!("\u{2026} {count} equal line{plural}"),
+            )
+        }
+        Row::Line(side, line) => {
+            let (mark, ink, whose) = match side {
+                Side::Both => (" ", look.muted, "Both"),
+                Side::Theirs => ("\u{2212}", look.removed, "The file\u{2019}s"),
+                Side::Mine => ("+", look.added, "Yours"),
+            };
+            let shown: String = line.chars().take(DRAWN).collect();
+            let words = text(shown.clone())
+                .font(TINY.mono())
+                .color(look.text)
+                .wrap();
+            let one = row()
+                .key(format!("d{at}"))
+                .role("listitem")
+                .label(format!("{whose}: {shown}"))
+                .px(6.0)
+                .gap(6.0)
+                .child(text(mark).font(TINY.mono()).color(ink).w(8.0))
+                .child(words.grow(1.0).min_w(0.0));
+            if *side == Side::Both {
+                one
+            } else {
+                one.fill(ink.alpha(0.14))
+            }
+        }
+    });
+    let more = (between.more > 0).then(|| {
+        let words = format!("\u{2026} and {} changed lines more", between.more);
+        note("more".to_owned(), words)
+    });
+    let same = between.rows.is_empty().then(|| {
+        note(
+            "same".to_owned(),
+            "They differ only in line breaks.".to_owned(),
+        )
+    });
+    col()
+        .key("difference")
+        .role("list")
+        .label("How the two differ")
+        .max_h(200.0)
+        .scroll(ScrollSpec::default())
+        .fill(look.strip)
+        .radius(6.0)
+        .py(4.0)
+        .children(rows)
+        .children(more)
+        .children(same)
+}
+
+fn question(look: &Look, path: &str, found: &Disk, between: Option<&Difference>) -> El {
     let (words, give_up) = match found {
         Disk::Changed(_) => (
             "This file changed on disk since you started typing. Nothing was written.".to_owned(),
@@ -272,6 +399,11 @@ fn question(look: &Look, path: &str, found: &Disk) -> El {
             })
             .child(text(words).font(TINY).color(look.text))
     };
+    let legend = between.map(|_| {
+        text("\u{2212} the file on disk, + yours")
+            .font(TINY)
+            .color(look.muted)
+    });
     col()
         .key("conflict")
         .role("alert")
@@ -281,8 +413,11 @@ fn question(look: &Look, path: &str, found: &Disk) -> El {
         .gap(6.0)
         .fill(look.hover)
         .child(text(words).font(SMALL).color(look.text).wrap())
+        .children(legend)
+        .children(between.map(|between| difference(look, between)))
         .child(
             row()
+                .key("choices")
                 .gap(8.0)
                 .child(button("keep-mine", "Keep mine", Main::keep_my_file))
                 .child(button("take-theirs", give_up, Main::take_disk_file)),
@@ -302,15 +437,15 @@ fn picture(look: &Look, main: &Main, path: &str) -> El {
         Some(Picture::Ready(shown)) => col()
             .grow(1.0)
             .min_h(0.0)
-            .child(zoom_bar(look, path, shown))
-            .child(drawn(path, shown)),
+            .child(zoom_bar(look, &Zoomed::File(path.to_owned()), shown))
+            .child(drawn(Zoomed::File(path.to_owned()), path, shown)),
         Some(Picture::Failed) => said(look, "Unable to load image."),
         _ => said(look, "Loading image\u{2026}"),
     }
 }
 
 /// The picture's own size, and how large it is shown.
-fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
+pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
     #[expect(
@@ -325,8 +460,8 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
                   sign: El,
                   on: bool,
                   disabled: bool,
-                  act: fn(&mut Main, &str)| {
-        let path = path.to_owned();
+                  act: fn(&mut Main, &Zoomed)| {
+        let of = of.clone();
         let one = el()
             .key(id)
             .role("button")
@@ -344,7 +479,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    act(main, &path);
+                    act(main, &of);
                 }
             })
     };
@@ -363,7 +498,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             sign(&icons::MINUS),
             false,
             scale <= MIN_ZOOM,
-            |main, path| main.zoom_picture(path, 1.0 / 1.25),
+            |main, of| main.zoom_picture(of, 1.0 / 1.25),
         ))
         .child(
             row()
@@ -377,7 +512,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             sign(&icons::PLUS),
             false,
             scale >= MAX_ZOOM,
-            |main, path| main.zoom_picture(path, 1.25),
+            |main, of| main.zoom_picture(of, 1.25),
         ))
         .child(button(
             "zoom-fit",
@@ -385,7 +520,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             sign(&icons::SCAN),
             shown.zoom.is_none(),
             false,
-            |main, path| main.set_picture_zoom(path, None),
+            |main, of| main.set_picture_zoom(of, None),
         ))
         .child(button(
             "zoom-actual",
@@ -393,19 +528,19 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             actual,
             shown.zoom == Some(1.0),
             false,
-            |main, path| main.set_picture_zoom(path, Some(1.0)),
+            |main, of| main.set_picture_zoom(of, Some(1.0)),
         ))
 }
 
 /// The picture in the middle of a room that scrolls both ways when it is larger.
-fn drawn(path: &str, shown: &Shown) -> El {
+pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
-    let (measured, pinched) = (path.to_owned(), path.to_owned());
+    let (measured, pinched) = (of.clone(), of);
     let picture = el()
         .key("picture")
         .role("img")
-        .label(path)
+        .label(label)
         .size(width * scale, height * scale)
         .pixels_fit(&shown.pixels, SurfaceFit::Fill);
     col()
@@ -436,8 +571,15 @@ fn drawn(path: &str, shown: &Shown) -> El {
         )
 }
 
-/// A Markdown file as a page.
-fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) -> El {
+/// A Markdown file as a page. The boxes of one that can be `changed` are pressed.
+fn rendered(
+    look: &Look,
+    main: &Main,
+    path: &str,
+    words: &str,
+    truncated: bool,
+    changed: bool,
+) -> El {
     let key = format!("file-markdown:{path}");
     let words = markdown::masked(words);
     let from = path.to_owned();
@@ -456,6 +598,19 @@ fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) 
                 main.notify(Notice::error("This link cannot be opened here").text(url));
             }
         });
+    let page = if changed {
+        let of = path.to_owned();
+        page.on_task_tx(
+            move |app: &mut App, _: &str, at: usize, checked: bool, tx: &mut Tx| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.tick_task(&of, at, checked, now, tx);
+                }
+            },
+        )
+    } else {
+        page
+    };
     let page = code_blocks_view::frames(page, look, &key, &words, false, &main.code_blocks)
         .build(&look.kit);
     let note = truncated.then(|| {

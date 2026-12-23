@@ -383,6 +383,8 @@ impl Signed<'_> {
                 "variables": variables,
             })),
             timeout: TIMEOUT,
+            agent: None,
+            follow: true,
         };
         let response = self
             .linear

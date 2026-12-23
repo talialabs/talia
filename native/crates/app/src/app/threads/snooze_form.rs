@@ -49,7 +49,7 @@ impl Form {
 
 impl Main {
     pub fn open_snooze_form(&mut self, thread: &str, now: Millis) {
-        self.threads.row_menu = None;
+        self.close_row_menu();
         let (date, time) = snooze::typed_start(now);
         self.threads.snooze_form = Some(Form {
             thread: thread.to_owned(),

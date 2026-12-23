@@ -64,6 +64,20 @@ impl Codex {
         }
     }
 
+    /// Answers every request with `result`, until its input is closed.
+    pub async fn answers_all(&mut self, result: impl Fn(&str) -> Value) {
+        while let Some(line) = self.lines.next_line().await.unwrap() {
+            let message: Value = serde_json::from_str(&line).unwrap();
+            if let Some(method) = message["method"].as_str()
+                && !message["id"].is_null()
+            {
+                let result = result(method);
+                self.say(json!({ "id": message["id"], "result": result }))
+                    .await;
+            }
+        }
+    }
+
     /// The next request, which has to be this one. Returns its id.
     pub async fn asked(&mut self, method: &str) -> Value {
         loop {
@@ -337,4 +351,38 @@ pub fn resume(thread: &ProviderThread) -> ResumeThread {
         imported_native_session: false,
         restart_continuation_run: None,
     }
+}
+
+/// What the session's log was given: the protocol of each frame, and whether
+/// the server sent it.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<(String, bool)>>);
+
+impl talia_provider::SessionLog for Heard {
+    fn frame(&self, protocol: &str, outgoing: bool, _decoded: bool, _payload: serde_json::Value) {
+        self.0.lock().unwrap().push((protocol.to_owned(), outgoing));
+    }
+
+    fn hide(&self, _value: &serde_json::Value) {}
+}
+
+impl Heard {
+    fn both_ways(&self, protocol: &str) -> bool {
+        let frames = self.0.lock().unwrap();
+        [true, false]
+            .iter()
+            .all(|outgoing| frames.contains(&(protocol.to_owned(), *outgoing)))
+    }
+}
+
+#[tokio::test]
+async fn what_passes_is_recorded() {
+    let heard = Arc::new(Heard::default());
+    let log = talia_provider::NativeLog::new(heard.clone());
+    let home = tempfile::tempdir().unwrap();
+    let (factory, mut codexes) = factory_with(home.path(), 1, |_| {});
+    let config = json!({});
+    let opening = session(&factory, "codex", &config, &mut codexes[0]);
+    log.during(opening).await.close().await;
+    assert!(heard.both_ways("codex.app-server"));
 }

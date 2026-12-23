@@ -1,0 +1,30 @@
+[package]
+name = "talia-provider-logs"
+version = "0.0.0"
+description = "What each agent sent and was sent, one file per thread, with secrets taken out"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-util.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+talia-model = { path = "../talia-model" }
+tempfile.workspace = true

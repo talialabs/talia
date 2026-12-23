@@ -10,15 +10,14 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::{Local, record, welcome};
 use talia_native_client::{Store, http};
-use talia_native_testing::{Home, server_program};
+use talia_native_testing::{Home, server_path, server_program};
 
 use crate::FRAME;
 use crate::server::{now, until};
 
 fn local(home: &Home, program: PathBuf) -> Local {
     let user = home.path().join("home");
-    // Not the machine's: the server would start the agents installed on it.
-    let path = std::ffi::OsString::from("/usr/bin:/bin");
+    let path = server_path(home);
     Local {
         program: Some(program),
         base_dir: home.path().join("base"),

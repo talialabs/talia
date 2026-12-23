@@ -1,12 +1,14 @@
 //! The menu of a thread's row and what its entries do (`useThreadActionMenu`,
 //! `useThreadActions`). Deleting is apart.
 
-use crate::app::notices::Notice;
+use crate::app::notices::{Notice, Undoable};
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::notices::undo::{Claim, Done};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
@@ -30,6 +32,8 @@ pub struct RowMenu {
 pub enum Submenu {
     Snooze,
     Copy,
+    /// "Move to project…" and "Turn into project" together.
+    Organize,
 }
 
 /// What of a thread is put on the clipboard.
@@ -96,7 +100,7 @@ impl Main {
 
     /// What an entry that copies puts on the clipboard.
     pub fn copied(&mut self, thread: &str, what: Copied) -> Option<String> {
-        self.threads.row_menu = None;
+        self.close_row_menu();
         let row = self.listed(thread)?;
         let text = match what {
             Copied::Link => Some(actions::thread_link(
@@ -117,6 +121,7 @@ impl Main {
 
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
+        self.close_title_menu();
         self.close_tab_menu();
     }
 
@@ -141,6 +146,10 @@ impl Main {
             self.ask_delete(&row);
             return;
         }
+        if action == RowAction::RegenerateTitle {
+            self.regenerate_title(thread);
+            return;
+        }
         let command = self.new_id("command");
         let Some(payload) = action.command(&command, thread) else {
             return;
@@ -150,7 +159,7 @@ impl Main {
 
     /// A time of the "Snooze" entry.
     pub fn snooze(&mut self, thread: &str, preset: &Preset, now: Millis) {
-        self.threads.row_menu = None;
+        self.close_row_menu();
         let Some(row) = self.listed(thread).map(Arc::clone) else {
             return;
         };
@@ -164,18 +173,44 @@ impl Main {
         self.send_row_action(&row, RowAction::Snooze, payload);
     }
 
+    /// The user has read that it woke: it is told as seen, which is all the word goes by.
+    pub fn dismiss_woke(&mut self, thread: &str) {
+        self.threads.row_menu = None;
+        let Some(row) = self.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        let command = self.new_id("command");
+        let payload = actions::visit(&command, thread, &row.marks.updated, false);
+        self.call(Call::command(payload).repeatable(), |main, answer| {
+            if let Err(refusal) = answer {
+                let why = refusal_words(&refusal);
+                main.notify(Notice::error("Could not dismiss Woke").text(why));
+            }
+        });
+    }
+
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
-        // Where the user goes if the open thread leaves the list (`settleAndAdvance`).
+        // Where the user goes if the open thread leaves the list (`settleAndAdvance`). One of a
+        // server that is not shown is not open in the window.
         let leaves = matches!(
             action,
             RowAction::Settle | RowAction::Snooze | RowAction::Archive
-        ) && self.thread_id() == Some(row.id.as_str());
+        ) && !self.aside
+            && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
+        let undo = self.before_row_action(row, action, leaves);
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(action.failed()).text(refusal.text));
                 return;
+            }
+            // An archived thread has no place in the list whose change could be undone.
+            if action == RowAction::Archive {
+                main.forget_undo(&id, &[Claim::Settle, Claim::Snooze, Claim::Pin]);
+            }
+            if let Some(undo) = undo {
+                main.offer_undo(undo);
             }
             if !matches!(
                 action,
@@ -191,6 +226,34 @@ impl Main {
                 None => main.new_thread_in(&project),
             });
         });
+    }
+
+    /// What `action` ends of what could be undone (`useThreadActions`), and how to undo it.
+    fn before_row_action(
+        &mut self,
+        row: &ThreadRow,
+        action: RowAction,
+        open: bool,
+    ) -> Option<Undoable> {
+        let ends: &[Claim] = match action {
+            RowAction::Pin => &[Claim::Pin, Claim::Settle, Claim::Snooze],
+            RowAction::Unpin => &[Claim::Pin],
+            // Settling supersedes undos that would un-settle it.
+            RowAction::Settle => &[Claim::Settle, Claim::Pin, Claim::Snooze],
+            RowAction::Unsettle => &[Claim::Settle],
+            RowAction::Snooze | RowAction::Wake => &[Claim::Snooze],
+            RowAction::Archive => &[Claim::Archive],
+            _ => &[],
+        };
+        self.forget_undo(&row.id, ends);
+        let done = match action {
+            RowAction::Settle => Done::Settled,
+            RowAction::Snooze => Done::Snoozed,
+            RowAction::Unpin => Done::Unpinned,
+            RowAction::Archive => Done::Archived,
+            _ => return None,
+        };
+        Some(self.undoable(done, row, open && done == Done::Archived))
     }
 
     /// `mod+shift+s` and `mod+shift+p` on the open thread. True when the letter was one of them.
@@ -248,16 +311,21 @@ impl Main {
         let Some(rename) = self.threads.rename.take() else {
             return;
         };
-        let title = rename.text.text.trim().to_owned();
+        self.rename_thread(rename.thread, &rename.text.text, &rename.original);
+    }
+
+    /// Gives the thread what was written over its title, from the list or from the title itself.
+    pub(in crate::app) fn rename_thread(&mut self, thread: String, text: &str, original: &str) {
+        let title = text.trim().to_owned();
         if title.is_empty() {
             self.notify(Notice::warning("Thread title cannot be empty"));
             return;
         }
-        if title == rename.original {
+        if title == original {
             return;
         }
         let command = self.new_id("command");
-        let payload = actions::rename(&command, &rename.thread, &title);
+        let payload = actions::rename(&command, &thread, &title);
         self.call(Call::command(payload), |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
