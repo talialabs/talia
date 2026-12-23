@@ -454,6 +454,33 @@ fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
     assert!(model(&runtime).is_some());
 }
 
+/// The web app's form takes no press beside it: "a stray click outside would discard the unsaved
+/// draft". Escape and Cancel still close it.
+#[test]
+fn a_press_beside_the_task_form_or_the_settings_closes_neither() {
+    let mut runtime = shown();
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    runtime.pointer_down(5.0, 5.0);
+    runtime.pointer_up(5.0, 5.0);
+    settle(&mut runtime);
+    let editor = main_of(&runtime).task_editor().expect("the form");
+    let words = editor.field(Field::Prompt).map(|typed| typed.text.as_str());
+    assert_eq!(words, Some("Count the lamps."));
+    assert!(main_of(&runtime).settings_page().is_some());
+
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).task_editor().is_none());
+    assert!(main_of(&runtime).settings_page().is_some());
+
+    runtime.pointer_down(5.0, 5.0);
+    runtime.pointer_up(5.0, 5.0);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_some());
+}
+
 #[test]
 fn a_new_task_is_saved_once_and_closes_when_the_server_took_it() {
     let mut runtime = shown();
