@@ -15,6 +15,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::glance::Marks;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::environments;
@@ -281,6 +282,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     when(thread, app.now)
                 };
                 let snoozable = thread.can_snooze(app.now);
+                let marks = main.row_marks(thread);
                 // While the times are open from the row's clock, its buttons stay.
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
@@ -292,6 +294,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &counted,
                         &main.environment,
+                        (&marks, thread.glance.subagents),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -314,7 +317,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, shown, &when, chosen, title))
+                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -322,6 +325,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             thread,
                             shown,
                             &when,
+                            &marks,
                             app.now,
                             chosen,
                             title,
@@ -458,9 +462,18 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
                 }
             }
         })
+        .on_middle_press({
+            let id = id.clone();
+            move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_in_tab(&id);
+                    composer::focus(tx);
+                }
+            }
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&id);
+                main.open_row(&id);
                 composer::focus(tx);
             }
         });
@@ -529,6 +542,7 @@ fn card(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     now: Millis,
     chosen: bool,
     field: Option<El>,
@@ -629,6 +643,12 @@ fn card(
                         .grow(1.0)
                         .truncate(),
                 )
+                .children(glance_view::marks(
+                    look,
+                    &thread.id,
+                    marks,
+                    thread.glance.subagents,
+                ))
                 .child(agent),
         );
     surface(look, body, thread, shown, chosen)
@@ -730,6 +750,7 @@ fn slim(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     chosen: bool,
     field: Option<El>,
 ) -> El {
@@ -752,6 +773,7 @@ fn slim(
                 .grow(1.0)
                 .truncate(),
         })
+        .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
             match slim_action(look, thread).filter(|_| when != DELETING) {
                 Some(button) => el()

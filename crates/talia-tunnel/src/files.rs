@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::HostName;
+use crate::made::Made;
 use crate::setting::Setting;
 
 /// Below the state directory; also where `cloudflared` runs.
@@ -130,6 +131,23 @@ impl Files {
     /// Also of a setup that broke off while it wrote.
     pub(crate) fn has_token(&self) -> bool {
         self.token().exists() || partial(&self.token()).exists()
+    }
+
+    fn made_path(&self) -> PathBuf {
+        self.path("made.json")
+    }
+
+    /// What talia made at Cloudflare and has not taken away.
+    pub(crate) fn made(&self) -> Result<Option<Made>, FileError> {
+        read(&self.made_path())
+    }
+
+    pub(crate) fn note(&self, made: &Made) -> Result<(), FileError> {
+        self.write(&self.made_path(), made)
+    }
+
+    pub(crate) fn forget_made(&self) -> Result<(), FileError> {
+        forget(&self.made_path())
     }
 
     pub(crate) fn told(&self) -> Option<Told> {
