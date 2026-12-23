@@ -53,6 +53,7 @@ pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
 mod browser_view;
+mod callouts;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;

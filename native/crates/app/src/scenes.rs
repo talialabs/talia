@@ -532,6 +532,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
     }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),

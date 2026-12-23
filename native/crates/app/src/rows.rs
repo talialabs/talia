@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::collections::HashMap;
 
 use crate::app::html;
+use crate::callouts;
 use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
@@ -466,6 +467,9 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         if let Some(small) = small {
             written = written.style(small.clone());
         }
+        if part.callout.is_some() {
+            written = written.style(callouts::style(look));
+        }
         let written = match looked {
             Some(words) => {
                 let mut before = seen.get();
@@ -495,6 +499,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             // The button stands a little past the table's edge.
             row().mt(2.0).mr(-4.0).justify_end().child(button)
         });
+        let text = match part.callout {
+            Some(callout) => callouts::boxed(callout, look, text),
+            None => text,
+        };
         // The next words keep the distance a paragraph has.
         col()
             .key(format!("part-{index}"))
@@ -519,10 +527,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             // As the web app's `section[data-footnotes]`: under a line, small and muted.
             let small = look.markdown.clone();
             let small = small.text(look.muted).body_font(TINY.lh(19.5));
-            let part = tables::Part {
-                words: &notes,
-                table: None,
-            };
+            let part = tables::Part::plain(&notes);
             col()
                 .key("footnotes")
                 .role("group")

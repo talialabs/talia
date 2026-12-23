@@ -1,22 +1,35 @@
 //! Where the tables of a Markdown text end. Each table has a button under it, and the renderer has
 //! no place for one inside a text, so the text is cut there.
 
-/// A stretch of the text and, if it ends with a table, that table's source.
+use crate::callouts::{self, Callout};
+
+/// A stretch of the text and, if it ends with a table, that table's source. A callout is a stretch
+/// of its own: a quote with its marker, or what stands between an insight's two lines.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Part<'a> {
     pub words: &'a str,
     pub table: Option<&'a str>,
+    pub callout: Option<Callout>,
 }
 
-/// Cuts after every table that stands by itself. A table inside a list or a quote stays where it
-/// is, and a text with link references is not cut: they are looked up in one piece.
+impl<'a> Part<'a> {
+    pub fn plain(words: &'a str) -> Self {
+        Self {
+            words,
+            table: None,
+            callout: None,
+        }
+    }
+}
+
+/// Cuts after every table that stands by itself, and around every callout that does. A table
+/// inside a list or a quote stays where it is, and a text with link references is not cut: they are
+/// looked up in one piece.
 pub fn parts(text: &str) -> Vec<Part<'_>> {
     let mut parts = Vec::new();
-    if !text.contains('|') || text.contains("]:") {
-        parts.push(Part {
-            words: text,
-            table: None,
-        });
+    let marked = text.contains('|') || text.contains("[!") || text.contains("★ Insight");
+    if !marked || text.contains("]:") {
+        parts.push(Part::plain(text));
         return parts;
     }
     let mut lines = Vec::new();
@@ -35,6 +48,17 @@ pub fn parts(text: &str) -> Vec<Part<'_>> {
             }
         } else if let Some(open) = opens(line) {
             fence = Some(open);
+        } else if let Some((callout, words, end)) = callout(text, &lines, index) {
+            if !text[from..start].trim().is_empty() {
+                parts.push(Part::plain(&text[from..start]));
+            }
+            parts.push(Part {
+                words,
+                table: None,
+                callout: Some(callout),
+            });
+            (from, index) = (ends(end), end);
+            continue;
         } else if top(line) && line.contains('|') && lines.get(index + 1).is_some_and(rule) {
             let mut end = index + 2;
             while lines.get(end).is_some_and(|(_, line)| goes_on(line)) {
@@ -44,6 +68,7 @@ pub fn parts(text: &str) -> Vec<Part<'_>> {
             parts.push(Part {
                 words: &text[from..stop],
                 table: Some(text[start..stop].trim_end()),
+                callout: None,
             });
             (from, index) = (stop, end);
             continue;
@@ -51,12 +76,56 @@ pub fn parts(text: &str) -> Vec<Part<'_>> {
         index += 1;
     }
     if parts.is_empty() || !text[from..].trim().is_empty() {
-        parts.push(Part {
-            words: &text[from..],
-            table: None,
-        });
+        parts.push(Part::plain(&text[from..]));
     }
     parts
+}
+
+/// The callout that begins at a line: what it is, its words and the line after it.
+fn callout<'a>(
+    text: &'a str,
+    lines: &[(usize, &str)],
+    index: usize,
+) -> Option<(Callout, &'a str, usize)> {
+    let at = |index: usize| lines.get(index).map_or(text.len(), |(at, _)| *at);
+    let line = lines[index].1;
+    let quoted = |line: &str| line.trim_start().starts_with('>');
+    if let Some(alert) = callouts::alert(line) {
+        // Further down in a quote the marker is only words.
+        if index > 0 && quoted(lines[index - 1].1) {
+            return None;
+        }
+        let mut end = index + 1;
+        while let Some((_, line)) = lines.get(end) {
+            // A line without the mark goes on with the quote's paragraph.
+            let lazy = goes_on(line)
+                && !["- ", "* ", "+ "]
+                    .iter()
+                    .any(|item| line.trim_start().starts_with(item))
+                && !lines[end - 1].1.trim_start_matches([' ', '>']).is_empty();
+            if !quoted(line) && !lazy {
+                break;
+            }
+            end += 1;
+        }
+        return Some((alert, &text[at(index)..at(end)], end));
+    }
+    let opened = callouts::insight(line)?;
+    let (mut end, mut fence) = (index + 1, None);
+    while let Some((_, line)) = lines.get(end) {
+        if let Some(open) = fence {
+            if closes(line, open) {
+                fence = None;
+            }
+        } else if callouts::insight_ends(line, opened) {
+            return Some((Callout::Insight, &text[at(index + 1)..at(end)], end + 1));
+        } else {
+            fence = opens(line);
+        }
+        end += 1;
+    }
+    // The end of the text closes one that was never closed.
+    Some((Callout::Insight, &text[at(index + 1)..], end))
 }
 
 /// Not indented into a list or a code block.
@@ -123,6 +192,46 @@ mod tests {
         assert_eq!(cut(table), [(table, Some(table))]);
         let two = format!("{table}\n\n{table}");
         assert_eq!(cut(&two).len(), 2);
+    }
+
+    #[test]
+    fn alerts_and_insights_are_cut_out() {
+        let shown = |text| {
+            parts(text)
+                .into_iter()
+                .map(|part| (part.words, part.callout))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            shown("Done.\n\n> [!warning]\n> Cold.\nStill.\n\nAfter."),
+            [
+                ("Done.\n\n", None),
+                ("> [!warning]\n> Cold.\nStill.\n", Some(Callout::Warning)),
+                ("\nAfter.", None),
+            ]
+        );
+        assert_eq!(
+            shown("So.\n`★ Insight ─────`\n- one\n`─────────`\nAfter."),
+            [
+                ("So.\n", None),
+                ("- one\n", Some(Callout::Insight)),
+                ("After.", None),
+            ]
+        );
+        assert_eq!(
+            shown("★ Insight ───\nopen to the end"),
+            [("open to the end", Some(Callout::Insight))]
+        );
+        // Words after the marker, an escape, a list, code and a second line are not one.
+        for text in [
+            "> [!TIP] Keep this.",
+            "> \\[!NOTE\\]\n> Literal.",
+            "- > [!NOTE]\n",
+            "```\n> [!NOTE]\n★ Insight ───\n```\n",
+            "> said\n> [!NOTE]\n",
+        ] {
+            assert_eq!(shown(text), [(text, None)], "{text}");
+        }
     }
 
     #[test]

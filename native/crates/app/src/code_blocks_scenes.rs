@@ -94,6 +94,28 @@ pub(crate) fn footnotes(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
 }
 
+const CALLOUTS: &str = "Two things before you read the gauge.
+
+> [!WARNING]
+> The float sticks in frost.
+
+`★ Insight ─────────`
+The second reading is the one that counts.
+`───────────────────`
+
+> [!TIP]
+> Tap the pipe first.
+";
+
+/// An answer with alerts and an insight.
+pub(crate) fn callouts(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Anything to watch for?"),
+        answer("answer", "r1", CALLOUTS),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
 const DIAGRAM: &str = "How a reading reaches the signal:
 
 ```mermaid
