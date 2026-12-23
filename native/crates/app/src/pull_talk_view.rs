@@ -11,7 +11,7 @@ use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::{card, heading, markdown, quiet, waiting};
 use crate::icons;
 use crate::issues_view::{Reacting, reaction_bar};
-use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 
 /// The key of the composer's field.
 pub const DRAFT: &str = "pull-draft";

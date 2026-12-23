@@ -19,7 +19,11 @@ thread_local! {
 
 /// The page with a clock the test moves.
 fn timed() -> Runtime<App> {
-    scene_timed("pull-talk", || talia_native::scenes::NOW + LATER.get())
+    timed_scene("pull-talk")
+}
+
+fn timed_scene(name: &str) -> Runtime<App> {
+    scene_timed(name, || talia_native::scenes::NOW + LATER.get())
 }
 
 fn pass(runtime: &mut Runtime<App>, time: i64) {
@@ -812,9 +816,10 @@ fn a_description_changed_on_the_host_is_shown_before_anything_goes_over_it() {
     assert!(says(&runtime, "Somebody else wrote this."));
     read_again(&mut runtime);
     // Too soon after the newer text appeared to have read it.
+    let reads = asked(&runtime, "pullRequests.invalidate").len();
     pass(&mut runtime, 100);
     reach(&mut runtime, "pull-body-save");
-    assert!(asked(&runtime, "pullRequests.detail").len() == 1);
+    assert_eq!(asked(&runtime, "pullRequests.invalidate").len(), reads);
     pass(&mut runtime, 500);
     reach(&mut runtime, "pull-body-save");
     read_first(&mut runtime, theirs);
