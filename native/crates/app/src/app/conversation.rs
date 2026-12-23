@@ -237,7 +237,8 @@ impl Main {
         self.conversation.arrived
     }
 
-    /// Gets the pictures of the open thread's messages that are not here yet.
+    /// Gets the pictures of the messages of the open thread, and of its side chats, that are
+    /// not here yet.
     pub(super) fn load_pictures(&mut self) {
         let Some(thread) = self.own_thread().cloned() else {
             return;
@@ -248,7 +249,9 @@ impl Main {
             self.conversation.pictures.clear();
             self.forget_viewed();
         }
-        let wanted: Vec<String> = { thread.items.iter() }
+        // Also those of the side chats, which hang on this thread.
+        let beside = self.side_views().flat_map(|view| view.items.iter());
+        let wanted: Vec<String> = { thread.items.iter().chain(beside) }
             .filter_map(|item| match &item.kind {
                 Kind::User { attachments, .. } => Some(attached::attached(attachments)),
                 _ => None,
