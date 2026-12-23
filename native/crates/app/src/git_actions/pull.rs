@@ -10,7 +10,7 @@ use talia_native_client::workflows::about;
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
 /// The colour a pull request's state is drawn in.
 pub(crate) fn colour(look: &Look, state: Option<&str>) -> rune::Color {

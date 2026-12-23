@@ -216,8 +216,15 @@ fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let wide = area.map_or(PANEL_WIDTH, |area| PANEL_WIDTH.min(area.width - 16.0));
     let laid = main.mark_panel_height();
     let high = if laid > 0.0 { laid } else { PANEL_HEIGHT };
+    // In a low pane the panel is no higher than the page: what it says of the looks scrolls,
+    // and the buttons stay in sight.
+    let most = area.map_or(f32::INFINITY, |area| {
+        (area.height - TOOLS - 20.0).max(120.0)
+    });
     let panel = col()
         .key("browser-mark-panel")
+        .max_h(most)
+        .min_h(0.0)
         .role("group")
         .label("Annotation")
         .hit()
@@ -322,6 +329,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
                 .min_w(0.0)
                 .child(text(elements).font(SMALL).color(look.muted)),
         )
+        .children(crate::browser_style_view::toggle(look, main))
         .child(cancel)
         .child(press(
             "Add to message",
@@ -341,6 +349,11 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         col()
             .key("browser-mark-said")
             .gap(6.0)
+            // Rune shrinks nothing unless told: without it the panel's height holds nothing in.
+            .shrink()
+            .min_h(0.0)
+            .children(crate::browser_style_view::panel(look, main))
+            .children(crate::browser_style_view::too_many(look, main))
             .child(field)
             .child(buttons),
     )
