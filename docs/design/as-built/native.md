@@ -810,6 +810,36 @@ runs their logic.
 
 See "Against the web app" in [`../native.md`](../native.md).
 
+## The server on this computer
+
+`client/src/first_run/`: the app uses the talia server of `~/.talia` that runs, or starts one
+(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair`
+(read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
+then "Try again"). It is looked after while no server is saved or one of the saved ones is this
+computer's (`local-server.json`). The program is `talia` beside the app's, else
+`~/.local/share/talia-app/talia`; without one nothing changes. Only a server the app started is
+stopped, also one left by an app that was killed. An installed service of that folder is waited
+for, never doubled. What the started server prints is in `local-server.log` (0600).
+
+What the review of this settled:
+
+- A removed "this computer" stays removed (`signed_in` in `local-server.json`); "Connect to this
+  computer" brings it back.
+- A sign-in made by itself takes nothing from the person: the screen of that server goes over to
+  the new connection as when it is paired by hand, a pairing screen with something on it stays,
+  and a server elsewhere with the same id is asked about before it is replaced.
+- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+  not answered for three minutes is spoken of and waited for, not killed (a long migration).
+- A record that gives no sign-in and is of no known server is doubted once: its process id and
+  port may be another's by now.
+- The pairing code goes only to an address that can be listened on here.
+- Left: with a Keychain or a held lock, a switch not answered yet can be followed by the choice
+  made before it, so the next start shows that server. Nothing is lost.
+
+The Mac bundle carries `talia` (`native.yml`, `release.yml`).
+
+Missing: the welcome (agents, projects, import).
+
 ## Going back to a message
 
 "Edit from here" under a sent message (the row shows on hover) takes the thread

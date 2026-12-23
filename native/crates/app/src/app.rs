@@ -145,6 +145,8 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The server on this computer.
+    pub here: first_run::Here,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
@@ -414,6 +416,7 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            here: first_run::Here::default(),
             away: false,
         }
     }
@@ -462,6 +465,7 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         self.read_machines();
+        self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
             && let Screen::Pairing(pairing) = &mut self.screen
@@ -750,7 +754,8 @@ impl App {
     }
 }
 
-/// Before the app is gone: what was typed last is written, and each server's copy.
+/// Before the app is gone: what was typed last is written, and each server's copy; the server the
+/// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     if let Some(main) = app.main_mut() {
@@ -758,6 +763,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     }
     app.flush_parked();
     app.keep_before_quit();
+    app.stop_here();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -776,6 +782,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.take_pairing();
     changed |= app.hear_parked();
+    changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
