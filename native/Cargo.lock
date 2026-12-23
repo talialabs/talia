@@ -2797,6 +2797,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
+ "socket2",
  "talia-contracts-rpc",
  "talia-json",
  "talia-native-client",

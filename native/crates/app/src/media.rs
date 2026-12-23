@@ -429,18 +429,28 @@ fn player(look: &Look, name: &str, label: String) -> El {
         )
 }
 
+/// Opens what [`Main::open_media`] asked about, once the server has answered. True when it did.
+pub(crate) fn open_checked(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let Some(address) = main.take_media_to_open() else {
+        return false;
+    };
+    if tx.open_url(&address).is_err() {
+        main.notify(Notice::error("Could not open link"));
+    }
+    true
+}
+
 /// Opens `address` in the program the system has for it; without one yet, it is asked for again.
 fn opens(card: El, address: Option<String>, again: impl Fn(&mut Main) + 'static) -> El {
-    card.on_press(move |app: &mut App, tx: &mut Tx| {
+    card.on_press(move |app: &mut App| {
         let Some(main) = app.main_mut() else {
             return;
         };
         match &address {
-            Some(address) => {
-                if tx.open_url(address).is_err() {
-                    main.notify(Notice::error("Could not open link"));
-                }
-            }
+            Some(address) => main.open_media(address.clone()),
             None => {
                 again(main);
                 main.notify(Notice::info("Not ready yet. Press again in a moment."));

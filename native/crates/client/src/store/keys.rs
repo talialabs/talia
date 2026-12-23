@@ -142,12 +142,12 @@ pub(crate) struct Keys {
 }
 
 impl Keys {
-    /// The address, which is no secret.
     /// Which certificates are believed. It holds nothing secret.
     pub(crate) fn trust(&self) -> &Trust {
         &self.trust
     }
 
+    /// The address, which is no secret.
     pub(crate) fn origin(&self) -> &str {
         &self.session.origin
     }

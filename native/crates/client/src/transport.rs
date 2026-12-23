@@ -6,10 +6,12 @@
 
 use std::io;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{CertificateError, ClientConfig};
 use rustls_platform_verifier::Verifier;
+use socket2::{SockRef, TcpKeepalive};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
@@ -63,6 +65,13 @@ impl Trust {
     }
 }
 
+/// A connection with nothing on it is probed after this long, so that one that is dead (the network
+/// changed, the other side is gone) ends in about a minute, not when the longest wait for an answer
+/// does.
+const IDLE: Duration = Duration::from_secs(30);
+const PROBE_EVERY: Duration = Duration::from_secs(10);
+const PROBES: u32 = 3;
+
 /// Connects to the host and port of an `http`, `https`, `ws` or `wss` address.
 pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>> {
     let encrypted = match url.scheme() {
@@ -78,6 +87,12 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         .to_owned();
     let port = url.port_or_known_default().unwrap_or(80);
     let socket = TcpStream::connect((host.as_str(), port)).await?;
+    let alive = TcpKeepalive::new()
+        .with_time(IDLE)
+        .with_interval(PROBE_EVERY)
+        .with_retries(PROBES);
+    // Without it the connection works; only a dead one is noticed later.
+    let _ = SockRef::from(&socket).set_tcp_keepalive(&alive);
     if !encrypted {
         return Ok(Box::new(socket));
     }
