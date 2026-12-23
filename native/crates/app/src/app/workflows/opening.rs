@@ -74,7 +74,7 @@ impl Main {
         let payload = json!({
             "threadId": parent, "requestCompletionMarker": true, "acceptTextDeltas": true,
         });
-        let follow = Follow::always("orchestration.subscribeThread", payload);
+        let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let of = parent.clone();
         let number = self.follow(follow, move |main, news| main.parent_news(&of, news));
         self.opening.following = Some((number, parent));

@@ -474,7 +474,12 @@ impl World {
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
-            variables: |name| (name == "SET").then(|| "value".to_owned()),
+            variables: |name| match name {
+                "SET" => Some("value".to_owned()),
+                // The webhooks' receiver is on this machine.
+                "T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS" => Some("127.0.0.1".to_owned()),
+                _ => None,
+            },
             login_shell: || None,
         };
         let app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
@@ -549,6 +554,21 @@ impl World {
             headers: parts.headers,
             body,
         }
+    }
+
+    /// As [`send`](Self::send), going on by itself while the test does other
+    /// things.
+    pub fn sending(&self, request: Request<Body>) -> tokio::task::JoinHandle<Answer> {
+        let handler = self.handler.clone();
+        tokio::spawn(async move {
+            let response = handler.call(request, ()).await;
+            let (parts, body) = response.into_parts();
+            Answer {
+                status: parts.status,
+                headers: parts.headers,
+                body,
+            }
+        })
     }
 
     /// A request to the gateway for the user's own servers.

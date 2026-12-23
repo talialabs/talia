@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use futures_util::FutureExt as _;
 use talia_git::{GitDriver, Invoke, RemoveWorktree};
 
+use super::create::{MadeBranch, still_at};
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, TaskError, by_depth, store};
 use crate::at_risk::{reason_to_keep_beside, what_would_be_lost_beside};
@@ -302,14 +303,15 @@ fn forget_within(record: &mut Folder, holder: &str) {
 
 impl Services {
     /// A checkout this call made and that did not work out, say after a
-    /// failing hook. `branch` is deleted when this call made it too. False when
-    /// the checkout stays.
+    /// failing hook. `branch` is one this call made too, with the commit git
+    /// started it at: it is deleted while it still points there. False when the
+    /// checkout stays.
     pub(super) async fn discard_checkout(
         &self,
         folder: &Folder,
         repository: &str,
         worktree: &str,
-        branch: Option<&str>,
+        branch: Option<(&str, &str)>,
     ) -> bool {
         let git = &self.workflow.git;
         if Path::new(worktree).join(".git").is_file()
@@ -318,7 +320,10 @@ impl Services {
             tracing::warn!(%error, worktree, "could not remove a failed checkout");
             return false;
         }
-        if let Some(branch) = branch {
+        // Asked last, so that nothing slow lies between this and the deletion.
+        if let Some((branch, at)) = branch
+            && still_at(git, repository, branch, at).await
+        {
             delete_branch(git, repository, branch).await;
         }
         true
@@ -333,7 +338,7 @@ impl Services {
         &self,
         folder: &Folder,
         branch: &str,
-        made_in: &[String],
+        made_in: &[MadeBranch],
         hooks: bool,
         laid_out: Option<&Asker>,
     ) {
@@ -365,7 +370,7 @@ impl Services {
             for (repository, worktree) in checkouts(folder) {
                 unregister_gone(git, &repository, &worktree).await;
             }
-            for repository in made_in {
+            for MadeBranch { repository, .. } in made_in {
                 let worktree = match *repository == folder.project_root {
                     true => folder.project_path.clone(),
                     false => folder.mapped(repository),
@@ -373,8 +378,14 @@ impl Services {
                 unregister_gone(git, repository, &worktree).await;
             }
         }
-        for repository in made_in {
-            delete_branch(git, repository, branch).await;
+        for made in made_in {
+            // What has moved on since holds commits, maybe in no other place.
+            if let Some(at) = &made.started_at
+                && !still_at(git, &made.repository, branch, at).await
+            {
+                continue;
+            }
+            delete_branch(git, &made.repository, branch).await;
         }
         kept = !links_gone(&folder.root).await || kept;
         if !kept && let Err(error) = store::forget(&self.store, &folder.root).await {

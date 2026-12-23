@@ -12,13 +12,14 @@ use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::agent::Stop;
-use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
+use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
+use crate::app::pasted::Place;
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, WHOLE};
@@ -104,6 +105,12 @@ impl Chat {
     pub fn problem(&self) -> Option<&str> {
         self.view.as_ref()?.problem.as_deref()
     }
+
+    /// Its messages were read, so that a problem stands beside them.
+    #[must_use]
+    pub fn loaded(&self) -> bool {
+        self.view.as_ref().is_some_and(|view| view.loaded)
+    }
 }
 
 /// A side chat of the open thread, as the card lists it.
@@ -145,6 +152,7 @@ impl Main {
             return aside;
         };
         match &item.kind {
+            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
                 aside.whole = { self.open.iter() }
@@ -364,6 +372,11 @@ impl Main {
 
     /// What was written goes: as a message, or as the answer while a question waits.
     pub fn send_side(&mut self, thread: &str) {
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block_at(&Place::side(thread)) {
+            self.notify(Notice::error(why));
+            return;
+        }
         if self.side_asked(thread).is_some() {
             self.side_advance(thread);
             return;
@@ -491,6 +504,19 @@ impl Main {
         }
     }
 
+    /// The items whose cards this pane can answer: its thread's, and those of the side chat that
+    /// is beside it. `None` while the thread is not there, which says nothing about a card.
+    pub(crate) fn card_items(&self) -> Option<impl Iterator<Item = &Arc<Item>>> {
+        let thread = self.thread()?;
+        let side = match self.surface() {
+            Some(Surface::Side(side)) if self.has_panel() => self.side_chat(side),
+            _ => None,
+        };
+        let side = side.and_then(|chat| chat.view.as_ref());
+        let side = side.into_iter().flat_map(|view| view.items.iter());
+        Some(thread.items.iter().chain(side))
+    }
+
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
         let view = self.side_chat(thread).and_then(|chat| chat.view.as_ref());
         view.into_iter()
@@ -544,6 +570,8 @@ impl Main {
         });
         let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
         if followed != shown {
+            // Out of sight, a key is not left in the clear.
+            self.hide_keys();
             if let Some((number, _)) = self.forks.side.following.take() {
                 self.unfollow(number);
             }
@@ -551,6 +579,8 @@ impl Main {
                 self.follow_side(thread.clone());
             }
         }
+        // A side chat's cards are answered where it is shown; one that went takes what was typed.
+        self.keep_cards();
         let Some(thread) = shown else { return };
         self.settle_side_ask(&thread);
         let asks = { self.view.shell.thread(&thread) }
@@ -581,7 +611,7 @@ impl Main {
         let payload = json!({
             "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": true,
         });
-        let follow = Follow::always("orchestration.subscribeThread", payload);
+        let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let heard = thread.clone();
         let number = self.follow(follow, move |main, news| main.side_news(&heard, news));
         self.forks.side.following = Some((number, thread));
@@ -609,8 +639,13 @@ impl Main {
             }
             News::Ended(refusal) => {
                 if let Some(refusal) = refusal {
-                    chat.fold.set_problem(refusal.text);
-                    chat.view = Some(chat.fold.view());
+                    // What was read stays on the screen, also until it is read again.
+                    if let Some(view) = &mut chat.view {
+                        view.problem = Some(refusal.text);
+                    } else {
+                        chat.fold.set_problem(refusal.text);
+                        chat.view = Some(chat.fold.view());
+                    }
                 }
             }
         }

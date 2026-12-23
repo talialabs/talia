@@ -8,6 +8,7 @@
 //! The program says once, at its start, what the environment holds
 //! ([`install`]). Without that, everything goes direct.
 
+mod direct;
 mod proxies;
 mod route;
 
@@ -24,6 +25,7 @@ use hyper_util::client::legacy::connect::Connect;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use rustls::ClientConfig;
 
+pub use direct::{Direct, Lookup, direct_client};
 pub use proxies::{Proxies, asked_by_option};
 pub use route::{Route, Stream};
 

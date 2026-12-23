@@ -282,6 +282,14 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// As `workspace_root`, also for a deleted project: a thread that is left in
+    /// one still works in its folder.
+    async fn workspace_root_also_deleted(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Option<String>, Cause> {
+        self.workspace_root(project_id).await
+    }
     /// Whether a project that was not deleted has `root` as its folder
     /// (`findActiveByWorkspaceRoot`), written as it is stored.
     async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
