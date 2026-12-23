@@ -113,7 +113,7 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 pub fn host() -> Host<App> {
     let home = home();
     let downloads = Some(home.join("Downloads"));
-    host_in(Store::in_home(&home), clock, downloads, true)
+    host_in(Store::of_user(&home), clock, downloads, true)
 }
 
 /// The app with another home and another clock.

@@ -23,6 +23,7 @@ mod forks;
 mod issue_links;
 mod issues;
 mod keyboard;
+mod keychain;
 mod keys;
 mod machines;
 mod pages;

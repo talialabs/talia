@@ -67,6 +67,21 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 - Approvals, questions and the output of an open row are there, with these differences: what the web keeps under "More" stands in the row of buttons; struck-through text in output is not drawn; a changed file's diff opens in its row, the web opens its panel; the approval of a push hook, "Why am I being asked this?" and previews of a question's choices are not built; output cannot be dragged larger.
 - Code is highlighted by Rune, which knows fewer kinds of words than the web app's highlighter: `self` and constants take the colour of numbers.
 
+## The Keychain
+
+Only a Mac app signed with talia's Developer ID keeps its tokens in the login Keychain (service `dev.talialabs.talia.native`, one entry a server, named by its id and address). Every other build keeps them in `sessions.json`, readable by its owner. The app looks at its own signature (`client/src/store.rs`), and where that fails it makes no Keychain call at all. **The team id is not known yet:** until it is written into `TEAM` there, no build uses the Keychain.
+
+`cargo test` uses a vault in memory. Nothing has run against a real Keychain. **The user's checks**, on a signed app, in a macOS account made for this (not the one in daily use):
+
+1. Install signed build 1 and pair two servers. `sessions.json` has empty tokens; Keychain Access shows two entries in "login", with only talia under Access Control.
+2. Restart, then install signed build 2: no question from the system either time.
+3. Lock the login keychain, start, wait, press Deny: the window still moves, the message names the Keychain, "Try again" works after unlocking.
+4. Press Deny while pairing, switching and removing: nothing is lost and the list is true.
+5. Start an ad-hoc build on the same home: no question, "Its token is in the Keychain of the signed talia." The signed one opens both again.
+6. Remove both servers: no entry of `dev.talialabs.talia.native` is left.
+7. Start with an old `session.json`: the token moves and the old file goes.
+8. With a temporary `HOME` an ad-hoc build makes no Keychain call. (A temporary `HOME` alone is not known to move a signed app's Keychain.)
+
 ## Missing, in pieces for one worker each
 
 1. A new thread: project picker, branch or worktree, first message.
@@ -74,7 +89,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 3. Sent pictures shown in the conversation; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
 5. The sidebar's rest: settle, rename, archive, snooze, pins, groups, keyboard.
-6. The Keychain without a question after each new build: that needs a signed app (an ad-hoc signature is another app to the Keychain each time).
+6. The Keychain in use: a Developer ID certificate, its team id in `TEAM`, and the checks above.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 
 Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.

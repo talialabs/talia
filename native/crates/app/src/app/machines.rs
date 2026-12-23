@@ -5,7 +5,7 @@
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::time::Millis;
-use talia_native_client::{Machine, Session};
+use talia_native_client::{Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
 use crate::thread::SCROLL;
@@ -29,9 +29,21 @@ pub struct State {
     pub current: Option<String>,
     /// The other servers that were opened since the start.
     parked: Vec<(String, Box<Main>)>,
+    /// Counts what was chosen to be shown: an answer that comes after a later choice changes
+    /// nothing on the screen.
+    pub(super) turn: u64,
+    /// A server that was paired and not saved: its code is used up, so its session is held to be
+    /// saved again.
+    unkept: Option<Session>,
 }
 
 impl State {
+    /// A server waits to be saved again.
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.unkept.is_some()
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {
@@ -52,7 +64,19 @@ impl State {
 
 impl App {
     pub(super) fn read_machines(&mut self) {
-        self.machines.known = self.store.machines();
+        let mut known = self.store.machines();
+        // It is listed also while the store does not have it.
+        if let Some(session) = &self.machines.unkept
+            && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)
+        {
+            known.push(Machine {
+                environment_id: session.environment_id.clone(),
+                label: session.label.clone(),
+                origin: session.origin.clone(),
+                current: false,
+            });
+        }
+        self.machines.known = known;
     }
 
     pub fn toggle_machines(&mut self) {
@@ -81,11 +105,17 @@ impl App {
     }
 
     /// Shows the server of this session, as it was left or connecting anew.
-    fn show_machine(&mut self, session: Session, tx: &mut Tx) {
-        let id = session.environment_id.clone();
-        let Some(mut main) = self.machines.take(&id) else {
+    pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
+        if !self.show_parked(&session.environment_id, tx) {
             self.enter(session);
-            return;
+        }
+    }
+
+    /// Shows a server that was opened before, as it was left. False when it was not: then only its
+    /// session can show it. It needs no token, so none is asked for.
+    fn show_parked(&mut self, environment_id: &str, tx: Option<&mut Tx>) -> bool {
+        let Some(mut main) = self.machines.take(environment_id) else {
+            return false;
         };
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
@@ -96,28 +126,88 @@ impl App {
         }
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
-        self.machines.current = Some(id);
+        self.machines.current = Some(environment_id.to_owned());
         // What came in meanwhile is at the end.
-        tx.settle();
-        tx.scroll_to_bottom_instant(SCROLL);
-        crate::composer::focus(tx);
+        if let Some(tx) = tx {
+            tx.settle();
+            tx.scroll_to_bottom_instant(SCROLL);
+            crate::composer::focus(tx);
+        }
+        true
     }
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.open = false;
         self.machines.removing = None;
+        self.machines.turn += 1;
+        let turn = self.machines.turn;
+        let id = environment_id.to_owned();
         if self.machines.current.as_deref() == Some(environment_id) {
+            // A switch that is not answered yet would else be what is remembered.
+            if self.store.asks() {
+                self.keep(Some(tx), move |store| store.choose(&id), |_, _, _| ());
+            }
             return;
         }
-        match self.store.switch(environment_id) {
-            Ok(Some(session)) => {
-                self.park();
-                self.show_machine(session, tx);
-                self.read_machines();
-            }
-            Ok(None) => self.read_machines(),
-            Err(error) => self.say(format!("Could not switch: {error}")),
+        if self.machines.parked(environment_id).is_some() {
+            self.park();
+            self.show_parked(environment_id, Some(&mut *tx));
+            // Which one is shown is remembered for the next start.
+            self.keep(
+                Some(tx),
+                move |store| store.choose(&id),
+                |app, chosen, _| {
+                    if let Err(error) = chosen {
+                        app.say(format!("Could not switch: {error}"));
+                    }
+                    app.read_machines();
+                },
+            );
+            return;
         }
+        self.keep(
+            Some(tx),
+            move |store| store.switch(&id),
+            move |app, opened, tx| {
+                if app.machines.turn != turn {
+                    return;
+                }
+                match opened {
+                    Ok(Some(opened)) => {
+                        app.park();
+                        app.show_opened(opened, tx);
+                        app.read_machines();
+                    }
+                    Ok(None) => app.read_machines(),
+                    Err(error) => app.say(format!("Could not switch: {error}")),
+                }
+            },
+        );
+    }
+
+    /// Asks once more for the token of a server that could not be opened.
+    pub fn try_again(&mut self, environment_id: &str, tx: &mut Tx) {
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            pairing.phase = Phase::Opening;
+        }
+        self.machines.turn += 1;
+        let turn = self.machines.turn;
+        let id = environment_id.to_owned();
+        self.keep(
+            Some(tx),
+            move |store| store.open(&id),
+            move |app, opened, tx| {
+                if app.machines.turn != turn {
+                    return;
+                }
+                if let Some(opened) = opened {
+                    app.show_opened(opened, tx);
+                } else if let Screen::Pairing(pairing) = &mut app.screen {
+                    pairing.phase = Phase::default();
+                }
+                app.read_machines();
+            },
+        );
     }
 
     /// The pairing screen, from which one can go back: for another server, or for the shown one
@@ -125,6 +215,7 @@ impl App {
     pub fn add_machine(&mut self) {
         self.machines.open = false;
         self.machines.removing = None;
+        self.machines.turn += 1;
         self.read_machines();
         self.park();
         self.screen = Screen::Pairing(Box::default());
@@ -133,33 +224,75 @@ impl App {
 
     /// From the pairing screen to the server that was shown before it.
     pub fn leave_pairing(&mut self, tx: &mut Tx) {
-        if let Some(session) = self.store.load() {
-            self.show_machine(session, tx);
+        self.machines.turn += 1;
+        let turn = self.machines.turn;
+        let current = { self.store.machines().into_iter() }.find(|machine| machine.current);
+        if current.is_some_and(|one| self.show_parked(&one.environment_id, Some(&mut *tx))) {
+            return;
         }
+        self.keep(Some(tx), Store::current, move |app, opened, tx| {
+            if let Some(opened) = opened
+                && app.machines.turn == turn
+            {
+                app.show_opened(opened, tx);
+            }
+        });
     }
 
     /// Keeps a new session and shows its server, with what was written there before.
     pub(super) fn take_session(&mut self, session: Session) {
         let origin = session.origin.clone();
-        let kept = self.store.save(&session);
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
         let old = self.machines.take(&id);
-        self.enter(session);
-        self.read_machines();
-        let Some(main) = self.main_mut() else {
-            self.machines.parked.extend(old.map(|old| (id, old)));
-            return;
-        };
-        if let Some(old) = old {
-            let moved = old.origin != origin;
-            main.take_over(*old);
-            if moved {
-                main.hold_launches();
+        self.machines.turn += 1;
+        self.enter(session.clone());
+        match (self.main_mut(), old) {
+            (Some(main), Some(old)) => {
+                let moved = old.origin != origin;
+                main.take_over(*old);
+                if moved {
+                    main.hold_launches();
+                }
             }
+            (None, Some(old)) => self.machines.parked.push((id, old)),
+            (_, None) => {}
         }
-        if let Err(error) = kept {
-            main.notice = Some(format!("You will have to pair again: {error}"));
+        self.save(session);
+    }
+
+    /// Keeps a session. One that is not taken is held, to be saved again.
+    fn save(&mut self, session: Session) {
+        if { self.machines.unkept.as_ref() }
+            .is_some_and(|held| held.environment_id == session.environment_id)
+        {
+            self.machines.unkept = None;
+        }
+        // The one that is shown stays the current one, also when another was saved.
+        let shown = { self.machines.current.clone() }.filter(|id| *id != session.environment_id);
+        let held = session.clone();
+        self.keep(
+            None,
+            move |store| {
+                store.save(&session)?;
+                if let Some(shown) = shown {
+                    store.choose(&shown)?;
+                }
+                Ok::<_, std::io::Error>(())
+            },
+            move |app, kept, _| {
+                if let Err(error) = kept {
+                    app.machines.unkept = Some(held);
+                    app.say(format!("You will have to pair again: {error}"));
+                }
+                app.read_machines();
+            },
+        );
+    }
+
+    pub fn save_again(&mut self) {
+        if let Some(session) = self.machines.unkept.take() {
+            self.save(session);
         }
     }
 
@@ -204,23 +337,54 @@ impl App {
     /// Forgets the server and its token on this device.
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
-        if let Err(error) = self.store.remove(environment_id) {
-            self.say(format!("Could not remove it: {error}"));
-            return;
+        let id = environment_id.to_owned();
+        let removed = id.clone();
+        self.keep(
+            Some(tx),
+            move |store| store.remove(&removed),
+            move |app, result, tx| {
+                if let Err(error) = result {
+                    app.say(format!("Could not remove it: {error}"));
+                    app.read_machines();
+                    return;
+                }
+                app.forget(&id, tx);
+            },
+        );
+    }
+
+    /// Lets go of a server that was removed.
+    fn forget(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+        if { self.machines.unkept.as_ref() }
+            .is_some_and(|held| held.environment_id == environment_id)
+        {
+            self.machines.unkept = None;
         }
         drop(self.machines.take(environment_id));
-        if self.machines.current.as_deref() == Some(environment_id) {
+        let shown = self.machines.current.as_deref() == Some(environment_id);
+        let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
+            if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
+        if shown || asked_about {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
             self.tell_menu_bar();
-            self.leave_pairing(tx);
+            if let Some(tx) = tx {
+                self.leave_pairing(tx);
+            }
         }
         self.read_machines();
     }
 
+    /// Where something went wrong: on the thread's screen, or under the reason a server could not
+    /// be opened.
     fn say(&mut self, notice: String) {
-        if let Some(main) = self.main_mut() {
-            main.notice = Some(notice);
+        match &mut self.screen {
+            Screen::Main(main) => main.notice = Some(notice),
+            Screen::Pairing(pairing) => {
+                if let Phase::Unopened { words, .. } = &mut pairing.phase {
+                    *words = notice;
+                }
+            }
         }
     }
 
@@ -311,7 +475,6 @@ impl Main {
 #[cfg(test)]
 mod tests {
     use rune::TextEdit;
-    use talia_native_client::Store;
 
     use super::*;
     use crate::app::Ask;

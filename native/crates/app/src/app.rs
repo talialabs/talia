@@ -20,6 +20,7 @@ pub mod forks;
 mod going;
 pub mod issue_links;
 pub mod issues;
+mod keeping;
 pub mod keyboard;
 pub mod machines;
 mod message;
@@ -56,7 +57,7 @@ use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
-use talia_native_client::{Action, Client, Event, Session, Store, View};
+use talia_native_client::{Action, Client, Event, Opened, Session, Store, View};
 
 use crate::field::Field;
 use crate::look::Look;
@@ -90,6 +91,8 @@ pub struct App {
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
+    /// Where the store is called when it may wait for the user. None until it first is.
+    keeper: Option<keeping::Keeper>,
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
@@ -116,6 +119,14 @@ pub enum Phase {
     Editing,
     /// The server is asked.
     Asking,
+    /// The token of a saved server is being fetched.
+    Opening,
+    /// A paired server that cannot be opened now, and why.
+    Unopened {
+        environment_id: String,
+        label: String,
+        words: String,
+    },
     Refused(String),
     /// The server says it is one that is saved with the address `was`.
     Replace {
@@ -321,6 +332,7 @@ impl App {
             now: clock(),
             clock,
             store,
+            keeper: None,
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
@@ -364,10 +376,42 @@ impl App {
 
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
-        if let Some(session) = self.store.load() {
-            self.enter(session);
-        }
         self.read_machines();
+        if self.store.asks()
+            && !self.machines.known.is_empty()
+            && let Screen::Pairing(pairing) = &mut self.screen
+        {
+            pairing.phase = Phase::Opening;
+        }
+        let turn = self.machines.turn;
+        self.keep(None, Store::current, move |app, opened, tx| {
+            if let Some(opened) = opened
+                && app.machines.turn == turn
+            {
+                app.show_opened(opened, tx);
+            }
+        });
+        // One that cannot be moved now is tried again at the next start.
+        self.keep(None, Store::settle, |app, _, _| app.read_machines());
+    }
+
+    /// Shows a paired server, or why it cannot be opened.
+    fn show_opened(&mut self, opened: Opened, tx: Option<&mut Tx>) {
+        match opened {
+            Ok(session) => self.show_machine(session, tx),
+            Err(unopened) => {
+                self.machines.current = None;
+                self.screen = Screen::Pairing(Box::new(Pairing {
+                    phase: Phase::Unopened {
+                        environment_id: unopened.environment_id,
+                        label: unopened.label,
+                        words: unopened.why.to_string(),
+                    },
+                    ..Pairing::default()
+                }));
+                self.tell_menu_bar();
+            }
+        }
     }
 
     fn enter(&mut self, session: Session) {
@@ -412,6 +456,8 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
+        // A server that was being opened does not take the screen from this.
+        self.machines.turn += 1;
         // While the question stands the code is used up: asking again would throw it away.
         if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
@@ -485,7 +531,8 @@ pub fn setup(app: &mut App, waker: Waker) {
 
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = app.take_pairing();
+    let mut changed = app.hear_keeper(tx);
+    changed |= app.take_pairing();
     changed |= app.hear_parked();
     if let Some(main) = app.main_mut() {
         changed |= main.take_news(tx);

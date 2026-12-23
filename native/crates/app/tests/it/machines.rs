@@ -18,7 +18,7 @@ use crate::server::{now, until};
 use crate::{FRAME, enter, scene, settle};
 
 /// The open thread of the shown server.
-fn open(runtime: &Runtime<App>) -> Option<&str> {
+pub(crate) fn open(runtime: &Runtime<App>) -> Option<&str> {
     let main = runtime.state.main()?;
     main.thread().map(|thread| thread.id.as_str())
 }
@@ -187,7 +187,7 @@ fn read() {
 }
 
 /// A real server with two threads, and what pairs with it.
-fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<String>) {
+pub(crate) fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<String>) {
     tokio.block_on(async {
         let server = Server::start(home, 0).await;
         let session = server.pair().await;
@@ -203,7 +203,7 @@ fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<Strin
 }
 
 /// Opens a thread of the shown server and waits for it.
-fn show(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn show(runtime: &mut Runtime<App>, thread: &str) {
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
             main.open_thread(thread);

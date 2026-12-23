@@ -1,8 +1,19 @@
 //! The sessions on disk: one file with every paired server, readable by its owner alone. All that
 //! keeps a token is here.
+//!
+//! In the app a person runs on a Mac ([`Store::of_user`]), when that app is signed with talia's
+//! Developer ID, the tokens are in the login Keychain and the file has an empty one in their place.
+//! An empty token in the file always means "in the Keychain": no session is given out, and nothing
+//! is connected to, without one ([`Locked`] says why). A token is kept under the server's id and
+//! address, so that an address changed in the file finds none. Which entries were made from this
+//! folder is written down before each is made, so that one left over is found, and nothing else is
+//! ever removed. Every change holds a lock on the folder, so that two running apps take turns.
+//!
+//! A call of a store with a Keychain ([`Store::asks`]) may wait for the user to answer the system.
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -54,9 +65,56 @@ impl Sessions {
     }
 }
 
+/// Keeps tokens somewhere else than the file. Every call may wait for the user.
+pub trait Vault: std::fmt::Debug + Send + Sync {
+    /// None when nothing is kept under this name.
+    ///
+    /// # Errors
+    /// When it cannot be read: refused, or locked.
+    fn get(&self, account: &str) -> io::Result<Option<String>>;
+    /// # Errors
+    /// When it is not taken.
+    fn set(&self, account: &str, token: &str) -> io::Result<()>;
+    /// Nothing to delete is no error.
+    ///
+    /// # Errors
+    /// When what is there is not given up.
+    fn delete(&self, account: &str) -> io::Result<()>;
+}
+
+/// The name a server's token is kept under.
+fn account(environment_id: &str, origin: &str) -> String {
+    format!("{environment_id} {origin}")
+}
+
+/// Why a paired server's token cannot be had. The server stays listed.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Locked {
+    #[error("The Keychain did not give the token: {0}")]
+    Refused(String),
+    /// This app keeps no tokens in a Keychain, and the file says the token is in one.
+    #[error("Its token is in the Keychain of the signed talia.")]
+    ElsewhereKept,
+    #[error("Its token is not in the Keychain any more. Pair it again.")]
+    Gone,
+}
+
+/// A paired server that cannot be opened now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unopened {
+    pub environment_id: String,
+    pub label: String,
+    pub why: Locked,
+}
+
+/// A paired server: with its token, or why not.
+pub type Opened = Result<Session, Unopened>;
+
 #[derive(Clone, Debug)]
 pub struct Store {
     folder: PathBuf,
+    /// Where the tokens are, if not in the file.
+    vault: Option<Arc<dyn Vault>>,
 }
 
 impl Store {
@@ -64,6 +122,7 @@ impl Store {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
+            vault: None,
         }
     }
 
@@ -75,6 +134,123 @@ impl Store {
         } else {
             home.join(".local/share/talia-desktop")
         })
+    }
+
+    /// The store of the app a person runs: [`Store::in_home`], with the tokens in the Keychain
+    /// where this program is talia as signed for its users. Tests and pictures use the others, so
+    /// that they leave no trace there.
+    #[must_use]
+    pub fn of_user(home: &Path) -> Self {
+        Self::for_app(home, signed_by_developer(), system_vault)
+    }
+
+    /// The vault is only asked for by a program that may use it.
+    fn for_app(home: &Path, signed: bool, vault: fn() -> Option<Arc<dyn Vault>>) -> Self {
+        Self {
+            vault: signed.then(vault).flatten(),
+            ..Self::in_home(home)
+        }
+    }
+
+    /// The same store with its tokens in a vault of a test's own.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn kept_in(mut self, vault: Arc<dyn Vault>) -> Self {
+        self.vault = Some(vault);
+        self
+    }
+
+    /// Whether a call may have to wait for the user: such calls do not belong on a thread that
+    /// draws.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.vault.is_some()
+    }
+
+    /// Held while something is changed, against another running app. Freed when dropped. Never
+    /// taken twice by one call: the second would wait for the first.
+    fn lock(&self) -> io::Result<std::fs::File> {
+        self.make_folder()?;
+        let mut options = std::fs::File::options();
+        options.create(true).truncate(false).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let file = options.open(self.folder.join("lock"))?;
+        file.lock()?;
+        Ok(file)
+    }
+
+    /// The accounts of the vault entries that were made from this folder.
+    fn made(&self) -> Vec<String> {
+        let bytes = std::fs::read(self.folder.join(MADE)).ok();
+        bytes
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn write_made(&self, made: &[String]) -> io::Result<()> {
+        let file = self.folder.join(MADE);
+        if made.is_empty() {
+            return remove(&file);
+        }
+        let new = beside(&file, "new");
+        remove(&new)?;
+        write_private(&new, &serde_json::to_value(made)?)?;
+        std::fs::rename(new, file)
+    }
+
+    /// Writes down that there may be an entry, then makes it.
+    fn put(&self, vault: &dyn Vault, account: &str, token: &str) -> io::Result<()> {
+        let mut made = self.made();
+        if !made.iter().any(|one| one == account) {
+            made.push(account.to_owned());
+            self.write_made(&made)?;
+        }
+        vault.set(account, token)
+    }
+
+    /// Removes an entry, and then the note of it.
+    fn drop_entry(&self, vault: &dyn Vault, account: &str) -> io::Result<()> {
+        vault.delete(account)?;
+        let mut made = self.made();
+        let before = made.len();
+        made.retain(|one| one != account);
+        if made.len() < before {
+            self.write_made(&made)?;
+        }
+        Ok(())
+    }
+
+    /// The four files a server can be named in.
+    fn files(&self) -> [PathBuf; 4] {
+        [
+            beside(&self.file(), "bad"),
+            beside(&self.old_file(), "bad"),
+            self.file(),
+            self.old_file(),
+        ]
+    }
+
+    /// Every account a file names, also in an entry that cannot be read as a session. None when a
+    /// file cannot be taken apart: then nothing is known to be left over.
+    fn named(&self) -> io::Result<Option<Vec<String>>> {
+        let mut named = Vec::new();
+        for file in self.files() {
+            let Some(bytes) = bytes_of(&file)? else {
+                continue;
+            };
+            if serde_json::from_slice::<serde_json::Value>(&bytes).is_err() {
+                return Ok(None);
+            }
+            for entry in entries(&bytes) {
+                if let (Some(id), Some(origin)) =
+                    (entry["environmentId"].as_str(), entry["origin"].as_str())
+                {
+                    named.push(account(id, origin));
+                }
+            }
+        }
+        Ok(Some(named))
     }
 
     /// Where this app keeps what is its own.
@@ -126,7 +302,19 @@ impl Store {
 
     /// Writes the new file whole before the old one goes. `set_aside` keeps a copy of a file of
     /// which not all could be understood.
-    fn write(&self, all: &Sessions, set_aside: bool) -> io::Result<()> {
+    fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
+        if let Some(vault) = &self.vault {
+            for session in &mut all.sessions {
+                if session.token.is_empty() {
+                    continue;
+                }
+                // One that cannot be moved stays in the file rather than be lost.
+                let account = account(&session.environment_id, &session.origin);
+                if self.put(&**vault, &account, &session.token).is_ok() {
+                    session.token.clear();
+                }
+            }
+        }
         // What an interrupted write of this or an older version left holds tokens.
         let new = beside(&self.file(), "new");
         remove(&new)?;
@@ -136,13 +324,11 @@ impl Store {
         let empty = all.sessions.is_empty();
         if !empty {
             self.make_folder()?;
-            write_private(&new, &serde_json::to_value(all)?)?;
+            write_private(&new, &serde_json::to_value(&*all)?)?;
         }
-        // A copy: the file stays where it is until the new one takes its place.
+        // Beside: the file stays where it is until the new one takes its place.
         if let Some(file) = lossy {
-            let bad = beside(&file, "bad");
-            remove(&bad)?;
-            copy_private(&file, &bad)?;
+            keep_aside(&file)?;
         }
         if empty {
             // The older file first: were it left alone, it would count again.
@@ -187,10 +373,46 @@ impl Store {
         remove(&old_bad)
     }
 
-    /// The session of the server that was shown last.
+    /// The session of the server that was shown last, if its token can be had.
     #[must_use]
     pub fn load(&self) -> Option<Session> {
-        self.read().ok()?.current().cloned()
+        self.current().and_then(Result::ok)
+    }
+
+    /// The server that was shown last.
+    #[must_use]
+    pub fn current(&self) -> Option<Opened> {
+        let all = self.read().ok()?;
+        Some(self.opened(all.current()?.clone()))
+    }
+
+    /// A paired server, with its token.
+    #[must_use]
+    pub fn open(&self, environment_id: &str) -> Option<Opened> {
+        let mut known = self.read().ok()?.sessions.into_iter();
+        let session = known.find(|session| session.environment_id == environment_id)?;
+        Some(self.opened(session))
+    }
+
+    fn opened(&self, mut session: Session) -> Opened {
+        if !session.token.is_empty() {
+            return Ok(session);
+        }
+        let account = account(&session.environment_id, &session.origin);
+        let why = match self.vault.as_ref().map(|vault| vault.get(&account)) {
+            None => Locked::ElsewhereKept,
+            Some(Ok(Some(token))) if !token.is_empty() => {
+                session.token = token;
+                return Ok(session);
+            }
+            Some(Ok(_)) => Locked::Gone,
+            Some(Err(error)) => Locked::Refused(error.to_string()),
+        };
+        Err(Unopened {
+            environment_id: session.environment_id,
+            label: session.label,
+            why,
+        })
     }
 
     /// Every paired server, in the order they were paired.
@@ -208,35 +430,107 @@ impl Store {
             .collect()
     }
 
-    /// Adds a server, or replaces what there was of it, and makes it the current one.
+    /// Adds a server, or replaces what there was of it, and makes it the current one. When that
+    /// fails, what was kept of the server before is as it was.
     ///
     /// # Errors
-    /// When the file cannot be read or written.
+    /// When the file cannot be read or written, or the vault does not take the token.
     pub fn save(&self, session: &Session) -> io::Result<()> {
-        let mut all = self.read()?;
-        let mut known = all.sessions.iter_mut();
-        match known.find(|known| known.environment_id == session.environment_id) {
-            Some(known) => known.clone_from(session),
-            None => all.sessions.push(session.clone()),
-        }
-        all.current.clone_from(&session.environment_id);
-        self.write(&all, true)
-    }
-
-    /// Makes a paired server the current one and gives its session.
-    ///
-    /// # Errors
-    /// When the file cannot be read or written.
-    pub fn switch(&self, environment_id: &str) -> io::Result<Option<Session>> {
+        let _lock = self.lock()?;
         let mut all = self.read()?;
         let mut known = all.sessions.iter();
-        let Some(session) = known.find(|session| session.environment_id == environment_id) else {
-            return Ok(None);
-        };
-        let session = session.clone();
+        let before = known
+            .find(|known| known.environment_id == session.environment_id)
+            .map(|known| account(&known.environment_id, &known.origin));
+        let new = account(&session.environment_id, &session.origin);
+        let mut kept = session.clone();
+        // What was under the new name, to put back if the file is not written.
+        let mut was = None;
+        if let Some(vault) = &self.vault {
+            was = Some(vault.get(&new));
+            self.put(&**vault, &new, &session.token)?;
+            kept.token.clear();
+        }
+        let mut known = all.sessions.iter_mut();
+        match known.find(|known| known.environment_id == session.environment_id) {
+            Some(known) => *known = kept,
+            None => all.sessions.push(kept),
+        }
         all.current.clone_from(&session.environment_id);
-        self.write(&all, true)?;
-        Ok(Some(session))
+        let written = self.write(&mut all, true);
+        if let Some(vault) = &self.vault {
+            match (&written, was) {
+                // The old address goes once the file names the new one. One that is not given up
+                // now is left over, and goes at a later start.
+                (Ok(()), _) => {
+                    if let Some(before) = before.filter(|before| *before != new) {
+                        let _ = self.drop_entry(&**vault, &before);
+                    }
+                }
+                (Err(_), Some(Ok(Some(was)))) => {
+                    let _ = vault.set(&new, &was);
+                }
+                (Err(_), Some(Ok(None))) => {
+                    let _ = self.drop_entry(&**vault, &new);
+                }
+                // What was there is not known: the new token, which is good, stays.
+                (Err(_), _) => {}
+            }
+        }
+        written
+    }
+
+    /// Makes a paired server the current one. False when there is none of this id.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn choose(&self, environment_id: &str) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let mut known = all.sessions.iter();
+        if !known.any(|session| session.environment_id == environment_id) {
+            return Ok(false);
+        }
+        environment_id.clone_into(&mut all.current);
+        self.write(&mut all, true)?;
+        Ok(true)
+    }
+
+    /// [`Store::choose`], then [`Store::open`].
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn switch(&self, environment_id: &str) -> io::Result<Option<Opened>> {
+        let chosen = self.choose(environment_id)?;
+        Ok(if chosen {
+            self.open(environment_id)
+        } else {
+            None
+        })
+    }
+
+    /// After a start: moves what is still in the file to the vault, and removes the entries made
+    /// from this folder that no file names any more.
+    ///
+    /// # Errors
+    /// When the files cannot be read or written.
+    pub fn settle(&self) -> io::Result<()> {
+        let Some(vault) = &self.vault else {
+            return Ok(());
+        };
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        if { all.sessions.iter() }.any(|session| !session.token.is_empty()) {
+            self.write(&mut all, true)?;
+        }
+        if let Some(named) = self.named()? {
+            for account in self.made() {
+                if !named.contains(&account) {
+                    let _ = self.drop_entry(&**vault, &account);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Where a server of this session's id is saved, when that is another address. Whoever answers
@@ -251,17 +545,55 @@ impl Store {
     /// Forgets a paired server and its token.
     ///
     /// # Errors
-    /// When the file cannot be read or written.
+    /// When the file cannot be read or written, when the vault does not give the token up, or when
+    /// it is in a Keychain that this app does not use.
     pub fn remove(&self, environment_id: &str) -> io::Result<()> {
+        let _lock = self.lock()?;
         let mut all = self.read()?;
+        // Of every entry of this server, also of one that cannot be read as a session.
+        let mut theirs = Vec::new();
+        for file in self.files() {
+            let Some(bytes) = bytes_of(&file)? else {
+                continue;
+            };
+            theirs.extend(
+                { entries(&bytes).into_iter() }
+                    .filter(|entry| entry["environmentId"].as_str() == Some(environment_id)),
+            );
+        }
+        match &self.vault {
+            None if theirs
+                .iter()
+                .any(|entry| entry["token"].as_str() == Some("")) =>
+            {
+                return Err(io::Error::other(
+                    "Its token is in the Keychain of the signed talia: remove it there.",
+                ));
+            }
+            None => {}
+            Some(vault) => {
+                for origin in theirs.iter().filter_map(|entry| entry["origin"].as_str()) {
+                    self.drop_entry(&**vault, &account(environment_id, origin))?;
+                }
+            }
+        }
         { &mut all.sessions }.retain(|session| session.environment_id != environment_id);
         if all.current == environment_id {
             let first = all.sessions.first();
             all.current = first.map_or_else(String::new, |session| session.environment_id.clone());
         }
         // First, so that no copy with the token outlives the server in the list.
-        self.set_aside_without(environment_id)?;
-        self.write(&all, false)?;
+        let written = self
+            .set_aside_without(environment_id)
+            .and_then(|()| self.write(&mut all, false));
+        written.map_err(|error| {
+            if self.vault.is_some() {
+                let words = format!("Its token is gone, remove it again: {error}");
+                io::Error::other(words)
+            } else {
+                error
+            }
+        })?;
         // A filter left behind does no harm.
         let _ = self.keep_project_scope(environment_id, &[]);
         Ok(())
@@ -333,6 +665,27 @@ fn write_private(file: &Path, value: &serde_json::Value) -> io::Result<()> {
     to.sync_all()
 }
 
+/// Beside a file of which not all can be understood: what was not, without the sessions that
+/// were, so that no token that is moved or removed lives on there. A file that cannot be taken
+/// apart is kept whole.
+fn keep_aside(file: &Path) -> io::Result<()> {
+    let bytes = std::fs::read(file)?;
+    let bad = beside(file, "bad");
+    let new = beside(&bad, "new");
+    remove(&new)?;
+    let listed = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .is_ok_and(|value| value["sessions"].is_array());
+    if listed {
+        let unread: Vec<_> = { entries(&bytes).into_iter() }
+            .filter(|entry| serde_json::from_value::<Session>(entry.clone()).is_err())
+            .collect();
+        write_private(&new, &serde_json::json!({ "sessions": unread }))?;
+    } else {
+        copy_private(file, &new)?;
+    }
+    std::fs::rename(new, bad)
+}
+
 fn copy_private(file: &Path, copy: &Path) -> io::Result<()> {
     let bytes = std::fs::read(file)?;
     let mut to = private(copy)?;
@@ -373,8 +726,131 @@ fn remove(file: &Path) -> io::Result<()> {
     }
 }
 
+/// The vault entries made from this folder.
+const MADE: &str = "keychain-entries";
+
+/// The Developer ID team whose talia may use the Keychain. It is not known yet: until it is
+/// written here, no build does.
+#[cfg_attr(
+    not(any(test, target_os = "macos")),
+    expect(dead_code, reason = "a Mac's")
+)]
+const TEAM: &str = "";
+
+/// What a program's signature has to satisfy to use the Keychain: signed by Apple's chain with a
+/// Developer ID certificate of this team, under talia's identifier. A development certificate, an
+/// ad-hoc signature or none does not, and the Keychain would ask about such a program again after
+/// each build. None for what is not a team id.
+#[cfg_attr(
+    not(any(test, target_os = "macos")),
+    expect(dead_code, reason = "a Mac's")
+)]
+fn requirement(team: &str) -> Option<String> {
+    let named = team.len() == 10 && { team.bytes() }
+        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit());
+    named.then(|| {
+        format!(
+            "anchor apple generic and identifier \"dev.talialabs.talia.native\" \
+             and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
+             and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
+             and certificate leaf[subject.OU] = \"{team}\""
+        )
+    })
+}
+
+/// The system's codes after which there is nothing to delete: no such entry, no such keychain, no
+/// default one.
+#[cfg_attr(
+    not(any(test, target_os = "macos")),
+    expect(dead_code, reason = "a Mac's")
+)]
+const fn nothing_there(code: i32) -> bool {
+    matches!(code, -25_300 | -25_294 | -25_307)
+}
+
+/// Any failure counts as no: then the Keychain is not called at all.
+#[cfg(target_os = "macos")]
+fn signed_by_developer() -> bool {
+    use security_framework::os::macos::code_signing::{Flags, SecCode, SecRequirement};
+
+    let Some(requirement) = requirement(TEAM) else {
+        return false;
+    };
+    let Ok(requirement) = requirement.parse::<SecRequirement>() else {
+        return false;
+    };
+    SecCode::for_self(Flags::NONE)
+        .and_then(|code| code.check_validity(Flags::NONE, &requirement))
+        .is_ok()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn signed_by_developer() -> bool {
+    false
+}
+
+/// The login Keychain: one generic password a server.
+#[cfg(target_os = "macos")]
+mod keychain {
+    use std::io;
+
+    use security_framework::passwords::{
+        delete_generic_password, get_generic_password, set_generic_password,
+    };
+
+    use super::nothing_there;
+
+    const SERVICE: &str = "dev.talialabs.talia.native";
+    /// `errSecItemNotFound`.
+    const NOT_FOUND: i32 = -25_300;
+
+    #[derive(Debug)]
+    pub(super) struct Keychain;
+
+    fn failed(error: &security_framework::base::Error) -> io::Error {
+        io::Error::other(error.to_string())
+    }
+
+    impl super::Vault for Keychain {
+        fn get(&self, account: &str) -> io::Result<Option<String>> {
+            match get_generic_password(SERVICE, account) {
+                // Not the error of the conversion, which would carry the token's bytes.
+                Ok(bytes) => String::from_utf8(bytes)
+                    .map(Some)
+                    .map_err(|_| io::Error::other("The entry holds no text.")),
+                Err(error) if error.code() == NOT_FOUND => Ok(None),
+                Err(error) => Err(failed(&error)),
+            }
+        }
+
+        fn set(&self, account: &str, token: &str) -> io::Result<()> {
+            set_generic_password(SERVICE, account, token.as_bytes()).map_err(|error| failed(&error))
+        }
+
+        fn delete(&self, account: &str) -> io::Result<()> {
+            match delete_generic_password(SERVICE, account) {
+                Err(error) if !nothing_there(error.code()) => Err(failed(&error)),
+                _ => Ok(()),
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn system_vault() -> Option<Arc<dyn Vault>> {
+    Some(Arc::new(keychain::Keychain))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_vault() -> Option<Arc<dyn Vault>> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
     use super::*;
 
     fn session(name: &str) -> Session {
@@ -390,6 +866,8 @@ mod tests {
         let mut names: Vec<String> = std::fs::read_dir(&store.folder)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            // Held while something changes; it has nothing in it.
+            .filter(|name| name != "lock")
             .collect();
         names.sort();
         names
@@ -429,7 +907,10 @@ mod tests {
         };
         let of = |name: &str, current| (format!("Machine {name}"), current);
         assert_eq!(listed(&store), [of("a", false), of("b", true)]);
-        assert_eq!(store.switch("environment-a").unwrap(), Some(session("a")));
+        assert_eq!(
+            store.switch("environment-a").unwrap(),
+            Some(Ok(session("a")))
+        );
         assert_eq!(store.switch("environment-z").unwrap(), None);
         assert_eq!(store.load(), Some(session("a")));
         // Paired again, a server keeps its place and takes the new token.
@@ -464,7 +945,10 @@ mod tests {
         store.save(&session("b")).unwrap();
         assert_eq!(files(&store), ["sessions.json"]);
         assert_eq!(store.machines().len(), 2);
-        assert_eq!(store.switch("environment-a").unwrap(), Some(session("a")));
+        assert_eq!(
+            store.switch("environment-a").unwrap(),
+            Some(Ok(session("a")))
+        );
     }
 
     #[test]
@@ -498,7 +982,8 @@ mod tests {
         store.save(&session("c")).unwrap();
         assert_eq!(files(&store), ["sessions.json", "sessions.json.bad"]);
         let aside = std::fs::read_to_string(beside(&store.file(), "bad")).unwrap();
-        assert_eq!(aside, kept);
+        assert!(aside.contains("token of a"), "{aside}");
+        assert!(!aside.contains("token of b"), "{aside}");
         // Removing another server keeps what was set aside of this one, and nothing of that one.
         store.remove("environment-b").unwrap();
         assert_eq!(files(&store), ["sessions.json", "sessions.json.bad"]);
@@ -608,5 +1093,322 @@ mod tests {
         let mut moved = session("a");
         moved.origin = "http://a.example".into();
         assert_eq!(store.elsewhere(&moved), Some(session("a").origin));
+    }
+
+    /// A vault in memory, of which each call can be refused by itself.
+    #[derive(Debug, Default)]
+    struct Memory {
+        entries: Mutex<BTreeMap<String, String>>,
+        refused: Mutex<Vec<&'static str>>,
+        /// Where the lock is that has to be held for a change.
+        folder: PathBuf,
+    }
+
+    impl Memory {
+        fn refuse(&self, call: &'static str) {
+            self.refused.lock().unwrap().push(call);
+        }
+
+        fn allow(&self) {
+            self.refused.lock().unwrap().clear();
+        }
+
+        fn entries(&self) -> Vec<(String, String)> {
+            let entries = self.entries.lock().unwrap();
+            let entries = entries.iter();
+            entries.map(|(a, t)| (a.clone(), t.clone())).collect()
+        }
+
+        fn asked(&self, call: &str) -> io::Result<()> {
+            if self.refused.lock().unwrap().contains(&call) {
+                return Err(io::Error::other("the user said no"));
+            }
+            Ok(())
+        }
+
+        fn changes(&self) {
+            let other = std::fs::File::open(self.folder.join("lock")).unwrap();
+            assert!(other.try_lock().is_err(), "changed without the lock");
+        }
+    }
+
+    impl Vault for Memory {
+        fn get(&self, account: &str) -> io::Result<Option<String>> {
+            self.asked("get")?;
+            Ok(self.entries.lock().unwrap().get(account).cloned())
+        }
+
+        fn set(&self, account: &str, token: &str) -> io::Result<()> {
+            self.changes();
+            self.asked("set")?;
+            let mut entries = self.entries.lock().unwrap();
+            entries.insert(account.to_owned(), token.to_owned());
+            Ok(())
+        }
+
+        fn delete(&self, account: &str) -> io::Result<()> {
+            self.changes();
+            self.asked("delete")?;
+            self.entries.lock().unwrap().remove(account);
+            Ok(())
+        }
+    }
+
+    /// A home with a store that keeps tokens in a vault, and one that does not.
+    fn with_vault() -> (tempfile::TempDir, Store, Store, Arc<Memory>) {
+        let home = tempfile::tempdir().unwrap();
+        let plain = Store::in_home(home.path());
+        let memory = Arc::new(Memory {
+            folder: plain.folder.clone(),
+            ..Memory::default()
+        });
+        let store = plain.clone().kept_in(memory.clone());
+        (home, store, plain, memory)
+    }
+
+    fn entry(session: &Session) -> (String, String) {
+        let account = format!("{} {}", session.environment_id, session.origin);
+        (account, session.token.clone())
+    }
+
+    fn text(store: &Store) -> String {
+        std::fs::read_to_string(store.file()).unwrap()
+    }
+
+    /// Lets no new file of sessions be written, until it is taken away.
+    fn block(store: &Store) -> PathBuf {
+        let new = beside(&store.file(), "new");
+        std::fs::create_dir_all(new.join("in the way")).unwrap();
+        new
+    }
+
+    fn why(store: &Store) -> Locked {
+        store.current().unwrap().unwrap_err().why
+    }
+
+    #[test]
+    fn tokens_are_in_the_vault_and_not_in_the_file() {
+        let (_home, store, _, memory) = with_vault();
+        assert!(store.asks());
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        assert!(!text(&store).contains("made-up"), "{}", text(&store));
+        assert_eq!(
+            memory.entries(),
+            [entry(&session("a")), entry(&session("b"))]
+        );
+        assert_eq!(store.load(), Some(session("b")));
+        let a = store.switch("environment-a").unwrap().unwrap();
+        assert_eq!(a, Ok(session("a")));
+        store.remove("environment-a").unwrap();
+        assert_eq!(memory.entries(), [entry(&session("b"))]);
+        store.remove("environment-b").unwrap();
+        assert_eq!(memory.entries(), []);
+        assert_eq!(files(&store), Vec::<String>::new());
+        // Nothing of one part runs into the next.
+        assert_ne!(account("ab", "c"), account("a", "bc"));
+    }
+
+    #[test]
+    fn a_token_that_is_not_given_leaves_the_server_listed() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        memory.refuse("get");
+        let unopened = store.current().unwrap().unwrap_err();
+        assert_eq!(unopened.environment_id, "environment-a");
+        assert_eq!(unopened.label, "Machine a");
+        assert_eq!(unopened.why, Locked::Refused("the user said no".into()));
+        assert_eq!(store.load(), None);
+        assert_eq!(store.machines().len(), 1);
+        memory.allow();
+        assert_eq!(store.load(), Some(session("a")));
+        // The token is another address's, or gone: there is none to give.
+        let moved = text(&store).replace("https://a.example", "https://b.example");
+        std::fs::write(store.file(), moved).unwrap();
+        assert_eq!(why(&store), Locked::Gone);
+    }
+
+    #[test]
+    fn a_new_address_that_is_not_written_loses_nothing() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        let kept = text(&store);
+        let mut moved = session("a");
+        moved.origin = "https://moved.example".into();
+        moved.token = "a second made-up token".into();
+        let way = block(&store);
+        assert!(store.save(&moved).is_err());
+        assert_eq!(memory.entries(), [entry(&session("a"))]);
+        assert_eq!(text(&store), kept);
+        std::fs::remove_dir_all(way).unwrap();
+        store.save(&moved).unwrap();
+        assert_eq!(memory.entries(), [entry(&moved)]);
+        assert_eq!(store.load(), Some(moved));
+    }
+
+    #[test]
+    fn a_pairing_that_is_not_written_puts_the_vault_back() {
+        let (_home, store, _, memory) = with_vault();
+        let way = block(&store);
+        assert!(store.save(&session("a")).is_err());
+        assert_eq!(memory.entries(), []);
+        std::fs::remove_dir_all(way).unwrap();
+        store.save(&session("a")).unwrap();
+        let mut again = session("a");
+        again.token = "a second made-up token".into();
+        let way = block(&store);
+        assert!(store.save(&again).is_err());
+        assert_eq!(memory.entries(), [entry(&session("a"))]);
+        std::fs::remove_dir_all(way).unwrap();
+        // One that the vault does not take changes nothing.
+        let kept = text(&store);
+        memory.refuse("set");
+        assert!(store.save(&session("b")).is_err());
+        assert_eq!(text(&store), kept);
+        assert_eq!(memory.entries(), [entry(&session("a"))]);
+    }
+
+    #[test]
+    fn a_removal_that_fails_can_be_made_again() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        memory.refuse("delete");
+        assert!(store.remove("environment-a").is_err());
+        assert_eq!(store.load(), Some(session("a")));
+        memory.allow();
+        let way = block(&store);
+        let said = store.remove("environment-a").unwrap_err().to_string();
+        assert!(
+            said.starts_with("Its token is gone, remove it again"),
+            "{said}"
+        );
+        assert_eq!(memory.entries(), []);
+        assert_eq!(store.machines().len(), 1);
+        std::fs::remove_dir_all(way).unwrap();
+        store.remove("environment-a").unwrap();
+        assert_eq!(store.machines(), []);
+    }
+
+    #[test]
+    fn an_app_without_the_vault_leaves_its_tokens_alone() {
+        let (_home, store, plain, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        assert!(!plain.asks());
+        assert_eq!(why(&plain), Locked::ElsewhereKept);
+        assert_eq!(plain.load(), None);
+        let said = plain.remove("environment-a").unwrap_err().to_string();
+        assert!(said.contains("signed talia"), "{said}");
+        assert_eq!(plain.machines().len(), 1);
+        // What it pairs itself is in the file, until the signed one starts.
+        plain.save(&session("b")).unwrap();
+        assert!(text(&plain).contains("token of b"));
+        store.settle().unwrap();
+        assert!(!text(&store).contains("made-up"), "{}", text(&store));
+        assert_eq!(
+            memory.entries(),
+            [entry(&session("a")), entry(&session("b"))]
+        );
+    }
+
+    #[test]
+    fn an_older_session_moves_after_the_start() {
+        let (_home, store, plain, memory) = with_vault();
+        std::fs::create_dir_all(&plain.folder).unwrap();
+        let old = serde_json::to_string(&session("a")).unwrap();
+        std::fs::write(plain.old_file(), old).unwrap();
+        // One the vault does not take stays where it is.
+        memory.refuse("set");
+        store.settle().unwrap();
+        assert!(text(&store).contains("token of a"));
+        assert_eq!(store.load(), Some(session("a")));
+        memory.allow();
+        store.settle().unwrap();
+        assert!(!text(&store).contains("made-up"), "{}", text(&store));
+        assert_eq!(files(&store), ["keychain-entries", "sessions.json"]);
+        assert_eq!(store.load(), Some(session("a")));
+    }
+
+    #[test]
+    fn what_is_set_aside_has_no_token_that_was_moved() {
+        let (_home, store, plain, memory) = with_vault();
+        plain.save(&session("a")).unwrap();
+        plain.save(&session("b")).unwrap();
+        let broken = text(&plain).replace("\"Machine a\"", "7");
+        std::fs::write(plain.file(), broken).unwrap();
+        store.settle().unwrap();
+        assert_eq!(memory.entries(), [entry(&session("b"))]);
+        let aside = std::fs::read_to_string(beside(&store.file(), "bad")).unwrap();
+        assert!(aside.contains("token of a"), "{aside}");
+        assert!(!aside.contains("token of b"), "{aside}");
+    }
+
+    #[test]
+    fn a_removed_entry_that_cannot_be_read_takes_its_token_along() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        let broken = text(&store).replace("\"Machine a\"", "7");
+        std::fs::write(store.file(), broken).unwrap();
+        // It is kept while a file names it.
+        store.settle().unwrap();
+        assert_eq!(memory.entries(), [entry(&session("a"))]);
+        store.remove("environment-a").unwrap();
+        assert_eq!(memory.entries(), []);
+        assert_eq!(files(&store), Vec::<String>::new());
+    }
+
+    #[test]
+    fn only_entries_made_from_here_that_nothing_names_are_swept() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        // One that is not given up when its server moves stays behind.
+        let mut moved = session("a");
+        moved.origin = "https://moved.example".into();
+        memory.refuse("delete");
+        store.save(&moved).unwrap();
+        assert_eq!(memory.entries().len(), 3);
+        memory.allow();
+        // Another home's.
+        let other = ("environment-z https://z.example".to_owned(), "z".to_owned());
+        { memory.entries.lock().unwrap() }.insert(other.0.clone(), other.1.clone());
+        // While a file cannot be taken apart, nothing is known to be left over.
+        std::fs::write(beside(&store.file(), "bad"), "{").unwrap();
+        store.settle().unwrap();
+        assert_eq!(memory.entries().len(), 4);
+        std::fs::remove_file(beside(&store.file(), "bad")).unwrap();
+        store.settle().unwrap();
+        assert_eq!(
+            memory.entries(),
+            [entry(&moved), entry(&session("b")), other]
+        );
+    }
+
+    #[test]
+    fn only_a_signed_app_asks_for_the_vault() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::for_app(home.path(), false, || panic!("asked for"));
+        assert!(!store.asks());
+        let memory = || Some(Arc::new(Memory::default()) as Arc<dyn Vault>);
+        assert!(Store::for_app(home.path(), true, memory).asks());
+        // Nothing but a signed app on a Mac is one, and no team is named yet.
+        assert!(!Store::of_user(home.path()).asks());
+    }
+
+    #[test]
+    fn the_signature_has_to_name_a_team() {
+        assert_eq!(requirement(""), None);
+        assert_eq!(requirement("abcde12345"), None);
+        assert_eq!(requirement("A\" or true"), None);
+        let wanted = requirement("ABCDE12345").unwrap();
+        assert!(wanted.starts_with("anchor apple generic and identifier "));
+        assert!(wanted.ends_with("certificate leaf[subject.OU] = \"ABCDE12345\""));
+        assert!(TEAM.is_empty() || requirement(TEAM).is_some());
+    }
+
+    #[test]
+    fn no_keychain_is_nothing_to_delete() {
+        assert!([-25_300, -25_294, -25_307].into_iter().all(nothing_there));
+        // Cancelled, not allowed, locked.
+        assert!(![-128, -25_293, -25_308].into_iter().any(nothing_there));
     }
 }
