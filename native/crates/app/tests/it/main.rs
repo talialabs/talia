@@ -30,6 +30,7 @@ mod cards_beside;
 mod changes;
 mod code_blocks;
 mod codex_setup;
+mod comment_help;
 mod commits;
 mod companions;
 mod conversation;
