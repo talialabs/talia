@@ -21,9 +21,21 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
-  one starts. When that fails too, the new one stays the installed one: it may have changed the database,
-  and then only it can go on. The database is never put back by itself. Going back is the same command
-  with the older version's folder. Refused inside talia, whose end would leave nobody to go back.
+  one starts. When that fails too, the new one stays the installed one. Going back is the same command
+  with the older version's folder.
+- **The database around an update.** Before anything stops, the new version is asked for its last migration
+  (`talia service last-migration`; not in the usage, older ones are not asked): one older than the data is
+  refused, and so is one that has to migrate with no room for the copy. The copy is the one that every
+  server makes before it migrates (`talia-store`, `backup.rs`). When the new version fails, only a copy that
+  was not there before this command, and that is at the migration from before, is put back. The migrated
+  database is moved aside, not deleted. **A version that was ready is never taken back**, because somebody
+  can have used it: before a server serves it writes `last-ready` with an id of its own, which stays when it
+  has ended, and with `--service` it ends when it cannot. Another id than before the restart says that. The workers of queued turns start a moment earlier, before
+  the first project is looked at: a version that fails in between is taken back, and what an agent did in
+  that moment is only in the database that is moved aside. The other order would keep a broken version. One that was ready and ended is left to systemd. If the copy cannot
+  be put back (another program has the database open), nothing of it is touched and talia stays stopped,
+  because the old version would refuse it. Only the database is put back, as upstream's launcher does; not
+  `settings.json` or other files that the new version changed. Refused inside talia, whose end would leave nobody to go back.
 - In `talia-server`: `options.rs` reads the options of `install` with the server's own parser and
   without the shell's variables; `service.rs` says what the process is; `--service` is how the unit
   starts the server.
@@ -47,13 +59,19 @@ slice for its agents: server and agents share one group here, and with the usual
 times what all of T3 Code's agents get. The price is that talia's own server is as slow as its agents
 when the processor is short. Agents in a scope of their own would end that.
 
-**Order of `install`:** program, web app, unit text, lingering, another data folder, the lock, the port;
-then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
+**Order of `install`:** program, web app, unit text, another data folder, the lock, the port, lingering
+(turned on without a password where the machine allows that); then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
 start fails, the log's errors are shown, and the unit from before is written back and started. Without one
 the service is stopped, so that it does not go on trying. A new address on the same port is tried first,
 except that `0.0.0.0` in the place of one address (or the other way round) cannot be: then only whether
 the machine has the address is tried. From a terminal inside talia, install ends with the server and puts
 nothing back.
+
+**Old versions** are removed by `scripts/install`: not the new one, the one before, one that a process runs
+from, one that was installed or in use within the hour, and one that something names which starts programs for
+the user (services with their drop-ins, links and scripts on the `PATH`, desktop entries, the shell's
+profile, the crontab). A file that cannot be read counts as one that names them all. Upstream keeps a
+list of its launchers for the last.
 
 **Another version:** `scripts/install` refuses one whose `--help` does not name `talia service` while the
 unit is there, because it would be down after its next restart.
@@ -62,7 +80,9 @@ unit is there, because it would be down after its next restart.
 
 - The unit runs the server itself through the link `~/.local/share/talia-app`. Upstream has a launcher
   between them that updates the server from the web app and goes back when the new one fails.
-- Upstream turns lingering on by itself where it can. talia says the command.
+- Upstream refuses an update from the web app when the database has more than 32 GiB, because its older
+  launchers go back after a fixed time. talia waits half an hour and then leaves the new version alone, so
+  it says so, with the time to expect, and asks when somebody is there.
 - Upstream's service prints its pairing link into its log.
 - `install` takes all options from its command line; upstream's come from `service.env` and flags of `up`.
   So a `T3CODE_LAN` or `T3CODE_HOST` in `service.env` changes nothing, and `status` does not look for it.
@@ -80,9 +100,7 @@ unit is there, because it would be down after its next restart.
 In the order in which a person would miss it:
 
 1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`), and one that fetches the new
-   version: talia has no releases yet, so `service update` wants the folder of a package. It does not ask
-   the new version beforehand whether it can read the database (`servicePreflight.ts`): it finds out by
-   starting it, which costs some seconds.
+   version: talia has no releases yet, so `service update` wants the folder of a package.
 2. macOS (launchd). There, `talia service` says that it needs systemd. Not begun, because nothing of it
    could be tried: launchd has no word for "do not start again" (exit 78) and starts a failing server for
    ever, a restart from inside the service is two steps of which the first ends the asker, and on macOS

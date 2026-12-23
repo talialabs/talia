@@ -11,12 +11,13 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
-use talia_provider::{AdapterEvent, ContinuationDelivery, ContinuationRequest};
+use talia_provider::{AdapterEvent, AwaitTasks, ContinuationDelivery, ContinuationRequest};
 
 use super::emit::Emit;
 use super::subagents::Subagent;
 use super::turn::{Ending, Turn, status_name};
-use super::{Shared, State};
+use super::watch::{Silent, Watched};
+use super::{Shared, State, native_id};
 use crate::flavor::{
     COMMAND_HOLD, ChildrenAtWork, ChildrenQuery, Flavor, Outliving, SharedFlavor, SubagentReport,
     SubagentStatus,
@@ -54,6 +55,8 @@ pub(crate) struct Held {
     quiet_since: i64,
     /// The commands that are no longer waited for; they run on.
     pub given_up: HashSet<String>,
+    /// The watch over a silent prompt.
+    pub watched: Watched,
 }
 
 impl Held {
@@ -109,6 +112,20 @@ pub(super) struct Background {
     released: Vec<Turn>,
 }
 
+impl Background {
+    /// The subagents that are idle, with their native session and task.
+    pub(super) fn idle_subagents(&self) -> impl Iterator<Item = (&str, &str, &Subagent)> {
+        self.idle.iter().flat_map(|(session, idle)| {
+            idle.iter()
+                .map(move |(task, subagent)| (session.as_str(), task.as_str(), subagent))
+        })
+    }
+
+    pub(super) fn idle_subagent(&mut self, session: &str, task: &str) -> Option<&mut Subagent> {
+        self.idle.get_mut(session)?.get_mut(task)
+    }
+}
+
 /// What an update leaves to be done, with the state unlocked.
 pub(super) enum Follow {
     /// The agent's records may say something new of the subagents.
@@ -134,6 +151,7 @@ struct Due {
     finalize: Option<(ProviderTurnId, u64)>,
     poll: bool,
     parked: bool,
+    silent: Silent,
 }
 
 /// `acpPostSettleWakeEvidence`
@@ -184,7 +202,7 @@ impl Turn {
     }
 
     /// Whether a call that is still waited for runs and `which` says so.
-    fn running_commands(&self, which: impl Fn(&ToolCall) -> bool) -> bool {
+    pub(super) fn running_commands(&self, which: impl Fn(&ToolCall) -> bool) -> bool {
         self.tools.values().any(|call| {
             status_name(call.status) == "running"
                 && !self.held.given_up.contains(&call.id)
@@ -263,6 +281,7 @@ impl State {
             return;
         }
         if let Some(turn) = self.turn.as_mut() {
+            turn.held.watched.progress(now);
             if flavor.reply_ends_with_usage() {
                 turn.held.reply_open = true;
             }
@@ -384,6 +403,46 @@ impl State {
         self.forget_background(out, now);
         self.background.stopped = true;
         self.background.route = None;
+    }
+
+    /// The turn waits, or no longer waits, for the commands that run. A call
+    /// names no task, so any id stands for all of them. Returns the ids that
+    /// changed something.
+    fn await_commands(
+        &mut self,
+        flavor: &SharedFlavor,
+        session: &str,
+        input: &AwaitTasks,
+        now: i64,
+    ) -> Vec<String> {
+        let Some(turn) = self.turn.as_mut().filter(|turn| turn.session == session) else {
+            return Vec::new();
+        };
+        let running: Vec<String> = turn
+            .tools
+            .values()
+            .filter(|call| status_name(call.status) == "running" && flavor.outlives_prompt(call))
+            .map(|call| call.id.clone())
+            .filter(|id| input.awaited || !turn.held.given_up.contains(id))
+            .collect();
+        if running.is_empty() {
+            return Vec::new();
+        }
+        if input.awaited {
+            for id in &running {
+                turn.held.given_up.remove(id);
+            }
+        } else {
+            turn.held.given_up.extend(running);
+            self.rearm(flavor, now);
+        }
+        let mut matched = Vec::new();
+        for id in &input.task_ids {
+            if !matched.contains(id) {
+                matched.push(id.clone());
+            }
+        }
+        matched
     }
 
     /// Keeps a turn that ended, for as long as a command it gave up runs.
@@ -612,6 +671,40 @@ impl State {
         Some(ask_about(&turn.session, here.chain(slept))).filter(|(all, _)| !all.is_empty())
     }
 
+    /// Whether the subagent is still as it was when it was asked about.
+    fn stands(&self, id: &ProviderTurnId, candidate: &Candidate) -> bool {
+        self.open_turn(id).is_some_and(|turn| {
+            let found = turn.subagents.get(&candidate.task).or_else(|| {
+                self.background
+                    .idle
+                    .get(&turn.session)?
+                    .get(&candidate.task)
+            });
+            found.is_some_and(|it| it.status() == candidate.status && it.epoch == candidate.epoch)
+        })
+    }
+
+    /// The candidates that the report ends, by native session and task.
+    fn going_idle(
+        &self,
+        id: &ProviderTurnId,
+        candidates: &[Candidate],
+        reported: &ChildrenAtWork,
+        allow_idle: bool,
+    ) -> Vec<(String, String)> {
+        let Some(turn) = self.open_turn(id) else {
+            return Vec::new();
+        };
+        candidates
+            .iter()
+            .filter(|candidate| {
+                turn.can_idle(&candidate.task, candidate.status, allow_idle)
+                    && !reported.at_work.contains(&candidate.task)
+            })
+            .map(|candidate| (turn.session.clone(), candidate.task.clone()))
+            .collect()
+    }
+
     /// `applyOutlivingSubagentsReport`
     fn apply(
         &mut self,
@@ -687,6 +780,7 @@ impl State {
             self.background.parked_at = None;
             due.parked = true;
         }
+        due.silent = self.silent(flavor, now);
         let holds = self.holds(flavor);
         let Some(turn) = self.turn.as_mut() else {
             return due;
@@ -747,7 +841,11 @@ impl State {
             let command = (turn.held.settled.is_some()
                 && turn.running_commands(|call| flavor.holds_as_command(call)))
             .then(|| turn.held.quiet_since.max(turn.held.heard) + hold_millis());
-            [turn.held.finalize_at, turn.held.poll_at, command]
+            let timeout = flavor.inactivity_timeout();
+            let timeout = timeout.map(|it| i64::try_from(it.as_millis()).unwrap_or(i64::MAX));
+            let watched = turn.held.watched.due(timeout);
+            let watched = watched.filter(|_| !turn.interrupted);
+            [turn.held.finalize_at, turn.held.poll_at, command, watched]
                 .into_iter()
                 .flatten()
                 .min()
@@ -791,6 +889,18 @@ fn ask_about<'a>(
 }
 
 impl Shared {
+    /// `awaitBackgroundTasks`
+    pub(super) fn await_commands(&self, input: &AwaitTasks) -> Vec<String> {
+        let flavor = &self.adapter.flavor;
+        let native = native_id(&input.provider_thread);
+        let Some(session) = native.filter(|_| flavor.awaits_background_tasks()) else {
+            return Vec::new();
+        };
+        self.update(|state, _, now| {
+            state.await_commands(flavor, session, input, now.epoch_millis())
+        })
+    }
+
     /// `reconcileOutlivingSubagents`: asks the agent's records which subagents
     /// still work.
     pub(super) async fn reconcile(self: &Arc<Self>, allow_idle: bool) {
@@ -820,9 +930,25 @@ impl Shared {
             return;
         };
         let reported = flavor.children_at_work(query).await;
+        // What a subagent has said is written before the news that it is over.
+        let _draining = self.draining.lock().await;
+        let over = self
+            .lock()
+            .going_idle(&id, &candidates, &reported, allow_idle);
+        let mut said = self.last_transcripts(over).await;
+        let searched = self.searched();
         self.update(|state, out, now| {
             let held = state.holds(flavor);
-            state.apply(&id, &candidates, &reported, allow_idle, out, now);
+            for candidate in &candidates {
+                let key = (session.clone(), candidate.task.clone());
+                if let Some(read) = said.shift_remove(&key)
+                    && state.stands(&id, candidate)
+                {
+                    state.write_transcript(&key, true, read, &searched, out, now);
+                }
+                let one = std::slice::from_ref(candidate);
+                state.apply(&id, one, &reported, allow_idle, out, now);
+            }
             if held != state.holds(flavor) {
                 state.rearm(flavor, now.epoch_millis());
             }
@@ -985,6 +1111,13 @@ impl Shared {
         if due.parked {
             self.watch_parked().await;
         }
+        self.read_transcripts().await;
+        if let Some((id, sequence)) = due.silent.inactive {
+            self.retire_inactive(&id, sequence).await;
+        }
+        if let Some((id, sequence, activity)) = due.silent.unsettled {
+            self.retire_unsettled(&id, sequence, activity).await;
+        }
         if let Some((id, armed)) = due.finalize {
             self.finalize_held(&id, armed).await;
         }
@@ -1002,6 +1135,7 @@ impl Shared {
             return;
         };
         let pending = !reply_open && flavor.has_pending_reply(&session).await;
+        self.note_model(id).await;
         self.update(|state, out, now| {
             let holds = state.holds(flavor);
             let Some(turn) = state.turn.as_mut() else {
