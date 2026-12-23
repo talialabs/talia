@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use talia_kernel::{SecretReader, read_secret, secret_reference};
 use talia_prims::Clock;
+use talia_provider::Secret;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::Semaphore;
@@ -33,6 +35,11 @@ pub trait HostSettings: Send + Sync {
     /// `sourceControlHosts.bitbucket` and `secretProviders`, likewise.
     fn bitbucket(&self) -> (Value, Value) {
         (Value::Null, Value::Null)
+    }
+
+    /// What reads a saved token that names a secret in one of those providers.
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        None
     }
 }
 
@@ -132,6 +139,57 @@ pub fn environment_token(host: &str, env: &dyn Fn(&str) -> Option<String>) -> Op
         let value = talia_prims::js::trim(&value);
         (!value.is_empty()).then(|| value.to_owned())
     })
+}
+
+/// The GitHub entry of the settings as upstream's decoder reads it: hosts,
+/// owners and repositories are trimmed and lowercased, of keys that then
+/// collide the last stays, and names of logins are trimmed. An entry with an
+/// empty key or an empty login cannot be decoded, and upstream then reads it as
+/// `Null`: nothing saved for GitHub at all.
+#[must_use]
+pub fn decoded_settings(entry: &Value) -> Value {
+    decoded(entry).unwrap_or_default()
+}
+
+fn decoded(entry: &Value) -> Option<Value> {
+    let mut entry = entry.as_object()?.clone();
+    if let Some(hosts) = entry.get_mut("hosts") {
+        *hosts = keyed(hosts, |choice| {
+            let mut choice = choice.as_object()?.clone();
+            for (field, value) in &mut choice {
+                match field.as_str() {
+                    "account" => *value = login(value)?,
+                    "owners" | "repositories" => *value = keyed(value, login)?,
+                    _ => {}
+                }
+            }
+            Some(Value::Object(choice))
+        })?;
+    }
+    for field in ["tokens", "signIns"] {
+        if let Some(by_host) = entry.get_mut(field) {
+            *by_host = keyed(by_host, |value| Some(value.clone()))?;
+        }
+    }
+    Some(Value::Object(entry))
+}
+
+/// A table under its keys as they are compared, each value read by `read`.
+fn keyed(table: &Value, read: impl Fn(&Value) -> Option<Value>) -> Option<Value> {
+    let mut found = serde_json::Map::new();
+    for (key, value) in table.as_object()? {
+        let key = talia_prims::js::trim(key).to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        found.insert(key, read(value)?);
+    }
+    Some(Value::Object(found))
+}
+
+fn login(value: &Value) -> Option<Value> {
+    let login = talia_prims::js::trim(value.as_str()?);
+    (!login.is_empty()).then(|| login.into())
 }
 
 /// `hostAccountsFor`: the logins Settings choose for a repository, the most
@@ -246,7 +304,7 @@ impl Credentials {
 
     /// The token saved in Settings for `host`, which outranks every other
     /// source.
-    pub(crate) fn saved(&self, host: &str) -> Result<Option<Credential>, CredentialError> {
+    pub(crate) async fn saved(&self, host: &str) -> Result<Option<Credential>, CredentialError> {
         let host = normalize_host(host);
         if !is_github_host(&host) {
             return Err(CredentialError::NotSignedIn {
@@ -261,19 +319,24 @@ impl Credentials {
             return Err(CredentialError::HostDisabled { host });
         }
         let value = &settings["tokens"][&host];
-        // A reference to a secret provider still in place could not be read.
-        if let Some(provider) = value.get("provider").and_then(Value::as_str) {
+        // A token that names a secret is asked of its provider, and one that
+        // cannot be read never passes for a missing one.
+        let token = if let Some(provider) = value.get("provider").and_then(Value::as_str) {
             let label = providers[provider]["label"].as_str().map(str::trim);
-            return Err(CredentialError::SecretUnresolved {
-                provider: label
-                    .filter(|label| !label.is_empty())
-                    .unwrap_or(provider)
-                    .to_owned(),
-            });
-        }
-        let token = value.as_str().map(talia_prims::js::trim).unwrap_or("");
-        Ok((!token.is_empty())
-            .then(|| Credential::new(&host, token.to_owned(), Source::Settings, None)))
+            let label = label.filter(|label| !label.is_empty()).unwrap_or(provider);
+            let unresolved = || CredentialError::SecretUnresolved {
+                provider: label.to_owned(),
+            };
+            let reference = secret_reference(value).ok_or_else(unresolved)?;
+            let secrets = self.settings.secrets();
+            let secret = read_secret(secrets.as_deref(), &reference).await;
+            let secret = secret.map_err(|_| unresolved())?;
+            talia_prims::js::trim(secret.reveal()).to_owned()
+        } else {
+            let token = value.as_str().map(talia_prims::js::trim);
+            token.unwrap_or_default().to_owned()
+        };
+        Ok((!token.is_empty()).then(|| Credential::new(&host, token, Source::Settings, None)))
     }
 
     /// The token for a repository on `host`, given as `owner/name` or just its
@@ -285,7 +348,7 @@ impl Credentials {
         repository: Option<&str>,
     ) -> Result<(Credential, bool), CredentialError> {
         let host = normalize_host(host);
-        if let Some(saved) = self.saved(&host)? {
+        if let Some(saved) = self.saved(&host).await? {
             return Ok((saved, false));
         }
         let choice = self.choice(&host);
@@ -301,6 +364,52 @@ impl Credentials {
                 .as_ref()
                 .is_some_and(|account| host_accounts_for(&rules, repository).contains(account));
         Ok((credential, ruled))
+    }
+
+    /// The token an agent working on `repository` may be handed: that of the
+    /// `gh` login Settings chose for it, while `gh` still holds it. A choice
+    /// that cannot be kept is logged, or nobody can tell why the agent acts as
+    /// somebody else.
+    pub(crate) async fn for_agent(&self, host: &str, repository: &str) -> Option<Secret> {
+        let host = normalize_host(host);
+        let chosen = host_accounts_for(&self.choice(&host), Some(repository));
+        if chosen.is_empty() {
+            return None;
+        }
+        let refused = |reason: &str| {
+            tracing::warn!(
+                %host,
+                repository,
+                login = %chosen.join(", "),
+                reason,
+                "the agent was not given the GitHub login that Settings choose"
+            );
+        };
+        // An Enterprise Server keeps `gh`'s own login of the host.
+        if !is_github_dot_com(&host) {
+            refused("gh reads GH_TOKEN for github.com and GHE.com only");
+            return None;
+        }
+        let credential = match self.get(&host, Some(repository)).await {
+            Ok((credential, _)) => credential,
+            Err(error) => {
+                refused(&error.to_string());
+                return None;
+            }
+        };
+        if credential.source != Source::Gh {
+            refused("a saved token, one of the server's environment or the app's sign-in is used");
+            return None;
+        }
+        let theirs = credential
+            .account
+            .as_ref()
+            .is_some_and(|account| chosen.contains(account));
+        if !theirs {
+            refused("gh did not hand over a token of that login");
+            return None;
+        }
+        Some(Secret::new(credential.token()))
     }
 
     pub(crate) fn invalidate(&self, host: &str) {

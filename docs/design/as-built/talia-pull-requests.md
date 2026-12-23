@@ -19,13 +19,20 @@ checkout's pull requests and pages that read and change labels.
   guard on every method about one pull request.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
-  watched, HTTPS then SSH, and cancel.
+  watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
+  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
   login is answered with its one fixed sentence; only "not found" and a bad name are said.
   Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
-  only). `gt`'s `ssh_host` is not read, and Git Cafe and Cursor Origin are not looked up.
+  only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
+  has to name the path, and Git Cafe and Cursor Origin are not looked up. A saved Bitbucket
+  token may name a secret. Not built: discovery does not ask Bitbucket's `/user`, so a token
+  shows as `unknown`; Bitbucket's rate limit is not remembered; lookups are not held to four
+  programs at once.
+- A forge's program (`tool.rs`) leads its own process group, ended whole on timeout or
+  cancel, with its output limited while it is read.
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
@@ -83,6 +90,10 @@ More careful than upstream: two open pull requests of the branch below stop the 
 merge that was sent and fails in any way but GitHub's own refusal says that it may still be
 running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
 not leave readers with what was held before.
+
+## Linked pull requests and issues (`link_subjects.rs`)
+
+`LinkReader` is the kernel's `LinkSubjects`, upstream's `resolveLink`: of an address out of a message, a pull request or issue of github.com (one `GET repos/o/r/issues/n` under the repository's login) or gitlab.com (`glab api`, the environment's token kept from another host). No other host is asked. `tests/upstream/link-subjects.mjs` records upstream's providers.
 
 ## Pictures and films (`media.rs`)
 
@@ -144,6 +155,36 @@ of a shared lookup whose first reader gave up.
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
+
+## The agent's GitHub login (`agent_env.rs`)
+
+`AgentLogins` is the `ForgeEnvironment` of the kernel
+(`gitHubAgentEnvironment.ts`): a session in a GitHub checkout gets `GH_TOKEN`
+for the login that Settings choose for its repository or owner. Which
+repository that is follows `GH_REPO`, else the remotes and `gh-resolved`, as
+`gh` ranks them. Nothing is handed unless the credential comes from `gh` and is
+the chosen login: not a saved token, not one of the environment, not the app's
+sign-in, and only on github.com and GHE.com, because `gh` reads `GH_TOKEN`
+nowhere else. `tests/upstream/agent_env.mjs` records upstream's answers.
+
+The GitHub entry of the settings is read as upstream's decoder reads it
+(`decoded_settings`): hosts, owners and repositories are trimmed and without
+regard to case, the last of two that collide counts, and an empty login or name
+drops everything saved for GitHub. When a login is chosen and not handed out,
+the server's log says for which host and repository, and why.
+
+Known limits, all of them as upstream has them:
+
+- An agent other than Claude that is already loaded keeps the account it was
+  started with. A new choice in Settings, or a new remote of the folder, counts
+  for it only once its process has been let go. Claude starts a new process for
+  its next turn.
+- A Codex thread that was let go and is loaded again by going back to an
+  earlier message, or by a sign-in to a tool server, has no `GH_TOKEN`: its
+  commands then act as the login `gh` itself uses.
+- GitHub Copilot takes `GH_TOKEN` as its own sign-in too. In a checkout with a
+  chosen login, Copilot itself runs as that account, with that account's
+  subscription.
 
 ## Watching (`watch/`)
 

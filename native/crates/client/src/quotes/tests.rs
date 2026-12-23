@@ -89,6 +89,23 @@ fn links_in_a_message_are_read_as_the_web_app_reads_them() {
 }
 
 #[test]
+fn context_links_are_read_as_the_web_app_reads_them() {
+    for case in list(&expected()["contexts"]) {
+        let words = text(&case["text"]);
+        let found: Vec<_> = context_links(&words)
+            .into_iter()
+            .map(|link| {
+                serde_json::json!({
+                    "start": link.range.start, "end": link.range.end,
+                    "kind": link.kind, "id": link.id, "label": link.name(),
+                })
+            })
+            .collect();
+        assert_eq!(Value::Array(found), case["found"], "{words}");
+    }
+}
+
+#[test]
 fn cite_puts_the_link_where_the_web_app_puts_it() {
     let expected = expected();
     for case in list(&expected["fields"]) {

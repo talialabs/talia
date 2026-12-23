@@ -25,14 +25,16 @@ fn parsed(value: &str) -> Option<Remote> {
     if spelled.iter().any(|scheme| lower.starts_with(scheme)) {
         let url = Url::parse(value).ok()?;
         let host = url.host_str()?.to_lowercase();
+        let ssh = url.scheme() == "ssh";
+        // An SSH port says nothing about where the server's web side is.
         let host = match url.port() {
-            Some(port) => format!("{host}:{port}"),
-            None => host,
+            Some(port) if !ssh => format!("{host}:{port}"),
+            _ => host,
         };
         let path = url.path().trim_matches('/');
         return Some(Remote {
             host,
-            ssh: url.scheme() == "ssh",
+            ssh,
             path: path.strip_suffix(".git").unwrap_or(path).to_owned(),
         });
     }

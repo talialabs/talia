@@ -254,6 +254,147 @@
   "sent": []
  },
  {
+  "name": "gitlab: a byte order mark before an address keeps the token home",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "﻿https://gitlab.example.test/group/app"
+  },
+  "env": {
+   "GITLAB_TOKEN": "made-up-gitlab-token"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api --hostname gitlab.example.test projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.example.test/group/app\",\"http_url_to_repo\":\"https://gitlab.example.test/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.example.test:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.example.test/group/app",
+    "sshUrl": "git@gitlab.example.test:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api --hostname gitlab.example.test projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN="
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: an address with a user on the token's host",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "https://octo@gitlab.com/group/app"
+  },
+  "env": {
+   "GITLAB_TOKEN": "made-up-gitlab-token"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api --hostname gitlab.com projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.com/group/app\",\"http_url_to_repo\":\"https://gitlab.com/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.com:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.com/group/app",
+    "sshUrl": "git@gitlab.com:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api --hostname gitlab.com projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN=made-up-gitlab-token"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: an address with the default port",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "https://gitlab.com:443/group/app"
+  },
+  "env": {
+   "GITLAB_TOKEN": "made-up-gitlab-token"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api --hostname gitlab.com projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.com/group/app\",\"http_url_to_repo\":\"https://gitlab.com/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.com:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.com/group/app",
+    "sshUrl": "git@gitlab.com:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api --hostname gitlab.com projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN=made-up-gitlab-token"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: an ssh:// address with its own port",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "ssh://git@two.example.test:2222/acme/app.git"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://one.example.test\",\"user\":\"octo\",\"active\":true},{\"host\":\"https://two.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://two.example.test --user octo --method GET https://two.example.test/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://two.example.test/acme/app.git\",\"ssh_url\":\"git@two.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://two.example.test/acme/app.git",
+    "sshUrl": "git@two.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "config get ssh_host --host https://one.example.test",
+    "auth status --json host,user,active",
+    "config get ssh_host --host https://one.example.test",
+    "api --include --host https://two.example.test --user octo --method GET https://two.example.test/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: an ssh:// address with a port asks fj's server",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "ssh://git@one.example.test:2222/acme/app.git"
+  },
+  "files": {
+   ".local/share/forgejo-cli/keys.json": "{\"hosts\":{\"one.example.test\":{\"type\":\"Application\",\"token\":\"made-up-fj-token\"}}}"
+  },
+  "tools": {
+   "fj": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'fj 0.6.0\n'; printf '%s' '' >&2; exit 0 ;;\n  '--host https://one.example.test whoami') printf '%s' ''; printf '%s' 'unauthorized\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "fj": [
+    "--host https://one.example.test whoami"
+   ]
+  },
+  "sent": []
+ },
+ {
   "name": "forgejo: owner/name on gt's one server",
   "method": "lookup",
   "input": {
@@ -1087,6 +1228,31 @@
   "asked": {
    "az": [
     "repos show --detect true --repository=site --project=Shop --only-show-errors --output json"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: a project id that is none",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "@Shop/@site"
+  },
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'devops project show --detect true --project=@-'*) printf '%s' '{\"id\":\"@secrets\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "azure-devops",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "az": [
+    "devops project show --detect true --project=@- --only-show-errors --output json <<@Shop"
    ]
   },
   "sent": []

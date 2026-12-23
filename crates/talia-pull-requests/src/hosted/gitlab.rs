@@ -4,7 +4,8 @@ use serde_json::Value;
 use url::Url;
 
 use super::{Hosted, Unanswered, Urls, text};
-use crate::gitlab::{GlabError, encoded};
+use crate::gitlab::GlabError;
+use crate::remote::encode_component;
 
 /// `parseRepositoryLookup`: a URL names the GitLab to ask and the project's
 /// path on it; anything else is a path on the one `glab` picks.
@@ -41,7 +42,7 @@ fn lookup(repository: &str) -> (Option<String>, String) {
 impl Hosted {
     pub(super) async fn gitlab(&self, cwd: &str, repository: &str) -> Result<Urls, Unanswered> {
         let (host, path) = lookup(repository);
-        let path = format!("projects/{}", encoded(&path));
+        let path = format!("projects/{}", encode_component(&path));
         let mut args = vec!["api"];
         if let Some(host) = &host {
             args.extend(["--hostname", host]);
@@ -49,7 +50,7 @@ impl Hosted {
         args.push(&path);
         // A URL says which host the call is for, which the token in the
         // environment may not be for.
-        let printed = self.glab.about(cwd, repository, &args).await;
+        let printed = self.glab.about_host(cwd, host.as_deref(), &args).await;
         let printed = printed.map_err(|error| match error {
             GlabError::NotFound => Unanswered::not_found(repository),
             _ => Unanswered::default(),

@@ -1,7 +1,6 @@
 # Scenarios known to fail on talia: scenario<TAB>cause. A failure that is not here makes the run
 # exit 1, so that a scenario which passed once and fails later stands out. Remove a line when its
 # scenario passes.
-secret-check-keeps-new-attempt-pending	1Password secrets not built
 acp-question-requires-enough-choices	an agent's session (mcp-client) is refused: t3 thread and /mcp
 acp-short-answer-stays-visible	an agent's session (mcp-client) is refused: t3 thread and /mcp
 cancelled-worktree-setup-removes-its-worktree	an agent's session (mcp-client) is refused: t3 thread and /mcp

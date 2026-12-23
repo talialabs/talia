@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::systemd::{self, Unreachable};
+use crate::manager::{self, Unreachable};
 use crate::unit::{self, EVERYWHERE};
 use crate::{Answer, Around, Install, Refused, Service, server};
 
@@ -133,7 +133,7 @@ fn said(setup: &Setup, found: &Found<'_>, around: &Around) -> String {
 
 /// The service of a manager that cannot be asked, by its unit file.
 fn unasked(around: &Around) -> (bool, Option<Install>) {
-    let text = std::fs::read_to_string(systemd::usual_unit(around));
+    let text = std::fs::read_to_string(manager::usual_unit(around));
     let is_there = !text
         .as_ref()
         .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
@@ -149,7 +149,7 @@ pub(crate) fn status_without(
 ) -> Result<String, Refused> {
     let (_, installed) = unasked(around);
     let found = Found {
-        supported: why.has_systemd,
+        supported: why.has_manager,
         installed: installed.as_ref(),
         version: None,
         running: server::running(base_dir)?.map(|running| (running, false)),
@@ -180,7 +180,7 @@ pub(crate) fn up_without(up: &Up, around: &Around, why: &Refused) -> Result<Stri
     if is_there {
         return Err(Refused(format!(
             "{why}\nThe service is installed ({}), and nothing was changed.",
-            systemd::usual_unit(around).display()
+            manager::usual_unit(around).display()
         )));
     }
     if let Some(running) = server::running(&up.fresh.base_dir)? {

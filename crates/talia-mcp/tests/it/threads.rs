@@ -370,8 +370,8 @@ struct Stack {
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
     /// The server also signs MCP servers in.
     signing: bool,
-    /// The server has the `home_widgets` flag.
-    widgets: bool,
+    /// The widget features are there, with this list of flags.
+    widgets: Option<Option<String>>,
     project_root: String,
     /// A linked environment, when the test has one.
     there: Option<Arc<There>>,
@@ -407,7 +407,8 @@ impl Feature for Stack {
         }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
-        talia_feedback::FeedbackFeature.register(app);
+        // The tool itself is tested as upstream has it: see `listings`.
+        talia_feedback::FeedbackFeature { offered: true }.register(app);
         talia_themes::ThemesFeature.register(app);
         talia_search::SearchFeature.register(app);
         // Who reads the members of a thread group.
@@ -420,9 +421,9 @@ impl Feature for Stack {
         if self.signing {
             talia_mcp::McpSignInFeature::default().register(app);
         }
-        if self.widgets {
+        if let Some(flags) = &self.widgets {
             talia_widgets::WidgetsFeature.register(app);
-            talia_mcp::WidgetToolsFeature::new(Some("home_widgets")).register(app);
+            talia_mcp::WidgetToolsFeature::new(flags.as_deref()).register(app);
         }
     }
 }
@@ -483,6 +484,29 @@ impl Stage {
         let cards = cards.iter().map(|card| serde_json::from_str(card).unwrap());
         cards.collect()
     }
+
+    /// The stored events of a thread's sign-in cards, how many of them name a
+    /// command, and the receipts such a command would have.
+    pub async fn sign_in_writes(&self, thread: &str) -> (i64, i64, i64) {
+        let thread = thread.to_owned();
+        let read = self.stack.store.read(move |conn| {
+            let sql = "SELECT count(*), count(command_id), \
+                   (SELECT count(*) FROM orchestration_command_receipts \
+                    WHERE command_id LIKE 'command:mcp-gateway:%') \
+                 FROM orchestration_events \
+                 WHERE stream_id = ?1 AND payload_json LIKE '%\"mcpSignIn\"%'";
+            let row = conn.query_row(sql, [thread], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?;
+            Ok::<_, talia_store::Error>(row)
+        });
+        read.await.unwrap()
+    }
+}
+
+/// [`stage`] over a recording the test has changed.
+pub async fn stage_of(recorded: Value, settings: Value) -> Stage {
+    staged_from(recorded, settings, false, None).await
 }
 
 async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
@@ -517,8 +541,12 @@ async fn staged_from(
         sink: Mutex::default(),
         dispatcher: Mutex::default(),
         signing,
-        // The recording made with the flag on is the one that says how the flag is read.
-        widgets: recorded["flags"].is_array(),
+        // The recording made with the flag on is the one that says how the flag is read;
+        // a test may give it another list.
+        widgets: recorded["flags"].is_array().then(|| {
+            let other = recorded.get("flagList").map(|list| list.as_str());
+            other.unwrap_or(Some("home_widgets")).map(str::to_owned)
+        }),
         project_root: recorded["projectRoot"]
             .as_str()
             .unwrap_or("/work")
@@ -687,7 +715,11 @@ async fn replay(name: &str, settings: Value) -> Replay {
                 call["label"]
             ));
         }
-        let expected = said(call);
+        let mut expected = said(call);
+        let client = recorded["client"].as_str();
+        if client.is_some_and(|client| client.starts_with("client-")) {
+            as_on_the_web(&mut expected);
+        }
         let (seen, expected) = (each_side_its_own(seen), each_side_its_own(expected));
         // A digest over the caller's part of the ids, which each side has its own.
         let (seen, expected) = (without_digest(seen), without_digest(expected));
@@ -926,6 +958,25 @@ async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
 
 /// Leaves out what each side makes up: the ids of new groups and the times of
 /// what the calls made (the seeded ones are of the first hour of 2026).
+/// Upstream's own test makes a client outside without the address its server
+/// gives one (`hostedAppUrl`), so its recording has the links of an agent. The
+/// server gives such a client web links; `links.rs` compares their form.
+fn as_on_the_web(value: &mut Value) {
+    let Some(fields) = value.as_object_mut() else {
+        return;
+    };
+    for (key, value) in fields {
+        let inner = value.as_str().filter(|_| key == "link");
+        let path = inner.and_then(|link| link.split_once("](t3-thread://v2/")?.1.strip_suffix(')'));
+        if let Some((environment, thread)) = path.and_then(|path| path.split_once('/')) {
+            let thread = talia_prims::js::encode_uri_component(thread).unwrap();
+            *value = json!(format!("http://localhost/threads/{environment}/{thread}"));
+        } else {
+            as_on_the_web(value);
+        }
+    }
+}
+
 fn each_side_its_own(value: Value) -> Value {
     static GROUP: LazyLock<Regex> = LazyLock::new(|| {
         // A UUID, or what the test's source of random ids writes in its place.

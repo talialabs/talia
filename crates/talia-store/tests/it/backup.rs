@@ -1,7 +1,7 @@
 //! The copy from before a database is migrated.
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use talia_store::rusqlite::{Connection, OpenFlags};
@@ -20,6 +20,11 @@ async fn upgrade(directory: &TempDir, at: u32) -> Vec<String> {
     options.backup = Some(Box::new(move |what| tell.send(what.to_owned()).unwrap()));
     Store::open(options).await.unwrap().close().await;
     told.try_iter().collect()
+}
+
+/// The folder without links on the way: on a Mac the temporary one has some.
+fn resolved(directory: &TempDir) -> PathBuf {
+    directory.path().canonicalize().unwrap()
 }
 
 fn copies(directory: &TempDir) -> Vec<String> {
@@ -168,7 +173,7 @@ async fn the_copy_is_put_back_and_the_migrated_database_kept() {
     let second = put_back(&state, &made, HEAD - 2).unwrap().unwrap();
     assert_eq!(
         second,
-        directory.path().join("statev2.sqlite.failed-update-2")
+        resolved(&directory).join("statev2.sqlite.failed-update-2")
     );
     assert!(aside.exists());
     assert_eq!(kept(&state).unwrap().len(), 3);
@@ -227,7 +232,7 @@ async fn a_database_behind_a_link_is_put_back_there() {
     let made = kept(&state).unwrap();
     assert_eq!(made.len(), 1);
     let aside = put_back(&state, &made, HEAD - 1).unwrap().unwrap();
-    assert_eq!(aside, other.path().join("big.sqlite.failed-update"));
+    assert_eq!(aside, resolved(&other).join("big.sqlite.failed-update"));
     assert!(state.database().is_symlink());
     assert_eq!(last_migration(&state).unwrap(), Some(HEAD - 1));
 }

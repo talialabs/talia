@@ -114,7 +114,14 @@ const CASES = [
   { name: "gitlab: the token is not for another host", provider: "gitlab", repository: "https://gitlab.example.test/group/app", env: { GITLAB_TOKEN: "made-up-gitlab-token" }, tools: { glab: glab(on("api --hostname gitlab.example.test projects/group%2Fapp", gitlabProject("group/app"))) } },
   { name: "gitlab: nor for the host of the folder's remote", provider: "gitlab", repository: "group/app", remote: "https://gitlab.example.test/group/other.git", env: { GITLAB_TOKEN: "made-up-gitlab-token" }, tools: { glab: glab(on("api projects/group%2Fapp", gitlabProject("group/app"))) } },
 
+  // The host is read once, from the address as JavaScript trims it.
+  { name: "gitlab: a byte order mark before an address keeps the token home", provider: "gitlab", repository: "\uFEFFhttps://gitlab.example.test/group/app", env: { GITLAB_TOKEN: "made-up-gitlab-token" }, tools: { glab: glab(on("api --hostname gitlab.example.test projects/group%2Fapp", gitlabProject("group/app"))) } },
+  { name: "gitlab: an address with a user on the token's host", provider: "gitlab", repository: "https://octo@gitlab.com/group/app", env: { GITLAB_TOKEN: "made-up-gitlab-token" }, tools: { glab: glab(on("api --hostname gitlab.com projects/group%2Fapp", gitlabProject("group/app", "gitlab.com"))) } },
+  { name: "gitlab: an address with the default port", provider: "gitlab", repository: "https://gitlab.com:443/group/app", env: { GITLAB_TOKEN: "made-up-gitlab-token" }, tools: { glab: glab(on("api --hostname gitlab.com projects/group%2Fapp", gitlabProject("group/app", "gitlab.com"))) } },
+
   // Forgejo and Gitea
+  { name: "forgejo: an ssh:// address with its own port", provider: "forgejo", repository: "ssh://git@two.example.test:2222/acme/app.git", tools: { gt: gt(gtLogins(["https://one.example.test"], ["https://two.example.test"]), gtApi("https://two.example.test", "octo", "repos/acme/app", forge("https://two.example.test", "acme/app"))) } },
+  { name: "forgejo: an ssh:// address with a port asks fj's server", provider: "forgejo", repository: "ssh://git@one.example.test:2222/acme/app.git", files: keys("one.example.test"), tools: { fj: fj(on("--host https://one.example.test whoami", "", 1, "unauthorized\n")) } },
   { name: "forgejo: owner/name on gt's one server", provider: "forgejo", repository: "acme/app", tools: { gt: gt(gtLogins(["https://code.example.test"]), gtApi("https://code.example.test", "octo", "repos/acme/app", forge("https://code.example.test", "acme/app"))) } },
   { name: "forgejo: a name of one's own", provider: "forgejo", repository: "app.git", tools: { gt: gt(gtLogins(["https://code.example.test"]), gtApi("https://code.example.test", "octo", "repos/octo/app", forge("https://code.example.test", "octo/app"))) } },
   { name: "forgejo: no such repository", provider: "forgejo", repository: "acme/gone", tools: { gt: gt(gtLogins(["https://code.example.test"]), gtApi("https://code.example.test", "octo", "repos/acme/gone", "{}", 404)) } },
@@ -150,6 +157,8 @@ const CASES = [
   { name: "azure: no az", provider: "azure-devops", repository: "Shop/site", tools: { az: MISSING } },
   { name: "azure: not found", provider: "azure-devops", repository: "Shop/gone", tools: { az: az(azShow("true --repository=gone*", "", 1, "TF401019: The Git repository with name or identifier gone does not exist.\n")) } },
   { name: "azure: signed out", provider: "azure-devops", repository: "Shop/site", tools: { az: az(azShow("true --repository=site*", "", 1, "Please run 'az devops login'.\n")) } },
+
+  { name: "azure: a project id that is none", provider: "azure-devops", repository: "@Shop/@site", tools: { az: az(on("devops project show --detect true --project=@-*", JSON.stringify({ id: "@secrets" }))) } },
 
   // A clone looks up too.
   { name: "a clone of a project that is not there", method: "clone", provider: "gitlab", repository: "group/gone", tools: { glab: glab(on("api projects/group%2Fgone", "", 1, "glab: 404 Project Not Found (HTTP 404)\n")) } },

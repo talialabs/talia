@@ -4,19 +4,17 @@
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::Stdio;
 use std::time::Duration;
 
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
 use talia_git::Invoke;
-use tokio::io::AsyncWriteExt as _;
-use tokio::process::Command;
 use url::Url;
 
 use super::{Hosted, Unanswered, Urls, text};
 use crate::remote::encode_component;
+use crate::tool::Tool;
 
 /// Endpoint security that scans each of the files `az` opens can make it take a
 /// minute to start.
@@ -32,6 +30,8 @@ static LEGACY_HOST: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^([^.]+)\.visualstudio\.com$"));
 static LABEL: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"));
+static UUID: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"));
 static REMOTE_LINE: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^(\S+)\t(\S+(?: +\S+)*?) \((fetch|push)\)(?: \[[^\[\]]+\])?$"));
 
@@ -219,40 +219,22 @@ impl Hosted {
         args: &[String],
         stdin: Option<&str>,
     ) -> Result<String, Unanswered> {
-        let mut command = Command::new("az");
-        command
-            .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(&self.env)
-            .stdin(match stdin {
-                Some(_) => Stdio::piped(),
-                None => Stdio::null(),
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        // `PATH` of the server's environment is where `az` is looked for.
-        if let Some(path) = self.env.get("PATH") {
-            command.env("PATH", OsString::from(path));
-        }
-        let mut child = command.spawn().map_err(|_| Unanswered::default())?;
-        let input = child.stdin.take();
-        let written = async {
-            if let (Some(mut input), Some(text)) = (input, stdin) {
-                // A command that failed early need not read it all.
-                let _ = input.write_all(text.as_bytes()).await;
-            }
+        let tool = Tool {
+            program: "az",
+            args: args.iter().map(OsString::from).collect(),
+            env: &self.env,
+            set: &[],
+            cwd,
+            stdin,
+            timeout: TIMEOUT,
+            max_bytes: MAX_BYTES,
         };
-        let exchange = async { tokio::join!(written, child.wait_with_output()).1 };
-        let output = talia_prims::timeout(self.clock.as_ref(), TIMEOUT, exchange)
-            .await
-            .and_then(Result::ok)
-            .ok_or_else(Unanswered::default)?;
-        if !output.status.success() || output.stdout.len() > MAX_BYTES {
+        let output = tool.run(self.clock.as_ref()).await;
+        let output = output.map_err(|_| Unanswered::default())?;
+        if output.code != Some(0) {
             return Err(Unanswered::default());
         }
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        Ok(output.stdout.trim().to_owned())
     }
 
     /// `az … --only-show-errors --output json`, read.
@@ -307,7 +289,10 @@ impl Hosted {
                 let args = ["devops", "project", "show", "--detect", "true", &project];
                 let args = args.map(str::to_owned).to_vec();
                 let found = self.az_json(cwd, args, Some(&project_stdin)).await?;
-                let id = text(&found["id"]).ok_or_else(Unanswered::default)?;
+                // Only a UUID goes into the next command.
+                let id = found["id"].as_str();
+                let id = id.filter(|id| UUID.as_ref().is_some_and(|uuid| uuid.is_match(id)));
+                let id = id.ok_or_else(Unanswered::default)?;
                 Ok(Named {
                     args: vec![name, format!("--project={id}")],
                     stdin: Some(name_stdin),

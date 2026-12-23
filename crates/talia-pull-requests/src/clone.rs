@@ -19,6 +19,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use crate::clone_url::{self, Protocol};
 use crate::github::HostSettings;
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
 use crate::gitlab::Glab;
@@ -274,7 +275,9 @@ impl Repositories {
         let cwd = input["cwd"]
             .as_str()
             .map_or(self.cwd.clone(), PathBuf::from);
-        let asked = input["repository"].as_str().unwrap_or_default().trim();
+        let asked = input["repository"].as_str().unwrap_or_default();
+        // As JavaScript trims, which also takes a byte order mark away.
+        let asked = talia_prims::js::trim(asked);
         self.clone_urls(provider, asked, &cwd)
             .await
             .map_err(|told| unfinished("lookupRepository", provider, told))
@@ -410,7 +413,7 @@ impl Repositories {
                 ));
             }
             found = self
-                .clone_urls(named, asked.trim(), parent)
+                .clone_urls(named, talia_prims::js::trim(asked), parent)
                 .await
                 .map_err(|told| unfinished("cloneRepository", named, told))?;
             let key = if protocol == "https" { "url" } else { "sshUrl" };
@@ -714,36 +717,25 @@ fn fallback(
     told: &str,
     found: &Value,
 ) -> Option<(&'static str, String)> {
-    let https = url.to_ascii_lowercase().starts_with("https://");
-    let parsed = Url::parse(url).ok();
-    // `git@host:path`, or `ssh://`.
-    let scp = (!url.contains("://"))
-        .then(|| url.split_once(':'))
-        .flatten()
-        .and_then(|(at, path)| Some((at.split_once('@')?.1, path)));
-    let over_ssh = scp.is_some() || url.to_ascii_lowercase().starts_with("ssh://");
-    if over_ssh {
-        if protocol == "ssh" {
-            return None;
+    let (next, other) = match clone_url::protocol(url)? {
+        Protocol::Ssh if protocol != "ssh" => {
+            let https = match found["sshUrl"].as_str() == Some(url) {
+                true => found["url"].as_str().map(str::to_owned),
+                false => clone_url::for_protocol(url, Protocol::Https),
+            };
+            ("https", https?)
         }
-        if found["sshUrl"].as_str() == Some(url) {
-            return Some(("https", found["url"].as_str()?.to_owned()));
+        Protocol::Https
+            if protocol != "https"
+                && url.to_ascii_lowercase().starts_with("https://")
+                && told == url
+                && Url::parse(url).ok()?.host_str()? == "github.com" =>
+        {
+            ("ssh", clone_url::for_protocol(url, Protocol::Ssh)?)
         }
-        let (host, path) = match scp {
-            Some((host, path)) => (host.to_owned(), path.trim_start_matches('/').to_owned()),
-            None => {
-                let parsed = parsed?;
-                let path = parsed.path().trim_start_matches('/').to_owned();
-                (parsed.host_str()?.to_owned(), path)
-            }
-        };
-        return Some(("https", format!("https://{host}/{path}")));
-    }
-    if https && protocol != "https" && told == url && parsed.as_ref()?.host_str()? == "github.com" {
-        let path = parsed?.path().trim_start_matches('/').to_owned();
-        return Some(("ssh", format!("git@github.com:{path}")));
-    }
-    None
+        _ => return None,
+    };
+    (other != url).then_some((next, other))
 }
 
 #[cfg(test)]

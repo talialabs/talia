@@ -10,6 +10,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use hyper::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue};
 use serde_json::Value;
+use talia_kernel::{SecretReader, read_secret, secret_reference};
 
 use super::{Hosted, Unanswered, Urls, text};
 use crate::github::Method;
@@ -17,7 +18,8 @@ use crate::remote::encode_component;
 
 const DEFAULT_API: &str = "https://api.bitbucket.org/2.0";
 const MAX_BYTES: usize = 8 * 1024 * 1024;
-const MAX_REDIRECTS: usize = 3;
+/// What `fetch` follows.
+const MAX_REDIRECTS: usize = 20;
 const TIMEOUT: Duration = Duration::from_secs(30);
 const LOCATOR: &str = "Bitbucket repositories must be specified as workspace/repository.";
 
@@ -67,30 +69,46 @@ fn held(access: &str, email: &str, token: &str) -> Option<Credential> {
     })
 }
 
+/// The name of the secret provider that could not give a token of Settings.
+#[derive(Debug)]
+pub(crate) struct Unreadable(String);
+
+/// A credential field of Settings: the text it holds, or the secret it names.
+async fn held_in(value: &Value, secrets: Option<&dyn SecretReader>) -> Result<String, Unreadable> {
+    match value {
+        Value::String(value) => Ok(value.clone()),
+        Value::Object(_) => {
+            let provider = value["provider"].as_str().unwrap_or_default();
+            let reference =
+                secret_reference(value).ok_or_else(|| Unreadable(provider.to_owned()))?;
+            let secret = read_secret(secrets, &reference).await;
+            let secret = secret.map_err(|unresolved| Unreadable(unresolved.provider))?;
+            Ok(secret.reveal().to_owned())
+        }
+        _ => Ok(String::new()),
+    }
+}
+
 /// `resolveCredential`: the tokens of Settings, else those of the environment.
 ///
 /// # Errors
 ///
-/// A secret of Settings that its provider could not give.
-pub(crate) fn credential(
+/// A secret of Settings that its provider could not give: it never passes for
+/// a missing token, which would let another account answer.
+pub(crate) async fn credential(
     settings: &Value,
     env: &HashMap<String, String>,
-) -> Result<Option<Credential>, Unanswered> {
-    // A reference still in place is a secret that was not read.
-    let literal = |key: &str| match &settings[key] {
-        Value::String(value) => Ok(value.as_str()),
-        Value::Object(_) => Err(Unanswered::default()),
-        _ => Ok(""),
-    };
-    let access = literal("accessToken")?;
-    let token = if safe(access) {
-        ""
+    secrets: Option<&dyn SecretReader>,
+) -> Result<Option<Credential>, Unreadable> {
+    let access = held_in(&settings["accessToken"], secrets).await?;
+    let token = if safe(&access) {
+        String::new()
     } else {
-        literal("apiToken")?
+        held_in(&settings["apiToken"], secrets).await?
     };
     let email = settings["email"].as_str().unwrap_or_default();
     let variable = |name: &str| env.get(name).map(String::as_str).unwrap_or_default();
-    Ok(held(access, email, token).or_else(|| {
+    Ok(held(&access, email, &token).or_else(|| {
         held(
             variable("T3CODE_BITBUCKET_ACCESS_TOKEN"),
             variable("T3CODE_BITBUCKET_EMAIL"),
@@ -104,13 +122,20 @@ pub(crate) enum Configured {
     Access,
     Api(String),
     Nothing,
+    /// A token of Settings names a secret this provider could not give.
+    Unreadable(String),
 }
 
-pub(crate) fn configured(settings: &Value, env: &HashMap<String, String>) -> Configured {
-    match credential(settings, env).ok().flatten() {
-        Some(Credential::Access(_)) => Configured::Access,
-        Some(Credential::Api { email, .. }) => Configured::Api(email),
-        None => Configured::Nothing,
+pub(crate) async fn configured(
+    settings: &Value,
+    env: &HashMap<String, String>,
+    secrets: Option<&dyn SecretReader>,
+) -> Configured {
+    match credential(settings, env, secrets).await {
+        Ok(Some(Credential::Access(_))) => Configured::Access,
+        Ok(Some(Credential::Api { email, .. })) => Configured::Api(email),
+        Ok(None) => Configured::Nothing,
+        Err(Unreadable(provider)) => Configured::Unreadable(provider),
     }
 }
 
@@ -127,7 +152,9 @@ impl Hosted {
     /// The answer to one request for `path` of the API.
     async fn api(&self, path: &str) -> Result<(u16, Vec<u8>), Unanswered> {
         let (settings, _) = self.settings.bitbucket();
-        let credential = credential(&settings, &self.env)?;
+        let secrets = self.settings.secrets();
+        let credential = credential(&settings, &self.env, secrets.as_deref()).await;
+        let credential = credential.map_err(|_| Unanswered::default())?;
         let mut headers = HeaderMap::new();
         headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         if let Some(value) = credential.as_ref().and_then(Credential::header) {
