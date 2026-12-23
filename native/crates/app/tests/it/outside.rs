@@ -724,6 +724,8 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     assert!(!home.path().join("nowhere").exists());
     let relative = run(&mut runtime, command("tower", system, "five"));
     refused(&relative, "project-create-failed");
+    // What the command prints is this app's own sentence, under its own name.
+    assert_eq!(relative["message"], "talia could not add the project.");
     let other = if system == "linux" { "darwin" } else { "linux" };
     let foreign = run(&mut runtime, command(&path, other, "six"));
     refused(&foreign, "platform-mismatch");
