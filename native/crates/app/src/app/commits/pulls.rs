@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::commits::pulls::{self, Detail, PullRef, Said};
+use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_talk::{self, Talk};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
 
 use super::super::Main;
 use super::super::pages::Page as Open;
@@ -52,14 +53,15 @@ pub struct Armed {
 pub struct Page {
     pub detail: Option<Detail>,
     pub error: Option<String>,
-    pub said: Option<Vec<Said>>,
+    pub talk: Option<Talk>,
     pub said_error: Option<String>,
     /// The chosen way of merging, where one was chosen.
     pub method: Option<String>,
     /// While the merge button asks to be pressed again.
     pub armed: Option<Armed>,
-    /// The last read found another head than the one before it.
-    pub pushed: bool,
+    /// The head that was first shown: merges and reviews name this one until the user takes
+    /// the newer one.
+    seen_head: Option<String>,
     /// The host took a merge: the next read that answers says where that did not merge it.
     report: bool,
     pub merging: bool,
@@ -74,6 +76,21 @@ pub struct Page {
 }
 
 impl Page {
+    /// The head a merge or a review applies to.
+    #[must_use]
+    pub fn seen_head(&self) -> Option<&str> {
+        let read = || self.detail.as_ref()?.head_sha.as_deref();
+        self.seen_head.as_deref().or_else(read)
+    }
+
+    /// A newer head than the one that applies, of an open one.
+    #[must_use]
+    pub fn unseen_head(&self) -> Option<&str> {
+        let detail = self.detail.as_ref()?;
+        let head = detail.head_sha.as_deref()?;
+        (detail.state == "open" && self.seen_head() != Some(head)).then_some(head)
+    }
+
     /// Whether the merge button is there.
     #[must_use]
     pub fn offers_merge(&self) -> bool {
@@ -320,6 +337,14 @@ impl Main {
         self.read_pull(shown, again, Then::Show);
     }
 
+    /// Reads it from the host after something was written on it, shown or not.
+    pub(crate) fn reread_pull(&mut self, shown: Shown) {
+        let page = self.commits.pulls.pages.get(&shown.key);
+        if page.is_some_and(|page| !page.merging) {
+            self.read_pull(shown, true, Then::Show);
+        }
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -349,6 +374,7 @@ impl Main {
 
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
+        self.check_pull_session();
         let Some(shown) = self.shown_pull() else {
             return;
         };
@@ -452,7 +478,7 @@ impl Main {
         page.reading = false;
         // The read before a merge leaves the conversation out, and took the place of one that
         // may have been asking for it.
-        if page.said.is_none() {
+        if page.talk.is_none() {
             let number = page.number;
             self.ask_activity(shown, number);
         }
@@ -466,7 +492,10 @@ impl Main {
                 return;
             };
             match answer {
-                Ok(answer) => page.said = Some(pulls::conversation(&answer)),
+                Ok(answer) => {
+                    page.talk = Some(pull_talk::read(&answer));
+                    main.pull_talk.read_back(&key);
+                }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
@@ -528,9 +557,11 @@ impl Main {
             }
         };
         let open = detail.state == "open";
-        let before = page.detail.as_ref().and_then(|one| one.head_sha.as_ref());
-        let head = before.zip(detail.head_sha.as_ref());
-        page.pushed = open && head.is_some_and(|(before, now)| before != now);
+        // What was on the page before this read is what was shown.
+        let shown_head = page.detail.as_ref().and_then(|one| one.head_sha.clone());
+        page.seen_head = { page.seen_head.take() }
+            .or(shown_head)
+            .or_else(|| detail.head_sha.clone());
         let report = std::mem::take(&mut page.report);
         let stacked = detail.may_be_stacked();
         let holds = match &then {
@@ -621,8 +652,23 @@ impl Main {
         }
     }
 
+    /// "Load new commits": from now on merges and reviews apply to `head`.
+    pub fn load_pull_commits(&mut self, page: &str, head: &str) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        if let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) {
+            page.seen_head = Some(head.to_owned());
+            page.armed = None;
+        }
+        self.refresh_pull();
+    }
+
     /// The first press asks, a second one while it asks merges.
     pub fn merge_pull(&mut self, now: Millis) {
+        if !self.pull_may_write() {
+            return;
+        }
         let (Some(shown), Some(method)) = (self.shown_pull(), self.merge_method()) else {
             return;
         };
@@ -644,8 +690,8 @@ impl Main {
             return;
         }
         let method = armed.method.clone();
-        let Some(detail) = &page.detail else { return };
-        let Some(head) = detail.head_sha.clone() else {
+        let head = page.seen_head().map(str::to_owned);
+        let (Some(detail), Some(head)) = (&page.detail, head) else {
             return;
         };
         let asked = Asked {
@@ -698,9 +744,9 @@ impl Main {
                 Err(refusal) => refusal,
             };
             let words = refusal_words(&refusal);
-            // Of the server's words for a host that did not answer in time: the merge may have
-            // arrived there all the same.
-            let unanswered = words.starts_with("Could not reach GitHub");
+            // No answer, or the server's words for a host that did not answer in time: the
+            // merge may have arrived there all the same.
+            let unanswered = pull_review::unsure(&refusal);
             main.notify(Notice::error(if refusal.never_sent() {
                 not_merged(number, &words)
             } else if refusal.tag == NOT_REACHED {

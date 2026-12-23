@@ -13,6 +13,8 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pulls-quick-dark", |app| quick(app, true)),
     ("pulls-forges", |app| forges(app, false)),
     ("pulls-forges-dark", |app| forges(app, true)),
+    ("pull-talk", |app| talk(app, false)),
+    ("pull-talk-dark", |app| talk(app, true)),
 ];
 
 /// The list as two forges answer it, one of which cannot be read.
@@ -79,4 +81,56 @@ pub fn forges(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.toggle_pull_menu(Dropdown::Host);
     }
+}
+
+/// A pull request that can be reviewed, with a thread, a resolved one and reactions.
+#[must_use]
+pub fn talk_detail() -> Value {
+    let mut detail = pulls_scenes::detail();
+    detail["provider"] = "github".into();
+    detail["capabilities"] = json!({"actions": ["merge"], "mergeMethods": ["merge", "squash"],
+        "comment": true, "reactions": true,
+        "review": {"reply": true, "resolve": true,
+            "verdicts": ["comment", "approve", "request-changes"]}});
+    detail["viewerPermissions"] = json!({"actions": ["merge"], "comment": true, "resolve": true,
+        "verdicts": ["comment", "approve", "request-changes"], "approvalAdvisory": true});
+    detail
+}
+
+#[must_use]
+pub fn talk_activity() -> Value {
+    json!({
+        "reactions": [{"content": "rocket", "count": 2, "actors": ["mira"],
+            "viewerHasReacted": true}],
+        "comments": [{"id": "c1", "kind": "issue-comment", "author": {"login": "oskar"},
+            "body": "Seen again tonight.", "createdAt": "2026-12-21T11:40:00.000Z"},
+            // The server says a thread's comments here too.
+            {"id": "n1", "kind": "review-comment", "author": {"login": "mira"},
+                "body": "What if the disk is full?", "path": "src/lamp.rs",
+                "createdAt": "2026-12-21T12:00:00.000Z"},
+            {"id": "n2", "kind": "review-comment", "author": {"login": "mira"}, "body": "Typo.",
+                "path": "src/state.rs", "createdAt": "2026-12-21T12:30:00.000Z"}],
+        "reviewThreads": [
+            {"id": "t1", "path": "src/lamp.rs", "line": 18, "isResolved": false,
+                "comments": [{"id": "n1", "author": {"login": "mira"},
+                    "body": "What if the disk is full?",
+                    "createdAt": "2026-12-21T12:00:00.000Z"}]},
+            {"id": "t2", "path": "src/state.rs", "line": 4, "isResolved": true,
+                "comments": [{"id": "n2", "author": {"login": "mira"}, "body": "Typo.",
+                    "createdAt": "2026-12-21T12:30:00.000Z"}]},
+        ],
+    })
+}
+
+/// The list with one that can be reviewed beside it.
+pub fn talk(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let groups = main.pulls.groups();
+    let mut entries = groups.iter().flat_map(|group| &group.entries);
+    let Some(first) = entries.find(|one| one.number == 44).cloned() else {
+        return;
+    };
+    main.select_pull(&first);
+    scenes::answer_pull(main, &talk_detail(), &talk_activity());
 }

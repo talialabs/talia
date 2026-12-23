@@ -63,6 +63,7 @@ mod preferences;
 mod project_setup;
 mod provider_models;
 mod providers;
+mod publish;
 mod pull_review;
 mod pulls;
 mod pullwork;

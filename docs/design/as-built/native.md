@@ -492,7 +492,7 @@ app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
-- Not built: publishing a repository, cancelling a push, keeping the preferred
+- Not built: cancelling a push, keeping the preferred
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
@@ -533,8 +533,8 @@ saved views; in the page of one the checks, the comments to read and merging.
 Of the rest, in the web app's order:
 
 - quick actions on a row, the menu of forges: built here (below);
-- approve or ask for changes, reply and resolve: not there;
-- reactions: not there (the issues page has them, `reactions.rs`);
+- approve or ask for changes, reply and resolve: built here (below);
+- reactions: built here (below);
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
 - update the branch: not there; auto-merge: its state is said, not switched;
@@ -550,6 +550,18 @@ is said of a refusal; held against the web's code by
   reads the pull request and its stack first and sends the head it read.
 - Not built: the web's drag over "Close" to close several rows, and a forge that
   a project has but that no list has named yet is not in the menu.
+- Comment, approve, request changes, reply, resolve and react:
+  `client/src/pull_talk.rs`, `app/src/app/pull_talk.rs`,
+  `app/src/pull_talk_view.rs`, scenes `pull-talk*`. A verdict and the page's
+  merge button name the head that was first shown, until "Load new commits".
+  The composer's words stay until the host has them, also over a quit
+  (`pull-drafts.json`); an open reply does not. Return is a new line, with the
+  command key it sends. Without `source-control:write` nothing that writes on a
+  forge is offered. A lost answer, a 5xx, a 408 or a time-out is said as "it may
+  have been done". Which modes are offered is
+  inline in the web's components, so it is not held against its code.
+- Not built: comments on lines of the code from this page, editing a comment,
+  the web's two drafts (comment and review summary), "Close with comment".
 
 ## Project actions
 
@@ -825,9 +837,36 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 - talia's server has no speech engine and cannot be pointed at a stand-in
   provider, so a transcript has only come from a stand-in in the client's test.
 - Not tried: a real microphone on either system, macOS's permission question.
+- Settings, Voice lists the server's speech models where the server says it has
+  the engine: download (then chosen, as the web app does), cancel, use and delete
+  after a question. The list is asked again every second while one is coming. A
+  press with no model leads there. A change with no answer may have been done.
+  Tried against a scripted server only.
 - Not built: entering a provider's key, the rest of the web's voice settings
-  (language, dictionary, cleanup, local models), the level line over the field,
-  the shortcut, the button's context menu.
+  (language, dictionary, cleanup), linking a model file, searching and sorting
+  the models, their benchmarks, the web's setup window, the level line over the
+  field, the shortcut, the button's context menu.
+- A waiting send that is dropped says why. Pairing the server again keeps the
+  words still being written: the old connection is held until they are there.
+
+## Reading aloud
+
+`client/src/read_aloud.rs` and `read_aloud/` (the words a voice is given, the
+choice, the requests), `app/src/app/read_aloud.rs`, `app/src/speaker.rs`,
+`app/src/read_aloud_view.rs`. `client/tests/upstream/read_aloud.mjs` records
+the web app's own code.
+
+- One reading in a window. It ends when its thread is in no pane, under the
+  settings or a page, and when the server is put aside.
+- The player takes a whole recording, so a server's speech is asked for in
+  pieces of 2,000 characters, one ahead of the one that is heard. A piece that
+  was fetched ahead and never heard was still paid for.
+- Changing the speed of a recording changes its pitch: Rune's player resamples.
+- Only the app itself has a speaker. No sound has been made by any test, and
+  none has been heard on a real device.
+- Not built: the word being said is not marked in the answer, emoji and formulas
+  are not said as words, no local model, no waveform, no preview of a voice.
+
 
 ## Tabs and panes
 
@@ -952,8 +991,21 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   typing has settled (only for the host of the thread's project). Rows say what
   a pull request's page has read since the row's last sync. The thread's linked
   issues stand above the pull requests (no hover card there).
-- Not there yet: publishing a repository; the sort is not remembered after a
-  restart, and it orders by what the rows say.
+- `client/src/publish.rs`, `app/src/app/publish.rs`, `publish_view.rs`: a
+  repository without a remote offers "Publish repository" (the push button and
+  the git menu's last row). Private is preselected, the place is said above the
+  button, one request per folder is on its way at a time (closing the dialog
+  does not forget it, worktrees and a new project's own publishing share it).
+  A lost answer, and any refusal not known to come before creation, says the
+  repository may have been made. Nothing is created once the folder has a
+  remote, from a detached head, or for an owner or name the server would read
+  as another place (GitHub is sent with its host in front).
+  Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
+  A host that is not ready is not chosen; its reason is its tooltip and its
+  tile opens the source control settings. Only tried with scripted answers.
+- The list's order is kept on the device under the web app's key. It orders by
+  what the rows say.
+
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings

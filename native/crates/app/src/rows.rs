@@ -24,6 +24,7 @@ use crate::app::viewer;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
+use crate::read_aloud_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
     links_view, plan, printed, subagent, tables, warnings_view,
@@ -465,6 +466,12 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(
+            shown
+                .aside
+                .reading
+                .map(|state| read_aloud_view::button(look, &item.id, words, state)),
+        )
         .child(copy_button(
             look.muted,
             look.hover,

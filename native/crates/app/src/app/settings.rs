@@ -212,6 +212,8 @@ impl Main {
         self.sync_scheduled();
         if page == Page::Voice {
             self.ask_voice_again();
+            self.confirm_reader(None);
+            self.ask_reader_catalog();
         }
         self.sync_providers();
         self.sync_tools();
@@ -306,6 +308,10 @@ impl Main {
             }
             self.aim_drafts();
             self.sync_tools();
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
+            }
             self.sync_secrets_page();
             self.follow_action_form();
         }
@@ -372,8 +378,13 @@ impl Main {
             self.sync_secrets_page();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+            }
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
             }
             self.follow_action_form();
             self.sync_forget();

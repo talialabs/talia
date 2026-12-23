@@ -937,11 +937,10 @@ fn the_question_ends_on_escape_a_press_elsewhere_and_another_thread() {
 #[test]
 fn commits_pushed_between_two_reads_are_said_and_a_page_without_a_head_offers_no_merge() {
     let mut runtime = timed_pull();
-    let pushed = "New commits were pushed.";
-    assert!(!says(&runtime, pushed));
+    assert!(runtime.find("pull-pushed").is_none());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": "def456"}))));
-    assert!(says(&runtime, pushed));
+    assert!(runtime.find("pull-pushed").is_some());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": null}))));
     assert!(runtime.find("pull-merge").is_none());

@@ -62,7 +62,9 @@ pub fn card(look: &Look, main: &Main, pull: El) -> El {
         Some(Action::Resolve) if main.hands_off() => {
             Some(resolve(look, At::Card, "pull-card-resolve", "Resolve"))
         }
-        Some(Action::Ready) => Some(ready(look, main, At::Card, "pull-card-ready", "Ready")),
+        Some(Action::Ready) if main.pull_may_write() => {
+            Some(ready(look, main, At::Card, "pull-card-ready", "Ready"))
+        }
         Some(Action::Fix) if main.hands_off() => Some(button(
             look,
             "pull-card-fix",
@@ -90,7 +92,7 @@ pub fn page(look: &Look, main: &Main) -> Option<El> {
     if pullwork::conflicting(detail) && main.hands_off() {
         buttons.push(resolve(look, At::Page, "pull-resolve", "Resolve conflicts"));
     }
-    if pullwork::may_mark_ready(detail) {
+    if pullwork::may_mark_ready(detail) && main.pull_may_write() {
         buttons.push(ready(
             look,
             main,

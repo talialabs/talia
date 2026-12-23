@@ -119,6 +119,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(ask::panel(look, main))
         .children(notice)
         .children(dictation_view::preview(look, main))
+        .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
         .children(crate::writing_view::code(look, main))
