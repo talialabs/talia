@@ -9,7 +9,7 @@
 
 pub mod config;
 pub mod edit;
-mod kdl;
+pub mod kdl;
 pub mod keys;
 mod picture;
 pub mod setup;
@@ -78,7 +78,9 @@ impl Env {
         let runtime_dir = path("XDG_RUNTIME_DIR");
         let bus = text("DBUS_SESSION_BUS_ADDRESS").or_else(|| {
             let socket = runtime_dir.as_ref()?.join("bus");
-            socket.exists().then(|| format!("unix:path={}", socket.display()))
+            socket
+                .exists()
+                .then(|| format!("unix:path={}", socket.display()))
         });
         Self {
             current_desktop: text("XDG_CURRENT_DESKTOP").unwrap_or_default(),

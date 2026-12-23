@@ -28,7 +28,10 @@ pub struct Chord {
 /// What `String.prototype.trim` and `\s` take for a space.
 pub(super) fn js_space(c: char) -> bool {
     matches!(c, '\t'..='\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}')
-        || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+        || matches!(
+            c,
+            '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        )
 }
 
 /// `parseKeybindingShortcut`.
@@ -83,7 +86,10 @@ fn function_key(key: &str) -> bool {
 }
 
 fn letter_or_digit(key: &str) -> bool {
-    key.len() == 1 && key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    key.len() == 1
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
 /// The name of a key that is no letter, digit or function key.
@@ -150,7 +156,9 @@ pub fn portal_trigger(chord: &Chord) -> Result<String, Unfit> {
         Some(name) => name.to_owned(),
         None if letter_or_digit(&key) || function_key(&key) => key.to_uppercase(),
         None => {
-            return unfit("This key isn't supported as a Wayland capture shortcut. Choose another key.");
+            return unfit(
+                "This key isn't supported as a Wayland capture shortcut. Choose another key.",
+            );
         }
     };
     let parts = [
@@ -268,7 +276,10 @@ pub fn binding(format: Format, app_id: &str, keys: &str) -> Result<String, Unfit
             chord.label.to_uppercase().replace('+', " + ")
         ),
         Format::Hyprland => {
-            format!("bind = {}, {}, global, {action}", chord.modifiers, chord.key)
+            format!(
+                "bind = {}, {}, global, {action}",
+                chord.modifiers, chord.key
+            )
         }
     })
 }
