@@ -1835,6 +1835,13 @@ impl ThreadFold {
         };
         let starting = self.starting();
         facts.starting = starting.is_some();
+        facts.starting_messages = (self.runs.iter())
+            .filter(|run| {
+                starting == Some(run.id.as_str())
+                    || matches!(run.status.as_str(), "preparing" | "starting")
+            })
+            .filter_map(|run| run.user_message_id.clone())
+            .collect();
         facts.sequence = self.sequence.unwrap_or_default();
         let said = { self.entries.iter() }
             .filter(|entry| entry.local && self.is_visible(entry, starting))

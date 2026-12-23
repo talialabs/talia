@@ -4150,6 +4150,9 @@ a quit keeps is the field's and `unsent.rs`'s, as before.
   server's item (`Item::message`) and its queue entry (`Queued::message`) tell that they took it
   over. It also goes once the thread was read to the sequence of the answer, on `NotSent`, on a
   refused launch and with a forgotten thread.
+- A run that is about to start (it waits for the checkpoint of the turn before) has its message in
+  neither the queue nor, maybe, the items: `rewind::Facts::starting_messages` names it, and the row
+  stays for that long, read or not.
 - A path that sends a person's message calls `show_sent` before `Action::Send`: the field, a
   waiting send, the side field, `/side <words>`, a new thread's launch. A new one must too, or it
   shows nothing until the server does. "Try again" of an old message and what an app of an MCP

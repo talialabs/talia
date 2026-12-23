@@ -200,6 +200,51 @@ fn a_message_the_server_never_lists_goes_once_it_was_read_that_far() {
     assert_eq!(words(&runtime), Vec::<String>::new());
 }
 
+/// The server has read it, and while the turn before stores its checkpoint it lists it neither as
+/// a row nor in the queue.
+#[test]
+fn a_message_whose_turn_is_about_to_start_stays() {
+    let mut runtime = scene("tools");
+    let message = send(&mut runtime, "Light the lamp");
+    accepted(&mut runtime, "t1", &message, 7);
+    let id = message.id.clone();
+    server_says(&mut runtime, |view| {
+        let facts = Arc::make_mut(&mut view.rewind);
+        facts.sequence = 7;
+        facts.starting_messages = vec![id];
+    });
+    assert_eq!(
+        said(main_of(&runtime)),
+        [pair(&message.id, "Light the lamp")]
+    );
+    server_says(&mut runtime, |view| {
+        Arc::make_mut(&mut view.rewind).starting_messages.clear();
+        row_of(view, "theirs", &message);
+    });
+    assert_eq!(said(main_of(&runtime)), [pair("theirs", "Light the lamp")]);
+}
+
+/// One that was to wait and whose turn starts at once waits for nobody.
+#[test]
+fn a_queued_message_whose_turn_is_about_to_start_stands_in_the_conversation() {
+    let mut runtime = scene("streaming");
+    write(&mut runtime, "Later");
+    runtime.key(command(Key::Enter));
+    settle(&mut runtime);
+    let message = sent(&runtime).pop().expect("a send").1;
+    accepted(&mut runtime, "t1", &message, 7);
+    assert!(ours(&runtime, &message.id).is_none());
+    let id = message.id.clone();
+    server_says(&mut runtime, |view| {
+        view.queued = Arc::default();
+        let facts = Arc::make_mut(&mut view.rewind);
+        facts.sequence = 7;
+        facts.starting_messages = vec![id];
+    });
+    assert!(ours(&runtime, &message.id).is_some());
+    assert!(runtime.find("queue-rows").is_none());
+}
+
 #[test]
 fn a_refused_message_goes_and_the_field_has_its_words_pictures_and_files_again() {
     let mut runtime = scene("tools");

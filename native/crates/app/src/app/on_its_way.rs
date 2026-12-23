@@ -36,7 +36,7 @@ impl State {
     /// Takes out what `view` shows by now, with the server's pictures that stand for its own.
     fn settle(&mut self, view: &ThreadView) -> Vec<(String, Option<String>)> {
         let mut pictures = Vec::new();
-        self.0.retain(|sent| {
+        self.0.retain_mut(|sent| {
             if sent.thread != view.id {
                 return true;
             }
@@ -45,9 +45,12 @@ impl State {
                 matches!(item.kind, Kind::User { .. }) && item.message.as_deref() == id
             });
             let queued = view.queued.iter().any(|one| Some(&*one.message) == id);
+            // About to start: the queue leaves it out, and it may have no row yet.
+            let starting = (view.rewind.starting_messages.iter()).any(|one| Some(&**one) == id);
             // The server has told everything it will about it, and shows none: nothing to wait for.
             let read = view.loaded && (sent.sequence).is_some_and(|at| view.rewind.sequence >= at);
-            if item.is_none() && !queued && !read {
+            if item.is_none() && !queued && (starting || !read) {
+                sent.queued &= !starting;
                 return true;
             }
             let theirs = match item.map(|item| &item.kind) {
