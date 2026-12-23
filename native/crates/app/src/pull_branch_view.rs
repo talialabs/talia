@@ -18,10 +18,9 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// "3 commits behind main", and the ways to bring it up.
+/// The ways to bring a branch that is behind up to its base.
 pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let behind = pull_branch::behind(detail)?;
-    let said = pull_branch::behind_words(behind.by, &detail.base_branch);
     let drawn = Drawn {
         page: main.pull_key()?,
         head: detail.head_sha.clone(),
@@ -56,11 +55,10 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 button
             }
         });
-    let said = text(said)
+    let said = text("Changes can be cleanly merged.")
         .font(SMALL)
-        .color(look.waiting)
-        .wrap()
-        .role("status");
+        .color(look.muted)
+        .wrap();
     let line = col().key("pull-behind").gap(6.0).child(said);
     let updating = (running == Some("update-branch"))
         .then(|| text("Updating the branch…").font(SMALL).color(look.muted));

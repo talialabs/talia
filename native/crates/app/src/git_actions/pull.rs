@@ -3,7 +3,7 @@
 use crate::app::notices::Notice;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
-use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
+use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::pull_branch;
 use talia_native_client::workflows::about;
 
@@ -270,7 +270,6 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         // By key: each of these appears above the ones below it.
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
-        .child(checks(look, &detail.checks).key("pull-checks"))
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
             col()
@@ -333,21 +332,15 @@ fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
 
 /// Whether it can be merged, and the button that does it.
 fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    let mut card = crate::pull_checks_view::card(look, main, page, detail);
     let finished = match detail.state.as_str() {
         "merged" => Some(format!("Merged into {}", detail.base_branch)),
         "closed" => Some("Closed without merging".to_owned()),
         _ => None,
     };
     if let Some(words) = finished {
-        return Some(card(look).child(heading(look, &words)));
+        return Some(card.child(heading(look, &words)));
     }
-    let conflicting = detail.mergeability == "conflicting";
-    let mut card = card(look).child(
-        text(detail.conflicts_words())
-            .font(SMALL_MEDIUM)
-            .color(if conflicting { look.failed } else { look.title }),
-    );
-    card = card.children(crate::pull_branch_view::behind(look, main, page, detail));
     card = card.children(crate::pullwork_view::page(look, main));
     let waiting = detail.waiting_words();
     card = card.children(waiting.as_deref().map(|words| heading(look, words)));
@@ -457,56 +450,4 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         _ => merge,
     };
     Some(card.child(row().key("pull-merge-row").child(merge)))
-}
-
-fn checks(look: &Look, checks: &[Check]) -> El {
-    let lines = checks.iter().enumerate().map(|(index, check)| {
-        let (sign, color, state) = match check.status.as_str() {
-            "success" => (&icons::CHECK, look.done, "passed"),
-            "failure" | "cancelled" => (&icons::CLOSE, look.failed, "failed"),
-            "pending" => (&icons::TIMER, look.waiting, "running"),
-            "action-required" => (&icons::TIMER, look.waiting, "awaiting action"),
-            _ => (&icons::CHECK, look.muted, "skipped"),
-        };
-        let link = check.url.clone();
-        let line = row()
-            .key(format!("check:{index}"))
-            .label(format!("{}, {state}", check.name))
-            .h(26.0)
-            .gap(8.0)
-            .items_center()
-            .child(icon(sign, 12.0).color(color))
-            .child(
-                text(check.name.clone())
-                    .font(SMALL)
-                    .color(look.text)
-                    .truncate(),
-            )
-            .child(
-                text(check.description.clone().unwrap_or_default())
-                    .font(TINY)
-                    .color(look.muted)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .truncate(),
-            );
-        match link {
-            Some(url) if web(&url) => line
-                .role("link")
-                .focusable(true)
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    if tx.open_url(&url).is_err()
-                        && let Some(main) = app.main_mut()
-                    {
-                        main.notify(Notice::error("Unable to open link").text(url.to_string()));
-                    }
-                }),
-            _ => line,
-        }
-    });
-    card(look)
-        .key("pull-checks")
-        .child(heading(look, &pulls::checks_words(checks)))
-        .children((!checks.is_empty()).then(|| col().children(lines)))
 }

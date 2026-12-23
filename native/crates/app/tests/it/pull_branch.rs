@@ -31,6 +31,10 @@ fn pass(runtime: &mut Runtime<App>, time: i64) {
 }
 
 fn reach(runtime: &mut Runtime<App>, key: &str) {
+    // The buttons that bring a branch up stand in the folded row about conflicts.
+    if key.starts_with("pull-update:") && runtime.find(key).is_none() {
+        reach(runtime, "pull-conflicts");
+    }
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     if !(100.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);

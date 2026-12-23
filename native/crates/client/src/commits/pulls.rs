@@ -158,11 +158,15 @@ pub struct Check {
     pub status: String,
     pub description: Option<String>,
     pub url: Option<String>,
+    #[serde(rename = "startedAt")]
+    pub started_at: Option<String>,
+    #[serde(rename = "completedAt")]
+    pub completed_at: Option<String>,
 }
 
 impl Check {
     /// A run of a workflow that waits to be let run.
-    fn waits_for_approval(&self) -> bool {
+    pub(crate) fn waits_for_approval(&self) -> bool {
         self.status == "action-required"
             && self.url.as_deref().is_some_and(|url| {
                 url.split_once("/actions/runs/").is_some_and(|(_, rest)| {
@@ -309,6 +313,8 @@ pub struct Detail {
     pub labels: Vec<crate::issues::Label>,
     #[serde(deserialize_with = "lenient::rows")]
     pub reviewers: Vec<Actor>,
+    /// `approved`, `review-required`, where the host has rules that decide it.
+    pub review_decision: Option<String>,
 }
 
 impl Detail {

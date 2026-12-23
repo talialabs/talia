@@ -677,6 +677,7 @@ impl Main {
         let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        self.pull_checks_read(&shown.key);
         // Commits pushed since the Code tab was read are read now, not at the next change of
         // the view.
         self.follow_pull_code();

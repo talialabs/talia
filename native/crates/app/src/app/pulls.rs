@@ -106,6 +106,8 @@ struct Read {
     data: Option<Listing>,
     loading: bool,
     error: Option<String>,
+    /// When it was answered, as `pull_checks` counts.
+    stamp: u64,
 }
 
 #[derive(Default)]
@@ -179,6 +181,14 @@ impl State {
         } else {
             searched
         }
+    }
+
+    /// Every row of every list that was read, with when it was.
+    pub(crate) fn listed(&self) -> impl Iterator<Item = (u64, &Entry)> {
+        { self.reads.iter() }.flat_map(|read| {
+            let rows = read.data.iter().flat_map(|data| &data.entries);
+            rows.map(move |entry| (read.stamp, entry))
+        })
     }
 
     /// The rows of a list with their sizes. Rows of an earlier filter that the present one would
@@ -570,7 +580,9 @@ impl Main {
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);
                         }
+                        let stamp = main.pull_checks.stamp();
                         let read = &mut main.pulls.reads[which as usize];
+                        read.stamp = stamp;
                         read.data = Some(listing);
                         read.answered = wanted;
                         read.error = None;

@@ -1,0 +1,78 @@
+//! The rows at the top of a pull request's page: checks and reviews.
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native::issues_scenes;
+use talia_native::pull_checks_scenes::{activity, detail};
+use talia_native::pulls_scenes;
+
+use crate::pull_review::reach;
+use crate::pulls::{asked, says};
+use crate::{scene, settle};
+
+fn shut(runtime: &Runtime<App>) -> bool {
+    runtime.find("check:0").is_none() && runtime.find("pull-reviewer:mira").is_none()
+}
+
+#[test]
+fn the_rows_say_what_decides_it_and_unfold_on_a_press() {
+    let mut runtime = scene("pull-checks-rows");
+    assert!(shut(&runtime));
+    assert!(says(&runtime, "Checks: 1 of 5 failing, 2 of 5"));
+    let reviews = "Reviews: Changes requested by mira, 1 of 3 approved";
+    assert!(says(&runtime, reviews));
+    assert!(says(
+        &runtime,
+        "Conflicts: No conflicts with main, 2 commits"
+    ));
+
+    reach(&mut runtime, "pull-checks");
+    assert!(says(&runtime, "build, Passed, 4m 12s"));
+    assert!(says(&runtime, "lint, Skipped"));
+    assert!(says(&runtime, "deploy preview, Awaiting approval"));
+    assert!(says(&runtime, "end to end, Running"));
+    reach(&mut runtime, "pull-checks");
+    assert!(runtime.find("check:0").is_none());
+
+    reach(&mut runtime, "pull-reviews");
+    assert!(says(&runtime, "mira, Changes requested"));
+    assert!(says(&runtime, "oskar, Approved earlier changes"));
+    assert!(says(&runtime, "ada, Approved"));
+    assert!(runtime.find("pull-reviewers").is_some());
+}
+
+#[test]
+fn a_row_is_unfolded_by_the_keyboard_too() {
+    let mut runtime = scene("pull-checks-rows");
+    // The press folds it again, and leaves the keys on the row.
+    reach(&mut runtime, "pull-checks");
+    reach(&mut runtime, "pull-checks");
+    assert!(shut(&runtime));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("check:0").is_some());
+}
+
+#[test]
+fn what_the_list_read_since_puts_the_runs_out_of_date() {
+    let mut runtime = scene("pull-checks-rows");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut older = detail();
+    older["updatedAt"] = "2026-12-20T00:00:00Z".into();
+    main.refresh_pull();
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(json!(null)));
+    issues_scenes::answer(main, "pullRequests.detail", Ok(older));
+    issues_scenes::answer(main, "pullRequests.activity", Ok(activity()));
+    main.refresh_pulls();
+    issues_scenes::answer(main, "pullRequests.list", Ok(pulls_scenes::listing("all")));
+    settle(&mut runtime);
+    // The row of the list says they passed.
+    assert!(says(&runtime, "Checks: All checks have passed"));
+    reach(&mut runtime, "pull-checks");
+    assert!(says(&runtime, "Check details are out of date."));
+    assert!(runtime.find("check:0").is_none());
+    let before = asked(&runtime, "pullRequests.invalidate").len();
+    reach(&mut runtime, "pull-checks-refresh");
+    assert!(asked(&runtime, "pullRequests.invalidate").len() > before);
+}
