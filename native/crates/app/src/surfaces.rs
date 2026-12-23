@@ -28,6 +28,7 @@ pub fn sign(surface: &Surface) -> &'static Icon {
         Surface::Device(_) => &icons::PHONE,
         Surface::PullRequests => &icons::LINK,
         Surface::Subagents => &icons::AGENT,
+        Surface::Linked { .. } => &icons::AGENT,
     }
 }
 
@@ -47,6 +48,9 @@ pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) ->
     let look = app.look(dark);
     match surface {
         Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
+        Surface::Linked {
+            machine, thread, ..
+        } => crate::linked_view::pane(app, main, dark, machine, thread),
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),

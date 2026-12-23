@@ -22,9 +22,10 @@ KillMode=mixed
 TimeoutStopSec=90
 # An agent that the kernel kills for its memory does not end the server.
 OOMPolicy=continue
-# The share of the processor when it is short. The server's agents are in here
-# too, and get no more than those of other apps that give theirs this weight.
-CPUWeight=10
+# The share of the processor when it is short, as other apps have it. Agents in
+# groups of their own have a tenth of this. Where the server makes none, they
+# are in here, and get no more than one other app.
+CPUWeight=100
 
 [Install]
 WantedBy=default.target

@@ -8,7 +8,9 @@ use serde_json::Value;
 
 /// The rows of a list. One that cannot be read is left out alone: a shape this client does not
 /// know must not cost the rows around it, the list or the conversation. Null reads as none.
-fn rows<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
+pub(crate) fn rows<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    from: D,
+) -> Result<Vec<T>, D::Error> {
     let rows: Vec<Value> = or_default(from)?;
     let read = rows.into_iter().filter_map(|row| T::deserialize(row).ok());
     Ok(read.collect())
@@ -141,6 +143,8 @@ pub struct Project {
     /// The user put it away (the server says when): no picker offers it, its threads stay.
     #[serde(default, rename = "archivedAt", deserialize_with = "is_said")]
     pub archived: bool,
+    #[serde(default)]
+    pub created_at: String,
 }
 
 /// Whether a list that may be left out has anything in it.
@@ -209,7 +213,9 @@ pub struct Thread {
     pub latest_user_message_at: Option<String>,
     /// Who handed this work to the thread, for one that another delegated.
     pub delegated_from: Value,
-    pub latest_user_authored_message_at: Option<String>,
+    /// Not there from an old server, which does not say who wrote; null where the user never did.
+    #[serde(deserialize_with = "said")]
+    pub latest_user_authored_message_at: Option<Option<String>>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,

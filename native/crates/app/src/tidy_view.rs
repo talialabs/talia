@@ -157,7 +157,10 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
             };
             show(app, hidden, tx);
         });
-        let each = known.iter().map(|one| {
+        // The pinned ones first, each part in its own order (`presentation.ts`).
+        let mut ordered: Vec<_> = known.iter().collect();
+        ordered.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
+        let each = ordered.into_iter().map(|one| {
             let id = one.environment_id.clone();
             let listed = !hidden.contains(&id);
             let here = outside::on_this_machine(&one.origin);
@@ -412,6 +415,7 @@ pub fn menu(
         let action = entry.action;
         let item = MenuItem::new(entry.words)
             .key(format!("{}-several-{action:?}", row_menu::KEY))
+            .danger(action == Several::Delete)
             .aria_disabled(!entry.enabled);
         if action == Several::Snooze {
             let mut times: Vec<MenuEntry> = { open.presets.iter() }

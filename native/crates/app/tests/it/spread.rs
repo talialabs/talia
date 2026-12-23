@@ -1,6 +1,6 @@
 //! New threads spread by load: two made-up machines with the same projects.
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native_client::Action;
@@ -294,4 +294,49 @@ fn the_machine_of_a_new_thread_is_chosen_and_stepped_through_by_key() {
     assert_ne!(next, before);
     key(&mut runtime, 8);
     assert_eq!(shown(&runtime), before);
+}
+
+/// The web app's `thread.pin`, on whatever has the keyboard.
+fn pin_keys(runtime: &mut Runtime<App>) {
+    let mut keys = KeyEvent::from(Key::Text("p".into()));
+    keys.mods = Mods {
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(keys);
+    settle(runtime);
+}
+
+#[test]
+fn a_machine_is_pinned_from_run_on_by_its_pin_and_by_the_keys_of_the_row() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    let top = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("the row").1;
+    let pinned = |runtime: &Runtime<App>, id: &str| {
+        let main = runtime.state.main().expect("the main screen");
+        main.machine_pinned(id)
+    };
+    runtime.click("run-on");
+    settle(&mut runtime);
+    assert!(top(&runtime, "run-on:env-desk") < top(&runtime, "run-on:env-tower"));
+    let before = shown(&runtime).to_owned();
+    runtime.click("run-on-pin:env-tower");
+    settle(&mut runtime);
+    // Pinned, not chosen, and where it was while the list is open.
+    assert!(pinned(&runtime, "env-tower"));
+    assert_eq!(shown(&runtime), before);
+    assert!(top(&runtime, "run-on:env-desk") < top(&runtime, "run-on:env-tower"));
+    assert!(runtime.find("run-on-pinned").is_none());
+    runtime.click("run-on");
+    runtime.click("run-on");
+    settle(&mut runtime);
+    assert!(top(&runtime, "run-on:env-tower") < top(&runtime, "run-on:env-desk"));
+    assert!(runtime.find("run-on-pinned").is_some());
+
+    runtime.update(|_, tx| tx.focus("run-on:env-tower".to_owned(), true));
+    settle(&mut runtime);
+    pin_keys(&mut runtime);
+    assert!(!pinned(&runtime, "env-tower"));
 }

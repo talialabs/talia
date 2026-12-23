@@ -38,7 +38,7 @@ use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
     browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    surfaces, tabs_view, terminal_view,
+    sign_in_terminal_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -690,7 +690,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.release_undo_keys();
         }
     }
-    let by_list = several || app.lists_groups();
+    let by_list = several || app.lists_groups() || app.lists_folders();
     // Behind the welcome no command runs: nothing of what it would change is seen.
     let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
@@ -725,7 +725,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // whatever is open.
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
-        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+        let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
+        program && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;
@@ -751,6 +752,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
+    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+        return true;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
     if matches!(name, "composer.host" | "composer.cycleHost") {
         return host_key(app, name, tx);
     }

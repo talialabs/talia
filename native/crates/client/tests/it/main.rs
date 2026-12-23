@@ -1,8 +1,10 @@
 //! The client against the real server with a scripted `claude`.
 
+mod comment_help;
 mod device_settings;
 mod dictation;
 mod first_run;
+mod folders;
 mod forward;
 mod glance;
 mod group_drag;
@@ -440,6 +442,7 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
     let action = ProjectAction::new("Say", "echo from-the-action-$((40+2))", &[]);
     client.act(Action::Run(Script {
         thread: THREAD.to_owned(),
+        terminal: "term-1".to_owned(),
         name: action.name.clone(),
         command: action.command.clone(),
         cwd: row.cwd.clone(),

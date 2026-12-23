@@ -1,7 +1,7 @@
 //! What a thread tells besides the agent's work: notices, made threads, wakes, limits and
 //! messages of others.
 
-use rune::Runtime;
+use rune::{Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
@@ -142,4 +142,94 @@ fn an_opened_markdown_file_is_drawn_and_shows_its_source() {
     assert!(runtime.find("attachment-markdown").is_some());
     press(&mut runtime, "attachment-source");
     assert!(runtime.find("attachment-lines").is_some());
+}
+
+/// Every word on screen, one element to a line.
+fn words(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements().into_iter();
+    elements
+        .filter_map(|one| one.text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_sent_messages_markdown_is_drawn_and_copied_as_it_was_typed() {
+    let mut runtime = scene("events-markdown");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let shown = words(&runtime);
+    for source in [
+        "**at**",
+        "](https",
+        "```",
+        "`horn`",
+        "t3-context",
+        "&#32;",
+        "\\~",
+    ] {
+        assert!(!shown.contains(source), "{source} in {shown}");
+    }
+    // A tag and a formula are their letters.
+    assert!(shown.contains("<b>as typed</b>, and $x$ too."), "{shown}");
+    assert!(shown.contains("in ~/tide/log, then (~/b.md)."), "{shown}");
+    assert!(shown.contains("  two spaces before"), "{shown}");
+    assert!(runtime.find("sent:first:0/b2/code-0/#0/#1/copy").is_some());
+    press(&mut runtime, "first/#0/sent/buttons/copy-message");
+    let copied = board.text().expect("the message was copied");
+    assert!(
+        copied.starts_with("Look **at** this:\n\n- one [the site](https://example.com/a)\n"),
+        "{:?}",
+        *copied
+    );
+    assert!(copied.ends_with("```\nsay: Seen."), "{:?}", *copied);
+    press(&mut runtime, "second/#0/sent/buttons/copy-message");
+    let copied = board.text().expect("the message was copied");
+    assert!(
+        copied.contains("\n  two spaces before\n\n3. three\n5. five"),
+        "{:?}",
+        *copied
+    );
+}
+
+#[test]
+fn a_chip_in_a_sent_message_opens_its_file() {
+    let mut runtime = scene("events-markdown");
+    press(&mut runtime, "t3-context://v1/mention/a");
+    let asked = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Call { call, .. }
+            if call.payload.to_string().contains("src/signal/horn_bell.rs"))
+    });
+    assert!(asked);
+}
+
+#[test]
+fn a_file_and_a_skill_named_in_a_sent_message_are_chips() {
+    let mut runtime = scene("events-markdown");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let shown = words(&runtime);
+    for source in ["](src/signal.rs)", "$tide-tables", "mentioned-skill"] {
+        assert!(!shown.contains(source), "{source} in {shown}");
+    }
+    // What the provider has no skill of stays words.
+    assert!(shown.contains("$nope"), "{shown}");
+    press(&mut runtime, "second/#0/sent/buttons/copy-message");
+    let copied = board.text().expect("the message was copied");
+    assert!(
+        copied.starts_with("Use $tide-tables, not $nope, on [signal.rs](src/signal.rs)."),
+        "{:?}",
+        *copied
+    );
+    let tides = "Read the harbour's tide tables";
+    assert!(!words(&runtime).contains(tides));
+    press(&mut runtime, "t3-context://v1/mentioned-skill/tide-tables");
+    let shown = words(&runtime);
+    assert!(shown.contains(tides), "{shown}");
+    press(&mut runtime, "src/signal.rs");
+    let asked = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Call { call, .. }
+            if call.payload.to_string().contains("src/signal.rs"))
+    });
+    assert!(asked);
 }

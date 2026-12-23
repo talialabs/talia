@@ -4,9 +4,12 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pull_code::Tab;
+use talia_native::pull_guide_scenes::{failed, writing};
+use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::{issues_scenes, pull_code_scenes, pull_guide_scenes};
 use talia_native_client::{NOT_REACHED, Refusal};
 
+use crate::beside;
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene_timed, settle};
@@ -57,17 +60,6 @@ fn refusal(tag: &str, text: &str) -> Refusal {
     }
 }
 
-fn running() -> Value {
-    json!({"guide": null, "currentHeadSha": "abc1234",
-        "run": {"_tag": "Running", "headSha": "abc1234"}})
-}
-
-fn failed() -> Value {
-    json!({"guide": null, "currentHeadSha": "abc1234",
-        "run": {"_tag": "Failed", "headSha": "abc1234",
-            "failedAt": "2026-12-22T10:05:00.000Z", "detail": "The model did not answer."}})
-}
-
 fn told(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let notices = main_of(runtime).notices_said().into_iter();
     notices
@@ -91,7 +83,7 @@ fn a_guide_is_asked_for_waited_for_and_shown() {
     let wanted = json!({"projectId": "p1", "host": "github.com",
         "repository": "Harbour/Lighthouse", "number": 44});
     assert_eq!(asked(&runtime, WRITE), [wanted]);
-    answered(&mut runtime, WRITE, Ok(running()));
+    answered(&mut runtime, WRITE, Ok(writing()));
     assert!(says(&runtime, "Writing a review guide"));
     // A second press while it is written sends nothing.
     reach(&mut runtime, "pull-guide-write");
@@ -113,7 +105,7 @@ fn a_run_that_ends_while_looking_elsewhere_is_said() {
     ] {
         let mut runtime = timed("pull-guide-none");
         reach(&mut runtime, "pull-guide-write");
-        answered(&mut runtime, WRITE, Ok(running()));
+        answered(&mut runtime, WRITE, Ok(writing()));
         reach(&mut runtime, "pull-tab-summary");
         pass(&mut runtime, 5_000);
         answered(&mut runtime, READ, Ok(end));
@@ -128,7 +120,7 @@ fn a_run_that_ends_while_looking_elsewhere_is_said() {
 fn a_failed_run_says_why_and_may_be_tried_again() {
     let mut runtime = timed("pull-guide-none");
     reach(&mut runtime, "pull-guide-write");
-    answered(&mut runtime, WRITE, Ok(running()));
+    answered(&mut runtime, WRITE, Ok(writing()));
     pass(&mut runtime, 5_000);
     answered(&mut runtime, READ, Ok(failed()));
     assert!(says(&runtime, "Could not write a review guide"));
@@ -184,13 +176,16 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert!(says(&runtime, "Stop 1 of 2"));
     assert!(says(&runtime, "0 of 2 read"));
     assert!(says(&runtime, "A risk to judge"));
-    assert!(says(&runtime, "+   private on = this.read();"));
+    // Each line of the excerpt is read whole, and the letters of the notes stand under theirs.
+    assert!(says(&runtime, "added line 2:   private on = this.read();"));
+    assert!(says(&runtime, "showing 4 of 7 diff lines"));
+    assert!(runtime.find("pull-excerpt-code:0").is_some());
     assert!(says(&runtime, "A · src/lamp.ts:4 — Every change writes"));
     assert!(says(&runtime, "What if the write fails?"));
     reach(&mut runtime, "pull-stop-on");
     assert!(says(&runtime, "Stop 2 of 2"));
     assert!(says(&runtime, "1 of 2 read"));
-    assert!(says(&runtime, "+ # The keeper"));
+    assert!(says(&runtime, "added line 1: # The keeper"));
     reach(&mut runtime, "pull-stop-back");
     assert!(says(&runtime, "Stop 1 of 2"));
     typed(&mut runtime, "j");
@@ -221,7 +216,7 @@ fn until_the_diff_is_read_the_excerpts_say_so() {
     let main = runtime.state.main_mut().expect("main");
     pull_code_scenes::answer(main);
     settle(&mut runtime);
-    assert!(says(&runtime, "+   private on = this.read();"));
+    assert!(says(&runtime, "added line 2:   private on = this.read();"));
 }
 
 #[test]
@@ -232,4 +227,167 @@ fn without_the_right_to_operate_no_guide_is_offered() {
     settle(&mut runtime);
     assert!(says(&runtime, "No review guide yet"));
     assert!(runtime.find("pull-guide-write").is_none());
+}
+
+fn words(runtime: &Runtime<App>) -> String {
+    beside::talk(runtime, talia_native::app::Main::draft_words)
+}
+
+#[test]
+fn a_question_of_a_stop_opens_a_thread_with_the_guide_beside_it() {
+    let mut runtime = timed("pull-guide");
+    assert!(says(&runtime, "Questions to consider"));
+    reach(&mut runtime, "pull-question:0");
+    let main = main_of(&runtime);
+    assert!(main.page().is_none());
+    assert!(main.new_draft().is_some());
+    assert_eq!(main.pull_tab(), Tab::Guide);
+    let asked = words(&runtime);
+    assert!(asked.contains("pull-request-guide-stop"), "{asked}");
+    assert_eq!(asked.matches("](").count(), 2, "{asked}");
+    let said = told(&runtime);
+    let added = "The question is in the composer. Read it over, then send.";
+    assert!(said.iter().any(|(_, text)| text == added), "{said:?}");
+}
+
+#[test]
+fn asking_about_a_stop_goes_into_the_thread_beside() {
+    let mut runtime = timed("pull-fix");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull();
+    main.refresh_pull();
+    let mut config = main.settings.config().value().clone();
+    config["settings"]["reviewGuidesEnabled"] = true.into();
+    main.set_config(&config);
+    for (method, answer) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", talk_detail()),
+        ("pullRequests.activity", talk_activity()),
+    ] {
+        issues_scenes::answer(main, method, Ok(answer));
+    }
+    main.choose_pull_tab(Tab::Guide);
+    issues_scenes::answer(main, READ, Ok(pull_guide_scenes::answer()));
+    settle(&mut runtime);
+    let thread = main_of(&runtime).thread_id().map(str::to_owned);
+    reach(&mut runtime, "pull-stop-ask");
+    assert_eq!(main_of(&runtime).thread_id().map(str::to_owned), thread);
+    let asked = words(&runtime);
+    assert!(asked.contains("pull-request-guide-stop"), "{asked}");
+    let said = told(&runtime);
+    let added = "The pull request is in the composer. Type your question, then send.";
+    assert!(said.iter().any(|(_, text)| text == added), "{said:?}");
+}
+
+/// A press on the number of a line of an excerpt, named as it is read out.
+fn choose(runtime: &mut Runtime<App>, line: &str) {
+    let key = { runtime.elements().into_iter() }
+        .find(|one| one.accessible_name.as_deref() == Some(line))
+        .and_then(|one| one.key)
+        .unwrap_or_else(|| panic!("no line {line}"));
+    let number = format!("{key}/gutter/nn");
+    let (x, y) = runtime.find(&number).expect("its number");
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn guide_on_lines() -> Runtime<App> {
+    let mut runtime = timed("pull-guide");
+    // The long line of the scene, as it is read out.
+    let long = { runtime.elements().into_iter() }
+        .filter_map(|one| one.accessible_name)
+        .find(|name| name.starts_with("added line 4: "))
+        .expect("the line");
+    choose(&mut runtime, &long);
+    runtime
+}
+
+fn write(runtime: &mut Runtime<App>, words: &str) {
+    runtime.key(KeyEvent::from(Key::Text(words.to_owned())));
+    settle(runtime);
+}
+
+fn waiting(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let held = main_of(runtime).pull_held().iter();
+    held.map(|one| (one.place(), one.body.clone())).collect()
+}
+
+#[test]
+fn a_comment_on_lines_of_the_guide_waits_for_the_review() {
+    let mut runtime = guide_on_lines();
+    assert!(says(&runtime, "src/lamp.ts:4"));
+    // "j" and "k" are letters in the field, not steps of the tour.
+    write(&mut runtime, "j");
+    write(&mut runtime, "k");
+    assert!(says(&runtime, "Stop 1 of 2"));
+    // What was typed is there after the tour was left.
+    reach(&mut runtime, "pull-stop-on");
+    reach(&mut runtime, "pull-stop-back");
+    reach(&mut runtime, "pull-tab-summary");
+    reach(&mut runtime, "pull-tab-guide");
+    reach(&mut runtime, "pull-guide-add");
+    assert_eq!(
+        waiting(&runtime),
+        [("src/lamp.ts:4".to_owned(), "jk".to_owned())]
+    );
+    assert!(runtime.find("pull-guide-new").is_none());
+    assert!(says(&runtime, "Pending"));
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    reach(&mut runtime, "pull-held-delete:held-1");
+    assert!(waiting(&runtime).is_empty());
+}
+
+#[test]
+fn an_agent_is_asked_about_lines_of_the_guide_with_the_quote() {
+    let mut runtime = guide_on_lines();
+    write(&mut runtime, "Is this awaited?");
+    reach(&mut runtime, "pull-guide-ask-lines");
+    let main = main_of(&runtime);
+    assert!(main.new_draft().is_some());
+    assert_eq!(main.pull_tab(), Tab::Guide);
+    let words = words(&runtime);
+    assert!(words.starts_with("Is this awaited?"), "{words}");
+    assert!(words.contains("pull-request-selection"), "{words}");
+    assert_eq!(words.matches("](").count(), 2, "{words}");
+    let added = "The question is in the composer. Read it over, then send.";
+    assert!(told(&runtime).iter().any(|(_, text)| text == added));
+    // Sent on to the composer: the field is closed and nothing went to the host.
+    assert!(runtime.find("pull-guide-new").is_none());
+    assert!(waiting(&runtime).is_empty());
+}
+
+#[test]
+fn without_the_right_to_comment_the_lines_can_still_be_asked_about() {
+    let mut runtime = timed("pull-guide");
+    let main = runtime.state.main_mut().expect("main");
+    main.note_pull_session(&json!({"authenticated": true, "permissions": []}));
+    settle(&mut runtime);
+    choose(&mut runtime, "removed line 2:   private on = false;");
+    assert!(runtime.find("pull-guide-new").is_some());
+    assert!(runtime.find("pull-guide-add").is_none());
+    assert!(runtime.find("pull-guide-ask-lines").is_some());
+    reach(&mut runtime, "pull-guide-cancel");
+    assert!(runtime.find("pull-guide-new").is_none());
+}
+
+#[test]
+fn the_tabs_beside_the_new_thread_turn_once_the_notice_is_gone() {
+    let mut runtime = timed("pull-guide");
+    reach(&mut runtime, "pull-question:0");
+    // The notice of what was done stands over the tabs, as the web app's does.
+    let (x, y) = runtime.find("pull-tab-code").expect("the tab");
+    let [left, top, wide, high] = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("notice-1"))
+        .expect("the notice")
+        .rect;
+    assert!(
+        (left..left + wide).contains(&x) && (top..top + high).contains(&y),
+        "the tab at {x} {y}, the notice at {left} {top} {wide} {high}"
+    );
+    press(&mut runtime, "notice-1/close");
+    press(&mut runtime, "pull-tab-code");
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
 }

@@ -37,6 +37,11 @@ pub enum Origin {
     Viewed { item: String, path: String },
     /// Of the message being written.
     Draft(Arc<[u8]>),
+    /// One of a pull request's page, which is here already.
+    Hosted {
+        address: Option<String>,
+        bytes: Arc<[u8]>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,6 +220,13 @@ pub(crate) fn name_of(source: &str, alt: &str) -> String {
     }
 }
 
+/// The pictures, videos and sounds that words name. A chip of a sent message is none of them.
+fn named_by(words: &str) -> Vec<String> {
+    let mut sources = pictures::sources(words);
+    sources.retain(|source| !source.starts_with("t3-context:"));
+    sources
+}
+
 /// A source of an answer that is shown as a picture.
 fn pictured(source: &str, cwd: Option<&str>) -> bool {
     match (pictures::media(source), pictures::named(source, cwd)) {
@@ -262,7 +274,7 @@ impl Main {
     }
 
     /// The folder from which its paths are told.
-    fn folder_of(&self, beside: Option<&str>) -> Option<String> {
+    pub(crate) fn folder_of(&self, beside: Option<&str>) -> Option<String> {
         let row = match beside {
             None => self.thread_row()?,
             Some(thread) => self.view.shell.thread(thread)?,
@@ -546,7 +558,7 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
     ) {
         match origin {
-            Origin::Draft(bytes) => then(self, Ok(bytes)),
+            Origin::Draft(bytes) | Origin::Hosted { bytes, .. } => then(self, Ok(bytes)),
             Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
             Origin::Named { source, .. } => self.named_file(beside, &source, then),
             Origin::Viewed { path, .. } => {
@@ -638,13 +650,13 @@ impl Main {
             return;
         };
         let item = thread.items.iter().find(|one| one.id == item);
-        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. }) =
+        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::User { text, .. }) =
             item.map(|item| &item.kind)
         else {
             return;
         };
         let cwd = self.folder_of(beside);
-        for source in pictures::sources(text) {
+        for source in named_by(text) {
             match pictures::media(&source) {
                 Some(Media::Video | Media::Audio) => {
                     self.want_played(beside, &source, cwd.as_deref());
@@ -862,12 +874,12 @@ impl Main {
             return;
         };
         let item_of = thread.items.iter().find(|one| one.id == item);
-        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. }) =
+        let Some(Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::User { text, .. }) =
             item_of.map(|item| &item.kind)
         else {
             return;
         };
-        let keys = pictures::sources(text);
+        let keys = named_by(text);
         if self.forget_failed(beside, keys.into_iter()) {
             self.want_answer_media_of(beside, item);
         }

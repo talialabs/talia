@@ -92,10 +92,9 @@ fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &s
         one.page == web
             && one.section == name
             && browser_settings::offered(one.id)
-            && one
-                .with
-                .and_then(holds)
-                .is_none_or(|other| !main.setting_value(other).is_null())
+            && one.with.and_then(holds).is_none_or(|other| {
+                !matches!(main.setting_value(other), Value::Null | Value::Bool(false))
+            })
     };
     let mut rows: Vec<El> = TABLE
         .iter()
@@ -213,6 +212,11 @@ pub(crate) fn way_back(
         Some(_) => None,
         None => changed.then(|| arrow(look, id, label, reset)),
     }
+}
+
+/// [`marked`] around a row that has a key of its own, which it keeps.
+pub(crate) fn around(look: &Look, main: &Main, id: &str, row: El) -> El {
+    marked(look, main, id, col().child(row))
 }
 
 /// A row of the settings page that a search can lead to: it has the key, and the mark when it was

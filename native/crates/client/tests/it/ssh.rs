@@ -162,6 +162,13 @@ impl Scripted {
     fn calls(&self) -> String {
         std::fs::read_to_string(self.folder.path().join("calls")).unwrap_or_default()
     }
+
+    /// The connection's folder, as the script that was asked a question had it.
+    fn asked(&self) -> PathBuf {
+        std::fs::read_to_string(self.folder.path().join("asked"))
+            .expect("a question was asked")
+            .into()
+    }
 }
 
 /// No server of a test outlives it.
@@ -307,11 +314,8 @@ fn a_question_s_script_that_is_ended_leaves_nothing() {
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    let temp = scripted.folder.path().join("temp");
-    let asking = || {
-        let mut folders = std::fs::read_dir(&temp).expect("a folder").flatten();
-        folders.any(|one| one.path().join(format!("q.{script}")).exists())
-    };
+    let pipe = scripted.asked().join(format!("q.{script}"));
+    let asking = || pipe.exists();
     assert!(asking());
     let ended = std::process::Command::new("kill")
         .arg(script.to_string())
@@ -438,6 +442,7 @@ fn signed_in_the_server_there_is_started_paired_with_and_stopped() {
     );
     drop(link);
     assert!(folder_is_empty(&scripted.folder.path().join("temp")));
+    assert!(!scripted.asked().exists(), "the connection's folder stayed");
 }
 
 #[test]
@@ -483,8 +488,11 @@ fn given_up_at_a_question_nothing_is_left() {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+    let folder = scripted.asked();
+    assert!(folder.exists());
     drop(opening);
     assert!(folder_is_empty(&scripted.folder.path().join("temp")));
+    assert!(!folder.exists(), "the connection's folder stayed");
 }
 
 /// An `sshd` of this test's own, for the real `ssh`. It listens on `127.0.0.1` only.
@@ -532,7 +540,7 @@ impl Sshd {
         std::fs::write(
             &shell,
             format!(
-                "#!/bin/sh\ncd '{0}' && HOME='{0}' SHELL=/bin/sh PATH=/usr/bin:/bin \
+                "#!/bin/sh\ncd '{0}' && HOME='{0}' SHELL=/bin/sh PATH=/usr/bin:/bin TALIA_AGENT_SCOPES= \
                  exec /bin/sh -c \"$SSH_ORIGINAL_COMMAND\"\n",
                 there.display()
             ),

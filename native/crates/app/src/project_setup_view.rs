@@ -25,6 +25,7 @@ use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view::around;
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, pick, picked, reset, setting, switch,
 };
@@ -200,10 +201,14 @@ fn detail(
     let part = |key: &'static str, rows: Vec<El>| {
         (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
     };
-    let mut below = vec![actions::section(look, main, &id)];
+    let actions = actions::section(look, main, &id);
+    let mut below = vec![around(look, main, "project-actions", actions)];
     if !main.is_scratch(project) {
         let folders = places::repositories(look, main, project);
-        below.extend(part("project-repositories", folders));
+        below.extend(
+            part("project-repositories", folders)
+                .map(|rows| around(look, main, "project-repositories", rows)),
+        );
         below.extend(part("project-worktree", places::worktree(look, main)));
     }
     below.extend(part("project-machines", places::elsewhere(look, project)));
@@ -668,24 +673,29 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         ),
     ];
     rows.extend(account::account(look, main, layer, project));
+    // Keyed: the account row above comes and goes.
     rows.extend([
-        setting(
+        around(
             look,
-            "Automatically pull",
-            "Keep this project's default branch current when the checkout is clean.",
-            row_of(rules::AUTO_PULL, "automatic pull"),
-            vec![toggle(
+            main,
+            "automatic-pull",
+            setting(
                 look,
-                project,
-                (
-                    rules::AUTO_PULL,
-                    "Automatically pull",
-                    "Default automatic pull",
-                ),
-                values.auto_pull,
-            )],
+                "Automatically pull",
+                "Keep this project's default branch current when the checkout is clean.",
+                row_of(rules::AUTO_PULL, "automatic pull"),
+                vec![toggle(
+                    look,
+                    project,
+                    (
+                        rules::AUTO_PULL,
+                        "Automatically pull",
+                        "Default automatic pull",
+                    ),
+                    values.auto_pull,
+                )],
+            ),
         )
-        // Keyed: the account row above comes and goes.
         .key("default-auto-pull"),
         setting(
             look,
@@ -703,7 +713,6 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 values.browser,
             )],
         )
-        // Keyed: the account row above comes and goes.
         .key("default-browser"),
         setting(
             look,
@@ -712,7 +721,6 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             row_of(rules::MERGE_METHOD, "default merge method"),
             vec![merge],
         )
-        // Keyed: the account row above comes and goes.
         .key("default-merge"),
         setting(
             look,
@@ -721,7 +729,6 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             row_of(rules::SUBMODULES, "worktree submodules"),
             vec![submodules],
         )
-        // Keyed: the account row above comes and goes.
         .key("default-submodules"),
     ]);
     card(look, rows)

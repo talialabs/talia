@@ -1,6 +1,8 @@
 //! Links of a message that name a file of the thread's folder, and reading that file
 //! (`parseMarkdownFileLink`, `projects.readFile`).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::{Value, json};
 
 use crate::client::Call;
@@ -12,6 +14,51 @@ pub struct Target {
     pub path: String,
     /// The line it names, from 1.
     pub line: Option<u32>,
+}
+
+/// What of its folders says which file each is, for the paths that share a file name: at least two
+/// folders, where there are two (`buildFileLinkParentSuffixByPath`). The paths are written with
+/// `/`, from the root.
+#[must_use]
+pub fn parent_suffixes(paths: &[String]) -> BTreeMap<String, String> {
+    let parts = |path: &str| -> Vec<String> {
+        let parts = path.split('/').filter(|part| !part.is_empty());
+        parts.map(str::to_owned).collect()
+    };
+    let mut names: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+    for path in paths {
+        if let Some(name) = parts(path).pop() {
+            names.entry(name).or_default().insert(path);
+        }
+    }
+    let mut suffixes = BTreeMap::new();
+    for same in names.values().filter(|same| same.len() > 1) {
+        let folders: Vec<(&str, Vec<String>)> = (same.iter())
+            .map(|path| {
+                let mut folders = parts(path);
+                folders.pop();
+                (*path, folders)
+            })
+            .collect();
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for (_, folders) in &folders {
+            for depth in 1..=folders.len() {
+                let end = folders[folders.len() - depth..].join("/");
+                *counts.entry(end).or_default() += 1;
+            }
+        }
+        for (path, folders) in &folders {
+            let length = folders.len();
+            if length == 0 {
+                continue;
+            }
+            let apart = |depth: &usize| counts[&folders[length - depth..].join("/")] == 1;
+            let depth = (1..=length).find(apart).unwrap_or(length);
+            let depth = depth.max(2).min(length);
+            suffixes.insert((*path).to_owned(), folders[length - depth..].join("/"));
+        }
+    }
+    suffixes
 }
 
 /// The file a link names, if it names one. `cwd` is the thread's folder.
@@ -155,6 +202,20 @@ pub fn contents(answer: &Value) -> Option<(&str, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_of_one_name_are_told_apart_as_in_the_web_app() {
+        let sets: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/link_suffixes.json"
+        ))
+        .expect("the recorded answers");
+        for set in sets.as_array().expect("a list") {
+            let paths: Vec<String> = serde_json::from_value(set["paths"].clone()).expect("paths");
+            let expected: BTreeMap<String, String> =
+                serde_json::from_value(set["suffixes"].clone()).expect("suffixes");
+            assert_eq!(parent_suffixes(&paths), expected, "{paths:?}");
+        }
+    }
 
     fn read_as(href: &str) -> Option<(String, Option<u32>)> {
         target(href, "/work/app").map(|target| (target.path, target.line))

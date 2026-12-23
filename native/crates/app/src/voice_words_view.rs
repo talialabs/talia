@@ -6,10 +6,13 @@ use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
+use crate::app::settings::Choice;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::settings_page::{card, setting, switch};
+use crate::trackers_writing_view::{Own, able, model_row, seed};
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label.to_owned())
@@ -242,15 +245,11 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
         ));
     }
     if openai {
-        rows.push(setting(
-            look,
-            "Silence filtering",
-            "OpenAI handles silence itself.",
-            None,
-            Vec::new(),
-        ));
+        let said = "OpenAI handles silence itself.";
+        let row = setting(look, "Silence filtering", said, None, Vec::new());
+        rows.push(around(look, main, "speech-silence-filtering", row));
     } else {
-        rows.push(toggle(
+        let row = toggle(
             look,
             "voice-silence",
             "Silence filtering",
@@ -261,21 +260,23 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
                     device.silence_filtering = !device.silence_filtering;
                 });
             },
-        ));
+        );
+        rows.push(around(look, main, "speech-silence-filtering", row));
     }
-    rows.push(toggle(
+    let fillers = toggle(
         look,
         "voice-fillers",
         "Remove filler words",
         "Drop “um” and “uh” from transcripts.",
         device.remove_fillers,
         |app| app.choose_voice_device(|device| device.remove_fillers = !device.remove_fillers),
-    ));
+    );
+    rows.push(around(look, main, "remove-filler-words", fillers));
     Some(card(look, rows).key("voice-recognition"))
 }
 
 /// "Clean up transcripts": the person's word for it.
-fn cleanup(look: &Look, main: &Main) -> El {
+fn cleanup(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let row = toggle(
         look,
         "voice-cleanup",
@@ -285,12 +286,48 @@ fn cleanup(look: &Look, main: &Main) -> El {
         main.voice_device().cleanup,
         |app| app.choose_voice_device(VoiceDevice::switch_cleanup),
     );
-    let mut rows = vec![row];
+    let mut rows = vec![around(look, main, "speech-post-processing", row)];
     if main.voice_device().cleanup {
         rows.push(instructions(look, main));
-        rows.push(cue(look, main));
+        rows.extend(
+            model(look, main, layer)
+                .map(|row| around(look, main, "speech-post-processing-model", row)),
+        );
+        rows.push(around(
+            look,
+            main,
+            "speech-correction-word",
+            cue(look, main),
+        ));
     }
     card(look, rows).key("voice-cleanup-card")
+}
+
+/// The server's model for cleanup, when it is not the one that writes other text.
+fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+    const KEY: &str = "speechPostProcessingModelSelection";
+    if !main.server_config().loaded() {
+        return None;
+    }
+    let config = main.scoped_config();
+    let catalog = able(&config, false);
+    let start = seed(
+        &catalog,
+        &[&config.settings()["textGenerationModelSelection"]],
+    );
+    let own = Own {
+        id: "speech-post-processing-model",
+        key: KEY,
+        title: "Cleanup model",
+        about: "Model for transcript cleanup, such as a cheaper or faster one. When off, the text \
+                generation model of the Threads page cleans.",
+        reset: "Reset cleanup model to default",
+        label: "Use a separate cleanup model",
+        model: (Choice::CleanupModel, "cleanup-model", "Cleanup model"),
+        effort: (Choice::CleanupEffort, "cleanup-effort"),
+        locked: main.voice_setting_off(KEY),
+    };
+    Some(model_row(look, main, layer, &config, &catalog, start, own))
 }
 
 /// Built-in instructions, or the person's own.
@@ -384,18 +421,22 @@ fn shortcut(look: &Look, main: &Main) -> El {
             })
     });
     let row = setting(look, "Dictation shortcut", about, None, buttons.to_vec());
-    card(look, vec![row]).key("voice-shortcut")
+    let part = card(look, vec![row]).key("voice-shortcut");
+    around(look, main, "dictation-shortcut-mode", part)
 }
 
-pub fn section(look: &Look, main: &Main) -> Option<El> {
+pub fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     main.has_microphone().then(|| {
         col()
             .key("voice-taking")
             .gap(12.0)
             .child(shortcut(look, main))
-            .child(own(look, main))
-            .children(shared(look, main))
+            .child(around(look, main, "speech-dictionary", own(look, main)))
+            .children(
+                shared(look, main)
+                    .map(|part| around(look, main, "speech-project-dictionary", part)),
+            )
             .children(recognition(look, main))
-            .child(cleanup(look, main))
+            .child(cleanup(look, main, layer))
     })
 }

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
+use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
 use crate::reactions::Reaction;
@@ -32,7 +33,11 @@ struct Comment {
     path: Option<String>,
     review_state: Option<String>,
     can_edit: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
+    url: Option<String>,
+    /// Of a comment on a line: the review that posted it.
+    review_url: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -45,17 +50,36 @@ struct RawThread {
     is_resolved: bool,
     is_outdated: bool,
     can_resolve: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
     comment_count: Option<u64>,
+    next_comments_cursor: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Activity {
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_threads: Vec<RawThread>,
+    #[serde(deserialize_with = "lenient::rows")]
     overview_threads: Vec<RawThread>,
+    #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
+    review_threads_truncated: Option<bool>,
+}
+
+/// A comment on a line, as the review that posted it lists it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Posted {
+    pub review_url: String,
+    pub author: String,
+    pub path: String,
+    pub line: Option<u64>,
+    /// The line is one of the old file.
+    pub left: bool,
+    pub body: String,
 }
 
 /// One comment.
@@ -74,6 +98,8 @@ pub struct Remark {
     /// The host's word on whether this person may rewrite it, where it has one.
     pub can_edit: Option<bool>,
     pub reactions: Vec<Reaction>,
+    /// Where it is on the host.
+    pub url: Option<String>,
 }
 
 /// Comments that answer each other.
@@ -106,6 +132,10 @@ pub struct Talk {
     pub reactions: Vec<Reaction>,
     /// Oldest first.
     pub items: Vec<Item>,
+    /// The line comments that name a review, in the host's order.
+    pub posted: Vec<Posted>,
+    /// No thread and no reply was left out, so a review without line comments posted none.
+    pub threads_complete: bool,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -121,6 +151,7 @@ fn remark(comment: Comment) -> Remark {
         review: comment.review_state,
         can_edit: comment.can_edit,
         reactions: comment.reactions,
+        url: comment.url,
     }
 }
 
@@ -131,6 +162,24 @@ fn remark(comment: Comment) -> Remark {
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
     let activity = Activity::deserialize(activity).unwrap_or_default();
+    let posted: Vec<Posted> = { activity.review_threads.iter() }
+        .flat_map(|thread| {
+            thread.comments.iter().filter_map(|comment| {
+                Some(Posted {
+                    review_url: comment.review_url.clone()?,
+                    author: { comment.author.as_ref() }
+                        .map_or_else(|| "ghost".to_owned(), |author| author.login.clone()),
+                    path: thread.path.clone().unwrap_or_default(),
+                    line: thread.line,
+                    left: thread.side.as_deref() == Some("left"),
+                    body: comment.body.clone(),
+                })
+            })
+        })
+        .collect();
+    let threads_complete =
+        activity.review_threads_truncated == Some(false) && { activity.review_threads.iter() }
+            .all(|one| one.next_comments_cursor.is_none());
     let flat: HashMap<&str, &Comment> = { activity.comments.iter() }
         .map(|comment| (comment.id.as_str(), comment))
         .collect();
@@ -188,6 +237,8 @@ pub fn read(activity: &Value) -> Talk {
     Talk {
         reactions: activity.reactions,
         items,
+        posted,
+        threads_complete,
     }
 }
 

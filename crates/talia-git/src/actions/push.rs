@@ -10,6 +10,7 @@ use crate::error::{Error, GitCommandError, GitFailureReason, Result};
 use crate::status::{RemoteStatusDetails, RemoteStatusOptions, or_default};
 use crate::worktrees::parse_remote_ref;
 
+use super::private::private_repository;
 use super::refusal;
 use super::watch::GitProgress;
 
@@ -109,6 +110,26 @@ impl GitDriver {
         self.read_config(cwd, "remote.pushDefault").await
     }
 
+    /// The remote of `tracked` when that is private and `branch` names no
+    /// other: what follows it is not for the public remote, whatever push
+    /// defaults say. Upstream publishes it there.
+    async fn private_remote(
+        &self,
+        cwd: &Path,
+        branch: &str,
+        tracked: &Upstream,
+    ) -> Result<Option<String>> {
+        let own = format!("branch.{branch}.pushRemote");
+        if self.read_config(cwd, &own).await?.is_some() {
+            return Ok(None);
+        }
+        let url = format!("remote.{}.url", tracked.remote);
+        let url = self.read_config(cwd, &url).await?;
+        Ok(url
+            .is_some_and(|url| private_repository(&url).is_some())
+            .then(|| tracked.remote.clone()))
+    }
+
     async fn push_remote_of(
         &self,
         cwd: &Path,
@@ -163,8 +184,16 @@ impl GitDriver {
                     gone_base = Some(upstream);
                 }
             }
+            let private = match gone.as_ref().or(gone_base.as_ref()) {
+                Some(tracked) => self.private_remote(cwd, branch, tracked).await?,
+                None => None,
+            };
             let fallback = gone.as_ref().map(|gone| gone.remote.as_str());
-            let Some(remote) = self.push_remote_of(cwd, branch, fallback).await? else {
+            let remote = match private {
+                Some(private) => Some(private),
+                None => self.push_remote_of(cwd, branch, fallback).await?,
+            };
+            let Some(remote) = remote else {
                 return Ok(None);
             };
             let name = match gone {
@@ -224,11 +253,15 @@ impl GitDriver {
             branch: name,
             full,
         };
+        let private = self.private_remote(cwd, branch, &upstream).await?;
         if same_branch(branch, &upstream.branch, &upstream.full) {
             // A fork pushes to its push remote and keeps the upstream for pulls,
             // as a plain `git push` does.
-            let push_remote = or_default(self.configured_push_remote(cwd, branch).await)?
-                .filter(|remote| *remote != upstream.remote);
+            let push_remote = match private {
+                Some(_) => None,
+                None => or_default(self.configured_push_remote(cwd, branch).await)?
+                    .filter(|remote| *remote != upstream.remote),
+            };
             return Ok(Some(Destination {
                 remote: push_remote
                     .clone()
@@ -239,8 +272,11 @@ impl GitDriver {
                 push_remote,
             }));
         }
-        let remote = or_default(self.push_remote_of(cwd, branch, None).await)?
-            .unwrap_or_else(|| upstream.remote.clone());
+        let remote = match private {
+            Some(private) => private,
+            None => or_default(self.push_remote_of(cwd, branch, None).await)?
+                .unwrap_or_else(|| upstream.remote.clone()),
+        };
         Ok(Some(Destination {
             branch: publish_name(branch, &remote),
             remote,
@@ -477,6 +513,9 @@ impl GitDriver {
         };
         let published = publish_name(branch, remote);
         let spec = format!("refs/heads/{branch}:refs/heads/{published}");
+        let source = format!("refs/heads/{branch}");
+        self.refuse_private_commits(cwd, &source, Some(branch), Some(remote))
+            .await?;
         let operation = "GitVcsDriver.pushCurrentBranch.pushWithRequestedRemote";
         self.run_push(operation, cwd, &["push", "--", remote, &spec])
             .await?;
@@ -557,6 +596,10 @@ impl GitDriver {
                 "Cannot push because no git remote is configured for this repository.".to_owned(),
             ));
         }
+
+        let target = destination.as_ref().map(|to| to.remote.as_str());
+        self.refuse_private_commits(cwd, &source, Some(branch), target)
+            .await?;
 
         if let Some(destination) = destination.as_ref().filter(|d| d.publishes) {
             let (remote, published) = (&destination.remote, &destination.branch);
