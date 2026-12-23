@@ -15,6 +15,7 @@ pub mod activity;
 pub mod alerts;
 pub mod app_sign_in;
 pub mod appearance;
+pub mod approval_text;
 pub mod archive;
 pub mod attached;
 pub mod background;
