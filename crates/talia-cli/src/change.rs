@@ -17,6 +17,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request};
 use talia_app::{Reason, ServerOptions};
 use talia_contracts::AuthEnvironmentScope as Scope;
+use talia_store::Store;
 use tower_service::Service as _;
 
 use crate::Around;
@@ -46,6 +47,11 @@ pub enum LocalError {
 
 pub type Opening = Pin<Box<dyn Future<Output = Result<Local, LocalError>>>>;
 pub type OpenLocal = dyn Fn(ServerOptions) -> Opening + Send + Sync;
+
+/// The database alone, of data that no server runs on: folders made, owner lock
+/// held until it is closed, migrated as a start does.
+pub type OpeningData = Pin<Box<dyn Future<Output = Result<Store, LocalError>>>>;
+pub type OpenData = dyn Fn(ServerOptions) -> OpeningData + Send + Sync;
 
 pub(crate) enum Change {
     /// The running server, at this origin.
@@ -129,7 +135,7 @@ async fn in_process(
     })
 }
 
-fn record(base_dir: &Path) -> PathBuf {
+pub(crate) fn record(base_dir: &Path) -> PathBuf {
     base_dir.join("userdata/server-runtime.json")
 }
 

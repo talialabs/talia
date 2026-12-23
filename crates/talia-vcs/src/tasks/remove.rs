@@ -18,6 +18,7 @@ use talia_git::{GitDriver, Invoke, RemoveWorktree};
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, TaskError, by_depth, store};
 use crate::at_risk::{program_to_wait_for, reason_to_keep_beside, what_would_be_lost_beside};
+use crate::cleanup::leftovers::entry_at;
 use crate::cleanup::{MayGo, Stop, Unneeded};
 use crate::error::VcsError;
 use crate::feature::Services;
@@ -488,7 +489,8 @@ impl Services {
                     let looked = self.may_checkout_go(folder, &real, &nested, unneeded);
                     looked.boxed()
                 };
-                let removed = self.remove_unasked(&request, None, &may_go).await;
+                let entry = entry_at(&unneeded.request.entry, worktree);
+                let removed = self.remove_unasked(&request, None, &entry, &may_go).await;
                 removed.map_err(Stop::into_reason)?;
             }
         }

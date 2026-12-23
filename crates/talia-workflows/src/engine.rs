@@ -21,7 +21,9 @@ use tokio::sync::{broadcast, watch};
 use crate::definitions::{Definition, Definitions, END_STEP, END_TRIES, Registered};
 use crate::hooks::{self, Rates};
 use crate::host::{Answer, Calls, Host, HostError, UNKNOWN_LOAD};
+use crate::opened::{Forge, Looks};
 use crate::runs::{self, BEGUN, Begin, Pause, Writer};
+use crate::turns::{Agents, Turns};
 use crate::{store, view};
 
 /// How long a cancelled run's cleanup rests after each failed try.
@@ -82,6 +84,16 @@ struct Driver {
     alive: Option<watch::Sender<()>>,
 }
 
+/// What an engine reads and acts through besides its own store. A server that
+/// lacks one does without what needs it.
+#[derive(Clone, Default)]
+pub(crate) struct Outside {
+    pub(crate) settings: Option<Arc<dyn SettingsReader>>,
+    pub(crate) agents: Option<Agents>,
+    /// What the `opened` triggers ask.
+    pub(crate) forge: Option<Forge>,
+}
+
 pub(crate) struct Engine {
     pub(crate) store: Store,
     pub(crate) env: Arc<Env>,
@@ -94,6 +106,12 @@ pub(crate) struct Engine {
     pub(crate) rates: Rates,
     /// Set by [`Engine::stop`]: nothing is driven after it.
     closed: AtomicBool,
+    /// What agent steps act through.
+    pub(crate) agents: Option<Agents>,
+    pub(crate) forge: Option<Forge>,
+    pub(crate) looks: tokio::sync::Mutex<Looks>,
+    /// The turns they watch and the starts under way.
+    pub(crate) turns: Mutex<Turns>,
     /// Itself, for what has to go on apart from the call that began it.
     pub(crate) me: Weak<Engine>,
     /// How many skipped runs are kept is asked of them.
@@ -102,7 +120,7 @@ pub(crate) struct Engine {
     pub(crate) zone: Zone,
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -140,9 +158,14 @@ impl Engine {
         host: Arc<Host>,
         definitions: Arc<Definitions>,
         changes: broadcast::Sender<String>,
-        settings: Option<Arc<dyn SettingsReader>>,
         zone: Zone,
+        outside: Outside,
     ) -> Arc<Self> {
+        let Outside {
+            settings,
+            agents,
+            forge,
+        } = outside;
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             settings,
@@ -156,6 +179,10 @@ impl Engine {
             ending: Mutex::default(),
             rates: Rates::default(),
             closed: AtomicBool::new(false),
+            agents,
+            forge,
+            looks: tokio::sync::Mutex::default(),
+            turns: Mutex::default(),
         });
         let calls: Arc<dyn Calls> = engine.clone();
         host.answer_with(Arc::downgrade(&calls));
@@ -562,6 +589,7 @@ impl Engine {
         let running: Vec<String> = {
             let drivers = locked(&self.drivers);
             self.closed.store(true, Ordering::Release);
+            locked(&self.turns).abort();
             drivers.keys().cloned().collect()
         };
         let unwound =
@@ -573,6 +601,10 @@ impl Engine {
         // What still runs is inside a step that does not return: it ends with
         // its host.
         self.host.close().await;
+    }
+
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
     /// Ends when the pass under way does; `None` when none is.
@@ -647,10 +679,9 @@ impl Engine {
             return Ok(());
         }
         // A step under way goes on to its end, as upstream lets it; nothing
-        // after it does.
+        // after it does. An agent's turn is stopped.
         self.host_cancel(run_id).await;
-        self.write(run_id, |run| run.steps_cancelled(END_STEP))
-            .await?;
+        self.stop_turns(run_id).await?;
         // What this run invoked was part of it.
         let id = run_id.to_owned();
         let children = self
@@ -698,8 +729,16 @@ impl Engine {
             return Ok(());
         }
         // A step still running would race the cleanup: a machine deleted before
-        // it is made.
+        // it is made. The sweep comes back to it.
         self.over(run_id).await;
+        let id = run_id.to_owned();
+        if !self
+            .store
+            .read(move |conn| store::cancel_stop_ready(conn, &id))
+            .await?
+        {
+            return Ok(());
+        }
         let row = self.require(run_id).await?;
         let Some(definition) = has_cleanup(&self.registered()) else {
             return Ok(());
@@ -752,6 +791,7 @@ impl Engine {
         self.expire().await?;
         self.places_swept().await?;
         self.fire_schedules().await?;
+        self.fire_opened().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
@@ -767,6 +807,8 @@ impl Engine {
                 tracing::warn!(run = child, %error, "an invoked run was not cancelled");
             }
         }
+        self.recover_cancels().await?;
+        self.watch_turns().await?;
         let unfinished = self.store.read(store::unfinished).await?;
         let to_end = self
             .store
@@ -851,13 +893,19 @@ impl Engine {
             // A step beside the one that failed does not go on.
             return match row {
                 Some(row) if row.ended_at.is_some() => Err("The run has ended.".to_owned()),
-                Some(row) if row.status == "paused" && action.starts_with("step/") => {
+                Some(row)
+                    if row.status == "paused"
+                        && (action.starts_with("step/") || action.starts_with("agent/")) =>
+                {
                     Err("The run is paused.".to_owned())
                 }
                 _ => Ok(json!({})),
             };
         }
         if let Some(answer) = self.step_call(run_id, op, &mut fields).await {
+            return answer;
+        }
+        if let Some(answer) = self.agent_call(run_id, op, &mut fields).await {
             return answer;
         }
         match op {

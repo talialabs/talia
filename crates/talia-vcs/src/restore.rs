@@ -252,6 +252,13 @@ impl Services {
         false
     }
 
+    /// Has the providers read a worktree again that something was written into.
+    pub(crate) fn rescan_worktree(&self, worktree: &str) {
+        if let Some(providers) = self.providers.get() {
+            providers.rescan_workspace(worktree);
+        }
+    }
+
     fn imported_home(&self) -> Option<PathBuf> {
         self.imported.as_ref()?.home()
     }
@@ -582,10 +589,17 @@ impl WorktreeRestore for Shared {
         };
         let started = setup.start(Some(Arc::new(|_: &str| {}))).await;
         if let Some((script, Some(completion))) = started.map_err(cause)? {
+            // A composer may have read the worktree before the script linked
+            // its skills.
             if scripts::is_async(&script) {
-                tokio::spawn(async move { completion.end().await });
+                let (shared, path) = (self.clone(), path.to_string());
+                tokio::spawn(async move {
+                    completion.end().await;
+                    shared.get().rescan_worktree(&path);
+                });
             } else {
                 let end = completion.end().await;
+                services.rescan_worktree(path.as_str());
                 if end.exit_code != Some(0) {
                     let code = end.exit_code.map(|code| code.to_string());
                     let code = code.unwrap_or_else(|| "no exit code".to_owned());
