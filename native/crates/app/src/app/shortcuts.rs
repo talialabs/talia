@@ -716,8 +716,8 @@ mod tests {
             .iter()
             .map(|rule| numbered(&rule.command).0)
             .collect();
-        // It has no key until one is given to it.
-        commands.insert("git.commitPush");
+        // These have no key until one is given to them.
+        commands.extend(["git.commitPush", "thread.nextTurn", "thread.previousTurn"]);
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(
@@ -725,9 +725,6 @@ mod tests {
             [] as [&&str; 0]
         );
         let both: BTreeSet<&str> = done.union(&waiting).copied().collect();
-        // The two turn commands have no key of their own; the user may give them one.
-        let mut commands = commands;
-        commands.extend(["thread.nextTurn", "thread.previousTurn"]);
         assert_eq!(both, commands);
         assert_eq!((done.len(), waiting.len()), (DONE.len(), WAITING.len()));
     }
