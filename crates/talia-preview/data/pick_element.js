@@ -14,6 +14,8 @@
     delete globalThis.__taliaPick;
   };
   if (op === "stop") return stop();
+  // The picked node itself, for what only the page's own world can tell of it.
+  if (op === "element") return state?.picked ? state.element : null;
   if (op === "take") {
     const picked = state?.picked ?? null;
     if (picked) stop();
@@ -102,6 +104,7 @@
     if (!element) return;
     // The picture is marked by who asked, so the page goes back to how it was.
     box.style.display = "none";
+    next.element = element;
     next.picked = describe(element);
   });
   for (const type of ["pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu"]) {

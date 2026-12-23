@@ -913,14 +913,58 @@ impl Viewer {
         let Some(context) = self.lock().picking else {
             return;
         };
-        let element = self.run_pick(tab, context, "take").await;
+        // Before "take", which forgets the node.
+        let node = self.picked_node(tab, context).await;
+        let mut element = self.run_pick(tab, context, "take").await;
         if element.as_ref().is_some_and(Value::is_null) {
             return;
         }
         self.lock().picking = None;
+        if let (Some(Value::Object(record)), Some(node)) = (element.as_mut(), node) {
+            // Where the page has no React or does not answer, the record stays as it is.
+            let react = tokio::select! {
+                react = self.react_context(tab, node) => react,
+                () = tab.clock.sleep(REACT_ANSWER) => None,
+            };
+            for name in ["componentName", "source"] {
+                if let Some(value) = react.as_ref().and_then(|react| react.get(name)) {
+                    record.insert(name.to_owned(), value.clone());
+                }
+            }
+        }
         self.push(Output::Message(
             json!({ "type": "picked", "element": element }),
         ));
+    }
+
+    /// The picked node's number in the page, which every world of it knows.
+    async fn picked_node(&self, tab: &Tab, context: i64) -> Option<i64> {
+        let expression = format!("({PICK_ELEMENT})(\"element\")");
+        let params = json!({ "contextId": context, "expression": expression });
+        let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
+        let object = json!({ "objectId": answer["result"]["objectId"].as_str()? });
+        let node = self.call(tab, "DOM.describeNode", object).await.ok()?;
+        node["node"]["backendNodeId"].as_i64()
+    }
+
+    /// The component and source of a node, read by react-grab in the page's own world: React's
+    /// fibers are not seen from another. The answer is the page's words.
+    async fn react_context(&self, tab: &Tab, node: i64) -> Option<Value> {
+        let resolve = json!({ "backendNodeId": node });
+        let object = self.call(tab, "DOM.resolveNode", resolve).await.ok()?;
+        let params = json!({
+            "objectId": object["object"]["objectId"].as_str()?,
+            "functionDeclaration": REACT_CONTEXT,
+            "awaitPromise": true,
+            "returnByValue": true,
+        });
+        let answer = self
+            .call(tab, "Runtime.callFunctionOn", params)
+            .await
+            .ok()?;
+        answer["exceptionDetails"]
+            .is_null()
+            .then(|| answer["result"]["value"].clone())
     }
 
     async fn mouse(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
@@ -1056,6 +1100,9 @@ const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
 const PICK_WORLD: &str = "talia-pick";
+const REACT_CONTEXT: &str = include_str!("../../data/react_context.js");
+/// How long the page has to say what React component an element is of.
+const REACT_ANSWER: Duration = Duration::from_secs(2);
 pub(crate) const PICK_ELEMENT: &str = include_str!("../../data/pick_element.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
