@@ -152,7 +152,7 @@ impl Main {
                     };
                     open(thread.resolved) && under_its_line
                 }),
-                Tab::Guide | Tab::Timeline => false,
+                Tab::Guide | Tab::Timeline | Tab::Artifacts => false,
             }
     }
 
@@ -165,7 +165,7 @@ impl Main {
             && match self.drawn_tab() {
                 Tab::Summary => true,
                 Tab::Code => self.pull_code.lines.review_open && !self.pull_held().is_empty(),
-                Tab::Guide | Tab::Timeline => false,
+                Tab::Guide | Tab::Timeline | Tab::Artifacts => false,
             }
     }
 
