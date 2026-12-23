@@ -247,6 +247,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -321,7 +322,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -411,6 +412,10 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The thread whose card was opened over the window, where it has no place beside.
+    pub(crate) card_floating: Option<String>,
+    /// As last drawn: the card has a place beside the conversation.
+    pub(crate) card_inline: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -683,6 +688,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -1166,6 +1172,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.end_recordings();
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        // A recording under way is not lost: it goes into its draft, which is written below.
+        main.keep_recording();
         main.commit_typed();
         main.flush_unsent();
         main.keep_pull_talk();
@@ -1426,6 +1434,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     device_settings::tick(app, now, tx);
+    changed |= snapshot_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
@@ -1438,6 +1447,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.tell_keys();
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1494,6 +1504,8 @@ impl Main {
             save_again: false,
             environment: String::new(),
             details_hidden: false,
+            card_floating: None,
+            card_inline: std::cell::Cell::new(true),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1771,6 +1783,8 @@ impl Main {
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();
+                main.load_shown_pull();
+                main.guide_reconnected();
             }
             main.refold();
             main.follow_background();
@@ -1876,6 +1890,7 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
+                self.record_seen(number, &seen);
                 if !self.page_socket(number, &seen) {
                     self.every_pane(|main| main.browser_seen(number, &seen));
                 }
