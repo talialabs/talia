@@ -90,7 +90,10 @@ fn summary(annotation: &Annotation) -> String {
         (count > 0).then(|| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
     };
     let parts = [
-        count(usize::from(annotation.element.is_some()), "selected element"),
+        count(
+            usize::from(annotation.element.is_some()),
+            "selected element",
+        ),
         count(annotation.regions, "marked region"),
         count(annotation.strokes, "drawing"),
     ];

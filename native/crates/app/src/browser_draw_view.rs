@@ -41,6 +41,41 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
     )
 }
 
+/// The button that picks an element of the page.
+pub fn pick_button(look: &Look, main: &Main, tab: &str) -> Option<El> {
+    let live = main.page.live.as_ref().filter(|live| live.tab == tab)?;
+    live.size?;
+    if !main.takes_drawing() || main.browser_tab(tab)?.url.is_empty() {
+        return None;
+    }
+    let on = main.picking_element();
+    let button = el()
+        .key("browser-pick")
+        .role("button")
+        .label(if on {
+            "Stop picking an element"
+        } else {
+            "Pick an element"
+        })
+        .checked(on)
+        .focusable(true)
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::POINTER, 14.0).color(if on { look.text } else { look.muted }))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_element_pick();
+                // The page has the keyboard, so that Escape ends it.
+                if main.picking_element() {
+                    tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
+                }
+            }
+        });
+    Some(if on { button.fill(look.hover) } else { button })
+}
+
 /// The whole tab while a drawing is being made on it.
 pub fn view(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let sheet = main.page_drawing(tab)?;

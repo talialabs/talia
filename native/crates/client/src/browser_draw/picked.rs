@@ -110,7 +110,10 @@ mod tests {
         assert_eq!(element["styles"], "background: url(/api/assets/a.png);");
         assert_eq!(element["tagName"], "button");
         assert_eq!(element["pageTitle"], "A page");
-        assert_eq!(element["htmlPreview"].as_str().unwrap().chars().count(), 4_000);
+        assert_eq!(
+            element["htmlPreview"].as_str().unwrap().chars().count(),
+            4_000
+        );
         assert_eq!(element.get("cookie"), None);
         assert_eq!(place(&raw, (200, 400)), Some(((20.0, 40.0), (80.0, 120.0))));
         assert_eq!(place(&json!({}), (200, 400)), None);

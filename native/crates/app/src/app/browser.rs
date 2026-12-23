@@ -846,6 +846,7 @@ impl Main {
             Said::SelectClosed => live.select = None,
             // Choosing files from here is not built.
             Said::Files(_) => {}
+            Said::Picked(element) => self.element_picked(element.as_ref()),
             Said::Unavailable(why) => live.unavailable = Some(why),
         }
     }
@@ -982,6 +983,11 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
+        // Escape ends picking, and the page does not hear it.
+        if down && event.key == Key::Escape && self.picking_element() {
+            self.end_element_pick();
+            return Pressed::Done;
+        }
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => return pressed,

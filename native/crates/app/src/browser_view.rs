@@ -246,6 +246,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .min_w(0.0)
                 .child(field),
         )
+        .children(browser_draw_view::pick_button(look, main, &tab.id))
         .children(browser_draw_view::button(look, main, &tab.id))
         .child(browser_float_view::float_button(look, &tab.id))
         .child(browser_extras_more::more(look, main, tab))
