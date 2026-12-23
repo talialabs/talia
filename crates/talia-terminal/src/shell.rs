@@ -206,7 +206,10 @@ pub(crate) fn expand_home(name: &str, value: &str, home: &Path) -> OsString {
 
 fn blocked(name: &str) -> bool {
     let name = name.to_uppercase();
-    name.starts_with("T3CODE_") || name.starts_with("VITE_") || BLOCKED.contains(&name.as_str())
+    name.starts_with("T3CODE_")
+        || name.starts_with("VITE_")
+        || BLOCKED.contains(&name.as_str())
+        || name == talia_agent_scope::SWITCH
 }
 
 #[must_use]

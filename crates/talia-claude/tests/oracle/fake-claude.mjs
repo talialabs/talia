@@ -9,7 +9,8 @@
 // answered an interrupt, and `{"moved": messages}` after it moved a call to the
 // background. `{"sleep": ms}` gives a step that writes nothing the time to end.
 // `{"output": text, "task": id}` is what a command prints to the file of its task.
-// `{"refuse": subtype}` makes it refuse requests of that kind.
+// `{"refuse": subtype}` makes it refuse requests of that kind. `{"rows": rows}`
+// adds to the transcript of its session, as `/compact` does to a copy's.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
@@ -49,6 +50,8 @@ const answers = new Map();
 let afterInterrupt = [];
 let afterMove = [];
 const refused = new Set();
+/** `precomputeCompactionEnabled`, as `get_settings` tells it once it was set. */
+let precompute;
 const answered = (id) =>
   new Promise((resolve) => {
     answers.set(id, resolve);
@@ -67,6 +70,13 @@ const perform = async (steps, prompt) => {
     }
     if ("refuse" in step) {
       refused.add(step.refuse);
+      continue;
+    }
+    if ("rows" in step) {
+      const project = process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
+      const file = path.join(process.env.HOME, ".claude/projects", project, `${session()}.jsonl`);
+      const rows = step.rows.map((row) => `${JSON.stringify({ ...row, sessionId: session() })}\n`);
+      fs.appendFileSync(file, rows.join(""));
       continue;
     }
     if ("kill" in step) process.kill(process.pid, step.kill);
@@ -108,10 +118,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.type === "control_request") {
     const { request_id } = message;
     const { subtype } = message.request;
+    precompute = message.request.settings?.precomputeCompactionEnabled ?? precompute;
     const answer =
       subtype === "mcp_set_servers"
         ? { added: Object.keys(message.request.servers), removed: [], errors: {} }
-        : {};
+        : subtype === "get_settings"
+          ? { effective: { precomputeCompactionEnabled: precompute } }
+          : {};
     write({
       type: "control_response",
       response: refused.has(subtype)
