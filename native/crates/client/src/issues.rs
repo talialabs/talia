@@ -316,6 +316,7 @@ pub struct Capabilities {
     pub labels: bool,
     pub assignees: bool,
     pub reactions: bool,
+    pub edit: bool,
 }
 
 /// One tracker account that projects are on, and whether it can be read now.
@@ -501,6 +502,7 @@ pub struct Permissions {
     pub comment: bool,
     pub labels: bool,
     pub assignees: bool,
+    pub edit: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -634,6 +636,12 @@ impl Detail {
         }
     }
 
+    /// Whether its title and text can be rewritten here.
+    #[must_use]
+    pub fn may_edit(&self) -> bool {
+        self.blocked().is_none() && self.capabilities.edit && self.viewer_permissions.edit
+    }
+
     /// The states it can be moved to.
     #[must_use]
     pub fn moves(&self) -> Vec<&IssueState> {
@@ -680,6 +688,19 @@ pub fn comment(issue: &Reference, body: &str, audience: Option<bool>) -> Call {
         payload["audience"] = json!(if public { "public" } else { "internal" });
     }
     Call::change("issues.comment", payload)
+}
+
+/// Writes a new title or text; what is not given stays.
+#[must_use]
+pub fn rewrite(issue: &Reference, title: Option<&str>, body: Option<&str>) -> Call {
+    let mut payload = issue.payload();
+    if let Some(title) = title {
+        payload["title"] = json!(title);
+    }
+    if let Some(body) = body {
+        payload["body"] = json!(body);
+    }
+    Call::change("issues.update", payload)
 }
 
 /// Puts the viewer's reaction on the issue's text, or on the comment `subject`; or takes it off.

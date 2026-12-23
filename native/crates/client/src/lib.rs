@@ -36,6 +36,7 @@ pub mod first_run;
 pub mod forges;
 pub mod forks;
 pub mod glance;
+pub mod handoff;
 pub mod http;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
@@ -62,6 +63,7 @@ pub mod project_setup;
 pub mod providers;
 pub mod pull_list;
 pub mod pull_query;
+pub mod pullwork;
 pub mod quotes;
 pub mod reactions;
 pub mod read_aloud;
