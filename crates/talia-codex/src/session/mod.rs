@@ -124,6 +124,8 @@ struct State {
     /// Native threads whose compaction may have dropped those notes.
     compacted: HashSet<String>,
     loads: HashMap<String, threads::Load>,
+    /// Native threads Codex keeps in its archive, or has nothing of to archive.
+    archived: HashSet<String>,
     /// Who waits for a person.
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
@@ -228,6 +230,7 @@ pub(crate) async fn open(
             context: HashMap::new(),
             compacted: HashSet::new(),
             loads: HashMap::new(),
+            archived: HashSet::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
             closings: HashMap::new(),

@@ -208,6 +208,14 @@ impl SessionRuntime for CodexSession {
         unloaded.map_err(|error| not_unloaded(thread, error))
     }
 
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        let archived = self.0.archive(thread).await;
+        archived.map_err(|error| not_unloaded(thread, error))
+    }
+
+    fn is_thread_archived(&self, thread: &ProviderThread) -> bool {
+        native_id(thread).is_some_and(|native| self.0.lock().archived.contains(native))
+    }
 
     async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
         if let Some(native) = native_id(thread) {
