@@ -786,6 +786,30 @@ fn the_card_is_of_the_server_with_the_keyboard() {
     assert!(!shown(&runtime));
 }
 
+/// Gives the first pane of a server of a scene the keyboard.
+fn keyboard_to(runtime: &mut Runtime<App>, id: &str) {
+    let there = runtime.state.machines.parked(id).expect("beside it");
+    let pane = there.keyboard_pane();
+    runtime.update(|app, tx| app.keyboard_in(pane, tx));
+    settle(runtime);
+}
+
+/// A thread of a linked machine is read in the pane of its server, whoever has the keyboard: its
+/// rows are built as they are scrolled to, when the other server may be the one in front.
+#[test]
+fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
+    let mut runtime = crate::scene("two-servers-linked");
+    let read = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let mut words = all.iter().filter_map(|one| one.text.as_deref());
+        words.any(|text| text.contains("High water is at"))
+    };
+    assert!(read(&runtime));
+    keyboard_to(&mut runtime, "env-tower");
+    assert_eq!(runtime.state.main().expect("one").environment, "Tower");
+    assert!(read(&runtime), "its rows are gone");
+}
+
 /// Presses the secondary button on what stands in this server's pane.
 fn secondary(two: &mut Two, at: usize, path: &str) {
     let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));
