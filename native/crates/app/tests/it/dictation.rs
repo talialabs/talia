@@ -513,7 +513,7 @@ fn another_server_closes_the_microphone_before_this_one_is_put_aside() {
                 origin: "http://127.0.0.1:1".to_owned(),
                 environment_id: id.to_owned(),
                 label: id.to_owned(),
-                token: "none".to_owned(),
+                token: "none".into(),
             };
             store.save(&session).expect("kept");
         }

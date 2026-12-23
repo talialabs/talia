@@ -5,6 +5,7 @@ mod first_run;
 mod forward;
 mod glance;
 mod groups;
+mod keys;
 mod merged;
 mod order;
 mod returns;
@@ -366,7 +367,7 @@ async fn a_session_the_server_does_not_know_asks_to_pair_again() {
     let home = Home::new();
     let server = Server::start(&home, 0).await;
     let mut session = server.pair().await;
-    session.token = "not one of this server".to_owned();
+    session.token = "not one of this server".into();
     let mut client = Client::start(session, || {}).expect("a thread");
     until(&mut client, "a refusal", |view| {
         matches!(

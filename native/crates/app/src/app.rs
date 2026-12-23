@@ -1404,6 +1404,10 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written();
+            main.ask_pages();
+            if !was {
+                main.voice_reconnected();
+            }
             main.refold();
             main.follow_background();
         });
