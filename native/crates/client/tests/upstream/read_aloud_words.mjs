@@ -115,7 +115,7 @@ try {
     text,
     estimated: estimateWordTimings(text, 8).map((word) => [word.start, word.end, round(word.startSeconds)]),
     levels,
-    levelAt: [-1, 0, 0.04, 0.06, 0.15, 0.26, 0.4, 0.45, 0.5, 0.6, 3].map((seconds) => [seconds, round(levelAt(levels, seconds))]),
+    levelAt: [-1, 0, 0.04, 0.06, 0.16, 0.26, 0.4, 0.45, 0.5, 0.6, 3].map((seconds) => [seconds, round(levelAt(levels, seconds))]),
   };
   writeFileSync(
     new URL("expected/read_aloud_words.json", import.meta.url),
