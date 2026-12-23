@@ -56,6 +56,7 @@ mod panes;
 mod places;
 mod preferences;
 mod project_setup;
+mod provider_models;
 mod providers;
 mod pull_review;
 mod pulls;

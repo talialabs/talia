@@ -55,6 +55,7 @@ pub mod places;
 pub mod preferences;
 pub mod project;
 pub mod project_setup;
+pub mod provider_models;
 pub mod providers;
 pub mod pull_review;
 pub mod pulls;

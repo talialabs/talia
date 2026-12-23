@@ -71,6 +71,7 @@ pub mod pictures;
 pub mod places;
 pub mod preferences;
 pub mod project_setup;
+pub mod provider_models;
 pub mod providers;
 pub mod pull_list;
 pub mod pull_query;
