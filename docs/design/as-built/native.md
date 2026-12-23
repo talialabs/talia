@@ -135,6 +135,15 @@ reading only).
   (a clone is only shown while its project is open), filtering the list by
   project.
 
+## An agent that waits for something else
+
+An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
+rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
+for a waiting secret or link because the server lists those as questions; it lists a hand-off no
+more than the web app does. A card's `failure` is words where an error's is an object: reading it as
+an object made the whole thread unreadable.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
