@@ -911,6 +911,14 @@ impl SessionRuntime for Session {
         match self.0.scenario.agent.injects.as_deref() {
             Some("yes") => Ok(true),
             Some("no") => Ok(false),
+            // The user stops the run while the history goes in.
+            Some("stopped") => {
+                let mut records = lock(&self.0.records);
+                let mut runs = records.runs.iter_mut();
+                let run = runs.find(|run| run.id == self.0.scenario.run_id);
+                run.expect("the run").status = RunStatus::Cancelled;
+                Ok(true)
+            }
             failure => self.0.answer(failure.map(str::to_owned).as_ref(), true),
         }
     }
