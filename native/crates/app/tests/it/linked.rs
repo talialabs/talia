@@ -332,17 +332,19 @@ fn an_open_step_leads_nowhere_on_this_server() {
         let path = path.unwrap_or_else(|| panic!("no {row} in {:?}", words(&runtime)));
         press(&mut runtime, &path);
     }
-    // The command's whole item says it has a picture, which is on the other machine.
+    // The second step's whole item says it has a picture, which is on the other machine.
     let asked = calls(&runtime, "peerLinks.threadItem");
     assert_eq!(asked.len(), 2, "both steps are open");
     for (number, payload) in &asked {
-        let kind = match payload["itemId"].as_str() {
-            Some("far-edit") => "file_change",
-            _ => "command_execution",
+        // Only a tool's answer holds pictures.
+        let whole = match payload["itemId"].as_str() {
+            Some("far-edit") => json!({"item": {"type": "file_change", "status": "completed",
+                "fileName": "/srv/tide/tables/signal.rs", "diffStr": "@@ -1 +1 @@\n-a\n+b\n"}}),
+            _ => json!({"item": {"type": "dynamic_tool", "status": "completed",
+                "output": {"content": [
+                    {"type": "text", "text": "/srv/tide/notes.md\n![tide](/srv/tide/tide.png)"},
+                    {"type": "image", "data": "AA==", "mimeType": "image/png"}]}}}),
         };
-        let whole = json!({"item": {"type": kind, "status": "completed",
-            "output": "/srv/tide/notes.md\n![tide](/srv/tide/tide.png)",
-            "content": [{"type": "image", "data": "AA==", "mimeType": "image/png"}]}});
         heard(
             &mut runtime,
             Event::Answered {
@@ -399,7 +401,7 @@ fn connect_to_interact_says_how_far_it_is() {
     // app.
     let asked = connect(&mut runtime);
     let refused = Refusal {
-        tag: "EnvironmentScopeRequiredError".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: "access:write is required".to_owned(),
     };
     answered(&mut runtime, asked, Err(refused));
@@ -707,7 +709,7 @@ fn a_thread_that_moved_to_a_linked_machine_is_followed_and_paired_with_by_itself
     assert!(says(&runtime, "Connecting to "));
     let (number, _) = calls(&runtime, "peerLinks.pairClient")[0].clone();
     let refused = Refusal {
-        tag: "EnvironmentScopeRequiredError".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: "access:write is required".to_owned(),
     };
     heard(
