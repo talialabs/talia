@@ -162,7 +162,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 ))
                 .child(action(look, main, app.now)),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere));
+        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
     // The web app's field stands 4 points left of the conversation's words.
     // By key: a subagent's question can appear between the conversation and this.
     col()
@@ -190,7 +190,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 })
                 .child(written)
                 .child(
-                    choose::line(look, main, details, narrow)
+                    choose::line(look, main, None, details, narrow)
                         .children(crate::ways_view::badge(look, main)),
                 )
                 // Keys that were pasted wait under the field.

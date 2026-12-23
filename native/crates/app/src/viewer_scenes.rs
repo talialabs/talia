@@ -234,7 +234,8 @@ fn drawn(app: &mut App, dark: bool) {
     };
     let picture = Picture::new("harbour.png", picture(640, 360, 1));
     main.attach(picture.unwrap_or_else(|| unreachable!("a PNG")));
-    main.open_draft_picture(0);
+    let thread = main.thread_id().map(str::to_owned).unwrap_or_default();
+    main.open_draft_picture(&thread, 0);
     serve(main);
     main.start_drawing();
     main.drawing_area(1200.0, 640.0);

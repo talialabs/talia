@@ -1372,6 +1372,15 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
 
+## A side chat's field
+
+`/side` and `/btw` (`client/src/side.rs`, `app/forks/side/command.rs`) start a side
+chat with the rest of the message and its attachments. The side field takes files,
+keeps its draft (`app/forks/side/keep.rs`), and has under it the composer's own
+line of model, effort and access, with its lists (`Main::menu_of` says whose they
+are). No branch is picked there: a side chat works where its thread does. The
+output of an open, running command is followed (`app/forks/side/steps.rs`).
+
 ## A thread's linked pull requests
 
 - `client/src/thread_pulls*`: the links as the shell says them, the web app's

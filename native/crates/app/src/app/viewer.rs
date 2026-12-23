@@ -352,8 +352,8 @@ impl Main {
     }
 
     /// Opens a picture of the message being written, among the others of it.
-    pub fn open_draft_picture(&mut self, index: usize) {
-        let entries: Vec<Entry> = (self.pictures().iter())
+    pub fn open_draft_picture(&mut self, thread: &str, index: usize) {
+        let entries: Vec<Entry> = (self.pictures_for(thread).iter())
             .map(|picture| Entry {
                 origin: Origin::Draft(Arc::clone(&picture.bytes)),
                 name: picture.name.clone(),
