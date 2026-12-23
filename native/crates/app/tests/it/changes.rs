@@ -274,11 +274,17 @@ fn the_scope_is_chosen_from_a_list() {
     assert!(paths(&runtime).is_empty());
 }
 
+/// Whether these words stand somewhere as text.
+fn reads(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|one| one.text.as_deref() == Some(words))
+}
+
 #[test]
 fn a_folder_of_repositories_shows_a_turns_patches_of_all_of_them_or_of_one() {
     let mut runtime = scene("diff-repositories");
     let (api, web) = ("services/api/src/signal.rs", "web/README.md");
-    assert!(!says(&runtime, "Not a git repository"));
+    assert!(!reads(&runtime, "Not a git repository"));
     // Each file is named from the project's folder.
     assert_eq!(paths(&runtime), [api, web]);
     runtime.click("diff-menu/section:1");
@@ -332,7 +338,7 @@ fn test_files_are_hidden_counted_and_brought_back() {
     });
     answer(&mut runtime, PREVIEW, only);
     assert!(paths(&runtime).is_empty());
-    assert!(says(&runtime, "1 test file hidden"));
+    assert!(reads(&runtime, "1 test file hidden"));
     press(&mut runtime, "Show test files");
     assert_eq!(paths(&runtime), ["tests/fog.rs"]);
 }
