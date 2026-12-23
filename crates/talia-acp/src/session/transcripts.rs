@@ -632,15 +632,17 @@ impl Shared {
         if !self.adapter.flavor.follows_subagents() {
             return;
         }
-        let _one = self.draining.lock().await;
-        let keys = self.lock().working_keys(turn);
-        if keys.is_empty() {
-            return;
-        }
-        // A Stop waits behind this: a disk that hangs must not.
+        // A Stop waits behind this: a disk that hangs must not hold it up, nor a
+        // look at the records that hangs and has the lock.
+        let last = async {
+            let one = self.draining.lock().await;
+            let keys = self.lock().working_keys(turn);
+            let read = self.last_transcripts(keys.clone()).await;
+            (one, keys, read)
+        };
         let clock = &*self.adapter.host.env.clock;
-        let read = self.last_transcripts(keys.clone());
-        let Some(read) = talia_prims::clock::timeout(clock, LAST_READ, read).await else {
+        let last = talia_prims::clock::timeout(clock, LAST_READ, last).await;
+        let Some((_one, keys, read)) = last.filter(|(_, keys, _)| !keys.is_empty()) else {
             return;
         };
         let searched = self.searched();
