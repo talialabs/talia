@@ -56,7 +56,6 @@ expires (`IdleCompactionService.ts`).
 
 ## Missing
 
-- Compaction before the cache expires does not wait for a background compaction, which talia does not make yet.
 - The recovery worker has no proof of its own against upstream's worker: its queries, decisions and commands
   have. Not tried: a Stop that arrives between reading and arming, and the retry under a new command id.
 - Upstream's cleanup knows which settle scripts are queued. `talia-storage` keeps a worktree for a minute after its
