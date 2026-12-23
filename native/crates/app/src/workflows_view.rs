@@ -635,6 +635,7 @@ fn line(
         .role("button")
         .focusable(true)
         .label(title.clone())
+        .checked(picked)
         .h(32.0)
         .px(8.0)
         .gap(8.0)
