@@ -1448,7 +1448,9 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   `voice_mic_view.rs`); the microphone is closed when the page is left or
   another one is preferred. Rows move with their
   buttons or by their handle (Escape puts a dragged one back). No real
-  microphone or speaker was used by a test.
+  microphone or speaker was used by a test. "Refresh microphones" says what
+  came of the look and when (the list answers at once, so nothing else would
+  move), and is off, saying why, where there is no list to ask.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
