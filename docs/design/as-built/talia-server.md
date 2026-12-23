@@ -26,7 +26,11 @@ does a method the contract does not have, or has as the other kind.
   (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
   the next head is not there 100 s after an answer (upstream drops an idle one
   after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
-  closes none.
+  closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
+  second small write waits for the client's answer to the first.
+- At start the soft limit on open files is raised to the hard one
+  (`open_files.rs`), as Node does; what the server runs inherits it, as under
+  Node. A limit that stays says so in one line of the log.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode

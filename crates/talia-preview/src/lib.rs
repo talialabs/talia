@@ -13,5 +13,6 @@ mod rpc;
 pub mod sessions;
 pub mod stream;
 pub mod tools;
+mod tunnel;
 
 pub use feature::PreviewFeature;

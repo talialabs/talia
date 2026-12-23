@@ -11536,66 +11536,25 @@
     "driver": "antigravity",
     "enabled": true,
     "usageAccess": "allowed"
+   },
+   "opencode": {
+    "driver": "opencode",
+    "enabled": true,
+    "usageAccess": "allowed"
    }
   },
   "saved": {
    "usage-scan-cache-v21.json": {
     "files": {
-     "{root}/home/pi launched/b.jsonl": {
-      "s": 513,
-      "m": 1797969285528.1155,
-      "p": "pi",
-      "r": [
-       [
-        1796990401000,
-        0,
-        0,
-        100,
-        20,
-        30,
-        10,
-        0,
-        "[\"pi\",\"m1\",\"2026-12-11T12:00:01.000Z\",\"anthropic/claude-opus-4-8\"]",
-        0.02,
-        0,
-        1,
-        null,
-        30
-       ],
-       [
-        1796994000000,
-        0,
-        0,
-        2,
-        0,
-        0,
-        2,
-        0,
-        "[\"pi\",\"m8\",\"2026-12-11T13:00:00.000Z\",\"anthropic/claude-opus-4-8\"]",
-        null,
-        0,
-        1
-       ]
-      ],
-      "t": [],
-      "mr": 0,
-      "fi": "2049:174929",
-      "o": 513,
-      "gl": 64,
-      "gh": 3406076800,
-      "cs": {
-       "sessionId": "p-b"
-      }
-     },
      "{root}/home/second/projects/c/one.jsonl": {
       "s": 305,
-      "m": 1797969285526.1157,
+      "m": 1797973050666.6768,
       "p": "claude",
       "r": [
        [
         1797037200000,
-        2,
-        1,
+        0,
+        0,
         100,
         0,
         0,
@@ -11609,20 +11568,66 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:168413",
+      "fi": "2049:145295",
       "o": 305,
       "gl": 64,
       "gh": 3777245529,
       "cs": null
      },
+     "{root}/home/pi launched/b.jsonl": {
+      "s": 513,
+      "m": 1797973050668.6768,
+      "p": "pi",
+      "r": [
+       [
+        1796990401000,
+        1,
+        1,
+        100,
+        20,
+        30,
+        10,
+        0,
+        "[\"pi\",\"m1\",\"2026-12-11T12:00:01.000Z\",\"anthropic/claude-opus-4-8\"]",
+        0.02,
+        0,
+        2,
+        null,
+        30
+       ],
+       [
+        1796994000000,
+        1,
+        1,
+        2,
+        0,
+        0,
+        2,
+        0,
+        "[\"pi\",\"m8\",\"2026-12-11T13:00:00.000Z\",\"anthropic/claude-opus-4-8\"]",
+        null,
+        0,
+        2
+       ]
+      ],
+      "t": [],
+      "mr": 0,
+      "fi": "2049:145772",
+      "o": 513,
+      "gl": 64,
+      "gh": 3406076800,
+      "cs": {
+       "sessionId": "p-b"
+      }
+     },
      "{root}/home/.claude/projects/a/one.jsonl": {
       "s": 3487,
-      "m": 1797969285526.1157,
+      "m": 1797973050666.6768,
       "p": "claude",
       "r": [
        [
         1796893201000,
-        2,
+        0,
         2,
         10,
         3000,
@@ -11636,7 +11641,7 @@
        ],
        [
         1796893260000,
-        2,
+        0,
         2,
         5,
         100,
@@ -11650,7 +11655,7 @@
        ],
        [
         1796898600000,
-        1,
+        2,
         2,
         1000,
         0,
@@ -11666,7 +11671,7 @@
        ],
        [
         1796898660000,
-        1,
+        2,
         2,
         1000,
         10,
@@ -11708,7 +11713,7 @@
        ],
        [
         1796945400000,
-        2,
+        0,
         3,
         7,
         0,
@@ -11723,7 +11728,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:157866",
+      "fi": "2049:135156",
       "o": 3487,
       "gl": 64,
       "gh": 1279891621,
@@ -11731,7 +11736,7 @@
      },
      "{root}/home/.claude/projects/a/s1/subagents/agent.jsonl": {
       "s": 2892,
-      "m": 1797969285526.1157,
+      "m": 1797973050666.6768,
       "p": "claude",
       "r": [
        [
@@ -11750,7 +11755,7 @@
        ],
        [
         1796994000000,
-        1,
+        2,
         2,
         50,
         0,
@@ -11891,7 +11896,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:157938",
+      "fi": "2049:138797",
       "o": 2892,
       "gl": 64,
       "gh": 3777245529,
@@ -11899,12 +11904,12 @@
      },
      "{root}/home/.claude/projects/a/two.jsonl": {
       "s": 1508,
-      "m": 1797969285526.1157,
+      "m": 1797973050666.6768,
       "p": "claude",
       "r": [
        [
         1796990400000,
-        2,
+        0,
         5,
         5,
         100,
@@ -11918,7 +11923,7 @@
        ],
        [
         1796990401000,
-        2,
+        0,
         5,
         11,
         0,
@@ -11975,7 +11980,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:157870",
+      "fi": "2049:135292",
       "o": 1508,
       "gl": 64,
       "gh": 3777245529,
@@ -11983,12 +11988,12 @@
      },
      "{root}/home/.claude/projects/b/old.jsonl": {
       "s": 301,
-      "m": 1797969285526.1157,
+      "m": 1797973050666.6768,
       "p": "claude",
       "r": [
        [
         1793534400000,
-        2,
+        0,
         2,
         1,
         0,
@@ -12003,7 +12008,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:158069",
+      "fi": "2049:145183",
       "o": 301,
       "gl": 64,
       "gh": 3777245529,
@@ -12011,12 +12016,12 @@
      },
      "{root}/home/.claude/projects/b/packed.jsonl.zst": {
       "s": 196,
-      "m": 1797969286303.1133,
+      "m": 1797973051109.6753,
       "p": "claude",
       "r": [
        [
         1797040800000,
-        2,
+        0,
         6,
         9,
         0,
@@ -12031,7 +12036,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:175072",
+      "fi": "2049:146136",
       "o": 0,
       "gl": 0,
       "gh": 0,
@@ -12039,12 +12044,12 @@
      },
      "{root}/home/.pi/agent/sessions/x/a.jsonl": {
       "s": 1218,
-      "m": 1797969285528.1155,
+      "m": 1797973050667.6768,
       "p": "pi",
       "r": [
        [
         1796990401000,
-        0,
+        1,
         7,
         100,
         20,
@@ -12054,13 +12059,13 @@
         "[\"pi\",\"m1\",\"2026-12-11T12:00:01.000Z\",\"anthropic/claude-opus-4-8\"]",
         0.02,
         0,
-        1,
+        2,
         null,
         30
        ],
        [
         1796990402000,
-        0,
+        1,
         7,
         1000,
         0,
@@ -12070,7 +12075,7 @@
         "[\"pi\",\"m2\",\"2026-12-11T12:00:02.000Z\",\"anthropic/claude-opus-4-8\"]",
         null,
         0,
-        1
+        2
        ],
        [
         1796990403000,
@@ -12117,7 +12122,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174926",
+      "fi": "2049:145767",
       "o": 1218,
       "gl": 64,
       "gh": 3907873129,
@@ -12127,7 +12132,7 @@
      },
      "{root}/home/muse-home/sessions/ms-1/session.jsonl": {
       "s": 3684,
-      "m": 1797969285529.1155,
+      "m": 1797973050669.6768,
       "p": "muse",
       "r": [
        [
@@ -12203,7 +12208,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174964",
+      "fi": "2049:145827",
       "o": 3684,
       "gl": 64,
       "gh": 4278226641,
@@ -12211,7 +12216,7 @@
      },
      "{root}/home/muse-home/sessions/ms-2/session.jsonl": {
       "s": 330,
-      "m": 1797969285529.1155,
+      "m": 1797973050669.6768,
       "p": "muse",
       "r": [
        [
@@ -12231,7 +12236,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174993",
+      "fi": "2049:145833",
       "o": 330,
       "gl": 64,
       "gh": 694259427,
@@ -12239,7 +12244,7 @@
      },
      "{root}/home/codex/sessions/2026/12/11/a.jsonl": {
       "s": 4204,
-      "m": 1797969285527.1155,
+      "m": 1797973050667.6768,
       "p": "codex",
       "r": [
        [
@@ -12319,7 +12324,7 @@
       "mt": [
        1796979609000
       ],
-      "fi": "2049:169025",
+      "fi": "2049:145685",
       "o": 4204,
       "gl": 64,
       "gh": 1578392439,
@@ -12353,7 +12358,7 @@
      },
      "{root}/home/codex/sessions/2026/12/11/fork.jsonl": {
       "s": 1316,
-      "m": 1797969285527.1155,
+      "m": 1797973050667.6768,
       "p": "codex",
       "r": [
        [
@@ -12373,7 +12378,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174891",
+      "fi": "2049:145689",
       "o": 1316,
       "gl": 64,
       "gh": 2815675658,
@@ -12403,7 +12408,7 @@
      },
      "{root}/home/codex/sessions/2026/12/11/ledger.jsonl": {
       "s": 2568,
-      "m": 1797969285527.1155,
+      "m": 1797973050667.6768,
       "p": "codex",
       "r": [
        [
@@ -12493,7 +12498,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:169060",
+      "fi": "2049:145686",
       "o": 2568,
       "gl": 64,
       "gh": 416887646,
@@ -12524,7 +12529,7 @@
      },
      "{root}/home/codex/sessions/2026/12/11/moved.jsonl": {
       "s": 785,
-      "m": 1797969285527.1155,
+      "m": 1797973050667.6768,
       "p": "codex",
       "r": [
        [
@@ -12544,7 +12549,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174905",
+      "fi": "2049:145692",
       "o": 785,
       "gl": 64,
       "gh": 1599612419,
@@ -12575,7 +12580,7 @@
      },
      "{root}/home/codex/sessions/2026/12/11/speeds.jsonl": {
       "s": 3580,
-      "m": 1797969285527.1155,
+      "m": 1797973050667.6768,
       "p": "codex",
       "r": [
        [
@@ -12679,7 +12684,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174893",
+      "fi": "2049:145691",
       "o": 3580,
       "gl": 64,
       "gh": 2010098417,
@@ -12710,7 +12715,7 @@
      },
      "{root}/home/codex/archived_sessions/moved.jsonl": {
       "s": 785,
-      "m": 1797969285527.1155,
+      "m": 1797973050667.6768,
       "p": "codex",
       "r": [
        [
@@ -12730,7 +12735,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174907",
+      "fi": "2049:145697",
       "o": 785,
       "gl": 64,
       "gh": 1599612419,
@@ -12761,7 +12766,7 @@
      },
      "{root}/home/grokwork/sessions/w/updates.jsonl": {
       "s": 158,
-      "m": 1797969285528.1155,
+      "m": 1797973050668.6768,
       "p": "grok",
       "r": [
        [
@@ -12781,7 +12786,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174944",
+      "fi": "2049:145795",
       "o": 158,
       "gl": 64,
       "gh": 4077207495,
@@ -12789,7 +12794,7 @@
      },
      "{root}/home/.grok/sessions/p/g-1/updates.jsonl": {
       "s": 1966,
-      "m": 1797969285528.1155,
+      "m": 1797973050668.6768,
       "p": "grok",
       "r": [
        [
@@ -12913,7 +12918,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174936",
+      "fi": "2049:145784",
       "o": 1966,
       "gl": 64,
       "gh": 1555757478,
@@ -12921,7 +12926,7 @@
      },
      "{root}/home/.grok/sessions/p/g-2/updates.jsonl": {
       "s": 372,
-      "m": 1797969285528.1155,
+      "m": 1797973050668.6768,
       "p": "grok",
       "r": [
        [
@@ -12955,26 +12960,26 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:174938",
+      "fi": "2049:145786",
       "o": 372,
       "gl": 64,
       "gh": 1923795331,
       "cs": null
      }
     },
-    "baseId": "5ab9bb55-4af5-4d48-b869-81e327059b3e",
+    "baseId": "42be52e7-3126-4b97-8c21-5b24c5fb7d19",
     "sources": {
      "claude\u0000{root}/home/.claude/projects": {
       "dir": "{root}/home/.claude/projects",
-      "volumeId": "2049:157791"
+      "volumeId": "2049:135124"
      },
      "claude\u0000{root}/home/second/projects": {
       "dir": "{root}/home/second/projects",
-      "volumeId": "2049:168403"
+      "volumeId": "2049:145246"
      },
      "claude\u0000{root}/home/linked/projects": {
       "dir": "{root}/home/second/projects",
-      "volumeId": "2049:168403"
+      "volumeId": "2049:145246"
      },
      "claude\u0000{root}/home/empty/projects": {
       "dir": "{root}/home/empty/projects",
@@ -12982,7 +12987,7 @@
      },
      "codex\u0000{root}/home/codex/sessions": {
       "dir": "{root}/home/codex/sessions",
-      "volumeId": "2049:168677",
+      "volumeId": "2049:145660",
       "transcriptDirs": {
        "{root}/home/codex/sessions": "{root}/home/codex/sessions",
        "{root}/home/codex/archived_sessions": "{root}/home/codex/archived_sessions",
@@ -12991,29 +12996,29 @@
      },
      "pi\u0000{root}/home/pi launched": {
       "dir": "{root}/home/pi launched",
-      "volumeId": "2049:174928"
+      "volumeId": "2049:145770"
      },
      "pi\u0000{root}/home/.pi/agent/sessions": {
       "dir": "{root}/home/.pi/agent/sessions",
-      "volumeId": "2049:174924"
+      "volumeId": "2049:145753"
      },
      "muse\u0000{root}/home/muse-home/sessions": {
       "dir": "{root}/home/muse-home/sessions",
-      "volumeId": "2049:174962"
+      "volumeId": "2049:145825"
      },
      "grok\u0000{root}/home/.grok/sessions": {
       "dir": "{root}/home/.grok/sessions",
-      "volumeId": "2049:174931"
+      "volumeId": "2049:145780"
      },
      "grok\u0000{root}/home/grokwork/sessions": {
       "dir": "{root}/home/grokwork/sessions",
-      "volumeId": "2049:174942"
+      "volumeId": "2049:145791"
      }
     },
     "coveredSince": {
      "claude\u0000{root}/home/empty/projects": 1796731200000,
-     "pi\u0000{root}/home/pi launched": 1796731200000,
      "claude\u0000{root}/home/second/projects": 1796731200000,
+     "pi\u0000{root}/home/pi launched": 1796731200000,
      "claude\u0000{root}/home/.claude/projects": 1796731200000,
      "pi\u0000{root}/home/.pi/agent/sessions": 1796731200000,
      "muse\u0000{root}/home/muse-home/sessions": 1796731200000,
@@ -13025,9 +13030,9 @@
     "grokTurnFallback": true,
     "piCacheWrite1h": true,
     "models": [
+     "claude-haiku-4-5-20251001",
      "anthropic/claude-opus-4-8",
      "claude-opus-4-8",
-     "claude-haiku-4-5-20251001",
      "claude-tiered",
      "claude-sonnet-5[1m]",
      "claude-nocache",
@@ -13056,8 +13061,8 @@
      "grok-tiered"
     ],
     "sessions": [
-     "p-b",
      "s9",
+     "p-b",
      "s1",
      "s2",
      "",
@@ -13100,7 +13105,7 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:275423",
+      "fi": "2049:146547",
       "o": 310,
       "gl": 64,
       "gh": 3777245529,
@@ -13128,26 +13133,26 @@
       ],
       "t": [],
       "mr": 0,
-      "fi": "2049:275428",
+      "fi": "2049:146548",
       "o": 311,
       "gl": 64,
       "gh": 3777245529,
       "cs": null
      }
     },
-    "baseId": "5ab9bb55-4af5-4d48-b869-81e327059b3e",
+    "baseId": "42be52e7-3126-4b97-8c21-5b24c5fb7d19",
     "sources": {
      "claude\u0000{root}/home/.claude/projects": {
       "dir": "{root}/home/.claude/projects",
-      "volumeId": "2049:157791"
+      "volumeId": "2049:135124"
      },
      "claude\u0000{root}/home/second/projects": {
       "dir": "{root}/home/second/projects",
-      "volumeId": "2049:168403"
+      "volumeId": "2049:145246"
      },
      "claude\u0000{root}/home/linked/projects": {
       "dir": "{root}/home/second/projects",
-      "volumeId": "2049:168403"
+      "volumeId": "2049:145246"
      },
      "claude\u0000{root}/home/empty/projects": {
       "dir": "{root}/home/empty/projects",
@@ -13155,7 +13160,7 @@
      },
      "codex\u0000{root}/home/codex/sessions": {
       "dir": "{root}/home/codex/sessions",
-      "volumeId": "2049:168677",
+      "volumeId": "2049:145660",
       "transcriptDirs": {
        "{root}/home/codex/sessions": "{root}/home/codex/sessions",
        "{root}/home/codex/archived_sessions": "{root}/home/codex/archived_sessions",
@@ -13164,29 +13169,29 @@
      },
      "pi\u0000{root}/home/pi launched": {
       "dir": "{root}/home/pi launched",
-      "volumeId": "2049:174928"
+      "volumeId": "2049:145770"
      },
      "pi\u0000{root}/home/.pi/agent/sessions": {
       "dir": "{root}/home/.pi/agent/sessions",
-      "volumeId": "2049:174924"
+      "volumeId": "2049:145753"
      },
      "muse\u0000{root}/home/muse-home/sessions": {
       "dir": "{root}/home/muse-home/sessions",
-      "volumeId": "2049:174962"
+      "volumeId": "2049:145825"
      },
      "grok\u0000{root}/home/.grok/sessions": {
       "dir": "{root}/home/.grok/sessions",
-      "volumeId": "2049:174931"
+      "volumeId": "2049:145780"
      },
      "grok\u0000{root}/home/grokwork/sessions": {
       "dir": "{root}/home/grokwork/sessions",
-      "volumeId": "2049:174942"
+      "volumeId": "2049:145791"
      }
     },
     "coveredSince": {
      "claude\u0000{root}/home/empty/projects": 1796731200000,
-     "pi\u0000{root}/home/pi launched": 1785412800000,
      "claude\u0000{root}/home/second/projects": 1785412800000,
+     "pi\u0000{root}/home/pi launched": 1785412800000,
      "claude\u0000{root}/home/.claude/projects": 1785412800000,
      "pi\u0000{root}/home/.pi/agent/sessions": 1785412800000,
      "muse\u0000{root}/home/muse-home/sessions": 1785412800000,
@@ -13227,7 +13232,7 @@
     ],
     "databases": {
      "{root}/home/.gemini/antigravity/conversations/s1.db": {
-      "f": "16384:1797969286114.1138:1797969286114.1138/-",
+      "f": "16384:1797973050946.6758:1797973050946.6758/-",
       "m": [
        [
         1196,
@@ -13434,7 +13439,7 @@
       ]
      },
      "{root}/home/.gemini/antigravity-cli/conversations/s2.db": {
-      "f": "16384:1797969286174.1135:1797969286174.1135/-",
+      "f": "16384:1797973050985.6758:1797973050985.6758/-",
       "m": [
        [
         999,
@@ -13531,7 +13536,7 @@
       ]
      },
      "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations/p1.db": {
-      "f": "16384:1797969286232.1133:1797969286232.1133/-",
+      "f": "16384:1797973051041.6755:1797973051041.6755/-",
       "m": [],
       "c": [
        [
@@ -13554,7 +13559,7 @@
       ]
      },
      "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations/p2.db": {
-      "f": "16384:1797969286265.1133:1797969286265.1133/-",
+      "f": "16384:1797973051072.6753:1797973051072.6753/-",
       "m": [],
       "c": [
        [
@@ -13577,7 +13582,7 @@
       ]
      },
      "{root}/base/userdata/providers/antigravity/3763c8502a05a62b5c62f35bd5500772f04140f004ccc072f2c5e4d1409a7478/antigravity-acp/conversations/p3.db": {
-      "f": "16384:1797969286290.1133:1797969286290.1133/-",
+      "f": "16384:1797973051102.6753:1797973051102.6753/-",
       "m": [],
       "c": [
        [
@@ -13598,6 +13603,266 @@
         ]
        ]
       ]
+     }
+    }
+   },
+   "usage-opencode-cache-v1.json": {
+    "version": 4,
+    "strings": [
+     "gpt-test",
+     "s-a",
+     "nobody-knows",
+     "deepseek-free",
+     "big-pickle",
+     "claude-opus-4-8",
+     "mimo",
+     "opencode_go/mimo",
+     "z-ai/glm",
+     "zai/glm",
+     "root",
+     "fork",
+     "before",
+     "s-w"
+    ],
+    "databases": {
+     "{root}/home/.local/share/opencode/opencode.db": {
+      "s": "2049:145836:1797973050677676666/28672:1797973050835676164:1797973050835676164/none",
+      "c": 1785412800000,
+      "r": [
+       [
+        1796972401000,
+        0,
+        null,
+        1,
+        1000,
+        500,
+        20,
+        130,
+        30,
+        null,
+        "opencode:m-a"
+       ],
+       [
+        1796972406000,
+        2,
+        null,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.125,
+        "opencode:m-paid"
+       ],
+       [
+        1796972407000,
+        3,
+        null,
+        1,
+        50,
+        0,
+        0,
+        5,
+        0,
+        0,
+        "opencode:m-free"
+       ],
+       [
+        1796972408000,
+        4,
+        null,
+        1,
+        50,
+        0,
+        0,
+        5,
+        0,
+        0,
+        "opencode:m-pickle"
+       ],
+       [
+        1796972409000,
+        5,
+        null,
+        1,
+        100,
+        0,
+        0,
+        10,
+        0,
+        null,
+        "opencode:m-zero"
+       ],
+       [
+        1796972410000,
+        5,
+        null,
+        1,
+        100,
+        0,
+        0,
+        10,
+        0,
+        0.5,
+        "opencode:m-cost"
+       ],
+       [
+        1796972411000,
+        6,
+        7,
+        1,
+        1000,
+        0,
+        0,
+        100,
+        0,
+        null,
+        "opencode:m-go"
+       ],
+       [
+        1796972412000,
+        8,
+        9,
+        1,
+        1000,
+        0,
+        0,
+        100,
+        0,
+        null,
+        "opencode:m-nvidia"
+       ],
+       [
+        1793491200000,
+        0,
+        null,
+        1,
+        7,
+        0,
+        0,
+        7,
+        0,
+        null,
+        "opencode:m-old"
+       ],
+       [
+        1796976000000,
+        0,
+        null,
+        10,
+        10,
+        0,
+        0,
+        1,
+        0,
+        null,
+        "opencode:n-1"
+       ],
+       [
+        1796976001000,
+        0,
+        null,
+        10,
+        20,
+        0,
+        0,
+        2,
+        0,
+        null,
+        "opencode:n-2"
+       ],
+       [
+        1796976002000,
+        0,
+        null,
+        10,
+        40,
+        0,
+        0,
+        4,
+        0,
+        null,
+        "opencode:n-3"
+       ],
+       [
+        1796976003000,
+        0,
+        null,
+        10,
+        80,
+        0,
+        0,
+        8,
+        0,
+        null,
+        "opencode:n-compact"
+       ],
+       [
+        1796979601000,
+        0,
+        null,
+        11,
+        320,
+        0,
+        0,
+        32,
+        0,
+        null,
+        "opencode:f-3"
+       ],
+       [
+        1796981460000,
+        0,
+        null,
+        12,
+        640,
+        0,
+        0,
+        64,
+        0,
+        null,
+        "opencode:b-2"
+       ]
+      ]
+     },
+     "{root}/home/.local/share/opencode/opencode-work.db": {
+      "s": "2049:145837:1797973050837676158/12288:1797973050851676113:1797973050851676113/none",
+      "c": 1785412800000,
+      "r": [
+       [
+        1796983200000,
+        0,
+        null,
+        1,
+        77,
+        0,
+        0,
+        7,
+        0,
+        null,
+        "opencode:m-a"
+       ],
+       [
+        1796983200000,
+        0,
+        null,
+        13,
+        77,
+        0,
+        0,
+        7,
+        0,
+        null,
+        "opencode:w-1"
+       ]
+      ]
+     },
+     "{root}/home/opencode-empty/opencode.db": {
+      "s": "2049:145840:1797973050856676097/8192:1797973050858676091:1797973050858676091/none",
+      "c": 1796731200000,
+      "mt": true,
+      "r": []
      }
     }
    }
@@ -13690,6 +13955,32 @@
          "cacheRead": 0,
          "cacheWrite": 0,
          "output": 0.000005
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-11-01",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 7,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 7,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00007,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.000014,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.000056
         },
         "costSource": "modelPriced",
         "records": 1,
@@ -14775,6 +15066,171 @@
          "cacheRead": 0,
          "cacheWrite": 0,
          "output": 0.00004
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "big-pickle",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "claude-opus-4-8",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 200,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 20,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.50075,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.333833,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.166917
+        },
+        "costSource": "modelPriced",
+        "records": 2,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "deepseek-free",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 2287,
+         "cachedInputTokens": 500,
+         "cacheCreationTokens": 20,
+         "outputTokens": 258,
+         "reasoningTokens": 30
+        },
+        "costUsd": 0.0067779999999999984,
+        "cacheSavingsUsd": 0.0009,
+        "pricedCachedInputTokens": 500,
+        "categoryCostUsd": {
+         "input": 0.004574,
+         "cacheRead": 0.0001,
+         "cacheWrite": 0.00004,
+         "output": 0.002064
+        },
+        "costSource": "modelPriced",
+        "records": 9,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 6
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "mimo",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00065,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.0005,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.00015
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "nobody-knows",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 0,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 0,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.125,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "z-ai/glm",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.0013,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.001,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.0003
         },
         "costSource": "modelPriced",
         "records": 1,
@@ -15037,6 +15493,20 @@
        {
         "fingerprint": {
          "hostId": "this-machine",
+         "provider": "opencode",
+         "resolvedHomePath": "{root}/home/.local/share/opencode",
+         "volumeId": ""
+        },
+        "status": "ok",
+        "scannedFiles": 3,
+        "skippedFiles": 0,
+        "malformedRecords": 0,
+        "distinctSessions": 6,
+        "message": null
+       },
+       {
+        "fingerprint": {
+         "hostId": "this-machine",
          "provider": "antigravity",
          "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
          "volumeId": ""
@@ -15237,6 +15707,32 @@
          "cacheRead": 0,
          "cacheWrite": 0,
          "output": 0.000005
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-11-01",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 7,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 7,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00007,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.000014,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.000056
         },
         "costSource": "modelPriced",
         "records": 1,
@@ -16322,6 +16818,171 @@
          "cacheRead": 0,
          "cacheWrite": 0,
          "output": 0.00004
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "big-pickle",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "claude-opus-4-8",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 200,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 20,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.50075,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.333833,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.166917
+        },
+        "costSource": "modelPriced",
+        "records": 2,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "deepseek-free",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 2287,
+         "cachedInputTokens": 500,
+         "cacheCreationTokens": 20,
+         "outputTokens": 258,
+         "reasoningTokens": 30
+        },
+        "costUsd": 0.0067779999999999984,
+        "cacheSavingsUsd": 0.0009,
+        "pricedCachedInputTokens": 500,
+        "categoryCostUsd": {
+         "input": 0.004574,
+         "cacheRead": 0.0001,
+         "cacheWrite": 0.00004,
+         "output": 0.002064
+        },
+        "costSource": "modelPriced",
+        "records": 9,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 6
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "mimo",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00065,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.0005,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.00015
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "nobody-knows",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 0,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 0,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.125,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "z-ai/glm",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.0013,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.001,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.0003
         },
         "costSource": "modelPriced",
         "records": 1,
@@ -16584,6 +17245,20 @@
        {
         "fingerprint": {
          "hostId": "this-machine",
+         "provider": "opencode",
+         "resolvedHomePath": "{root}/home/.local/share/opencode",
+         "volumeId": ""
+        },
+        "status": "ok",
+        "scannedFiles": 3,
+        "skippedFiles": 0,
+        "malformedRecords": 0,
+        "distinctSessions": 6,
+        "message": null
+       },
+       {
+        "fingerprint": {
+         "hostId": "this-machine",
          "provider": "antigravity",
          "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
          "volumeId": ""
@@ -16784,6 +17459,32 @@
          "cacheRead": 0,
          "cacheWrite": 0,
          "output": 0.000005
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-11-01",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 7,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 7,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00007,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.000014,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.000056
         },
         "costSource": "modelPriced",
         "records": 1,
@@ -17869,6 +18570,171 @@
          "cacheRead": 0,
          "cacheWrite": 0,
          "output": 0.00004
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "big-pickle",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "claude-opus-4-8",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 200,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 20,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.50075,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.333833,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.166917
+        },
+        "costSource": "modelPriced",
+        "records": 2,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "deepseek-free",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 2187,
+         "cachedInputTokens": 500,
+         "cacheCreationTokens": 20,
+         "outputTokens": 248,
+         "reasoningTokens": 30
+        },
+        "costUsd": 0.006497999999999999,
+        "cacheSavingsUsd": 0.0009,
+        "pricedCachedInputTokens": 500,
+        "categoryCostUsd": {
+         "input": 0.004374,
+         "cacheRead": 0.0001,
+         "cacheWrite": 0.00004,
+         "output": 0.001984
+        },
+        "costSource": "modelPriced",
+        "records": 8,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 5
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "mimo",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00065,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.0005,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.00015
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "nobody-knows",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 0,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 0,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.125,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "z-ai/glm",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.0013,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.001,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.0003
         },
         "costSource": "modelPriced",
         "records": 1,
@@ -18138,6 +19004,21 @@
        {
         "fingerprint": {
          "hostId": "this-machine",
+         "provider": "opencode",
+         "resolvedHomePath": "{root}/home/.local/share/opencode",
+         "volumeId": ""
+        },
+        "status": "ok",
+        "scannedFiles": 2,
+        "skippedFiles": 0,
+        "malformedRecords": 0,
+        "distinctSessions": 5,
+        "message": null,
+        "refreshing": true
+       },
+       {
+        "fingerprint": {
+         "hostId": "this-machine",
          "provider": "antigravity",
          "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
          "volumeId": ""
@@ -18325,6 +19206,32 @@
         "sessions": 1
        },
        {
+        "day": "2026-11-01",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 7,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 7,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00007,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.000014,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.000056
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
         "day": "2026-12-10",
         "provider": "claude",
         "model": "claude-haiku-4-5-20251001",
@@ -19411,6 +20318,171 @@
        },
        {
         "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "big-pickle",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "claude-opus-4-8",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 200,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 20,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.50075,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.333833,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.166917
+        },
+        "costSource": "modelPriced",
+        "records": 2,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "deepseek-free",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 2287,
+         "cachedInputTokens": 500,
+         "cacheCreationTokens": 20,
+         "outputTokens": 258,
+         "reasoningTokens": 30
+        },
+        "costUsd": 0.0067779999999999984,
+        "cacheSavingsUsd": 0.0009,
+        "pricedCachedInputTokens": 500,
+        "categoryCostUsd": {
+         "input": 0.004574,
+         "cacheRead": 0.0001,
+         "cacheWrite": 0.00004,
+         "output": 0.002064
+        },
+        "costSource": "modelPriced",
+        "records": 9,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 6
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "mimo",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00065,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.0005,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.00015
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "nobody-knows",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 0,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 0,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.125,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "z-ai/glm",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.0013,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.001,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.0003
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
         "provider": "pi",
         "model": "anthropic/claude-opus-4-8",
         "sourcePath": "{root}/home/pi launched",
@@ -19659,6 +20731,20 @@
         "skippedFiles": 0,
         "malformedRecords": 0,
         "distinctSessions": 2,
+        "message": null
+       },
+       {
+        "fingerprint": {
+         "hostId": "this-machine",
+         "provider": "opencode",
+         "resolvedHomePath": "{root}/home/.local/share/opencode",
+         "volumeId": ""
+        },
+        "status": "ok",
+        "scannedFiles": 3,
+        "skippedFiles": 0,
+        "malformedRecords": 0,
+        "distinctSessions": 6,
         "message": null
        },
        {
@@ -19846,6 +20932,32 @@
         "sessions": 1
        },
        {
+        "day": "2026-11-01",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 7,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 7,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00007,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.000014,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.000056
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
         "day": "2026-12-10",
         "provider": "claude",
         "model": "claude-haiku-4-5-20251001",
@@ -20932,6 +22044,171 @@
        },
        {
         "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "big-pickle",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "claude-opus-4-8",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 200,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 20,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.50075,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.333833,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.166917
+        },
+        "costSource": "modelPriced",
+        "records": 2,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "deepseek-free",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 50,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 5,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "gpt-test",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 2287,
+         "cachedInputTokens": 500,
+         "cacheCreationTokens": 20,
+         "outputTokens": 258,
+         "reasoningTokens": 30
+        },
+        "costUsd": 0.0067779999999999984,
+        "cacheSavingsUsd": 0.0009,
+        "pricedCachedInputTokens": 500,
+        "categoryCostUsd": {
+         "input": 0.004574,
+         "cacheRead": 0.0001,
+         "cacheWrite": 0.00004,
+         "output": 0.002064
+        },
+        "costSource": "modelPriced",
+        "records": 9,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 6
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "mimo",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.00065,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.0005,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.00015
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "nobody-knows",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 0,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 0,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.125,
+        "cacheSavingsUsd": 0,
+        "costSource": "providerReported",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
+        "provider": "opencode",
+        "model": "z-ai/glm",
+        "sourcePath": "{root}/home/.local/share/opencode",
+        "totals": {
+         "uncachedInputTokens": 1000,
+         "cachedInputTokens": 0,
+         "cacheCreationTokens": 0,
+         "outputTokens": 100,
+         "reasoningTokens": 0
+        },
+        "costUsd": 0.0013,
+        "cacheSavingsUsd": 0,
+        "categoryCostUsd": {
+         "input": 0.001,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "output": 0.0003
+        },
+        "costSource": "modelPriced",
+        "records": 1,
+        "unpricedRecords": 0,
+        "unpricedTokens": 0,
+        "sessions": 1
+       },
+       {
+        "day": "2026-12-11",
         "provider": "pi",
         "model": "anthropic/claude-opus-4-8",
         "sourcePath": "{root}/home/pi launched",
@@ -21185,6 +22462,20 @@
        {
         "fingerprint": {
          "hostId": "this-machine",
+         "provider": "opencode",
+         "resolvedHomePath": "{root}/home/.local/share/opencode",
+         "volumeId": ""
+        },
+        "status": "ok",
+        "scannedFiles": 3,
+        "skippedFiles": 0,
+        "malformedRecords": 0,
+        "distinctSessions": 6,
+        "message": null
+       },
+       {
+        "fingerprint": {
+         "hostId": "this-machine",
          "provider": "antigravity",
          "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
          "volumeId": ""
@@ -21299,5 +22590,221 @@
     }
    }
   }
+ },
+ "speeds": {
+  "files": {
+   "home/codex-own/sessions/2026/12/11/fast.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-fast\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-fast\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100}}}}\n",
+   "home/codex-own/sessions/2026/12/11/mode.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-mode\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-mode\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":2000,\"cached_input_tokens\":0,\"output_tokens\":200,\"reasoning_output_tokens\":0,\"total_tokens\":2200},\"total_token_usage\":{\"input_tokens\":2000,\"cached_input_tokens\":0,\"output_tokens\":200,\"reasoning_output_tokens\":0,\"total_tokens\":2200}}}}\n",
+   "home/codex-own/sessions/2026/12/11/ultra.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-ultra\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-ultra\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":4000,\"cached_input_tokens\":0,\"output_tokens\":400,\"reasoning_output_tokens\":0,\"total_tokens\":4400},\"total_token_usage\":{\"input_tokens\":4000,\"cached_input_tokens\":0,\"output_tokens\":400,\"reasoning_output_tokens\":0,\"total_tokens\":4400}}}}\n",
+   "home/codex-own/sessions/2026/12/11/other-model.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-other-model\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-other-model\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":8000,\"cached_input_tokens\":0,\"output_tokens\":800,\"reasoning_output_tokens\":0,\"total_tokens\":8800},\"total_token_usage\":{\"input_tokens\":8000,\"cached_input_tokens\":0,\"output_tokens\":800,\"reasoning_output_tokens\":0,\"total_tokens\":8800}}}}\n",
+   "home/codex-own/sessions/2026/12/11/twice.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-twice\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-twice\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":16000,\"cached_input_tokens\":0,\"output_tokens\":1600,\"reasoning_output_tokens\":0,\"total_tokens\":17600},\"total_token_usage\":{\"input_tokens\":16000,\"cached_input_tokens\":0,\"output_tokens\":1600,\"reasoning_output_tokens\":0,\"total_tokens\":17600}}}}\n",
+   "home/codex-own/sessions/2026/12/11/other-thread.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-other-thread\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-other-thread\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":32000,\"cached_input_tokens\":0,\"output_tokens\":3200,\"reasoning_output_tokens\":0,\"total_tokens\":35200},\"total_token_usage\":{\"input_tokens\":32000,\"cached_input_tokens\":0,\"output_tokens\":3200,\"reasoning_output_tokens\":0,\"total_tokens\":35200}}}}\n",
+   "home/codex-own/sessions/2026/12/11/later.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-later\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-later\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":64000,\"cached_input_tokens\":0,\"output_tokens\":6400,\"reasoning_output_tokens\":0,\"total_tokens\":70400},\"total_token_usage\":{\"input_tokens\":64000,\"cached_input_tokens\":0,\"output_tokens\":6400,\"reasoning_output_tokens\":0,\"total_tokens\":70400}}}}\n",
+   "home/codex-own/sessions/2026/12/11/no-selection.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-no-selection\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-no-selection\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":128000,\"cached_input_tokens\":0,\"output_tokens\":12800,\"reasoning_output_tokens\":0,\"total_tokens\":140800},\"total_token_usage\":{\"input_tokens\":128000,\"cached_input_tokens\":0,\"output_tokens\":12800,\"reasoning_output_tokens\":0,\"total_tokens\":140800}}}}\n",
+   "home/codex-own/sessions/2026/12/11/not-text.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-not-text\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-not-text\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":256000,\"cached_input_tokens\":0,\"output_tokens\":25600,\"reasoning_output_tokens\":0,\"total_tokens\":281600},\"total_token_usage\":{\"input_tokens\":256000,\"cached_input_tokens\":0,\"output_tokens\":25600,\"reasoning_output_tokens\":0,\"total_tokens\":281600}}}}\n",
+   "home/codex-own/sessions/2026/12/11/told.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-told\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-told\"}}\n{\"timestamp\":\"2026-12-11T12:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"default\"}}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":512000,\"cached_input_tokens\":0,\"output_tokens\":51200,\"reasoning_output_tokens\":0,\"total_tokens\":563200},\"total_token_usage\":{\"input_tokens\":512000,\"cached_input_tokens\":0,\"output_tokens\":51200,\"reasoning_output_tokens\":0,\"total_tokens\":563200}}}}\n",
+   "home/codex-own/sessions/2026/12/11/elsewhere.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-elsewhere\",\"model_provider\":\"azure\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-elsewhere\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1024000,\"cached_input_tokens\":0,\"output_tokens\":102400,\"reasoning_output_tokens\":0,\"total_tokens\":1126400},\"total_token_usage\":{\"input_tokens\":1024000,\"cached_input_tokens\":0,\"output_tokens\":102400,\"reasoning_output_tokens\":0,\"total_tokens\":1126400}}}}\n",
+   "home/codex-own/sessions/2026/12/11/unknown.jsonl": "{\"timestamp\":\"2026-12-11T12:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"own-unknown\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"turn-unknown\"}}\n{\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":2048000,\"cached_input_tokens\":0,\"output_tokens\":204800,\"reasoning_output_tokens\":0,\"total_tokens\":2252800},\"total_token_usage\":{\"input_tokens\":2048000,\"cached_input_tokens\":0,\"output_tokens\":204800,\"reasoning_output_tokens\":0,\"total_tokens\":2252800}}}}\n"
+  },
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-fast-0', 'th-fast-0', 'pth-fast-0', 'n-fast-0', 'a-fast-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-fast\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-fast-0', 'th-fast-0', 'r-fast-0', 1, 'n-fast-0', 'codex', 'pth-fast-0', 'pt-fast-0', 'completed', '{\"nativeThreadId\":\"own-fast\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-fast-0-0', 'thread', 'th-fast-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-fast-0\",\"status\":\"running\",\"activeAttemptId\":\"a-fast-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-mode-0', 'th-mode-0', 'pth-mode-0', 'n-mode-0', 'a-mode-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-mode\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-mode-0', 'th-mode-0', 'r-mode-0', 1, 'n-mode-0', 'codex', 'pth-mode-0', 'pt-mode-0', 'completed', '{\"nativeThreadId\":\"own-mode\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-mode-0-0', 'thread', 'th-mode-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-mode-0\",\"status\":\"running\",\"activeAttemptId\":\"a-mode-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"fastMode\",\"value\":true}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-ultra-0', 'th-ultra-0', 'pth-ultra-0', 'n-ultra-0', 'a-ultra-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-ultra\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-ultra-0', 'th-ultra-0', 'r-ultra-0', 1, 'n-ultra-0', 'codex', 'pth-ultra-0', 'pt-ultra-0', 'completed', '{\"nativeThreadId\":\"own-ultra\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-ultra-0-0', 'thread', 'th-ultra-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-ultra-0\",\"status\":\"running\",\"activeAttemptId\":\"a-ultra-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"ultrafast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-other-model-0', 'th-other-model-0', 'pth-other-model-0', 'n-other-model-0', 'a-other-model-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-other-model\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-other-model-0', 'th-other-model-0', 'r-other-model-0', 1, 'n-other-model-0', 'codex', 'pth-other-model-0', 'pt-other-model-0', 'completed', '{\"nativeThreadId\":\"own-other-model\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-other-model-0-0', 'thread', 'th-other-model-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-other-model-0\",\"status\":\"running\",\"activeAttemptId\":\"a-other-model-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-test\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-twice-0', 'th-twice-0', 'pth-twice-0', 'n-twice-0', 'a-twice-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-twice\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-twice-0', 'th-twice-0', 'r-twice-0', 1, 'n-twice-0', 'codex', 'pth-twice-0', 'pt-twice-0', 'completed', '{\"nativeThreadId\":\"own-twice\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-twice-0-0', 'thread', 'th-twice-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-twice-0\",\"status\":\"running\",\"activeAttemptId\":\"a-twice-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-twice-1', 'th-twice-1', 'pth-twice-1', 'n-twice-1', 'a-twice-1', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-twice\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-twice-1', 'th-twice-1', 'r-twice-1', 1, 'n-twice-1', 'codex', 'pth-twice-1', 'pt-twice-1', 'completed', '{\"nativeThreadId\":\"own-twice\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-twice-1-0', 'thread', 'th-twice-1', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-twice-1\",\"status\":\"running\",\"activeAttemptId\":\"a-twice-1\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-other-thread-0', 'th-other-thread-0', 'pth-other-thread-0', 'n-other-thread-0', 'a-other-thread-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-other-thread\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-other-thread-0', 'th-other-thread-0', 'r-other-thread-0', 1, 'n-other-thread-0', 'codex', 'pth-other-thread-0', 'pt-other-thread-0', 'completed', '{\"nativeThreadId\":\"someone-else\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-other-thread-0-0', 'thread', 'th-other-thread-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-other-thread-0\",\"status\":\"running\",\"activeAttemptId\":\"a-other-thread-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-later-0', 'th-later-0', 'pth-later-0', 'n-later-0', 'a-later-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-later\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-later-0', 'th-later-0', 'r-later-0', 1, 'n-later-0', 'codex', 'pth-later-0', 'pt-later-0', 'completed', '{\"nativeThreadId\":\"own-later\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-later-0-0', 'thread', 'th-later-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-later-0\",\"status\":\"running\",\"activeAttemptId\":\"a-later-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[]}}', '{}', 2)",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-later-0-1', 'thread', 'th-later-0', 2, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-later-0\",\"status\":\"running\",\"activeAttemptId\":\"a-later-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-no-selection-0', 'th-no-selection-0', 'pth-no-selection-0', 'n-no-selection-0', 'a-no-selection-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-no-selection\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-no-selection-0', 'th-no-selection-0', 'r-no-selection-0', 1, 'n-no-selection-0', 'codex', 'pth-no-selection-0', 'pt-no-selection-0', 'completed', '{\"nativeThreadId\":\"own-no-selection\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-no-selection-0-0', 'thread', 'th-no-selection-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-no-selection-0\",\"status\":\"running\",\"activeAttemptId\":\"a-no-selection-0\"}', '{}', 2)",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-no-selection-0-1', 'thread', 'th-no-selection-0', 2, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-no-selection-0\",\"status\":\"running\",\"activeAttemptId\":\"a-no-selection-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-not-text-0', 'th-not-text-0', 'pth-not-text-0', 'n-not-text-0', 'a-not-text-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-not-text\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-not-text-0', 'th-not-text-0', 'r-not-text-0', 1, 'n-not-text-0', 'codex', 'pth-not-text-0', 'pt-not-text-0', 'completed', '{\"nativeThreadId\":\"own-not-text\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-not-text-0-0', 'thread', 'th-not-text-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-not-text-0\",\"status\":\"running\",\"activeAttemptId\":\"a-not-text-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":true},{\"id\":\"fastMode\",\"value\":true}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-told-0', 'th-told-0', 'pth-told-0', 'n-told-0', 'a-told-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-told\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-told-0', 'th-told-0', 'r-told-0', 1, 'n-told-0', 'codex', 'pth-told-0', 'pt-told-0', 'completed', '{\"nativeThreadId\":\"own-told\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-told-0-0', 'thread', 'th-told-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-told-0\",\"status\":\"running\",\"activeAttemptId\":\"a-told-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)",
+   "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-elsewhere-0', 'th-elsewhere-0', 'pth-elsewhere-0', 'n-elsewhere-0', 'a-elsewhere-0', 1, 'completed', '{\"nativeTurnRef\":{\"driver\":\"codex\",\"nativeId\":\"turn-elsewhere\"}}')",
+   "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-elsewhere-0', 'th-elsewhere-0', 'r-elsewhere-0', 1, 'n-elsewhere-0', 'codex', 'pth-elsewhere-0', 'pt-elsewhere-0', 'completed', '{\"nativeThreadId\":\"own-elsewhere\"}')",
+   "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-elsewhere-0-0', 'thread', 'th-elsewhere-0', 1, 'run.updated', '2026-12-11T12:00:00.000Z', 'server', '{\"id\":\"r-elsewhere-0\",\"status\":\"running\",\"activeAttemptId\":\"a-elsewhere-0\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-speedy\",\"options\":[{\"id\":\"serviceTier\",\"value\":\"fast\"}]}}', '{}', 2)"
+  ],
+  "accounts": {
+   "codex-own": {
+    "driver": "codex",
+    "usageAccess": "allowed",
+    "config": {
+     "homePath": "~/codex-own"
+    }
+   }
+  },
+  "input": {
+   "sinceDay": "2026-12-11",
+   "untilDay": "2026-12-11",
+   "timeZone": "UTC",
+   "awaitRefresh": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "contractVersion": 6,
+    "timeZone": "UTC",
+    "sinceDay": "2026-12-11",
+    "untilDay": "2026-12-11",
+    "buckets": [
+     {
+      "day": "2026-12-11",
+      "provider": "codex",
+      "model": "gpt-speedy",
+      "sourcePath": "{root}/home/codex-own/sessions",
+      "totals": {
+       "uncachedInputTokens": 4095000,
+       "cachedInputTokens": 0,
+       "cacheCreationTokens": 0,
+       "outputTokens": 409500,
+       "reasoningTokens": 0
+      },
+      "costUsd": 8.436400000000003,
+      "cacheSavingsUsd": 0,
+      "categoryCostUsd": {
+       "input": 6.026,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "output": 2.4104
+      },
+      "fastCostUsd": 0.0084,
+      "ultrafastCostUsd": 0.0168,
+      "speedPremiumUsd": 0.0154,
+      "costSource": "modelPriced",
+      "records": 12,
+      "unpricedRecords": 0,
+      "unpricedTokens": 0,
+      "sessions": 12
+     }
+    ],
+    "accessRequests": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "provider": "claude",
+      "paths": [
+       "{root}/home/.claude/projects"
+      ]
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "provider": "codex",
+      "paths": [
+       "{root}/home/.codex/sessions",
+       "{root}/home/.codex/archived_sessions",
+       "{root}/base/userdata/usage/codex-samples/636f646578"
+      ]
+     }
+    ],
+    "pricing": {
+     "status": "cached",
+     "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+     "fetchedAt": "now",
+     "knownModels": 48
+    },
+    "sources": [
+     {
+      "fingerprint": {
+       "hostId": "this-machine",
+       "provider": "codex",
+       "resolvedHomePath": "{root}/home/codex-own/sessions",
+       "volumeId": ""
+      },
+      "status": "ok",
+      "scannedFiles": 12,
+      "skippedFiles": 0,
+      "malformedRecords": 0,
+      "distinctSessions": 12,
+      "message": null
+     }
+    ]
+   }
+  }
+ },
+ "physical": {
+  "folders": [
+   "{root}/drive c/Users/User/.claude/projects",
+   "{root}/drive c/Twice/a",
+   "{root}/drive c/twice/a",
+   "{root}/drive c/Linux/disk/a",
+   "{root}/one/Users",
+   "{root}/share/Users",
+   "{root}/rootless/a"
+  ],
+  "mounts": "24 1 8:32 / / rw,relatime shared:1 - ext4 /dev/sdc rw,discard\n81 24 0:61 / {root}/drive\\040c rw,noatime shared:2 - 9p C:\\134 rw,dirsync,aname=drvfs;path=C:\\;uid=1000,trans=fd\n82 81 8:48 / {root}/drive\\040c/Linux rw - ext4 /dev/sdd rw\n83 24 0:62 / {root}/one rw - drvfs d: rw\n84 24 0:61 / {root}/share rw,noatime shared:2 - 9p server rw,dirsync,aname=drvfs;path=\\\\server\\share;uid=1000,trans=fd\n85 24 0:61 /deep/er {root}/rootless rw,noatime shared:2 - 9p E:\\134 rw,dirsync,aname=drvfs;path=e:;uid=1000,trans=fd",
+  "scope": "0123456789abcdef0123456789abcdef",
+  "cases": [
+   [
+    "{root}/drive c/Users/User/.claude/projects",
+    "dc0045e51909321dc97830d9ad69970b"
+   ],
+   [
+    "{root}/drive c/Twice/a",
+    "86bfbbbbc81ce0e457d3f6b45eef391c"
+   ],
+   [
+    "{root}/drive c/twice/a",
+    "5bf852d27cfaf164e849f1a74870afcc"
+   ],
+   [
+    "{root}/drive c/Linux/disk/a",
+    null
+   ],
+   [
+    "{root}/one/Users",
+    "48159a0f885b4d9a71f63378a2a87544"
+   ],
+   [
+    "{root}/share/Users",
+    "2b08d9d7f2d3b1359c608f6bc9af0874"
+   ],
+   [
+    "{root}/rootless/a",
+    "12ee04cfde03fa25ad4600f49ff08748"
+   ],
+   [
+    "{root}/drive c/users/user/.CLAUDE/projects",
+    "dc0045e51909321dc97830d9ad69970b"
+   ],
+   [
+    "{root}/drive c/TWICE/a",
+    null
+   ],
+   [
+    "{root}/drive c/nothing/here",
+    null
+   ],
+   [
+    "{root}/drive c",
+    "c4b9422afb9e46cf869954c8c42088ad"
+   ],
+   [
+    "{root}/base",
+    null
+   ]
+  ]
  }
 }
