@@ -294,7 +294,7 @@ mod tests {
         let middle = pixel(&picture, 250, 80);
         assert!(middle[0] > 200 && middle[0] < 250, "{middle:?}");
         // The key's box stands 48 pixels above the bottom, dark, with white letters.
-        assert!(pixel(&picture, 200, 150) == [255; 3]);
+        assert!(pixel(&picture, 200, 130) == [255; 3]);
         let inside = (150..250).flat_map(|x| (145..252).map(move |y| (x, y)));
         let (mut dark, mut white) = (0, 0);
         for (x, y) in inside {
@@ -304,10 +304,6 @@ mod tests {
         }
         assert!(dark > 3_000 && white > 100, "{dark} {white}");
         assert_eq!(pixel(&picture, 200, 260), [255; 3]);
-        if let Some(to) = std::env::var_os("TALIA_MARKS_PICTURE") {
-            let file = rune::image::encode_png_rgba8(SIZE.0, SIZE.1, &picture).unwrap();
-            std::fs::write(to, file).unwrap();
-        }
     }
 
     #[test]
