@@ -23,6 +23,8 @@
 //!
 //! What the message field itself says (a send that failed) stays [`Main::notice`].
 
+mod spoken;
+
 use rune::{Tx, WakeKey};
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
@@ -143,6 +145,7 @@ impl Notice {
 
 #[derive(Default)]
 pub struct State {
+    spoken: spoken::Spoken,
     pub(crate) stack: Stack<Notice>,
     /// Which one was copied, and until when its button says so.
     copied: Option<(u64, Option<Millis>)>,
@@ -277,6 +280,7 @@ impl Main {
 /// Takes away what is over, and asks to be woken for the next. True when there is something new to
 /// draw.
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+    spoken::poll(app, now, tx);
     let Some(main) = app.main_mut() else {
         return false;
     };
