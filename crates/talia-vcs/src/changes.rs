@@ -115,6 +115,8 @@ impl Services {
             home: self.home.clone(),
             submodules: submodules.and_then(|mode| SubmoduleMode::from_wire(mode.as_str())),
             refresh_index_before_returning: false,
+            checkout_cache: (self.checkout_cache.clone())
+                .filter(|_| settings.fast_worktree_checkout),
         }
     }
 

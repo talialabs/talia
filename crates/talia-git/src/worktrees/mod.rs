@@ -28,6 +28,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
+use crate::checkout_cache::{CheckoutCache, Creation};
 use crate::core::{Exec, Lines};
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, GitFailureReason, Result};
@@ -79,6 +80,9 @@ pub struct WorktreeSettings {
     pub submodules: Option<SubmoduleMode>,
     /// Wait out the checkout's second so the returned index is not racy.
     pub refresh_index_before_returning: bool,
+    /// The `fastWorktreeCheckout` setting: the cache to clone from, where it
+    /// is on and the platform can.
+    pub checkout_cache: Option<CheckoutCache>,
 }
 
 /// What a caller can show while a worktree is made.
@@ -656,6 +660,7 @@ impl GitDriver {
             lock_reason: lock_reason.as_deref(),
             workers,
             progress,
+            cache: settings.checkout_cache.as_ref(),
         };
         let result = self.check_out(checkout, &mut made).await;
         if let (Ok(path), Some(then)) = (&result, then) {
@@ -735,6 +740,7 @@ impl GitDriver {
             lock_reason,
             workers,
             progress,
+            cache,
         } = checkout;
         let cwd = request.cwd.as_path();
         if let Some(branch) = new_branch {
@@ -771,6 +777,23 @@ impl GitDriver {
             }
         }
         let checkout_ref = new_branch.unwrap_or(&request.ref_name);
+        // The cache clones a full checkout, so a sparse worktree uses git's.
+        let cache = cache.filter(|_| sparse.is_none());
+        let generation = cache.map(CheckoutCache::generation);
+        let cloned = match cache {
+            Some(cache) => {
+                let creation = Creation {
+                    cwd,
+                    worktree: &path,
+                    ref_name: checkout_ref,
+                    workers: &workers,
+                    lock_reason,
+                };
+                cache.create(self, creation).await?
+            }
+            None => false,
+        };
+        let cache_workers = workers.clone();
         let workers = format!("checkout.workers={workers}");
 
         let mut args: Vec<std::ffi::OsString> =
@@ -785,14 +808,16 @@ impl GitDriver {
         args.push(path.clone().into_os_string());
         args.push(checkout_ref.into());
         let watch = progress.filter(|_| sparse.is_none());
-        self.run_checkout(
-            "GitVcsDriver.createWorktree",
-            cwd,
-            args,
-            "git worktree add failed",
-            watch,
-        )
-        .await?;
+        if !cloned {
+            self.run_checkout(
+                "GitVcsDriver.createWorktree",
+                cwd,
+                args,
+                "git worktree add failed",
+                watch,
+            )
+            .await?;
+        }
 
         if let Some(patterns) = &sparse {
             let filled = async {
@@ -835,6 +860,9 @@ impl GitDriver {
                 }
                 return Err(error);
             }
+        }
+        if let (Some(cache), Some(generation)) = (cache, generation) {
+            cache.schedule(self, &path, generation, &cache_workers);
         }
         if let Some(progress) = progress {
             progress(WorktreeEvent::Claimed(&path.to_string_lossy()));
@@ -887,4 +915,5 @@ struct Checkout<'a> {
     lock_reason: Option<&'a str>,
     workers: String,
     progress: Option<&'a WorktreeProgress>,
+    cache: Option<&'a CheckoutCache>,
 }

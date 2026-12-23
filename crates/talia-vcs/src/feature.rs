@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
-use talia_git::{GitDriver, GitSettings};
+use talia_git::{CheckoutCache, GitDriver, GitSettings};
 use talia_kernel::{
     BackgroundWork, BranchPullRequests, Cause, CheckedOut, CheckpointScopes, Dispatcher, Env,
     FolderInUse, FolderLeases, ImportedWork, ManagedCeiling, ProviderSnapshots, Reads,
@@ -21,6 +21,7 @@ use tokio_util::task::TaskTracker;
 use crate::actions::GitActionHost;
 use crate::auto_pull;
 use crate::broadcaster::{Broadcaster, follow_branches};
+use crate::checkout_cache;
 use crate::cleanup::Fetches;
 use crate::cleanup::leftovers::Leftovers;
 use crate::leases::Leases;
@@ -56,6 +57,8 @@ pub(crate) struct Services {
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
+    /// For the `fastWorktreeCheckout` setting.
+    pub checkout_cache: Option<CheckoutCache>,
     /// Worktrees that another server uses too.
     pub imported: Option<Arc<dyn ImportedWork>>,
     pub neighbours: Neighbours,
@@ -174,6 +177,7 @@ impl Needs {
             dispatcher: self.dispatcher,
             providers: self.providers,
             worktrees: base.join("worktrees"),
+            checkout_cache: checkout_cache::of(&self.environment, &base, &home, &env),
             home,
             imported: self.imported.get().cloned(),
             neighbours,
@@ -254,6 +258,11 @@ impl Feature for VcsFeature {
     fn register(&self, app: &mut Registry) {
         app.slot::<EnvironmentCapabilities>()
             .announce(&["vcsBranchStatus", "worktreesDirectory"]);
+        // Only where a folder can be cloned: macOS.
+        if talia_git::native_cloner().is_some() {
+            app.slot::<EnvironmentCapabilities>()
+                .announce(&["fastWorktreeCheckout"]);
+        }
         let stopping = CancellationToken::new();
         let stop = stopping.clone();
         app.on_stop(move || {
@@ -294,5 +303,6 @@ impl Feature for VcsFeature {
         rpc::register(app, &services);
         follow_in_background(app, &services);
         pull_in_background(app, &services);
+        checkout_cache::follow(app, &services);
     }
 }
