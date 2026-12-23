@@ -185,6 +185,7 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
 pub mod pull_code_scenes;

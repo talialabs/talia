@@ -397,19 +397,25 @@ pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detai
         Some(talk) if talk.items.is_empty() => {
             col().child(quiet(look, "No comments yet.".to_owned()))
         }
-        Some(talk) => col().gap(10.0).children(talk.items.iter().enumerate().map(
-            |(index, item)| match item {
-                Item::Comment(one) => {
-                    let key = if one.id.is_empty() {
-                        index.to_string()
-                    } else {
-                        one.id.clone()
-                    };
-                    remark(look, main, detail, one, &key)
+        Some(talk) => col()
+            .gap(10.0)
+            .children({ talk.items.iter().enumerate() }.map(|(index, item)| {
+                let said = match item {
+                    Item::Comment(one) => {
+                        let key = if one.id.is_empty() {
+                            index.to_string()
+                        } else {
+                            one.id.clone()
+                        };
+                        remark(look, main, detail, one, &key)
+                    }
+                    Item::Thread(one) => thread(look, main, detail, one),
+                };
+                match crate::pull_ask_view::chat(look, main, detail, item) {
+                    Some(chat) => col().gap(4.0).child(said).child(chat),
+                    None => said,
                 }
-                Item::Thread(one) => thread(look, main, detail, one),
-            },
-        )),
+            })),
     };
     card(look)
         .key("pull-conversation")

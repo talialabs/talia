@@ -84,6 +84,7 @@ pub(crate) fn beside(app: &mut App, dark: bool, right: Other, below: Option<Othe
         let one = Beside {
             thread,
             changes: None,
+            no_repository: false,
             details: Arc::default(),
         };
         shown.insert(id.to_owned(), one);

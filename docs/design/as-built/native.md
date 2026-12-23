@@ -889,7 +889,20 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: merging, arming or rebasing a whole stack.
+- Not built: merging, arming or rebasing a whole stack. A layer offers only
+  switching its auto-merge off, by the stack's number, and nothing while queued.
+
+From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
+`app/src/app/pull_ask.rs` and `pull_ask_view.rs`.
+
+- "Ask a question" and "Explain this PR" write into the thread beside the page,
+  else into a new thread of the project; nothing is sent.
+- "Check out" opens a new thread's checkout dialog with the address in it, which
+  asks for the folder or a worktree. The web app has the two in a menu.
+- "Add to chat" under a remark of the conversation, while a thread is beside:
+  the pull request's chip once, then the remark's.
+- Not built: "Add to chat" in the Timeline and Code tabs; a chosen part of a
+  description or comment.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
