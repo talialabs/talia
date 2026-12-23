@@ -47,6 +47,15 @@ fn open(url: String) -> impl Fn(&mut App, &mut Tx) {
     }
 }
 
+/// [`open`] for an item of the menu, which goes.
+fn leave(url: String) -> impl Fn(&mut App, &mut Tx) {
+    let open = open(url);
+    move |app: &mut App, tx: &mut Tx| {
+        act(app, |main| main.show_pull_more(false));
+        open(app, tx);
+    }
+}
+
 /// A press on words that leads to the host.
 fn link(look: &Look, key: &str, name: String, inside: Vec<El>, url: String) -> El {
     row()
@@ -392,13 +401,13 @@ fn more(main: &Main) -> Option<Menu> {
             &icons::ARROW_UP_RIGHT,
             "",
         )
-        .on_select_tx(open(detail.url.clone())),
+        .on_select_tx(leave(detail.url.clone())),
     );
     if let Some(repository) = pull_head::repository_url(&detail.url) {
         let words = format!("Open {}", detail.repository);
         menu = menu.item(
             item("pull-open-repository", words, &icons::FOLDER, "")
-                .on_select_tx(open(repository.to_owned())),
+                .on_select_tx(leave(repository.to_owned())),
         );
     }
     Some(menu)

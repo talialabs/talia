@@ -1188,6 +1188,13 @@ impl Main {
         };
         self.tell_browser(&Input::Select { id: menu.id, index });
     }
+
+    /// Nothing was chosen in it.
+    pub(crate) fn close_browser_choices(&mut self) {
+        if let Some(live) = &mut self.page.live {
+            live.select = None;
+        }
+    }
 }
 
 /// What a key pressed on a page shown here sends to it, with the key's name, code and number. `Err`

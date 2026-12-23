@@ -94,12 +94,12 @@ fn escape_closes_what_a_press_opened_and_the_turn_goes_on() {
 }
 
 /// The open lists, menus and dialogs. In the web app too Escape stops the turn beside the
-/// questions of a page in the browser, a card under the pointer and what the search of the threads
+/// questions of a page in the browser (not the list of its choices), a card under the pointer and what the search of the threads
 /// found: none of them is in `ESCAPE_LAYER_SELECTOR`.
 fn lists_of(runtime: &Runtime<App>) -> BTreeSet<String> {
     let beside = |path: &str| {
         let last = path.rsplit('/').next().unwrap_or_default();
-        path.contains("/browser-page/") && last.starts_with("browser-")
+        matches!(last, "browser-files" | "browser-sign-in" | "browser-dialog")
             || path.contains("-card-card")
             || path.ends_with("/thread-list/found")
     };
@@ -198,8 +198,18 @@ fn stopped_under_a_list(
             continue;
         }
         lists += 1;
-        if escape(&mut runtime) {
+        let stopped = escape(&mut runtime);
+        let left = lists_of(&runtime);
+        if stopped || opened.iter().all(|one| left.contains(one)) {
             let said = format!("{screen}: {} opened {opened:?}", name(control));
+            let said = format!(
+                "{said}, and Escape {}",
+                if stopped {
+                    "stopped the turn"
+                } else {
+                    "left it"
+                }
+            );
             println!("WRONG {said}");
             wrong.insert(said);
         }
