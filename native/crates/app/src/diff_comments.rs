@@ -33,7 +33,8 @@ fn action(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
 
 fn card_of(look: &Look) -> El {
     col()
-        .margin(8.0)
+        .mx(8.0)
+        .my(8.0)
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
