@@ -11,11 +11,14 @@ use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
+use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
+use talia_native_client::{commands, commits};
 
+use crate::app::notices::Notice;
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, WHOLE};
@@ -439,6 +442,25 @@ impl Main {
     pub fn stop_side(&mut self, thread: &str) {
         let thread = thread.to_owned();
         self.act(Action::Stop { thread });
+    }
+
+    /// Stops one subagent: its run is told, and a thread of its own is stopped with it.
+    pub fn stop_subagent(&mut self, thread: &str, id: &str, stop: &Stop) {
+        let command = self.new_id("command");
+        let told = commands::stop_subagent(&command, &stop.parent, &stop.run, id);
+        let own = stop.own;
+        self.call(Call::command(told), move |main, answer| {
+            // Where the server runs it, stopping its thread says what happened.
+            if let Err(refusal) = answer
+                && !own
+            {
+                let why = commits::refusal_words(&refusal);
+                main.notify(Notice::error("Could not stop subagent").text(why));
+            }
+        });
+        if own {
+            self.stop_side(thread);
+        }
     }
 
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {

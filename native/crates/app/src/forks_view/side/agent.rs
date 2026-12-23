@@ -3,7 +3,7 @@
 use rune::{El, col, el, row, text};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::Kind;
-use talia_native_client::thread::agent::{self, elapsed};
+use talia_native_client::thread::agent::{self, Agent, elapsed};
 
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
@@ -36,18 +36,7 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         let took = took.map(|(from, to)| elapsed(to - from));
         (Some(told.state.label().to_owned()), took)
     });
-    // One of the agent's own program is not the server's to stop.
-    let stops = main.side_running(thread) && row_of.is_some_and(|row| row.runs_under.is_none());
-    let stopped = thread.to_owned();
-    let stop = stops.then(|| {
-        super::sign(look, "stop-agent", "Stop subagent", &icons::STOP)
-            .help("Stop subagent")
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.stop_side(&stopped);
-                }
-            })
-    });
+    let stop = stop(look, main, thread, told.map(|(_, told)| told));
     let shown = thread.to_owned();
     let open = row_of.is_some().then(|| {
         let name = "Open in main view";
@@ -80,6 +69,47 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         .children(stop)
         .children(open);
     col().child(line).child(el().h(1.0).fill(look.line))
+}
+
+/// The workflow is stopped whole; one subagent by itself where the server says how. One the
+/// server runs in a thread of its own can always have that thread stopped.
+fn stop(look: &Look, main: &Main, thread: &str, told: Option<&Agent>) -> Option<El> {
+    let button =
+        |name: &'static str| super::sign(look, "stop-agent", name, &icons::STOP).help(name);
+    let workflow = main.thread().and_then(|open| {
+        let mut all = open.workflows.iter();
+        all.find(|one| one.child_thread.as_deref() == Some(thread) && one.stoppable())
+    });
+    if let Some(workflow) = workflow {
+        // One stop is under way at a time.
+        if main.stopping_workflow().is_some() {
+            return None;
+        }
+        let id = workflow.id.clone();
+        let stops = button("Stop entire workflow").on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.stop_thread_workflow(&id);
+            }
+        });
+        return Some(stops);
+    }
+    let alone = told.filter(|told| told.state.is_live());
+    let alone = alone.and_then(|told| Some((told.id.clone(), told.stop.clone()?)));
+    // One of the agent's own program has no thread the server could stop.
+    let row = main.view.shell.thread(thread);
+    let runs = main.side_running(thread) && row.is_some_and(|row| row.runs_under.is_none());
+    if alone.is_none() && !runs {
+        return None;
+    }
+    let thread = thread.to_owned();
+    Some(button("Stop subagent").on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            match &alone {
+                Some((id, stop)) => main.stop_subagent(&thread, id, stop),
+                None => main.stop_side(&thread),
+            }
+        }
+    }))
 }
 
 /// What stands under one that takes no messages. The thread it runs under is beside it.
