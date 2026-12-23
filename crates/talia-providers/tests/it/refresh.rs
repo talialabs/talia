@@ -620,6 +620,18 @@ async fn a_folder_something_wrote_into_is_read_again() {
     assert_eq!(skills(&list), ["linked", "own"]);
     let rescanned = claude(&list)["workspaceRescannedAt"].clone();
     assert!(rescanned.is_string(), "{rescanned}");
+    // One instance can say it for itself, as when a session of it has started
+    // (`workspaceRescans`). The machine is not asked again for that.
+    link(&tree, "hooked");
+    let checked = claude(&list)["checkedAt"].clone();
+    let path = tree.to_string_lossy();
+    providers.rescan_instance_workspace("codex", &path).await;
+    assert_eq!(skills(&providers.current()), ["linked", "own"]);
+    providers
+        .rescan_instance_workspace("claudeAgent", &path)
+        .await;
+    assert_eq!(skills(&providers.current()), ["hooked", "linked", "own"]);
+    assert_eq!(claude(&providers.current())["checkedAt"], checked);
     // It stays through a check of the machine.
     providers.refresh(None).await;
     assert_eq!(
@@ -756,6 +768,47 @@ impl SecretReader for Rotating {
     fn label(&self, provider: &str) -> String {
         provider.to_owned()
     }
+}
+
+/// An instance that names secrets shows what it showed until they are read
+/// again, and its new check's failure takes no model away.
+#[tokio::test]
+async fn an_instance_with_a_secret_keeps_its_models_over_a_settings_change() {
+    let machine = Machine::new();
+    let configure = |config: Value| {
+        machine.configure(|instances| {
+            instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+            let entry = json!({"driver": "claudeAgent", "config": config, "environment": [
+                {"name": "KEY", "value": "", "sensitive": true,
+                 "secret": {"provider": "vault", "reference": "key"}},
+            ]});
+            instances.insert("claudeAgent".to_owned(), entry);
+        });
+    };
+    configure(json!({}));
+    let vault: Arc<dyn SecretReader> = Arc::new(Rotating(Mutex::new("made-up")));
+    let settings = Arc::clone(&machine.settings);
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(DriverList::default),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+        Want::ready(vault),
+    );
+    let ready = claude(&providers.refresh(None).await).clone();
+    assert_eq!(ready["status"], "ready");
+
+    // A CLI that never gets to say what it has.
+    let broken = machine.root.join("cases/init_fails/claude");
+    configure(json!({"binaryPath": broken}));
+    let reading = claude(&providers.current()).clone();
+    assert_eq!(reading["status"], "ready");
+    assert_eq!(reading["models"], ready["models"]);
+
+    providers.settings_changed().await;
+    let failed = claude(&providers.current()).clone();
+    assert_eq!(failed["status"], "warning");
+    assert_eq!(failed["models"], ready["models"]);
 }
 
 /// What each check was made with; a check waits for a permit of `gate`.

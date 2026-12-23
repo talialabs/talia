@@ -50,6 +50,11 @@ for a hit while the file is there, 1 for a miss.
 
 ## Where talia differs
 
+- `projects.writeFile` takes `expected`, the SHA-256 in hex of the contents as `projects.readFile`
+  answered them (UTF-8, no byte order mark). It is compared through the handle that then writes, with
+  the file locked (`flock`), so of two such saves at once one is refused; a program that writes between that look and the write, a moment
+  later, is still overwritten. Upstream's schema drops the field, so `talia-server` (`keep_added`)
+  carries it past the decoding.
 - `git grep` gets `LC_ALL=C.UTF-8` when the server's locale is not UTF-8.
   Upstream passes its own on, and then `\p{…}` finds nothing and `-i` misses
   accented letters until the index is ready.
