@@ -46,6 +46,15 @@ and what it stands on. What is special about one agent is a `Flavor`:
   "idle" ends a turn whose prompt is still open (Copilot holds it while an async shell
   runs), and a turn it asked for lasts until then. A compaction it tells of so has the
   instructions said again. Upstream shows nothing of it in the thread, nor does talia.
+- An agent of version 2 that a flavor says `follows_work_state` (those from the registry)
+  says itself how its work goes (`session/work.rs`). Its turn ends on its "idle", once it
+  has said the message back; the answer to the prompt ends nothing. Work it begins by
+  itself gets a turn that lasts until it is idle, a permission it asks for between turns
+  is settled by the mode or waits for such a turn, and Stop closes its session, as a
+  cancel leaves what it runs alive (a session that does not close is killed, where
+  upstream reports an error and leaves it). Its terminals (`session/terminals.rs`) are
+  shown as the calls that name them, and those it runs behind its turns are listed on
+  the thread. Parity: `85-acp-v2-work`, with `parity/fake-acp2`.
 - A command that a reply leaves running is listed on its thread
   (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
   started, or that turn never runs, or it has said nothing for 30 min. It keeps the
@@ -96,10 +105,8 @@ shown.
 
 ## What is missing
 
-- Of version 2: work the agent begins by itself (`state_update` "running" outside
-  a turn), the parts of a tool call sent one by one, its terminals.
 - Of work after the prompt, what only other agents than `agy` have: monitors and
-  background tasks named by the agent, work states of the second protocol.
+  background tasks named by the agent.
 - **Subagents**: what one says and calls in its own session is read in its thread
   only while a turn that knows it runs; what arrives before the call that names it
   is dropped. Of the agents from the registry only Copilot's subagents are read
@@ -109,14 +116,15 @@ shown.
     other agents: none of them names subagents its own way.
   - Claude (`claudeAcp.ts`, the `Agent`/`Task` calls). Upstream reads them only of
     a version 2 session, which it asks for with `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=1`.
-    Talia does not set it, and could not yet: it drops `tool_call_content_chunk`.
+    Talia does not set it.
   - Devin (`extractDevinSubagentUpdate`).
   - Kiro's subagents go idle at the end of a turn, where upstream leaves them
     running.
   - Talia's ingestion does not unsettle a settled subagent thread whose work is
     resumed.
 - No watch for an agent that has gone silent (upstream has one for Antigravity).
-- `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
+- `terminal/*` is not offered. Prompt suggestions are not asked for (of an agent of
+  version 2 upstream asks when the setting is on). A question that
   opens a web page is declined.
 - MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
   bridge.
