@@ -22,6 +22,8 @@ pub enum Surface {
     Terminal(String),
     /// A file, by its path in the thread's folder.
     File(String),
+    /// A file that came with a message, by its attachment.
+    Attachment { id: String, name: String },
     /// The tree of the thread's folder.
     Files,
     /// A pull request of the thread's project.
@@ -52,6 +54,7 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
+            Self::Attachment { id, .. } => format!("attachment:{id}"),
             Self::Files => "files".to_owned(),
             Self::PullRequest {
                 project: _,
@@ -81,6 +84,7 @@ impl Surface {
             Self::Diff => "Diff".to_owned(),
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
+            Self::Attachment { name, .. } => name.clone(),
             Self::Files => "Files".to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Browser(_) => "Browser".to_owned(),
@@ -244,7 +248,7 @@ impl Main {
     pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
         if let Some(terminal) = id.strip_prefix("terminal:") {
             self.drop_terminal_tab(thread, id);
-            self.closed_terminal(thread, terminal);
+            self.closed_terminal_tab(thread, terminal);
             return;
         }
         let Some(tabs) = self.right.threads.get_mut(thread) else {
@@ -337,6 +341,9 @@ impl Main {
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
         if let Surface::File(path) = surface {
             self.forget_file(path);
+        }
+        if let Surface::Attachment { id, .. } = surface {
+            self.forget_attachment(id);
         }
         if let Surface::Side(side) = surface {
             self.delete_unused_side(thread, side);

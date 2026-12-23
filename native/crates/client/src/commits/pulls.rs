@@ -191,6 +191,10 @@ pub struct Abilities {
     pub reactions: Option<bool>,
     /// The person's approval is kept and not counted.
     pub approval_advisory: Option<bool>,
+    /// There is a diff to read.
+    pub diff: bool,
+    /// Where marks of viewed files are kept, `host` or `environment`; none where they cannot be.
+    pub viewed_files: Option<String>,
     /// The host has labels; of the person, that they may change them.
     pub labels: Option<bool>,
     /// Who the host can be asked to have review it.
@@ -247,6 +251,7 @@ pub struct MergeCapabilities {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Detail {
+    /// `github`, `gitlab` and so on.
     pub provider: String,
     pub title: String,
     pub body: String,
@@ -262,6 +267,9 @@ pub struct Detail {
     pub head_sha: Option<String>,
     pub base_branch: String,
     pub updated_at: Option<String>,
+    pub created_at: String,
+    pub merged_at: Option<String>,
+    pub closed_at: Option<String>,
     pub checks: Vec<Check>,
     pub capabilities: Abilities,
     pub viewer_permissions: Abilities,

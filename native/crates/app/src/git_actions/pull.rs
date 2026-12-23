@@ -27,6 +27,7 @@ fn web(url: &str) -> bool {
 
 /// `#12: Title`, which opens the page.
 pub fn card_row(look: &Look, pull: &PullRef) -> El {
+    let url = pull.url.clone();
     let label = pull.label();
     row()
         .key("thread-pull")
@@ -48,9 +49,14 @@ pub fn card_row(look: &Look, pull: &PullRef) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            if main.opens_pulls_here() {
                 main.open_pull();
+            } else if !crate::links_view::open_web(app, &url, tx)
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(url.clone()));
             }
         })
 }
@@ -68,12 +74,12 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
 }
 
 pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            if !(web(url) && tx.open_url(url).is_ok())
+            if !(web(url) && crate::links_view::open_web(app, url, tx))
                 && let Some(main) = app.main_mut()
             {
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));

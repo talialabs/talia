@@ -1594,13 +1594,13 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 }
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            if !web || tx.open_url(url).is_err() {
+            if !web || !crate::links_view::open_web(app, url, tx) {
                 act(app, |main| {
                     main.notify(Notice::error("Unable to open link").text(url.to_string()));
                 });

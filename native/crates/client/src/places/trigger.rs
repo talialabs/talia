@@ -1,10 +1,16 @@
 //! What the word before the caret asks the message field to suggest, as `composerTrigger.ts` of
 //! the web app decides it. Offsets are bytes.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// `@`: files and folders.
     Path,
+    /// `#`: pull requests and threads.
+    Pull,
     /// `/`: commands.
     Slash,
     /// `$`: skills.
@@ -60,7 +66,28 @@ fn is_space(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
 
-/// The trigger at the caret. `#`, which the web app uses for pull requests, gives none here.
+/// What may stand behind `#`.
+static WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*$").expect("a fixed pattern"));
+static OPENING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\p{Ps}$").expect("a fixed pattern"));
+
+/// Where the `#` of a reference is in the word, and what was typed behind it: at the word's
+/// start, or behind an opening bracket or such punctuation. A mention or an amount is none.
+fn reference(token: &str) -> Option<(usize, &str)> {
+    if token.starts_with(|c: char| c == '@' || is_currency(c)) {
+        return None;
+    }
+    let at = token.rfind('#')?;
+    let (before, query) = (&token[..at], &token[at + 1..]);
+    let opens = before
+        .chars()
+        .next_back()
+        .is_none_or(|c| is_script_punctuation(c) || OPENING.is_match(before));
+    (opens && (query.is_empty() || WORD.is_match(query))).then_some((at, query))
+}
+
+/// The trigger at the caret.
 #[must_use]
 pub fn detect(text: &str, cursor: usize) -> Option<Trigger> {
     let mut cursor = cursor.min(text.len());
@@ -83,6 +110,9 @@ pub fn detect(text: &str, cursor: usize) -> Option<Trigger> {
         // A second slash makes the whole word a path, even with the caret before it.
         let word = text[start + 1..].split(is_space).next().unwrap_or_default();
         return (!word.contains(['/', '\\'])).then(|| found(Kind::Slash, rest, 0));
+    }
+    if let Some((at, query)) = reference(token) {
+        return Some(found(Kind::Pull, query, at));
     }
     // Where a mention may start: the word's start, or behind such punctuation.
     let mut behind = true;

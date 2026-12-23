@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+pub mod attached_file;
 pub mod background;
 pub mod banners;
 pub mod browse;
@@ -19,10 +20,12 @@ pub mod changes;
 mod children;
 mod chimes;
 pub mod code_blocks;
+pub mod codex_setup;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
 pub mod details_card;
+mod device;
 pub mod devices;
 pub mod devices_tools;
 pub mod dictation;
@@ -65,9 +68,11 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_review;
 pub mod pull_talk;
+pub mod pull_timeline;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -84,9 +89,11 @@ pub mod settings;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod sign_in;
+pub mod spread;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
+pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
@@ -172,9 +179,12 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
+    pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
     store: Store,
+    /// [`Store::choices_kept`] when the screens last took up the choices.
+    choices_seen: u64,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
     pub window_frame: window_frame::State,
@@ -189,12 +199,18 @@ pub struct App {
     pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
+    /// The window about a group of threads.
+    pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
+    /// Math is typeset aside; this window hears when an equation is ready.
+    math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// New threads spread by load.
+    spread: spread::State,
 }
 
 pub enum Screen {
@@ -244,6 +260,7 @@ pub struct Main {
     /// What there is once for each thread on the screen, read and written as if it were here.
     panes: Panes,
     pub field: Field,
+    pub(crate) spread: spread::Machine,
     pub server: Server,
     pub view: View,
     /// What the sidebar looks for.
@@ -304,6 +321,8 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_code: pull_code::State,
+    pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_edit: pull_edit::State,
@@ -325,6 +344,7 @@ pub struct Main {
     scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
+    codex_setup: codex_setup::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub many: many::State,
@@ -477,11 +497,14 @@ impl App {
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             quitting: None,
+            groups: thread_groups::Groups::default(),
+            spread: spread::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
             microphone: None,
+            microphones: None,
             speaker: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
@@ -493,7 +516,9 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            math: rune_kit::math::Client::default(),
             store,
+            choices_seen: 0,
             keeper: None,
             waker: None,
             machines: machines::State::default(),
@@ -652,7 +677,14 @@ impl App {
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&session_of.environment_id);
         let microphone = self.microphone.clone();
-        main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+        main.dictation = dictation::State::of(
+            &session_of,
+            microphone,
+            self.waker.clone(),
+            chosen,
+            self.microphones.clone(),
+            self.store.voice_device(),
+        );
         let reading = self.store.read_aloud();
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
@@ -672,6 +704,7 @@ impl App {
                 main.disarm_pulls();
                 // A key let go elsewhere is not heard of here.
                 main.set_pull_speed(false);
+                main.drop_hints();
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -880,6 +913,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.math.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -900,6 +934,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.math.changed();
     changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
@@ -908,11 +943,14 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
+        changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
     app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
+    changed |= app.spread_tick(tx);
     let now = (app.clock)();
+    changed |= app.follow_pull_timeline(now);
     changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
@@ -1020,6 +1058,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
     }
+    changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
@@ -1041,6 +1080,7 @@ impl Main {
         Self {
             panes: Panes::default(),
             field: Field::default(),
+            spread: spread::Machine::default(),
             server,
             origin: String::new(),
             closing: None,
@@ -1092,6 +1132,8 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_code: pull_code::State::default(),
+            pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_edit: pull_edit::State::default(),
@@ -1113,6 +1155,7 @@ impl Main {
             scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
+            codex_setup: codex_setup::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             many: many::State::default(),
@@ -1212,10 +1255,17 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        // A message that was asked for in a thread that was not there yet.
+        let found = self.take_found();
         if !was_there && self.thread().is_some() {
-            // A thread that opens is there at once, at its end.
+            // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            tx.scroll_to_bottom_instant(self.scroll_key());
+            if found.is_none() {
+                tx.scroll_to_bottom_instant(self.scroll_key());
+            }
+        }
+        if let Some(row) = found {
+            tx.scroll_center(row);
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
@@ -1263,6 +1313,7 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
+            main.reask_written();
             main.load_shown_file();
             main.refold();
             main.follow_background();
@@ -1270,6 +1321,7 @@ impl Main {
         self.find_target();
         self.reveal_thread();
         self.in_pane(self.panel_pane(), Self::follow_diff);
+        self.in_pane(self.panel_pane(), Self::follow_pull_code);
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
@@ -1318,6 +1370,7 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
+                self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
             }

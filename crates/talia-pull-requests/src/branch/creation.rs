@@ -134,7 +134,7 @@ pub(super) fn of_gitlab(
             GlabError::Missing => Some("missing-tool"),
             GlabError::SignedOut => Some("unauthenticated"),
             GlabError::NotFound => Some("not-found"),
-            GlabError::Failed | GlabError::Unreadable => None,
+            GlabError::Failed | GlabError::Unreadable | GlabError::RateLimited => None,
         },
         cause: Some((error.tag(), detail)),
     }

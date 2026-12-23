@@ -160,9 +160,10 @@ fn a_comment_is_sent_and_a_refusal_is_said() {
 
 #[test]
 fn a_reply_to_the_customer_is_for_one_comment() {
+    let id = FIRST.trim_start_matches("issue:");
     let mut runtime = scene("issue");
     let main = runtime.state.main_mut().expect("the main screen");
-    main.set_comment_public(FIRST, true);
+    main.set_comment_public(id, true);
     press(&mut runtime, "issue-comment");
     comment(&mut runtime, "Fixed now");
     settle(&mut runtime);
@@ -173,11 +174,10 @@ fn a_reply_to_the_customer_is_for_one_comment() {
     };
     answer(&mut runtime, "issues.comment", Err(lost));
     assert!(says(&runtime, "may have been posted"));
-    assert!(main_of(&runtime).issues.goes_public(FIRST));
-    command_enter(&mut runtime);
-    settle(&mut runtime);
+    assert!(main_of(&runtime).issues.goes_public(id));
+    press(&mut runtime, "issue-send");
     answer(&mut runtime, "issues.comment", Ok(json!({})));
-    assert!(!main_of(&runtime).issues.goes_public(FIRST));
+    assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
 #[test]

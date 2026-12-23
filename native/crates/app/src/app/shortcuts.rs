@@ -17,12 +17,12 @@ pub mod settings;
 
 use std::rc::Rc;
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use serde_json::Value;
 use talia_native_client::browser::Input;
 use talia_native_client::preferences::Return;
 use talia_native_client::settings::Appearance;
-use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::shortcuts::{self, Context, Held, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
@@ -50,6 +50,20 @@ pub struct State {
     settings: settings::State,
     /// The rules whose keys the menu bar shows.
     in_menu: Option<Rc<[Rule]>>,
+    /// The modifiers of `thread.jump` are held.
+    hints: Option<Hints>,
+}
+
+/// The end of the wait before the rows show the keys that open them.
+const HINTS: WakeKey = WakeKey::new(130);
+/// `THREAD_JUMP_HINT_SHOW_DELAY_MS`: a shortcut that is typed quickly shows nothing.
+const HINTS_AFTER: Millis = 200;
+
+struct Hints {
+    /// Of `thread.jump.1` to `9`.
+    keys: Vec<Option<String>>,
+    due: Millis,
+    shown: bool,
 }
 
 /// Where the keys of a command work.
@@ -309,12 +323,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
-    ("terminal.close", Reach::Thread, |main, _| {
-        let open = main.held().map(|held| held.surface.id());
-        if let Some(id) = &open {
-            main.close_surface(id);
+    ("terminal.close", Reach::Thread, |main, tx| {
+        let terminal = main.shown_terminal();
+        if let Some(terminal) = &terminal {
+            main.close_terminal(terminal);
+            composer::focus(main, tx);
         }
-        open.is_some()
+        terminal.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
@@ -326,6 +341,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("terminal.previous", Reach::Thread, |main, tx| {
         commands::step_terminal(main, tx, true)
+    }),
+    ("terminal.split", Reach::Thread, |main, tx| {
+        split(main, tx, false)
+    }),
+    ("terminal.splitVertical", Reach::Thread, |main, tx| {
+        split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
         if main.toggle_terminal() {
@@ -405,14 +426,20 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The right panel cannot be maximized, and a terminal cannot be split.
+    // The right panel cannot be maximized.
     "rightPanel.toggleMaximized",
-    "terminal.split",
-    "terminal.splitVertical",
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
 ];
+
+fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
+    if main.split_terminal(vertical).is_some() {
+        composer::focus(main, tx);
+    }
+    // Also at the limit the keys are the app's, as in the web app.
+    main.held_terminal().is_some()
+}
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
@@ -563,6 +590,54 @@ impl Main {
             && tx.focused() == Some(settings::CAPTURE)
     }
 
+    /// The modifiers held changed, at `now`. Those of a `thread.jump` command, held unchanged
+    /// for a moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
+    pub fn hold_modifiers(&mut self, mods: Mods, now: Millis, tx: &mut Tx) {
+        let mac = cfg!(target_os = "macos");
+        // Off macOS Rune reports Control as `cmd` too.
+        let held = Held {
+            meta: mods.logo || mac && mods.cmd,
+            ctrl: mods.ctrl || !mac && mods.cmd,
+            shift: mods.shift,
+            alt: mods.alt,
+        };
+        let context = self.key_context(tx, mac);
+        let rules = self.rules();
+        self.shortcuts.hints = shortcuts::jump_hints(&rules, context, held).map(|keys| {
+            let due = now + HINTS_AFTER;
+            tx.wake_at_unix_key(HINTS, due);
+            Hints {
+                keys,
+                due,
+                shown: false,
+            }
+        });
+    }
+
+    /// Shows the keys once their modifiers were held long enough. True when that is now.
+    pub fn hints_due(&mut self, now: Millis) -> bool {
+        match &mut self.shortcuts.hints {
+            Some(hints) if !hints.shown && hints.due <= now => {
+                hints.shown = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The window is left: a key let go elsewhere is not heard of here.
+    pub(crate) fn drop_hints(&mut self) {
+        self.shortcuts.hints = None;
+    }
+
+    /// The keys that open a thread's row, while they are shown.
+    #[must_use]
+    pub fn jump_hint(&self, thread: &str) -> Option<&str> {
+        let hints = self.shortcuts.hints.as_ref().filter(|hints| hints.shown)?;
+        let at = self.listed_order().iter().position(|id| id == thread)?;
+        hints.keys.get(at)?.as_deref()
+    }
+
     /// The command of a key press.
     pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
         let name = name(&event.key)?;
@@ -590,10 +665,9 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
-        let terminal = terminal_view::key("");
         Context {
             mac,
-            terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
+            terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             // The key of the element with the focus is the one inside the field.
             composer_focus: tx.focus_within(composer::FIELD),

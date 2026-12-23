@@ -154,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -178,9 +180,13 @@ pub struct Thread {
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// Set where an agent of a linked machine started it.
+    pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,
@@ -546,6 +552,12 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    // Of an agent's ask to move its thread (`handoff_request`).
+    pub handoff_status: Value,
+    pub environment_id: Value,
+    pub project_id: Value,
+    pub accepted_label: Value,
+    pub continuation_prompt: Value,
     pub updated_at: Option<String>,
     /// Of a Stop that the provider did not confirm in time.
     pub unresponsive_at: Option<String>,

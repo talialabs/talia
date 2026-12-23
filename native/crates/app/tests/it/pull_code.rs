@@ -1,0 +1,194 @@
+//! The Code tab of a pull request's page: its files, their marks and the pages of its diff.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::notices::Kind;
+use talia_native::{issues_scenes, pull_code_scenes, scenes};
+use talia_native_client::{NOT_REACHED, Refusal};
+
+use crate::pulls::{asked, heard, press, says};
+use crate::window::main_of;
+use crate::{scene, settle};
+
+fn refused(runtime: &mut Runtime<App>, method: &str, tag: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let refusal = Refusal {
+        tag: tag.to_owned(),
+        text: "The host said no.".to_owned(),
+    };
+    issues_scenes::answer(main, method, Err(refusal));
+    settle(runtime);
+}
+
+fn paths(runtime: &Runtime<App>) -> Vec<String> {
+    let code = main_of(runtime).pull_code().expect("the code tab");
+    code.files().iter().map(|file| file.path.clone()).collect()
+}
+
+fn folded(runtime: &Runtime<App>, path: &str) -> bool {
+    let code = main_of(runtime).pull_code().expect("the code tab");
+    let file = code.files().iter().find(|file| file.path == path);
+    file.expect("a file").folded
+}
+
+fn last(runtime: &Runtime<App>, method: &str) -> Value {
+    asked(runtime, method).pop().expect("it was asked")
+}
+
+fn told(runtime: &Runtime<App>) -> Vec<(Kind, String, Option<String>)> {
+    main_of(runtime).notices_said()
+}
+
+#[test]
+fn the_code_tab_lists_the_files_in_review_order_with_the_viewed_ones_folded() {
+    let runtime = scene("pull-code");
+    assert_eq!(
+        paths(&runtime),
+        [
+            "docs/keeper.md",
+            "src/lamp.ts",
+            "src/lamp.test.ts",
+            "pnpm-lock.yaml"
+        ]
+    );
+    assert!(folded(&runtime, "docs/keeper.md"));
+    // Pushed to since it was marked: shown again, and said to have changed.
+    assert!(!folded(&runtime, "src/lamp.test.ts"));
+    assert!(says(&runtime, "Changed since viewed"));
+    assert_eq!(
+        last(&runtime, "pullRequests.diff"),
+        json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+            "number": 44})
+    );
+    assert_eq!(asked(&runtime, "pullRequests.diff").len(), 1);
+}
+
+#[test]
+fn a_press_on_viewed_folds_the_file_and_is_written_with_the_version_that_was_seen() {
+    let mut runtime = scene("pull-code");
+    press(&mut runtime, "viewed:src/lamp.ts");
+    assert!(folded(&runtime, "src/lamp.ts"));
+    let sent = json!({"projectId": "p1", "host": "github.com",
+        "repository": "Harbour/Lighthouse", "number": 44,
+        "files": [{"path": "src/lamp.ts", "viewed": true, "revision": "4444444"}]});
+    assert_eq!(asked(&runtime, "pullRequests.setFilesViewed"), [sent]);
+    // A second press while the first is on its way waits for it.
+    press(&mut runtime, "viewed:src/lamp.ts");
+    assert_eq!(asked(&runtime, "pullRequests.setFilesViewed").len(), 1);
+    heard(&mut runtime, "pullRequests.setFilesViewed", Value::Null);
+    assert_eq!(asked(&runtime, "pullRequests.setFilesViewed").len(), 2);
+    assert!(!folded(&runtime, "src/lamp.ts"));
+}
+
+#[test]
+fn a_refused_mark_is_taken_back_and_a_lost_answer_is_not_called_a_failure() {
+    let mut runtime = scene("pull-code");
+    press(&mut runtime, "viewed:src/lamp.ts");
+    refused(
+        &mut runtime,
+        "pullRequests.setFilesViewed",
+        "PullRequestError",
+    );
+    assert!(!folded(&runtime, "src/lamp.ts"));
+    let titles = |runtime: &_| {
+        let notices = told(runtime).into_iter();
+        notices.map(|one| one.1).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(&runtime), ["Could not update viewed files"]);
+    press(&mut runtime, "viewed:src/lamp.ts");
+    refused(&mut runtime, "pullRequests.setFilesViewed", NOT_REACHED);
+    let lost = "No answer came; the files may have been marked".to_owned();
+    assert!(titles(&runtime).contains(&lost), "{:?}", titles(&runtime));
+    // Sent once each, and read again after each.
+    assert_eq!(asked(&runtime, "pullRequests.setFilesViewed").len(), 2);
+    assert_eq!(asked(&runtime, "pullRequests.filesViewed").len(), 3);
+}
+
+#[test]
+fn a_withheld_file_is_asked_for_by_itself() {
+    let mut runtime = scene("pull-code");
+    press(&mut runtime, "pull-load:pnpm-lock.yaml");
+    assert_eq!(
+        last(&runtime, "pullRequests.diff")["path"],
+        "pnpm-lock.yaml"
+    );
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        json!({"patch": "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml\n--- a/pnpm-lock.yaml\n\
+                +++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-a\n+b\n",
+            "truncated": false, "nextCursor": null}),
+    );
+    assert!(runtime.find("pull-load:pnpm-lock.yaml").is_none());
+}
+
+#[test]
+fn the_next_page_is_read_when_it_is_asked_for_and_a_failure_can_be_tried_again() {
+    let mut runtime = scene("pulls-chosen");
+    let main = runtime.state.main_mut().expect("main");
+    main.open_page(talia_native::app::pages::Page::Pulls);
+    scenes::answer_pull(
+        main,
+        &pull_code_scenes::detail(),
+        &pull_code_scenes::activity(),
+    );
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("main");
+    main.refresh_pull();
+    scenes::answer_pull(
+        main,
+        &pull_code_scenes::detail(),
+        &pull_code_scenes::activity(),
+    );
+    settle(&mut runtime);
+    heard(&mut runtime, "pullRequests.invalidate", Value::Null);
+    let main = runtime.state.main_mut().expect("main");
+    scenes::answer_pull(
+        main,
+        &pull_code_scenes::detail(),
+        &pull_code_scenes::activity(),
+    );
+    settle(&mut runtime);
+    press(&mut runtime, "pull-tab-code");
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        pull_code_scenes::page(Some("2")),
+    );
+    press(&mut runtime, "pull-code-load");
+    assert_eq!(last(&runtime, "pullRequests.diff")["cursor"], "2");
+    refused(&mut runtime, "pullRequests.diff", "PullRequestError");
+    assert!(says(&runtime, "Retry"));
+    press(&mut runtime, "pull-code-load");
+    assert_eq!(last(&runtime, "pullRequests.diff")["cursor"], "2");
+}
+
+#[test]
+fn one_commit_is_read_by_itself_and_its_marks_name_no_version() {
+    let mut runtime = scene("pull-code");
+    press(&mut runtime, "pull-code-scope");
+    press(&mut runtime, "pull-scope:2222222bbbb");
+    assert_eq!(last(&runtime, "pullRequests.diff")["commit"], "2222222bbbb");
+    heard(
+        &mut runtime,
+        "pullRequests.diff",
+        pull_code_scenes::page(None),
+    );
+    press(&mut runtime, "viewed:src/lamp.ts");
+    let sent = last(&runtime, "pullRequests.setFilesViewed");
+    assert_eq!(
+        sent["files"],
+        json!([{"path": "src/lamp.ts", "viewed": true}])
+    );
+}
+
+#[test]
+fn test_files_can_be_hidden_and_shown_again() {
+    let mut runtime = scene("pull-code");
+    press(&mut runtime, "pull-code-more");
+    press(&mut runtime, "pull-hide-tests");
+    assert!(!paths(&runtime).contains(&"src/lamp.test.ts".to_owned()));
+    press(&mut runtime, "pull-code-hidden");
+    assert!(paths(&runtime).contains(&"src/lamp.test.ts".to_owned()));
+}

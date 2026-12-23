@@ -235,12 +235,12 @@ pub(super) fn step_terminal(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let Some(thread) = main.thread_id() else {
         return false;
     };
-    let ids = main.terminals_of(thread);
-    let shown = main.held_terminal();
-    let Some(to) = keyboard::adjacent(&ids, shown, back).map(str::to_owned) else {
+    let ids = main.terminals_to_step(thread);
+    let shown = main.shown_terminal();
+    let Some(to) = keyboard::adjacent(&ids, shown.as_deref(), back).map(str::to_owned) else {
         return false;
     };
-    main.open_surface(Surface::Terminal(to));
+    main.show_terminal(&to);
     composer::focus(main, tx);
     true
 }

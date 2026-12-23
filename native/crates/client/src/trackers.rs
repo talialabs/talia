@@ -35,6 +35,21 @@ pub struct Keyed {
     pub cli: &'static str,
     pub cli_label: &'static str,
     pub access: &'static str,
+    /// Where a token is made, on the host itself.
+    pub token_path: &'static str,
+}
+
+impl Keyed {
+    /// The page of `host` that makes a token. None for what is no host name.
+    #[must_use]
+    pub fn new_token_url(&self, typed: &str) -> Option<String> {
+        let host = match host_name(typed) {
+            host if host.is_empty() => self.public_host.to_owned(),
+            host => host,
+        };
+        let plain = |one: char| one.is_alphanumeric() || matches!(one, '.' | '-' | ':');
+        (host.chars().all(plain)).then(|| format!("https://{host}{}", self.token_path))
+    }
 }
 
 pub const KEYED: [Keyed; 2] = [
@@ -46,6 +61,7 @@ pub const KEYED: [Keyed; 2] = [
         cli: "gh",
         cli_label: "GitHub CLI",
         access: "read and write access to pull requests and contents",
+        token_path: "/settings/personal-access-tokens/new",
     },
     Keyed {
         kind: "tanstack-source",
@@ -55,6 +71,7 @@ pub const KEYED: [Keyed; 2] = [
         cli: "src",
         cli_label: "Source CLI",
         access: "read and write access to repositories, issues and pull requests",
+        token_path: "/settings/tokens",
     },
 ];
 
@@ -72,6 +89,113 @@ pub fn saved_hosts(settings: &Value, kind: &str) -> Vec<String> {
         token.is_object() || token.as_str().is_some_and(|text| !text.is_empty())
     });
     saved.map(|(host, _)| host.clone()).collect()
+}
+
+/// One field of a host that keeps its credentials whole, not by host name.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Slot {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub about: &'static str,
+    pub placeholder: &'static str,
+    pub secret: bool,
+}
+
+/// A host with such fields, as the web app's host settings forms.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Fielded {
+    pub kind: &'static str,
+    pub label: &'static str,
+    pub slots: &'static [Slot],
+    /// A page that makes one of them: the link's words and its address.
+    pub link: Option<(&'static str, &'static str)>,
+}
+
+/// Bitbucket's page for a new API token, with the scopes the server needs already chosen.
+const BITBUCKET_TOKEN: &str = concat!(
+    "https://id.atlassian.com/manage-profile/security/api-tokens?autofillToken=&appId=bitbucket",
+    "&selectedScopes=%5B%22read%3Auser%3Abitbucket%22%2C%22read%3Aworkspace%3Abitbucket%22",
+    "%2C%22read%3Arepository%3Abitbucket%22%2C%22write%3Arepository%3Abitbucket%22",
+    "%2C%22admin%3Arepository%3Abitbucket%22%2C%22read%3Apullrequest%3Abitbucket%22",
+    "%2C%22write%3Apullrequest%3Abitbucket%22%2C%22read%3Apipeline%3Abitbucket%22",
+    "%2C%22write%3Apipeline%3Abitbucket%22%5D&expiryDays=30",
+);
+
+pub const FIELDED: [Fielded; 2] = [
+    Fielded {
+        kind: "bitbucket",
+        label: "Bitbucket",
+        slots: &[
+            Slot {
+                key: "accessToken",
+                label: "Access token",
+                about: "Scoped to one repository, project, or workspace. Create it in that item's \
+                        Bitbucket settings.",
+                placeholder: "",
+                secret: true,
+            },
+            Slot {
+                key: "email",
+                label: "Atlassian account email",
+                about: "With an API token instead of an access token.",
+                placeholder: "you@example.com",
+                secret: false,
+            },
+            Slot {
+                key: "apiToken",
+                label: "API token",
+                about: "Reaches every repository your Atlassian account can.",
+                placeholder: "",
+                secret: true,
+            },
+        ],
+        link: Some(("Create an API token", BITBUCKET_TOKEN)),
+    },
+    Fielded {
+        kind: "gitcafe",
+        label: "GitCafe",
+        slots: &[Slot {
+            key: "token",
+            label: "Token",
+            about: "A git.cafe token, used before CAFE_TOKEN and the cafe login, so GitCafe works \
+                    without the CLI signed in.",
+            placeholder: "",
+            secret: true,
+        }],
+        link: None,
+    },
+];
+
+#[must_use]
+pub fn fielded(kind: &str) -> Option<&'static Fielded> {
+    FIELDED.iter().find(|one| one.kind == kind)
+}
+
+/// A saved field's value when it is no secret, and whether there is one at all.
+#[must_use]
+pub fn saved_field<'a>(settings: &'a Value, kind: &str, key: &str) -> Option<&'a str> {
+    match &settings["sourceControlHosts"][kind][key] {
+        // A reference to a secret: saved, with nothing to show.
+        Value::Object(_) => Some(""),
+        value => value.as_str().filter(|text| !text.is_empty()),
+    }
+}
+
+/// Changes these fields of a host; an empty value takes one away. The others stay.
+#[must_use]
+pub fn set_fields(kind: &str, fields: &[(&str, &str)]) -> Call {
+    let fields = fields
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), json!(value)));
+    let patch = json!({ "sourceControlHosts": { kind: Value::Object(fields.collect()) } });
+    Call::change(UPDATE, json!({ "patch": patch })).private()
+}
+
+/// Whether the pickers for adding and publishing a project offer this host.
+#[must_use]
+pub fn offer(kind: &str, on: bool) -> Call {
+    let patch = json!({ "offeredSourceControlProviders": { kind: on } });
+    Call::change(UPDATE, json!({ "patch": patch }))
 }
 
 /// A host's name as the server keys it.
@@ -453,6 +577,34 @@ mod tests {
         assert_eq!(
             said(managed),
             "sourceControlHosts is managed by Harbour IT and cannot be changed."
+        );
+    }
+
+    #[test]
+    fn a_link_that_makes_a_token_is_only_built_for_a_host_name() {
+        let github = keyed("github").unwrap();
+        assert_eq!(
+            github.new_token_url(" GitHub.Example ").as_deref(),
+            Some("https://github.example/settings/personal-access-tokens/new")
+        );
+        assert!(github.new_token_url("evil.example/x?").is_none());
+        assert!(github.new_token_url("a@evil.example").is_none());
+    }
+
+    #[test]
+    fn fields_are_sent_as_typed_and_not_printed() {
+        let call = set_fields("bitbucket", &[("apiToken", "bb_secret"), ("email", "")]);
+        assert_eq!(
+            call.payload["patch"]["sourceControlHosts"]["bitbucket"],
+            json!({"apiToken": "bb_secret", "email": ""})
+        );
+        assert!(!format!("{call:?}").contains("bb_secret"));
+        let settings = json!({"sourceControlHosts": {"bitbucket": {
+            "accessToken": "", "apiToken": "••••••", "email": "m@example.com"}}});
+        assert_eq!(saved_field(&settings, "bitbucket", "accessToken"), None);
+        assert_eq!(
+            saved_field(&settings, "bitbucket", "email"),
+            Some("m@example.com")
         );
     }
 
