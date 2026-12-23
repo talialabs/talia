@@ -5,17 +5,12 @@
 use std::io;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Empty};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{CONTENT_LENGTH, CONTENT_RANGE, LOCATION, RANGE, USER_AGENT};
 use hyper::{Request, Response, StatusCode};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use talia_prims::{Clock, clock};
 use tokio::io::AsyncWriteExt as _;
 use url::Url;
@@ -45,7 +40,7 @@ pub enum Failed {
 }
 
 pub struct Http {
-    client: Client<HttpsConnector<HttpConnector>, Empty<Bytes>>,
+    client: talia_net::Client<Empty<Bytes>>,
     /// Whether this machine may be spoken to without TLS.
     local: bool,
     /// Whether a download of which nothing has arrived is tried again.
@@ -71,19 +66,9 @@ fn may_fetch(url: &Url, local: bool) -> bool {
 impl Http {
     /// Nothing if this machine has no TLS roots.
     #[must_use]
-    #[allow(
-        deprecated,
-        reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-    )]
     pub fn new(local: bool) -> Option<Self> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let connector = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(provider)
-            .ok()?
-            .https_or_http()
-            .enable_http1()
-            .build();
-        let client = Client::builder(TokioExecutor::new()).build(connector);
+        let connector = talia_net::connector(talia_tls::client_config().ok()?);
+        let client = talia_net::client(connector);
         Some(Self {
             client,
             local,

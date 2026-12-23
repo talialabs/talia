@@ -21,7 +21,6 @@ A setting can name a secret in a password manager (`{provider, reference}`) inst
 ## What is missing
 
 - Only ACP sign-ins read an instance's secrets. Other sign-ins, installs, the provider updater and the MCP list of the host take a variable that names one out of the environment, and signing in or out of Claude or Codex is refused when one names the CLI's home. Upstream reads it and signs in there.
-- Usage limit sources with a `managementKey` are not built in talia, so nothing reads one.
 - Source control tokens other than GitHub's are not read in talia.
 
 ## Proof

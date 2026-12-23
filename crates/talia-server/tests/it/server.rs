@@ -132,9 +132,11 @@ pub fn command_with_scopes(home: &Home) -> (Command, talia_agent_scope::scripted
         .find(|git| git.is_file())
         .expect("git");
     std::os::unix::fs::symlink(git, systemd.bin().join("git")).expect("a link");
-    // The server asks the login shell for more folders; this one has none.
+    // The server asks the login shell for more folders; this one has none. It
+    // is named `sh`, so that it is asked in a way that needs no `printenv` on
+    // `PATH`: without an answer the account's real shell would be asked.
     let shell = "#!/bin/sh\nfor last; do :; done\nexec /bin/sh -c \"$last\"\n";
-    let shell = systemd.program("shell", shell).expect("a shell");
+    let shell = systemd.program("../sh", shell).expect("a shell");
     let mut command = command(home);
     command
         .env("PATH", systemd.bin())

@@ -139,6 +139,12 @@ impl ProviderSnapshots for Snapshots {
         tokio::spawn(async move { providers.rescan_workspace(&cwd).await });
     }
 
+    fn rescan_instance_workspace(&self, instance: &ProviderInstanceId, cwd: &str) {
+        let (providers, cwd) = ((self.0)(), cwd.to_owned());
+        let instance = instance.to_string();
+        tokio::spawn(async move { providers.rescan_instance_workspace(&instance, &cwd).await });
+    }
+
     async fn refresh_folder(
         &self,
         instance: &ProviderInstanceId,

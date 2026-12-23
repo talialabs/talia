@@ -1,0 +1,336 @@
+{
+ "three": {
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": {
+     "pullRequest": {
+      "number": 1,
+      "title": "Add the thing",
+      "url": "https://github.com/example/repo/pull/7",
+      "state": "OPEN",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": null,
+      "additions": 12,
+      "deletions": 3,
+      "changedFiles": 2,
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "mergedAt": null,
+      "closedAt": null,
+      "headRefName": "feature/one",
+      "baseRefName": "main",
+      "author": {
+       "__typename": "User",
+       "login": "author-one",
+       "avatarUrl": "https://example.test/a.png",
+       "name": "Author One"
+      },
+      "latestReviews": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "SUCCESS"
+          }
+         }
+        }
+       ]
+      },
+      "stack": null,
+      "stackEntry": null
+     }
+    },
+    "_1_repository": {
+     "pullRequest": null
+    },
+    "_2_repository": {
+     "pullRequest": {
+      "number": 3,
+      "title": "Add the thing",
+      "url": "https://github.com/example/repo/pull/7",
+      "state": "OPEN",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": null,
+      "additions": 12,
+      "deletions": 3,
+      "changedFiles": 2,
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "mergedAt": null,
+      "closedAt": null,
+      "headRefName": "feature/one",
+      "baseRefName": "main",
+      "author": {
+       "__typename": "User",
+       "login": "author-one",
+       "avatarUrl": "https://example.test/a.png",
+       "name": "Author One"
+      },
+      "latestReviews": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "SUCCESS"
+          }
+         }
+        }
+       ]
+      },
+      "stack": null,
+      "stackEntry": null
+     }
+    }
+   },
+   "errors": [
+    {
+     "type": "NOT_FOUND",
+     "path": [
+      "_1_repository",
+      "pullRequest"
+     ],
+     "message": "Could not resolve to a PullRequest with the number of 2."
+    }
+   ]
+  },
+  "requests": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!$_1_owner:String!$_1_name:String!$_1_number:Int!$_2_owner:String!$_2_name:String!$_2_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_1_repository:repository(owner:$_1_owner name:$_1_name){pullRequest(number:$_1_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_2_repository:repository(owner:$_2_owner name:$_2_name){pullRequest(number:$_2_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 1,
+     "_1_owner": "example",
+     "_1_name": "repo",
+     "_1_number": 2,
+     "_2_owner": "example",
+     "_2_name": "repo",
+     "_2_number": 3
+    }
+   }
+  ],
+  "results": {
+   "ok": [
+    {
+     "number": 1
+    },
+    {
+     "reason": "not-found"
+    },
+    {
+     "number": 3
+    }
+   ]
+  }
+ },
+ "thirty": {
+  "requests": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!$_1_owner:String!$_1_name:String!$_1_number:Int!$_2_owner:String!$_2_name:String!$_2_number:Int!$_3_owner:String!$_3_name:String!$_3_number:Int!$_4_owner:String!$_4_name:String!$_4_number:Int!$_5_owner:String!$_5_name:String!$_5_number:Int!$_6_owner:String!$_6_name:String!$_6_number:Int!$_7_owner:String!$_7_name:String!$_7_number:Int!$_8_owner:String!$_8_name:String!$_8_number:Int!$_9_owner:String!$_9_name:String!$_9_number:Int!$_10_owner:String!$_10_name:String!$_10_number:Int!$_11_owner:String!$_11_name:String!$_11_number:Int!$_12_owner:String!$_12_name:String!$_12_number:Int!$_13_owner:String!$_13_name:String!$_13_number:Int!$_14_owner:String!$_14_name:String!$_14_number:Int!$_15_owner:String!$_15_name:String!$_15_number:Int!$_16_owner:String!$_16_name:String!$_16_number:Int!$_17_owner:String!$_17_name:String!$_17_number:Int!$_18_owner:String!$_18_name:String!$_18_number:Int!$_19_owner:String!$_19_name:String!$_19_number:Int!$_20_owner:String!$_20_name:String!$_20_number:Int!$_21_owner:String!$_21_name:String!$_21_number:Int!$_22_owner:String!$_22_name:String!$_22_number:Int!$_23_owner:String!$_23_name:String!$_23_number:Int!$_24_owner:String!$_24_name:String!$_24_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_1_repository:repository(owner:$_1_owner name:$_1_name){pullRequest(number:$_1_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_2_repository:repository(owner:$_2_owner name:$_2_name){pullRequest(number:$_2_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_3_repository:repository(owner:$_3_owner name:$_3_name){pullRequest(number:$_3_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_4_repository:repository(owner:$_4_owner name:$_4_name){pullRequest(number:$_4_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_5_repository:repository(owner:$_5_owner name:$_5_name){pullRequest(number:$_5_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_6_repository:repository(owner:$_6_owner name:$_6_name){pullRequest(number:$_6_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_7_repository:repository(owner:$_7_owner name:$_7_name){pullRequest(number:$_7_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_8_repository:repository(owner:$_8_owner name:$_8_name){pullRequest(number:$_8_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_9_repository:repository(owner:$_9_owner name:$_9_name){pullRequest(number:$_9_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_10_repository:repository(owner:$_10_owner name:$_10_name){pullRequest(number:$_10_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_11_repository:repository(owner:$_11_owner name:$_11_name){pullRequest(number:$_11_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_12_repository:repository(owner:$_12_owner name:$_12_name){pullRequest(number:$_12_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_13_repository:repository(owner:$_13_owner name:$_13_name){pullRequest(number:$_13_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_14_repository:repository(owner:$_14_owner name:$_14_name){pullRequest(number:$_14_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_15_repository:repository(owner:$_15_owner name:$_15_name){pullRequest(number:$_15_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_16_repository:repository(owner:$_16_owner name:$_16_name){pullRequest(number:$_16_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_17_repository:repository(owner:$_17_owner name:$_17_name){pullRequest(number:$_17_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_18_repository:repository(owner:$_18_owner name:$_18_name){pullRequest(number:$_18_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_19_repository:repository(owner:$_19_owner name:$_19_name){pullRequest(number:$_19_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_20_repository:repository(owner:$_20_owner name:$_20_name){pullRequest(number:$_20_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_21_repository:repository(owner:$_21_owner name:$_21_name){pullRequest(number:$_21_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_22_repository:repository(owner:$_22_owner name:$_22_name){pullRequest(number:$_22_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_23_repository:repository(owner:$_23_owner name:$_23_name){pullRequest(number:$_23_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_24_repository:repository(owner:$_24_owner name:$_24_name){pullRequest(number:$_24_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 1,
+     "_1_owner": "example",
+     "_1_name": "repo",
+     "_1_number": 2,
+     "_2_owner": "example",
+     "_2_name": "repo",
+     "_2_number": 3,
+     "_3_owner": "example",
+     "_3_name": "repo",
+     "_3_number": 4,
+     "_4_owner": "example",
+     "_4_name": "repo",
+     "_4_number": 5,
+     "_5_owner": "example",
+     "_5_name": "repo",
+     "_5_number": 6,
+     "_6_owner": "example",
+     "_6_name": "repo",
+     "_6_number": 7,
+     "_7_owner": "example",
+     "_7_name": "repo",
+     "_7_number": 8,
+     "_8_owner": "example",
+     "_8_name": "repo",
+     "_8_number": 9,
+     "_9_owner": "example",
+     "_9_name": "repo",
+     "_9_number": 10,
+     "_10_owner": "example",
+     "_10_name": "repo",
+     "_10_number": 11,
+     "_11_owner": "example",
+     "_11_name": "repo",
+     "_11_number": 12,
+     "_12_owner": "example",
+     "_12_name": "repo",
+     "_12_number": 13,
+     "_13_owner": "example",
+     "_13_name": "repo",
+     "_13_number": 14,
+     "_14_owner": "example",
+     "_14_name": "repo",
+     "_14_number": 15,
+     "_15_owner": "example",
+     "_15_name": "repo",
+     "_15_number": 16,
+     "_16_owner": "example",
+     "_16_name": "repo",
+     "_16_number": 17,
+     "_17_owner": "example",
+     "_17_name": "repo",
+     "_17_number": 18,
+     "_18_owner": "example",
+     "_18_name": "repo",
+     "_18_number": 19,
+     "_19_owner": "example",
+     "_19_name": "repo",
+     "_19_number": 20,
+     "_20_owner": "example",
+     "_20_name": "repo",
+     "_20_number": 21,
+     "_21_owner": "example",
+     "_21_name": "repo",
+     "_21_number": 22,
+     "_22_owner": "example",
+     "_22_name": "repo",
+     "_22_number": 23,
+     "_23_owner": "example",
+     "_23_name": "repo",
+     "_23_number": 24,
+     "_24_owner": "example",
+     "_24_name": "repo",
+     "_24_number": 25
+    }
+   },
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!$_1_owner:String!$_1_name:String!$_1_number:Int!$_2_owner:String!$_2_name:String!$_2_number:Int!$_3_owner:String!$_3_name:String!$_3_number:Int!$_4_owner:String!$_4_name:String!$_4_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_1_repository:repository(owner:$_1_owner name:$_1_name){pullRequest(number:$_1_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_2_repository:repository(owner:$_2_owner name:$_2_name){pullRequest(number:$_2_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_3_repository:repository(owner:$_3_owner name:$_3_name){pullRequest(number:$_3_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}_4_repository:repository(owner:$_4_owner name:$_4_name){pullRequest(number:$_4_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 26,
+     "_1_owner": "example",
+     "_1_name": "repo",
+     "_1_number": 27,
+     "_2_owner": "example",
+     "_2_name": "repo",
+     "_2_number": 28,
+     "_3_owner": "example",
+     "_3_name": "repo",
+     "_3_number": 29,
+     "_4_owner": "example",
+     "_4_name": "repo",
+     "_4_number": 30
+    }
+   }
+  ],
+  "results": {
+   "ok": [
+    {
+     "number": 1
+    },
+    {
+     "number": 2
+    },
+    {
+     "number": 3
+    },
+    {
+     "number": 4
+    },
+    {
+     "number": 5
+    },
+    {
+     "number": 6
+    },
+    {
+     "number": 7
+    },
+    {
+     "number": 8
+    },
+    {
+     "number": 9
+    },
+    {
+     "number": 10
+    },
+    {
+     "number": 11
+    },
+    {
+     "number": 12
+    },
+    {
+     "number": 13
+    },
+    {
+     "number": 14
+    },
+    {
+     "number": 15
+    },
+    {
+     "number": 16
+    },
+    {
+     "number": 17
+    },
+    {
+     "number": 18
+    },
+    {
+     "number": 19
+    },
+    {
+     "number": 20
+    },
+    {
+     "number": 21
+    },
+    {
+     "number": 22
+    },
+    {
+     "number": 23
+    },
+    {
+     "number": 24
+    },
+    {
+     "number": 25
+    },
+    {
+     "number": 26
+    },
+    {
+     "number": 27
+    },
+    {
+     "number": 28
+    },
+    {
+     "number": 29
+    },
+    {
+     "number": 30
+    }
+   ]
+  }
+ }
+}

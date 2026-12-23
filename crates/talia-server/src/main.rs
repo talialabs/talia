@@ -4,7 +4,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use talia_prims::{Clock as _, SystemClock};
+use talia_prims::{Clock as _, SystemClock, descriptors};
+use talia_server::DESCRIPTORS;
 use talia_server::TraceLines;
 use talia_server::launcher;
 use talia_server::logfile::LogFile;
@@ -90,6 +91,11 @@ fn main() -> ExitCode {
         std::process::id(),
         std::os::unix::process::parent_id(),
     );
+    // Every request of this process goes by these, a helper's too.
+    talia_net::install(talia_net::Proxies::from_variables(
+        |name| std::env::var(name).ok(),
+        Arc::new(talia_prims::SystemClock::new()),
+    ));
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -194,12 +200,17 @@ fn main() -> ExitCode {
             }
         })
     });
+    // After the last time the program runs again, which would inherit it as if
+    // it had been started with it, and before it starts any other.
+    let open_files = descriptors::raise(DESCRIPTORS);
     start_log(&options, &version);
+    // As Node does: the certificates are those of the start.
+    talia_tls::load();
+    if let Some(open_files) = open_files {
+        tracing::info!("up to {open_files} files and connections may be open");
+    }
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
-    }
-    if let Err(error) = talia_server::open_files::raise() {
-        tracing::warn!(%error, "the limit on open files stays as it was");
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
