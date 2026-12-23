@@ -566,6 +566,85 @@ async fn a_press_that_would_miss_its_target_reaches_nothing() -> anyhow::Result<
     Ok(())
 }
 
+/// A drag of the page's own, one a script follows with the mouse, and files.
+const DRAGGED: &str = "<!doctype html>\
+    <style>div, input { position: fixed; width: 80px; height: 40px }</style>\
+    <script>const log = (text) => top.postMessage(text, '*');</script>\
+    <div id=from draggable=true style='left:20px;top:20px' \
+      ondragstart=\"event.dataTransfer.setData('text/plain', 'cargo')\">From</div>\
+    <div id=to style='left:200px;top:20px' ondragover='event.preventDefault()' \
+      ondrop=\"log('dropped ' + event.dataTransfer.getData('text/plain'))\">To</div>\
+    <div id=handle style='left:20px;top:120px' \
+      onmousedown=\"window.onmouseup = (up) => { log('let go on ' + up.target.id); window.onmouseup = null; }\">\
+      Handle</div>\
+    <div id=slot style='left:200px;top:120px'>Slot</div>\
+    <input id=file type=file style='left:20px;top:200px;width:300px' \
+      onchange=\"log('file ' + this.files[0].name + ' ' + this.files[0].size)\">\
+    <label style='position:fixed;left:20px;top:260px'>Pick <input type=file multiple \
+      style='display:none' onchange=\"log('files ' + this.files.length)\"></label>";
+
+#[tokio::test]
+async fn an_agent_drags_and_gives_files_in_a_frame_apart() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<p style='height:60px'>above</p>\
+             <iframe style='margin-left:90px;width:600px;height:400px' \
+               src='http://b.localhost:{port}/apart'></iframe>\
+             <script>const said = []; onmessage = (event) => said.push(event.data);</script>",
+        ),
+        ("/apart", DRAGGED),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 1).await?;
+    snapshot(&world, "From").await?;
+    let act = |operation, input: serde_json::Value| {
+        let agents = &world.agents;
+        async move {
+            let done = agents.call("one", operation, input, None).await;
+            done.map_err(|failure| anyhow::anyhow!("{}: {}", failure.tag, failure.message))
+        }
+    };
+    let said = || async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let said = world.agents.value("said.splice(0).join(', ')").await;
+        said.map_err(|failure| anyhow::anyhow!(failure.message))
+    };
+    let within = "iframe >> internal:control=enter-frame >> ";
+    let at = |id: &str| format!("{within}{id}");
+
+    let drag = json!({ "source": at("#handle"), "target": at("#slot") });
+    act(Operation::Drag, drag).await?;
+    assert_eq!(said().await?, "let go on slot");
+    let drag = json!({ "source": at("#from"), "target": at("#to") });
+    act(Operation::Drag, drag).await?;
+    assert_eq!(said().await?, "dropped cargo");
+    // The page is as before: a click is a click.
+    act(Operation::Click, json!({ "locator": at("#handle") })).await?;
+    assert_eq!(said().await?, "let go on handle");
+
+    let one = world.home.path().join("one.txt");
+    let two = world.home.path().join("two.txt");
+    std::fs::write(&one, "12345")?;
+    std::fs::write(&two, "1")?;
+    let upload = json!({ "locator": at("#file"), "paths": [one] });
+    act(Operation::Upload, upload).await?;
+    assert_eq!(said().await?, "file one.txt 5");
+    let upload = json!({ "locator": at("text=Pick"), "paths": [one, two] });
+    act(Operation::Upload, upload).await?;
+    assert_eq!(said().await?, "files 2");
+    world.server.shutdown().await;
+    Ok(())
+}
+
 /// The ref of the line of the tree that has `wanted`, as a locator.
 fn locator(tree: &str, wanted: &str) -> String {
     let line = tree.lines().find(|line| line.contains(wanted));
