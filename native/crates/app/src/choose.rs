@@ -1,9 +1,9 @@
 //! What the next message runs with, under the field: model, its options and access, each with a
 //! list that opens above. The branch is here too while the details card, which has it, is not shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
-use talia_native_client::catalog::{MODES, chosen};
-use talia_native_client::many;
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::{many, preferences};
 
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -80,6 +80,28 @@ fn opens(
         })
 }
 
+/// Rising bars on whole pixels (`EffortGlyph`), those past the level faint.
+fn effort_bars(look: &Look, (count, filled): (usize, usize)) -> El {
+    /// The tallest bar.
+    const HIGH: f32 = 12.0;
+    // One step for all, so that they rise evenly.
+    let step = (HIGH / 2.0 / (count - 1).max(1) as f32).round().max(1.0);
+    let bars = (0..count).map(|at| {
+        let high = HIGH - (count - 1 - at) as f32 * step;
+        let bar = el()
+            .key(format!("bar-{at}"))
+            .size(2.0, high)
+            .fill(look.muted);
+        if at < filled { bar } else { bar.opacity(0.4) }
+    });
+    row()
+        .key("effort-bars")
+        .h(HIGH)
+        .gap(2.0)
+        .items_end()
+        .children(bars)
+}
+
 /// A part with its sign alone, which the names of the branch and the model are cut down to.
 const SIGN: f32 = 23.0;
 
@@ -119,7 +141,11 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
             .iter()
             .find(|one| one.id.to_lowercase().contains("effort"));
         let one = effort.or(model.traits.first())?;
-        Some(chosen(selection, one)?.label.as_str())
+        let choice = chosen(selection, one)?;
+        let bars = preferences::effort_bars(main.device())
+            .then(|| bars(one, &choice.value))
+            .flatten();
+        Some((choice.label.as_str(), bars))
     });
     let agent = |instance: &str| {
         let sign = if instance == "claudeAgent" {
@@ -159,13 +185,25 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
                 None => part,
             }
         })
-        .children(option.map(|words| {
-            opens(
+        .children(option.map(|(words, bars)| match bars {
+            // The bars say it; the name is left to the screen reader and the hint.
+            Some(bars) => {
+                let signs = vec![effort_bars(look, bars)];
+                self::opens(
+                    look,
+                    main,
+                    (of, Menu::Options),
+                    "Effort",
+                    signs,
+                    (words, ""),
+                )
+            }
+            None => opens(
                 Menu::Options,
                 "Effort",
                 vec![drawn(look, &icons::GAUGE)],
                 words,
-            )
+            ),
         }))
         .child(opens(
             Menu::Access,

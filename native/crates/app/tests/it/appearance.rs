@@ -5,9 +5,11 @@ use rune::{Key, KeyEvent, Mods, Runtime, hex};
 use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native_client::appearance::{
     CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
 };
+use talia_native_client::preferences::effort_bars;
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -136,6 +138,32 @@ fn word_wrap_is_turned_off_and_reset() {
     assert!(!runtime.state.word_wrap());
     click(&mut runtime, "reset-word-wrap");
     assert!(runtime.state.word_wrap());
+}
+
+#[test]
+fn the_effort_is_drawn_as_bars_and_goes_back() {
+    let (_home, mut runtime) = alone();
+    click(&mut runtime, "set-effort-display-trigger");
+    click(&mut runtime, "set-effort-display-option-1");
+    assert!(effort_bars(main_of(&runtime).device()));
+    click(&mut runtime, "close-settings");
+    assert!(runtime.find("effort-bars").is_some());
+    // What a screen reader hears still names the level.
+    let elements = runtime.elements();
+    let part = elements.iter().find(|one| one.path.ends_with("/effort"));
+    let label = part.and_then(|one| one.label.clone()).expect("the part");
+    assert!(label.starts_with("Effort: ") && label.len() > 8, "{label}");
+    // Kept: the settings opened again still say it, and the arrow takes it back.
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("main")
+            .open_settings(Page::Appearance);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "reset-effort-display");
+    assert!(!effort_bars(main_of(&runtime).device()));
+    click(&mut runtime, "close-settings");
+    assert!(runtime.find("effort-bars").is_none());
 }
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a key and perhaps Alt or Shift.
