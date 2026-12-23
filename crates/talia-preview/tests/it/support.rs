@@ -542,13 +542,18 @@ pub async fn site() -> anyhow::Result<String> {
           href='/second' target='_blank' rel='noreferrer'>link</a>";
     const CLOSER: &str = "<!doctype html><title>closer</title>\
         <script>setTimeout(() => window.close(), 500)</script>";
-    // A button with the fibers React would have hung on it: it belongs to `GoButton`.
-    const REACT: &str = "<!doctype html><title>react</title>\
-        <button style='position:fixed;left:0;top:0;width:200px;height:100px'>Go</button>\
-        <script>const button = document.querySelector('button');\
-        const owner = { tag: 0, type: function GoButton() {}, return: null, child: null };\
-        owner.child = { tag: 5, type: 'button', return: owner, stateNode: button };\
-        button.__reactFiber$made = owner.child;</script>";
+    // What React 19's development build leaves on a page: its renderer told to the hook, the
+    // fibers on the button, and a component whose hook throws where no render is under way,
+    // which is how react-grab finds the line it stands on (line 6 here).
+    const REACT: &str = r#"<!doctype html><title>react</title>
+<button style='position:fixed;left:0;top:0;width:200px;height:100px'>Go</button>
+<script>window.__REACT_DEVTOOLS_GLOBAL_HOOK__?.inject({ bundleType: 1, version: '19.0.0',
+  rendererPackageName: 'react-dom', currentDispatcherRef: { H: null } });
+const button = document.querySelector('button');
+function GoButton() { return window.noDispatcher.useState('Go'); }
+const owner = { tag: 0, type: GoButton, return: null, child: null };
+owner.child = { tag: 5, type: 'button', return: owner, stateNode: button, _debugOwner: owner };
+button.__reactFiber$made = owner.child;</script>"#;
     const SELECT: &str = "<!doctype html><title>select</title>\
         <select style='position:fixed;left:0;top:0;width:200px;height:40px' \
           onchange=\"document.title='chose '+this.value\">\

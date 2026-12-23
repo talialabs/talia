@@ -3392,7 +3392,8 @@ as upstream's preload does; React 19 gives no location to a hook that came
 later. It also gives none for a component that calls no hook, and the location
 is of the file as the browser loaded it. The first frame with a file is taken
 (upstream takes the first frame, which may name none). Seen once with a
-development build of React; no test holds the file and line.
+development build of React; the test holds the file and line on a made-up
+tree (`talia-preview` `tests/it/stream.rs`).
 
 Missing: styles, marks, several elements, keys. Selector and styles are computed
 more simply than upstream's.

@@ -305,6 +305,9 @@ async fn a_picked_element_of_react_says_its_component() -> anyhow::Result<()> {
     let said = viewer.until_said(|said| said["type"] == "picked").await?;
     assert_eq!(said["element"]["tagName"], "button");
     assert_eq!(said["element"]["componentName"], "GoButton");
+    let source = &said["element"]["source"];
+    assert_eq!(source["fileName"], format!("{site}react"));
+    assert_eq!(source["lineNumber"], 6);
     server.stop().await
 }
 
