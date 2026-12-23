@@ -559,11 +559,7 @@ impl Services {
         worktree: String,
         covered: bool,
         branch: &str,
-    ) -> (
-        &'a Tracked,
-        String,
-        Result<Option<bool>, Lost>,
-    ) {
+    ) -> (&'a Tracked, String, Result<Option<bool>, Lost>) {
         // Nothing more is begun once the creation is cancelled.
         if covered || creation.cancel.is_cancelled() || occupied(Path::new(&worktree)) {
             return (repository, worktree, Ok(None));
@@ -759,7 +755,12 @@ struct Lost {
 }
 
 /// Whether `branch` still points at `commit`: nobody has committed to it.
-pub(super) async fn still_at(git: &GitDriver, repository: &str, branch: &str, commit: &str) -> bool {
+pub(super) async fn still_at(
+    git: &GitDriver,
+    repository: &str,
+    branch: &str,
+    commit: &str,
+) -> bool {
     let name = format!("refs/heads/{branch}");
     let found = git.resolve_commit(Path::new(repository), &name).await;
     found.is_ok_and(|at| at == commit)

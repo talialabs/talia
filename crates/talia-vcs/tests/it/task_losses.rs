@@ -917,7 +917,11 @@ async fn a_repository_that_cannot_be_added_leaves_only_a_branch_with_work() -> R
     assert_eq!(added["_tag"], "Failure", "{added}");
     assert_eq!(branches(&server, "shop/web")?, "");
 
-    failing_checkout(&server, "shop/web", "git commit -q --allow-empty -m only-here")?;
+    failing_checkout(
+        &server,
+        "shop/web",
+        "git commit -q --allow-empty -m only-here",
+    )?;
     let added = add_web(&server).await;
     assert_eq!(added["_tag"], "Failure", "{added}");
     let last = server.output("git -C shop/web log -1 --format=%s task")?;
@@ -936,7 +940,11 @@ async fn a_folder_another_repository_fails_leaves_no_empty_branch_behind() -> Re
     let lib = json!([{ "path": format!("{}/lib", server.root), "name": "lib" }]);
     server.project(PROJECT, "shop", &lib).await?;
     failing_checkout(&server, "shop/web", "true")?;
-    failing_checkout(&server, "shop/own", "git commit -q --allow-empty -m only-here")?;
+    failing_checkout(
+        &server,
+        "shop/own",
+        "git commit -q --allow-empty -m only-here",
+    )?;
     failing_checkout(&server, "lib", "true")?;
 
     let made = launch(&server, wanted("task"))?.create().await;
