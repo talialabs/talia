@@ -162,7 +162,11 @@ fn a_server_that_can_is_asked_for_gitlabs_issues_together() {
         }
     }
     main.glance_tick(talia_native::scenes::NOW);
-    assert!(asked(&runtime, "issues.detail").is_empty());
+    let detail = asked(&runtime, "issues.detail");
+    assert!(
+        detail.iter().all(|one| one["tracker"] != "gitlab"),
+        "{detail:?}"
+    );
     let read = asked(&runtime, "issues.summaries");
     assert_eq!(read.len(), 1, "one tracker project, one read");
     assert_eq!(read[0]["keys"].as_array().map(Vec::len), Some(3));
@@ -831,12 +835,12 @@ fn an_item_of_a_row_is_dragged_within_a_line_to_another_and_off_the_card() {
     // Off the card hides.
     let to = point(&runtime, "row-same-height", 0.5);
     hold(&mut runtime, "branch", to);
-    assert!(labelled(&runtime, "Release to hide") || drawn_words(&runtime, "Release to hide"));
+    assert!(labelled(&runtime, "Release to hide"));
     let_go(&mut runtime, to);
     assert_eq!(line(&runtime, Line::Hidden), ["branch"]);
     // The title stays.
     hold(&mut runtime, "title", to);
-    assert!(drawn_words(&runtime, "The title always shows"));
+    assert!(labelled(&runtime, "The title always shows"));
     let_go(&mut runtime, to);
     assert_eq!(line(&runtime, Line::Middle), ["title"]);
     // The shelf's spacer adds one where it is let go; a spacer that leaves the card is gone.
@@ -847,7 +851,7 @@ fn an_item_of_a_row_is_dragged_within_a_line_to_another_and_off_the_card() {
     assert!(bottom[0].starts_with("spacer-"), "{bottom:?}");
     let to = point(&runtime, "row-same-height", 0.5);
     hold(&mut runtime, &bottom[0], to);
-    assert!(drawn_words(&runtime, "Release to remove"));
+    assert!(labelled(&runtime, "Release to remove"));
     let_go(&mut runtime, to);
     assert_eq!(line(&runtime, Line::Bottom)[0], "environment");
     assert_eq!(line(&runtime, Line::Hidden), ["branch"]);
@@ -919,11 +923,6 @@ fn an_item_of_a_row_says_its_looks_and_the_layout_goes_back() {
     assert!(layout(&runtime).is_default());
 }
 
-fn drawn_words(runtime: &Runtime<App>, words: &str) -> bool {
-    let elements = runtime.elements();
-    { elements.iter() }.any(|one| one.label.as_deref() == Some(words))
-}
-
 #[test]
 fn a_layout_an_agent_set_is_taken_once_and_an_edit_here_wins_over_it() {
     let mut runtime = scene("marks");
@@ -962,7 +961,9 @@ fn the_card_of_a_row_says_what_its_thread_was_handed_off_from() {
     settle(&mut runtime);
     pass(&mut runtime, 600);
     let elements = runtime.elements();
-    let said = elements.iter().filter_map(|one| one.label.as_deref());
+    let said = elements
+        .iter()
+        .filter_map(|one| one.accessible_name.as_deref());
     let said: Vec<&str> = said
         .filter(|words| words.starts_with("Handed off from "))
         .collect();
