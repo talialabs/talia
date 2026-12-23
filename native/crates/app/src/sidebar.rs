@@ -15,6 +15,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::glance::Marks;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::environments;
@@ -281,6 +282,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     when(thread, app.now)
                 };
                 let snoozable = thread.can_snooze(app.now);
+                let marks = main.row_marks(thread);
                 let version = (
                     (
                         &thread.title,
@@ -289,6 +291,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &counted,
                         &main.environment,
+                        (&marks, thread.glance.subagents),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -311,7 +314,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, shown, &when, chosen, title))
+                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -319,6 +322,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             thread,
                             shown,
                             &when,
+                            &marks,
                             app.now,
                             chosen,
                             title,
@@ -518,6 +522,7 @@ fn card(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     now: Millis,
     chosen: bool,
     field: Option<El>,
@@ -609,6 +614,12 @@ fn card(
                         .grow(1.0)
                         .truncate(),
                 )
+                .children(glance_view::marks(
+                    look,
+                    &thread.id,
+                    marks,
+                    thread.glance.subagents,
+                ))
                 .child(agent),
         );
     surface(look, body, thread, shown, chosen)
@@ -710,6 +721,7 @@ fn slim(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     chosen: bool,
     field: Option<El>,
 ) -> El {
@@ -732,6 +744,7 @@ fn slim(
                 .grow(1.0)
                 .truncate(),
         })
+        .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
             match slim_action(look, thread).filter(|_| when != DELETING) {
                 Some(button) => el()
