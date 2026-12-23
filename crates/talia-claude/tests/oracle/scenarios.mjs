@@ -218,6 +218,92 @@ const compactsWell = [
   echo("02", "<local-command-stdout>Compacted </local-command-stdout>", { isReplay: true }),
   compactResult(""),
 ];
+/** The five hour limit is used up. */
+const limited = {
+  type: "rate_limit_event",
+  uuid: "00000000-0000-4000-8000-000000000901",
+  rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1791991200 },
+};
+const compactFails = (error, ...before) => [
+  init,
+  ...before,
+  compacting,
+  compacted({ compact_result: "failed", compact_error: error }),
+  compactSays(error),
+  compactResult(""),
+];
+const limitHit = "Error during compaction: You've hit your session limit \u00b7 resets 5:20pm (Europe/Berlin).";
+/** A line of a session's transcript. */
+const line = (type, uuid, parentUuid, content, more) => ({
+  type,
+  uuid,
+  parentUuid,
+  isSidechain: false,
+  message: { role: type, content },
+  ...more,
+});
+const replied = (n, parent, text) => line("assistant", say(n, text).uuid, parent, [{ type: "text", text }]);
+const asked = line("user", "00000000-0000-4000-8000-000000000c00", null, "Hello");
+const written = [asked, replied(10, asked.uuid, "Working."), replied(12, say(10, "").uuid, "Done.")];
+const after = written[2].uuid;
+const typed = line("user", "00000000-0000-4000-8000-000000000c03", after, "Typed in terminal");
+/** Two answers, then a transcript, then another turn. */
+const warm = (name, lines, runs) => ({
+  ...base,
+  name,
+  steps: [hello, { transcript: lines }, again()],
+  play: runs,
+});
+const spoke = [init, say(10, "Working."), say(12, "Done."), result(12, "Done.")];
+const stays = [[spoke, answer(11, "Hi again.")]];
+const held = {
+  "attachments/a-1.png": "not really a png",
+  "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n",
+};
+const picture = { type: "image", id: "a-1", name: "one.png", mimeType: "image/png", sizeBytes: 16 };
+const paper = { type: "file", id: "a-2", name: "two.pdf", mimeType: "application/pdf", sizeBytes: 48 };
+/** Attachments, then a restart: what the conversation holds still counts. */
+const holds = (name, pathsInBudget, first, after) => ({
+  ...base,
+  name,
+  budgets: true,
+  // The notes of each turn name the attached files by their path.
+  pathsInBudget,
+  files: held,
+  steps: [
+    { turn: { text: "Look", attachments: [picture, paper] } },
+    { restart: { transcript: saved } },
+    after,
+  ],
+  play: [[first], [answer(11, "Hi again.")]],
+});
+const autoCompacts = (more) => [
+  init,
+  compacting,
+  compacted({ compact_result: "success" }),
+  boundary({ trigger: "auto", ...more }),
+  summarised,
+  say(12, "On it."),
+  result(12, "On it."),
+];
+const command = (name, tool, content, failed, outcome) => ({
+  ...base,
+  name,
+  commands: true,
+  play: [
+    [
+      [
+        ...uses(tool, { command: "ls src/does-not-exist" }),
+        {
+          ...outcomeOf(content, failed)[0],
+          tool_use_result: outcome,
+        },
+        ...outcomeOf(content, failed).slice(1),
+      ],
+    ],
+  ],
+});
+const missed = "Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory";
 const noon = [{ key: "time", text: "It is noon." }];
 /** A turn with notes, then `compact`, then the same notes again. */
 const compacts = (name, turn, play, more) => ({
@@ -1563,6 +1649,82 @@ export const scenarios = [
     name: "stop ends a command in the background",
     steps: [hello, { interrupt: { restart: true } }, again()],
     play: [[inBackground("Started.")], [answer(11, "Hi again.")]],
+  },
+  compacts("a compaction that the usage limit stopped", {}, compactFails(limitHit, limited)),
+  compacts("a compaction that fails without a limit", {}, compactFails("Not enough messages to compact.")),
+  compacts("a compaction that works under a limit", {}, [init, limited, ...compactsWell.slice(1)]),
+  {
+    ...base,
+    name: "a compaction of its own that fails under a limit",
+    play: [[[
+      init,
+      limited,
+      compacting,
+      compacted({ compact_result: "failed", compact_error: limitHit }),
+      say(10, "Done."),
+      result(10, "Done."),
+    ]]],
+  },
+  {
+    ...base,
+    name: "custom models named like Claude Code's own",
+    settings: { customModels: ["haiku", "sonnet"] },
+    selection: { model: "claude-haiku-4-5" },
+    steps: [
+      hello,
+      again({ selection: { model: "haiku" } }),
+      again({ selection: { model: "sonnet" } }),
+      again({ selection: { model: "claude-haiku-4-5" } }),
+    ],
+    play: [1, 2, 3, 4].map((run) =>
+      [0, 1, 2, 3].map((n) => answer(run * 10 + n, "Hi.")),
+    ),
+  },
+  warm(
+    "a warm process that missed what a terminal added",
+    [
+      ...written,
+      typed,
+      // A long reply pushes the last emitted message out of the first read.
+      line("assistant", "00000000-0000-4000-8000-000000000c04", typed.uuid, [
+        { type: "text", text: "Answered.".repeat(2048) },
+      ]),
+    ],
+    [[spoke], [answer(11, "Hi again.")]],
+  ),
+  warm("a warm process whose transcript lags", written.slice(0, 2), stays),
+  warm(
+    "a warm process with only bookkeeping after its reply",
+    [
+      ...written,
+      { type: "system", subtype: "turn_duration", uuid: "sys-1", parentUuid: after },
+      { type: "last-prompt", leafUuid: after },
+      line("assistant", "side-1", after, [{ type: "text", text: "x" }], { isSidechain: true }),
+      line("user", "meta-1", after, "Caveat", { isMeta: true }),
+      line("user", "stop-1", after, "[Request interrupted by user]"),
+    ],
+    stays,
+  ),
+  holds("attachments count after a restart", [2, 3], answer(10, "Hi."), again({ attachments: [picture] })),
+  holds("attachments count after a resumed turn", [2, 2], answer(10, "Hi."), { turn: { text: "", resume: true } }),
+  holds("a compaction frees what was attached", [2, 1], autoCompacts(), again({ attachments: [picture] })),
+  holds(
+    "a compaction that keeps messages keeps the attachments counted",
+    [2, 3],
+    autoCompacts({ preserved_messages: { anchor_uuid: "b", uuids: ["a", "c"] } }),
+    again({ attachments: [picture] }),
+  ),
+  command("a command that failed", "Bash", missed, true, `Error: ${missed}`),
+  command("a PowerShell command", "PowerShell", "README.md", false, {
+    stdout: "README.md",
+    stderr: "",
+    interrupted: false,
+  }),
+  {
+    ...base,
+    name: "a warm process with a command in the background is kept",
+    steps: [hello, { transcript: [...written, typed] }, again()],
+    play: [[inBackground("Started."), answer(11, "Hi again.")]],
   },
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),

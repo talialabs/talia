@@ -55,14 +55,16 @@ impl Shared {
             let events = &state.events;
             let seen = events.app_context_of_turn();
             let seen = seen.or_else(|| events.app_context_delivered(&native));
+            let began_with = state.turn_models.as_ref();
+            let began_with = began_with.filter(|(id, _)| id == turn_id);
+            let began_with = began_with.map_or_else(|| self.offered.loaded(), |(_, it)| it.clone());
             (
                 live.process,
                 live.query.clone(),
                 native.clone(),
                 live.selection.clone(),
                 live.opened_mode == live.policy.permission_mode.as_str(),
-                self.offered
-                    .loaded()
+                began_with
                     .compile(&turn.input.model_selection)
                     .prompt_effort,
                 seen.cloned().unwrap_or_default(),

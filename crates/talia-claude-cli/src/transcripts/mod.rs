@@ -134,6 +134,14 @@ impl Transcripts {
         blocking(move || state::state(&projects, &file)).await
     }
 
+    /// Where the transcript of a session is, the one written last if there are
+    /// several (`locateClaudeTranscript`). `cwd` as in [`Self::state`].
+    pub async fn locate(&self, session_id: &str, cwd: &Path) -> Option<PathBuf> {
+        let projects = state::projects_dir(&self.env, &self.home, cwd);
+        let file = format!("{session_id}.jsonl");
+        blocking(move || state::newest(&projects, &file)).await
+    }
+
     /// Upstream's `resolveCopiedCursor`: the entry of this session that is
     /// `cursor`, or that a fork copied from it, also through several forks.
     pub async fn copied_cursor(
