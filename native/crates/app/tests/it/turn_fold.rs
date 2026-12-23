@@ -35,12 +35,13 @@ fn a_finished_turn_is_one_line_that_opens_and_a_failed_one_starts_open() {
         let shown = format!("{:?}", runtime.elements());
         assert!(shown.contains(words), "no {words}");
     }
-    let fold = runtime
-        .elements()
-        .iter()
-        .find(|one| one.path.ends_with("turn-fold:r1/fold"))
+    let paths: Vec<String> = { runtime.elements().iter() }
         .map(|one| one.path.to_string())
-        .expect("the line of the first turn");
+        .collect();
+    let fold = { paths.iter() }
+        .find(|path| path.contains("turn-fold:r1") && path.ends_with("/fold"))
+        .unwrap_or_else(|| panic!("no line of the first turn in {paths:#?}"))
+        .clone();
     runtime.click(&fold);
     settle(&mut runtime);
     let opened = rows(&runtime);

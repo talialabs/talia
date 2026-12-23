@@ -151,6 +151,7 @@ pub const BUILT: &[&str] = &[
     "thread-groups",
     "thread-group-tint",
     "workflows-beta",
+    "workflow-skipped-runs",
     "background-compaction-beta",
     "mcp-gateway-beta",
     "guest-links",
@@ -984,6 +985,24 @@ pub const TABLE: &[Setting] = &[
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,
+    },
+    Setting {
+        id: "workflow-skipped-runs",
+        page: "labs",
+        section: "Beta",
+        key: "workflowSkippedRunsKept",
+        held: Held::Server,
+        about: "How many skipped runs each workflow keeps in its history. Older skipped runs are \
+                deleted; runs that did something are always kept.",
+        label: "Skipped runs kept",
+        reset: "Reset skipped runs kept to default",
+        control: Control::Number {
+            min: 0,
+            max: 10_000,
+            unit: "",
+        },
+        default: Val::Number(500),
+        with: Some("workflowsEnabled"),
     },
     Setting {
         id: "background-compaction-beta",
