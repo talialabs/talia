@@ -136,15 +136,15 @@ fn reply(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>
 fn approving_takes_a_second_press_names_the_head_and_is_sent_once() {
     let mut runtime = timed();
     assert!(says(&runtime, "Approve"));
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     assert!(says(&runtime, "Confirm approve?"));
     // The same hand still pressing.
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
     pass(&mut runtime, 500);
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     pass(&mut runtime, 500);
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     assert_eq!(
         asked(&runtime, "pullRequests.submitReview"),
         [
@@ -153,23 +153,32 @@ fn approving_takes_a_second_press_names_the_head_and_is_sent_once() {
             "expectedHeadSha": "4f1c2ab"})
         ]
     );
+    // The composer does not send a second review beside it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_pull_mode("approve");
+    main.send_pull_review(
+        "p1:github.com/Harbour/Lighthouse#44",
+        "approve",
+        Some("4f1c2ab"),
+    );
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
     reply(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
     assert!(says(&runtime, "You approved"));
-    assert!(runtime.find("pull-approve").is_none());
+    assert!(runtime.find("pull-head-approve").is_none());
 }
 
 #[test]
 fn the_question_about_approving_ends_by_itself_and_a_lost_answer_may_have_approved() {
     let mut runtime = timed();
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     pass(&mut runtime, 3_000);
     assert!(!says(&runtime, "Confirm approve?"));
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     press(&mut runtime, "pull-head-branch");
     assert!(!says(&runtime, "Confirm approve?"));
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     pass(&mut runtime, 500);
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     reply(
         &mut runtime,
         "pullRequests.submitReview",
@@ -178,9 +187,9 @@ fn the_question_about_approving_ends_by_itself_and_a_lost_answer_may_have_approv
     assert!(says(&runtime, "No answer came; it may have been done"));
     // Not again before the activity says whether it landed.
     pass(&mut runtime, 500);
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     pass(&mut runtime, 500);
-    press(&mut runtime, "pull-approve");
+    press(&mut runtime, "pull-head-approve");
     assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
     reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     reply(&mut runtime, "pullRequests.detail", Ok(detail()));

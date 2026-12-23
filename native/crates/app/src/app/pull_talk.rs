@@ -846,6 +846,10 @@ impl Main {
         let body = self.pull_draft().text.clone();
         // A plain remark, or a review with its summary.
         let plain = !self.pull_reviewing();
+        // Not a second review beside the approval at the top of the page.
+        if !plain && self.pull_approving(page) {
+            return;
+        }
         // A plain remark takes no line comments with it.
         let held = if plain { &[][..] } else { self.pull_held() };
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {

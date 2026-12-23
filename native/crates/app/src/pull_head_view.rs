@@ -200,7 +200,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(140.0)
-        .key("pull-approve")
+        .key("pull-head-approve")
         // The question ends with a press anywhere else.
         .on_any_press(|app: &mut App, _, at, _| {
             if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
@@ -256,7 +256,7 @@ fn more(main: &Main) -> Option<Menu> {
                 .wrap(true)
                 .close_on_select(false)
                 .aria_disabled(saving || !main.pull_may_write())
-                .on_select(does(move |main| main.switch_maintainer_edits(&page))),
+                .on_select(does(move |main| main.switch_maintainer_edits(&page, !on))),
         );
     }
     Some(menu)
