@@ -41,6 +41,15 @@ Jira, and the threads that work on them.
   the host refuses it. `api.rs` sends it to the forge's own hosts only, follows a redirect only
   within the same API, and cuts it out of what the host says. Those two files are all that
   handle it, besides the header in `http.rs`. The `User-Agent` is `talia`.
+  Unlike upstream:
+  - A moved issue is still read (the host's redirect is followed), but the answer keeps the key
+    and address that were asked for, never the new number under the old repository; a write with
+    that answer goes to the asked number, and the host sends it on or refuses it. Its linked pull
+    requests are listed under the asked repository, as upstream lists them.
+  - `cafe` is run with `CAFE_TOKEN` empty: it would hand that token out for either host.
+  - The token is cut out of a host's words before they are shortened.
+  - An issue filed whose labels or assignees then fail is named in the error.
+  - All who wait for a login get the same answer, a failure too.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
@@ -52,13 +61,9 @@ scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's sce
 `issues-refresh-reads-new-azure-state` drives the Azure list. The walk's `the issues of Forgejo`
 runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment. GitCafe and TanStack
 Source are replayed with a made-up network and CLIs (`upstream/hosted.mjs`, also what the agents'
-tools ask); the walk's `the issues of GitCafe and TanStack Source` sends the server through a
+tools ask; answers, each request with its token and each CLI run are compared); the walk's `the issues of GitCafe and TanStack Source` sends the server through a
 proxy that stands for both hosts (`upstream/page-hosted.mjs`): list and open on both, comment and
 close on TanStack Source. Neither was tried against the real host.
-
-`upstream/hosted.mjs` runs upstream's trackers, API clients and logins for GitCafe and TanStack
-Source over made-up hosts and CLIs; the replay compares the answers, each request with its token,
-and each CLI run. There is no walk step: both are only reached over https.
 
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
 offered with the `issues.*` calls as `talia_kernel::IssueActions`. A link reads the title alone

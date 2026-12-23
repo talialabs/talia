@@ -1,7 +1,9 @@
 //! The issues of projects on `GitCafe` and TanStack Source, as
 //! `tests/upstream/hosted.mjs` recorded them from upstream: each step must
 //! answer the same bytes, having sent the requests upstream sent, with the same
-//! tokens, and run the CLIs as upstream ran them.
+//! tokens, and run the CLIs as upstream ran them. Two differences are meant:
+//! `cafe` is run without an inherited `CAFE_TOKEN`, and a moved issue keeps the
+//! key and address that were asked for.
 
 use std::sync::{Arc, Mutex};
 
@@ -64,11 +66,15 @@ impl Http for Step {
 #[async_trait]
 impl Tools for Step {
     async fn run(&self, call: Call) -> Result<Output, Failure> {
-        let env: serde_json::Map<String, Value> = call
+        let mut env: serde_json::Map<String, Value> = call
             .env
             .iter()
             .map(|(name, value)| ((*name).to_owned(), json!(value)))
             .collect();
+        // Upstream lets `cafe` inherit it, and hand it to the other host.
+        if call.program == "cafe" {
+            assert_eq!(env.shift_remove("CAFE_TOKEN"), Some(json!("")));
+        }
         let line = json!([call.program, call.args, env, call.stdin]).to_string();
         self.ran.lock().unwrap().push(line);
         assert_eq!(call.cwd, "/work/server");
@@ -133,6 +139,7 @@ fn sorted(lines: impl IntoIterator<Item = String>) -> Vec<String> {
 async fn each_step_on_gitcafe_and_tanstack_source_answers_and_asks_as_upstream() -> Result<()> {
     let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
     let mut wrong = Vec::new();
+    let mut moved = Vec::new();
     for (index, step) in recorded["steps"].as_array().unwrap().iter().enumerate() {
         let method = step["method"].as_str().unwrap();
         let at = Arc::new(Step {
@@ -154,7 +161,11 @@ async fn each_step_on_gitcafe_and_tanstack_source_answers_and_asks_as_upstream()
         );
         let service = IssueService::new(Arc::new(projects(&recorded)?), trackers, clock);
         let said = answer(&service, method, step["input"].clone()).await;
-        let (said, meant) = (written(said), written(step["answer"].clone()));
+        let mut meant = step["answer"].clone();
+        if method == "detail" && keep_what_was_asked(&step["input"], &mut meant) {
+            moved.push(index);
+        }
+        let (said, meant) = (written(said), written(meant));
         if said != meant {
             wrong.push(format!(
                 "step {index} {method}\n  talia    {said}\n  upstream {meant}"
@@ -191,6 +202,253 @@ async fn each_step_on_gitcafe_and_tanstack_source_answers_and_asks_as_upstream()
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(moved.len(), 1, "one recorded issue has moved");
+    Ok(())
+}
+
+/// Upstream answers a moved issue with its new number under the repository that
+/// was asked, which names another issue there. Here the answer keeps what was
+/// asked; whether `answer` was such a one.
+fn keep_what_was_asked(asked: &Value, answer: &mut Value) -> bool {
+    let (Some(key), Some(issue)) = (asked["key"].as_str(), answer.get_mut("ok")) else {
+        return false;
+    };
+    let Some(new) = issue["key"].as_str().filter(|new| *new != key) else {
+        return false;
+    };
+    let url = issue["url"].as_str().unwrap().strip_suffix(new).unwrap();
+    issue["url"] = json!(format!("{url}{key}"));
+    issue["displayKey"] = json!(format!("#{key}"));
+    issue["key"] = json!(key);
+    true
+}
+
+#[tokio::test]
+async fn a_write_on_a_moved_issue_goes_to_the_number_that_was_asked() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    let moved = recorded["steps"].as_array().unwrap().iter().find(|step| {
+        step["method"] == "detail"
+            && keep_what_was_asked(&step["input"], &mut step["answer"].clone())
+    });
+    let step = moved.unwrap();
+    let at = Arc::new(Step {
+        recorded: step.clone(),
+        asked: Mutex::default(),
+        ran: Mutex::default(),
+    });
+    let service = service(&at, &recorded)?;
+    let read = answer(&service, "detail", step["input"].clone()).await;
+    let issue = &read["ok"];
+    assert_eq!(issue["title"], "Issue 7", "the moved issue is read");
+    let comment = json!({
+        "projectId": issue["projectId"], "tracker": issue["tracker"], "host": issue["host"],
+        "scope": issue["scope"], "key": issue["key"], "body": "Said",
+    });
+    at.asked.lock().unwrap().clear();
+    answer(&service, "comment", comment).await;
+    let asked = at.asked.lock().unwrap();
+    let wrote = "POST https://source.tanstack.com/api/v1/repos/acme/app/issues/9/comments ";
+    assert!(
+        asked.iter().any(|line| line.starts_with(wrote)),
+        "{asked:?}"
+    );
+    Ok(())
+}
+
+fn service<T: Http + Tools + HostSettings>(at: &Arc<T>, recorded: &Value) -> Result<IssueService> {
+    let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+    let cwd = "/work/server".to_owned();
+    let trackers = hosted_trackers(at.clone(), at.clone(), at.clone(), clock.clone(), cwd);
+    Ok(IssueService::new(
+        Arc::new(projects(recorded)?),
+        trackers,
+        clock,
+    ))
+}
+
+/// Hosts, CLIs and Settings for what upstream's recording does not have.
+struct Made {
+    /// `sourceControlHosts.tanstack-source`.
+    settings: Value,
+    /// What TanStack Source answers to a method.
+    reply: fn(&str) -> (u16, String),
+    /// Whether the CLI says nothing until it is given up on.
+    hangs: bool,
+    asked: Mutex<Vec<String>>,
+    ran: Mutex<Vec<String>>,
+}
+
+impl Made {
+    fn new(settings: Value, reply: fn(&str) -> (u16, String)) -> Self {
+        Self {
+            settings,
+            reply,
+            hangs: false,
+            asked: Mutex::default(),
+            ran: Mutex::default(),
+        }
+    }
+}
+
+fn empty(_: &str) -> (u16, String) {
+    (200, r#"{"items":[],"next":null}"#.to_owned())
+}
+
+#[async_trait]
+impl Http for Made {
+    async fn send(&self, sent: HttpRequest) -> Result<HttpResponse, Unreachable> {
+        let line = format!("{} {}", sent.method, sent.url);
+        self.asked.lock().unwrap().push(line);
+        let (status, body) = (self.reply)(sent.method);
+        Ok(HttpResponse {
+            status,
+            headers: Vec::new(),
+            body: body.into_bytes(),
+        })
+    }
+}
+
+#[async_trait]
+impl Tools for Made {
+    async fn run(&self, call: Call) -> Result<Output, Failure> {
+        self.ran.lock().unwrap().push(call.args.join(" "));
+        // Whoever asks meanwhile has to wait.
+        tokio::task::yield_now().await;
+        if self.hangs {
+            return Err(Failure::TimedOut);
+        }
+        let stdout = match call.program {
+            "cafe" => "password=made-token\n",
+            _ => "made-token\n",
+        };
+        Ok(Output {
+            stdout: stdout.to_owned(),
+            truncated: false,
+        })
+    }
+
+    fn env(&self, _: &str) -> Option<String> {
+        None
+    }
+}
+
+impl HostSettings for Made {
+    fn host(&self, kind: &str) -> (Value, Value) {
+        let saved = match kind {
+            "tanstack-source" => self.settings.clone(),
+            _ => Value::Null,
+        };
+        (saved, Value::Null)
+    }
+}
+
+#[tokio::test]
+async fn a_host_in_settings_is_found_however_its_name_is_written() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    let list = json!({ "projectId": "src", "state": "open" });
+    let off = json!({ "hosts": { "Source.TanStack.com": { "enabled": false } } });
+    let at = Arc::new(Made::new(off, empty));
+    let said = answer(&service(&at, &recorded)?, "list", list.clone()).await;
+    assert!(said.to_string().contains("is turned off"), "{said}");
+    assert!(at.ran.lock().unwrap().is_empty() && at.asked.lock().unwrap().is_empty());
+
+    let chosen = json!({ "hosts": { " SOURCE.tanstack.com": { "account": " work " } } });
+    let at = Arc::new(Made::new(chosen, empty));
+    answer(&service(&at, &recorded)?, "list", list).await;
+    let ran = at.ran.lock().unwrap();
+    assert_eq!(
+        *ran,
+        ["auth token --hostname source.tanstack.com --user work"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_token_the_host_repeats_across_the_cut_is_not_shown_in_part() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    let refused = |_: &str| {
+        let error = format!("{}made-token", "x".repeat(295));
+        (403, json!({ "error": error }).to_string())
+    };
+    let at = Arc::new(Made::new(Value::Null, refused));
+    let list = json!({ "projectId": "src", "state": "open" });
+    let said = answer(&service(&at, &recorded)?, "list", list)
+        .await
+        .to_string();
+    assert!(said.contains("x[reda"), "{said}");
+    assert!(!said.contains("made"), "{said}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_gitcafe_scope_cannot_leave_its_repository() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    let at = Arc::new(Made::new(Value::Null, empty));
+    let service = service(&at, &recorded)?;
+    for scope in ["../..", "../auth", "acme/."] {
+        let detail = json!({
+            "projectId": "cafe", "tracker": "gitcafe", "host": "git.cafe",
+            "scope": scope, "key": "7",
+        });
+        let said = answer(&service, "detail", detail).await;
+        assert!(said["error"].is_object(), "{said}");
+    }
+    assert_eq!(*at.asked.lock().unwrap(), Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_issue_filed_without_its_labels_is_named_in_the_error() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    for (reply, labels, assignees, meant) in [
+        (
+            (|method: &str| match method {
+                "POST" => (201, r#"{"number":41}"#.to_owned()),
+                _ => (403, r#"{"error":"Not yours."}"#.to_owned()),
+            }) as fn(&str) -> (u16, String),
+            vec!["bug"],
+            vec![],
+            "#41 was filed, but its labels were not set: Not yours.",
+        ),
+        (
+            |method| match method {
+                "POST" => (201, r#"{"number":41}"#.to_owned()),
+                _ => (401, "{}".to_owned()),
+            },
+            vec![],
+            vec!["ada"],
+            "#41 was filed, but its assignees were not set: TanStack Source answered HTTP 401.",
+        ),
+    ] {
+        let at = Arc::new(Made::new(Value::Null, reply));
+        let issue = json!({
+            "projectId": "src", "tracker": "tanstack-source", "host": "source.tanstack.com",
+            "scope": "acme/app", "title": "New", "body": "Words",
+            "labels": labels, "assignees": assignees,
+        });
+        let said = answer(&service(&at, &recorded)?, "create", issue).await;
+        assert_eq!(said["error"]["detail"], meant, "{said}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cli_that_hangs_is_waited_for_once_by_all_who_ask() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    let mut made = Made::new(Value::Null, empty);
+    made.hangs = true;
+    let at = Arc::new(made);
+    let service = service(&at, &recorded)?;
+    // An issue and who is signed in are read side by side.
+    let detail = json!({
+        "projectId": "src", "tracker": "tanstack-source", "host": "source.tanstack.com",
+        "scope": "acme/app", "key": "7",
+    });
+    answer(&service, "detail", detail.clone()).await;
+    assert_eq!(at.ran.lock().unwrap().len(), 1);
+    // The failure is not kept: who asks later runs the CLI again.
+    answer(&service, "detail", detail).await;
+    assert_eq!(at.ran.lock().unwrap().len(), 2);
     Ok(())
 }
 
@@ -290,5 +548,28 @@ async fn a_saved_token_that_names_a_secret_is_read_and_stays_out_of_errors() -> 
         let made = at.sent.lock().unwrap();
         assert_eq!(made.first().map(String::as_str), sent);
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_moved_gitcafe_issue_keeps_the_key_that_was_asked() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    let moved = |_: &str| {
+        let issue = json!({
+            "number": 9, "title": "Moved", "description": null, "stateType": "started",
+            "author": { "kind": "unavailable", "actorId": "x" },
+            "createdAt": "2026-03-01T01:00:00Z", "updatedAt": "2026-03-01T01:00:00Z",
+            "closedAt": null, "labels": [], "assignees": [],
+        });
+        (200, issue.to_string())
+    };
+    let at = Arc::new(Made::new(Value::Null, moved));
+    let detail = json!({
+        "projectId": "cafe", "tracker": "gitcafe", "host": "git.cafe",
+        "scope": "acme/app", "key": "7",
+    });
+    let said = answer(&service(&at, &recorded)?, "detail", detail).await;
+    assert_eq!(said["ok"]["key"], "7", "{said}");
+    assert_eq!(said["ok"]["url"], "https://git.cafe/acme/app/issues/7");
     Ok(())
 }

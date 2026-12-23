@@ -40,8 +40,10 @@ fn bounded(text: &str) -> Option<String> {
     })
 }
 
-/// What a refusal says of itself: the first of these fields it has.
-fn problem(body: &[u8], fields: [&str; 2]) -> Option<String> {
+/// What a refusal says of itself: the first of these fields it has. What a
+/// host says is not trusted with its own token, which goes before the text is
+/// cut: a cut token would no longer be found.
+fn problem(body: &[u8], fields: [&str; 2], token: &str) -> Option<String> {
     let problem: Value = serde_json::from_slice(body).ok()?;
     let problem = problem.as_object()?;
     // Upstream reads neither when one of them is no text.
@@ -50,7 +52,7 @@ fn problem(body: &[u8], fields: [&str; 2]) -> Option<String> {
         return None;
     }
     let first = texts.into_iter().flatten().next()?;
-    bounded(first.as_str()?)
+    bounded(&first.as_str()?.replace(token, "[redacted]"))
 }
 
 /// Where a redirect leads, when it may be followed.
@@ -136,7 +138,7 @@ impl Api {
             Forge::GitCafe => ["detail", "title"],
             Forge::TanStackSource => ["error", "message"],
         };
-        let detail = problem(&answer.body, fields)
+        let detail = problem(&answer.body, fields, login.token.expose())
             .unwrap_or_else(|| format!("{} answered HTTP {}.", forge.label(), answer.status));
         let retry_at = (forge == Forge::TanStackSource && answer.status == 429)
             .then(|| answer.header("retry-after"))
@@ -149,8 +151,7 @@ impl Api {
             });
         Err(TrackerError {
             reason,
-            // What a host says is not trusted with its own token.
-            detail: detail.replace(login.token.expose(), "[redacted]"),
+            detail,
             retry_at,
         })
     }

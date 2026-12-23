@@ -18,7 +18,7 @@ use super::Forge;
 use super::api::Api;
 use super::listing::{Listing, Place, Read, Row};
 use crate::tracker::{
-    At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Scope,
+    At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,
 };
 
@@ -187,11 +187,11 @@ fn state(closed: bool) -> Value {
     json!({ "category": category, "name": name })
 }
 
-fn summary(issue: &Issue, at: Scope<'_>, updated: i64) -> Map<String, Value> {
-    let number = issue.number;
+/// `key` is the number it is listed or was asked for by.
+fn summary(issue: &Issue, key: &str, at: Scope<'_>, updated: i64) -> Map<String, Value> {
     let title = trim(&issue.title);
     let title = match title.is_empty() {
-        true => format!("#{number}"),
+        true => format!("#{key}"),
         false => title.to_owned(),
     };
     let created = issue.created_at as i64;
@@ -208,10 +208,10 @@ fn summary(issue: &Issue, at: Scope<'_>, updated: i64) -> Map<String, Value> {
         .map(|name| json!({ "name": name, "color": null }))
         .collect();
     super::entries([
-        ("key", json!(number.to_string())),
-        ("displayKey", json!(format!("#{number}"))),
+        ("key", json!(key)),
+        ("displayKey", json!(format!("#{key}"))),
         ("title", json!(title)),
-        ("url", json!(issue_url(at, number))),
+        ("url", json!(issue_url(at, key))),
         ("author", json!(actor(issue.author.as_deref(), at.host))),
         ("state", state(issue.state == "closed")),
         ("createdAt", json!(iso(created))),
@@ -222,6 +222,24 @@ fn summary(issue: &Issue, at: Scope<'_>, updated: i64) -> Map<String, Value> {
         ("labels", json!(labels)),
         ("commentCount", json!(issue.comments.unwrap_or(0))),
     ])
+}
+
+/// The issue is there and something after it failed: who reads the error must
+/// not file it again.
+fn filed(key: &str, what: &str, error: TrackerError) -> TrackerError {
+    // These two would be shown without the text.
+    let reason = match error.reason {
+        Reason::MissingTool | Reason::Unauthenticated => Reason::Failed,
+        reason => reason,
+    };
+    TrackerError {
+        reason,
+        detail: format!(
+            "#{key} was filed, but its {what} were not set: {}",
+            error.shown()
+        ),
+        retry_at: error.retry_at,
+    }
 }
 
 /// The comments and events of one page of a timeline.
@@ -423,7 +441,10 @@ impl IssueTracker for TanStack {
             items: merged
                 .items
                 .iter()
-                .map(|issue| summary(issue, asked.at, issue.created_at as i64))
+                .map(|issue| {
+                    let key = issue.number.to_string();
+                    summary(issue, &key, asked.at, issue.created_at as i64)
+                })
                 .collect(),
             next_cursor: merged.next,
         })
@@ -450,7 +471,9 @@ impl IssueTracker for TanStack {
             host: at.host,
             scope: at.scope,
         };
-        let mut summary = summary(&detail.issue, scope, latest);
+        // A moved issue is answered under the address that was asked: its new
+        // number would name another issue of this repository.
+        let mut summary = summary(&detail.issue, at.key, scope, latest);
         let count = detail.issue.comments.unwrap_or(comments.len() as i64);
         summary.insert("commentCount".into(), json!(count));
         let repository = without_owner_mark(at.scope);
@@ -572,12 +595,18 @@ impl IssueTracker for TanStack {
         if !issue.labels.is_empty() {
             let path = format!("{path}/issues/{key}/labels");
             let body = json!({ "labels": issue.labels });
-            self.send(host, "PUT", &path, Some(body)).await?;
+            let what = match issue.assignees.is_empty() {
+                true => "labels",
+                false => "labels and assignees",
+            };
+            let sent = self.send(host, "PUT", &path, Some(body)).await;
+            sent.map_err(|error| filed(&key, what, error))?;
         }
         if !issue.assignees.is_empty() {
             let path = format!("{path}/issues/{key}/assignees");
             let body = json!({ "assignees": issue.assignees });
-            self.send(host, "PUT", &path, Some(body)).await?;
+            let sent = self.send(host, "PUT", &path, Some(body)).await;
+            sent.map_err(|error| filed(&key, "assignees", error))?;
         }
         Ok(json!({
             "key": key,

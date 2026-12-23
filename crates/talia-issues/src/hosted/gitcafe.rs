@@ -185,7 +185,7 @@ struct Principal {
 /// `owner/name` as `GitCafe` takes it in a path.
 fn repository(scope: &str) -> bool {
     let segment = |part: &str| {
-        !part.is_empty()
+        !matches!(part, "" | "." | "..")
             && part
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
@@ -200,8 +200,8 @@ fn same_name(left: &str, right: &str) -> bool {
     left.to_lowercase() == right.to_lowercase()
 }
 
-fn summary(issue: &Issue, at: Scope<'_>) -> Map<String, Value> {
-    let number = issue.number;
+/// `key` is the number it is listed or was asked for by.
+fn summary(issue: &Issue, key: &str, at: Scope<'_>) -> Map<String, Value> {
     let mut letters = issue.state_type.chars();
     let first = letters.next().map(|c| to_upper_case(&c.to_string()));
     let name = format!("{}{}", first.unwrap_or_default(), letters.as_str());
@@ -227,12 +227,12 @@ fn summary(issue: &Issue, at: Scope<'_>) -> Map<String, Value> {
         .map(|label| json!({ "name": label.name, "color": label.color }))
         .collect();
     super::entries([
-        ("key", json!(number.to_string())),
-        ("displayKey", json!(format!("#{number}"))),
+        ("key", json!(key)),
+        ("displayKey", json!(format!("#{key}"))),
         ("title", json!(issue.title)),
         (
             "url",
-            json!(format!("https://{}/{}/issues/{number}", at.host, at.scope)),
+            json!(format!("https://{}/{}/issues/{key}", at.host, at.scope)),
         ),
         ("author", json!(issue.author.shown(at.host))),
         ("state", state),
@@ -466,7 +466,7 @@ impl IssueTracker for GitCafe {
                 .items
                 .iter()
                 .filter(matches)
-                .map(|issue| summary(issue, asked.at))
+                .map(|issue| summary(issue, &issue.number.to_string(), asked.at))
                 .collect(),
             next_cursor: page.next.filter(|next| Some(next.as_str()) != asked.cursor),
         })
@@ -491,8 +491,11 @@ impl IssueTracker for GitCafe {
             self.all_comments(at),
         );
         let issue = issue?;
+        // A moved issue is answered under the address that was asked: its new
+        // number would name another issue of this repository.
         let mut summary = summary(
             &issue,
+            key,
             Scope {
                 cwd: at.cwd,
                 host: at.host,

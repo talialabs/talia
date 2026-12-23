@@ -8,6 +8,7 @@
 //! CLI printed goes nowhere.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use serde_json::Value;
 use talia_kernel::{SecretReader, read_secret, secret_reference};
 use talia_prims::Clock;
 use talia_prims::js::trim;
+use talia_pull_requests::github::decoded_settings;
 
 use super::Forge;
 use crate::cli::{Call, Failure, Tools};
@@ -145,13 +147,21 @@ type Key = (Forge, String, Option<String>);
 /// When it stops holding, and what was found.
 type Held = Option<(i64, Result<Login, LoginError>)>;
 
+/// One host and account's login.
+#[derive(Default)]
+struct Slot {
+    /// Lookups finished: who waited through one takes its answer.
+    answered: AtomicU64,
+    held: tokio::sync::Mutex<Held>,
+}
+
 pub(super) struct Logins {
     tools: Arc<dyn Tools>,
     settings: Arc<dyn HostSettings>,
     clock: Arc<dyn Clock>,
     /// The server's folder, where the CLIs run.
     cwd: String,
-    held: Mutex<HashMap<Key, Arc<tokio::sync::Mutex<Held>>>>,
+    held: Mutex<HashMap<Key, Arc<Slot>>>,
 }
 
 impl Logins {
@@ -173,6 +183,8 @@ impl Logins {
     /// The login for `host`, one of the forge's own.
     pub(super) async fn get(&self, forge: Forge, host: &str) -> Result<Login, LoginError> {
         let (settings, providers) = self.settings.host(forge.kind());
+        // Host names are compared trimmed and lowercased.
+        let settings = decoded_settings(&settings);
         let (saved, account) = match forge {
             // The one token a person can save is for the public host.
             Forge::GitCafe => ((host == "git.cafe").then(|| &settings["token"]), None),
@@ -206,9 +218,12 @@ impl Logins {
             let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
             Arc::clone(held.entry(key).or_default())
         };
-        let mut slot = slot.lock().await;
-        if let Some((until, found)) = slot.as_ref()
-            && self.clock.now_millis() < *until
+        let seen = slot.answered.load(Ordering::SeqCst);
+        let mut held = slot.held.lock().await;
+        // What was looked up while this caller waited is its answer too, also
+        // a failure that is not kept: a CLI that hangs is waited for once.
+        if let Some((until, found)) = held.as_ref()
+            && (slot.answered.load(Ordering::SeqCst) != seen || self.clock.now_millis() < *until)
         {
             return found.clone();
         }
@@ -218,7 +233,8 @@ impl Logins {
             Err(error) if error.passing => 0,
             Err(_) => MISSING_TTL,
         };
-        *slot = Some((self.clock.now_millis().saturating_add(ttl), found.clone()));
+        *held = Some((self.clock.now_millis().saturating_add(ttl), found.clone()));
+        slot.answered.fetch_add(1, Ordering::SeqCst);
         found
     }
 
@@ -329,7 +345,12 @@ impl Logins {
                     &format!("https://{host}/api"),
                     "get",
                 ]),
-                vec![("CAFE_NO_UPDATE_CHECK", "1".to_owned())],
+                // `cafe` hands an inherited `CAFE_TOKEN` out for any host;
+                // where it is for this one it was read before.
+                vec![
+                    ("CAFE_TOKEN", String::new()),
+                    ("CAFE_NO_UPDATE_CHECK", "1".to_owned()),
+                ],
                 Some(format!("protocol=https\nhost={host}\n\n")),
             ),
             Forge::TanStackSource => {
