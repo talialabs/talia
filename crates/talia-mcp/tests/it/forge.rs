@@ -763,8 +763,22 @@ async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
     };
     let world = World::stored(directory.path(), &landing);
     let sink = landing.sink.lock().unwrap().take().unwrap();
-    for event in fixture("wire/link-tools.json")["seed"].as_array().unwrap() {
-        let event: Event = serde_json::from_value(event.clone()).unwrap();
+    for seed in fixture("wire/link-tools.json")["seed"].as_array().unwrap() {
+        let mut seed = seed.clone();
+        // A number alone names no address on this host: the thread holds one.
+        if seed["type"] == "thread.created" && seed["threadId"] == "t-full" {
+            seed["payload"]["pullRequests"] = json!([{
+                "host": "source.tanstack.com",
+                "repository": "acme/app",
+                "number": 4,
+                "url": "https://source.tanstack.com/@acme/app/pull/4",
+                "source": "agent",
+                "linkedAt": "2026-01-01T00:00:00.000Z",
+                "snapshot": null,
+                "stack": null,
+            }]);
+        }
+        let event: Event = serde_json::from_value(seed).unwrap();
         let write = Write {
             events: vec![event],
             ..Write::default()
