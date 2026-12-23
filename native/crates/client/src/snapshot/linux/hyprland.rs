@@ -88,6 +88,18 @@ fn active(env: &Env) -> Result<Option<Window>, Failure> {
 /// A folder of this user's alone, gone when the capture ends.
 struct Private(PathBuf);
 
+impl Private {
+    fn new(within: &Path, id: &str) -> Result<Self, Failure> {
+        let path = within.join(format!("talia-hyprland-{id}"));
+        // One that is there already is not ours, and nothing in it is touched.
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .map_err(|error| Failure::Failed(error.to_string()))?;
+        Ok(Self(path))
+    }
+}
+
 impl Drop for Private {
     fn drop(&mut self) {
         std::fs::remove_file(self.0.join("capture.png")).ok();
@@ -111,11 +123,7 @@ pub fn take(env: &Env, ask: &Ask) -> Result<Taken, Failure> {
         return Err(Failure::Refused);
     }
     let before = active(env)?.ok_or(Failure::NoWindow)?;
-    let folder = Private(ask.folder.join(format!("talia-hyprland-{}", ask.id)));
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&folder.0)
-        .map_err(|error| Failure::Failed(error.to_string()))?;
+    let folder = Private::new(&ask.folder, &ask.id)?;
     let file = folder.0.join("capture.png");
     let path = file
         .to_str()
