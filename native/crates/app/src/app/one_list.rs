@@ -263,6 +263,10 @@ impl App {
 
     /// Brings what a server that is not shown has to say of a press to the screen that is shown.
     pub(super) fn bring_notices(&mut self) {
+        // Behind the pairing screen they wait where they are.
+        if self.main().is_none() {
+            return;
+        }
         let mut said = Vec::new();
         for (_, main) in self.machines.parked_mut() {
             let server = main.environment.clone();
