@@ -7,8 +7,9 @@ use talia_native::codex_setup_scenes::{config, state};
 use talia_native::sign_in_scenes::chatgpt_state;
 use talia_native_client::{Action, Event, News, Refusal};
 
+use crate::providers::press;
 use crate::window::{actions, main_of};
-use crate::{press, scene, settle};
+use crate::{scene, settle};
 
 const START: &str = "provider.install.start";
 const CANCEL: &str = "provider.install.cancel";
