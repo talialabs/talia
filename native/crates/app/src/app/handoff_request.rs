@@ -9,6 +9,7 @@ use talia_native_client::handoff_request::{self as handoff, Asked};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, Refusal, commits};
 
+use crate::app::handoff_link::{self, Offer};
 use crate::app::{Main, Pane};
 
 const UNANSWERED: &str = "The server did not answer. Try again.";
@@ -17,6 +18,8 @@ const UNANSWERED: &str = "The server did not answer. Try again.";
 pub enum List {
     Machine,
     Project,
+    /// What agents here may do on a machine that is linked first.
+    Access,
 }
 
 /// The card of one request that can be answered.
@@ -27,6 +30,9 @@ pub struct Form {
     pub offered: Option<Result<Vec<Target>, String>>,
     picked: Option<String>,
     project: Option<String>,
+    access: Option<String>,
+    /// The machines that would be linked first, see `app/handoff_link.rs`.
+    pub link: Offer,
     pub open: Option<List>,
     pub busy: bool,
     pub error: Option<String>,
@@ -48,6 +54,36 @@ impl Form {
         handoff::target(options, self.picked.as_deref().or(suggested))
     }
 
+    /// What agents here may do on a machine the card links.
+    #[must_use]
+    pub fn access(&self) -> &str {
+        let picked = self.access.as_deref();
+        picked.unwrap_or(talia_native_client::linking::DEFAULT_ACCESS)
+    }
+
+    /// The thread, machine and project "Link and move" would send.
+    #[must_use]
+    pub fn link_destination(&self) -> Option<(&str, &str, Option<&str>)> {
+        let chosen = self.link.chosen.as_ref()?;
+        let asked = self.asked.as_ref()?;
+        let suggested = asked.project.as_deref();
+        let suggested = suggested.filter(|_| asked.machine.as_ref() == Some(&chosen.environment_id));
+        let project = match chosen.needs_project {
+            true => Some(self.project()?.id.as_str()),
+            false => suggested,
+        };
+        Some((&asked.thread, &chosen.environment_id, project))
+    }
+
+    /// The projects to choose from on the machine the card is on.
+    #[must_use]
+    pub fn choices(&self) -> &[Project] {
+        match &self.link.chosen {
+            Some(chosen) => &chosen.projects,
+            None => self.target().map_or(&[], Target::choices),
+        }
+    }
+
     /// The project the agent suggests, while the card is on the machine it suggests.
     fn suggested(&self) -> Option<&str> {
         let asked = self.asked.as_ref()?;
@@ -58,6 +94,9 @@ impl Form {
     /// Whether a project has to be chosen on the machine.
     #[must_use]
     pub fn needs_project(&self) -> bool {
+        if let Some(chosen) = &self.link.chosen {
+            return chosen.needs_project;
+        }
         self.suggested().is_none()
             && self
                 .target()
@@ -67,9 +106,10 @@ impl Form {
     /// The project chosen for the machine the card is on.
     #[must_use]
     pub fn project(&self) -> Option<&Project> {
-        let wanted = self.project.as_deref()?;
-        let projects = self.target()?.choices();
-        projects.iter().find(|one| one.id == wanted)
+        let matching = self.link.chosen.as_ref();
+        let matching = matching.and_then(|chosen| chosen.matching.as_deref());
+        let wanted = self.project.as_deref().or(matching)?;
+        self.choices().iter().find(|one| one.id == wanted)
     }
 
     /// The machine and project "Move" would send.
@@ -133,7 +173,7 @@ impl Handoffs {
 }
 
 /// Only the server's own words about the move.
-fn told(refusal: Refusal) -> String {
+pub(super) fn told(refusal: Refusal) -> String {
     let own = matches!(
         refusal.tag.as_str(),
         "ThreadHandoffError" | "EnvironmentAuthorizationError"
@@ -162,31 +202,83 @@ impl Main {
         (self.handoff_cards.forms).retain(|item, _| open.iter().any(|(one, _)| one == item));
         let mut new = Vec::new();
         for (item, asked) in open {
+            // A move that links first goes on while its card is not on the screen.
+            let busy = self.handoff_link.busy(&item);
             if let Entry::Vacant(free) = self.handoff_cards.forms.entry(item) {
                 new.push((free.key().clone(), asked.thread.clone()));
                 free.insert(Form {
                     asked: Some(asked),
+                    busy,
                     ..Form::default()
                 });
             }
         }
         if !new.is_empty() {
             self.read_move_permission();
+            self.ask_card_links();
         }
         for (item, thread) in new {
             self.ask_machines(item, &thread);
         }
     }
 
+    /// Whether the open thread has a card that can be answered.
+    pub(super) fn shows_handoff_card(&mut self) -> bool {
+        let mut shows = false;
+        self.each_pane(|main| shows |= !main.handoff_cards.forms.is_empty());
+        shows
+    }
+
     fn ask_machines(&mut self, item: String, thread: &str) {
         self.call(handoff::options(thread), move |main, answer| {
+            if let Ok(answer) = &answer {
+                main.note_scratch(&item, answer);
+            }
             main.change_handoff(&item, |form| {
                 form.offered = Some(match answer {
                     Ok(answer) => handoff::targets(&answer),
                     Err(refusal) => Err(told(refusal)),
                 });
             });
+            main.relink_handoffs();
         });
+    }
+
+    /// Asks for the machines of one card again.
+    pub(super) fn ask_handoff_machines(&mut self, item: &str) {
+        let asked = self.handoff_cards.form(item);
+        if let Some(thread) = asked.and_then(|form| Some(form.asked.as_ref()?.thread.clone())) {
+            self.ask_machines(item.to_owned(), &thread);
+        }
+    }
+
+    /// Works out anew which machines each card of this pane could link.
+    pub(super) fn relink_handoffs(&mut self) {
+        let repository = self.thread_row().and_then(|row| {
+            let project = (self.view.shell.projects.iter()).find(|one| one.id == row.project_id)?;
+            Some(project.repository_identity.as_ref()?.canonical_key.clone())
+        });
+        let may_link = self.may_link();
+        let changed: Vec<(String, Offer)> = (self.handoff_cards.forms.iter())
+            .filter_map(|(item, form)| {
+                let targets = form.offered.as_ref()?.as_ref().ok()?;
+                let asked = form.asked.as_ref()?;
+                let card = handoff_link::Card {
+                    targets,
+                    wanted: form.picked.as_deref().or(asked.machine.as_deref()),
+                    suggested: (asked.machine.as_deref(), asked.project.as_deref()),
+                    scratch: self.handoff_link.is_scratch(item),
+                };
+                let offer = match may_link {
+                    true => handoff_link::offer(&self.handoff_link, repository.as_deref(), &card),
+                    false => Offer::default(),
+                };
+                (offer != form.link).then(|| (item.clone(), offer))
+            })
+            .collect();
+        for (item, offer) in changed {
+            self.change_handoff(&item, |form| form.link = offer);
+        }
     }
 
     fn read_move_permission(&mut self) {
@@ -202,7 +294,7 @@ impl Main {
     }
 
     /// Changes a form and has its row drawn again.
-    fn change_handoff(&mut self, item: &str, change: impl FnOnce(&mut Form)) {
+    pub(super) fn change_handoff(&mut self, item: &str, change: impl FnOnce(&mut Form)) {
         // Borrowed field by field, which through [`Main`] cannot be done.
         let pane: &mut Pane = self;
         let Some(form) = pane.handoff_cards.forms.get_mut(item) else {
@@ -264,8 +356,10 @@ impl Main {
                     form.picked = Some(id);
                 }
                 List::Project => form.project = Some(id),
+                List::Access => form.access = Some(id),
             }
         });
+        self.relink_handoffs();
     }
 
     /// "Move". The thread's conversation and code go to the machine.

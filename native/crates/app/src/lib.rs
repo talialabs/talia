@@ -94,6 +94,7 @@ mod glance_scenes;
 mod glance_view;
 mod group_icon_view;
 mod handoff_card;
+mod handoff_link_view;
 mod handoff_request_scenes;
 mod handoff_scenes;
 mod handoff_view;

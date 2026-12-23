@@ -42,6 +42,7 @@ pub mod forwards;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod issue_links;
@@ -358,6 +359,8 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    /// Moves that link a machine first.
+    pub handoff_link: handoff_link::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
@@ -1009,6 +1012,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    // After the servers, shown or not, were heard.
+    changed |= app.relay_handoff_links();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1229,6 +1234,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            handoff_link: handoff_link::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
