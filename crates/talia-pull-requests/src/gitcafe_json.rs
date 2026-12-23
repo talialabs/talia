@@ -125,16 +125,39 @@ pub(crate) fn settled_merge(pull: &Value) -> Option<&Value> {
 /// (`toViewerPermissions`), of what this server does.
 pub(crate) fn viewer_permissions(pull: &Value) -> Value {
     let may = &pull["capabilities"];
+    let (edit, merge) = (may["edit"] == true, may["merge"] == true);
     let comment = may["comment"] == true && (pull["lockedAt"].is_null() || may["moderate"] == true);
+    let (open, draft) = (pull["state"] == "open", pull["draft"] == true);
+    let mut actions = Vec::new();
+    if edit && open {
+        actions.extend([if draft { "ready" } else { "draft" }, "close"]);
+    } else if edit && pull["state"] == "closed" {
+        actions.push("reopen");
+    }
+    if merge && open && !draft {
+        actions.push("merge");
+    }
+    // The host refuses an author's approval and request for changes.
+    let viewer = pull["viewerActorId"].as_str();
+    let author = &pull["author"];
+    let authored = viewer.is_some()
+        && (author["actorId"].as_str() == viewer
+            || (author["kind"] == "github"
+                && author["linkedProfile"]["actorId"].as_str() == viewer));
+    let verdicts: &[&str] = match (may["review"] == true, authored) {
+        (false, _) => &[],
+        (true, true) => &["comment"],
+        (true, false) => &["approve", "request-changes", "comment"],
+    };
     json!({
-        "actions": [],
-        "stackRebase": false,
+        "actions": actions,
+        "stackRebase": merge,
         "comment": comment,
         "resolve": comment,
-        "verdicts": [],
-        "requestReviewers": false,
-        "labels": false,
-        "editChangeRequest": false,
+        "verdicts": verdicts,
+        "requestReviewers": edit && open,
+        "labels": edit && open,
+        "editChangeRequest": edit,
         "updateMethods": [],
     })
 }
@@ -205,7 +228,22 @@ pub(crate) fn strategy_open(merge: &Value, strategy: &str) -> bool {
             .any(|blocker| items(&blocker["blockedStrategies"]).any(|each| each == strategy))
 }
 
-fn reaction_content(emoji: &str) -> Option<&'static str> {
+/// The emoji a reaction is made with (`REACTION_EMOJI`).
+pub(crate) fn reaction_emoji(content: &str) -> Option<&'static str> {
+    Some(match content {
+        "thumbs-up" => "👍",
+        "thumbs-down" => "👎",
+        "laugh" => "😄",
+        "hooray" => "🎉",
+        "confused" => "😕",
+        "heart" => "❤️",
+        "rocket" => "🚀",
+        "eyes" => "👀",
+        _ => return None,
+    })
+}
+
+pub(crate) fn reaction_content(emoji: &str) -> Option<&'static str> {
     Some(match emoji.replace('\u{FE0F}', "").as_str() {
         "👍" => "thumbs-up",
         "👎" => "thumbs-down",

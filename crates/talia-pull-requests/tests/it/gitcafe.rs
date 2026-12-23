@@ -179,7 +179,7 @@ fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
         Want::ready(shells),
         Arc::new(SystemClock::new()),
     )
-    .with_gitcafe(api(stand));
+    .with_gitcafe(api(stand), Arc::new(Ids));
     Ok(Arc::new(listing))
 }
 
@@ -439,4 +439,17 @@ async fn only_the_root_of_a_thread_is_resolved_on_gitcafe() -> anyhow::Result<()
     assert_eq!(*detail, "GitCafe did not return the thread root.", "{said}");
     assert!(!stand.wrote());
     Ok(())
+}
+
+/// The same id for every request, so that what is sent can be compared.
+struct Ids;
+
+impl talia_prims::uuid::UuidSource for Ids {
+    fn v4(&self) -> String {
+        "00000000-0000-4000-8000-000000000001".to_owned()
+    }
+
+    fn v7(&self) -> String {
+        "00000000-0000-7000-8000-000000000001".to_owned()
+    }
 }
