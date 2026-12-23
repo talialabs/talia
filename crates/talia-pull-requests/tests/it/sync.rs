@@ -381,11 +381,8 @@ async fn pull_requests_are_read_and_threads_told_as_upstream_does() {
         for (at, theirs) in theirs.iter().enumerate() {
             let ours = ours.get(at).map(plain).unwrap_or_default();
             let name = &case["name"];
-            assert_eq!(
-                serde_json::to_string_pretty(&ours).unwrap(),
-                serde_json::to_string_pretty(&plain(theirs)).unwrap(),
-                "{name}, entry {at}"
-            );
+            let theirs = plain(theirs);
+            assert_eq!(ours, theirs, "{name}, entry {at}: {ours:#}\n{theirs:#}");
         }
         assert_eq!(ours.len(), theirs.len(), "{}: {ours:#?}", case["name"]);
     }

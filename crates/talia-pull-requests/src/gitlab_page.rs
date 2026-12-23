@@ -518,11 +518,12 @@ impl Listing {
         let mut row =
             entry(repository, &raw, "", observed).ok_or_else(|| failed(GlabError::Unreadable))?;
         let stats = stats.unwrap_or_default();
+        let iid = number.to_string();
         let nodes = stats["data"]["project"]["mergeRequests"]["nodes"].as_array();
         let counted = nodes
             .into_iter()
             .flatten()
-            .find(|node| node["iid"] == number.to_string())
+            .find(|node| node["iid"].as_str() == Some(iid.as_str()))
             .map_or(&Value::Null, |node| &node["diffStatsSummary"]);
         for name in ["additions", "deletions"] {
             if let Some(count) = counted[name].as_u64() {
