@@ -35,6 +35,7 @@ use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -147,6 +148,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
     }),
+    ("issue-hover", |app| issue_links_scenes::hover(app, false)),
+    ("issue-hover-dark", |app| {
+        issue_links_scenes::hover(app, true)
+    }),
     ("issue-picker", |app| issue_links_scenes::picker(app, false)),
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
@@ -189,6 +194,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("cite", |app| quotes_scenes::cite(app, false)),
+    ("cite-dark", |app| quotes_scenes::cite(app, true)),
+    ("quoted", |app| quotes_scenes::quoted(app, false)),
+    ("quoted-dark", |app| quotes_scenes::quoted(app, true)),
+    ("cite-comment", |app| quotes_scenes::comment(app, false)),
+    ("cite-comment-dark", |app| quotes_scenes::comment(app, true)),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),

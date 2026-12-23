@@ -61,6 +61,8 @@ pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod project_menu;
+mod quotes_scenes;
+pub mod quotes_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -215,6 +217,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     code_blocks_view::menu(app, main, dark, &mut menus);
+    if details {
+        issue_links_view::hover_card(app, main, dark, &mut menus);
+    }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     row()
@@ -240,6 +245,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
+        .children(quotes_view::toolbar(look, main, cx))
+        .children(quotes_view::popover(look, main))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))

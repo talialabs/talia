@@ -404,7 +404,7 @@ impl Main {
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft.text.trim().to_owned(),
+            text: self.draft_words().trim().to_owned(),
             model,
             access: access.to_owned(),
             workspace,

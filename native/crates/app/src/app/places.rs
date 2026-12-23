@@ -359,8 +359,11 @@ impl Main {
             return;
         }
         let (text, caret) = places::apply(&self.draft.text, &now, &pick);
-        self.draft.replace_text(text.clone());
-        self.draft.set_caret(caret);
+        // Only the word changes: the chips beside it stay.
+        let after = text.len() - caret;
+        let end = self.draft.text.len() - after;
+        self.draft.set_selection(now.start, end);
+        self.draft.insert(&text[now.start..caret]);
         let mentions = &mut self.places.mentions;
         mentions.seen = text;
         mentions.open = None;

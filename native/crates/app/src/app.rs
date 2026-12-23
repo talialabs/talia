@@ -26,6 +26,7 @@ mod message;
 pub mod pages;
 pub mod places;
 pub mod project;
+pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
@@ -169,6 +170,7 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    pub quotes: quotes::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -356,6 +358,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let environment_id = session.environment_id.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -366,6 +369,7 @@ impl App {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
+                main.quotes.environment = environment_id;
                 main.load_scope(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
@@ -482,6 +486,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.issue_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
@@ -541,6 +552,7 @@ impl Main {
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            quotes: quotes::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),

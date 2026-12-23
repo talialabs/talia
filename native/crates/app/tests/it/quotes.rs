@@ -1,0 +1,255 @@
+//! Quoting a part of an answer into a reply.
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::App;
+use talia_native::{SIZE, host_with};
+use talia_native_client::thread::Kind;
+use talia_native_client::{Action, Store};
+use talia_native_testing::{Home, Server};
+
+use crate::server::{now, until};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, settle};
+
+const QUOTE: &str = "[Assistant quote](t3-citation://v1/environment/t1/message-source?text=";
+
+fn written(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn typed(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn key(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// Selects all of a text. What listens for the selection hears of it a frame later.
+fn select(runtime: &mut Runtime<App>, key: &str) {
+    runtime.update(|_, tx| tx.select_all_text(key));
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    settle(runtime);
+}
+
+/// Selects the whole answer of the scene and presses "Cite".
+fn cite(runtime: &mut Runtime<App>) {
+    select(runtime, "text:source");
+    assert!(main_of(runtime).citable().is_some(), "nothing to cite");
+    press(runtime, "cite");
+}
+
+#[test]
+fn a_selection_is_cited_commented_and_sent() {
+    let mut runtime = scene("cite");
+    assert!(runtime.find("cite").is_none(), "nothing is selected yet");
+    cite(&mut runtime);
+    assert!(runtime.find("citation").is_some(), "the comment opens");
+    assert!(
+        written(&runtime).starts_with(QUOTE),
+        "{}",
+        written(&runtime)
+    );
+    assert!(runtime.find("cite").is_none(), "the selection is gone");
+
+    typed(&mut runtime, "Why two");
+    key(&mut runtime, Key::Enter);
+    assert!(runtime.find("citation").is_none());
+    let words = written(&runtime);
+    assert!(words.ends_with("&comment=Why+two) "), "{words}");
+
+    // The message field has the keyboard again, after the chip.
+    typed(&mut runtime, "Please.");
+    key(&mut runtime, Key::Enter);
+    let Some(Action::Send { message, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime).last());
+    };
+    assert_eq!(message.text, format!("{words}Please."));
+    assert_eq!(written(&runtime), "");
+}
+
+#[test]
+fn the_shortcut_cites_what_is_selected() {
+    let mut runtime = scene("cite");
+    select(&mut runtime, "text:source");
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('l'),
+        mods,
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("citation").is_some());
+    assert!(written(&runtime).starts_with(QUOTE));
+}
+
+#[test]
+fn a_comment_that_is_not_wanted_takes_its_new_chip_with_it() {
+    let mut runtime = scene("cite");
+    runtime.click("message");
+    typed(&mut runtime, "Look");
+    cite(&mut runtime);
+    // Nothing was written about it: Escape takes it out, with the blanks around it.
+    key(&mut runtime, Key::Escape);
+    assert!(runtime.find("citation").is_none());
+    assert_eq!(written(&runtime), "Look");
+
+    cite(&mut runtime);
+    typed(&mut runtime, "Hm");
+    press(&mut runtime, "citation-cancel");
+    press(&mut runtime, "citation-keep");
+    assert!(runtime.find("citation-save").is_some(), "still writing");
+    key(&mut runtime, Key::Escape);
+    press(&mut runtime, "citation-discard");
+    assert_eq!(written(&runtime), "Look");
+}
+
+#[test]
+fn a_press_beside_the_popover_keeps_what_was_written() {
+    let mut runtime = scene("cite-comment");
+    press(&mut runtime, "citation-comment");
+    typed(&mut runtime, "zz");
+    runtime.pointer_down(10.0, 10.0);
+    runtime.pointer_up(10.0, 10.0);
+    settle(&mut runtime);
+    assert!(runtime.find("citation").is_none());
+    let words = written(&runtime);
+    assert!(words.contains("zz"), "{words}");
+}
+
+#[test]
+fn a_draft_keeps_its_quotes_while_another_thread_is_open() {
+    let mut runtime = scene("cite");
+    cite(&mut runtime);
+    typed(&mut runtime, "Kept");
+    let chip = main_of(&runtime).draft.text.to_string();
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t2");
+    });
+    settle(&mut runtime);
+    assert_eq!(written(&runtime), "");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t1");
+    });
+    settle(&mut runtime);
+    // The comment that was open went into its chip.
+    let words = written(&runtime);
+    assert!(words.ends_with("&comment=Kept) "), "{words}");
+    assert_ne!(main_of(&runtime).draft.text.to_string(), words);
+    assert_ne!(chip, "");
+}
+
+#[test]
+fn a_sent_message_shows_what_it_quotes() {
+    let runtime = scene("quoted");
+    assert!(runtime.find("quote-card").is_some());
+}
+
+#[test]
+fn an_answer_is_quoted_to_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    // Once the turn is over the answer is at rest, and with it what is selected of it.
+    until(&mut runtime, "the answer", |runtime| {
+        answered(runtime).is_some() && runtime.find("fork-answer").is_some()
+    });
+    let answer = answered(&runtime).expect("an answer");
+    select(&mut runtime, &format!("text:{answer}"));
+    until(&mut runtime, "the button over it", |runtime| {
+        runtime.find("cite").is_some()
+    });
+    runtime.click("cite");
+    until(&mut runtime, "the comment's field", |runtime| {
+        runtime.find("citation-save").is_some()
+    });
+    typed(&mut runtime, "Sure?");
+    key(&mut runtime, Key::Enter);
+    let words = main_of(&runtime).draft_words();
+    runtime.key(KeyEvent::from(Key::Enter));
+    // The message keeps the link; the agent gets what it stands for.
+    until(&mut runtime, "the quote's answer", |runtime| {
+        said(runtime, answer_of).len() == 2 && said(runtime, message_of).len() == 2
+    });
+    assert_eq!(said(&runtime, message_of)[1], words.trim());
+    let back = &said(&runtime, answer_of)[1];
+    assert!(back.contains("<assistant_citations>"), "{back}");
+    assert!(back.contains("Sure?"), "{back}");
+    assert!(runtime.find("quote-card").is_some());
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+fn said(runtime: &Runtime<App>, one: impl Fn(&Kind) -> Option<String>) -> Vec<String> {
+    let thread = runtime.state.main().and_then(|main| main.thread());
+    let items = thread.iter().flat_map(|thread| thread.items.iter());
+    items.filter_map(|item| one(&item.kind)).collect()
+}
+
+fn message_of(kind: &Kind) -> Option<String> {
+    match kind {
+        Kind::User { text, .. } => Some(text.clone()),
+        _ => None,
+    }
+}
+
+fn answer_of(kind: &Kind) -> Option<String> {
+    match kind {
+        Kind::Assistant {
+            text,
+            streaming: false,
+        } => Some(text.clone()),
+        _ => None,
+    }
+}
+
+/// The id of the first answer, once it is complete and has its message.
+fn answered(runtime: &Runtime<App>) -> Option<String> {
+    let thread = runtime.state.main()?.thread()?;
+    let found = thread.items.iter().find(|item| {
+        let done = matches!(
+            item.kind,
+            Kind::Assistant {
+                streaming: false,
+                ..
+            }
+        );
+        done && item.message.is_some()
+    });
+    found.map(|item| item.id.clone())
+}
