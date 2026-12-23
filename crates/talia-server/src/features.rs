@@ -72,7 +72,7 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_settlement::SettlementFeature),
         Box::new(talia_peers::PeersFeature::default()),
         Box::new(talia_handoff::HandoffFeature),
-        Box::new(talia_feedback::FeedbackFeature),
+        Box::new(talia_feedback::FeedbackFeature::default()),
         Box::new(talia_storage::StorageFeature::from_environment()),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_limit_sources::LimitSourcesFeature),

@@ -86,11 +86,12 @@ Usage: talia [start|serve] [options] [cwd]
     --to <dir>       the new data directory. Default: ~/.talia
     --replace        keep what is in it as a backup, and import over it
 
-  service runs the installed talia as a service of systemd, for your user: it
-  starts with the machine and comes back after a crash. The options are those
-  of `serve`; install again to change them. update installs a package that
-  `scripts/package.sh` made and restarts with it; when that does not start, the
-  version from before runs again. restart takes what is installed.
+  service runs the installed talia as a service of your user, by systemd or on a
+  Mac by launchd: it starts with the machine (on a Mac when you sign in) and
+  comes back after a crash. The options are those of `serve`; install again to
+  change them. update installs a package that `scripts/package.sh` made and
+  restarts with it; when that does not start, the version from before runs
+  again. restart takes what is installed.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.

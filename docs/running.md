@@ -80,7 +80,7 @@ More on the import:
 ## As a service
 
 After the first try, this takes the place of tmux (steps 2, 4 and 6 above): systemd starts talia
-with the machine and again after a crash. It needs Linux with systemd; on a Mac stay with tmux.
+with the machine and again after a crash. On a Mac launchd does it, see [On a Mac](#on-a-mac).
 
 1. **Stop the talia in tmux**: `tmux -L talia attach`, then Ctrl+C. Turns that ran go on in step 2.
 
@@ -140,6 +140,23 @@ such as `CLAUDE_CONFIG_DIR` or `ANTHROPIC_API_KEY`, write it as `NAME=value` int
 run `chmod 600 ~/.talia/service.env`, and `service restart`. `service install` names those that your
 shell has and the file has not. An SSH key that only your laptop's agent holds is not there either:
 `git push` over SSH needs a key on this machine.
+
+### On a Mac
+
+The commands are the same, and the file is `~/Library/LaunchAgents/dev.talialabs.talia.service.plist`.
+What is different:
+
+- talia starts when you sign in to the Mac, not when it is switched on, and ends when you sign out.
+  `service install` needs you signed in at its screen: over SSH alone there is no session to put it in.
+- A talia that cannot start is tried again every few seconds for as long as it takes, also when another talia
+  has its data. `service status` says why; `service stop` ends the trying.
+- `service stop` lasts until you sign in again, or until `service restart`.
+- What the server says before its log is open is in `~/.talia/userdata/logs/service.log`.
+- `service.env` is read by talia itself, with the same rules.
+- `launchctl` has nothing like `systemctl --user edit`: lines of your own in the file go with the next
+  `install` or `up`.
+- `service update` and `scripts/install` need `python3`, which comes with Apple's command line tools
+  (`xcode-select --install`).
 
 ## Updating
 
@@ -339,6 +356,8 @@ in what both work with:
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
+  `talia feedback --kind … --subject … --expected … --actual …` and `talia feedback list` keep
+  and show reports about talia on this machine; nothing is sent.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
   data folder, and `--fix` does it while talia is stopped. `talia environment link <address>
   --pairing-code <code>` (the code from `talia pair` there), `list` and `unlink <id>` manage the
