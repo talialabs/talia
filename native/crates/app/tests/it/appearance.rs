@@ -1002,7 +1002,9 @@ fn the_library_is_read_once_for_each_change_of_it() {
     main.show_theme_results("harbour", found);
     settle(&mut runtime);
     assert!(runtime.find("theme-install-keeper.harbour-night").is_some());
-    let source = runtime.find("theme-source-keeper.harbour-night");
+    let elements = runtime.elements();
+    let source = { elements.iter() }
+        .find(|one| one.key.as_deref() == Some("theme-source-keeper.harbour-night"));
     assert_eq!(
         source.expect("a source").help.as_deref(),
         Some("Opens github.com")
