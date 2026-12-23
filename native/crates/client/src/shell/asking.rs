@@ -146,6 +146,39 @@ pub(crate) fn rolled_up(threads: &HashMap<String, Thread>) -> HashMap<String, As
     found.map(|(id, one)| (id, asking(one))).collect()
 }
 
+/// By each thread above them: the threads whose approvals are answered in it too, the longest
+/// waiting first (`childThreadInputsAtom`, `createChildThreadApprovalsAtom`). Questions are not
+/// among them: the web app answers those where they were asked.
+pub(crate) fn approving(threads: &HashMap<String, Thread>) -> HashMap<String, Vec<String>> {
+    let asks = |thread: &&Thread| {
+        let request = if thread.lineage.side_chat == Some(true) {
+            request_of(thread)
+        } else {
+            request_of_subagent(thread)
+        };
+        request == Some(Request::Approval)
+    };
+    let mut children: Vec<&Thread> = threads.values().filter(asks).collect();
+    children.sort_by_key(|thread| {
+        let asked = thread.pending_runtime_request.as_ref();
+        (asked.and_then(|one| one.created_at.as_deref()), &thread.id)
+    });
+    let mut found: HashMap<String, Vec<String>> = HashMap::new();
+    for child in children {
+        let mut next = child.lineage.parent_thread_id.as_deref();
+        let mut seen = HashSet::from([child.id.as_str()]);
+        while let Some(id) = next.filter(|id| seen.insert(id)) {
+            found
+                .entry(id.to_owned())
+                .or_default()
+                .push(child.id.clone());
+            let above = threads.get(id);
+            next = above.and_then(|above| above.lineage.parent_thread_id.as_deref());
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -231,5 +264,39 @@ mod tests {
             thread("aside", "completed", aside),
         ]);
         assert_eq!(found, [mark("other", "aside", false)]);
+    }
+
+    #[test]
+    fn approvals_are_answered_in_every_thread_above_and_questions_are_not() {
+        let found = approving(
+            &[
+                thread("top", "completed", json!({})),
+                thread(
+                    "middle",
+                    "running",
+                    json!({
+                        "lineage": {"parentThreadId": "top", "relationshipToParent": "subagent"},
+                    }),
+                ),
+                thread("deep", "running", child("middle", "command_approval")),
+                thread("asks", "running", child("top", "user_input")),
+                thread("done", "completed", child("top", "command_approval")),
+                thread(
+                    "aside",
+                    "completed",
+                    json!({
+                        "lineage": {"parentThreadId": "top", "sideChat": true},
+                        "pendingRuntimeRequest":
+                            {"kind": "file_change_approval", "createdAt": "2026-01-01T11:00:00.000Z"},
+                    }),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let under = |id: &str| found.get(id).cloned().unwrap_or_default();
+        assert_eq!(under("top"), ["deep", "aside"]);
+        assert_eq!(under("middle"), ["deep"]);
+        assert_eq!(found.len(), 2);
     }
 }

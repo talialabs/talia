@@ -101,6 +101,7 @@ mod tests {
             loaded: true,
             copied: false,
             removals: 0,
+            approving: Default::default(),
             sequence: Some(7),
         }
     }

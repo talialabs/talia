@@ -41,6 +41,8 @@ pub struct ShellView {
     /// Counts up whenever the archive may have changed: a thread left the list, archived or
     /// deleted, or the whole list came again.
     pub removals: u64,
+    /// By a thread: those under it whose approvals are answered in it too.
+    pub approving: Arc<HashMap<String, Vec<String>>>,
 }
 
 impl ShellView {
@@ -958,6 +960,7 @@ impl ShellFold {
             // As far as everything is known: the server then refuses to delete what was not.
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
+            approving: Arc::new(asking::approving(&self.threads)),
         }
     }
 }

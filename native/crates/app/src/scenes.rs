@@ -512,6 +512,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-approvals", |app| {
+        subagent_scenes::approvals(app, false)
+    }),
+    ("subagent-approvals-dark", |app| {
+        subagent_scenes::approvals(app, true)
+    }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
@@ -900,6 +906,7 @@ fn shell(first: ThreadState) -> ShellView {
         loaded: true,
         copied: false,
         removals: 0,
+        approving: Default::default(),
         sequence: Some(40),
     }
 }

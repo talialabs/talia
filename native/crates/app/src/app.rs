@@ -15,6 +15,7 @@ pub mod browser;
 pub mod browser_extras;
 mod calls;
 pub mod changes;
+mod children;
 pub mod code_blocks;
 pub mod commits;
 pub mod conversation;
@@ -88,6 +89,7 @@ pub mod window_frame;
 pub mod workflows;
 pub mod writing;
 
+pub use children::ChildAsk;
 use notices::Notice;
 use pane::Panes;
 pub use pane::{Pane, PaneId};
@@ -261,6 +263,7 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    children: children::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -391,6 +394,8 @@ pub struct Aside {
     pub call: Option<String>,
     /// Of a message, a made thread or what woke the agent.
     pub events: events_view::Told,
+    /// Of an approval that another thread asks, under this one.
+    pub child: Option<ChildAsk>,
 }
 
 impl PartialEq for Aside {
@@ -408,6 +413,7 @@ impl PartialEq for Aside {
             && self.fork == other.fork
             && self.call == other.call
             && self.events == other.events
+            && self.child == other.child
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -997,6 +1003,7 @@ impl Main {
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            children: children::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),
