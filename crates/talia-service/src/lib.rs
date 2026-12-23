@@ -41,6 +41,10 @@ pub const LAST_MIGRATION: [&str; 2] = ["service", "last-migration"];
 const LOOK: Duration = Duration::from_millis(500);
 const PATIENCE: u32 = 120;
 
+/// How often in a row the manager may not answer meanwhile, on a machine that
+/// has much to do. Each time takes up to 20 seconds.
+const SILENCE: u32 = 30;
+
 /// What agents and their tools read, and people export in a shell.
 const OF_THE_SHELL: &[&str] = &[
     "CLAUDE_CONFIG_DIR",
@@ -708,6 +712,7 @@ impl Service<'_> {
         });
         self.manager.restart().await?;
         let mut first = None;
+        let mut silent = 0;
         for look in 0..patience {
             if look == PATIENCE {
                 (self.around.progress)(
@@ -716,7 +721,16 @@ impl Service<'_> {
                      version before if this one fails.",
                 );
             }
-            let state = self.manager.state().await?;
+            let state = match self.manager.state().await {
+                Err(error) if silent == SILENCE => return Err(error),
+                Err(_) => {
+                    silent += 1;
+                    self.around.clock.sleep(LOOK).await;
+                    continue;
+                }
+                Ok(state) => state,
+            };
+            silent = 0;
             let failed = !state.is_up()
                 || state.sub == "auto-restart"
                 || first.is_some_and(|first| state.pid.is_some_and(|pid| pid != first));

@@ -57,12 +57,14 @@ a tenth of the size free is enough, and at least 1 GiB. Not looked at: btrfs can
 run out of room for metadata first (upstream reads that from sysfs); then the full
 copy is tried.
 
-The newest two copies are kept, not one: a version that fails after one of several
-migrations is started again by systemd and copies again, and with one copy the half
-migrated one would push out the only one from before.
+Two copies are kept, from before the last two updates. A version that fails after one
+of several migrations is started again by systemd and copies again, so nothing is
+removed before all migrations are through, and then, of copies whose threads end at
+the same event, the first stays: that is the one from before the update.
 
-`put_back` is for `talia service update`: the first copy that the failed version made
-takes the place of the database, which stays as `statev2.sqlite.failed-update` (one).
+`put_back` is for `talia service update`: the copy at the migration from before takes
+the place of the database, which stays as `statev2.sqlite.failed-update` (or `-2`,
+…: none is written over). A database behind a link has its copies beside the file.
 Under the ownership lock, and only when SQLite gives the database alone to it. The
 database is there, whole, at each moment: it gets its second name first, then the
 copy is renamed over the first.

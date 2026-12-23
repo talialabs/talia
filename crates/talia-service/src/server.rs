@@ -98,6 +98,24 @@ pub fn record(base_dir: &Path) -> Option<Running> {
     lives.then_some(running)
 }
 
+/// Whether a server of this folder was ready at some time since then, so that
+/// somebody can have used it, whether it runs or not.
+pub fn was_ready(base_dir: &Path, since: &str) -> bool {
+    // One that was killed leaves its record.
+    let text = std::fs::read_to_string(state_dir(base_dir).join("server-runtime.json"));
+    let running = text
+        .ok()
+        .and_then(|text| talia_json::from_str::<Running>(&text).ok());
+    if running.is_some_and(|running| running.started_at.as_str() >= since) {
+        return true;
+    }
+    // One that was stopped does not, but had said it.
+    let tail = tail_of_log(base_dir);
+    tail.lines()
+        .filter_map(|line| line.split_once(' '))
+        .any(|(time, rest)| time >= since && rest.trim_start().starts_with("INFO ready on "))
+}
+
 /// Whether some server has the folder.
 pub fn has_owner(base_dir: &Path) -> Result<bool, Refused> {
     is_owner_lock_held(&state(base_dir)).map_err(|error| {
@@ -116,8 +134,7 @@ pub async fn answers(around: &Around, running: &Running) -> bool {
     matches!(connected, Some(Ok(_)))
 }
 
-/// The last errors in the log, from `since` on if that is given.
-pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
+fn tail_of_log(base_dir: &Path) -> String {
     const TAIL: u64 = 64 * 1024;
     let read = || -> std::io::Result<Vec<u8>> {
         let mut file = std::fs::File::open(log_file(base_dir))?;
@@ -127,8 +144,12 @@ pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
         file.read_to_end(&mut tail)?;
         Ok(tail)
     };
-    let tail = read().unwrap_or_default();
-    let tail = String::from_utf8_lossy(&tail);
+    String::from_utf8_lossy(&read().unwrap_or_default()).into_owned()
+}
+
+/// The last errors in the log, from `since` on if that is given.
+pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
+    let tail = tail_of_log(base_dir);
     let mut errors: Vec<String> = tail
         .lines()
         .filter_map(|line| {

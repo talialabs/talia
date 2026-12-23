@@ -164,6 +164,15 @@ async fn a_version_that_fails_after_it_migrated_leaves_the_database_from_before(
     machine.set("bad-version", "2222222");
     let new = package_with(&machine.home().join("new"), "2222222", HEAD);
 
+    // First the migration itself fails: there is a copy, and nothing has changed.
+    let ready = migrated.join("statev2.sqlite");
+    std::fs::rename(&ready, migrated.join("later")).unwrap();
+    let told = refused(&machine, &new).await;
+    assert!(told.contains("runs again, as before the update."), "{told}");
+    assert!(!told.contains("database"), "{told}");
+    assert_eq!(last_migration(&state).unwrap(), Some(HEAD - 1));
+    std::fs::rename(migrated.join("later"), ready).unwrap();
+
     let refused = refused(&machine, &new).await;
     assert!(
         refused.contains("talia 1111111, web app 1234567 runs again"),
@@ -199,7 +208,10 @@ async fn a_version_that_fails_after_it_migrated_leaves_the_database_from_before(
     holder.kill().unwrap();
     holder.wait().unwrap();
     assert!(
-        refused.contains("could not be put back: Another program has"),
+        refused.contains("could not be put back: Another program has")
+            && refused.contains(&format!(
+                "The one from before is ~/.talia/userdata/statev2.sqlite.before-{HEAD}."
+            )),
         "{refused}"
     );
     assert_eq!(count(&machine, "restart talia.service"), starts + 1);
@@ -220,6 +232,44 @@ while True:
     open(sys.argv[2], "w").close()
     time.sleep(0.05)
 "#;
+
+/// It can have been used: neither the version nor the database goes back.
+#[tokio::test]
+async fn a_version_that_was_ready_is_not_taken_back() {
+    let (machine, new) = machine().await;
+    machine.set("bad-version", "2222222");
+    machine.set(
+        "was-ready",
+        r#"{"version":1,"pid":1,"port":1,"origin":"http://127.0.0.1:1","startedAt":"2999-01-01T00:00:00.000Z"}"#,
+    );
+    let told = refused(&machine, &new).await;
+    assert!(told.contains("nothing was put back"), "{told}");
+    assert_eq!(installed(&machine), "2222222");
+    assert_eq!(count(&machine, "restart talia.service"), 1);
+    assert_eq!(count(&machine, "stop talia.service"), 0);
+    // One that was stopped leaves only its log.
+    machine.set("was-ready", "");
+    machine.log(&["2999-01-01T00:00:00.000Z  INFO ready on http://127.0.0.1:1"]);
+    machine.set("bad-version", "1111111");
+    let old = machine.home().join(".local/share/talia-apps/1111111");
+    let told = refused(&machine, &old).await;
+    assert!(told.contains("nothing was put back"), "{told}");
+}
+
+#[tokio::test]
+async fn a_manager_that_does_not_answer_for_a_while_is_asked_again() {
+    let (machine, new) = machine().await;
+    machine.set("silent-after-restart", "......");
+    let said = machine.run(Command::Update(new)).await.unwrap();
+    assert!(said.starts_with("talia is updated"), "{said}");
+    machine.set("silent-after-restart", &".".repeat(40));
+    let old = machine.home().join(".local/share/talia-apps/1111111");
+    let told = refused(&machine, &old).await;
+    assert!(
+        told.contains("Connection timed out") && told.contains("nothing goes back by itself"),
+        "{told}"
+    );
+}
 
 #[tokio::test]
 async fn a_version_older_than_the_data_is_refused_while_talia_runs() {

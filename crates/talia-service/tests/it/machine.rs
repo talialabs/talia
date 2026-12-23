@@ -19,11 +19,17 @@ here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 if [ -e "$here/no-bus" ]; then echo "Failed to connect to bus: No medium found" >&2; exit 1; fi
 if [ -e "$here/fail-$2" ]; then echo "it is too busy" >&2; exit 1; fi
+if [ "$2 $3" = "show talia.service" ] && [ -s "$here/silent" ]; then
+  # As often as there are signs in the file.
+  left=$(sed 's/.//' "$here/silent"); echo "$left" > "$here/silent"
+  if [ -n "$left" ]; then echo "Connection timed out" >&2; exit 1; fi
+fi
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
   "restart talia.service")
     cp "$here/next" "$here/state"
+    if [ -e "$here/silent-after-restart" ]; then cp "$here/silent-after-restart" "$here/silent"; fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
@@ -32,8 +38,11 @@ case "$2 $3" in
       if [ -d "$here/migrated" ]; then
         state=$(dirname "$(cat "$here/record-at")")
         cp "$state/statev2.sqlite" "$state/statev2.sqlite.before-$(cat "$here/migrated/number")"
-        cp "$here/migrated/statev2.sqlite" "$state/statev2.sqlite"
+        if [ -e "$here/migrated/statev2.sqlite" ]; then
+          cp "$here/migrated/statev2.sqlite" "$state/statev2.sqlite"
+        fi
       fi
+      if [ -e "$here/was-ready" ]; then cat "$here/was-ready" > "$(cat "$here/record-at")"; fi
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
     if [ -s "$here/record" ]; then

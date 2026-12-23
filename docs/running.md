@@ -185,17 +185,18 @@ before stays; older ones are removed unless something runs from them.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
-`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps the newest two. That
-needs one and a half times the database's size free, or it does not start. To go back to the
-copy, with talia stopped:
+`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two
+updates. That needs one and a half times the database's size free, or it does not start. To go back to
+the copy, with talia stopped:
 
     cd ~/.talia/userdata
     mkdir newer
     mv statev2.sqlite* newer/
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
-The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`.
+`service status` names the copies with their age. If the last update was started several times and did not
+finish, there can be several from that time: the lowest number of these is the one from before it. What was
+done since that update is not in the copy; it stays in `newer/`.
 
 ## When something goes wrong
 

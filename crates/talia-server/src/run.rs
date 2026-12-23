@@ -56,6 +56,8 @@ pub enum Error {
          use this data directory. Stop any other server that uses it, then start this one again."
     )]
     OwnershipLost,
+    #[error("Could not write server-runtime.json, which says that the server is ready: {0}")]
+    Publish(std::io::Error),
     #[error(transparent)]
     Folders(#[from] anyhow::Error),
 }
@@ -427,13 +429,16 @@ impl Running {
                 .into_iter()
                 .partition(|(phase, ..)| *phase >= Phase::Background);
             self.start(early).await?;
-            self.stage.send_replace(Stage::Ready(Box::new(routes)));
+            // Before anybody can use it: whoever reads the file has to know then
+            // that this version was in use (`talia service update`).
             let started_at = self.env.now().to_string();
             let owner = self.env.uuids.v4();
             match Published::write(&self.server, self.private_network_only, started_at, owner) {
                 Ok(file) => published = Some(file),
+                Err(error) if self.service => return Err(Error::Publish(error)),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
+            self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
             // Nobody reads a service's output but the system's journal.
             if let Some(pairing) = pairing.filter(|_| !self.service) {
