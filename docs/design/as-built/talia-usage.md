@@ -79,5 +79,5 @@ names for folders of a made-up Windows drive.
   here only a whole answer is reused. A changed OpenCode database is read whole
   again, where upstream keeps each row it parsed.
 - Two requests that ask the same at once both read.
-- Only version 21 of upstream's scan file is read. Its older files (v4 to v20)
-  are ignored: their totals are read from the transcripts that are still there.
+- A scan file of an older version is read as upstream reads it, except that the
+  reader states in it are not checked: a damaged state does not drop its entry.
