@@ -273,7 +273,8 @@ impl Main {
         }
         // A plain remark where one can be made, else a review that only comments.
         let plain = mode == "comment" && pull_talk::can_comment(detail);
-        let head = detail.head_sha.clone();
+        let page = self.pull_page();
+        let head = page.and_then(|page| page.seen_head()).map(str::to_owned);
         let (failed, hint) = if plain {
             (
                 "Could not post the comment",

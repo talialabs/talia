@@ -242,14 +242,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .children(error)
         .child(head.key("pull-head"))
         // By key: each of these appears above the ones below it.
-        .children(page.pushed.then(|| {
-            text("New commits were pushed.")
-                .key("pull-pushed")
-                .font(SMALL)
-                .color(look.waiting)
-                .wrap()
-                .role("status")
-        }))
+        .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .child(checks(look, &detail.checks).key("pull-checks"))
         .child(description.key("pull-description"))
@@ -257,6 +250,37 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
             look, main, page, detail,
         ))
         .children(crate::pull_talk_view::composer(look, main, detail))
+}
+
+/// Says that there are commits a merge or a review does not apply to, and takes them.
+fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
+    let head = page.unseen_head()?.to_owned();
+    let seen = page.seen_head()?;
+    let short = seen.get(..7).unwrap_or(seen);
+    let words = format!("New commits were pushed. A merge or review still applies to {short}.");
+    let key = main.shown_pull()?.key;
+    let load = Button::new("Load new commits")
+        .variant(ButtonVariant::Neutral)
+        .disabled(page.reading || page.merging)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.load_pull_commits(&key, &head);
+            }
+        })
+        .build(&look.kit)
+        .key("pull-load");
+    let words = text(words)
+        .font(SMALL)
+        .color(look.waiting)
+        .wrap()
+        .role("status");
+    Some(
+        col()
+            .key("pull-pushed")
+            .gap(6.0)
+            .child(words)
+            .child(row().child(load)),
+    )
 }
 
 /// Whether it can be merged, and the button that does it.

@@ -59,8 +59,9 @@ pub struct Page {
     pub method: Option<String>,
     /// While the merge button asks to be pressed again.
     pub armed: Option<Armed>,
-    /// The last read found another head than the one before it.
-    pub pushed: bool,
+    /// The head that was first shown: merges and reviews name this one until the user takes
+    /// the newer one.
+    seen_head: Option<String>,
     /// The host took a merge: the next read that answers says where that did not merge it.
     report: bool,
     pub merging: bool,
@@ -75,6 +76,21 @@ pub struct Page {
 }
 
 impl Page {
+    /// The head a merge or a review applies to.
+    #[must_use]
+    pub fn seen_head(&self) -> Option<&str> {
+        let read = || self.detail.as_ref()?.head_sha.as_deref();
+        self.seen_head.as_deref().or_else(read)
+    }
+
+    /// A newer head than the one that applies, of an open one.
+    #[must_use]
+    pub fn unseen_head(&self) -> Option<&str> {
+        let detail = self.detail.as_ref()?;
+        let head = detail.head_sha.as_deref()?;
+        (detail.state == "open" && self.seen_head() != Some(head)).then_some(head)
+    }
+
     /// Whether the merge button is there.
     #[must_use]
     pub fn offers_merge(&self) -> bool {
@@ -530,9 +546,9 @@ impl Main {
             }
         };
         let open = detail.state == "open";
-        let before = page.detail.as_ref().and_then(|one| one.head_sha.as_ref());
-        let head = before.zip(detail.head_sha.as_ref());
-        page.pushed = open && head.is_some_and(|(before, now)| before != now);
+        if page.seen_head.is_none() {
+            page.seen_head.clone_from(&detail.head_sha);
+        }
         let report = std::mem::take(&mut page.report);
         let stacked = detail.may_be_stacked();
         let holds = match &then {
@@ -623,6 +639,18 @@ impl Main {
         }
     }
 
+    /// "Load new commits": from now on merges and reviews apply to `head`.
+    pub fn load_pull_commits(&mut self, page: &str, head: &str) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        if let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) {
+            page.seen_head = Some(head.to_owned());
+            page.armed = None;
+        }
+        self.refresh_pull();
+    }
+
     /// The first press asks, a second one while it asks merges.
     pub fn merge_pull(&mut self, now: Millis) {
         let (Some(shown), Some(method)) = (self.shown_pull(), self.merge_method()) else {
@@ -646,8 +674,8 @@ impl Main {
             return;
         }
         let method = armed.method.clone();
-        let Some(detail) = &page.detail else { return };
-        let Some(head) = detail.head_sha.clone() else {
+        let head = page.seen_head().map(str::to_owned);
+        let (Some(detail), Some(head)) = (&page.detail, head) else {
             return;
         };
         let asked = Asked {

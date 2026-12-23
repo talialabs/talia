@@ -300,3 +300,42 @@ fn return_is_a_new_line_and_only_with_the_command_key_sends() {
     returns(&mut runtime, command());
     assert_eq!(asked(&runtime, "pullRequests.replyToThread").len(), 1);
 }
+
+/// The host is read again and has this head.
+fn pushed(runtime: &mut Runtime<App>, head: &str) {
+    let mut detail = talk_detail();
+    detail["headSha"] = head.into();
+    answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(runtime, "pullRequests.detail", Ok(detail));
+    answered(runtime, "pullRequests.activity", Ok(talk_activity()));
+}
+
+fn approved_head(runtime: &mut Runtime<App>) -> Value {
+    reach(runtime, "pull-mode:approve");
+    reach(runtime, "pull-send");
+    let sent = asked(runtime, "pullRequests.submitReview");
+    sent.last().expect("a review")["expectedHeadSha"].clone()
+}
+
+#[test]
+fn a_head_that_was_not_shown_is_not_approved() {
+    let mut runtime = scene("pull-talk");
+    reach(&mut runtime, "pull-refresh");
+    pushed(&mut runtime, "9999999aaaa");
+    assert!(runtime.find("pull-load").is_some());
+    assert_eq!(approved_head(&mut runtime), "4f1c2ab");
+    // Refused: the page reads again, and a second press still names what was shown.
+    let refused = Refusal {
+        tag: "PullRequestOperationError".to_owned(),
+        text: "The head branch was modified.".to_owned(),
+    };
+    answered(&mut runtime, "pullRequests.submitReview", Err(refused));
+    pushed(&mut runtime, "9999999aaaa");
+    assert_eq!(approved_head(&mut runtime), "4f1c2ab");
+    answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    pushed(&mut runtime, "9999999aaaa");
+    reach(&mut runtime, "pull-load");
+    pushed(&mut runtime, "9999999aaaa");
+    assert!(runtime.find("pull-load").is_none());
+    assert_eq!(approved_head(&mut runtime), "9999999aaaa");
+}
