@@ -42,6 +42,9 @@ What `native/` does with a thread. The layout of the workspace is in
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
   one.
+- A file header of one's own gets no background from rune-kit's `DiffView`,
+  so the lines show through the one that stays at the top. The diff panel and
+  the Code tab put theirs on `diff_panel::on_ground`.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
