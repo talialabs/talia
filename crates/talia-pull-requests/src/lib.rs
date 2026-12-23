@@ -25,6 +25,7 @@ mod forgejo_fj;
 mod forgejo_page;
 pub mod github;
 mod gitlab;
+mod gitlab_checks;
 mod gitlab_page;
 mod guides;
 mod hosted;

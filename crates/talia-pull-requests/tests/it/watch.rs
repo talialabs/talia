@@ -43,6 +43,12 @@ struct Host {
     asked: Mutex<Vec<Option<String>>>,
     /// A Forgejo, which sends no change events.
     forge: AtomicBool,
+    /// A GitLab, which sends none either.
+    gitlab: AtomicBool,
+    /// It cannot say what moved.
+    blind: AtomicBool,
+    /// Its fingerprint tells of all a detail read would.
+    covers: AtomicBool,
     /// The reads of the checks alone.
     check_reads: AtomicU32,
     /// The times open views were told to read again.
@@ -56,9 +62,10 @@ struct Host {
 impl Host {
     fn set(&self, number: u64, state: &str, checks: &str) {
         let merged = (state == "merged").then_some(AT);
-        let provider = match self.forge.load(Ordering::SeqCst) {
-            true => "forgejo",
-            false => "github",
+        let provider = match () {
+            () if self.forge.load(Ordering::SeqCst) => "forgejo",
+            () if self.gitlab.load(Ordering::SeqCst) => "gitlab",
+            () => "github",
         };
         let detail = json!({
             "provider": provider, "number": number, "title": "Watched", "state": state,
@@ -124,10 +131,15 @@ impl WatchHost for Host {
 
     async fn fingerprint(&self, _reference: &Value) -> Result<Option<Fingerprint>, ReadFailure> {
         self.up()?;
+        // A Forgejo never says.
+        if self.blind.load(Ordering::SeqCst) || self.forge.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
         let version = self.version.load(Ordering::SeqCst).to_string();
         Ok(Some(Fingerprint {
             status: version.clone(),
             remarks: version,
+            covers_detail: self.covers.load(Ordering::SeqCst),
         }))
     }
 
@@ -171,7 +183,9 @@ async fn until(done: impl Fn() -> bool) {
 }
 
 /// One thread, stored, and the engine that changes it.
-struct Server {
+pub struct Server {
+    /// Where the linked pull requests are.
+    on: (&'static str, &'static str),
     records: Mutex<ThreadRecords>,
     env: Env,
     /// The text of every message the thread was sent.
@@ -201,11 +215,15 @@ impl CommandHandler for Messages {
 
 impl Server {
     fn new(numbers: &[u64]) -> Arc<Self> {
+        Self::on("github.com", "acme/app", numbers)
+    }
+
+    pub fn on(host: &'static str, repository: &'static str, numbers: &[u64]) -> Arc<Self> {
         let links: Vec<Value> = numbers
             .iter()
             .map(|&number| {
                 json!({
-                    "host": "github.com", "repository": "acme/app", "number": number,
+                    "host": host, "repository": repository, "number": number,
                     "url": url(number), "source": "manual", "linkedAt": AT,
                 })
             })
@@ -227,6 +245,7 @@ impl Server {
         let mut table = CommandTable::default();
         table.insert("message.dispatch", Arc::new(Messages(Arc::clone(&told))));
         Arc::new(Self {
+            on: (host, repository),
             records: Mutex::new(ThreadRecords::of(serde_json::from_value(thread).unwrap())),
             env: Env {
                 clock: Arc::new(ManualClock::at(NOW)),
@@ -252,10 +271,10 @@ impl Server {
     }
 
     /// Asks for a watch, as the tool does.
-    async fn watch(&self, number: u64) {
+    pub async fn watch(&self, number: u64) {
         let command: ClientCommand = serde_json::from_value(json!({
             "type": "thread.pull-request.watch", "commandId": format!("watch-{number}"),
-            "threadId": "thread-1", "host": "github.com", "repository": "acme/app",
+            "threadId": "thread-1", "host": self.on.0, "repository": self.on.1,
             "number": number, "watching": true, "checksPending": true,
         }))
         .unwrap();
@@ -272,8 +291,13 @@ impl Server {
             .collect()
     }
 
-    fn told(&self) -> Vec<String> {
+    pub fn told(&self) -> Vec<String> {
         self.told.lock().unwrap().clone()
+    }
+
+    /// A watcher of these threads that reads `host`.
+    pub fn over(self: &Arc<Self>, host: Arc<dyn WatchHost>) -> Watcher {
+        Watcher::new(host, self.clone(), self.clone(), self.env.clone())
     }
 
     fn watcher(self: &Arc<Self>, host: &Arc<Host>) -> Watcher {
@@ -356,6 +380,47 @@ async fn running_checks_are_read_between_sweeps_where_no_event_tells_of_them() {
         watcher.checks().await;
         watcher.checks().await;
         assert_eq!(host.check_reads.load(Ordering::SeqCst), asked);
+    }
+}
+
+#[tokio::test]
+async fn a_gitlab_pipeline_is_followed_by_its_fingerprint_between_sweeps() {
+    for blind in [false, true] {
+        let server = Server::new(&[7]);
+        let host = Arc::new(Host::default());
+        host.gitlab.store(true, Ordering::SeqCst);
+        host.blind.store(blind, Ordering::SeqCst);
+        host.set(7, "open", "pending");
+        server.watch(7).await;
+        let watcher = server.watcher(&host);
+        watcher.sweep().await;
+        watcher.checks().await;
+        assert_eq!(server.told(), Vec::<String>::new());
+
+        host.set(7, "open", "failure");
+        watcher.checks().await;
+        assert_eq!(server.told().len(), 1);
+        // The checks alone are read only where no fingerprint says.
+        let asked = host.check_reads.load(Ordering::SeqCst);
+        assert_eq!(asked, if blind { 2 } else { 0 });
+    }
+}
+
+#[tokio::test]
+async fn running_checks_are_not_reread_while_a_fingerprint_that_covers_them_stands() {
+    for covers in [true, false] {
+        let server = Server::new(&[7]);
+        let host = Arc::new(Host::default());
+        host.covers.store(covers, Ordering::SeqCst);
+        host.set(7, "open", "pending");
+        server.watch(7).await;
+        let watcher = server.watcher(&host);
+        watcher.sweep().await;
+        // The checks move and the fingerprint does not.
+        host.set(7, "open", "failure");
+        host.version.store(1, Ordering::SeqCst);
+        watcher.sweep().await;
+        assert_eq!(server.told().len(), usize::from(!covers));
     }
 }
 

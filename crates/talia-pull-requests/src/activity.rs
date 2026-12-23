@@ -109,8 +109,12 @@ impl Listing {
     }
 
     /// A pull request's `state` and `checks` read alone, for the watch of a
-    /// host that sends no change events: Forgejo is the one with checks.
-    pub(crate) async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
+    /// host that sends no change events: GitLab and Forgejo.
+    pub async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.gitlab_checks(glab, &repository, number).await;
+        }
         let Some((gt, repository)) = self.on_forgejo(input).await else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
