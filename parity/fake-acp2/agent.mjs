@@ -7,6 +7,7 @@
 //   PARITY WAKE       after the reply it goes on by itself
 //   PARITY CHILD      a subagent in a session of its own, which works on after
 //                     the reply and asks for a turn again
+//   PARITY TASKS      Claude's own way with subagents: `Agent` and `Task` calls
 import { createInterface } from "node:readline";
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -17,7 +18,16 @@ let turns = 0;
 async function prompt(sessionId, content) {
   const turn = ++turns;
   const text = content.map((block) => block.text ?? "").join("\n");
-  const update = (value) => send({ method: "session/update", params: { sessionId, update: value } });
+  // Each on its own, a little apart: what a server makes of updates that come
+  // together depends on how they arrive.
+  let written = Promise.resolve();
+  const write = (session, value) => {
+    written = written.then(async () => {
+      send({ method: "session/update", params: { sessionId: session, update: value } });
+      await later(120);
+    });
+  };
+  const update = (value) => write(sessionId, value);
   const say = (words, messageId) =>
     update({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text: words } });
   const idle = (more = {}) =>
@@ -26,10 +36,33 @@ async function prompt(sessionId, content) {
   update({ sessionUpdate: "state_update", state: "running" });
   await later(100);
 
-  if (text.includes("PARITY CHILD")) {
+  if (text.includes("PARITY TASKS")) {
+    const call = (toolCallId, more) => update({ sessionUpdate: "tool_call_update", toolCallId, ...more });
+    // The call is told of before its input is.
+    call("task-1", { name: "Agent", kind: "think", title: "Task", status: "pending" });
+    await later(100);
+    call("task-1", {
+      status: "in_progress",
+      rawInput: { prompt: "Count the files.", description: "Count files" },
+    });
+    await later(100);
+    call("task-1", {
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "Twelve." } }],
+    });
+    call("task-2", { name: "Task", kind: "think", title: "Task", status: "pending" });
+    call("task-2", {
+      status: "completed",
+      rawInput: { prompt: "Watch the build.", model: "haiku", run_in_background: true },
+    });
+    // One whose input never comes is a call like any other.
+    call("task-3", { name: "Agent", kind: "think", title: "Task", status: "pending" });
+    call("task-3", { status: "failed" });
+    say("Both are on their way.", `m${turn}`);
+    idle();
+  } else if (text.includes("PARITY CHILD")) {
     const child = "parity-child";
-    const childUpdate = (value) =>
-      send({ method: "session/update", params: { sessionId: child, update: value } });
+    const childUpdate = (value) => write(child, value);
     const state = (more) =>
       update({ sessionUpdate: "subagent_update", sessionId: child, state: more });
     const delegated = {

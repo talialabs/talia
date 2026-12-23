@@ -8,7 +8,7 @@ use talia_provider::AdapterEvent;
 use super::State;
 use super::emit::Emit;
 use super::turn::{Ending, Turn};
-use crate::flavor::{SubagentEnd, SubagentStatus};
+use crate::flavor::{SubagentEnd, SubagentReport, SubagentStatus};
 use crate::update::Update;
 
 impl State {
@@ -27,6 +27,8 @@ impl State {
             let children = &self.work.children;
             working.retain(|it| !it.session().is_some_and(|session| children.knows(session)));
             self.carried.extend(working);
+            // The next turn counts them as its own.
+            self.work.children.left_working |= !self.carried.is_empty();
             return;
         }
         turn.settle_subagents(emit, ending);
@@ -55,6 +57,23 @@ impl State {
             out,
         };
         self.close_carried(&mut emit, SubagentStatus::Interrupted);
+    }
+
+    /// Whether the call of `report` is that of a kept subagent, which it then
+    /// speaks of.
+    pub(super) fn carried_by_call(&mut self, report: &SubagentReport, emit: &mut Emit<'_>) -> bool {
+        let known = self.carried.iter().position(|it| it.task() == report.task);
+        let Some(at) = known else {
+            return false;
+        };
+        if !matches!(
+            report.status,
+            SubagentStatus::Running | SubagentStatus::Pending
+        ) {
+            let mut subagent = self.carried.remove(at);
+            subagent.over(emit, report.status, report.result.clone());
+        }
+        true
     }
 
     /// The agent says that a subagent is over.

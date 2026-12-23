@@ -246,12 +246,21 @@ impl State {
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
                 let previous = turn.tools.get(&call.id).map(|known| known.status);
+                let reads = !flavor.subagents_need_work_state() || state.work.follows;
+                // A call can tell of a subagent that was left at work.
+                if reads
+                    && !state.carried.is_empty()
+                    && let Some(report) = flavor.subagent(&call)
+                    && state.carried_by_call(&report, emit)
+                {
+                    return false;
+                }
                 turn.tool(
                     emit,
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
-                    |call| flavor.subagent(call),
+                    |call| reads.then(|| flavor.subagent(call)).flatten(),
                     &mut usage,
                 );
                 state

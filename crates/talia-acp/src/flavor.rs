@@ -617,6 +617,11 @@ pub trait Flavor: Send + Sync {
     fn subagent(&self, _call: &ToolCall) -> Option<SubagentReport> {
         None
     }
+    /// Whether the calls that are subagents are read only of an agent that
+    /// says its work (`isProvisionalSubagentTool`).
+    fn subagents_need_work_state(&self) -> bool {
+        false
+    }
     /// Whether the agent keeps records of its subagents that their threads
     /// are written from.
     fn follows_subagents(&self) -> bool {

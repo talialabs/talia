@@ -71,6 +71,10 @@ impl Subagent {
         self.report.session.as_deref()
     }
 
+    pub(super) fn task(&self) -> &str {
+        &self.report.task
+    }
+
     pub(super) fn is_working(&self) -> bool {
         !is_over(self.report.status)
     }

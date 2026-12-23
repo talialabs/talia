@@ -55,6 +55,13 @@ and what it stands on. What is special about one agent is a `Flavor`:
   upstream reports an error and leaves it). Its terminals (`session/terminals.rs`) are
   shown as the calls that name them, and those it runs behind its turns are listed on
   the thread. Parity: `85-acp-v2-work`, with `parity/fake-acp2`.
+- Such an agent's subagents that are sessions of their own (`subagent_update` and
+  `session_message`, `session/children.rs`): a card with a thread, which works on when the
+  turn completes and is taken over by a later turn that gives it more. Claude over ACP is
+  asked for version 2 (`CLAUDE_AGENT_ACP_EXPERIMENTAL_V2`) and its `Agent`/`Task` calls
+  are subagents (`talia-acp-registry/src/claude.rs`, compared with upstream's
+  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream: a turn that fails ends the
+  subagents it started, where upstream lets those of such sessions go on.
 - A command that a reply leaves running is listed on its thread
   (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
   started, or that turn never runs, or it has said nothing for 30 min. It keeps the
@@ -108,15 +115,9 @@ shown.
 - Of work after the prompt, what only other agents than `agy` have: monitors and
   background tasks named by the agent.
 - **Subagents**: what one says and calls in its own session is read in its thread
-  only while a turn that knows it runs; what arrives before the call that names it
-  is dropped. Of the agents from the registry only Copilot's subagents are read
-  (`talia-acp-registry/src/copilot.rs`). Missing:
-  - ACP's standard `subagent_update` and `session_message` (version 2,
-    `subagentSessions.ts`). It is all upstream has for Droid, OMP, OpenCode and
-    other agents: none of them names subagents its own way.
-  - Claude (`claudeAcp.ts`, the `Agent`/`Task` calls). Upstream reads them only of
-    a version 2 session, which it asks for with `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=1`.
-    Talia does not set it.
+  only while a turn that knows it runs (a child session of version 2 also between turns,
+  once a turn has claimed it). Of an agent of version 1, what arrives before the call that
+  names it is dropped. Missing:
   - Devin (`extractDevinSubagentUpdate`).
   - Kiro's subagents go idle at the end of a turn, where upstream leaves them
     running.

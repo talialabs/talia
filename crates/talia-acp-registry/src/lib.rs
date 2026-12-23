@@ -9,6 +9,7 @@ pub mod accounts;
 pub mod agents;
 pub mod binaries;
 pub mod catalog;
+pub mod claude;
 pub mod command;
 pub mod configuration;
 pub mod copilot;
