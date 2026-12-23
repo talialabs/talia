@@ -47,6 +47,7 @@ pub mod device_settings;
 pub mod device_settings_clouds;
 pub mod devices;
 pub mod dictation;
+pub mod directives;
 pub mod emoji;
 pub mod events;
 pub mod favicons;

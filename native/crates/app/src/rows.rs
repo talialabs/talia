@@ -434,8 +434,10 @@ pub fn action_button(
 pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
+    // Codex's citations and follow-ups are written out first.
+    let directed = talia_native_client::directives::shown(words);
     // What is played stands under the answer, not in its words.
-    let mut written = talia_native_client::pictures::without_players(words);
+    let mut written = talia_native_client::pictures::without_players(&directed);
     // Footnotes are written as numbers, and their notes after the words.
     let mut notes = None;
     if let Some(footnoted) = talia_native_client::footnotes::footnoted(&written) {
@@ -583,7 +585,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
             look.hover,
             "copy-answer",
             "Copy answer",
-            words,
+            &talia_native_client::directives::shown(words),
         ))
         .children((shown.aside.fork).map(|busy| forks_view::button(look, &item.id, busy)))
         .children(at.map(|at| {
