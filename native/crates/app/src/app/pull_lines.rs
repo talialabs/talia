@@ -72,7 +72,7 @@ pub struct Orphans {
     pub held: Vec<Held>,
 }
 
-fn hunks(patch: &FileDiff) -> Vec<Hunk> {
+pub(super) fn hunks(patch: &FileDiff) -> Vec<Hunk> {
     let change = |kind| match kind {
         LineKind::Context => Change::Context,
         LineKind::Added => Change::Added,
@@ -172,8 +172,8 @@ impl Main {
     }
 
     /// The patch of a file as the host sent it, which a view without white space differs from.
-    fn pull_source(&self, path: &str) -> Option<FileDiff> {
-        let code = self.pull_code()?;
+    pub(super) fn pull_source_of(&self, key: &str, path: &str) -> Option<FileDiff> {
+        let code = self.pull_code.code.get(key)?;
         if let Some(Withheld::Read(whole)) = code.withheld(path) {
             return Some((**whole).clone());
         }
@@ -199,7 +199,7 @@ impl Main {
             return;
         };
         let (path, old_path) = (file.path.clone(), file.old_path.clone());
-        let found = self.pull_source(&path).and_then(|source| {
+        let found = self.pull_source_of(&key, &path).and_then(|source| {
             comments::anchor(&hunks(&source), spot(lines.start), spot(lines.end), ranged)
         });
         let Some((position, start)) = found else {
