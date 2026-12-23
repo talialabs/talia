@@ -8,12 +8,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
-use talia_contracts::OrchestrationV2RunStatus as RunStatus;
+use talia_contracts::{
+    OrchestrationV2RunStatus as RunStatus, OrchestrationV2TurnItemStatus as ItemStatus,
+};
 use talia_git::{GitDriver, WorktreeSettings};
 use talia_kernel::{
-    DispatchError, DispatchOptions, Dispatcher, ThreadWorktrees, WorktreeHandoff, WorktreeToolError,
+    DispatchError, DispatchOptions, Dispatcher, RecordFilter, ThreadWorktrees, WorktreeHandoff,
+    WorktreeToolError,
 };
-use talia_model::{ClientCommand, Command, EventBody, ProjectId, ThreadId};
+use talia_model::{
+    ClientCommand, Command, EventBody, ProjectId, RecordField, RunId, ThreadId, TurnItem,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::Shared;
@@ -21,6 +26,7 @@ use crate::handoff::{
     HandoffHost, HandoffProject, HandoffThread, Setup, handoff_in, load_project, load_thread,
 };
 use crate::launches::SetupOf;
+use crate::places;
 use crate::records;
 use crate::scripts;
 
@@ -173,6 +179,25 @@ impl HandoffHost for Worktrees {
                 Setup::Failed(error.to_string())
             }
         }
+    }
+
+    async fn threads_in(&self, path: &str) -> Result<Vec<String>, String> {
+        let found = places::threads_in(&self.shared.get().store, path).await;
+        found.map_err(|error| error.to_string())
+    }
+
+    async fn stop_reached(&self, thread_id: &ThreadId, run: &RunId) -> Result<bool, String> {
+        let reads = self.shared.get().reads.get().ok_or("no threads to read")?;
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["run_interrupt_request"]),
+            turn_item_run_id: Some(run.clone()),
+            ..RecordFilter::default()
+        };
+        let found = reads.thread_records(thread_id, &[RecordField::TurnItems], filter);
+        let found = found.await.map_err(|error| error.to_string())?;
+        Ok(found.turn_items.iter().any(|item| {
+            matches!(item, TurnItem::RunInterruptRequest(mark) if mark.status != ItemStatus::Cancelled)
+        }))
     }
 
     fn refresh(&self, worktree: &str) {

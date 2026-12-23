@@ -6,6 +6,7 @@
 //! be moved into it.
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
@@ -16,11 +17,14 @@ use talia_git::{
     WorktreeSettings,
 };
 use talia_kernel::{WorktreeHandoff, WorktreeToolError};
-use talia_model::{ProjectId, ThreadId};
+use talia_model::{ProjectId, RunId, ThreadId};
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::Services;
-use crate::tasks::{Asker, Created, Creation, Plan, left_out_detail, require_some_repository};
+use crate::tasks::{
+    Asker, Created, Creation, Plan, left_out_detail, noting_branch, require_some_repository,
+    still_at,
+};
 use crate::worktree_base;
 
 /// The calling thread as it is stored.
@@ -61,6 +65,10 @@ pub trait HandoffHost: Send + Sync {
     /// reads.
     async fn bind(&self, command: Value, message_id: &str) -> Result<Option<&'static str>, String>;
     async fn set_up(&self, thread_id: &ThreadId, project_id: &ProjectId, worktree: &str) -> Setup;
+    /// The threads, this one among them, that work in `path` or below it.
+    async fn threads_in(&self, path: &str) -> Result<Vec<String>, String>;
+    /// Whether a stop of the run was asked for (`hasRunInterruptRequest`).
+    async fn stop_reached(&self, thread_id: &ThreadId, run: &RunId) -> Result<bool, String>;
     /// Reads the new folder's status, without waiting.
     fn refresh(&self, worktree: &str);
 }
@@ -241,6 +249,8 @@ struct Made {
     left_out: Option<String>,
     /// The task folder, to take back with it.
     folder: Option<Created>,
+    /// Where git started the branch of a single worktree, when this move made it.
+    started_at: Option<String>,
 }
 
 /// The task folder that a worktree of the project is, with every repository:
@@ -274,8 +284,9 @@ async fn single(
     };
     let creating = git.with_cancel(cancel.clone());
     let creating = git_for(host, &creating, &request.thread_id).await;
+    let at = creating.resolve_commit(&wanted.cwd, &wanted.ref_name).await;
     let claimed = Claimed::default();
-    let progress: WorktreeProgress = {
+    let noted: WorktreeProgress = {
         let claimed = Arc::clone(&claimed);
         Arc::new(move |event| {
             if let WorktreeEvent::Claimed(path) = event {
@@ -283,7 +294,9 @@ async fn single(
             }
         })
     };
+    let (progress, branched) = noting_branch(Some(noted));
     let made = worktree_base::create_worktree(&creating, &wanted, &settings, Some(&progress)).await;
+    let started_at = at.ok().filter(|_| branched.load(Ordering::Relaxed));
     if made.is_err() && cancel.is_cancelled() {
         // Git takes back what it was still making, not a worktree that was
         // already there when the cancel came: in its submodules.
@@ -294,7 +307,8 @@ async fn single(
         if let Some(path) = claimed {
             let git = git_for(host, git, &request.thread_id).await;
             let root = Path::new(&project.workspace_root);
-            remove(&git, root, &path, &request.branch).await;
+            let branch = (request.branch.as_str(), started_at.as_deref());
+            remove(host, &git, root, &path, branch).await;
         }
     }
     let made = made.map_err(failed("Unable to create the worktree"))?;
@@ -304,6 +318,7 @@ async fn single(
         from_origin: base.from_origin,
         left_out: None,
         folder: None,
+        started_at,
     })
 }
 
@@ -349,6 +364,7 @@ async fn task_folder(
         from_origin,
         left_out: left_out_detail(&created.skipped),
         folder: Some(created),
+        started_at: None,
     })
 }
 
@@ -363,6 +379,9 @@ async fn take_back(
 ) {
     match (folders, &made.folder) {
         (Some(folders), Some(created)) => {
+            if in_use(host, &created.folder.root).await {
+                return;
+            }
             let hooks = host.may_run_project_commands(&request.thread_id).await;
             let asker = Some(&asker_of(request));
             let (folder, branch) = (&created.folder, &created.branch);
@@ -373,7 +392,8 @@ async fn take_back(
         _ => {
             let git = git_for(host, git, &request.thread_id).await;
             let root = Path::new(&project.workspace_root);
-            remove(&git, root, &made.path, &made.branch).await;
+            let branch = (made.branch.as_str(), made.started_at.as_deref());
+            remove(host, &git, root, &made.path, branch).await;
         }
     }
 }
@@ -497,7 +517,15 @@ async fn bind(
         )));
     }
     // The last look: moving the thread ends the session, and with it the call.
-    if cancel.is_cancelled() {
+    // A Stop is recorded before the call is dropped.
+    let stopped = match &request.resume_run_id {
+        Some(run) => host
+            .stop_reached(thread_id, run)
+            .await
+            .map_err(failed("Unable to see whether the run was stopped"))?,
+        None => false,
+    };
+    if stopped || cancel.is_cancelled() {
         return Err(refused("operation_failed", "The handoff was cancelled."));
     }
     let mut command = json!({
@@ -525,19 +553,54 @@ async fn bind(
     })
 }
 
-/// Takes back a worktree that no thread was moved into, and its branch.
-async fn remove(git: &GitDriver, root: &Path, worktree: &str, branch: &str) {
+/// Whether a thread works in `path`, this one included: it may have been moved
+/// there by a command that then failed, or another came while git worked. In
+/// doubt it does.
+async fn in_use(host: &dyn HandoffHost, path: &str) -> bool {
+    match host.threads_in(path).await {
+        Ok(threads) if threads.is_empty() => false,
+        Ok(_) => {
+            tracing::warn!(
+                path,
+                "kept the worktree of a failed handoff: a thread uses it"
+            );
+            true
+        }
+        Err(error) => {
+            tracing::warn!(%error, path, "kept the worktree of a failed handoff");
+            true
+        }
+    }
+}
+
+/// Takes back a worktree that no thread was moved into, and its `branch`: that
+/// only when this move made it, at the commit it still points to.
+async fn remove(
+    host: &dyn HandoffHost,
+    git: &GitDriver,
+    root: &Path,
+    worktree: &str,
+    (branch, started_at): (&str, Option<&str>),
+) {
     let request = RemoveWorktree {
         cwd: root.into(),
         path: worktree.into(),
         force: true,
         allow_untracked: false,
     };
+    // Asked right before the removal.
+    if in_use(host, worktree).await {
+        return;
+    }
     if let Err(error) = git.remove_worktree(&request).await {
         tracing::warn!(%error, worktree, "could not remove the worktree of a failed handoff");
         return;
     }
-    if let Err(error) = git.delete_local_branch(root, branch, true).await {
+    // Asked last: what moved on since holds commits, maybe in no other place.
+    let Some(started_at) = started_at else { return };
+    if still_at(git, &root.to_string_lossy(), branch, started_at).await
+        && let Err(error) = git.delete_local_branch(root, branch, true).await
+    {
         tracing::warn!(%error, branch, "could not delete the branch of a failed handoff");
     }
 }

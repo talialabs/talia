@@ -759,7 +759,7 @@ impl Services {
 }
 
 /// Whether `branch` still points at `commit`: nobody has committed to it.
-pub(super) async fn still_at(
+pub(crate) async fn still_at(
     git: &GitDriver,
     repository: &str,
     branch: &str,
@@ -779,7 +779,7 @@ pub(super) async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBu
 
 /// Progress that notes when git has made the branch, and passes all on to
 /// `then`.
-pub(super) fn noting_branch(then: Option<WorktreeProgress>) -> (WorktreeProgress, Arc<AtomicBool>) {
+pub(crate) fn noting_branch(then: Option<WorktreeProgress>) -> (WorktreeProgress, Arc<AtomicBool>) {
     let branched = Arc::new(AtomicBool::new(false));
     let noted = Arc::clone(&branched);
     let progress: WorktreeProgress = Arc::new(move |event| {

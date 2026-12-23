@@ -7,12 +7,12 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_git::{Env, GitDriver, GitSettings, WorktreeSettings};
 use talia_kernel::WorktreeHandoff;
-use talia_model::{ProjectId, ThreadId};
+use talia_model::{ProjectId, RunId, ThreadId};
 use talia_prims::UuidSource;
 use talia_vcs::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
 use tokio_util::sync::CancellationToken;
@@ -94,11 +94,30 @@ impl HandoffHost for Stubs {
         _message_id: &str,
     ) -> Result<Option<&'static str>, String> {
         let follows = !command["continuation"].is_null();
+        if let Some(line) = self.case["whileBinding"].as_str() {
+            let worktree = command["worktreePath"].as_str().expect("a path");
+            let ran = Command::new("sh")
+                .args(["-c", line])
+                .current_dir(worktree)
+                .env_clear()
+                .envs(environment(&self.root.join("home")))
+                .status();
+            assert!(ran.is_ok_and(|status| status.success()), "{line}");
+        }
         *self.command.lock().expect("the lock") = command;
         match self.case["refuses"].as_str() {
             Some(reason) => Err(reason.to_owned()),
             None => Ok(follows.then_some("queued")),
         }
+    }
+
+    async fn threads_in(&self, _: &str) -> Result<Vec<String>, String> {
+        let users = self.case["users"].as_array().into_iter().flatten();
+        Ok(users.filter_map(Value::as_str).map(str::to_owned).collect())
+    }
+
+    async fn stop_reached(&self, _: &ThreadId, _: &RunId) -> Result<bool, String> {
+        Ok(self.case["stopped"] == true)
     }
 
     async fn set_up(&self, _: &ThreadId, _: &ProjectId, _: &str) -> Setup {
@@ -233,23 +252,27 @@ async fn a_handoff_answers_and_leaves_what_upstream_does() -> Result<()> {
     Ok(())
 }
 
-/// A worktree that is there is not git's to take back any more: the handoff
-/// removes it, whether the cancel comes in its submodules or just before the
-/// thread would be moved.
-#[tokio::test]
-async fn a_cancelled_handoff_takes_back_the_worktree_it_made() -> Result<()> {
-    let prelude = json!([
+fn prelude() -> Value {
+    json!([
         "git init -q -b main",
         "printf 'one\\n' > a.txt",
         "git add a.txt",
         "git commit -qm one"
-    ]);
-    let snapshot = json!([
+    ])
+}
+
+/// The branches, and how many worktrees there are.
+fn left() -> Value {
+    json!([
         "git for-each-ref refs/heads --format='%(refname:short)'",
         "git worktree list --porcelain | grep -c '^worktree '"
-    ]);
-    let all = json!({ "prelude": prelude, "snapshot": snapshot });
-    let submodule = json!([
+    ])
+}
+
+/// A submodule whose checkout in a new worktree says so on a pipe and then takes
+/// a while: the worktree is there, and can be cancelled.
+fn submodule() -> Value {
+    json!([
         "git config --global protocol.file.allow always",
         "git init -q -b main ../lib && git -C ../lib commit -q --allow-empty -m lib",
         "git submodule --quiet add \"$(cd ../lib && pwd)\" sub && git commit -qm sub",
@@ -257,16 +280,58 @@ async fn a_cancelled_handoff_takes_back_the_worktree_it_made() -> Result<()> {
         "printf '#!/bin/sh\\ncase \"$PWD\" in */worktrees/*/sub) echo > %s; exec sleep 5;; esac\\n' \"$(cd .. && pwd)/at\" > ../hooks/post-checkout",
         "chmod +x ../hooks/post-checkout",
         "git config --global core.hooksPath \"$(cd .. && pwd)/hooks\""
-    ]);
-    for (when, setup) in [
-        ("cancelledInASubmodule", submodule),
-        ("cancelledAtTheEnd", json!([])),
-    ] {
-        let case = json!({ when: true, "input": { "branch": "wanted" }, "setup": setup });
-        let (found, _) = run(&all, &case).await?;
-        assert!(found["answer"]["error"].is_object(), "{when}: {found}");
-        assert!(found["command"].is_null(), "{when}: {found}");
-        assert_eq!(found["after"], "main\n1\n", "{when}: {found}");
+    ])
+}
+
+/// What a handoff that does not move the thread leaves, when `case` says how.
+async fn ends(case: Value) -> Result<String> {
+    let all = json!({ "prelude": prelude(), "snapshot": left() });
+    let (found, _) = run(&all, &case).await?;
+    assert!(found["answer"]["error"].is_object(), "{case}: {found}");
+    Ok(found["after"].as_str().context("what is left")?.to_owned())
+}
+
+/// A worktree that is there is not git's to take back any more: the handoff
+/// removes it, whether the cancel comes in its submodules or just before the
+/// thread would be moved. A Stop that is only recorded stops the move too.
+#[tokio::test]
+async fn a_cancelled_handoff_takes_back_the_worktree_it_made() -> Result<()> {
+    let input = json!({ "branch": "wanted" });
+    let cases = [
+        json!({ "cancelledInASubmodule": true, "input": input, "setup": submodule() }),
+        json!({ "cancelledAtTheEnd": true, "input": input }),
+        json!({ "stopped": true, "run": "run:1", "input": input }),
+    ];
+    for case in cases {
+        assert_eq!(ends(case.clone()).await?, "main\n1\n", "{case}");
     }
+    Ok(())
+}
+
+/// Another thread may start in a worktree as soon as it is there, and a command
+/// that fails after it was committed leaves this one in it.
+#[tokio::test]
+async fn a_worktree_that_a_thread_uses_is_not_taken_back() -> Result<()> {
+    let input = json!({ "branch": "wanted" });
+    let other = json!(["thread:other"]);
+    let cases = [
+        json!({ "cancelledInASubmodule": true, "users": other, "input": input, "setup": submodule() }),
+        json!({ "cancelledAtTheEnd": true, "users": other, "input": input }),
+        json!({ "refuses": "after the commit", "users": ["thread:handoff"], "input": input }),
+    ];
+    for case in cases {
+        assert_eq!(ends(case.clone()).await?, "main\nwanted\n2\n", "{case}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_branch_that_moved_stays() -> Result<()> {
+    let case = json!({
+        "refuses": "no",
+        "whileBinding": "git commit -q --allow-empty -m theirs",
+        "input": { "branch": "wanted" },
+    });
+    assert_eq!(ends(case).await?, "main\nwanted\n1\n");
     Ok(())
 }
