@@ -1,8 +1,6 @@
 //! `talia browser open` (`cli/browser.ts`): a link opens in the browser of the
 //! thread whose terminal runs this, or else in this machine's browser. It is
 //! what `$BROWSER` can name, so it prints the URL and succeeds either way.
-//!
-//! `browser setup` is not here.
 
 use std::os::unix::process::CommandExt as _;
 use std::process::{Command, Stdio};

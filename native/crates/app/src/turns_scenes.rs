@@ -67,3 +67,39 @@ pub(crate) fn plan_save(app: &mut App) {
         }
     }
 }
+
+/// A context compacted, one that could not be, and one under way.
+pub(crate) fn compact(app: &mut App, dark: bool) {
+    let line = |id: &str, run: &str, words: &str, failure: Option<&str>, running| {
+        let kind = Kind::Compaction {
+            words: words.into(),
+            failure: failure.map(Into::into),
+            running,
+        };
+        item(id, run, Status::Done, kind)
+    };
+    let done = "Context compacted 37.3K \u{2192} 4.84K tokens";
+    let items = vec![
+        user("ask", "r1", "When did the fog come in?"),
+        answer("said", "r1", "A little after four, from the east."),
+        user("first", "r2", "/compact"),
+        line("done", "r2", done, None, false),
+        user("second", "r3", "/compact"),
+        line(
+            "failed",
+            "r3",
+            "Context compaction failed",
+            Some("Too few messages to summarize."),
+            false,
+        ),
+        user("third", "r4", "/compact"),
+        line("going", "r4", "Compacting context", None, true),
+    ];
+    let runs = [
+        ("r1", RunStatus::Completed),
+        ("r2", RunStatus::Completed),
+        ("r3", RunStatus::Completed),
+        ("r4", RunStatus::Running),
+    ];
+    show(app, dark, thread_of(items, &runs));
+}

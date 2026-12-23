@@ -521,14 +521,11 @@ impl ProviderStatus for Status {
         };
         let (found, usage) = tokio::join!(self.0.find(probe_ended), limits);
         let installed_version = self.0.installed_version(&found).await;
-        let (installed, version) = (found.installed, found.version.clone());
+        let version = found.version.clone();
         let mut snapshot = self.snapshot(found);
         snapshot["usageLimits"] = usage;
         if let Some(installed_version) = &installed_version {
             snapshot["installedVersion"] = installed_version.as_str().into();
-        }
-        if installed {
-            snapshot["compatibilityAdvisory"] = version::advisory(version.as_deref());
         }
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",
