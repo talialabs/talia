@@ -17,9 +17,11 @@ mod calls;
 pub mod changes;
 pub mod code_blocks;
 pub mod commits;
+pub mod companions;
 pub mod conversation;
 pub mod details_card;
 pub mod devices;
+pub mod devices_tools;
 pub mod dictation;
 pub mod file_tools;
 pub mod find;
@@ -271,6 +273,7 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
+    pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
     pub(crate) review: review::State,
@@ -987,6 +990,7 @@ impl Main {
             browser: browser::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
+            devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
             review: review::State::default(),
@@ -1147,7 +1151,7 @@ impl Main {
         });
         self.find_target();
         self.reveal_thread();
-        self.follow_diff();
+        self.in_pane(self.panel_pane(), Self::follow_diff);
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);
@@ -1241,7 +1245,8 @@ impl Main {
 
     #[must_use]
     pub fn thread_id(&self) -> Option<&str> {
-        self.selected.as_deref()
+        // A terminal's pane is on its thread too.
+        { self.selected.as_deref() }.or_else(|| Some(&self.held()?.thread))
     }
 
     /// The open thread as the sidebar lists it.
