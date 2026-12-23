@@ -23,8 +23,8 @@ use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, Cause, Dispatcher, Env,
     EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver, ProviderSnapshot,
-    ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, WorkflowFilter,
-    WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
+    ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, SignalDelivery,
+    WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{Event, ModelSelection, ProjectId, ProviderInstanceId, Thread, ThreadId};
@@ -266,6 +266,41 @@ impl WorkflowRuns for Workflows {
     async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal> {
         self.ask(json!(["cancel", run_id, reason]));
         Ok(())
+    }
+
+    async fn signal(
+        &self,
+        address: Value,
+        value: Value,
+        id: &str,
+        answered_by: Option<String>,
+    ) -> Result<SignalDelivery, WorkflowRefusal> {
+        // An id the server made is not one a recording can hold.
+        let made = id.starts_with("v4-");
+        let id = if made { "<new>" } else { id };
+        self.ask(json!(["signal", address, value, id, answered_by]));
+        Ok(if address.get("channel").is_some() {
+            SignalDelivery::Buffered
+        } else if address["wait"] == "again" {
+            SignalDelivery::AlreadyDelivered
+        } else {
+            SignalDelivery::Delivered
+        })
+    }
+
+    async fn withdraw(
+        &self,
+        run_id: &str,
+        wait: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, WorkflowRefusal> {
+        self.ask(json!(["withdraw", run_id, wait, by, reason]));
+        if run_id == "wf:none" {
+            let problem = format!("Workflow run {run_id} was not found.");
+            return Err(WorkflowRefusal::Refused(problem));
+        }
+        Ok(wait != "shut")
     }
 
     async fn stored(&self, prefix: &str) -> Result<Vec<Value>, WorkflowRefusal> {
