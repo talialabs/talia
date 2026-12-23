@@ -2,7 +2,7 @@
 //! checkout and branch, the lines changed there, the project's actions, and how full the agent's
 //! context is, with the provider's limits above that.
 
-use rune::{Color, El, Icon, PointerPress, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, Shadow, Tx, col, el, icon, row, text};
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
@@ -412,7 +412,7 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
 }
 
 /// The card over the window, under the button, where it has no place beside the conversation. A
-/// press beside it closes it.
+/// press beside it closes it, and so does Escape.
 pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
     let look = app.look(dark);
     let behind = el()
@@ -435,6 +435,20 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .fill(look.panel)
         .box_shadow(look.raised_shadow)
         .scroll(crate::issues_view::scrolls())
+        .on_escape(|app: &mut App, tx: &mut Tx| {
+            let escape = KeyEvent::from(Key::Escape);
+            // Its open list first, then a block on its way (`ThreadDetailsCard.tsx`).
+            if crate::choose::key(app, &escape, tx) {
+                return;
+            }
+            if let Some(main) = app.main_mut() {
+                if main.card_carried().is_some() {
+                    main.put_down_block(false);
+                } else {
+                    main.close_floating_card();
+                }
+            }
+        })
         .child(card(look, app, main, app.now));
     [behind, shown]
 }
