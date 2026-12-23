@@ -107,18 +107,18 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 747 | the shared Windows job | n/a (Windows) |
 | 784 | one `initialize` for two threads | same: it is sent when the session opens (`it/unload.rs`) |
 | 823 | a version rated broken is refused | **missing**: ratings are in T102's `feat/model-manifest` |
-| 1695 | history goes into the thread (3) | **different**: repaired on the branch for the next slice |
+| 1695 | history goes into the thread (3) | **repaired** (history.rs) |
 | 1755 | MCP servers, thread ids and skills of a session | same (threads.rs) |
 | 2453 | notes go back after a compaction by an old Codex (2) | **repaired** (threads.rs) |
 | 2536 | `/compact` | same (T59, scenario 16) |
 | 3149 | default effort, compaction beside turns | same (settings.rs; the catalogue's default: oracle) |
 | 3260 | a resume without history, and its phases | same (threads.rs) |
 | 3321 | the effort at a resume and a fork | same (threads.rs) |
-| 3352 | an archived thread is taken out once (5) | **different**: repaired on the branch for the next slice |
-| 3446 | a finished thread is archived once | **different**: repaired on the branch for the next slice |
-| 3480 | …also when an earlier session did it (4) | **different**: repaired on the branch for the next slice |
-| 3520 | …not when Codex finds it no more | **different**: repaired on the branch for the next slice |
-| 3548 | …again after a fork took it out | **different**: repaired on the branch for the next slice |
+| 3352 | an archived thread is taken out once (5) | **repaired** (archive.rs) |
+| 3446 | a finished thread is archived once | **repaired** (archive.rs) |
+| 3480 | …also when an earlier session did it (4) | **repaired** (archive.rs) |
+| 3520 | …not when Codex finds it no more | **repaired** (archive.rs) |
+| 3548 | …again after a fork took it out | **repaired** (archive.rs) |
 | 3607 | a resume while the thread closes | same (`it/unload.rs`) |
 | 3649 | a title during a slow resume | same (`it/sign_in.rs`) |
 | 3698 | another client writes to the thread | same (threads.rs) |
