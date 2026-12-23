@@ -7,14 +7,15 @@ use serde_json::{Value, json};
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{Author, Failure, Sender};
-use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ToolKind};
 use talia_native_client::{Action, Event};
 
 use crate::app::{App, Server};
-use crate::scenes::{NOW, answer, answer_call, item, show, thread_of};
+use crate::scenes::{NOW, answer, answer_call, item, show, thread_of, tool};
 
 fn sent(id: &str, run: &str, words: &str, author: Author, context: Value) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: words.into(),
         attachments: Vec::new(),
         context,
@@ -184,6 +185,56 @@ pub(crate) fn running(app: &mut App, dark: bool) {
     let mut times = thread.runs.to_vec();
     times[0].retry_preparation = true;
     thread.runs = times.into();
+    show(app, dark, thread);
+}
+
+/// A turn at work that messages were sent into: two read, one the agent has not come to.
+pub(crate) fn steer(app: &mut App, dark: bool) {
+    let steered = |id: &str, words: &str, author, how, status| {
+        let mut item = sent(id, "r1", words, author, Value::Null);
+        let held = Arc::make_mut(&mut item);
+        held.status = status;
+        if let Kind::User { steer, .. } = &mut held.kind {
+            *steer = Some(how);
+        }
+        item
+    };
+    let drawing = tool(ToolKind::Command, "Ran command", "scripts/draw-buoys north");
+    let items = vec![
+        sent("ask", "r1", "Draw the buoys.", Author::You, Value::Null),
+        answer("first", "r1", "The north bank first."),
+        steered(
+            "land",
+            "Keep them off the land.",
+            Author::You,
+            Steer::Sent,
+            Status::Done,
+        ),
+        steered(
+            "wreck",
+            "And mark the wreck.",
+            Author::You,
+            Steer::Promoted,
+            Status::Done,
+        ),
+        answer("second", "r1", "Both noted."),
+        steered(
+            "guest",
+            "Can the horn start a minute earlier?",
+            Author::Guest("Ada".into()),
+            Steer::Sent,
+            Status::Done,
+        ),
+        item("drawing", "r1", Status::Running, Kind::Tool(drawing)),
+        steered(
+            "numbers",
+            "Number them too.",
+            Author::You,
+            Steer::Sent,
+            Status::Running,
+        ),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Running)]);
     show(app, dark, thread);
 }
 

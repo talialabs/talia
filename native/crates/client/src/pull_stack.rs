@@ -337,11 +337,31 @@ pub fn hint_words(act: Act) -> &'static str {
     }
 }
 
-/// Whether a server's words leave it open that the merge is under way or done: it was sent, and
-/// its end is not known.
+/// Whether a server's words leave it open that the merge or a rebase's push is under way or
+/// done: it was sent, and its end is not known.
 #[must_use]
 pub fn may_be_under_way(words: &str) -> bool {
-    words.contains("running on GitHub")
+    words.contains("running on GitHub") || words.contains("Whether that push arrived is not known")
+}
+
+/// The layers a stopped rebase says it pushed.
+#[must_use]
+pub fn pushed(words: &str) -> Vec<u64> {
+    let list = words.split_once("Pushed: ").map_or("", |(_, rest)| rest);
+    let list = list.split('.').next().unwrap_or_default();
+    { list.split(", ") }
+        .filter_map(|one| one.strip_prefix('#')?.parse().ok())
+        .collect()
+}
+
+/// The layer the words of a stop name.
+#[must_use]
+pub fn stopped_at(words: &str) -> Option<u64> {
+    let (_, rest) = words.split_once("PR #")?;
+    rest.split(|one: char| !one.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// How the request ended.
@@ -486,10 +506,13 @@ fn became(act: Act, outcome: &Outcome, head: &str, unread: &str, layer: Option<&
             return match (moved, outcome) {
                 (Some(now), Taken) => format!("rebased, now at {}", short(now)),
                 (Some(now), _) => format!("has a new head, {}", short(now)),
-                (None, Taken) if read => "no new commits; it was up to date".to_owned(),
-                (None, Taken) => format!("the host took the rebase{unread}"),
+                (None, Taken) => match read {
+                    // The host's answer may lag behind the push.
+                    true => "no new head seen yet".to_owned(),
+                    false => format!("the host took the rebase{unread}"),
+                },
                 // A rebase stops part of the way: what was not read may have been done.
-                (None, Refused) if read => "not rebased".to_owned(),
+                (None, Refused) if read => "no new head seen yet".to_owned(),
                 (None, _) => format!("unknown: it may have been done{unread}"),
             };
         }
@@ -608,7 +631,7 @@ mod tests {
             report(&sent, &Outcome::Refused, Some(&moved), false),
             [
                 "#1 Part 1: has a new head, ccccccc",
-                "#2 Part 2: not rebased"
+                "#2 Part 2: no new head seen yet"
             ]
         );
         assert_eq!(
@@ -625,5 +648,11 @@ mod tests {
         assert!(may_be_under_way(
             "The merge may still be running on GitHub. Check its status there."
         ));
+        let stop = "Stack rebase stopped at PR #45 while pushing. 1 layers were rebased. Whether \
+                    that push arrived is not known; look at its branch on GitHub. Pushed: #43, #44.";
+        assert!(may_be_under_way(stop));
+        assert_eq!(pushed(stop), [43, 44]);
+        assert_eq!(stopped_at(stop), Some(45));
+        assert!(pushed("No branch was moved.").is_empty());
     }
 }
