@@ -374,7 +374,7 @@ fn remove_leftovers(target: &Path) -> io::Result<bool> {
 
 impl GitDriver {
     pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
-        let done = self.remove_worktree_inner(request, None, None).await;
+        let done = self.remove_worktree_inner(request, None, None, None).await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
@@ -386,7 +386,9 @@ impl GitDriver {
         request: &RemoveWorktree,
         count: CountToo,
     ) -> Result<()> {
-        let done = self.remove_worktree_inner(request, Some(count), None).await;
+        let done = self
+            .remove_worktree_inner(request, Some(count), None, None)
+            .await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
@@ -398,24 +400,25 @@ impl GitDriver {
         unasked: Unasked<'_>,
     ) -> Result<()> {
         let done = self
-            .remove_worktree_inner(request, unasked.submodules, Some(unasked))
+            .remove_worktree_inner(request, unasked.submodules, Some(unasked), None)
             .await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
 
-    async fn remove_worktree_inner(
+    pub(crate) async fn remove_worktree_inner(
         &self,
         request: &RemoveWorktree,
         submodules: Option<CountToo>,
         unasked: Option<Unasked<'_>>,
+        held: Option<&str>,
     ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
         self.index_refreshes.stop(&target).await;
         let (ran, argument_count) = self
-            .remove_linked(request, &target, submodules, unasked)
+            .remove_linked(request, &target, submodules, unasked, held)
             .await?;
         let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
         if ran.exit_code == 0 {
@@ -493,6 +496,7 @@ impl GitDriver {
         target: &Path,
         submodules: Option<CountToo>,
         unasked: Option<Unasked<'_>>,
+        held: Option<&str>,
     ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
         // Deleting through a symlink would only unlink the alias.
@@ -502,7 +506,7 @@ impl GitDriver {
         let annexed = annexed_admin_dir(&worktree).await;
         let Some(admin) = annexed else {
             return self
-                .remove_resolved(request, worktree, submodules, unasked)
+                .remove_resolved(request, worktree, submodules, unasked, held)
                 .await;
         };
         let git_file = worktree.join(".git");
@@ -512,7 +516,7 @@ impl GitDriver {
         };
         let done = match replaced {
             Ok(()) => {
-                self.remove_resolved(request, worktree.clone(), submodules, unasked)
+                self.remove_resolved(request, worktree.clone(), submodules, unasked, held)
                     .await
             }
             Err(_) => Err(refuse(
@@ -531,10 +535,13 @@ impl GitDriver {
         worktree: PathBuf,
         submodules: Option<CountToo>,
         unasked: Option<Unasked<'_>>,
+        held: Option<&str>,
     ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
         let git_file = worktree.join(".git");
         let force = request.force.then_some("--force");
+        // Git removes a locked worktree only when told twice.
+        let again = held.and(Some("--force"));
         let linked = tokio::fs::metadata(&git_file)
             .await
             .is_ok_and(|m| m.is_file());
@@ -611,7 +618,11 @@ impl GitDriver {
         if !points_back || !in_registry {
             return Err(not_a_worktree());
         }
-        self.refuse_locked(cwd, &worktree, &admin).await?;
+        // Only the caller's own lock is passed over: exactly its reason.
+        let lock = tokio::fs::read_to_string(admin.join("locked")).await;
+        if !held.is_some_and(|own| lock.is_ok_and(|lock| js_trim(&lock) == own)) {
+            self.refuse_locked(cwd, &worktree, &admin).await?;
+        }
         if !request.force {
             self.refuse_unclean(request, &worktree, &admin, submodules)
                 .await?;
@@ -651,7 +662,7 @@ impl GitDriver {
         let mut git_dir = OsString::from("--git-dir=");
         git_dir.push(&common);
         let mut args = vec![git_dir, "worktree".into(), "remove".into()];
-        args.extend(force.map(Into::into));
+        args.extend(force.into_iter().chain(again).map(Into::into));
         args.push("--".into());
         args.push(worktree.into_os_string());
         let ran = self.run_removal(&common, args).await;
@@ -802,7 +813,7 @@ impl GitDriver {
         Ok(())
     }
 
-    /// Unlocks the registration carrying `reason`, and removes it if asked.
+    /// Unlocks the registration carrying `reason`, or removes it if asked.
     pub(super) async fn release_registration(
         &self,
         cwd: &Path,
@@ -835,18 +846,9 @@ impl GitDriver {
             let Some(registered) = back.parent() else {
                 continue;
             };
-            let exec = Exec::new(
-                "GitVcsDriver.createWorktree.unlock",
-                cwd,
-                [
-                    "worktree".as_ref(),
-                    "unlock".as_ref(),
-                    "--".as_ref(),
-                    registered.as_os_str(),
-                ],
-            );
-            self.run_git(exec).await?;
             if remove {
+                // Removed with its lock still on: unlocked first, a kill in
+                // between would leave part of a tree that reads as whole.
                 let request = RemoveWorktree {
                     cwd: cwd.to_owned(),
                     path: registered.to_owned(),
@@ -854,7 +856,22 @@ impl GitDriver {
                     allow_untracked: false,
                 };
                 // Boxed: a removal can end in a prune, never back here.
-                Box::pin(self.remove_worktree(&request)).await?;
+                let held = Some(reason);
+                let done = Box::pin(self.remove_worktree_inner(&request, None, None, held)).await;
+                self.invalidate_refs(cwd).await;
+                done?;
+            } else {
+                let exec = Exec::new(
+                    "GitVcsDriver.createWorktree.unlock",
+                    cwd,
+                    [
+                        "worktree".as_ref(),
+                        "unlock".as_ref(),
+                        "--".as_ref(),
+                        registered.as_os_str(),
+                    ],
+                );
+                self.run_git(exec).await?;
             }
         }
         Ok(())
