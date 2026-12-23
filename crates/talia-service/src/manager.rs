@@ -188,8 +188,29 @@ impl<'a> Manager<'a> {
         }
     }
 
+    /// launchd does that at each start, too.
     pub async fn enable(&self) -> Result<(), Refused> {
-        ask!(self, it => it.enable().await)
+        match self {
+            Self::Systemd(systemd) => systemd.enable().await,
+            Self::Launchd(_) => Ok(()),
+        }
+    }
+
+    /// The program of a service that the manager has from a file elsewhere.
+    /// systemd says itself where the file is.
+    pub async fn of_another_home(&self) -> Option<PathBuf> {
+        match self {
+            Self::Systemd(_) => None,
+            Self::Launchd(launchd) => launchd.of_another_home().await,
+        }
+    }
+
+    /// Whether the service is there although its file is gone.
+    pub async fn is_without_file(&self) -> bool {
+        match self {
+            Self::Systemd(_) => false,
+            Self::Launchd(launchd) => launchd.is_without_file().await,
+        }
     }
 
     /// Starts it with what the file says, after a stop if it runs. Goes on when
