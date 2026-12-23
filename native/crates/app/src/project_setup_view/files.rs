@@ -138,7 +138,9 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     {
                         match path.to_str() {
                             Some(path) => main.pick_icon_file(path),
-                            None => main.notify(Notice::warning("This path cannot be used")),
+                            None => {
+                                main.notify(Notice::warning("This path cannot be used"));
+                            }
                         }
                     }
                 });

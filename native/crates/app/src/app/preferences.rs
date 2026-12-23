@@ -235,7 +235,7 @@ impl Main {
 
     /// Holds the entry of a patch until the server has answered, so that every page builds its
     /// next change of the project on it.
-    pub(super) fn hold_project_entry(&mut self, project: &str, payload: &Value) -> u64 {
+    pub(crate) fn hold_project_entry(&mut self, project: &str, payload: &Value) -> u64 {
         let entry = payload["patch"]["projectSettingsOverrides"][project].clone();
         self.preferences.sends += 1;
         let number = self.preferences.sends;
@@ -245,7 +245,7 @@ impl Main {
     }
 
     /// Taken or refused: what was sent after it still counts.
-    pub(super) fn release_project_entry(&mut self, project: &str, number: u64) {
+    pub(crate) fn release_project_entry(&mut self, project: &str, number: u64) {
         let sent = &mut self.preferences.sent;
         if sent.get(project).is_some_and(|(last, _)| *last == number) {
             sent.remove(project);
