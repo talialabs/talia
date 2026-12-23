@@ -305,6 +305,12 @@ pub fn offered(contents: &str) -> Vec<Offered> {
     read_file(contents).unwrap_or_default()
 }
 
+/// A `t3.json` that cannot be read as one, so that all it declares is ignored.
+#[must_use]
+pub fn invalid(contents: &str) -> bool {
+    read_file(contents).is_none()
+}
+
 fn read_file(contents: &str) -> Option<Vec<Offered>> {
     let file: Value = serde_json::from_str(&strict(contents)).ok()?;
     let file = file.as_object()?;

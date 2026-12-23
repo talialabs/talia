@@ -297,7 +297,13 @@ fn one(
             let open = main.pull_timeline_open(&key, true);
             let mut below = vec![body(look, &key, &words, open, "description")];
             if open {
-                below.push(markdown(look, "pull-timeline-description", &words));
+                let provider = &detail.provider;
+                below.push(crate::git_actions::pull::pulled(
+                    look,
+                    "pull-timeline-description".into(),
+                    &words,
+                    provider,
+                ));
             }
             under(row, below)
         }
@@ -384,7 +390,12 @@ fn one(
                 below.push(body(look, &key, &said, open, "review text"));
                 if open {
                     let name = format!("pull-timeline-said:{}", entry.id);
-                    below.push(markdown(look, &name, &said));
+                    below.push(crate::git_actions::pull::pulled(
+                        look,
+                        name,
+                        &said,
+                        &detail.provider,
+                    ));
                 }
             }
             if let Some(first) = threads.first() {
@@ -396,10 +407,6 @@ fn one(
             under(row, below)
         }
     }
-}
-
-fn markdown(look: &Look, key: &str, words: &str) -> El {
-    crate::git_actions::pull::markdown(look, key.to_owned(), words)
 }
 
 #[allow(clippy::too_many_arguments)]

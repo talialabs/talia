@@ -425,6 +425,19 @@ pub fn elapsed(milliseconds: i64) -> String {
     }
 }
 
+/// The same in a row's few letters (`formatCompactElapsedSeconds`): whole minutes under an hour,
+/// and hours alone from ten of them on.
+#[must_use]
+pub fn elapsed_compact(milliseconds: i64) -> String {
+    let seconds = milliseconds.max(0) / 1_000;
+    match (seconds / 60, seconds / 3_600) {
+        (0, _) => format!("{seconds}s"),
+        (minutes, 0) => format!("{minutes}m"),
+        (_, hours) if hours >= 10 => format!("{hours}h"),
+        _ => elapsed(milliseconds),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
