@@ -28,6 +28,17 @@
     const last = value.charCodeAt(most - 1);
     return value.slice(0, value.length > most && last >= 0xd800 && last <= 0xdbff ? most - 1 : most);
   };
+  // A form answers to the names of its controls, so what is read or written for putting the page
+  // back comes from the prototypes: a control called "style" is not the form's style.
+  const styleOf = (element) => {
+    for (const kind of [globalThis.HTMLElement, globalThis.SVGElement, globalThis.MathMLElement]) {
+      if (kind && element instanceof kind) {
+        return Object.getOwnPropertyDescriptor(kind.prototype, "style")?.get?.call(element);
+      }
+    }
+    return undefined;
+  };
+  const attribute = (element, method, ...args) => Element.prototype[method].call(element, ...args);
   const rectOf = (element) => {
     const rect = element.getBoundingClientRect();
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -42,7 +53,7 @@
   // every declaration that was there before and overlaps them is put back.
   const restoreBaseline = (target) => {
     if (target.baselineCssText === null) return;
-    const { style } = target.element;
+    const style = styleOf(target.element);
     if (!style) return;
     const baseline = document.createElement("div").style;
     baseline.cssText = target.baselineCssText;
@@ -55,14 +66,19 @@
     }
     // Where nothing else changed the looks, the attribute gets its own words back, or none.
     if (style.cssText !== target.baselineCssText) return;
-    if (target.attribute === null) target.element.removeAttribute("style");
-    else target.element.setAttribute("style", target.attribute);
+    if (target.attribute === null) attribute(target.element, "removeAttribute", "style");
+    else attribute(target.element, "setAttribute", "style", target.attribute);
   };
 
   const stop = () => {
     const state = globalThis[KEY];
     if (!state) return;
-    for (const target of state.selected.values()) restoreBaseline(target);
+    // One element that cannot be put back keeps no other from it, nor the page from being let go.
+    for (const target of state.selected.values()) {
+      try {
+        restoreBaseline(target);
+      } catch {}
+    }
     for (const [target, type, listener] of state.listeners) {
       target.removeEventListener(type, listener, true);
     }
@@ -339,11 +355,11 @@
       const value = cut(arg.value, 200);
       if (!EDITABLE.includes(property)) return false;
       for (const target of selected.values()) {
-        const style = target.element.style;
+        const style = styleOf(target.element);
         if (!style) continue;
         if (target.baselineCssText === null) {
           target.baselineCssText = style.cssText;
-          target.attribute = target.element.getAttribute("style");
+          target.attribute = attribute(target.element, "getAttribute", "style");
         }
         target.editedProperties.add(property);
         const key = `${target.id}:${property}`;

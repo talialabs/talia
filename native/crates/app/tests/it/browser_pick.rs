@@ -463,3 +463,32 @@ fn an_element_is_picked_on_a_real_servers_page() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// Its socket stays for the movie, so nothing but this ends the picking on it.
+#[test]
+fn a_recorded_page_that_is_left_is_put_back() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    press(&mut runtime, "browser-record");
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    // The side pane goes, the page floats, and the player is closed.
+    let mac = cfg!(target_os = "macos");
+    let mods = rune::Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        alt: true,
+        ..rune::Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('b'),
+        mods,
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "float-close");
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+}

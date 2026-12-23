@@ -373,6 +373,61 @@ async fn elements_are_selected_restyled_and_put_back() -> anyhow::Result<()> {
     server.stop().await
 }
 
+/// A form answers to the names of its controls: its looks are set and put back all the same.
+#[tokio::test]
+async fn a_form_with_a_control_called_style_is_put_back() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}form")).await?;
+    server.until(|tab| title(tab) == "form").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.until_said(|said| said["many"] == true).await?;
+    click(&mut viewer, 100, 20).await?;
+    viewer
+        .until_said(|said| said["styles"]["color"] == "rgb(255, 0, 0)")
+        .await?;
+    for action in ["down", "up"] {
+        viewer
+            .send(json!({
+                "type": "mouse", "action": action, "x": 100, "y": 140,
+                "button": "left", "buttons": u32::from(action == "down"),
+                "clickCount": 1, "modifiers": 8,
+            }))
+            .await?;
+    }
+    viewer
+        .send(
+            json!({ "type": "pick", "op": "style", "property": "color", "value": "rgb(1, 2, 3)" }),
+        )
+        .await?;
+    viewer
+        .until_said(|said| said["changes"] == 2 && said["styles"]["color"] == "rgb(1, 2, 3)")
+        .await?;
+
+    // Ending puts both back, and picking begins again on the same page.
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    for (y, colour) in [(20, "rgb(255, 0, 0)"), (140, "rgb(0, 0, 255)")] {
+        viewer.said.clear();
+        viewer.send(json!({ "type": "pick", "on": true })).await?;
+        viewer.until_said(|said| said["many"] == true).await?;
+        click(&mut viewer, 100, y).await?;
+        viewer
+            .until_said(|said| said["styles"]["color"] == colour)
+            .await?;
+        viewer.send(json!({ "type": "pick", "on": false })).await?;
+    }
+    server.stop().await
+}
+
 #[tokio::test]
 async fn a_picked_element_of_react_says_its_component() -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
