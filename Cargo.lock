@@ -2762,6 +2762,7 @@ dependencies = [
  "talia-prims",
  "talia-settings",
  "talia-store",
+ "talia-tailscale",
  "talia-themes",
  "talia-vcs",
  "talia-web",
