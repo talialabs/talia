@@ -231,6 +231,16 @@ pub fn server_path(home: &Home) -> OsString {
             _ => {}
         }
     }
+    // The one program of a Mac's `/usr/sbin` that the server lists listening programs with: the rest
+    // of that folder changes the machine.
+    if cfg!(target_os = "macos") {
+        match std::os::unix::fs::symlink("/usr/sbin/lsof", absent.join("lsof")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("the link to lsof: {error}")
+            }
+            _ => {}
+        }
+    }
     let folders = [
         home.path().join("bin"),
         absent,
