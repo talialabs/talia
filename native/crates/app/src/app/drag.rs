@@ -439,6 +439,7 @@ impl App {
                     .is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
             },
             |server| self.server_screen(server).is_some_and(Main::can_arrange),
+            working_shelf(main),
         );
         let name = |server: &str, thread: &str, heading: Option<(Part, &str)>| match heading {
             Some((part, group)) => groups::heading_name(part == Part::Pinned, group),

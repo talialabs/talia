@@ -222,7 +222,7 @@ pub struct ThreadRow {
     pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
     /// else when it was made or last taken out of the settled (`activeThreadAnchorTimestampMs`).
-    made_sort: String,
+    pub(crate) made_sort: String,
 }
 
 impl ThreadRow {
