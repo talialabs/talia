@@ -36,7 +36,7 @@ impl Keys {
     }
 
     /// The servers `fj` holds, without those below a path, which it cannot.
-    fn servers(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn servers(&self) -> impl Iterator<Item = &str> {
         let held = self.hosts.iter().map(|(each, _)| each.as_str());
         held.filter(|each| !each.contains('/'))
     }

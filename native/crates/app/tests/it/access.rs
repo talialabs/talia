@@ -193,7 +193,7 @@ fn the_dialog_makes_a_link_with_the_chosen_permissions() {
         expires: i64::MAX,
     };
     answer(&mut runtime, Ok(Reply::Link(link)));
-    assert!(main_of(&runtime).link_dialog().is_none());
+    assert!(main_of(&runtime).pairing_dialog().is_none());
     assert!(main_of(&runtime).link_is_shared("kitchen"));
 }
 
@@ -235,7 +235,7 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
         let made = links
             .iter()
             .any(|one| main.link_code(&one.id, now()).is_some());
-        made && main.link_dialog().is_none() && runtime.find("url").is_some()
+        made && main.pairing_dialog().is_none() && runtime.find("url").is_some()
     });
     // The server is on this machine: there is nothing to scan.
     assert!(runtime.find("qr").is_none());

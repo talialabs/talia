@@ -34,5 +34,6 @@ talia-native-client = { path = "../client" }
 
 [dev-dependencies]
 tempfile.workspace = true
+talia-native-client = { path = "../client", features = ["testing"] }
 talia-native-testing = { path = "../testing" }
 tokio.workspace = true

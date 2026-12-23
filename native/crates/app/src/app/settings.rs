@@ -164,6 +164,22 @@ impl App {
         Appearance::of(self.dark)
     }
 
+    #[must_use]
+    pub fn word_wrap(&self) -> bool {
+        self.store.word_wrap()
+    }
+
+    /// Long lines of code wrap or run on, from now on and at the next start.
+    pub fn set_word_wrap(&mut self, on: bool) {
+        let saved = self.store.keep_word_wrap(on);
+        if let Some(main) = self.main_mut() {
+            main.apply_word_wrap(on);
+            if let Err(error) = saved {
+                main.settings.problem = Some(format!("Word wrap not saved: {error}"));
+            }
+        }
+    }
+
     /// Light, dark or as the system is, from now on and at the next start.
     pub fn set_appearance(&mut self, appearance: Appearance) {
         self.dark = appearance.dark();
@@ -253,17 +269,21 @@ impl Main {
             .map(|one| one.instance.clone())
     }
 
+    /// Takes the settings a change answered with.
+    pub(crate) fn settings_saved(&mut self, settings: Value) {
+        if self.settings.config.saved(settings) {
+            self.settings.reread();
+            self.aim_drafts();
+            self.follow_action_form();
+        }
+    }
+
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                if main.settings.config.saved(settings) {
-                    main.settings.reread();
-                    main.aim_drafts();
-                }
-            }
+            Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
     }
@@ -299,6 +319,7 @@ impl Main {
             self.sync_sign_in();
             self.sync_browser();
             self.usage_settings_arrived();
+            self.follow_action_form();
         }
     }
 

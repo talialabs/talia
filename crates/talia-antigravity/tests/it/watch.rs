@@ -2,14 +2,15 @@
 //! (the watch cases of upstream's `AntigravityAdapter.test.ts`).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use talia_acp::testing::{Agent, Reply, Session, settle};
-use talia_provider::{AdapterEvent, TerminalStatus};
+use talia_acp::testing::{Agent, Reply, Session, settle, soon};
+use talia_provider::{AdapterEvent, SteerTurn, TerminalStatus};
 
-use crate::session::{agy, flavor, opening, turn};
+use crate::session::{agy, flavor, invoke_subagent, opening, turn};
 
 const USER_INPUT: i64 = 14;
 const PLANNER_RESPONSE: i64 = 15;
@@ -250,4 +251,65 @@ async fn the_finished_turn_names_the_model_that_the_transcript_reports() {
             if serde_json::to_value(turn).unwrap()["model"] == "gemini-9")
     });
     assert!(named, "{events:?}");
+}
+
+/// A disk that hangs keeps neither a message nor Stop waiting. What reads
+/// `agy`'s record runs on the pool for blocking work, which has one thread
+/// here, and that one does not come back before the end of the test.
+#[test]
+fn a_record_that_is_never_read_holds_neither_a_message_nor_stop() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let folder = tempfile::tempdir().unwrap();
+        let agent = agent();
+        let (mut session, prompt, _) = prompted(folder.path(), &agent).await;
+        // A subagent, whose record is followed.
+        agent.update(prompt.process, "native-1", invoke_subagent());
+        session.rest().await;
+        let (answers, disk) = std::sync::mpsc::channel::<()>();
+        let _held = tokio::task::spawn_blocking(move || disk.recv());
+        // The look at the record that is now due does not come back.
+        session.clock.advance(Duration::from_secs(2)).await;
+
+        let like = session.next_turn("and this");
+        let steer = SteerTurn {
+            thread_id: like.thread_id,
+            run_id: like.run_id,
+            provider_thread: session.thread.clone(),
+            provider_turn_id: session.turn.clone().unwrap(),
+            message: session.message("and this", "steer-1"),
+            model_selection: None,
+            app_context: Vec::new(),
+            requeued_if_unread: false,
+        };
+        let adapter = Arc::clone(&session.runtime);
+        let sending = tokio::spawn(async move { adapter.steer_turn(steer).await });
+        // Five seconds for each of the two reads before a prompt.
+        session.clock.advance(Duration::from_secs(5)).await;
+        session.clock.advance(Duration::from_secs(5)).await;
+        let second = soon("the message", agent.heard("session/prompt")).await;
+        soon("the send", sending).await.unwrap().unwrap();
+
+        let stop = session.stop();
+        // The model is read before the agent is told.
+        session.clock.advance(Duration::from_secs(5)).await;
+        soon("the cancel", agent.heard("session/cancel")).await;
+        agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+        agent.reply(&second, json!({"stopReason": "cancelled"}));
+        for _ in 0..8 {
+            session.clock.advance(Duration::from_secs(5)).await;
+        }
+        soon("the Stop", stop).await.unwrap().unwrap();
+        let status = session.terminal().await;
+        assert!(
+            matches!(status, TerminalStatus::Interrupted { .. }),
+            "{status:?}"
+        );
+        // The pool is let go, so that the runtime can end.
+        drop(answers);
+    });
 }

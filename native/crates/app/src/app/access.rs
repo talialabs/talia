@@ -348,11 +348,11 @@ impl Main {
     }
 
     #[must_use]
-    pub fn link_dialog(&self) -> Option<&Dialog> {
+    pub fn pairing_dialog(&self) -> Option<&Dialog> {
         self.access.dialog.as_ref()
     }
 
-    pub fn link_label_mut(&mut self) -> Option<&mut TextEdit> {
+    pub fn pairing_label_mut(&mut self) -> Option<&mut TextEdit> {
         self.access.dialog.as_mut().map(|one| &mut one.label)
     }
 
@@ -402,7 +402,7 @@ impl Main {
         self.access.copied = Some((what.to_owned(), now + COPIED_FOR));
     }
 
-    pub fn new_link(&mut self) {
+    pub fn new_pairing_link(&mut self) {
         let Some(allowed) = &self.access.allowed else {
             return;
         };
@@ -417,7 +417,7 @@ impl Main {
         });
     }
 
-    pub fn close_link_dialog(&mut self) {
+    pub fn close_pairing_dialog(&mut self) {
         self.access.dialog = None;
     }
 
@@ -438,7 +438,7 @@ impl Main {
         }
     }
 
-    pub fn toggle_link_scope(&mut self, scope: &'static str) {
+    pub fn toggle_pairing_scope(&mut self, scope: &'static str) {
         if let Some(dialog) = &mut self.access.dialog
             && !dialog.creating
         {
@@ -447,7 +447,7 @@ impl Main {
         }
     }
 
-    pub fn create_link(&mut self) {
+    pub fn create_pairing_link(&mut self) {
         let Some(allowed) = &self.access.allowed else {
             return;
         };

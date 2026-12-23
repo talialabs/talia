@@ -4,7 +4,7 @@
 
 use rune::tok::TextStyle;
 use rune::{Color, Shadow, hex};
-use rune_kit::syntax::Syntax;
+use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{Kit, MarkdownStyle, PaletteSeed};
 use talia_native_client::preferences::Device;
 
@@ -111,6 +111,18 @@ fn color(text: &str) -> Color {
 }
 
 impl Look {
+    /// The colours of code, for what is not Markdown.
+    #[must_use]
+    pub fn syntax_theme(&self) -> SyntaxTheme {
+        let dark = self.kit.dark;
+        SYNTAX.iter().fold(
+            SyntaxTheme::from_kit(&self.kit),
+            |theme, (kind, light, night)| {
+                theme.with(*kind, color(if dark { night } else { light }))
+            },
+        )
+    }
+
     /// The light and the dark look, as this device chose.
     #[must_use]
     pub fn both(device: &Device) -> [Self; 2] {

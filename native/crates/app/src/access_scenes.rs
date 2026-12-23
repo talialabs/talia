@@ -92,8 +92,8 @@ fn page(app: &mut App, dark: bool, origin: &str) {
     open(app, dark, origin);
     if let Some(main) = app.main_mut() {
         main.access_event(&snapshot());
-        main.new_link();
-        main.create_link();
+        main.new_pairing_link();
+        main.create_pairing_link();
         answer(
             main,
             Reply::Link(NewLink {
@@ -114,7 +114,7 @@ fn dialog(app: &mut App, dark: bool) {
     open(app, dark, "https://box.example.ts.net");
     if let Some(main) = app.main_mut() {
         main.access_event(&snapshot());
-        main.new_link();
+        main.new_pairing_link();
         main.toggle_customize();
     }
 }

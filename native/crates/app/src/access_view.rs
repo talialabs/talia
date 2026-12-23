@@ -42,7 +42,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
                 "Create pairing link",
                 ButtonVariant::Contrast,
                 false,
-                Main::new_link,
+                Main::new_pairing_link,
             )
         });
         let others = (write == Some(true)).then(|| {
@@ -379,7 +379,7 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
         .gap(8.0)
         .children(choice)
         .child(shown)
-        .child(row().child(code_only));
+        .child(row().key("code-only").child(code_only));
     let right = if access::loopback(&address) {
         col()
             .key("no-qr")
@@ -558,7 +558,7 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
 // The dialogs, over the settings.
 
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    if let Some(dialog) = main.link_dialog() {
+    if let Some(dialog) = main.pairing_dialog() {
         return Some(create(look, main, dialog, window));
     }
     main.access_question()
@@ -633,11 +633,11 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                 .width(None)
                 .on_submit(|app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
-                        main.create_link();
+                        main.create_pairing_link();
                     }
                 })
                 .on_edit(|app: &mut App| match &mut app.screen {
-                    Screen::Main(main) => match main.link_label_mut() {
+                    Screen::Main(main) => match main.pairing_label_mut() {
                         Some(field) => field,
                         None => &mut app.nowhere,
                     },
@@ -764,7 +764,9 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                 .wrap()
         }))
         .child(
+            // By key: the note above comes and goes.
             row()
+                .key("link-actions")
                 .gap(8.0)
                 .justify_end()
                 .child(button(
@@ -773,7 +775,7 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                     "Cancel",
                     ButtonVariant::Neutral,
                     creating,
-                    Main::close_link_dialog,
+                    Main::close_pairing_dialog,
                 ))
                 .child(button(
                     look,
@@ -785,14 +787,14 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                     },
                     ButtonVariant::Contrast,
                     creating || chosen.is_empty(),
-                    Main::create_link,
+                    Main::create_pairing_link,
                 )),
         );
     over_window(
         look,
         "create-pairing-link",
         440.0_f32.min(window.0 - 32.0),
-        Main::close_link_dialog,
+        Main::close_pairing_dialog,
         content,
     )
 }
@@ -804,7 +806,7 @@ fn scope_row(look: &Look, option: &'static access::ScopeOption, on: bool) -> El 
         .hide_label()
         .on_toggle(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.toggle_link_scope(scope);
+                main.toggle_pairing_scope(scope);
             }
         })
         .build(&look.kit)
