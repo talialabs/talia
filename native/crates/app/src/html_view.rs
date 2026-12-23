@@ -95,7 +95,9 @@ pub fn row(look: &Look, page: &Page, state: &State, dark: bool) -> El {
     )]
     let room = html::frame_height(page, COLUMN as u32) as f32;
     // Another element in the other theme, so that it is measured, and so asked for, again.
-    let frame = col().key(if dark { "page-dark" } else { "page-light" }).w_full();
+    let frame = col()
+        .key(if dark { "page-dark" } else { "page-light" })
+        .w_full();
     let frame = measured(frame, page, false, dark);
     let frame = match shot.and_then(|shot| shot.drawn.as_ref()) {
         Some(picture) => {
@@ -133,9 +135,11 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
     let page = main.enlarged_page()?;
     let look = app.look(dark);
     let shot = main.html.shot(&page.attachment, true);
-    let width = (window.0 * 0.92 - 32.0).min(LARGE).max(1.0);
+    let width = (window.0 * 0.92 - 32.0).clamp(1.0, LARGE);
     let height = (window.1 - 140.0).max(120.0);
-    let frame = col().key(if dark { "large-dark" } else { "large-light" }).w(width);
+    let frame = col()
+        .key(if dark { "large-dark" } else { "large-light" })
+        .w(width);
     let frame = measured(frame, page, true, dark);
     let frame = match shot.and_then(|shot| shot.drawn.as_ref()) {
         Some(picture) => frame.child(drawn(page, &picture.pixels, picture.size)),

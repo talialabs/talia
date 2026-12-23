@@ -6,10 +6,10 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
-use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
 use crate::app::html;
 use crate::html_view;
+use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::Wake;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};

@@ -66,7 +66,12 @@ pub fn of(name: &str, output: &Value, status: &str, thread: &str) -> Option<Page
     if attachment.is_empty() || attachment.len() > 256 {
         return None;
     }
-    let title: String = said["title"].as_str()?.trim().chars().take(MAX_TITLE).collect();
+    let title: String = said["title"]
+        .as_str()?
+        .trim()
+        .chars()
+        .take(MAX_TITLE)
+        .collect();
     let height = said["height"].as_f64()?;
     let measured = said["heights"].as_array();
     let mut heights: Vec<(u32, u32)> = measured
@@ -80,7 +85,11 @@ pub fn of(name: &str, output: &Value, status: &str, thread: &str) -> Option<Page
     heights.sort_unstable();
     Some(Page {
         attachment: attachment.to_owned(),
-        title: if title.is_empty() { "HTML".to_owned() } else { title },
+        title: if title.is_empty() {
+            "HTML".to_owned()
+        } else {
+            title
+        },
         height: pixels(height, MAX_HEIGHT),
         heights,
         thread: thread.to_owned(),
@@ -223,12 +232,21 @@ mod tests {
 
     #[test]
     fn the_picture_is_asked_for_by_name_within_the_limits() {
-        let page = of("html_render", &output(Value::Null), "completed", "thread:a/b").unwrap();
+        let page = of(
+            "html_render",
+            &output(Value::Null),
+            "completed",
+            "thread:a/b",
+        )
+        .unwrap();
         assert_eq!(
             picture_path(&page, 4000, 3, true),
             "/api/talia/page-picture?thread=thread%3Aa%2Fb&page=a-html&width=1144&scale=2&appearance=dark"
         );
-        assert_eq!(why("The server answered with 404 Not Found."), Why::NoSuchRoute);
+        assert_eq!(
+            why("The server answered with 404 Not Found."),
+            Why::NoSuchRoute
+        );
         assert_eq!(why("The server answered with 410 Gone."), Why::Gone);
         assert_eq!(why("The server did not answer in time."), Why::Failed);
     }

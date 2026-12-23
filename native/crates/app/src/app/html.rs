@@ -8,9 +8,9 @@
 use std::collections::{HashMap, VecDeque};
 
 use rune::Pixels;
+use talia_native_client::Refusal;
 use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::html::{self, Page, Why};
-use talia_native_client::Refusal;
 
 use super::Main;
 use super::conversation::decode;
@@ -76,7 +76,11 @@ impl Main {
         self.forget_other_threads_pages();
         let key = (page.attachment.clone(), large);
         let shot = self.html.shots.entry(key.clone()).or_default();
-        if shot.wanted.as_ref().is_some_and(|(wanted, _)| *wanted == size) {
+        if shot
+            .wanted
+            .as_ref()
+            .is_some_and(|(wanted, _)| *wanted == size)
+        {
             return;
         }
         shot.wanted = Some((size, page.clone()));
@@ -124,7 +128,11 @@ impl Main {
         let Some(shot) = self.html.shots.get_mut(key) else {
             return;
         };
-        if shot.wanted.as_ref().is_none_or(|(wanted, _)| *wanted != size) {
+        if shot
+            .wanted
+            .as_ref()
+            .is_none_or(|(wanted, _)| *wanted != size)
+        {
             return;
         }
         match file {

@@ -432,9 +432,10 @@ async fn any_request_is_answered_and_a_stream_starts_again_after_a_restart() {
     );
 }
 
-/// The route of a shown page's picture, asked for as the app asks: with the session's token.
+/// The agent shows a page with the server's own tool: it is a row of the thread, and its picture
+/// comes from the route the app asks, with the session's token.
 #[tokio::test]
-async fn a_shown_pages_picture_comes_from_the_server() {
+async fn a_shown_page_is_a_row_whose_picture_comes_from_the_server() {
     use talia_native_client::attached::{Decoded, Source};
 
     let _turn = ONE_AT_A_TIME.lock().await;
@@ -442,18 +443,35 @@ async fn a_shown_pages_picture_comes_from_the_server() {
     if !home.browser() {
         return;
     }
-    let id = "thread-first-0f8fad5b-d9cb-469f-a165-70867728950e-html";
-    let folder = home.path().join("base/userdata/attachments");
-    std::fs::create_dir_all(&folder).expect("a folder");
-    std::fs::write(folder.join(format!("{id}.html")), "<!doctype html><p>Lamp hours</p>")
-        .expect("a page");
     let server = Server::start(&home, 0).await;
     let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
     let mut client = Client::start(session, || {}).expect("a thread");
-    until(&mut client, "the server", |view| {
-        matches!(view.connection, State::Connected { .. })
+    until(&mut client, "the list", |view| {
+        view.shell.thread(THREAD).is_some()
     })
     .await;
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "an empty thread", |view| {
+        thread(view).is_some_and(|thread| thread.items.is_empty())
+    })
+    .await;
+    send(
+        &client,
+        r#"call html_render {"html":"<p>Lamp hours</p>","title":"Lamp hours","height":200}"#,
+    );
+    let shown = |view: &View| {
+        thread(view).and_then(|thread| {
+            thread.items.iter().find_map(|item| match &item.kind {
+                Kind::Page(page) => Some((**page).clone()),
+                _ => None,
+            })
+        })
+    };
+    let view = until(&mut client, "the page", |view| shown(view).is_some()).await;
+    let page = shown(&view).expect("just seen");
+    assert_eq!((&*page.title, &*page.thread), ("Lamp hours", THREAD));
 
     fn size(png: &[u8]) -> Option<Decoded> {
         let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
@@ -464,14 +482,9 @@ async fn a_shown_pages_picture_comes_from_the_server() {
             rgba: Vec::new(),
         })
     }
-    let output = serde_json::json!({"htmlRender": {"attachmentId": id, "title": "Lamp hours",
-        "height": 200}});
-    let page = talia_native_client::html::of("html_render", &output, "completed", THREAD)
-        .expect("a page");
-    let path = talia_native_client::html::picture_path(&page, 500, 2, true);
     client.act(Action::Fetch {
         number: 7,
-        source: Source::Own(path),
+        source: Source::Own(talia_native_client::html::picture_path(&page, 500, 2, true)),
         decode: size,
     });
     let fetched = tokio::time::timeout(PATIENCE, async {

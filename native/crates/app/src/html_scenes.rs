@@ -3,8 +3,8 @@
 use serde_json::json;
 use talia_native_client::attached::Decoded;
 use talia_native_client::html;
-use talia_native_client::thread::{Kind, Status};
 use talia_native_client::thread::RunStatus;
+use talia_native_client::thread::{Kind, Status};
 
 use crate::app::App;
 use crate::app::html::Size;
@@ -68,4 +68,3 @@ pub fn arrive(app: &mut App, large: bool, dark: bool, width: u32) {
         main.keep_page_file(&page, large, size, bars(width, 260 * width / 720, dark));
     }
 }
-

@@ -3,9 +3,9 @@
 
 use rune::Runtime;
 use talia_native::app::App;
+use talia_native::app::Server;
 use talia_native::html_scenes;
 use talia_native_client::attached::Source;
-use talia_native::app::Server;
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::{scene, settle};
@@ -66,7 +66,11 @@ fn a_page_is_asked_for_by_name_shown_and_enlarged() {
         assert!(says(&runtime, "Loading Lamp hours\u{2026}"), "{name}");
         let first = asked(&mut runtime);
         assert_eq!(first.len(), 1, "once, however often it is drawn: {first:?}");
-        let appearance = if dark { "appearance=dark" } else { "appearance=light" };
+        let appearance = if dark {
+            "appearance=dark"
+        } else {
+            "appearance=light"
+        };
         assert!(first[0].1.contains("page=scene-0f8fad5b"), "{first:?}");
         assert!(first[0].1.ends_with(appearance), "{first:?}");
 
@@ -74,7 +78,10 @@ fn a_page_is_asked_for_by_name_shown_and_enlarged() {
         settle(&mut runtime);
         assert!(!says(&runtime, "Loading Lamp hours\u{2026}"));
         press(&mut runtime, "enlarge");
-        assert!(says(&runtime, "Loading Lamp hours\u{2026}"), "the large one");
+        assert!(
+            says(&runtime, "Loading Lamp hours\u{2026}"),
+            "the large one"
+        );
         let large = asked(&mut runtime);
         assert_eq!(large.len(), 1, "{large:?}");
         html_scenes::arrive(&mut runtime.state, true, dark, 1144);
