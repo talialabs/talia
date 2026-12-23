@@ -101,7 +101,13 @@ fn the_short_header_stays_once_the_whole_one_is_scrolled_away() {
     let (x, y, ..) = runtime.find("pull-head-branch").expect("the head");
     runtime.wheel(x, y, -600.0);
     settle(&mut runtime);
-    assert!(runtime.find("pull-short").is_some());
+    // It goes the whole way across: nothing of the page is seen beside it.
+    let wide = |key: &str| {
+        let one = runtime.elements().into_iter();
+        let mut one = one.filter(|one| one.key.as_deref() == Some(key));
+        one.next().expect(key).rect[2]
+    };
+    assert!((wide("pull-short") - wide("pull-framed")).abs() < 1.0);
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
     press(&mut runtime, "pull-short-branch");

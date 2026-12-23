@@ -776,6 +776,20 @@ fn reviewers_are_asked_only_by_the_button_that_names_them() {
 }
 
 #[test]
+fn escape_closes_a_list_of_the_pull_request_from_its_search_field() {
+    for scene_name in ["pull-reviewers", "pull-labels"] {
+        let mut runtime = scene(scene_name);
+        typed(&mut runtime, "pick-search", "l");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("pick-menu").is_none(), "{scene_name}");
+        assert!(runtime.find("pick-scrim").is_none(), "{scene_name}");
+        // Nobody is asked by leaving.
+        assert!(asked(&runtime, "pullRequests.requestReviewers").is_empty());
+    }
+}
+
+#[test]
 fn a_title_and_a_description_stay_open_until_the_host_has_them() {
     let runtime = scene("pull-talk");
     assert!(runtime.find("pull-title-edit").is_none());

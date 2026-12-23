@@ -481,7 +481,7 @@ pub(crate) fn framed(app: &App, look: &Look, main: &Main, scroller: El) -> El {
     let detail = main.pull_page().and_then(|page| page.detail.as_ref());
     let over = detail
         .filter(|_| main.pull_head_scrolled())
-        .map(|detail| short(app, look, detail).pin(Some(0.0), Some(0.0), None, Some(0.0)));
+        .map(|detail| short(app, look, detail).pin(Some(0.0), Some(0.0), Some(0.0), None));
     let pane = main.pane();
     let scroller =
         scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
