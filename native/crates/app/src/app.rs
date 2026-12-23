@@ -61,6 +61,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub mod releases;
 pub mod review;
 pub mod rewind;
 pub mod right;
@@ -173,6 +174,8 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// Whether there is a newer release of this program.
+    pub releases: releases::State,
 }
 
 pub enum Screen {
@@ -457,6 +460,7 @@ impl App {
             window_frame: window_frame::State::new(&store),
             parting: None,
             parting_drafts: Vec::new(),
+            releases: releases::State::new(store.dismissed_release()),
             store,
             keeper: None,
             waker: None,
@@ -836,6 +840,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
+    app.releases.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -850,6 +855,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= app.take_pairing();
+    let (again, told) = app.releases_tick(app.time());
+    changed |= told;
+    if let Some(due) = again {
+        tx.wake_at_unix_key(releases::WAKE, due);
+    }
     changed |= app.hear_parked();
     changed |= app.hear_here();
     let heard = app.time();

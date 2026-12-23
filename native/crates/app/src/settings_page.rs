@@ -20,6 +20,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
+use crate::release_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
@@ -134,7 +135,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
-        Page::About => updates_view::page(look, app, main, &mut layer),
+        Page::About => {
+            let rest = updates_view::page(look, app, main, &mut layer);
+            release_view::about(look, app, rest)
+        }
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => crate::linking_view::page(look, main, app.now),
     };

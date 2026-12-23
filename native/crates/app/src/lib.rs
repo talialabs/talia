@@ -137,6 +137,8 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod release_scenes;
+mod release_view;
 pub mod rewind_scenes;
 mod rewind_view;
 pub mod right_panel;

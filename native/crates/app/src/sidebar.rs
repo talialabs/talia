@@ -26,6 +26,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::release_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -108,7 +109,11 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(environments::switcher(app, main, dark).key("machines"))
-        .child(pages_view::footer(look, main).key("footer"))
+        .child(
+            pages_view::footer(look, main)
+                .key("footer")
+                .children(release_view::sign(app, main, look)),
+        )
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.

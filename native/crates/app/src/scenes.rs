@@ -50,6 +50,7 @@ use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::release_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -586,6 +587,17 @@ const FIRST: &[(&str, Scene)] = &[
         find_scenes::projects(app, true)
     }),
     ("new-thread", |app| new_thread(app, false)),
+    ("release", |app| release_scenes::notice(app, false)),
+    ("release-dark", |app| release_scenes::notice(app, true)),
+    ("release-about", |app| {
+        release_scenes::about(app, false, false)
+    }),
+    ("release-about-newer", |app| {
+        release_scenes::about(app, false, true)
+    }),
+    ("release-about-newer-dark", |app| {
+        release_scenes::about(app, true, true)
+    }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
     ("clone-failed", |app| cloning(app, false, "failed")),
