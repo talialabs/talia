@@ -21,6 +21,8 @@ mod browser;
 mod browser_draw;
 mod browser_extras;
 mod browser_float;
+mod browser_record;
+mod browser_settings;
 mod calls;
 mod cards_beside;
 mod changes;
@@ -140,6 +142,16 @@ mod workflows;
 mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
+
+/// Where the app of this home folder keeps what is its own, as `Store::in_home` has it: not the
+/// same folder on macOS.
+pub(crate) fn kept_folder(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(if cfg!(target_os = "macos") {
+        "Library/Application Support/talia desktop"
+    } else {
+        ".local/share/talia-desktop"
+    })
+}
 
 fn scene(name: &str) -> Runtime<App> {
     scene_timed(name, || scenes::NOW)
