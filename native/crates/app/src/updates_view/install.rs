@@ -89,16 +89,20 @@ fn buttons(look: &Look, part: &Part) -> Vec<El> {
 pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
     let part = main.install_part(instance)?;
     if part.read_only {
-        // As the web app: only Antigravity says that there is nothing to do.
-        return (part.subject.kind == Kind::Antigravity).then(|| {
-            let said = col()
-                .px(16.0)
-                .py(14.0)
-                .gap(4.0)
-                .child(text("Setup unavailable").font(TITLE).color(look.text))
-                .child(words(look, "Provider setup is read-only."));
-            card(look, vec![said]).key("install")
-        });
+        // As the web app: Antigravity says that there is nothing to do, a managed Codex shows
+        // what is there, and a vendor's script has no part of the page.
+        let (title, said) = match part.subject.kind {
+            Kind::Antigravity => ("Setup unavailable", "Provider setup is read-only.".to_owned()),
+            Kind::Codex => ("Runtime", part.shown.description.clone()),
+            Kind::Script => return None,
+        };
+        let said = col()
+            .px(16.0)
+            .py(14.0)
+            .gap(4.0)
+            .child(text(title).font(TITLE).color(look.text))
+            .child(words(look, said));
+        return Some(card(look, vec![said]).key("install"));
     }
     let shown = &part.shown;
     let mut rows = Vec::new();
@@ -170,6 +174,9 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
                         .key("install-command"),
                 ),
         );
+    }
+    if let Some(note) = shown.note {
+        block = block.child(words(look, note).key("install-note"));
     }
     if let Some(path) = &shown.path {
         let line = text(path.clone())

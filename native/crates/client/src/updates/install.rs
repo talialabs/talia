@@ -195,6 +195,8 @@ pub struct Shown {
     /// The vendor's installer that a press on `install` runs.
     pub runs: Option<&'static str>,
     pub path: Option<String>,
+    /// Why there is no button where one would be looked for.
+    pub note: Option<&'static str>,
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -320,6 +322,9 @@ pub fn shown(subject: &Subject, install: Option<&Install>, machine: &str) -> Sho
             format!("Install {name}")
         });
     }
+    if !active && subject.custom_binary && install.is_some_and(|one| one.can_remove) {
+        shown.note = Some("Clear the custom path to remove the downloaded runtime.");
+    }
     if shown.install.is_some() && subject.kind == Kind::Script {
         shown.runs = installer(&subject.driver);
     }
@@ -359,7 +364,10 @@ fn codex(subject: &Subject, install: Option<&Install>, shown: &mut Shown) {
         (None, None) => "Checking Codex.".to_owned(),
         (Some(one), None) => { one.message.clone() }
             .filter(|_| one.phase != Phase::Failed)
-            .unwrap_or_else(|| "talia downloads and manages Codex for you.".to_owned()),
+            .unwrap_or_else(|| {
+                "talia downloads and manages Codex for you. Then sign in on the Account card."
+                    .to_owned()
+            }),
     };
     if active || install.is_none() || !subject.can_install {
         return;
