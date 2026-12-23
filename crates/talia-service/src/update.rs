@@ -3,18 +3,20 @@
 //! before runs again.
 //!
 //! Upstream's `t3 update` fetches a release, tries it on and goes back when it
-//! fails (`cli/update.ts`, `cli/serviceLauncher.ts`). talia has no releases to
-//! fetch yet. What is installed and removed is up to `scripts/install`, which
-//! this program has inside.
+//! fails (`cli/update.ts`, `cli/serviceLauncher.ts`). Here `fetch.rs` fetches it
+//! and hands the folder to this. What is installed and removed is up to
+//! `scripts/install`, which this program has inside.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::manager::run;
+use crate::command::{self, APPS};
+use crate::manager::{State, run};
 use crate::server;
 use crate::{
-    APP, Answer, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown,
+    APP, Answer, Around, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line,
+    shown,
 };
 
 const INSTALLER: &str = include_str!("../../../scripts/install");
@@ -63,19 +65,76 @@ fn change_of(bytes: u64) -> Option<Change> {
     })
 }
 
-impl Service<'_> {
+/// The database could not be read.
+fn unseen(error: &talia_store::Error) -> Refused {
+    Refused(format!(
+        "Could not look into the database: {error}. Nothing was changed."
+    ))
+}
+
+impl Around {
     fn version_in(&self, folder: &Path) -> String {
-        one_line(&(self.around.version_of)(&folder.join("talia")))
+        one_line(&(self.version_of)(&folder.join("talia")))
     }
 
     /// The folder of the version in use, links resolved.
-    fn installed_folder(&self) -> Option<PathBuf> {
-        self.around.home.join(APP).canonicalize().ok()
+    pub(crate) fn installed_folder(&self) -> Option<PathBuf> {
+        self.home.join(APP).canonicalize().ok()
+    }
+
+    /// `talia-app` is the version itself, as in older installations and where a
+    /// download was put by hand, and not a link to one.
+    pub(crate) fn has_folder(&self) -> bool {
+        let app = self.home.join(APP);
+        app.is_dir() && !app.is_symlink()
+    }
+
+    /// Puts such a folder beside the other versions, with the link in its
+    /// place, so that it is there to go back to. What runs from it finds the
+    /// same files by the same path.
+    pub(crate) fn settle(&self) -> Result<(), Refused> {
+        let (app, apps) = (self.home.join(APP), self.home.join(APPS));
+        let version = std::fs::read_to_string(app.join("VERSION")).unwrap_or_default();
+        let mut words = version.split_whitespace();
+        if words.next() != Some("talia") {
+            return Err(Refused(format!(
+                "{} holds something else than talia. Nothing was changed.",
+                app.display()
+            )));
+        }
+        let is_commit = |word: &&str| {
+            (7..=40).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_hexdigit())
+        };
+        let name = words.next().filter(is_commit).unwrap_or("earlier");
+        let failed = |error: std::io::Error| {
+            Refused(format!(
+                "Could not move {} into {}: {error}. Nothing was changed.",
+                app.display(),
+                apps.display()
+            ))
+        };
+        std::fs::create_dir_all(&apps).map_err(failed)?;
+        // As `scripts/install` makes it, which is kept out meanwhile.
+        let mut file = std::fs::OpenOptions::new();
+        let file = file.append(true).create(true).open(apps.join(".lock"));
+        file.map_err(failed)?;
+        let _lock = command::lock(self)?;
+        let mut free = (1..).map(|number| match number {
+            1 => name.to_owned(),
+            _ => format!("{name}-{number}"),
+        });
+        let free = free.find(|name| std::fs::symlink_metadata(apps.join(name)).is_err());
+        let name = free.unwrap_or_default();
+        std::fs::rename(&app, apps.join(&name)).map_err(failed)?;
+        std::os::unix::fs::symlink(Path::new("talia-apps").join(&name), &app).map_err(|error| {
+            let _ = std::fs::rename(apps.join(&name), &app);
+            failed(error)
+        })
     }
 
     /// Makes the version in `folder` the installed one. Gives what is worth
     /// telling of that.
-    async fn take(&self, folder: &Path) -> Result<String, Refused> {
+    pub(crate) async fn take(&self, folder: &Path) -> Result<String, Refused> {
         let failed =
             |error: std::io::Error| Refused(format!("Could not write the installer: {error}"));
         let mut script = tempfile::NamedTempFile::new().map_err(failed)?;
@@ -88,13 +147,9 @@ impl Service<'_> {
                 ))
             })
         };
-        let (script, folder, home) = (
-            text(script.path())?,
-            text(folder)?,
-            text(&self.around.home)?,
-        );
+        let (script, folder, home) = (text(script.path())?, text(folder)?, text(&self.home)?);
         let arguments = ["-I", &script, &folder, "--home", &home];
-        let Some(ran) = run(self.around, "python3", &arguments, COPYING).await? else {
+        let Some(ran) = run(self, "python3", &arguments, COPYING).await? else {
             return Err(Refused(
                 "Installing a package needs python3, and this machine has none.".to_owned(),
             ));
@@ -111,6 +166,56 @@ impl Service<'_> {
         Ok(lines.map(|line| format!("{line}\n")).collect())
     }
 
+    /// Refuses, before anything stops, a package that cannot go on with this
+    /// database, and one that has to migrate it with no room for the copy. Gives the
+    /// last migration that the database has.
+    pub(crate) async fn check_database(
+        &self,
+        base_dir: &Path,
+        package: &Path,
+    ) -> Result<Option<u32>, Refused> {
+        let state = server::state(base_dir);
+        let last = talia_store::last_migration(&state).map_err(|error| unseen(&error))?;
+        let Some(has) = last else {
+            return Ok(last);
+        };
+        let program = package.join("talia");
+        let Some(program) = program.to_str() else {
+            return Ok(last);
+        };
+        // One from before that would take these words for something else.
+        let help = run(self, program, &["--help"], PRINTING).await?;
+        if !help.is_some_and(|help| help.ok && help.said.contains("talia service")) {
+            return Ok(last);
+        }
+        let ran = run(self, program, &LAST_MIGRATION, PRINTING).await?;
+        let brings = ran.filter(|ran| ran.ok);
+        let Some(brings) = brings.and_then(|ran| ran.said.trim().parse::<u32>().ok()) else {
+            return Ok(last);
+        };
+        if brings < has {
+            return Err(Refused(format!(
+                "{} is older than your data and cannot read it: the database is at migration \
+                 {has}, and that version knows {brings}. \"How to go back\" in docs/running.md says \
+                 how to get an older database. Nothing was changed.",
+                self.version_in(package)
+            )));
+        }
+        if brings > has {
+            talia_store::check_room_for_copy(&state).map_err(|error| Refused(error.to_string()))?;
+            if let Some(change) = change_of(talia_store::database_bytes(&state)) {
+                (self.progress)(&change.said);
+                let ask = || (self.ask)("Update now?", true);
+                if change.may_outlast && matches!(ask(), Answer::Said(false) | Answer::Left) {
+                    return Err(Refused("Nothing was changed.".to_owned()));
+                }
+            }
+        }
+        Ok(last)
+    }
+}
+
+impl Service<'_> {
     /// Refuses a package without the web app that the service serves: the
     /// package is made without the redesigned one.
     fn check_web_app(&self, options: &Install, package: &Path) -> Result<(), Refused> {
@@ -134,53 +239,6 @@ impl Service<'_> {
             shown(home, folder),
             shown(home, &package.join(inside))
         )))
-    }
-
-    /// Refuses, before anything stops, a package that cannot go on with this
-    /// database, and one that has to migrate it with no room for the copy.
-    async fn check_database(
-        &self,
-        options: &Install,
-        package: &Path,
-        has: Option<u32>,
-    ) -> Result<(), Refused> {
-        let Some(has) = has else {
-            return Ok(());
-        };
-        let program = package.join("talia");
-        let Some(program) = program.to_str() else {
-            return Ok(());
-        };
-        // One from before that would take these words for something else.
-        let help = run(self.around, program, &["--help"], PRINTING).await?;
-        if !help.is_some_and(|help| help.ok && help.said.contains("talia service")) {
-            return Ok(());
-        }
-        let ran = run(self.around, program, &LAST_MIGRATION, PRINTING).await?;
-        let brings = ran.filter(|ran| ran.ok);
-        let Some(brings) = brings.and_then(|ran| ran.said.trim().parse::<u32>().ok()) else {
-            return Ok(());
-        };
-        if brings < has {
-            return Err(Refused(format!(
-                "{} is older than your data and cannot read it: the database is at migration \
-                 {has}, and that version knows {brings}. \"How to go back\" in docs/running.md says \
-                 how to get an older database. Nothing was changed.",
-                self.version_in(package)
-            )));
-        }
-        if brings > has {
-            let state = server::state(&options.base_dir);
-            talia_store::check_room_for_copy(&state).map_err(|error| Refused(error.to_string()))?;
-            if let Some(change) = change_of(talia_store::database_bytes(&state)) {
-                (self.around.progress)(&change.said);
-                let ask = || (self.around.ask)("Update now?", true);
-                if change.may_outlast && matches!(ask(), Answer::Said(false) | Answer::Left) {
-                    return Err(Refused("Nothing was changed.".to_owned()));
-                }
-            }
-        }
-        Ok(())
     }
 
     /// After a new version that failed, with the service stopped: the database
@@ -212,7 +270,19 @@ impl Service<'_> {
         )))
     }
 
-    pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
+    /// Refuses to move the folder of the installed version while somebody else
+    /// than the service runs from it, who would then get the new one's files.
+    pub(crate) async fn check_folder(&self) -> Result<(), Refused> {
+        for user in command::users_of(self.around, &[self.around.home.join(APP)]) {
+            if !self.has(user.pid).await {
+                return Err(command::in_use(&user));
+            }
+        }
+        Ok(())
+    }
+
+    /// The options of the service, if an update can be begun here.
+    pub(crate) fn may_update(&self) -> Result<Install, Refused> {
         // The restart would end this, and nobody would go back.
         if self.inside {
             return Err(Refused(
@@ -221,53 +291,48 @@ impl Service<'_> {
                     .to_owned(),
             ));
         }
-        let options = self.installed()?.ok_or_else(|| self.not_installed())?;
+        self.installed()?.ok_or_else(|| self.not_installed())
+    }
+
+    /// The folder of the version that the service runs, if it is a package.
+    pub(crate) fn running_folder(state: &State) -> Option<PathBuf> {
+        let program = state.pid.and_then(server::program_of)?;
+        let folder = program.parent()?.canonicalize().ok()?;
+        folder.join("VERSION").is_file().then_some(folder)
+    }
+
+    pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
+        let options = self.may_update()?;
         let package = package
             .canonicalize()
             .map_err(|error| Refused(format!("Could not open {}: {error}", package.display())))?;
-        let link = self.around.home.join(APP);
-        if link.is_dir() && !link.is_symlink() {
-            // It would be moved, and it is what to go back to.
-            return Err(Refused(format!(
-                "{} is a folder, as in older installations, and not a link to a version. Once, do \
-                 it by hand:\n\n    {}\n    scripts/install {}\n    {}\n\nscripts/install is in a \
-                 checkout of talia. Nothing was changed.",
-                link.display(),
-                self.command("service stop"),
-                shown(&self.around.home, &package),
-                self.command("service restart")
-            )));
-        }
         self.check_web_app(&options, &package)?;
         let state = self.manager.state().await?;
         self.check_free(&options, &state, state.is_up().then_some(&options))?;
 
         let database = server::state(&options.base_dir);
-        let unseen = |error: talia_store::Error| {
-            Refused(format!(
-                "Could not look into the database: {error}. Nothing was changed."
-            ))
-        };
-        let last = talia_store::last_migration(&database).map_err(unseen)?;
-        self.check_database(&options, &package, last).await?;
-        let kept = talia_store::kept(&database).map_err(unseen)?;
+        let last = self
+            .around
+            .check_database(&options.base_dir, &package)
+            .await?;
+        let kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
 
+        if self.around.has_folder() {
+            self.check_folder().await?;
+            self.around.settle()?;
+        }
         // What runs may be older than what is installed.
-        let runs = state.pid.and_then(server::program_of);
-        let runs = runs.and_then(|program| program.parent()?.canonicalize().ok());
-        let before = runs
-            .filter(|folder| folder.join("VERSION").is_file())
-            .or_else(|| self.installed_folder());
+        let before = Self::running_folder(&state).or_else(|| self.around.installed_folder());
         // From here on the manager starts the new version when the old one ends.
         let last_ready = server::last_ready(&options.base_dir);
         (self.around.progress)("Installing the package ...");
-        let mut told = self.take(&package).await?;
-        let Some(now) = self.installed_folder() else {
+        let mut told = self.around.take(&package).await?;
+        let Some(now) = self.around.installed_folder() else {
             return Err(Refused(
                 "The package was installed and is not there any more. Try again.".to_owned(),
             ));
         };
-        let version = self.version_in(&now);
+        let version = self.around.version_in(&now);
         if before.as_ref() == Some(&now) && state.is_up() {
             return Ok(format!(
                 "{version} runs already. Nothing was restarted.\n{told}"
@@ -295,7 +360,7 @@ impl Service<'_> {
                 if let Some(before) = &before {
                     said.push_str(&format!(
                         "  Before:   {}\nTo go back: {}\n",
-                        self.version_in(before),
+                        self.around.version_in(before),
                         self.back_to(before)
                     ));
                 }
@@ -335,7 +400,7 @@ impl Service<'_> {
                 self.command("service restart")
             )));
         };
-        let old = self.version_in(&before);
+        let old = self.around.version_in(&before);
         (self.around.progress)(&format!(
             "The new version does not start. Going back to {old} ..."
         ));
@@ -363,7 +428,7 @@ impl Service<'_> {
             ))
         })?;
         let database = database.unwrap_or_default();
-        told = self.take(&before).await.map_err(|error| {
+        told = self.around.take(&before).await.map_err(|error| {
             Refused(format!(
                 "{failed}\n{database}It was stopped. Going back to {old} failed: {error}"
             ))
@@ -392,7 +457,7 @@ impl Service<'_> {
         };
         // Then it is probably not the version.
         self.manager.stop().await?;
-        let stays = match self.take(&now).await {
+        let stays = match self.around.take(&now).await {
             Ok(_) => format!("{version} is the installed one"),
             Err(error) => format!("{old} is the installed one ({error})"),
         };

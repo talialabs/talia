@@ -155,14 +155,16 @@ fn main() -> ExitCode {
                 env: &|name| std::env::var(name).ok(),
                 home: std::env::home_dir(),
                 cwd,
-                program,
+                program: program.clone(),
             };
             Ok(parse(std::env::args_os().skip(1), &around)?)
         });
     let options = match command {
         Ok(Command::Run(options)) => *options,
         Ok(Command::Import(import)) => return run_import(import),
-        Ok(Command::Service(command)) => return talia_server::service::run(command),
+        Ok(Command::Service(command)) => {
+            return talia_server::service::run(command, program);
+        }
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
         Ok(Command::Methods(show)) => {
             let (lines, summary) = talia_server::listing::listing(show);

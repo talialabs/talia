@@ -35,6 +35,9 @@ pub async fn run(
     command
         .args(arguments)
         .env("LC_ALL", "C")
+        // SECURITY: what `talia update` may have taken from here is for GitHub.
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_TOKEN")
         .stdin(Stdio::null())
         .kill_on_drop(true);
     if let Some(path) = &around.path {

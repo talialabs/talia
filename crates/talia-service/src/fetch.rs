@@ -1,0 +1,640 @@
+//! `talia update`: the newest release for this machine, fetched, checked and
+//! installed. Upstream: `cli/update.ts`, whose order and words this keeps.
+//! Upstream fetches into its own home; here `scripts/install` installs what was
+//! fetched, by `talia service update` where talia is a service.
+//!
+//! SECURITY: this downloads a program that then runs as the user. The order:
+//!
+//! 1. the release and its files, from GitHub's list ([`GitHub`]);
+//! 2. what is installed, and the question whether to go on;
+//! 3. `SHA256SUMS`, and the download itself, up to the size in the list;
+//! 4. its SHA-256 against `SHA256SUMS`, and against GitHub's own where the list
+//!    has one ([`expected`]);
+//! 5. unpacked into a private folder ([`Staging`]), its version and machine;
+//! 6. whether it can go on with the database, for which the new program runs;
+//! 7. only then is something changed that was there.
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+
+use crate::github::{Failure, GitHub, REPOSITORY, Token};
+use crate::manager::{self, Manager, State};
+use crate::progress::{Progress, Stage};
+use crate::release::{self, Asset, CHECKSUMS, Channel, Release};
+use crate::staging::{self, Staging};
+use crate::{Answer, Around, Install, Refused, Service, command, one_line, server, shown};
+
+/// Over five times what a download has today.
+const DOWNLOAD_LIMIT: u64 = 1 << 30;
+const CHECKSUMS_LIMIT: u64 = 64 << 10;
+/// As upstream looks for a version (`resolveNewestVersion`).
+const PAGES: u32 = 10;
+const PAGE: u32 = 100;
+
+/// What `talia update` was asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetch {
+    /// None: the one of the installed version.
+    pub channel: Option<Channel>,
+    pub allow_downgrade: bool,
+    /// Restart the service without asking.
+    pub yes: bool,
+    pub token: Option<Token>,
+    /// None: the usual data folder, or that of the service.
+    pub base_dir: Option<PathBuf>,
+}
+
+impl Fetch {
+    /// The same command with a token. It is not in the arguments, which every
+    /// user of the machine can read, as it is in upstream's.
+    fn with_token(&self) -> String {
+        let mut words = "GH_TOKEN=\"$(gh auth token)\" talia update".to_owned();
+        if let Some(channel) = self.channel {
+            words.push_str(&format!(" --channel {}", channel.name()));
+        }
+        if self.allow_downgrade {
+            words.push_str(" --allow-downgrade");
+        }
+        if self.yes {
+            words.push_str(" --yes");
+        }
+        words
+    }
+}
+
+fn refuse<T>(why: impl Into<String>) -> Result<T, Refused> {
+    Err(Refused(why.into()))
+}
+
+/// What is installed here, and how it runs.
+struct Here<'a> {
+    /// None: talia does not run as a service, or as one of another home.
+    service: Option<(Service<'a>, Install, State)>,
+    /// What to say of a service that is left alone.
+    note: String,
+    base_dir: PathBuf,
+}
+
+pub(crate) async fn run(fetch: &Fetch, around: &Around) -> Result<String, Refused> {
+    let mut progress = Progress::new(around);
+    let done = update(fetch, around, &mut progress).await;
+    progress.finish();
+    done
+}
+
+async fn update(
+    fetch: &Fetch,
+    around: &Around,
+    progress: &mut Progress,
+) -> Result<String, Refused> {
+    let (os, arch) = around.machine;
+    let Some(platform) = release::platform(os, arch) else {
+        return refuse(format!(
+            "There is no download of talia for this machine ({os} on {arch}): releases are for \
+             Linux on x64 and arm64, and for Macs with Apple silicon. See docs/running.md for how \
+             to build one."
+        ));
+    };
+    let installed = around.installed_folder().map(|folder| {
+        let text = (around.version_of)(&folder.join("talia"));
+        (folder, text)
+    });
+    // Without an installed one, this program is what there is.
+    let current = installed.as_ref().map_or(&around.own, |(_, text)| text);
+    let current_release = release::of_package(current);
+    let own_release = release::of_package(&around.own);
+    let current_channel = Channel::of(current_release.or(own_release).unwrap_or_default());
+    let channel = fetch.channel.unwrap_or(current_channel);
+
+    let github = GitHub::new(around, fetch.token.as_ref()).map_err(Refused)?;
+    progress.status("Checking for updates...");
+    let found = newest(fetch, around, &github, channel).await;
+    progress.finish();
+    let found = found?;
+    let Some(version) = found.version() else {
+        return refuse("The newest release has no version.");
+    };
+
+    if channel == Channel::Preview
+        && current_channel != channel
+        && !confirm_preview(around, version, current_channel)?
+    {
+        return Ok("Left as is.\n".to_owned());
+    }
+
+    let here = look(fetch, around).await?;
+    let is_current = current_release == Some(version);
+    let is_behind = here.service.as_ref().is_some_and(|(_, _, state)| {
+        // The service goes on with what it was started from.
+        Service::running_folder(state)
+            .is_some_and(|runs| Some(&runs) != installed.as_ref().map(|(folder, _)| folder))
+    });
+    if is_current && !is_behind {
+        let what = match here.service {
+            Some(_) => "talia and its background service are",
+            None => "talia is",
+        };
+        let name = channel.name();
+        return Ok(format!(
+            "{what} already on {version} ({name}).\n{}",
+            here.note
+        ));
+    }
+    if !fetch.allow_downgrade {
+        let Some(current_release) = current_release else {
+            return refuse(format!(
+                "What is installed is not a release ({}), so whether {version} is older cannot be \
+                 told. Pass --allow-downgrade to install it anyway.",
+                one_line(current)
+            ));
+        };
+        let newest = match own_release {
+            Some(own) if release::compare(own, current_release).is_gt() => own,
+            _ => current_release,
+        };
+        if release::compare(version, newest).is_lt() {
+            return refuse(format!(
+                "talia {version} is older than the installed {newest}. Pass --allow-downgrade to \
+                 install it anyway."
+            ));
+        }
+    }
+
+    let label = match channel {
+        Channel::Stable => String::new(),
+        _ => format!(" ({})", channel.name()),
+    };
+    if is_current {
+        progress.heading(
+            &format!(
+                "The background service is still running the version before {version}{label}."
+            ),
+            "",
+        );
+    } else {
+        let before = current_release.map_or_else(|| one_line(current), str::to_owned);
+        progress.heading("Updating talia", &format!("{before} → {version}{label}"));
+    }
+    if found.prerelease && !is_current {
+        (around.progress)(&format!(
+            "  GitHub marks {version} as a pre-release, as talia's releases are for now."
+        ));
+    }
+    if here.service.is_some() {
+        confirm_restart(fetch, around)?;
+    }
+    if is_current && let (Some((service, ..)), Some((folder, _))) = (&here.service, &installed) {
+        return service.update(folder).await;
+    }
+
+    // From here on Ctrl+C has to take the folder away.
+    let interrupted = (around.interrupted)();
+    let handed_over = Cell::new(false);
+    let install = async {
+        let staging = Staging::new(around)?;
+        let package = fetched(
+            around, &github, &found, version, platform, &staging, progress,
+        )
+        .await?;
+        install(around, &here, &package, version, progress, &handed_over).await
+    };
+    tokio::select! {
+        biased;
+        done = install => done,
+        () = interrupted => refuse(if handed_over.get() {
+            format!(
+                "Stopped while {version} was being installed. `{}` says what is installed now{}",
+                around.command("--version"),
+                match here.service {
+                    Some(_) => format!(
+                        ", `{}` how it runs, and `{}` starts it.",
+                        around.command("service status"),
+                        around.command("service restart")
+                    ),
+                    None => ".".to_owned(),
+                }
+            )
+        } else {
+            "Stopped. Nothing was changed.".to_owned()
+        }),
+    }
+}
+
+/// The newest release of the channel, or why there is none.
+async fn newest(
+    fetch: &Fetch,
+    around: &Around,
+    github: &GitHub,
+    channel: Channel,
+) -> Result<Release, Refused> {
+    let mut drafts = Vec::new();
+    let mut others: Vec<(Channel, String)> = Vec::new();
+    let mut any = false;
+    // A short page first, as GitHub sends every file and note of a release.
+    let recent = if channel == Channel::Nightly { 5 } else { 20 };
+    let first = u32::from(channel == Channel::Preview);
+    for page in first..=PAGES {
+        let (count, page) = match page {
+            0 => (recent, 1),
+            page => (PAGE, page),
+        };
+        let releases = github.releases(count, page).await;
+        let releases = releases.map_err(|error| listing(fetch, around, &error))?;
+        let include_drafts = channel == Channel::Preview && github.has_token();
+        if let Some(found) = release::newest(&releases, channel, include_drafts) {
+            return Ok(found.clone());
+        }
+        if releases.is_empty() {
+            break;
+        }
+        any = true;
+        for release in &releases {
+            let Some(version) = release.version() else {
+                continue;
+            };
+            let other = (Channel::of(version), version.to_owned());
+            if release.draft {
+                drafts.push(version.to_owned());
+            } else if others.iter().all(|(channel, _)| *channel != other.0) {
+                others.push(other);
+            }
+        }
+    }
+    let mut why = match (any, channel, github.has_token()) {
+        (false, _, false) => format!(
+            "There is no release of talia yet (https://github.com/{REPOSITORY}/releases). If there \
+             is one behind auth, run `{}`.",
+            fetch.with_token()
+        ),
+        (false, ..) => {
+            format!("There is no release of talia yet (https://github.com/{REPOSITORY}/releases).")
+        }
+        (true, Channel::Preview, false) => format!(
+            "No published preview release was found. If it's behind auth, run `{}`.",
+            fetch.with_token()
+        ),
+        (true, Channel::Preview, true) => format!(
+            "No preview release was found. Make sure your GitHub token has access to {REPOSITORY}."
+        ),
+        (true, ..) => format!("No published {} release was found.", channel.name()),
+    };
+    if let Some(draft) = drafts.first() {
+        why.push_str(&format!(
+            " {draft} is a draft, which its makers have not published yet."
+        ));
+    }
+    for (channel, version) in others {
+        why.push_str(&format!(
+            " There is {version} on another channel: `talia update --channel {}`.",
+            channel.name()
+        ));
+    }
+    refuse(why)
+}
+
+/// Why there is no list, for a person.
+fn listing(fetch: &Fetch, around: &Around, error: &Failure) -> Refused {
+    let has_token = fetch.token.is_some();
+    Refused(match error {
+        Failure::Limited { until } => limited(fetch, around, *until),
+        Failure::Status {
+            status: 401 | 403, ..
+        } if has_token => "GitHub rejected the provided token while listing talia releases. Check \
+             `--github-token` (or GH_TOKEN / GITHUB_TOKEN)."
+            .to_owned(),
+        Failure::Status { status: 404, .. } if has_token => format!(
+            "GitHub shows no repository {REPOSITORY} to this token. Make sure it has access to it."
+        ),
+        Failure::Status { status: 404, .. } => format!(
+            "GitHub shows no repository {REPOSITORY}: it is private, or gone. If you have access \
+             to it, run `{}`.",
+            fetch.with_token()
+        ),
+        Failure::Slow { .. } => "Timed out listing talia releases.".to_owned(),
+        Failure::Shape => "The talia release index had an unexpected shape.".to_owned(),
+        error => format!("Could not list talia releases: {error}."),
+    })
+}
+
+fn limited(fetch: &Fetch, around: &Around, until: Option<i64>) -> String {
+    let minutes = until.map(|until| {
+        let left = until.saturating_sub(around.clock.now_millis()).max(0);
+        left / 60_000 + 1
+    });
+    let when = match minutes {
+        Some(1) => "Try again in a minute".to_owned(),
+        Some(minutes) => format!("Try again in {minutes} minutes"),
+        None => "Try again later".to_owned(),
+    };
+    let token = match fetch.token {
+        Some(_) => String::new(),
+        None => format!(
+            ", or with a token, which may ask more: `{}`",
+            fetch.with_token()
+        ),
+    };
+    format!("GitHub takes no more requests from this address for now. {when}{token}.")
+}
+
+fn confirm_preview(around: &Around, version: &str, current: Channel) -> Result<bool, Refused> {
+    let current = current.name();
+    (around.progress)(&format!(
+        "talia {version} is a preview build.\n  Preview builds are cut by maintainers from \
+         unreleased branches to exercise the release\n  pipeline. They can be broken, receive no \
+         fixes, and are never offered as updates; you\n  will have to switch back to {current} \
+         yourself with `talia update --channel {current} --allow-downgrade`."
+    ));
+    match (around.ask)("Install the preview build anyway?", false) {
+        Answer::Said(yes) => Ok(yes),
+        Answer::Left => Ok(false),
+        Answer::Nobody => refuse(
+            "Refusing to install a preview build without confirmation. Run this from a terminal to \
+             confirm, or pass --channel preview from an interactive shell.",
+        ),
+    }
+}
+
+/// Upstream goes on without a restart when the answer is no. Here the next
+/// start, maybe after a crash at night, would be the new version's first one,
+/// with nobody there who goes back when it fails.
+fn confirm_restart(fetch: &Fetch, around: &Around) -> Result<(), Refused> {
+    (around.progress)(
+        "  A background service is installed for this home. Restarting it interrupts anything \
+         running in it: agent turns, terminals, remote clients.",
+    );
+    if fetch.yes {
+        return Ok(());
+    }
+    let question = "Restart the background service once the download is verified?";
+    match (around.ask)(question, true) {
+        Answer::Said(true) => Ok(()),
+        Answer::Said(false) | Answer::Left => refuse("Nothing was changed."),
+        Answer::Nobody => refuse(
+            "Not a terminal, so nothing was changed. Rerun with --yes to update and restart it now.",
+        ),
+    }
+}
+
+/// Whether talia is a service here, and refuses what could not be updated
+/// before anything is fetched.
+async fn look<'a>(fetch: &Fetch, around: &'a Around) -> Result<Here<'a>, Refused> {
+    let usual = || around.home.join(".talia");
+    let mut here = Here {
+        service: None,
+        note: String::new(),
+        base_dir: fetch.base_dir.clone().unwrap_or_else(usual),
+    };
+    match Manager::reach(around).await {
+        // No service can run, but one can be installed that somebody else
+        // reaches: it is not to be changed from here.
+        Err(why) if manager::usual_unit(around).exists() => return Err(why.why),
+        Err(_) => {}
+        Ok(manager) => {
+            let service = Service::new(around, manager).await;
+            if let Some(program) = service.of_another_home() {
+                here.note = format!(
+                    "The background service runs {} and was left unchanged.\n",
+                    program.display()
+                );
+            } else if service.installed()?.is_some() {
+                let options = service.may_update()?;
+                if let Some(named) = &fetch.base_dir
+                    && *named != options.base_dir
+                {
+                    return refuse(format!(
+                        "The service has its data in {}, not in {}. Run this without --base-dir.",
+                        options.base_dir.display(),
+                        named.display()
+                    ));
+                }
+                check_web_app(around, &options)?;
+                let state = service.manager.state().await?;
+                here.base_dir.clone_from(&options.base_dir);
+                if around.has_folder() {
+                    service.check_folder().await?;
+                }
+                here.service = Some((service, options, state));
+                return Ok(here);
+            }
+        }
+    }
+    check_folder(around)?;
+    Ok(here)
+}
+
+/// Without a service: refuses to move a folder that something runs from.
+fn check_folder(around: &Around) -> Result<(), Refused> {
+    if !around.has_folder() {
+        return Ok(());
+    }
+    let folder = around.home.join(crate::APP);
+    match command::users_of(around, &[folder]).first() {
+        Some(user) => Err(command::in_use(user)),
+        None => Ok(()),
+    }
+}
+
+/// A download has only the usual web app.
+fn check_web_app(around: &Around, options: &Install) -> Result<(), Refused> {
+    let app = around.home.join(crate::APP);
+    let inside = options.static_dir.as_ref();
+    let inside = inside.and_then(|folder| folder.strip_prefix(&app).ok());
+    match inside {
+        Some(inside) if inside != Path::new("web") => refuse(format!(
+            "The service serves the web app in {}, and a release has no {}. Install the service \
+             again without --static-dir for the usual one, or build a package that has it (see \
+             docs/running.md). Nothing was changed.",
+            shown(&around.home, &app.join(inside)),
+            inside.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The one file of the release with this name.
+fn asset<'a>(release: &'a Release, name: &str, limit: u64) -> Result<&'a Asset, String> {
+    let mut named = release.assets.iter().filter(|asset| asset.name == name);
+    let (Some(asset), None) = (named.next(), named.next()) else {
+        return Err(format!("its release has no {name}"));
+    };
+    if asset
+        .state
+        .as_deref()
+        .is_some_and(|state| state != "uploaded")
+    {
+        return Err(format!("{name} is still being uploaded"));
+    }
+    if asset.size == 0 || asset.size > limit {
+        return Err(format!(
+            "{name} has {} bytes, and at most {limit} are expected",
+            asset.size
+        ));
+    }
+    Ok(asset)
+}
+
+/// Compares with GitHub's own digest, where its list has one.
+fn check_githubs(asset: &Asset, digest: &str) -> Result<(), String> {
+    match asset.digest.as_deref() {
+        Some(theirs) if theirs.strip_prefix("sha256:") != Some(digest) => Err(format!(
+            "{} is not the file that GitHub has: its SHA-256 is {digest}, and GitHub's list says \
+             {theirs}",
+            asset.name
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The one digest that `SHA256SUMS` has for `name`.
+fn expected(sums: &str, name: &str) -> Result<String, String> {
+    let mut named = release::checksums(sums)
+        .into_iter()
+        .filter(|(file, _)| file == name);
+    match (named.next(), named.next()) {
+        (Some((_, digest)), None) => Ok(digest),
+        _ => Err(format!(
+            "{CHECKSUMS} of its release does not name {name} once"
+        )),
+    }
+}
+
+/// Fetches, checks and unpacks the package of `release` for `platform`.
+async fn fetched(
+    around: &Around,
+    github: &GitHub,
+    release: &Release,
+    version: &str,
+    platform: &str,
+    staging: &Staging,
+    progress: &mut Progress,
+) -> Result<PathBuf, Refused> {
+    let wrong = |why: String| {
+        Refused(format!(
+            "talia {version} was not installed: {why}. Nothing was changed."
+        ))
+    };
+    let broken = |error: std::io::Error| wrong(format!("the download could not be used: {error}"));
+    let failed = |error: Failure| match error {
+        Failure::Status {
+            host,
+            status: 401 | 403,
+        } if github.has_token() && host == "api.github.com" => Refused(
+            "GitHub rejected the provided token while downloading talia. Check `--github-token` \
+             (or GH_TOKEN / GITHUB_TOKEN)."
+                .to_owned(),
+        ),
+        Failure::Limited { until } => {
+            let minutes = until.map(|until| (until - around.clock.now_millis()) / 60_000 + 1);
+            let when = minutes.filter(|minutes| *minutes > 0);
+            let when = when.map_or("later".to_owned(), |minutes| format!("in {minutes} min"));
+            wrong(format!(
+                "GitHub takes no more requests from this address, try again {when}"
+            ))
+        }
+        error => wrong(error.to_string()),
+    };
+    let top = format!("talia-{platform}");
+    let name = format!("{top}.tar.gz");
+    let archive = asset(release, &name, DOWNLOAD_LIMIT).map_err(wrong)?;
+    let sums = asset(release, CHECKSUMS, CHECKSUMS_LIMIT).map_err(wrong)?;
+
+    progress.download(0, archive.size);
+    let mut file = tempfile::tempfile().map_err(broken)?;
+    github
+        .download(sums, &mut file, |_| {})
+        .await
+        .map_err(failed)?;
+    let (mut file, digest) = staging.hash(file).await.map_err(broken)?;
+    check_githubs(sums, &digest).map_err(wrong)?;
+    let digest_named = {
+        use std::io::{Read as _, Seek as _};
+        let mut text = Vec::new();
+        file.rewind()
+            .and_then(|()| file.read_to_end(&mut text))
+            .map_err(broken)?;
+        expected(&String::from_utf8_lossy(&text), &name).map_err(wrong)?
+    };
+
+    let mut file = staging.archive().map_err(broken)?;
+    let total = archive.size;
+    let received = |received| progress.download(received, total);
+    github
+        .download(archive, &mut file, received)
+        .await
+        .map_err(failed)?;
+    progress.stage(Stage::Verify);
+    let (file, digest) = staging.hash(file).await.map_err(broken)?;
+    if digest != digest_named {
+        return Err(wrong(format!(
+            "{name} is not the file of the release: its SHA-256 is {digest}, and {CHECKSUMS} says \
+             {digest_named}"
+        )));
+    }
+    check_githubs(archive, &digest).map_err(wrong)?;
+
+    progress.stage(Stage::Extract);
+    let package = staging
+        .unpack(file, &top, staging::LIMITS)
+        .await
+        .map_err(broken)?;
+    progress.stage(Stage::Validate);
+    staging::check(&package, version, platform).map_err(wrong)?;
+    progress.finish();
+    Ok(package)
+}
+
+/// Hands the package over: to the service's update, or without a service to
+/// `scripts/install` alone.
+async fn install(
+    around: &Around,
+    here: &Here<'_>,
+    package: &Path,
+    version: &str,
+    progress: &mut Progress,
+    handed_over: &Cell<bool>,
+) -> Result<String, Refused> {
+    if let Some((service, ..)) = &here.service {
+        handed_over.set(true);
+        return service.update(package).await;
+    }
+    around.check_database(&here.base_dir, package).await?;
+    check_folder(around)?;
+    handed_over.set(true);
+    if around.has_folder() {
+        around.settle()?;
+    }
+    (around.progress)("Installing the package ...");
+    let told = around.take(package).await?;
+    progress.success(&format!("Installed talia {version}"));
+
+    let start = match command::is_on_path(around) {
+        true => "talia serve".to_owned(),
+        false => around.command("serve"),
+    };
+    let mut said = format!("Start it: {start}\n");
+    if let Some(running) = server::running(&here.base_dir)? {
+        said = format!(
+            "A server started by hand is still running at {} (pid {}). Stop it and start it again \
+             to pick up {version}: {start}\n",
+            running.origin, running.pid
+        );
+    }
+    let is_elsewhere = |program: &PathBuf| {
+        let below = |folder: &str| {
+            let folder = around.home.join(folder).canonicalize();
+            folder.is_ok_and(|folder| program.starts_with(folder))
+        };
+        !below(crate::APP) && !below(command::APPS)
+    };
+    if let Some(folder) = around.program_file.as_ref().filter(|it| is_elsewhere(it))
+        && let Some(folder) = folder.parent()
+    {
+        said.push_str(&format!(
+            "The talia in {} is another one and stays as it is.\n",
+            folder.display()
+        ));
+    }
+    said.push_str(&here.note);
+    said.push_str(&told);
+    Ok(said)
+}

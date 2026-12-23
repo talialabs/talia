@@ -11,7 +11,7 @@ use crate::manager::Manager;
 use crate::{APP, Answer, Around, Refused, Service, server, shown};
 
 /// Where `scripts/install` keeps the versions, below the home.
-const APPS: &str = ".local/share/talia-apps";
+pub(crate) const APPS: &str = ".local/share/talia-apps";
 const BIN: &str = ".local/bin";
 const NAME: &str = "talia";
 
@@ -83,6 +83,14 @@ fn path_command(around: &Around) -> Option<String> {
         Some(folder) => format!("mkdir -p {folder} && {append}"),
         None => append,
     })
+}
+
+/// Whether `talia` in a terminal starts the installed one.
+pub(crate) fn is_on_path(around: &Around) -> bool {
+    let mut there = folders(around).into_iter().map(|folder| folder.join(NAME));
+    there
+        .find(|one| is_program(one))
+        .is_some_and(|one| starts_ours(around, &one))
 }
 
 /// `talia install`.
@@ -160,14 +168,28 @@ pub(crate) fn put(around: &Around) -> Result<String, Refused> {
 const LOOK: Duration = Duration::from_millis(500);
 const LOOKS: u32 = 20;
 
-/// What a version consists of: what `scripts/package.sh` packs, and the second
-/// web app that docs/running.md says how to add.
-const PARTS: [&str; 4] = ["talia", "VERSION", "web", "web-redesign"];
+/// What a version consists of: what `scripts/package.sh` packs, the second web
+/// app that docs/running.md says how to add, and what `scripts/release/assemble`
+/// adds to a download.
+const PARTS: [&str; 8] = [
+    "talia",
+    "VERSION",
+    "web",
+    "web-redesign",
+    "LICENSE",
+    "LICENSE-upstream",
+    "README.md",
+    "THIRD-PARTY.txt",
+];
 
 /// Whether `folder` is a version that `scripts/install` put there, whole or
 /// half copied or half removed, with nothing else in it.
 fn is_version(folder: &Path) -> bool {
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    // What a `talia update` that was killed has left.
+    if name == crate::staging::NAME {
+        return is_plain(folder, &crate::staging::PARTS);
+    }
     let is_half = name.starts_with('.') && name.ends_with(".installing");
     let version = std::fs::read_to_string(folder.join("VERSION"));
     let says_so = version.is_ok_and(|text| text.starts_with("talia "));
@@ -259,13 +281,13 @@ fn find(around: &Around) -> Found {
 
 /// What a process has open of an installed version: its program, or the web app
 /// that `--static-dir` names.
-struct User {
-    pid: u32,
+pub(crate) struct User {
+    pub(crate) pid: u32,
     what: PathBuf,
 }
 
 /// The processes that need what is in `folders`.
-fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
+pub(crate) fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
     let folders: Vec<PathBuf> = folders
         .iter()
         .filter_map(|folder| folder.canonicalize().ok())
@@ -336,7 +358,7 @@ fn users_of(around: &Around, folders: &[PathBuf]) -> Vec<User> {
     users
 }
 
-fn in_use(user: &User) -> Refused {
+pub(crate) fn in_use(user: &User) -> Refused {
     Refused(format!(
         "Process {} uses {}. Stop it first, then run this again.",
         user.pid,
@@ -345,7 +367,7 @@ fn in_use(user: &User) -> Refused {
 }
 
 /// Keeps `scripts/install` out while it is held.
-fn lock(around: &Around) -> Result<Option<std::fs::File>, Refused> {
+pub(crate) fn lock(around: &Around) -> Result<Option<std::fs::File>, Refused> {
     let Ok(lock) = std::fs::File::open(around.home.join(APPS).join(".lock")) else {
         return Ok(None);
     };
