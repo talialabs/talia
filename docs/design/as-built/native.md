@@ -476,9 +476,16 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   one write at a time, and no write is repeated after a broken connection.
 - A model's row opens its details (`app/src/usage_model_view.rs`); the list
   "All providers" leaves providers out of every figure.
+- Own model prices and mappings (`app/src/app/usage_rest.rs`,
+  `usage_rest_view.rs`): what a field takes, what the table says and what a
+  save sends are in `client/src/usage/prices.rs`, held against the web's code
+  by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
+  connection the edits stay and nothing is sent again by itself. The models
+  seen in the sessions are not offered in the fields, as the web's lists do.
+- Period, metric and left-out providers are kept in this device's preferences
+  (`client/src/usage/kept.rs`).
 - Not built: redeeming a reset credit (they are only counted; it spends a credit,
-  so ask first and send once), own model prices, several environments, keeping
-  the chosen period, metric and left-out providers across starts.
+  so ask first and send once), several environments.
 
 ## Keys, notifications, "looked at"
 

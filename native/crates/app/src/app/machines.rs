@@ -563,6 +563,7 @@ impl Main {
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
         self.workflows.take_over(old.workflows);
+        self.usage.take_over(old.usage);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);

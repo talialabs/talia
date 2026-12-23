@@ -54,6 +54,7 @@ use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
+use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
 use crate::workflows_scenes;
@@ -237,6 +238,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-prices", |app| usage_rest_scenes::prices(app, false)),
+    ("usage-prices-dark", |app| {
+        usage_rest_scenes::prices(app, true)
+    }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),

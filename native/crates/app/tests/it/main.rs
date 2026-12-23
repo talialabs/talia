@@ -74,6 +74,7 @@ mod turns;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_rest;
 mod waits;
 mod walk;
 mod window;

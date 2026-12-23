@@ -160,6 +160,8 @@ mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
 mod usage_model_view;
+pub mod usage_rest_scenes;
+mod usage_rest_view;
 pub mod usage_scenes;
 pub mod usage_view;
 mod waits_scenes;
