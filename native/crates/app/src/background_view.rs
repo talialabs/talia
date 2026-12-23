@@ -2,7 +2,7 @@
 //! and "Stop", and under it on request each command, monitor and subagent (the web app's
 //! `backgroundWorkNowItems` and `BackgroundWorkDetails`).
 
-use rune::{El, ScrollSpec, col, el, icon, row, text};
+use rune::{El, ScrollSpec, col, el, icon, memo, row, text};
 use talia_native_client::background::{Kind, Line, Shown, elapsed, elapsed_seconds};
 use talia_native_client::time::Millis;
 
@@ -216,6 +216,15 @@ fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
 }
 
 /// A command or a monitor: what it is for, the command, and what it has printed.
+/// A task's command in the shell's colours. Reading it for them is kept from draw to draw.
+fn code(look: &Look, task: &str, command: &str) -> El {
+    // The colours are the theme's.
+    let version = (command, format!("{:?}{:?}", look.text, look.code));
+    memo(("background-command", task), version, || {
+        printed::shell_words(look, &printed::code(command))
+    })
+}
+
 fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
     let status = || {
         row()
@@ -272,7 +281,7 @@ fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
                         col()
                             .grow(1.0)
                             .min_w(0.0)
-                            .child(printed::shell_words(look, command)),
+                            .child(code(look, &shown.task.id, command)),
                     )
                     .children(heading.is_none().then(status)),
             )
