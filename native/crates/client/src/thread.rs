@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use self::agent::Agent;
-use crate::background::{self, Piece, RunState, Wake, Work};
+use crate::background::{self, Halt, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
@@ -448,6 +448,7 @@ struct Entry {
     item: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
+    halt: Option<Halt>,
 }
 
 /// What upstream's rules of visibility look at.
@@ -518,6 +519,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let piece = Piece::of(&item).map(Arc::new);
+        let halt = Halt::of(&item);
         let kind = kind(&mut item);
         let message = item.message_id.take();
         let wire = Wire {
@@ -548,6 +550,7 @@ impl Entry {
             }),
             wire,
             piece,
+            halt,
         }
     }
 }
@@ -582,6 +585,8 @@ pub struct ThreadFold {
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
+    /// What woke the agent with a command's last output, by turn and the server's line.
+    tails: HashMap<(String, String), String>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -596,6 +601,7 @@ impl ThreadFold {
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
+            tails: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
             active_agent: None,
@@ -692,6 +698,7 @@ impl ThreadFold {
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();
+        self.tails.clear();
         for message in projection.messages {
             self.hear(message);
         }
@@ -1158,6 +1165,13 @@ impl ThreadFold {
     }
 
     fn hear(&mut self, message: Sent) {
+        // `wakeMessageBody`: only a command's message is shown, and only with its output.
+        if let (Some(run), Some(told)) = (&message.run_id, &message.notification)
+            && message.text.contains("\nOutput tail:\n")
+        {
+            let body = message.text.trim().to_owned();
+            self.tails.insert((run.clone(), told.summary.clone()), body);
+        }
         if message.role == "user" {
             let said = (message.text, message.attachments.len());
             self.said.insert(message.id, said);
@@ -1169,7 +1183,8 @@ impl ThreadFold {
         let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry, starting).then(|| Arc::clone(item))
+            self.is_visible(entry, starting)
+                .then(|| self.with_tail(item))
         });
         ThreadView {
             id: self.id.clone(),
@@ -1186,6 +1201,22 @@ impl ThreadFold {
         }
     }
 
+    /// An ended command's row opens to the output it was told with.
+    fn with_tail(&self, item: &Arc<Item>) -> Arc<Item> {
+        if let (Kind::Wake(wake), Some(run)) = (&item.kind, &item.run)
+            && wake.source == "command"
+            && let Some(body) = self.tails.get(&(run.clone(), wake.summary.clone()))
+        {
+            let mut item = Item::clone(item);
+            item.kind = Kind::Wake(Wake {
+                body: body.clone(),
+                ..wake.clone()
+            });
+            return Arc::new(item);
+        }
+        Arc::clone(item)
+    }
+
     fn work(&self) -> Work {
         let agents = self.agents.iter().filter_map(|agent| {
             let tasks = background::roster(&agent.pending_background_tasks);
@@ -1197,6 +1228,10 @@ impl ThreadFold {
                 .filter_map(|entry| entry.piece.clone())
                 .collect(),
             agents: agents.collect(),
+            halts: { self.entries.iter() }
+                .filter(|entry| entry.local)
+                .filter_map(|entry| entry.halt.clone())
+                .collect(),
             active_agent: self.active_agent.clone(),
             runs: { self.runs.iter() }
                 .map(|run| RunState {

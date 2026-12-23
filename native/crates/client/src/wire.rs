@@ -313,7 +313,16 @@ pub struct Sent {
     pub id: String,
     pub role: String,
     pub text: String,
+    /// The turn it is of, and what it tells of, when it woke the agent.
+    pub run_id: Option<String>,
+    pub notification: Option<Told>,
     pub attachments: Vec<serde::de::IgnoredAny>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Told {
+    pub summary: String,
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
@@ -535,6 +544,10 @@ pub struct TurnItem {
     // use the names too.
     pub outcome: Value,
     pub detail: Value,
+
+    // A Stop of a turn (`run_interrupt_request`).
+    pub unresponsive_at: Option<String>,
+    pub updated_at: Option<String>,
 
     // A compaction of the context.
     pub before_token_count: Option<u64>,

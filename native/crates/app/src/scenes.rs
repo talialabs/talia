@@ -176,6 +176,7 @@ pub const ALL: &[(&str, Scene)] = &[
         background_scenes::open(app, true)
     }),
     ("background-stopping", background_scenes::stopping),
+    ("background-unanswered", background_scenes::unanswered),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
