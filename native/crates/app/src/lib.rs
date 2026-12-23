@@ -172,6 +172,7 @@ mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
 mod workflows_view;
+mod writing_scenes;
 mod writing_view;
 
 use app::{App, Main, Screen};

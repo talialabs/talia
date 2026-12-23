@@ -486,6 +486,16 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- Return (with Shift where Return sends) goes on with a list, a checkbox or a
+  quote, and an empty item leaves it. In a fenced code block Return is a line of
+  code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
+- With the caret in a code block its language stands over the field, with the
+  web app's list to search; the rows have no file icons.
+- What is sent is the Markdown the web app's editor gives for the same words:
+  the empty lines around lists and quotes, and the fences of code, are its own.
+- Different: the field draws no bold, lists or code boxes, so the fences are
+  seen. Tab does not indent an item. Return on a line that opens a block only
+  starts a new line. No bigger field: the web's desktop app has no such control.
 
 ## Places: the message field's menus, attachments and projects
 

@@ -59,6 +59,7 @@ use crate::usage_scenes;
 use crate::waits_scenes;
 use crate::ways_scenes;
 use crate::workflows_scenes;
+use crate::writing_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -381,6 +382,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("quoted-dark", |app| quotes_scenes::quoted(app, true)),
     ("cite-comment", |app| quotes_scenes::comment(app, false)),
     ("cite-comment-dark", |app| quotes_scenes::comment(app, true)),
+    ("code-language", |app| writing_scenes::language(app, false)),
+    ("code-language-dark", |app| {
+        writing_scenes::language(app, true)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
