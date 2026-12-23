@@ -6,7 +6,10 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Value, json};
+use talia_acp::flavor::{Rewrite, SubagentReport, SubagentStatus};
+use talia_acp::js::Object;
+use talia_acp::model::ToolCall;
 use talia_model::RuntimeMode;
 use talia_provider::RuntimePolicy;
 
@@ -22,6 +25,88 @@ const NOT_ALLOWED_HERE: &str = "Devin cannot ask before it runs commands when it
 pub fn is_bypass(option: &Value) -> bool {
     let id = option["optionId"].as_str();
     id.is_some_and(|id| id.trim() == "plan_bypass")
+}
+
+/// Asks for its subagents' work and for whole messages
+/// (`clientCapabilitiesMeta`).
+#[must_use]
+pub fn client_meta() -> Value {
+    json!({
+        "cognition.ai/subagentSupport": true,
+        "cognition.ai/messageGrouping": true,
+    })
+}
+
+/// `normalizeDevinSessionUpdate`: a subagent's work arrives on the thread's own
+/// session, and a message names itself in Devin's own words.
+pub struct Routing;
+
+impl Rewrite for Routing {
+    fn update(&mut self, params: &mut Object) -> bool {
+        let Some(update) = params.get_mut("update").and_then(Value::as_object_mut) else {
+            return true;
+        };
+        let meta = update.get("_meta").cloned().unwrap_or_default();
+        let kind = update.get("sessionUpdate").and_then(Value::as_str);
+        let message = &meta["cognition.ai/streamingMessageId"];
+        if matches!(kind, Some("agent_message_chunk" | "agent_thought_chunk"))
+            && message.is_string()
+        {
+            update.insert("messageId".to_owned(), message.clone());
+        }
+        let agent = &meta["cognition.ai/subagent_context"]["parentAgentId"];
+        if agent.as_str().is_some_and(|agent| agent != "root") {
+            params.insert("sessionId".to_owned(), agent.clone());
+        }
+        true
+    }
+}
+
+/// `normalizeDevinToolCall`: a call without a title of its own has the name of
+/// the tool.
+#[must_use]
+pub fn named(mut call: ToolCall) -> ToolCall {
+    let name = call
+        .data
+        .get("meta")
+        .and_then(|meta| meta["cognition.ai/inferenceToolName"].as_str());
+    if let Some(name) = name
+        && matches!(call.title.as_deref(), None | Some("" | "Tool"))
+    {
+        call.title = Some(name.to_owned());
+    }
+    call
+}
+
+/// `extractDevinSubagentUpdate`
+#[must_use]
+pub fn subagent(call: &ToolCall) -> Option<SubagentReport> {
+    let meta = call.data.get("meta")?;
+    let part = |key: &str| meta.get(key).filter(|part| part.is_object());
+    let completed = part("cognition.ai/subagent_completed");
+    let started = part("cognition.ai/subagent_started");
+    let agent = completed.or(started)?["agentId"].as_str()?;
+    let said = |key: &str| started.and_then(|it| it[key].as_str()).map(str::to_owned);
+    Some(SubagentReport {
+        task: agent.to_owned(),
+        prompt: said("task").unwrap_or_default(),
+        title: said("title"),
+        model: said("model"),
+        status: match completed {
+            Some(completed) if completed["success"] == false => SubagentStatus::Failed,
+            Some(_) => SubagentStatus::Completed,
+            None => SubagentStatus::Running,
+        },
+        session: Some(agent.to_owned()),
+        result: completed.and_then(|it| it["summary"].as_str().map(str::to_owned)),
+    })
+}
+
+/// `rewriteDevinSkillMentions`: a person writes `$name`, Devin reads `/name`.
+#[must_use]
+pub fn with_skills(text: &str, skills: &[Value]) -> String {
+    let known = |name: &str| skills.iter().any(|skill| skill["name"] == name);
+    talia_claude::skills::with_slashes(text, known)
 }
 
 /// Why Devin must not work under `policy`.

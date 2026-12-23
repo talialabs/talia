@@ -24,14 +24,14 @@ use talia_provider::{
 const OTHERS: [&str; 3] = ["approval-required", "auto-accept-edits", "auto"];
 
 /// A program of that name, which the scripted agent answers for.
-fn program(folder: &Path, name: &str) -> String {
+pub fn program(folder: &Path, name: &str) -> String {
     let path = folder.join(name);
     std::fs::write(&path, "#!/bin/sh\n").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path.display().to_string()
 }
 
-fn flavor(config: Value) -> Registry {
+pub fn flavor(config: Value) -> Registry {
     let host = [("PATH".into(), "/usr/bin:/bin".into())];
     flavor_in(config, &host.into_iter().collect())
 }
