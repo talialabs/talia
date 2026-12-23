@@ -2,7 +2,7 @@
 //! nothing beside it.
 
 use rune::{Key, KeyEvent, Runtime};
-use talia_native::app::App;
+use talia_native::app::{App, Screen};
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
 use talia_native::{issues_scenes, scenes};
 
@@ -86,7 +86,7 @@ type Place = (
 
 #[test]
 fn every_field_a_press_opens_takes_what_is_typed() {
-    let places: [Place; 12] = [
+    let places: [Place; 15] = [
         ("pull title", talk, &["pull-title-edit"], "pull-title-field"),
         (
             "pull description",
@@ -134,6 +134,19 @@ fn every_field_a_press_opens_takes_what_is_typed() {
             "token",
         ),
         (
+            "model editor",
+            || shown("providers-models"),
+            &["model-edit-claude-lantern-preview"],
+            "model-edit-name",
+        ),
+        ("voice key", || shown("voice-key"), &[], "voice-key-field"),
+        (
+            "new text generator",
+            || shown("generators"),
+            &["generators-add"],
+            "generator-key",
+        ),
+        (
             "line comment",
             || shown("pull-lines"),
             &[],
@@ -152,4 +165,29 @@ fn every_field_a_press_opens_takes_what_is_typed() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// "Add environment" (B3-15). A field that a link filled does not take it: a Return on its way
+/// would connect.
+#[test]
+fn the_pairing_link_field_has_the_keyboard_when_a_press_opens_it() {
+    let mut runtime = shown("environments");
+    reach(&mut runtime, "add-environment");
+    for letter in ["a", " ", "b"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(&mut runtime);
+    }
+    let Screen::Pairing(pairing) = &runtime.state.screen else {
+        panic!("not the pairing screen");
+    };
+    assert_eq!(pairing.link.text, "a b");
+
+    let mut runtime = shown("environments");
+    runtime.update(|app, tx| {
+        let link = "http://127.0.0.1:4773/pair#token=made-up";
+        app.open_link(link, tx).expect("a pairing link");
+    });
+    settle(&mut runtime);
+    let focused = runtime.elements().into_iter().find(|one| one.focused);
+    assert!(focused.is_none(), "{:?}", focused.map(|one| one.key));
 }
