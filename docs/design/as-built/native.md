@@ -2307,6 +2307,10 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   ChatGPT accounts.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+- Every row this app draws of the web app's list is in `BUILT` (`every_row_drawn_here_is_found_and_gone_to`): a
+  new row takes its id there and `marked`, or `around` for a row with a key of its own. A found row of a project
+  opens the open thread's project, else the first; "Git fetch interval" is in a dialog, so the row that opens it
+  is marked.
 
 ## Browsing the project's files
 
@@ -2442,6 +2446,8 @@ runs their logic.
   server from an agent's config (the dialog, filled; nothing is added until saved).
 - A secret is in a masked field, goes in one `server.updateSettings` marked
   `Call::private` (its payload is not in `Debug`) and is emptied if that fails.
+  Unticking "Secret" shows what was typed and keeps it, as the web app does; a
+  saved secret is never here to be shown.
 - A change reaches agents that start afterwards; one that already runs keeps
   its servers, as the server has it, and the page says so.
 - A dialog can be older than the settings. A save of an edit is held against what

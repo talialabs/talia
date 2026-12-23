@@ -15,6 +15,7 @@ use crate::app::access::{Confirm, Dialog, paired};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::preferences_view::around;
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 
@@ -32,7 +33,10 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     let mut page = col()
         .key("access")
         .gap(12.0)
-        .children(crate::access_extras_view::this_app(look, app))
+        .children(
+            crate::access_extras_view::this_app(look, app)
+                .map(|part| around(look, main, "local-environment", part)),
+        )
         .child(heading(look, &main.environment))
         .children(crate::offline_view::banner(look, main).map(|banner| {
             col()
@@ -49,7 +53,10 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     }
     page = page
         .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
-        .children(crate::access_extras_view::section(look, main, layer))
+        .children(
+            crate::access_extras_view::section(look, main, layer)
+                .map(|part| around(look, main, "connections-environment", part)),
+        )
         .child(permissions(look, main));
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {
