@@ -1,16 +1,17 @@
 //! A Bitbucket repository's pull requests on the pages: the list, one of them,
-//! its conversation and its changes (`BitbucketPullRequestProvider`). Nothing
-//! is written.
+//! its conversation and its changes (`BitbucketPullRequestProvider`). What is
+//! written is in `bitbucket_write.rs`.
 
 use std::collections::HashMap;
 
-use futures_util::future::{join, join_all, join3};
+use futures_util::future::{join, join_all, join4};
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_prims::DateTimeUtc;
 
 use crate::answers::About;
 use crate::bitbucket::{Bitbucket, BitbucketError};
+use crate::bitbucket_write;
 use crate::detail::ref_key;
 use crate::github::rows::ListRow;
 use crate::gitlab_page::Listed;
@@ -22,12 +23,12 @@ use crate::remote::encode_component;
 use crate::summary::{ReadFailure, Reason};
 
 /// Upstream's page size, and how far a list and a conversation are followed.
-const PAGE: usize = 50;
+pub(crate) const PAGE: usize = 50;
 const LIST_PAGES: usize = 10;
 const CONVERSATION_PAGES: usize = 10;
 /// Upstream follows the other lists to their end; this stops a list that has
 /// none.
-const MAX_PAGES: usize = 200;
+pub(crate) const MAX_PAGES: usize = 200;
 const FILTERED_READS: usize = 5;
 const TTL_MS: i64 = 30_000;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
@@ -119,7 +120,7 @@ fn iso(text: &str) -> String {
     DateTimeUtc::parse(text).map_or_else(|| text.to_owned(), DateTimeUtc::format_iso)
 }
 
-fn actor(user: &Value) -> Option<Value> {
+pub(crate) fn actor(user: &Value) -> Option<Value> {
     let name = trimmed(&user["display_name"]);
     let login = trimmed(&user["nickname"]).or(name)?;
     Some(json!({
@@ -222,7 +223,7 @@ pub(crate) async fn read_pull(
 
 /// A list's pages up to `pages` of them, in the order asked, and whether more
 /// follow.
-async fn pages(
+pub(crate) async fn pages(
     api: &Bitbucket,
     first: String,
     operation: &'static str,
@@ -643,8 +644,7 @@ impl Listing {
                 "host": host,
                 "kind": "bitbucket",
                 "searchesOnHost": true,
-                // Nothing is written to Bitbucket yet.
-                "actions": [],
+                "actions": bitbucket_write::ACTIONS,
                 "projectCount": on_host.clone().count(),
                 "configured": viewer.is_ok(),
                 "detail": detail,
@@ -780,37 +780,19 @@ impl Listing {
         number: u64,
     ) -> Result<Value, BitbucketError> {
         let pull = read_pull(api, &repository.name, number).await?;
-        let (size, checks, viewer) = join3(
+        let (size, checks, writes, viewer) = join4(
             self.bitbucket_size(api, repository, &pull),
             checks_of(api, &repository.name, number),
+            bitbucket_write::can_write(api, &repository.name),
             self.bitbucket_viewer(api, &repository.host),
         )
         .await;
         let (size, checks, viewer) = (size?, recovered(checks)?, viewer?);
+        // Unknown is taken for yes: Bitbucket refuses what may not be done.
+        let writes = recovered(writes)?.unwrap_or(true);
         Ok(json!({
             "provider": "bitbucket",
-            "capabilities": {
-                "diff": true,
-                "comment": false,
-                "actions": [],
-                "mergeMethods": [],
-                "search": true,
-                "reactions": false,
-                "mentions": false,
-                "referenceSigils": [],
-                "review": {
-                    "inlineComment": false,
-                    "reply": false,
-                    "resolve": false,
-                    "verdicts": [],
-                },
-                "reviewers": {
-                    "request": false,
-                    "listCandidates": false,
-                    "searchCandidates": false,
-                },
-                "edit": { "changeRequest": false, "comment": false },
-            },
+            "capabilities": bitbucket_write::capabilities(),
             "projectId": repository.project_id,
             "projectTitle": repository.title,
             "workspaceRoot": repository.root,
@@ -838,14 +820,8 @@ impl Listing {
             "reviewers": pull.reviewers,
             "labels": [],
             "checks": checks.unwrap_or_default(),
-            "mergeCapabilities": { "merge": false, "squash": false, "rebase": false },
-            "viewerPermissions": {
-                "actions": [],
-                "comment": false,
-                "resolve": false,
-                "verdicts": [],
-                "requestReviewers": false,
-            },
+            "mergeCapabilities": { "merge": true, "squash": true, "rebase": true },
+            "viewerPermissions": bitbucket_write::viewer_permissions(writes),
             "viewer": viewer,
         }))
     }

@@ -16,7 +16,7 @@ use talia_kernel::{
     ClaimedEffect, DelegateFilter, DelegateLaunches, EffectError, EffectRequest, EffectTable, Env,
     Lane, LaunchSlot, Outbox, SinkError,
 };
-use talia_prims::timeout;
+use talia_prims::{meter, timeout};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
@@ -166,7 +166,14 @@ impl LaneLoop {
             // Not raced with the stop: a claim that is dropped could still happen.
             let filter = self.filter().await;
             let claimed = outbox.claim_filtered(self.lane, &worker.id, &filter);
-            match claimed.await {
+            let claimed = claimed.await;
+            let result = match &claimed {
+                Ok(Some(_)) => "claimed",
+                Ok(None) => "empty",
+                Err(_) => "error",
+            };
+            meter::count(&meter::EFFECT_CLAIMS, &[("result", result)]);
+            match claimed {
                 Ok(Some(claimed)) => return Some(claimed),
                 Ok(None) if look_again => {}
                 Ok(None) => {

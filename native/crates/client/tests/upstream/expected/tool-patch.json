@@ -1,0 +1,184 @@
+[
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "/w/lamp.txt",
+   "operation": "edit",
+   "diffStr": "--- /w/lamp.txt\n+++ /w/lamp.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n"
+  },
+  "patch": "--- /w/lamp.txt\n+++ /w/lamp.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "/w/new.txt",
+   "operation": "create",
+   "diffStr": "diff --git a//w/new.txt b//w/new.txt\nnew file mode 100644\n--- /dev/null\n+++ /w/new.txt\n@@ -0,0 +1 @@\n+a line\n"
+  },
+  "patch": "diff --git a//w/new.txt b//w/new.txt\nnew file mode 100644\n--- /dev/null\n+++ /w/new.txt\n@@ -0,0 +1 @@\n+a line\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "new.txt",
+   "diffStr": "one\ntwo\n",
+   "changes": [
+    {
+     "path": "new.txt",
+     "operation": "add"
+    }
+   ]
+  },
+  "patch": "diff --git \"a/new.txt\" \"b/new.txt\"\nnew file mode 100644\n--- /dev/null\n+++ \"b/new.txt\"\n@@ -0,0 +1,2 @@\n+one\n+two\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "old.txt",
+   "diffStr": "one\ntwo",
+   "changes": [
+    {
+     "path": "old.txt",
+     "operation": "delete"
+    }
+   ]
+  },
+  "patch": "diff --git \"a/old.txt\" \"b/old.txt\"\ndeleted file mode 100644\n--- \"a/old.txt\"\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-one\n-two\n\\ No newline at end of file\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "lamp.txt",
+   "diffStr": "@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+   "changes": [
+    {
+     "path": "lamp.txt",
+     "operation": "update"
+    }
+   ]
+  },
+  "patch": "diff --git \"a/lamp.txt\" \"b/lamp.txt\"\n--- \"a/lamp.txt\"\n+++ \"b/lamp.txt\"\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "new name.txt",
+   "diffStr": "\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+   "changes": [
+    {
+     "path": "new name.txt",
+     "operation": "move",
+     "oldPath": "old \"name\".txt"
+    }
+   ]
+  },
+  "patch": "diff --git \"a/old \\\"name\\\".txt\" \"b/new name.txt\"\n--- \"a/old \\\"name\\\".txt\"\n+++ \"b/new name.txt\"\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "lamp.txt",
+   "diffStr": "@@ -1 +1 @@\n-lamp off\n+lamp on\n"
+  },
+  "patch": "diff --git \"a/lamp.txt\" \"b/lamp.txt\"\n--- \"a/lamp.txt\"\n+++ \"b/lamp.txt\"\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "a.txt",
+   "diffStr": "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\ndiff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+   "changes": [
+    {
+     "path": "a.txt",
+     "operation": "update"
+    },
+    {
+     "path": "b.txt",
+     "operation": "update"
+    }
+   ]
+  },
+  "patch": "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\ndiff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "a.txt",
+   "diffStr": "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\ndiff --git a/b.txt b/b.txt\n---\n… output truncated for transport",
+   "changes": [
+    {
+     "path": "a.txt",
+     "operation": "update"
+    },
+    {
+     "path": "b.txt",
+     "operation": "update"
+    }
+   ]
+  },
+  "patch": "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": true
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "lamp.txt",
+   "diffStr": "--- lamp.txt\n+++ lamp.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n\n… output truncated for transport"
+  },
+  "patch": "--- lamp.txt\n+++ lamp.txt\n@@ -1 +1 @@\n-lamp off\n+lamp on\n",
+  "truncated": true
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "notes.md",
+   "diffStr": "--- \ntitle\n",
+   "changes": [
+    {
+     "path": "notes.md",
+     "operation": "add"
+    }
+   ]
+  },
+  "patch": "--- \ntitle\n",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "lamp.txt",
+   "diffStr": ""
+  },
+  "patch": "",
+  "truncated": false
+ },
+ {
+  "item": {
+   "type": "file_change",
+   "status": "completed",
+   "fileName": "lamp.txt"
+  },
+  "patch": "",
+  "truncated": false
+ }
+]

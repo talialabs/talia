@@ -172,6 +172,47 @@
    "saved": {}
   }
  ],
+ "settings": [
+  ["T3CODE_OTLP_PROTOCOL", "grpc"],
+  ["T3CODE_OTLP_PROTOCOL", "HTTP/JSON"],
+  ["T3CODE_OTLP_PROTOCOL", ""],
+  ["T3CODE_OTLP_PROTOCOL", " "],
+  ["T3CODE_OTLP_PROTOCOL", " http/json "],
+  ["T3CODE_OTLP_PROTOCOL", "http/json"],
+  ["T3CODE_OTLP_PROTOCOL", "http/protobuf"],
+  ["T3CODE_OTLP_HEADERS", ""],
+  ["T3CODE_OTLP_HEADERS", " "],
+  ["T3CODE_OTLP_HEADERS", "a"],
+  ["T3CODE_OTLP_HEADERS", "=x"],
+  ["T3CODE_OTLP_HEADERS", " =x"],
+  ["T3CODE_OTLP_HEADERS", "a=%zz"],
+  ["T3CODE_OTLP_HEADERS", "a=1,,b=2"],
+  ["T3CODE_OTLP_HEADERS", "a="],
+  ["T3CODE_OTLP_HEADERS", "a=%41"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "abc"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", ""],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", " "],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "1.5"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "-5"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "1e3"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "1E3"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", ".5e1"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "1."],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", ".5"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "0x10"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", " 100 "],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "100ms"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "+7"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "007"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "2.0"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "-0"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "0"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "1_000"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "Infinity"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "NaN"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "9007199254740993"],
+  ["T3CODE_OTLP_EXPORT_INTERVAL_MS", "+"]
+ ],
  "protobuf": {
   "traces": {
    "resourceSpans": [
@@ -579,6 +620,1357 @@
      ]
     }
    ]
+  },
+  "traces of the app": {
+   "resourceSpans": [
+    {
+     "resource": {
+      "attributes": [
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "web"
+        }
+       }
+      ],
+      "droppedAttributesCount": 1
+     },
+     "schemaUrl": "urn:r",
+     "scopeSpans": [
+      {
+       "schemaUrl": "urn:s",
+       "scope": {
+        "name": "effect",
+        "version": "4",
+        "attributes": [
+         {
+          "key": "a",
+          "value": {
+           "stringValue": "b"
+          }
+         }
+        ],
+        "droppedAttributesCount": 2
+       },
+       "spans": [
+        {
+         "traceId": "0af7651916cd43dd8448eb211c80319c",
+         "spanId": "b7ad6b7169203331",
+         "traceState": "v=1",
+         "parentSpanId": "00f067aa0ba902b7",
+         "name": "web.render",
+         "kind": 3,
+         "startTimeUnixNano": "1700000000000000000",
+         "endTimeUnixNano": "1700000000002000000",
+         "attributes": [
+          {
+           "key": "m",
+           "value": {
+            "kvlistValue": {
+             "values": [
+              {
+               "key": "in",
+               "value": {
+                "stringValue": "v"
+               }
+              }
+             ]
+            }
+           }
+          },
+          {
+           "key": "i",
+           "value": {
+            "intValue": -5
+           }
+          },
+          {
+           "key": "e",
+           "value": {
+            "stringValue": ""
+           }
+          },
+          {
+           "key": "l",
+           "value": {
+            "arrayValue": {
+             "values": [
+              {
+               "boolValue": false
+              },
+              {
+               "doubleValue": 1.5
+              }
+             ]
+            }
+           }
+          }
+         ],
+         "droppedAttributesCount": 3,
+         "events": [
+          {
+           "name": "ev",
+           "timeUnixNano": "1700000000001000000",
+           "attributes": [
+            {
+             "key": "a",
+             "value": {
+              "stringValue": "b"
+             }
+            }
+           ],
+           "droppedAttributesCount": 1
+          }
+         ],
+         "droppedEventsCount": 4,
+         "links": [
+          {
+           "traceId": "0af7651916cd43dd8448eb211c80319c",
+           "spanId": "00f067aa0ba902b7",
+           "traceState": "x=1",
+           "attributes": [
+            {
+             "key": "k",
+             "value": {
+              "stringValue": "v"
+             }
+            }
+           ],
+           "droppedAttributesCount": 1,
+           "flags": 1
+          },
+          {
+           "traceId": "0af7651916cd43dd8448eb211c80319c",
+           "spanId": "00f067aa0ba902b7",
+           "attributes": [],
+           "droppedAttributesCount": 0
+          }
+         ],
+         "droppedLinksCount": 5,
+         "status": {
+          "code": 2,
+          "message": "boom"
+         },
+         "flags": 257
+        }
+       ]
+      }
+     ]
+    }
+   ]
   }
- }
+ },
+ "browser": [
+  {
+   "name": "the app's",
+   "batch": {
+    "resourceSpans": [
+     {
+      "resource": {
+       "attributes": [
+        {
+         "key": "service.name",
+         "value": {
+          "stringValue": "web"
+         }
+        }
+       ]
+      },
+      "scopeSpans": [
+       {
+        "scope": {
+         "name": "effect",
+         "version": "4"
+        },
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "web.render",
+          "kind": 3,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "status": {
+           "code": 2,
+           "message": "boom"
+          },
+          "attributes": [
+           {
+            "key": "s",
+            "value": {
+             "stringValue": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+           },
+           {
+            "key": "i",
+            "value": {
+             "intValue": "5"
+            }
+           },
+           {
+            "key": "j",
+            "value": {
+             "intValue": 5
+            }
+           },
+           {
+            "key": "d",
+            "value": {
+             "doubleValue": 1.5
+            }
+           },
+           {
+            "key": "b",
+            "value": {
+             "boolValue": false
+            }
+           },
+           {
+            "key": "list",
+            "value": {
+             "arrayValue": {
+              "values": [
+               {
+                "stringValue": "a"
+               },
+               {
+                "stringValue": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+               }
+              ]
+             }
+            }
+           },
+           {
+            "key": "map",
+            "value": {
+             "kvlistValue": {
+              "values": [
+               {
+                "key": "in",
+                "value": {
+                 "stringValue": "v"
+                }
+               }
+              ]
+             }
+            }
+           },
+           {
+            "key": "none",
+            "value": {}
+           },
+           {
+            "key": "db.query.text",
+            "value": {
+             "stringValue": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+           },
+           {
+            "key": "s2",
+            "value": {
+             "stringValue": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy😀z"
+            }
+           }
+          ],
+          "parentSpanId": "00f067aa0ba902b7",
+          "events": [
+           {
+            "name": "e",
+            "timeUnixNano": "1700000000001000000",
+            "attributes": [
+             {
+              "key": "a",
+              "value": {
+               "stringValue": "b"
+              }
+             }
+            ]
+           }
+          ],
+          "links": [
+           {
+            "traceId": "0af7651916cd43dd8448eb211c80319c",
+            "spanId": "00f067aa0ba902b7",
+            "attributes": []
+           }
+          ]
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "1111111111111111",
+          "name": "web.render",
+          "kind": 3,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "status": {
+           "code": 0
+          },
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ]
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "2222222222222200",
+          "name": "web.render",
+          "kind": 3,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "status": {
+           "code": 0
+          },
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ]
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "3333333333333333",
+          "name": "web.render",
+          "kind": 3,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000020000000",
+          "status": {
+           "code": 0
+          },
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ]
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "4444444444444444",
+          "name": "web.render",
+          "kind": 3,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "status": {
+           "code": 0
+          },
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           },
+           {
+            "key": "effect.fiber.interrupted",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ]
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "5555555555555555",
+          "name": "web.render",
+          "kind": 9,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "status": {},
+          "attributes": [],
+          "parentSpanId": ""
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "name": "bare"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "empty",
+   "batch": {}
+  },
+  {
+   "name": "no spans",
+   "batch": {
+    "resourceSpans": []
+   }
+  },
+  {
+   "name": "a number",
+   "batch": 5
+  },
+  {
+   "name": "nothing",
+   "batch": null
+  },
+  {
+   "name": "a list",
+   "batch": []
+  },
+  {
+   "name": "resourceSpans is no list",
+   "batch": {
+    "resourceSpans": {}
+   }
+  },
+  {
+   "name": "a resource is null",
+   "batch": {
+    "resourceSpans": [
+     null
+    ]
+   }
+  },
+  {
+   "name": "a span is null after a good one",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         null
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a span is a number",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         5
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a span is bare",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an attribute is null",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           null
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a value is a text",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "key": "a",
+            "value": "b"
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "events are an object",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": {},
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an event is null",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [
+           null
+          ],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "links are a number",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": 3,
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a scope is a text",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ],
+        "scope": "s"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "kinds",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": "2",
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": "SPAN_KIND_SERVER",
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 9,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 2.0,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 5,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "times",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": 1700000000000000000,
+          "endTimeUnixNano": 1700000000001500000,
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "soon",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": " 5 ",
+          "endTimeUnixNano": "3000005",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "scopes",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ],
+        "scope": {
+         "name": "",
+         "version": 4,
+         "attributes": "no"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a named scope",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ],
+        "scope": {
+         "name": "web",
+         "version": "1",
+         "attributes": [
+          {
+           "key": "s",
+           "value": {
+            "stringValue": "t"
+           }
+          }
+         ]
+        }
+       }
+      ],
+      "resource": {
+       "attributes": [
+        {
+         "key": "r",
+         "value": {
+          "stringValue": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "statuses",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": "STATUS_CODE_ERROR",
+           "message": ""
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": []
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {}
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 1,
+           "message": "fine"
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "message": null
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "parents",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          },
+          "parentSpanId": ""
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          },
+          "parentSpanId": "00f067aa0ba902b7"
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": null,
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "odd attributes",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "b7ad6b7169203331",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "value": {
+             "stringValue": "no key"
+            }
+           },
+           {
+            "key": "n",
+            "value": {
+             "stringValue": null
+            }
+           },
+           {
+            "key": "v"
+           },
+           {
+            "key": "arr",
+            "value": {
+             "arrayValue": true
+            }
+           },
+           {
+            "key": "empty",
+            "value": {
+             "arrayValue": {}
+            }
+           },
+           {
+            "key": "list",
+            "value": {
+             "kvlistValue": {
+              "values": [
+               {
+                "key": "d",
+                "value": {
+                 "stringValue": "1"
+                }
+               },
+               {
+                "key": "d",
+                "value": {
+                 "stringValue": "2"
+                }
+               },
+               {
+                "key": "db.query.text",
+                "value": {
+                 "stringValue": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+                }
+               }
+              ]
+             }
+            }
+           },
+           {
+            "key": "db.query.text",
+            "value": {
+             "intValue": "7"
+            }
+           },
+           {
+            "key": "b",
+            "value": {
+             "bytesValue": "AAE="
+            }
+           },
+           {
+            "key": "twice",
+            "value": {
+             "stringValue": "a"
+            }
+           },
+           {
+            "key": "other",
+            "value": {
+             "stringValue": "o"
+            }
+           },
+           {
+            "key": "twice",
+            "value": {
+             "stringValue": "b"
+            }
+           },
+           {
+            "key": "obj",
+            "value": {
+             "stringValue": {
+              "deep": [
+               "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+              ]
+             }
+            }
+           },
+           {
+            "key": "arrayed",
+            "value": {
+             "arrayValue": {
+              "values": [
+               null,
+               {
+                "stringValue": "a"
+               },
+               {}
+              ]
+             }
+            }
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "routine",
+   "batch": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "1111111111111111",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "1111111111111100",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "2222222222222222",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 2
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "3333333333333333",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ],
+          "events": [
+           {
+            "name": "e",
+            "timeUnixNano": "1",
+            "attributes": []
+           }
+          ],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "4444444444444444",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000010000000",
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         },
+         {
+          "traceId": "0af7651916cd43dd8448eb211c80319c",
+          "spanId": "5555555555555555",
+          "name": "x",
+          "kind": 1,
+          "startTimeUnixNano": "1700000000000000000",
+          "endTimeUnixNano": "1700000000002000000",
+          "attributes": [
+           {
+            "key": "t3.trace.routine",
+            "value": {
+             "boolValue": true
+            }
+           },
+           {
+            "key": "effect.fiber.interrupted",
+            "value": {
+             "boolValue": true
+            }
+           }
+          ],
+          "events": [],
+          "links": [],
+          "status": {
+           "code": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
 }

@@ -46,8 +46,6 @@ pub enum Pressed {
     /// It is the app's.
     No,
     Done,
-    /// To the address field.
-    Address,
     /// Out of the page.
     Leave,
     /// The clipboard goes into the page.

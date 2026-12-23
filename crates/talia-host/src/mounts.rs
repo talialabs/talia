@@ -1,6 +1,7 @@
-//! The local volumes of a Linux machine from `/proc/self/mountinfo`
-//! (`parseLinuxMounts` of upstream's `HostResources.ts`), one for each device,
-//! whatever bind mounts and btrfs subvolumes there are.
+//! The local volumes of a Linux machine from `/proc/self/mountinfo` and of a
+//! Mac from `/sbin/mount` (`parseLinuxMounts` and `parseDarwinMounts` of
+//! upstream's `HostResources.ts`), one for each device, whatever bind mounts,
+//! btrfs subvolumes and APFS volumes there are.
 
 const STORAGE_TYPES: [&str; 19] = [
     "ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "jfs", "reiserfs", "vfat", "exfat", "ntfs",
@@ -29,6 +30,8 @@ const IGNORED_SNAP: &str = "/var/snap";
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Mount {
     pub mount: String,
+    /// The name of a Mac's volume.
+    pub label: Option<String>,
     /// The server's own files are on it.
     pub holds_server: bool,
     pub wsl_drive: bool,
@@ -193,8 +196,102 @@ pub(crate) fn linux(mount_info: &str, server: &[String]) -> Vec<Mount> {
     kept.into_iter()
         .map(|entry| Mount {
             mount: entry.mount.clone(),
+            label: None,
             holds_server: holding.contains(&entry.key),
             wsl_drive: entry.wsl_drive,
+        })
+        .collect()
+}
+
+struct Volume<'a> {
+    device: &'a str,
+    mount: String,
+    flags: Vec<&'a str>,
+    /// Volumes of one APFS container share their room.
+    key: String,
+}
+
+/// A line of `/sbin/mount`: `<device> on <path> (<type>, <flag>, …)`.
+fn volume(line: &str) -> Option<Volume<'_>> {
+    let (head, parts) = line.trim().strip_suffix(')')?.rsplit_once(" (")?;
+    if parts.is_empty() || parts.contains(['(', ')']) {
+        return None;
+    }
+    let (device, path) = head.split_once(" on /")?;
+    if device.is_empty() {
+        return None;
+    }
+    let mut parts = parts.split(',').map(str::trim);
+    let fs_type = parts.next().unwrap_or_default();
+    let container = (fs_type == "apfs")
+        .then(|| {
+            let slice = device.strip_prefix("/dev/disk")?;
+            let (disk, volume) = slice.split_once('s')?;
+            let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+            (digits(disk) && volume.starts_with(|c: char| c.is_ascii_digit()))
+                .then(|| format!("apfs:disk{disk}"))
+        })
+        .flatten();
+    Some(Volume {
+        device,
+        mount: trimmed(format!("/{path}")),
+        flags: parts.collect(),
+        key: container.unwrap_or_else(|| device.to_owned()),
+    })
+}
+
+/// As [`linux`], from what `/sbin/mount` of a Mac says. Without the system's
+/// own volumes, disk images and the network.
+pub(crate) fn darwin(output: &str, server: &[String]) -> Vec<Mount> {
+    let volumes: Vec<Volume<'_>> = output.split('\n').filter_map(volume).collect();
+    let holding: Vec<&str> = server
+        .iter()
+        .filter_map(|directory| {
+            // The first of the deepest, as upstream takes it.
+            volumes
+                .iter()
+                .rev()
+                .filter(|volume| contains(&volume.mount, directory))
+                .max_by_key(|volume| volume.mount.len())
+                .map(|volume| volume.key.as_str())
+        })
+        .collect();
+    let rank = |volume: &Volume<'_>| {
+        (
+            volume.mount != "/",
+            volume.mount.len(),
+            volume.mount.clone(),
+        )
+    };
+    let mut kept: Vec<&Volume<'_>> = Vec::new();
+    for volume in &volumes {
+        let flag = |name: &str| volume.flags.contains(&name);
+        if !volume.device.starts_with("/dev/")
+            || !flag("local")
+            || flag("nobrowse")
+            || flag("read-only") && volume.mount != "/"
+        {
+            continue;
+        }
+        let listed = volume.mount == "/" || volume.mount.starts_with("/Volumes/");
+        if !listed && !holding.contains(&volume.key.as_str()) {
+            continue;
+        }
+        match kept.iter_mut().find(|other| other.key == volume.key) {
+            Some(other) if rank(volume) < rank(other) => *other = volume,
+            Some(_) => {}
+            None => kept.push(volume),
+        }
+    }
+    kept.into_iter()
+        .map(|volume| {
+            let name = volume.mount.strip_prefix("/Volumes/").map(str::trim);
+            Mount {
+                mount: volume.mount.clone(),
+                label: name.filter(|name| !name.is_empty()).map(str::to_owned),
+                holds_server: holding.contains(&volume.key.as_str()),
+                wsl_drive: false,
+            }
         })
         .collect()
 }
@@ -224,6 +321,33 @@ mod tests {
                     if found.wsl_drive {
                         mount["isWslDrive"] = true.into();
                     }
+                    mount
+                })
+                .collect();
+            assert_eq!(json!(found), case["mounts"], "{}", case["name"]);
+        }
+    }
+
+    /// Against upstream's parser (`tests/upstream/make-mounts.mjs`).
+    #[test]
+    fn lists_the_volumes_of_a_mac_upstream_lists() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/mounts-darwin.json"
+        ))
+        .expect("the recording");
+        assert!(cases.len() >= 4);
+        for case in cases {
+            let directories: Vec<String> =
+                serde_json::from_value(case["dirs"].clone()).expect("directories");
+            let found = super::darwin(case["output"].as_str().unwrap_or_default(), &directories);
+            let found: Vec<Value> = found
+                .into_iter()
+                .map(|found| {
+                    let mut mount = json!({"mount": found.mount});
+                    if let Some(label) = found.label {
+                        mount["label"] = label.into();
+                    }
+                    mount["isT3Storage"] = found.holds_server.into();
                     mount
                 })
                 .collect();

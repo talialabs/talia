@@ -3,19 +3,22 @@
 mod dictation;
 mod first_run;
 mod glance;
+mod groups;
 mod merged;
 mod order;
+mod returns;
 mod tls;
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use talia_native_client::Script;
 use talia_native_client::connection::State;
 use talia_native_client::send::Outgoing;
-use talia_native_client::shell::ProjectAction;
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::order::move_to;
+use talia_native_client::shell::{ProjectAction, Section};
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
 use talia_native_client::threads::actions::reorder_active;
 use talia_native_client::time::millis;
@@ -124,6 +127,17 @@ async fn a_message_is_answered_and_a_turn_stopped() {
         tool.is_some_and(|tool| !tool.subject.is_empty()),
         "{items:#?}"
     );
+    // It has only just stopped, so it is among the working ones for a moment. The server says
+    // nothing when that moment is over.
+    let waited_for = Cell::new(false);
+    until(&mut client, "it is in the list again", |view| {
+        let row = view.shell.thread(THREAD).expect("the thread");
+        let over = !row.state.is_running();
+        waited_for.set(waited_for.get() || over && row.section == Section::Working);
+        over && row.section == Section::Active
+    })
+    .await;
+    assert!(waited_for.get());
 
     send(&client, "wait for me");
     until(&mut client, "a running turn", |view| {
@@ -527,6 +541,77 @@ async fn any_request_is_answered_and_a_stream_starts_again_after_a_restart() {
         ),
         "{after:?}"
     );
+}
+
+/// The agent shows a page with the server's own tool: it is a row of the thread, and its picture
+/// comes from the route the app asks, with the session's token.
+#[tokio::test]
+async fn a_shown_page_is_a_row_whose_picture_comes_from_the_server() {
+    use talia_native_client::attached::{Decoded, Source};
+
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    if !home.browser() {
+        return;
+    }
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    until(&mut client, "the list", |view| {
+        view.shell.thread(THREAD).is_some()
+    })
+    .await;
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "an empty thread", |view| {
+        thread(view).is_some_and(|thread| thread.items.is_empty())
+    })
+    .await;
+    send(
+        &client,
+        r#"call html_render {"html":"<p>Lamp hours</p>","title":"Lamp hours","height":200}"#,
+    );
+    let shown = |view: &View| {
+        thread(view).and_then(|thread| {
+            thread.items.iter().find_map(|item| match &item.kind {
+                Kind::Page(page) => Some((**page).clone()),
+                _ => None,
+            })
+        })
+    };
+    let view = until(&mut client, "the page", |view| shown(view).is_some()).await;
+    let page = shown(&view).expect("just seen");
+    assert_eq!((&*page.title, &*page.thread), ("Lamp hours", THREAD));
+
+    fn size(png: &[u8]) -> Option<Decoded> {
+        let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+        let size = (number(16)?, number(20)?);
+        Some(Decoded {
+            natural: size,
+            size,
+            rgba: Vec::new(),
+        })
+    }
+    client.act(Action::Fetch {
+        number: 7,
+        source: Source::Own(talia_native_client::html::picture_path(
+            &page, 500, 2, true, 0x15_1515, 0,
+        )),
+        decode: size,
+    });
+    let fetched = tokio::time::timeout(PATIENCE, async {
+        loop {
+            if let Some(Event::Fetched { number: 7, file }) = client.event() {
+                return file;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("in time")
+    .expect("a picture");
+    assert_eq!(fetched.decoded.expect("a PNG").size.0, 1000);
 }
 
 #[tokio::test]

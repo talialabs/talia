@@ -5,8 +5,9 @@
 use std::path::Path;
 use std::sync::LazyLock;
 
+use futures_util::future::join;
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_contracts::{GitRefName, NonBlankString};
 use talia_contracts_rpc::VcsSwitchRefInput;
 use talia_git::sanitize_branch_fragment;
@@ -19,6 +20,7 @@ use super::repo::Repo;
 use super::{BranchLookup, HeadPullRequest, Wanted};
 use crate::bitbucket::{Bitbucket, BitbucketError};
 use crate::bitbucket_page::{Pull, literal, pull, repository_path, trimmed};
+use crate::github::Method;
 use crate::github::State;
 use crate::remote::{self, encode_component};
 
@@ -154,6 +156,17 @@ fn refused(
     }
 }
 
+/// A listing for the git actions failed.
+pub(super) fn not_listed(selector: &str, error: &BitbucketError) -> ForgeFailure {
+    refused(
+        "listChangeRequests",
+        Some(selector),
+        "Failed to list change requests.",
+        step("listPullRequests", error),
+        error,
+    )
+}
+
 /// A git step of a checkout failed. What git said stays in the log.
 fn not_checked_out(reference: &str, error: &talia_git::Error) -> ForgeFailure {
     tracing::warn!(%error, "could not check out a Bitbucket pull request");
@@ -191,7 +204,137 @@ fn clone_urls_of(raw: &Value) -> Option<CloneUrls> {
     })
 }
 
+/// `defaultChangeRequestTargetBranch`: the branching model's development
+/// branch, or else the repository's main one. A model that cannot be read
+/// counts for nothing.
+fn target_branch(repository: &Value, model: Option<&Value>) -> Option<String> {
+    let main = trimmed(&repository["mainbranch"]["name"]).map(str::to_owned);
+    let Some(development) = model.and_then(development) else {
+        return main;
+    };
+    if development["use_mainbranch"] == true || development["is_valid"] == false {
+        return main;
+    }
+    let branch = trimmed(&development["branch"]["name"]);
+    let named = trimmed(&development["name"]).filter(|name| *name != "null");
+    branch.or(named).map(str::to_owned).or(main)
+}
+
+/// The `development` of a branching model that upstream's schema takes.
+fn development(model: &Value) -> Option<&Value> {
+    let development = model.get("development")?.as_object().is_some();
+    let development = development.then(|| &model["development"])?;
+    let flag = |key: &str| development.get(key).is_none_or(Value::is_boolean);
+    let name = development.get("name");
+    let name = name.is_none_or(|name| name.is_null() || name.is_string());
+    let branch = match development.get("branch") {
+        None | Some(Value::Null) => true,
+        Some(Value::Object(branch)) => branch
+            .get("name")
+            .is_none_or(|name| trimmed(name).is_some()),
+        Some(_) => false,
+    };
+    (flag("use_mainbranch") && flag("is_valid") && name && branch).then_some(development)
+}
+
+/// The workspace and branch of an `owner:branch` selector
+/// (`parseSourceControlOwnerRef`).
+fn owner_ref(selector: &str) -> Option<(&str, &str)> {
+    let (owner, branch) = talia_prims::js::trim(selector).split_once(':')?;
+    let owner_is_one =
+        !owner.is_empty() && !owner.contains(|c: char| c == '/' || c.is_whitespace());
+    let branch = talia_prims::js::trim(branch);
+    (owner_is_one && !branch.is_empty()).then_some((owner, branch))
+}
+
+/// A failure of the lookup of the repository is said to be of that step.
+fn step<'a>(call: &'a str, error: &BitbucketError) -> &'a str {
+    match error {
+        BitbucketError::NoRemote(_) | BitbucketError::Repository => "resolveRepository",
+        _ => call,
+    }
+}
+
 impl BranchLookup {
+    /// The branch that a pull request of the checkout goes into unless another
+    /// is named (`getDefaultBranch`).
+    pub(super) async fn bitbucket_default_branch(
+        &self,
+        cwd: &str,
+        repo: &Repo<'_>,
+    ) -> Result<Option<String>, ForgeFailure> {
+        const CALL: &str = "getRepository";
+        let read = async {
+            let (api, repository) = self.bitbucket_repository(cwd, repo, None).await?;
+            let path = repository_path(&repository)?;
+            let model = format!("{path}/branching-model");
+            let (repository, model) =
+                join(api.json(&path, CALL), api.json(&model, "getBranchingModel")).await;
+            let repository = repository?;
+            clone_urls_of(&repository).ok_or(BitbucketError::Invalid)?;
+            Ok::<_, BitbucketError>(target_branch(&repository, model.ok().as_ref()))
+        };
+        read.await.map_err(|error| {
+            let call = step(CALL, &error);
+            refused(
+                "getDefaultBranch",
+                None,
+                "Failed to get default branch.",
+                call,
+                &error,
+            )
+        })
+    }
+
+    /// Opens a pull request (`createPullRequest`), with one request that is
+    /// not sent again. Bitbucket is asked for no draft: upstream does not.
+    pub(super) async fn bitbucket_create(
+        &self,
+        cwd: &str,
+        repo: &Repo<'_>,
+        selector: &str,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        const CALL: &str = "createPullRequest";
+        let done = async {
+            let (api, repository) = self.bitbucket_repository(cwd, repo, None).await?;
+            let path = repository_path(&repository)?;
+            let fork = owner_ref(selector);
+            let branch = fork.map_or_else(|| talia_prims::js::trim(selector), |(_, branch)| branch);
+            let mut source = json!({ "branch": { "name": branch } });
+            if let Some((owner, _)) = fork {
+                // The fork is named as this repository is: upstream says no other.
+                let slug = repository.rsplit('/').next().unwrap_or_default();
+                source["repository"] = json!({ "full_name": format!("{owner}/{slug}") });
+            }
+            let new = json!({
+                "title": title,
+                "description": body,
+                "source": source,
+                "destination": { "branch": { "name": base } },
+            });
+            let path = format!("{path}/pullrequests");
+            let answer = api.send(Method::POST, &path, Some(&new)).await?;
+            let made: Option<Value> = serde_json::from_slice(&answer.bytes).ok();
+            made.as_ref()
+                .and_then(pull)
+                .ok_or(BitbucketError::Invalid)?;
+            Ok::<_, BitbucketError>(())
+        };
+        done.await.map_err(|error| {
+            let call = step(CALL, &error);
+            refused(
+                "createChangeRequest",
+                Some(selector),
+                "Failed to create change request.",
+                call,
+                &error,
+            )
+        })
+    }
+
     /// `resolveRepository`: the `workspace/repository` asked about, of the
     /// address that names one, or of the checkout's remote.
     async fn bitbucket_repository(
