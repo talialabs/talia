@@ -233,6 +233,18 @@ impl Main {
         Some(waits.then(String::new))
     }
 
+    /// Whether the stack's auto-merge is on from this layer and may be taken back.
+    #[must_use]
+    pub fn pull_stack_armed(&self) -> bool {
+        let detail = self.pull_page().and_then(|page| page.detail.as_ref());
+        detail.is_some_and(|detail| {
+            self.pull_may_write()
+                && detail.merge_queue.is_none()
+                && detail.capabilities.stack_auto_merge
+                && pull_review::can_perform(detail, "disable-auto-merge")
+        })
+    }
+
     /// A button of the card: asks.
     pub fn ask_stack_action(&mut self, drawn: &Drawn, act: Act) {
         let Some(shown) = self.shown_pull().filter(|shown| shown.key == drawn.page) else {

@@ -454,3 +454,40 @@ fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named()
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_stack_is_armed_after_its_question_and_taken_back_by_its_number() {
+    let mut runtime = scene();
+    reach(&mut runtime, "pull-stack-arm");
+    for words in [
+        "Auto-merge 2 pull requests?",
+        "into main using merge once every one of them meets the requirements on GitHub.",
+        "This may happen immediately.",
+        "#43 Read the lamp's state from disk",
+    ] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    read(&mut runtime, detail(), stack());
+    assert_eq!(
+        sent(&runtime),
+        [wanted("enable-auto-merge", 44, &[BELOW, HERE])]
+    );
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    assert_eq!(newest(&runtime).0, "Stack auto-merge enabled");
+    let mut armed = detail();
+    armed["autoMergeEnabled"] = true.into();
+    read(&mut runtime, armed, stack());
+    assert!(says(
+        &runtime,
+        "#43 Read the lamp's state from disk: set to merge once ready"
+    ));
+    assert!(runtime.find("pull-stack-merge").is_none());
+    assert!(runtime.find("pull-stack-arm").is_none());
+    reach(&mut runtime, "pull-stack-disarm");
+    let off = json!({"projectId": "p1", "host": "github.com",
+        "repository": "Harbour/Lighthouse", "number": 44, "stackNumber": 9,
+        "action": "disable-auto-merge"});
+    assert_eq!(sent(&runtime).last(), Some(&off));
+}

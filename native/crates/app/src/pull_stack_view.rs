@@ -156,12 +156,19 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
     let count = stack.touched(Act::Merge, number).len();
     let mut why: Option<String> = None;
     let mut merges = false;
-    let offered = [(
-        Act::Merge,
-        "pull-stack-merge",
-        format!("Merge stack ({count})"),
-    )];
-    let buttons: Vec<El> = { offered.into_iter() }
+    let offered = [
+        (
+            Act::Merge,
+            "pull-stack-merge",
+            format!("Merge stack ({count})"),
+        ),
+        (
+            Act::Arm,
+            "pull-stack-arm",
+            format!("Auto-merge stack ({count})"),
+        ),
+    ];
+    let mut buttons: Vec<El> = { offered.into_iter() }
         .filter_map(|(kind, key, words)| {
             let offer = main.pull_stack_offer(kind)?;
             merges |= kind != Act::Rebase;
@@ -179,6 +186,7 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
             Some(button.key(key))
         })
         .collect();
+    buttons.extend(disarm(look, main));
     if buttons.is_empty() && running.is_none() {
         return None;
     }
@@ -235,6 +243,31 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
                 }),
             ),
     )
+}
+
+/// Takes the stack's auto-merge back. There is nothing to ask: nothing gets merged by it.
+fn disarm(look: &Look, main: &Main) -> Option<El> {
+    let page = main.pull_page()?;
+    let detail = page.detail.as_ref()?;
+    if !main.pull_stack_armed() {
+        return None;
+    }
+    let drawn = crate::app::pull_branch::Drawn {
+        page: main.pull_key()?,
+        head: page.seen_head().map(str::to_owned),
+    };
+    let busy = !page.fresh
+        || page.merging
+        || page.stack != Membership::Stacked
+        || detail.merge_queue.is_some()
+        || main.pull_branch_running().is_some()
+        || main.pull_stack_running().is_some();
+    let button = Button::new("Cancel stack auto-merge")
+        .variant(ButtonVariant::Neutral)
+        .disabled(busy)
+        .on_press(move |app: &mut App| act(app, |main| main.disable_pull_auto_merge(&drawn)))
+        .build(&look.kit);
+    Some(button.key("pull-stack-disarm"))
 }
 
 /// What became of each layer of the last request.
