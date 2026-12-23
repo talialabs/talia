@@ -44,7 +44,13 @@ fn recorded(name: &str) -> Option<Value> {
             include_str!(
                 "../../../../../crates/talia-pull-requests/tests/upstream/expected/act.json"
             ),
-            &["a comment", "an approval", "a title and body"],
+            &[
+                "a comment",
+                "an approval",
+                "a title and body",
+                "branch updated by rebase",
+                "auto-merge on one that still waits",
+            ],
         ),
         (
             include_str!(
@@ -55,6 +61,8 @@ fn recorded(name: &str) -> Option<Value> {
                 "a thread resolved",
                 "the labels to choose from",
                 "labels added",
+                "who may review",
+                "reviewers asked",
             ],
         ),
     ];
@@ -93,6 +101,41 @@ fn me() -> Value {
     json!({"__typename": "User", "login": "octo", "name": "Octo", "avatarUrl": ""})
 }
 
+const BASE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+/// `src/a.rs` on one side: twenty lines, the tenth of which was changed.
+fn text_of(tenth: &str) -> String {
+    let line = |one: usize| match one {
+        10 => format!("{tenth}\n"),
+        _ => format!("line {one}\n"),
+    };
+    (1..=20).map(line).collect()
+}
+
+/// What the Code tab reads: the patch, the two sides of it, and the two texts.
+fn code_says(name: &str) -> Option<Value> {
+    let head = "1".repeat(40);
+    if name == "GET /repos/Acme/App/pulls/7 diff" {
+        return Some(json!(
+            "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n\
+             +++ b/src/a.rs\n@@ -7,7 +7,7 @@\n line 7\n line 8\n line 9\n-before\n+after\n line 11\n\
+             \u{20}line 12\n line 13\n"
+        ));
+    }
+    if name == "GET /repos/Acme/App/pulls/7" {
+        return Some(json!({"base": {"sha": BASE}, "head": {"sha": head}}));
+    }
+    if name.starts_with("GET /repos/Acme/App/compare/") {
+        return Some(json!({"merge_base_commit": {"sha": BASE}}));
+    }
+    let read = name.strip_prefix("GET /repos/Acme/App/contents/src/a.rs?ref=")?;
+    Some(json!(text_of(if read == BASE {
+        "before"
+    } else {
+        "after"
+    })))
+}
+
 /// The recorded answer, with what was written since.
 fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
     let body = &asked.last()?.1;
@@ -109,7 +152,22 @@ fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
         first["url"] = json!("https://github.com/Acme/App/pull/7");
         return Some(list);
     }
+    if let Some(answer) = code_says(&name) {
+        return Some(answer);
+    }
+    if name == "AddReaction" || name == "RemoveReaction" {
+        return Some(json!({"data": {"rateLimit": {"cost": 1}}}));
+    }
     let mut answer = recorded(&name)?;
+    if name == "PullRequestCore" || name == "PullRequestActionState" {
+        let pull = &mut answer["data"]["repository"]["pullRequest"];
+        if all(asked, "UpdatePullRequestBranch").next().is_some() {
+            pull["baseRef"]["compare"]["behindBy"] = json!(0);
+        }
+        if all(asked, "EnablePullRequestAutoMerge").next().is_some() {
+            pull["autoMergeRequest"] = json!({"mergeMethod": "SQUASH"});
+        }
+    }
     if name == "PullRequestCore" {
         let pull = &mut answer["data"]["repository"]["pullRequest"];
         if let Some(sent) = all(asked, "UpdatePullRequest")
@@ -240,6 +298,39 @@ impl Real {
         github.sent(name).expect("just seen")
     }
 
+    /// A press that asks, and after the moment a double click takes, the one that means it.
+    fn twice(&mut self, key: &str) {
+        self.press(key);
+        let asked = std::time::Instant::now();
+        until(&mut self.runtime, "a moment", |_| {
+            asked.elapsed() > std::time::Duration::from_millis(600)
+        });
+        self.press(key);
+    }
+
+    fn opens_the_pull_request(&mut self) {
+        self.press("open-pulls");
+        self.press("pull:github.com:Acme/App#7");
+        self.sees("pull-page");
+        self.reads("Add the thing");
+    }
+
+    /// Presses what is called this, where it has no key of its own.
+    fn press_named(&mut self, words: &str) {
+        self.reads(words);
+        let mut elements = self.runtime.elements().into_iter();
+        let found = elements.find(|one| {
+            one.accessible_name
+                .as_deref()
+                .is_some_and(|name| name.contains(words))
+        });
+        let [left, top, wide, high] = found.expect("just seen").rect;
+        let (x, y) = (left + wide / 2.0, top + high / 2.0);
+        self.runtime.pointer_move(x, y);
+        self.runtime.pointer_down(x, y);
+        self.runtime.pointer_up(x, y);
+    }
+
     fn end(self) {
         drop(self.runtime);
         self.tokio.block_on(self.server.kill());
@@ -250,12 +341,9 @@ impl Real {
 #[test]
 fn a_pull_request_is_reviewed_on_a_real_server() {
     let mut real = Real::start();
-    real.press("open-pulls");
-    real.press("pull:github.com:Acme/App#7");
-    real.sees("pull-page");
+    real.opens_the_pull_request();
 
     // The detail and the conversation.
-    real.reads("Add the thing");
     real.reads("Remark IC_1");
     real.reads("Line 2");
 
@@ -321,6 +409,76 @@ fn a_pull_request_is_reviewed_on_a_real_server() {
         ["review:R_said", "opened:"]
             .iter()
             .all(|start| keys.iter().any(|key| key.starts_with(start)))
+    });
+    real.end();
+}
+
+#[test]
+fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
+    let mut real = Real::start();
+    real.opens_the_pull_request();
+
+    real.reads("2 commits behind");
+    real.twice("pull-update:rebase");
+    let sent = real.sent("UpdatePullRequestBranch");
+    assert_eq!(sent["variables"]["updateMethod"], "REBASE", "{sent}");
+    assert_eq!(
+        sent["variables"]["expectedHeadOid"],
+        "1".repeat(40),
+        "{sent}"
+    );
+    until(&mut real.runtime, "the branch up to date", |runtime| {
+        runtime.find("pull-behind").is_none()
+    });
+
+    real.twice("pull-auto");
+    let sent = real.sent("EnablePullRequestAutoMerge");
+    assert_eq!(
+        sent["variables"]["input"],
+        json!({"mergeMethod": "SQUASH", "pullRequestId": "PR_7",
+            "expectedHeadOid": "1".repeat(40)})
+    );
+    real.sees("pull-auto-off");
+    real.end();
+}
+
+#[test]
+fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
+    let mut real = Real::start();
+    real.opens_the_pull_request();
+
+    real.press("pull-tab-code");
+    real.reads("after");
+    assert!(!says(&real.runtime, "line 3"));
+    real.press_named("6 hidden lines");
+    real.reads("line 3");
+
+    real.press("pull-tab-summary");
+    real.press("reaction::heart");
+    let github = &real.github;
+    let reaction = || {
+        github
+            .sent("AddReaction")
+            .or_else(|| github.sent("RemoveReaction"))
+    };
+    until(&mut real.runtime, "the reaction sent", |_| {
+        reaction().is_some()
+    });
+    assert_eq!(
+        reaction().expect("just seen")["variables"],
+        json!({"subjectId": "PR_7", "content": "HEART"})
+    );
+
+    real.press("pull-reviewers");
+    real.press("pick-person:user:toucher");
+    real.press("pull-reviewers");
+    let sent = real.sent("POST /repos/Acme/App/pulls/7/requested_reviewers");
+    assert_eq!(sent["reviewers"], json!(["toucher"]), "{sent}");
+
+    real.press("pull-ask-question");
+    until(&mut real.runtime, "the question in a thread", |runtime| {
+        let words = main_of(runtime).draft_words();
+        words.contains("pull-request-context") && words.contains("#7")
     });
     real.end();
 }
