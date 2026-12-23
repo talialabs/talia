@@ -11,6 +11,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rustix.workspace = true
 serde.workspace = true
 talia-json = { path = "../talia-json" }
 talia-prims = { path = "../talia-prims" }

@@ -56,6 +56,7 @@ pub fn run(command: Command) -> ExitCode {
     };
     let uid = rustix::process::getuid().as_raw();
     let around = Around {
+        launchd: cfg!(target_os = "macos"),
         clock: Arc::new(SystemClock::new()),
         since_boot: || {
             let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
@@ -68,8 +69,10 @@ pub fn run(command: Command) -> ExitCode {
         }),
         uid,
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
-        inside: std::fs::read_to_string("/proc/self/cgroup")
-            .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
+        // launchd names the job to its program, which leaves that to its own.
+        inside: std::env::var("XPC_SERVICE_NAME").is_ok_and(|job| job == talia_service::LABEL)
+            || std::fs::read_to_string("/proc/self/cgroup")
+                .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
         path: None,
         variables: std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())

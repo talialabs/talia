@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::server;
-use crate::systemd::run;
+use crate::manager::run;
 use crate::{APP, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown};
 
 const INSTALLER: &str = include_str!("../../../scripts/install");

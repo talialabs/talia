@@ -1,12 +1,14 @@
-//! `talia service`: the server as a systemd service of the user, which starts
-//! with the machine and comes back after a crash. Upstream: `cli/service.ts`
-//! and `cloud/bootService.ts`.
+//! `talia service`: the server as a service of the user, which starts by itself
+//! and comes back after a crash: of systemd, or of launchd on a Mac. Upstream:
+//! `cli/service.ts` and `cloud/bootService.ts`.
 //!
 //! **What this changes on the machine**: one unit file, that it is enabled, and
 //! whether it runs; `update` also the installed version, as `scripts/install`
 //! does. Nothing here uses `sudo`, and no unit of anybody else is
 //! touched.
 
+mod launchd;
+mod manager;
 mod server;
 mod systemd;
 mod unit;
@@ -23,9 +25,9 @@ use std::time::Duration;
 use talia_prims::{Clock, DateTimeUtc};
 
 pub use crate::systemd::is_inside;
-use crate::systemd::{Manager, State};
+use crate::manager::{Manager, State};
 use crate::unit::EVERYWHERE;
-pub use crate::unit::{ENVIRONMENT_FILE, UNIT};
+pub use crate::unit::{ENVIRONMENT_FILE, LABEL, UNIT, output_file};
 pub use crate::up::Up;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
@@ -115,6 +117,8 @@ pub enum Answer {
 
 /// What the commands see of the machine.
 pub struct Around {
+    /// The services are launchd's: a Mac.
+    pub launchd: bool,
     pub clock: Arc<dyn Clock>,
     /// The kernel's monotonic clock, which systemd's times are of.
     pub since_boot: fn() -> Duration,
@@ -128,7 +132,7 @@ pub struct Around {
     pub sudo: bool,
     /// Whether this process is part of the service.
     pub inside: bool,
-    /// Where `systemctl` and `loginctl` are looked for. None: the `PATH` of
+    /// Where `systemctl`, `launchctl` and the like are looked for. None: the `PATH` of
     /// this process.
     pub path: Option<OsString>,
     /// The names of the variables that are set.
@@ -426,7 +430,7 @@ impl Service<'_> {
     /// What a new unit file does to lines that this version did not write, or
     /// that somebody took out. None: nothing.
     fn rewritten(&self, before: &Install, old: &str) -> Option<String> {
-        let written = unit::render(&self.program(), before).ok()?;
+        let written = self.manager.render(&self.program(), before).ok()?;
         let says = |line: &&str| !line.is_empty() && !line.starts_with(['#', ';', '[']);
         let lines = |text: &str, other: &str| {
             let there: Vec<&str> = other.lines().map(str::trim).collect();
@@ -443,10 +447,10 @@ impl Service<'_> {
             lines => format!(" {what}: {lines}."),
         };
         Some(format!(
-            "Note: the unit file is written anew.{}{} Lines of your own belong into `systemctl \
-             --user edit {UNIT}`: those are kept.",
+            "Note: the unit file is written anew.{}{} {}",
             part("Lines that go", gone),
-            part("Lines that come", back)
+            part("Lines that come", back),
+            self.manager.own_lines()
         ))
     }
 
@@ -456,7 +460,7 @@ impl Service<'_> {
         Some(one_line(&(self.around.version_of)(&program)))
     }
 
-    /// Writes the unit and makes systemd take it. When that fails, everything
+    /// Writes the unit and makes the manager take it. When that fails, everything
     /// is as before: a unit that says something else than what runs would be
     /// believed later.
     async fn take_up(&self, unit: &str, old: Option<&str>) -> Result<(), Refused> {
@@ -489,7 +493,7 @@ impl Service<'_> {
     /// `tells`: says first what becomes of lines of the unit file.
     async fn install(&self, options: &Install, tells: bool) -> Result<String, Refused> {
         self.check_files(options)?;
-        let unit = unit::render(&self.program(), options)?;
+        let unit = self.manager.render(&self.program(), options)?;
         if !self.manager.lingers().await? {
             return Err(Refused(
                 "The services of your user stop when you sign out and do not start with the \
@@ -536,8 +540,8 @@ impl Service<'_> {
             }
             Started::Slow => format!("The service is installed. {}\n", self.slow()),
             Started::Ready(running) => format!(
-                "talia runs as a service now. It starts with the machine and comes back after a \
-                 crash.\n{}",
+                "talia runs as a service now. It starts {} and comes back after a crash.\n{}",
+                self.manager.starts(),
                 self.facts(options, &running)
             ),
         };
@@ -754,11 +758,12 @@ impl Service<'_> {
         let at = at.map(DateTimeUtc::format_iso);
         let mut why = server::last_errors(&options.base_dir, at.as_deref());
         if why.is_empty() {
-            why = self.manager.last_words(since).await;
+            why = self.manager.last_words(options, since).await;
         }
         if why.is_empty() {
             why.push(format!(
-                "Nothing says why. Look with `journalctl --user --unit {UNIT}`."
+                "Nothing says why. {}",
+                self.manager.look(self.around, options)
             ));
         }
         why
@@ -798,15 +803,16 @@ impl Service<'_> {
         if was {
             (self.around.progress)("Stopping talia ...");
         }
-        // Also when it is down: systemd may be about to start it again.
+        // Also when it is down: the manager may be about to start it again.
         self.manager.stop().await?;
         Ok(format!(
-            "{} It starts again with the machine, or with `{}`. Turns that ran go on then.\n",
+            "{} It starts again {}, or with `{}`. Turns that ran go on then.\n",
             if was {
                 "talia is stopped."
             } else {
                 "talia did not run."
             },
+            self.manager.starts(),
             self.command("service restart")
         ))
     }
@@ -921,8 +927,8 @@ impl Service<'_> {
         }
         if !state.enabled {
             said.push_str(&format!(
-                "It does not start with the machine: somebody has disabled it. `{}` puts that \
-                 right.\n",
+                "It does not start {}: somebody has disabled it. `{}` puts that right.\n",
+                self.manager.starts(),
                 self.command(&format!("service install{}", self.words(&options)))
             ));
         } else if !self.manager.lingers().await? {
@@ -965,6 +971,14 @@ impl Service<'_> {
     async fn not_running(&self, options: &Install, state: &State) -> Result<String, Refused> {
         let restart = self.command("service restart");
         if state.sub == "auto-restart" {
+            // launchd has no exit status after which it leaves it.
+            if state.exit_status == "78" && server::has_owner(&options.base_dir)? {
+                return Ok(
+                    "talia does not run as a service: another talia has the data folder. Stop \
+                     that one, and the service starts within seconds.\n"
+                        .to_owned(),
+                );
+            }
             let why = self.why(options, state.since_millis).await;
             return Ok(format!(
                 "talia ended and is started again in a few seconds. The last errors:{}\n",

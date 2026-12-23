@@ -7,6 +7,15 @@ use crate::{Install, Refused};
 /// talia's own name. T3 Code's is `t3code.service`.
 pub const UNIT: &str = "talia.service";
 
+/// The same for launchd.
+pub const LABEL: &str = "dev.talialabs.talia.service";
+
+/// Where launchd puts what the server prints, which is little: the rest goes
+/// to its log.
+pub fn output_file(base_dir: &Path) -> PathBuf {
+    base_dir.join("userdata/logs/service.log")
+}
+
 /// How the server ends when another one has the data folder. Trying again
 /// would not help, and could take the folder in the moment the other restarts.
 const FOLDER_IN_USE: u8 = 78;
@@ -43,8 +52,7 @@ fn text_of(path: &Path) -> Result<&str, Refused> {
         .filter(|text| !text.contains(char::is_control));
     text.ok_or_else(|| {
         Refused(format!(
-            "{} cannot stand in a unit file of systemd: it has a control character, or is not \
-             UTF-8.",
+            "{} cannot stand in the file of a service: it has a control character, or is not UTF-8.",
             path.display()
         ))
     })
@@ -131,6 +139,61 @@ WantedBy=default.target
     ))
 }
 
+fn escaped(value: &str) -> String {
+    let value = value.replace('&', "&amp;");
+    value.replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// The same for launchd, with what upstream gives it (`cloud/bootService.ts`).
+/// The variables of [`ENVIRONMENT_FILE`] and the `PATH` the server reads itself.
+pub fn render_plist(program: &Path, options: &Install, home: &Path) -> Result<String, Refused> {
+    let mut words = vec![text_of(program)?.to_owned()];
+    words.extend(arguments(options)?);
+    let words: String = words
+        .iter()
+        .map(|word| format!("    <string>{}</string>\n", escaped(word)))
+        .collect();
+    let output = output_file(&options.base_dir);
+    let output = escaped(text_of(&output)?);
+    let home = escaped(text_of(home)?);
+    Ok(format!(
+        "\
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<!-- Written by `talia service install`, which writes all of it anew.
+     `talia service uninstall` removes it. -->
+<plist version=\"1.0\">
+<dict>
+  <key>Label</key> <string>{LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+{words}  </array>
+  <key>WorkingDirectory</key> <string>{home}</string>
+  <key>RunAtLoad</key> <true/>
+  <key>KeepAlive</key> <true/>
+  <key>ThrottleInterval</key> <integer>5</integer>
+  <key>ExitTimeOut</key> <integer>90</integer>
+  <key>ProcessType</key> <string>Interactive</string>
+  <key>StandardOutPath</key> <string>{output}</string>
+  <key>StandardErrorPath</key> <string>{output}</string>
+</dict>
+</plist>
+"
+    ))
+}
+
+/// The arguments in a file that [`render_plist`] wrote.
+fn words_of_plist(plist: &str) -> Option<Vec<String>> {
+    let (_, rest) = plist.split_once("<key>ProgramArguments</key>")?;
+    let (list, _) = rest.split_once("</array>")?;
+    let words = list.split("<string>").skip(1).map(|word| {
+        let (word, _) = word.split_once("</string>")?;
+        let word = word.replace("&lt;", "<").replace("&gt;", ">");
+        Some(word.replace("&amp;", "&"))
+    });
+    words.collect()
+}
+
 /// The words of a command line that [`quoted`] wrote.
 fn words(line: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
@@ -156,12 +219,17 @@ fn words(line: &str) -> Option<Vec<String>> {
     Some(words)
 }
 
-/// What a unit that [`render`] wrote runs. None for any other.
+/// What a file that [`render`] or [`render_plist`] wrote runs. None for any
+/// other.
 pub fn read(unit: &str) -> Option<Install> {
-    let line = unit
-        .lines()
-        .find_map(|line| line.strip_prefix("ExecStart="))?;
-    let words = words(line)?;
+    let words = if unit.starts_with("<?xml") {
+        words_of_plist(unit)?
+    } else {
+        let line = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))?;
+        words(line)?
+    };
     let (["serve", "--service"], options) = ({
         let start: Vec<&str> = words.get(1..3)?.iter().map(String::as_str).collect();
         ([*start.first()?, *start.get(1)?], words.get(3..)?)
@@ -223,7 +291,7 @@ mod tests {
                 ..options()
             },
             Install {
-                base_dir: "/data/100% \"mine\" $HOME \\ é".into(),
+                base_dir: "/data/100% \"mine\" $HOME \\ é <&amp;>".into(),
                 host: "::1".to_owned(),
                 static_dir: Some("/home/a b/web-redesign".into()),
                 log_level: Some("debug".to_owned()),
@@ -233,6 +301,8 @@ mod tests {
             let unit = render(program, &options).unwrap();
             assert_eq!(read(&unit).as_ref(), Some(&options), "{unit}");
             assert!(unit.contains("ExecStart=\"/home/a b/50%%/talia\" \"serve\""));
+            let plist = render_plist(program, &options, Path::new("/home/a")).unwrap();
+            assert_eq!(read(&plist).as_ref(), Some(&options), "{plist}");
         }
     }
 

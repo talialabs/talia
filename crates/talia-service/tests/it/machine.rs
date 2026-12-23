@@ -151,6 +151,7 @@ impl Machine {
         }
         let machine = Self {
             around: Around {
+                launchd: false,
                 clock: Arc::new(Impatient(SystemClock::new())),
                 since_boot: || Duration::from_secs(100),
                 home,
