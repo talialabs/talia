@@ -165,6 +165,8 @@ pub struct ThreadRow {
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// When the user last took it out of the settled ones, as the server writes it.
+    pub unsettled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
@@ -195,7 +197,7 @@ pub struct ThreadRow {
     /// What its section is sorted by, newest first.
     order: Millis,
     /// Where the user put it among the active ones, as the server has it.
-    active_key: Option<String>,
+    pub(crate) active_key: Option<String>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     active_sort: String,
 }
@@ -241,6 +243,7 @@ impl ThreadRow {
             pulls: Arc::default(),
             handoff: None,
             pinned: false,
+            unsettled_at: None,
             moved_to: None,
             background: None,
             settled: false,
@@ -302,6 +305,18 @@ impl ThreadRow {
         self.section = Section::Snoozed;
         self.order = -until;
         self
+    }
+
+    /// Its place among the pinned ones, if it has one.
+    #[must_use]
+    pub fn pin_order(&self) -> Option<&str> {
+        self.pin_key.as_deref()
+    }
+
+    /// Until when it is snoozed, as the server writes it, while its snooze holds.
+    #[must_use]
+    pub fn snoozed_until(&self) -> Option<&str> {
+        self.snooze.as_ref().map(|snooze| snooze.written.as_str())
     }
 
     /// Whether it can be put away for a while (`canSnooze`).
@@ -642,6 +657,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         facts,
         glance,
         pinned,
+        unsettled_at: thread.unsettled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),

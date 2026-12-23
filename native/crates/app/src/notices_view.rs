@@ -8,7 +8,7 @@ use talia_native_client::notices::{Hold, VISIBLE, is_long};
 use crate::app::notices::{Kind, Notice};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The key of the element the messages stand in.
 pub(crate) const NOTICES: &str = "notices";
@@ -76,6 +76,47 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
                 }
             })
             .children(cards),
+    )
+}
+
+/// "Settled, Undo" in the free space of the sidebar's foot (`SidebarThreadUndoNotice`).
+pub fn undo(look: &Look, main: &Main) -> Option<El> {
+    let (done, count) = main.undo_offer()?;
+    let button = el()
+        .key("undo-last")
+        .role("button")
+        .focusable(true)
+        .label("Undo")
+        .h(24.0)
+        .px(6.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.undo_last_thread_action();
+            }
+        })
+        .child(text("Undo").font(TINY_MEDIUM).color(look.text));
+    Some(
+        row()
+            .key("undo-notice")
+            .role("group")
+            .label(format!("{}, Undo", done.summary(count)))
+            .grow(1.0)
+            .min_w(0.0)
+            .h(24.0)
+            .gap(4.0)
+            .items_center()
+            .justify_end()
+            .child(
+                text(done.short(count))
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate()
+                    .min_w(0.0),
+            )
+            .child(button),
     )
 }
 

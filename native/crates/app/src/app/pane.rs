@@ -481,7 +481,7 @@ impl Main {
     /// window with its name.
     pub(super) fn say_in(&mut self, thread: Option<&str>, words: String) {
         if let Some(pane) = thread.and_then(|thread| self.pane_of(thread)) {
-            self.in_pane(pane, |main| main.notice = Some(words));
+            self.in_pane(pane, |main| main.say_here(words));
             return;
         }
         let title = thread.and_then(|id| {

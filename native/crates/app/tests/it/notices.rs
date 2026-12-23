@@ -10,12 +10,17 @@ use talia_native::app::App;
 use talia_native::app::notices::Notice;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Action;
 use talia_native_client::Store;
 use talia_native_client::alerts::Facts;
+use talia_native_client::client::Event;
+use talia_native_client::send::Outgoing;
 use talia_native_client::shell::ThreadState;
+use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Thread;
 
+use crate::window::actions;
 use crate::{FRAME, settle};
 
 thread_local! {
@@ -308,4 +313,131 @@ fn a_screen_reader_is_told_how_the_turns_go_and_the_window_is_named_after_the_th
         .open_settings(Page::Appearance);
     pass(&mut runtime, 0);
     assert_eq!(runtime.window_title(), Some("talia"));
+}
+
+/// The server refuses to take what was written for `t1`.
+fn not_sent(runtime: &mut Runtime<App>, reason: &str) {
+    let reason = reason.to_owned();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a window");
+        main.heard(Event::NotSent {
+            thread: "t1".into(),
+            message: Outgoing::default(),
+            reason,
+            maybe_arrived: false,
+        });
+    });
+    pass(runtime, 0);
+}
+
+#[test]
+fn what_the_message_field_says_is_a_message_behind_settings_and_nowhere_twice() {
+    let mut runtime = window();
+    not_sent(&mut runtime, "Not connected.");
+    assert!(labels(&runtime).is_empty(), "the field says it");
+    runtime
+        .state
+        .main_mut()
+        .expect("a window")
+        .open_settings(Page::Appearance);
+    pass(&mut runtime, 0);
+    not_sent(&mut runtime, "The server is full.");
+    assert_eq!(labels(&runtime), ["Not sent. The server is full."]);
+    runtime.state.main_mut().expect("a window").close_settings();
+    pass(&mut runtime, 0);
+    assert!(labels(&runtime).is_empty());
+    let main = runtime.state.main().expect("a window");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("Not sent. The server is full.")
+    );
+}
+
+/// The calls a scene's window has asked for.
+fn dispatched(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.payload["type"].is_string() => {
+                (call.payload["type"] != "thread.visit").then(|| (*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Does `action` to `thread` and has the server take it.
+fn done(runtime: &mut Runtime<App>, thread: &str, action: RowAction) {
+    runtime
+        .state
+        .main_mut()
+        .expect("a window")
+        .row_action(thread, action);
+    pass(runtime, 0);
+    taken(runtime);
+}
+
+/// The server takes the newest command.
+fn taken(runtime: &mut Runtime<App>) {
+    let number = dispatched(runtime).last().expect("a command").0;
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a window");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(json!({})),
+        });
+    });
+    pass(runtime, 0);
+}
+
+fn types(runtime: &Runtime<App>) -> Vec<String> {
+    { dispatched(runtime).into_iter() }
+        .map(|(_, payload)| payload["type"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn settling_is_undone_from_the_sidebars_foot_for_five_seconds() {
+    let mut runtime = window();
+    let offer = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }
+            .find(|element| element.key.as_deref() == Some("undo-notice"))
+            .and_then(|element| element.label)
+    };
+    done(&mut runtime, "t4", RowAction::Settle);
+    assert_eq!(offer(&runtime).as_deref(), Some("Settled 1 thread, Undo"));
+    done(&mut runtime, "t3", RowAction::Settle);
+    assert_eq!(offer(&runtime).as_deref(), Some("Settled 2 threads, Undo"));
+    let before = types(&runtime).len();
+    runtime.click("undo-last");
+    pass(&mut runtime, 0);
+    assert_eq!(offer(&runtime), None);
+    assert_eq!(
+        types(&runtime)[before..],
+        ["thread.unsettle", "thread.unsettle"]
+    );
+
+    done(&mut runtime, "t4", RowAction::Settle);
+    pass(&mut runtime, 4_999);
+    assert!(offer(&runtime).is_some());
+    pass(&mut runtime, 1);
+    assert_eq!(offer(&runtime), None);
+
+    // What is done to the thread afterwards ends the offer of what was done before.
+    done(&mut runtime, "t4", RowAction::Settle);
+    done(&mut runtime, "t4", RowAction::Unsettle);
+    assert_eq!(offer(&runtime), None);
+}
+
+#[test]
+fn undoing_the_archiving_of_the_open_thread_opens_it_again() {
+    let mut runtime = window();
+    done(&mut runtime, "t1", RowAction::Archive);
+    let open = runtime.state.main().expect("a window").thread_id();
+    assert_ne!(open, Some("t1"));
+    runtime.click("undo-last");
+    pass(&mut runtime, 0);
+    assert_eq!(types(&runtime).last().expect("sent"), "thread.unarchive");
+    taken(&mut runtime);
+    let open = runtime.state.main().expect("a window").thread_id();
+    assert_eq!(open, Some("t1"));
 }

@@ -767,12 +767,14 @@ impl Mode {
     }
 }
 
-/// The two settings of the web app's "Notifications" that this app has. Off until chosen, as there.
+/// The settings of the web app's "Notifications" that this app has. Off until chosen, as there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Preferences {
     pub mode: Mode,
     /// Finished turns stay quiet; approvals, questions and failures still tell.
     pub only_when_needed: bool,
+    /// A message in the window when another thread finishes, fails or needs the user.
+    pub in_app: bool,
 }
 
 impl Preferences {
@@ -799,6 +801,7 @@ impl Store {
         Preferences {
             mode: mode.unwrap_or_default(),
             only_when_needed: kept["notificationsOnlyWhenNeeded"] == true,
+            in_app: kept["inAppNotificationsEnabled"] == true,
         }
     }
 
@@ -809,6 +812,7 @@ impl Store {
         let value = json!({
             "notificationMode": preferences.mode.word(),
             "notificationsOnlyWhenNeeded": preferences.only_when_needed,
+            "inAppNotificationsEnabled": preferences.in_app,
         });
         std::fs::write(self.folder().join(FILE), talia_json::stringify(&value))
     }

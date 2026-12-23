@@ -414,7 +414,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(None, refusal.text),
             }
         });
     }
@@ -632,7 +632,10 @@ impl Main {
         }
         let draft = id.to_owned();
         let notice = Notice::error("Could not start thread").text(why);
-        self.notify(notice.action("Open draft", move |main| main.open_thread(&draft)));
+        self.notify(notice.action("Open draft", move |main| {
+            main.close_settings();
+            main.open_thread(&draft);
+        }));
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the

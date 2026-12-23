@@ -10,11 +10,12 @@ use std::sync::Arc;
 
 use rune::{AppHandle, Taskbar, Tx, WakeKey, WindowHandle};
 use rune_notify::{Notification, Permission, PermissionOptions};
-use talia_native_client::alerts::{Alert, Mode, Preferences, Watch};
+use talia_native_client::alerts::{Alert, Kind, Mode, Preferences, Status, Watch};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 
+use super::notices::Notice;
 use super::{App, Main, Screen};
 
 /// The end of a completion's grace.
@@ -61,8 +62,20 @@ pub struct State {
     watch: Watch,
     /// The list as last put to the watch; none while it is not live.
     listed: Option<Arc<ShellView>>,
+    /// The messages in the window that tell of a thread.
+    toasts: Vec<Toast>,
+    /// A thread whose message asked to be opened, for [`tick`] to take: it can be of another
+    /// server.
+    go: Option<Told>,
     /// A choice made on the settings page, for [`tick`] to take.
     asked: Option<Preferences>,
+}
+
+/// A message in the window that tells of a thread.
+struct Toast {
+    of: Told,
+    notice: u64,
+    visited_at: Option<Millis>,
 }
 
 /// The settings of this device, and what the last try to change them came to.
@@ -189,6 +202,49 @@ impl Main {
         self.alerts.asked = Some(chosen);
     }
 
+    /// Whether a pane shows this thread with nothing over it.
+    fn shows_thread(&self, thread: &str) -> bool {
+        // A new tab is drawn in its own pane: the others stay in sight.
+        self.settings_page().is_none()
+            && self.pages.open.is_none()
+            && self.pane_of(thread).is_some()
+    }
+
+    /// The web app's toast of a thread (`ThreadNotificationCoordinator`), with "Open thread".
+    pub(crate) fn toast(&mut self, of: Told, alert: Alert) {
+        let title = alert.title();
+        let notice = match (alert.kind, alert.status) {
+            (Kind::Completion, _) => Notice::success(title),
+            (_, Status::Failed) => Notice::error(title),
+            _ => Notice::warning(title),
+        };
+        let there = of.clone();
+        let notice = notice
+            .text(alert.body)
+            .no_copy()
+            .action("Open thread", move |main| main.alerts.go = Some(there));
+        let notice = self.notify(notice);
+        self.alerts.toasts.push(Toast {
+            of,
+            notice,
+            visited_at: alert.visited_at,
+        });
+    }
+
+    /// The messages of a thread that has been read go: visited elsewhere, gone, or opened here.
+    fn close_toasts(&mut self, server: &str, read: &[u64], off: bool) {
+        for toast in std::mem::take(&mut self.alerts.toasts) {
+            let seen = off
+                || read.contains(&toast.notice)
+                || toast.of.server == server && self.shows_thread(&toast.of.thread);
+            if seen {
+                self.dismiss_notice(toast.notice);
+            } else if self.has_notice(toast.notice) {
+                self.alerts.toasts.push(toast);
+            }
+        }
+    }
+
     /// Opens the thread of a notification that was clicked.
     pub fn open_told(&mut self, thread: &str) {
         if self.view.shell.thread(thread).is_some() {
@@ -265,7 +321,13 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         app.choose_alerts(chosen);
     }
     let preferences = app.alerts();
-    // In a window the user is at, the lists say it themselves.
+    let go = app.main_mut().and_then(|main| main.alerts.go.take());
+    let went = go.is_some();
+    if let Some(of) = go {
+        clicked(app, &of, tx);
+    }
+    // In a window the user is at, the lists say it themselves, and a message in the window where
+    // one was asked for.
     let here = app.main().map_or(!app.away, Main::viewing);
     let App {
         screen,
@@ -278,14 +340,32 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         Screen::Main(main) => Some((current.as_str(), &mut **main)),
         Screen::Pairing(_) => None,
     };
+    let out: Vec<(Told, Option<Millis>, u64)> = match &shown {
+        Some((_, main)) => { main.alerts.toasts.iter() }
+            .map(|toast| (toast.of.clone(), toast.visited_at, toast.notice))
+            .collect(),
+        None => Vec::new(),
+    };
+    let mut read = Vec::new();
+    let mut told = Vec::new();
     let mut servers = Vec::new();
     let mut due: Option<Millis> = None;
     for (server, main) in shown.into_iter().chain(machines.parked_mut()) {
         for alert in main.watch_threads(now) {
             if !here {
                 notices.tell(server, alert, preferences);
+            } else if preferences.in_app {
+                let of = Told {
+                    server: server.to_owned(),
+                    thread: alert.thread.clone(),
+                };
+                told.push((of, alert));
             }
         }
+        let over = out
+            .iter()
+            .filter(|(of, seen, _)| of.server == server && main.has_read(&of.thread, *seen));
+        read.extend(over.map(|(_, _, notice)| *notice));
         notices.close(|of, seen| of.server == server && main.has_read(&of.thread, seen));
         let next = main.alerts.watch.next_due();
         due = due.into_iter().chain(next).min();
@@ -293,6 +373,15 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     }
     if let Some(due) = due {
         tx.wake_at_unix_key(GRACE_OVER, due);
+    }
+    if let Screen::Main(main) = screen {
+        let off = preferences.mode == Mode::Off && !preferences.in_app;
+        main.close_toasts(&current, &read, off);
+        for (of, alert) in told {
+            if of.server != current || !main.shows_thread(&of.thread) {
+                main.toast(of, alert);
+            }
+        }
     }
     // Everything once the user is here; and what is of a server that was removed.
     let all = here || preferences.mode == Mode::Off;
@@ -308,7 +397,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
             system.carry_out(order);
         }
     }
-    asked.is_some()
+    asked.is_some() || went
 }
 
 /// A notification was clicked: the window comes forward and shows its server and thread.
