@@ -90,6 +90,8 @@ fn joined<T>(result: Result<T, tokio::task::JoinError>) -> T {
 }
 
 struct Plan {
+    /// The lock of [`lock_target`], until the plan is dropped.
+    _importing: fs::File,
     source: Source,
     target: PathBuf,
     state: PathBuf,
@@ -164,6 +166,19 @@ async fn write_anew(store: &Store, into: &Path, progress: &Progress) -> Result<b
     Ok(true)
 }
 
+/// Held while an import works on a target: another one would take its half
+/// made folder for one that a killed import left, and remove it. The lock is
+/// the folder's own, so it leaves no file, and the system lets it go when the
+/// process ends.
+fn lock_target(target: &Path) -> Result<fs::File> {
+    let folder = fs::File::open(target).map_err(file("open", target))?;
+    match folder.try_lock() {
+        Ok(()) => Ok(folder),
+        Err(fs::TryLockError::WouldBlock) => Err(Error::Importing(target.to_owned())),
+        Err(fs::TryLockError::Error(error)) => Err(file("lock", target)(error)),
+    }
+}
+
 /// Puts the new file where the database is, which is closed.
 fn take_place(new: &Path, database: &Path) -> Result<()> {
     // The log and its index belong to the old file: the new one has all of it.
@@ -194,6 +209,8 @@ impl Plan {
         }
         let before = source.before()?;
         let state = target.join("userdata");
+        fs::create_dir_all(&target).map_err(file("create", &target))?;
+        let importing = lock_target(&target)?;
         let found = found_in(&target)?;
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
@@ -207,7 +224,6 @@ impl Plan {
             },
             false => None,
         };
-        fs::create_dir_all(&target).map_err(file("create", &target))?;
         let files = files::bytes_in(&source.state().join("attachments"))
             + antigravity::bytes(source.state())?;
         let written = space::Written {
@@ -229,6 +245,7 @@ impl Plan {
             .is_ok()
             .then(|| target.join(format!("userdata.backup-{stamp}")));
         let plan = Self {
+            _importing: importing,
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,

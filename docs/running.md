@@ -77,10 +77,11 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations; up to three times the database for one
+  `~/.t3/userdata/attachments` and of Antigravity's conversations; a little over twice the database for one
   of an old T3 Code that keeps its free space (one with only `state.sqlite` is such), which takes longer; and
   half the database in the temporary folder for an upgrade. If there is less, it says on which disk and how much
-  before it copies anything. A database of 5 GB took 15 to 18 seconds here with little else going on, one of
+  before it copies anything (two Btrfs subvolumes of one disk are counted as two disks, so leave room there).
+  A database of 5 GB took 15 to 18 seconds here with little else going on, one of
   1 GB up to 70 seconds on a busy disk.
 - A thread that T3 Code was moving to another machine stays here and the move ends. The import names it:
   T3 Code may finish the move, so look on that machine before you go on with the thread.

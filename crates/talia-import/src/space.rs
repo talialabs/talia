@@ -24,15 +24,21 @@ pub(crate) struct Written {
 }
 
 impl Written {
-    /// On the disk of the target. Upgrading and stopping work rewrite part of
-    /// the copy and keep the old pages in its log: half as much again. Written
-    /// anew it is there twice for a moment, the second time without free pages.
-    fn target(self) -> u64 {
-        let anew = match self.is_written_anew {
-            true => self.live + self.live / 2,
+    /// On the disk of the target, at the worst moment; `sorting` is what the
+    /// temporary folder takes of the same disk. The steps follow each other:
+    ///
+    /// 1. Upgrading and stopping work rewrite part of the copy and keep the old
+    ///    pages in its log: half as much again, and the upgrade's sort files.
+    /// 2. Written anew, the copy (its log emptied into it) and the new file
+    ///    are there together. The sort files are gone.
+    /// 3. Then one of them goes, and the files are copied.
+    fn target(self, sorting: u64) -> u64 {
+        let upgraded = self.database + self.database / 2 + sorting;
+        let twice = match self.is_written_anew {
+            true => self.database + self.live + self.live / 10,
             false => 0,
         };
-        self.database + self.database / 2 + anew + self.files
+        upgraded.max(twice) + self.files
     }
 
     /// In the temporary folder, where an upgrade sorts for its new indexes.
@@ -94,11 +100,11 @@ fn disk(folder: &Path) -> Result<Disk> {
 
 fn shortages(target: (&Path, Disk), temporary: (&Path, Disk), written: Written) -> Vec<Shortage> {
     let apart = target.1.device != temporary.1.device;
-    let of_temporary = match apart {
-        true => written.temporary(),
-        false => 0,
+    let (sorting, of_temporary) = match apart {
+        true => (0, written.temporary()),
+        false => (written.temporary(), 0),
     };
-    let of_target = written.target() + written.temporary() - of_temporary;
+    let of_target = written.target(sorting);
     let needs = [(target, of_target, false), (temporary, of_temporary, true)];
     { needs.into_iter() }
         .filter(|((_, disk), needed, _)| disk.free < *needed)
@@ -154,27 +160,32 @@ mod tests {
     }
 
     #[test]
-    fn what_is_written_anew_needs_room_for_a_second_copy() {
+    fn what_is_written_anew_is_there_twice_for_a_while() {
         assert!(told(written(false, false), (1, 160), (1, 160)).is_empty());
         assert_eq!(
             told(written(false, true), (1, 160), (1, 160)),
-            ["The disk of /to needs about 250 MB free and has 160 MB: free 90 MB more."]
+            ["The disk of /to needs about 176 MB free and has 160 MB: free 16 MB more."]
         );
-        assert!(told(written(false, true), (1, 250), (1, 250)).is_empty());
+        assert!(told(written(false, true), (1, 176), (1, 176)).is_empty());
+    }
+
+    /// The upgrade's sort files are gone before the copy is written anew.
+    #[test]
+    fn steps_that_follow_each_other_do_not_add_up() {
+        assert_eq!(
+            told(written(true, true), (1, 209), (1, 209)),
+            ["The disk of /to needs about 210 MB free and has 209 MB: free 1 MB more."]
+        );
+        assert!(told(written(true, true), (1, 210), (1, 210)).is_empty());
     }
 
     #[test]
     fn each_disk_says_what_it_lacks() {
-        // On one disk both add up.
+        assert!(told(written(true, true), (1, 176), (2, 50)).is_empty());
         assert_eq!(
-            told(written(true, true), (1, 299), (1, 299)),
-            ["The disk of /to needs about 300 MB free and has 299 MB: free 1 MB more."]
-        );
-        assert!(told(written(true, true), (1, 250), (2, 50)).is_empty());
-        assert_eq!(
-            told(written(true, true), (1, 249), (2, 20)),
+            told(written(true, true), (1, 175), (2, 20)),
             [
-                "The disk of /to needs about 250 MB free and has 249 MB: free 1 MB more.",
+                "The disk of /to needs about 176 MB free and has 175 MB: free 1 MB more.",
                 "The disk of the temporary folder /tmp needs about 50 MB free and has 20 MB: \
                  free 30 MB more. Or set TMPDIR to a folder on a disk with more room.",
             ]

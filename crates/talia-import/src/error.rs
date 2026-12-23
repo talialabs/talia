@@ -40,6 +40,15 @@ pub enum Error {
     #[error("A talia is running on {0}. Stop it, then import again.")]
     InUse(PathBuf),
 
+    #[error("Another import into {0} is running. Wait until it has ended.")]
+    Importing(PathBuf),
+
+    #[error(
+        "The new data at {0} has no database: something removed it. Nothing was changed. Import \
+         again."
+    )]
+    NoDatabase(PathBuf),
+
     #[error("There is not enough free disk space, and nothing was copied. {}", lines(.0))]
     NoSpace(Vec<Shortage>),
 

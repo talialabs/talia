@@ -31,10 +31,15 @@ goes on that the other server still does. For users: `docs/running.md`.
   read in the file. While it copies it says every five seconds how far it is, from the
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
-- **Space** (`space.rs`): counted per disk before anything is copied: the database one and a half times (upgrade
-  and log), its live pages one and a half times more where it is written anew, attachments and conversations;
-  half the database in the temporary folder for an upgrade's index sorts. The error says for each disk that
-  lacks room what it needs, has and lacks. The factors are margins, not measured on a large upgrade.
+- **Space** (`space.rs`): the peak per disk, counted before anything is copied: attachments and conversations,
+  plus the larger of what follows one another: the database one and a half times with the upgrade's sort files
+  (upgrade and log), or, where it is written anew, the database and its live pages with a tenth more. The sort
+  files (half the database, only for an upgrade) count for the temporary folder's disk where that is another.
+  The error says for each disk that lacks room what it needs, has and lacks. The factors are margins, not
+  measured on a large upgrade. Disks are told apart by device number, which Btrfs subvolumes do not share.
+- **One import at a time** on a target: a `flock` on the folder itself, from before leftovers are removed until
+  the new state is in place; it leaves no file and goes with the process. `place::put` refuses a new state
+  folder without a database.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
   runs on it is refused, and none can start on it: the import holds its owner lock until the end. A failed import
   leaves the target as it was. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed

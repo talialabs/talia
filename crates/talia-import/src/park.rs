@@ -434,10 +434,12 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
     let unreadable = aside.finish().await?;
     let mut moves = rows.moves;
     // Those that are not in the copy are named as such.
-    moves.under_way.retain(|moved| {
+    let in_copy = |moved: &MovedThread| {
         let left_out = |thread: &Unreadable| thread.left_out && thread.id == moved.id;
         !unreadable.iter().any(left_out)
-    });
+    };
+    moves.under_way.retain(in_copy);
+    moves.done.retain(in_copy);
     Ok(Parked {
         stopped,
         switched_off: rows.off,

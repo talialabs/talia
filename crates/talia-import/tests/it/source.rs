@@ -1,5 +1,8 @@
 //! What can be imported, and that reading it leaves no trace.
 
+use std::os::unix::fs::MetadataExt as _;
+use std::sync::{Arc, Mutex};
+
 use talia_import::Error;
 use talia_store::HEAD;
 use talia_store::rusqlite::Connection;
@@ -333,8 +336,28 @@ async fn an_old_database_of_the_newer_generation_is_written_anew() {
     drop(db);
     let before = contents(&home.from());
 
-    home.import().await.unwrap();
+    // The file of the copy before it is written anew.
+    let copied = Arc::new(Mutex::new(None));
+    let progress = {
+        let (copied, to) = (copied.clone(), home.to());
+        move |what: &str| {
+            if !what.starts_with("Rewriting") {
+                return;
+            }
+            let entries = std::fs::read_dir(&to).unwrap();
+            let staging = entries.map(|entry| entry.unwrap().path()).next().unwrap();
+            let database = std::fs::metadata(staging.join("statev2.sqlite")).unwrap();
+            *copied.lock().unwrap() = Some(database.ino());
+        }
+    };
 
+    home.import_hearing(Box::new(progress)).await.unwrap();
+
+    // A new file has taken its place. Rewritten where it is, it would need room
+    // in the temporary folder that nobody counted.
+    let copied = copied.lock().unwrap().unwrap();
+    let database = home.to().join("userdata/statev2.sqlite");
+    assert_ne!(std::fs::metadata(database).unwrap().ino(), copied);
     let db = home.imported();
     let pragma = |name: &str| -> i64 {
         db.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
