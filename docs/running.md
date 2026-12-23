@@ -130,6 +130,19 @@ version was installed since, the restart takes that too: `up` says so first, and
 restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
 also one that you started by hand, with `--json` for scripts.
 
+**Only `talia`:** `~/.local/share/talia-app/talia install` makes the command `talia` in `~/.local/bin`, and says
+what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
+
+**When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
+kernel takes memory from the agents first and ends them before it. It refuses in this version, because the
+terminals are still in one group with the server and would be protected with it. It will need
+`TALIA_AGENT_SCOPES=1` in `~/.talia/service.env`, shows every file it writes, asks, and uses `sudo` for those of
+the machine; `service protect --undo` removes them, `service status` says whether it works.
+
+**To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and
+every installed version, after it has shown them and asked. Your data in `~/.talia` stays, and so does a folder
+among the versions that has something of yours in it. It refuses while another talia runs from one of them.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 

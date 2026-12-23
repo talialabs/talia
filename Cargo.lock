@@ -4800,6 +4800,7 @@ version = "0.0.0"
 dependencies = [
  "rustix",
  "serde",
+ "serde_json",
  "talia-json",
  "talia-prims",
  "talia-store",

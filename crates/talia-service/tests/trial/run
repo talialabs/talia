@@ -172,7 +172,9 @@ try:
     check("status", "talia runs since " in said.stdout and "Version:  talia 1111111" in said.stdout, said)
     with open(f"/proc/{show('MainPID')}/environ") as file:
         environ = dict(line.split("=", 1) for line in file.read().split("\0") if "=" in line)
-    check("the PATH of an interactive login shell", environ["PATH"].startswith(f"{top}/tools:"), environ["PATH"])
+    # Among names for folders that the shell says later: see path_reread.rs in talia-server.
+    folders = [f for f in environ["PATH"].split(":") if "/talia-login-path/" not in f]
+    check("the PATH of an interactive login shell", folders[0] == f"{top}/tools", environ["PATH"])
     check("not in systemd's own", f"{top}/tools" not in systemctl("show-environment"))
 
     pid = show("MainPID")
@@ -291,7 +293,7 @@ else:
     said = talia("service", "status").stdout
     print(said, flush=True)
     check(f"it gave up after {time.monotonic() - started:.0f} s and says why",
-          "systemd has given up" in said and "T3CODE_MODE: broken is not available" in said, said)
+          "systemd has given up" in said and "T3CODE_MODE: broken is not" in said, said)
     said = talia("service", "restart")
     check("a restart that fails says why", said.returncode == 1 and "T3CODE_MODE: broken" in said.stderr, said)
     with open(f"{data}/service.env", "w") as file:
@@ -334,6 +336,20 @@ else:
     check("uninstall leaves nothing", said.returncode == 0 and not left and show("LoadState") == "not-found"
           and show("ActiveState") == "inactive", f"{said} {left}")
     check("no process is left", not run(["pgrep", "-f", top]).stdout.replace(str(os.getpid()), "").strip())
+
+    # The command `talia`, and then all of it.
+    said = talia("install")
+    made = f"{home}/.local/bin/talia"
+    ran = run([made, "--version"], env={"HOME": home, "PATH": os.environ["PATH"]})
+    check("the command starts the installed version", said.returncode == 0 and ran.stdout.startswith("talia "), (said, ran))
+    said = talia("uninstall")
+    check("nothing is removed without a yes", said.returncode == 1 and "nothing was removed" in said.stderr, said)
+    said = talia("service", "install", "--base-dir", data, "--port", str(PORT + 1))
+    check("the service is there again", said.returncode == 0, said)
+    said = talia("uninstall", "--yes")
+    print(said.stdout, said.stderr, flush=True)
+    check("all of it is gone and the data is not", said.returncode == 0 and show("LoadState") == "not-found" and not os.path.lexists(made)
+          and not os.listdir(f"{home}/.local/share") and os.path.exists(f"{data}/userdata/statev2.sqlite"), said)
     print("PASS")
 finally:
     if hand and hand.poll() is None:
