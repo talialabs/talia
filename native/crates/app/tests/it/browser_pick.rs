@@ -365,7 +365,7 @@ fn an_element_is_picked_on_a_real_servers_page() {
 
     // The page is one button: a press that selects it does not press it.
     runtime.click("browser-pick");
-    until(&mut runtime, "picking", |runtime| picking(runtime));
+    until(&mut runtime, "picking", picking);
     runtime.click("browser-page");
     until(&mut runtime, "the selected element", |runtime| {
         runtime.find("browser-mark-add").is_some()
