@@ -63,6 +63,8 @@ struct Held {
     then: Option<Then>,
     /// What was to be sent. A change to it takes the send back.
     message: Written,
+    /// It waits for the checkout that its new thread was opened for.
+    checkout: bool,
     /// The last picture that was begun when the person pressed.
     pictures: u64,
     /// The field offered a compaction when Send was pressed: what goes after the thread was left
@@ -104,6 +106,7 @@ impl Main {
             queue,
             then,
             message: self.written_for(thread),
+            checkout: self.checkout_runs(thread),
             pictures: self.pictures_begun(),
             compacts: self.compaction_offer().is_some_and(|offer| !offer.keep),
         };
@@ -154,7 +157,25 @@ impl Main {
         self.ways.held.retain(|held| held.thread != thread);
     }
 
-    /// The message of the open thread waits for its files.
+    pub(super) fn holds_send_of(&self, thread: &str) -> bool {
+        self.ways.held.iter().any(|held| held.thread == thread)
+    }
+
+    /// The checkout is there: what waited for it goes on, if its new thread is still shown. One
+    /// that the person left keeps its words.
+    pub(super) fn release_held(&mut self, thread: &str) {
+        if self.pane_of(thread).is_none() {
+            self.cancel_held(thread);
+            return;
+        }
+        for held in &mut self.ways.held {
+            if held.thread == thread {
+                held.checkout = false;
+            }
+        }
+    }
+
+    /// The message of the open thread waits for its files, or for its checkout.
     #[must_use]
     pub fn sending_is_held(&self) -> bool {
         let open = self.thread_id();
@@ -192,6 +213,14 @@ impl Main {
         let thread = held.thread.clone();
         let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
         if busy || self.is_rewinding(&thread) || self.written_for(&thread) != held.message {
+            return true;
+        }
+        if held.checkout {
+            if self.checkout_runs(&thread) {
+                self.ways.held.push(held);
+                return false;
+            }
+            // The person put the checkout away.
             return true;
         }
         if !matches!(self.view.connection, Connection::Connected { .. }) {

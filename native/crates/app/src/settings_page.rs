@@ -14,6 +14,7 @@ use crate::app::{App, Main};
 use crate::appearance_view;
 use crate::archive_view;
 use crate::browser_settings_view;
+use crate::device_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -59,6 +60,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
             (Page::Browser, &icons::GLOBE),
+            (Page::Devices, &icons::PHONE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -162,6 +164,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
+        Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::Labs => crate::labs_view::page(look, main, &mut layer),
@@ -255,6 +258,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(access_view::dialogs(look, main, window))
             .children(tools_view::dialogs(look, main, window))
             .children(secrets_page_view::dialogs(look, main, window))
+            .children(device_settings_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))

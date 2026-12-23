@@ -65,6 +65,8 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod device_settings_scenes;
+mod device_settings_view;
 mod devices_fold_view;
 pub mod devices_scenes;
 pub mod devices_tools_scenes;
