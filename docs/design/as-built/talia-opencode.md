@@ -118,6 +118,11 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   workspace's reading is kept beside them (`workspaceUsage`), by the time of the
   check, for that crate to judge every other pool by.
 
+The provider log of a session (`talia-provider-logs`) gets its requests, their
+answers and its events, without the deltas, as OpenCode 1's does; the server's
+password is named to the log as a value that is never written. Upstream logs
+nothing of an OpenCode 2 session.
+
 Missing: subagents in the background and everything else that runs
 beside a turn (their reports wake the session, which talia does not follow),
 a goal holding its turn open, the

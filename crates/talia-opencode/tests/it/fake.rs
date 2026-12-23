@@ -296,6 +296,8 @@ pub fn policy() -> RuntimePolicy {
     }
 }
 
+pub const PASSWORD: &str = "made-up-server-password";
+
 /// The driver on the configured server at `url`: a session with one thread.
 pub async fn open(
     url: &str,
@@ -318,7 +320,8 @@ pub async fn open(
         background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
         scopes: Default::default(),
     });
-    let config = json!({"driver": "opencode", "config": {"serverUrl": url}});
+    let server = json!({"serverUrl": url, "serverPassword": PASSWORD});
+    let config = json!({"driver": "opencode", "config": server});
     let adapter = factory.adapter(&from(json!("opencode")), &config).unwrap();
     let opened = adapter
         .open_session(OpenSession {
