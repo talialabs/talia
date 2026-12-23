@@ -175,7 +175,7 @@ fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, o
         edit.on_press(move |app: &mut App, tx: &mut rune::Tx| {
             if let Some(main) = app.main_mut() {
                 main.edit_queued(&run);
-                crate::composer::focus(tx);
+                crate::composer::focus(main, tx);
             }
         })
     } else {

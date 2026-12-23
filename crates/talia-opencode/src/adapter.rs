@@ -74,13 +74,6 @@ impl Instance {
         let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
         probed.as_deref().is_some_and(version::is_second_generation)
     }
-
-    /// Why nothing runs a turn or writes a text for an OpenCode 2 yet. It
-    /// speaks another protocol, so it must not be started as the first.
-    pub fn second_refusal(&self) -> Option<String> {
-        let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
-        probed.as_deref().and_then(version::unusable_second)
-    }
 }
 
 /// The instances built so far, by id, each with the settings it was built from.
@@ -249,6 +242,10 @@ impl ProviderAdapter for OpenCodeAdapter {
     }
 
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        if self.0.is_second() {
+            let probed = self.0.probed_version().unwrap_or_default();
+            return Ok(v2::session::capabilities(&probed));
+        }
         Ok(capabilities().clone())
     }
 
@@ -263,6 +260,13 @@ impl ProviderAdapter for OpenCodeAdapter {
     }
 
     async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        // Which protocol to speak is the version's to say.
+        if self.0.probed_version().is_none() {
+            self.0.probe().await;
+        }
+        if self.0.is_second() {
+            return v2::session::open(Arc::clone(&self.0), input).await;
+        }
         crate::session::open(Arc::clone(&self.0), input).await
     }
 }
