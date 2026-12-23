@@ -581,6 +581,8 @@ struct Said {
 
 pub struct ThreadFold {
     id: String,
+    /// What is here came from the copy on this computer.
+    copied: bool,
     sequence: Option<i64>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
@@ -606,6 +608,7 @@ impl ThreadFold {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            copied: false,
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
@@ -652,9 +655,33 @@ impl ThreadFold {
         })
     }
 
+    /// Nothing is known of it yet.
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.sequence.is_none() && self.entries.is_empty() && self.problem.is_none()
+    }
+
+    /// No turn is being started or run (`shouldPersistThread`).
+    pub(crate) fn is_settled(&self) -> bool {
+        { self.runs.iter() }
+            .all(|run| !matches!(run.status.as_str(), "preparing" | "starting" | "running"))
+    }
+
     /// The next stream starts with a snapshot.
     pub fn forget_place(&mut self) {
         self.sequence = None;
+    }
+
+    /// After a kept thread was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+        self.forget_place();
+    }
+
+    /// Empties a fold that holds the copy, where the server does not send the thread.
+    pub(crate) fn drop_copy(&mut self) {
+        if self.copied {
+            *self = Self::new(std::mem::take(&mut self.id));
+        }
     }
 
     pub fn set_problem(&mut self, problem: String) {
@@ -703,6 +730,7 @@ impl ThreadFold {
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();

@@ -17,11 +17,11 @@ use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, St
 use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::{now, until};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
 /// The newest request of a kind, and its number.
-fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
     actions(runtime)
         .iter()
         .rev()
@@ -202,7 +202,7 @@ fn a_new_worktree_starts_from_the_default_branch() {
 }
 
 /// The app, signed in to a real server that has the home's project.
-fn on_a_real_server(
+pub(crate) fn on_a_real_server(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
 ) -> (Runtime<App>, Server, Session) {
@@ -263,7 +263,7 @@ fn a_thread_is_started_on_the_real_server() {
     tokio.block_on(server.kill());
 }
 
-fn git(folder: &Path, args: &[&str]) {
+pub(crate) fn git(folder: &Path, args: &[&str]) {
     let done = Command::new("git")
         .arg("-C")
         .arg(folder)
@@ -462,7 +462,7 @@ fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     found.expect("the thread's row").rect
 }
 
-fn right_click(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn right_click(runtime: &mut Runtime<App>, thread: &str) {
     let [x, y, w, h] = row_of(runtime, thread);
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
@@ -470,7 +470,7 @@ fn right_click(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 /// Presses the entry of the open menu that says `words`.
-fn choose(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn choose(runtime: &mut Runtime<App>, words: &str) {
     let found = runtime.elements().iter().find_map(|one| {
         let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
         entry.then(|| one.path.clone())
@@ -507,8 +507,8 @@ fn the_menu_of_a_row_settles_and_renames_it() {
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to settle thread. It is busy.")
+        toasted(&runtime),
+        toast("Failed to settle thread", "It is busy.")
     );
 
     right_click(&mut runtime, "t3");
@@ -580,8 +580,8 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to snooze thread. It is busy.")
+        toasted(&runtime),
+        toast("Failed to snooze thread", "It is busy.")
     );
 
     // On its shelf, which is open for the thread on the screen, it says how long it sleeps.
@@ -819,7 +819,7 @@ fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
 }
 
 /// Lets the time of a double click pass, after which a question takes an answer.
-fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
+pub(crate) fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
     for _ in 0..8 {
         runtime.frame(0.1);
     }
@@ -880,8 +880,8 @@ fn nothing_is_deleted_before_the_button_that_says_so() {
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to delete thread. It is busy.")
+        toasted(&runtime),
+        toast("Failed to delete thread", "It is busy.")
     );
 }
 
@@ -1013,10 +1013,8 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
         text: "It is locked.".into(),
     };
     answer(&mut runtime, "vcs.removeWorktree", Err(refusal));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to delete worktree. Could not remove lamp. It is locked.")
-    );
+    let why = "Could not remove lamp. It is locked.";
+    assert_eq!(toasted(&runtime), toast("Failed to delete worktree", why));
 }
 
 /// Deletes a thread of the real server that works in a new worktree, and says whether the folder
@@ -1170,10 +1168,8 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     answer(&mut runtime, "orchestration.dispatchCommand", Err(lost()));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("It is not known whether the thread was deleted. The connection broke.")
-    );
+    let unknown = "It is not known whether the thread was deleted";
+    assert_eq!(toasted(&runtime), toast(unknown, "The connection broke."));
     assert!(!said(&runtime, "Deleting…"));
 
     // Without a connection nothing is sent, and that is known.
@@ -1185,27 +1181,28 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
         Err(offline()),
     );
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to delete thread. Not connected.")
+        toasted(&runtime),
+        toast("Failed to delete thread", "Not connected.")
     );
 
     // The folder was to go after the thread.
-    for (refusal, notice) in [
+    for (refusal, title, why) in [
         (
             lost(),
-            "It is not known whether the thread was deleted. The connection broke. The worktree lamp \
-             was kept.",
+            unknown,
+            "The connection broke. The worktree lamp was kept.",
         ),
         (
             offline(),
-            "Failed to delete thread. Not connected. The worktree lamp was kept.",
+            "Failed to delete thread",
+            "Not connected. The worktree lamp was kept.",
         ),
     ] {
         let mut runtime = deleting_in_a_worktree(&["t3"]);
         say_to(&mut runtime, "delete-confirm");
         answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
         assert!(asked(&runtime, "vcs.removeWorktree").is_none());
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+        assert_eq!(toasted(&runtime), toast(title, why));
     }
 
     // The thread left the list while the question was open: the server is still asked.
@@ -1234,17 +1231,19 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
         answer(&mut runtime, "orchestration.getWorktreeThreadIds", second);
         assert!(asked(&runtime, "vcs.removeWorktree").is_none());
         let notice = format!("The worktree lamp was kept: {why}");
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice.as_str()));
+        assert_eq!(toasted(&runtime), toast(&notice, ""));
     }
 
-    for (refusal, notice) in [
+    for (refusal, title, why) in [
         (
             lost(),
-            "It is not known whether the worktree lamp was removed. The connection broke.",
+            "It is not known whether the worktree lamp was removed",
+            "The connection broke.",
         ),
         (
             offline(),
-            "Failed to delete worktree. Could not remove lamp. Not connected.",
+            "Failed to delete worktree",
+            "Could not remove lamp. Not connected.",
         ),
     ] {
         let mut runtime = deleting_in_a_worktree(&["t3"]);
@@ -1257,7 +1256,7 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
             Ok(users),
         );
         answer(&mut runtime, "vcs.removeWorktree", Err(refusal));
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+        assert_eq!(toasted(&runtime), toast(title, why));
     }
 }
 
