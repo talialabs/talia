@@ -246,6 +246,7 @@ fn shown_items(thread: &ThreadView, calls: Calls, asking: &HashSet<String>) -> V
             | Kind::Compaction { .. }
             | Kind::Wake(_)
             | Kind::Page(_)
+            | Kind::HomeWidget
             | Kind::App(_)
             | Kind::Plan { .. }
             | Kind::Question(_)
@@ -771,6 +772,7 @@ fn segment_rows(
                 | Kind::Compaction { .. }
                 | Kind::Wake(_)
                 | Kind::Page(_)
+                | Kind::HomeWidget
                 | Kind::App(_)
                 | Kind::Secret(_)
                 | Kind::McpSignIn(_)

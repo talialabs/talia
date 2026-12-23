@@ -7,7 +7,7 @@ use std::time::Duration;
 use talia_agent_scope::{AgentScopes, Launched};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 
-use crate::support::{World, launch};
+use crate::support::{World, launch, listen, logged};
 
 fn as_asked() -> Launched {
     Launched {
@@ -43,7 +43,7 @@ async fn turned_off_nothing_is_touched() {
 #[tokio::test]
 async fn without_systemd_agents_start_as_asked() {
     type Change = fn(&World, &mut talia_agent_scope::Env);
-    let cases: [(&str, Change); 6] = [
+    let cases: [(&str, Change); 8] = [
         ("no runtime directory", |_, env| {
             env.remove(&OsString::from("XDG_RUNTIME_DIR"));
         }),
@@ -57,6 +57,15 @@ async fn without_systemd_agents_start_as_asked() {
             std::fs::remove_file(world.systemd.bin().join("systemd-run")).unwrap();
         }),
         ("no manager", |world, _| world.systemd.fail("run").unwrap()),
+        // The programs and the variable are there, and nothing answers them.
+        ("a container", |world, _| {
+            for what in ["run", "show", "stop", "set-property"] {
+                world.systemd.fail(what).unwrap();
+            }
+        }),
+        ("cgroups v1", |world, _| {
+            std::fs::remove_file(world.systemd.cgroups().join("cgroup.controllers")).unwrap();
+        }),
         ("no meminfo", |world, _| {
             std::fs::remove_file(world.systemd.proc().join("meminfo")).unwrap();
         }),
@@ -71,7 +80,16 @@ async fn without_systemd_agents_start_as_asked() {
         let own = host.proc.join(host.pid.to_string());
         std::fs::write(own.join("oom_score_adj"), "-900\n").unwrap();
         let scopes = AgentScopes::on(move || host.clone());
+        listen();
         assert_eq!(start(&scopes, &world).await, as_asked(), "{name}");
+        // One line says why; the other is the protected server's own.
+        let said = logged();
+        let why = said
+            .iter()
+            .filter(|line| line.contains("Agent scopes are off: "));
+        assert_eq!((why.count(), said.len()), (1, 2), "{name}: {said:#?}");
+        assert_eq!(start(&scopes, &world).await, as_asked(), "{name}");
+        assert_eq!(logged(), Vec::<String>::new(), "{name}");
         assert_eq!(world.ends(), Vec::<Vec<String>>::new(), "{name}");
         // The agent would have had it too.
         let score = std::fs::read_to_string(own.join("oom_score_adj")).unwrap();
@@ -88,7 +106,11 @@ async fn an_agent_starts_also_when_systemd_has_gone_meanwhile() {
     let world = World::new();
     let first = world.agent("a").await.unit.unwrap();
     world.systemd.fail("run").unwrap();
+    listen();
     assert_eq!(start(&world.scopes, &world).await, as_asked());
+    let said = logged();
+    assert_eq!(said.len(), 1, "{said:#?}");
+    assert!(said[0].contains("systemd made no scope"), "{said:#?}");
     // Protected, it would have the server's score.
     let own = world.systemd.proc().join("4242/oom_score_adj");
     std::fs::write(own, "-900\n").unwrap();
@@ -161,22 +183,25 @@ async fn the_agent_replaces_what_starts_it() {
     let mut launch = launch(&env, "a");
     launch.args = &args;
     let launched = world.scopes.wrap(launch).await;
-    let child = tokio::process::Command::new(&launched.command)
-        .args(&launched.args)
-        .env_clear()
-        .env("TALIA_AGENT_SCOPES", "1")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let pid = child.id().unwrap();
-    let output = child.wait_with_output().await.unwrap();
-    let said = String::from_utf8(output.stdout).unwrap();
     // A Mac has no OOM score.
     let score = if cfg!(target_os = "linux") { "300" } else { "" };
-    assert_eq!(
-        said,
-        format!("{pid}|/run/user/1|unset|{score}|a b||it's $HOME|")
-    );
+    // What turns scopes off stays, for a talia that the agent starts.
+    for (switch, seen) in [("1", "unset"), ("0", "0"), ("", "")] {
+        let child = tokio::process::Command::new(&launched.command)
+            .args(&launched.args)
+            .env_clear()
+            .env("TALIA_AGENT_SCOPES", switch)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap();
+        let output = child.wait_with_output().await.unwrap();
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(
+            said,
+            format!("{pid}|/run/user/1|{seen}|{score}|a b||it's $HOME|")
+        );
+    }
 }
 
 #[tokio::test]
@@ -229,4 +254,42 @@ async fn systemd_is_told_nothing_of_the_command() {
     let mut runs = calls.iter().filter(|call| call[0] == "systemd-run");
     let described = "--description=talia-check".to_owned();
     assert!(runs.all(|call| call.contains(&described)), "{calls:?}");
+}
+
+/// The check for a scope runs with the server's way to the user's manager, so an
+/// agent with another one gets none: its `systemd-run` could fail.
+#[tokio::test]
+async fn an_agent_with_another_way_to_the_manager_starts_without_a_scope() {
+    let world = World::new();
+    let server = |variable: &str| {
+        world.server(|host| {
+            host.env.insert(variable.into(), "/the/servers".into());
+        })
+    };
+    for variable in ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] {
+        let scopes = server(variable);
+        let mut env = world.systemd.env();
+        env.insert(variable.into(), "/the/servers".into());
+        let launched = scopes.wrap(launch(&env, "a")).await;
+        assert!(launched.unit.is_some(), "{variable}, the same");
+        env.insert(variable.into(), "/its/own".into());
+        let launched = scopes.wrap(launch(&env, "a")).await;
+        assert_eq!(
+            (&*launched.command, launched.unit),
+            ("agent", None),
+            "{variable}"
+        );
+        env.remove(&OsString::from(variable));
+        let launched = scopes.wrap(launch(&env, "a")).await;
+        assert!(launched.unit.is_some(), "{variable}, not set");
+    }
+    // Set for the agent and not for the server is another way too. An empty
+    // runtime directory is filled with the server's.
+    let scopes = world.restarted();
+    let mut env = world.systemd.env();
+    env.insert("DBUS_SESSION_BUS_ADDRESS".into(), "".into());
+    assert_eq!(scopes.wrap(launch(&env, "a")).await.unit, None);
+    let mut env = world.systemd.env();
+    env.insert("XDG_RUNTIME_DIR".into(), "".into());
+    assert!(scopes.wrap(launch(&env, "a")).await.unit.is_some());
 }

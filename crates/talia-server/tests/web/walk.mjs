@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { antigravity } from "../../../../parity/scenarios/shared/antigravity.mjs";
-import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
+import { createRoot, createSandbox, removeRoot, withScopes } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
 import { shard } from "./shard.mjs";
@@ -223,6 +223,7 @@ try {
   sandbox.env.T3CODE_SERVER_BROWSER_SANDBOX = "0";
   // Agents have the tools that write widgets for the phone's Home Screen.
   sandbox.env.T3CODE_FEATURE_FLAGS = "home_widgets";
+  if (!isUpstream) withScopes(sandbox.env);
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port, onDeath });
@@ -321,6 +322,7 @@ try {
     /** Another machine: the same program with a home of its own, listening on `host`. */
     another: async (name, { env = {}, settings = {}, prepare = () => {}, host = "127.0.0.1", start = false } = {}) => {
       const its = createSandbox(root, name.replaceAll(" ", "-"));
+      if (!isUpstream) withScopes(its.env);
       Object.assign(its.env, env);
       const file = join(its.base, "userdata", "settings.json");
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
