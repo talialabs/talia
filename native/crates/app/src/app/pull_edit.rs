@@ -1,5 +1,6 @@
-//! Changing a pull request itself: the pickers of its labels and reviewers, whose picks go when
-//! they close, and the title and description rewritten in place.
+//! Changing a pull request itself: the pickers of its labels, whose picks go when it closes, and
+//! of its reviewers, whose picks go only by the button that names them (the host sends each one
+//! asked a message), and the title and description rewritten in place.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -201,7 +202,38 @@ impl Main {
         pull_edit::toggle(&mut picker.people_draft, key, item, requested);
     }
 
-    /// Closes the picker and sends what differs from what the host has.
+    /// What the send button of the reviewers' picker says: who is asked and whose request is
+    /// taken back. `None` while the picks are what the host has.
+    #[must_use]
+    pub fn pull_reviewer_words(&self) -> Option<String> {
+        let (add, remove) = reviewer_changes(self.pull_picker()?);
+        let (add, remove) = (names(&add), names(&remove));
+        match (add.is_empty(), remove.is_empty()) {
+            (false, false) => Some(format!(
+                "Ask {add} for a review, take back the request to {remove}"
+            )),
+            (false, true) => Some(format!("Ask {add} for a review")),
+            (true, false) => Some(format!("Take back the request to {remove}")),
+            (true, true) => None,
+        }
+    }
+
+    /// Sends the picked reviewers, if the button pressed still says who they are.
+    pub fn send_pull_reviewers(&mut self, page: &str, words: &str) {
+        if !self.pull_may_write()
+            || self.edit_key().as_deref() != Some(page)
+            || self.pull_reviewer_words().as_deref() != Some(words)
+        {
+            return;
+        }
+        let Some(picker) = self.pull_edit.picker.take() else {
+            return;
+        };
+        self.notice = None;
+        self.send_writes(picker.shown.clone(), reviewer_writes(&picker).into_iter());
+    }
+
+    /// Closes the picker. Labels that differ from what the host has are sent; reviewers are not.
     pub fn close_pull_picker(&mut self) {
         if self.pull_picker().is_none() {
             // One left open on another page was never closed: nothing of it goes.
@@ -213,7 +245,7 @@ impl Main {
         };
         let writes = match picker.kind {
             Kind::Labels => label_writes(&picker),
-            Kind::Reviewers => reviewer_writes(&picker),
+            Kind::Reviewers => Vec::new(),
         };
         if !writes.is_empty() {
             self.notice = None;
@@ -460,9 +492,19 @@ fn label_writes(picker: &Picker) -> Vec<Write> {
     added.chain(removed).collect()
 }
 
-fn reviewer_writes(picker: &Picker) -> Vec<Write> {
+/// Logins as a sentence has them.
+fn names(people: &[Asked]) -> String {
+    let logins: Vec<&str> = people.iter().map(|(_, _, login)| login.as_str()).collect();
+    match logins.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => logins.concat(),
+    }
+}
+
+/// Who is to be asked and whose request is to be taken back.
+fn reviewer_changes(picker: &Picker) -> (Vec<Asked>, Vec<Asked>) {
     let Some(Ok(people)) = &picker.people else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     // Those loaded first: they carry what the host has asked already.
     let searched = match &picker.searched {
@@ -474,7 +516,11 @@ fn reviewer_writes(picker: &Picker) -> Vec<Write> {
         all.find(|one| one.key() == key)
             .is_some_and(|person| person.is_requested)
     };
-    let (add, remove) = pull_edit::changes(picker.people_draft.clone(), requested);
+    pull_edit::changes(picker.people_draft.clone(), requested)
+}
+
+fn reviewer_writes(picker: &Picker) -> Vec<Write> {
+    let (add, remove) = reviewer_changes(picker);
     let write = |people: &[Asked], requested: bool| {
         let mut payload = picker.shown.payload.clone();
         let who = people.iter();
@@ -482,8 +528,7 @@ fn reviewer_writes(picker: &Picker) -> Vec<Write> {
             .map(|(id, kind, _)| json!({"id": id, "kind": kind}))
             .collect();
         payload["requested"] = json!(requested);
-        let logins: Vec<&str> = people.iter().map(|(_, _, login)| login.as_str()).collect();
-        let logins = logins.join(", ");
+        let logins = names(people);
         Write {
             method: REQUEST_REVIEWERS,
             payload,

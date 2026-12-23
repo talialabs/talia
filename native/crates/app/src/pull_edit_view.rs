@@ -229,7 +229,8 @@ fn person_row(look: &Look, picker: &Picker, person: &Person) -> El {
     let on = pull_edit::is_selected(&picker.people_draft, &key, person.is_requested);
     let more = match (person.is_requested, on) {
         (true, true) => Some("Pending"),
-        (false, true) => Some("Asking"),
+        (true, false) => Some("Request will be taken back"),
+        (false, true) => Some("Will be asked"),
         _ => person.suggestion.as_deref(),
     };
     let sign = dot(look, None);
@@ -286,16 +287,45 @@ fn people_rows(look: &Look, detail: &Detail, picker: &Picker) -> Vec<El> {
     if let Some(words) = pull_edit::truncation(Some(loaded), searchable, query, answered) {
         rows.push(note(look, "pick-cut", words));
     }
-    rows.push(note(
-        look,
-        "pick-footer",
-        "Changes save when you close".to_owned(),
-    ));
     rows
 }
 
+/// What stays under the reviewers: nobody is asked but by this button, which says whom.
+fn send(look: &Look, page: &str, words: Option<String>) -> El {
+    let Some(words) = words else {
+        let hint = "Nobody is asked until you press the button that names them".to_owned();
+        return note(look, "pick-footer", hint);
+    };
+    let (page, said) = (page.to_owned(), words.clone());
+    row()
+        .key("pick-send")
+        .role("button")
+        .focusable(true)
+        .label(words.clone())
+        .px(8.0)
+        .py(5.0)
+        .radius(7.0)
+        .justify_center()
+        .border(1.0, look.edge)
+        .hover_fill(look.hover)
+        .child(
+            text(words)
+                .font(SMALL)
+                .color(look.title)
+                .wrap()
+                .min_w(0.0),
+        )
+        .on_press(move |app: &mut App| act(app, |main| main.send_pull_reviewers(&page, &said)))
+}
+
 /// The open list, under the button that opened it, and what closes it from outside.
-fn picker(look: &Look, detail: &Detail, open: &Picker, anchor: &'static str) -> [El; 2] {
+fn picker(
+    look: &Look,
+    main: &Main,
+    detail: &Detail,
+    open: &Picker,
+    anchor: &'static str,
+) -> [El; 2] {
     let (search, rows) = match open.kind {
         Kind::Labels => ("Search labels", label_rows(look, open)),
         Kind::Reviewers => ("Search people with access", people_rows(look, detail, open)),
@@ -318,15 +348,22 @@ fn picker(look: &Look, detail: &Detail, open: &Picker, anchor: &'static str) -> 
         .h_full()
         .anchored_backdrop(anchor)
         .on_press(|app: &mut App| act(app, Main::close_pull_picker));
+    let footer = (open.kind == Kind::Reviewers)
+        .then(|| main.pull_key())
+        .flatten()
+        .map(|page| send(look, &page, main.pull_reviewer_words()));
+    let rows = col()
+        .key("pick-rows")
+        .max_h(300.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .children(rows);
     let list = col()
         .key("pick-menu")
         .role("menu")
         .label(search)
         .w(300.0)
-        .max_h(380.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
         .padding(4.0)
         .radius(10.0)
         .fill(look.raised)
@@ -340,7 +377,8 @@ fn picker(look: &Look, detail: &Detail, open: &Picker, anchor: &'static str) -> 
             true
         })
         .child(input)
-        .children(rows)
+        .child(rows)
+        .children(footer)
         .anchored(anchor, Side::Bottom, rune::Align::Start, 4.0);
     [scrim, list]
 }
@@ -393,7 +431,7 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
             .then(|| quiet(look, why.to_owned()).key(format!("{key}-why")));
         let list = open
             .filter(|open| open.kind == kind)
-            .map(|open| picker(look, detail, open, key));
+            .map(|open| picker(look, main, detail, open, key));
         col()
             .key(format!("{key}-part"))
             .gap(4.0)

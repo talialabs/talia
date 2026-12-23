@@ -505,14 +505,26 @@ fn labels_go_when_the_list_closes_and_only_what_differs() {
 }
 
 #[test]
-fn reviewers_are_asked_and_taken_back_and_searched_on_the_host() {
+fn reviewers_are_asked_only_by_the_button_that_names_them() {
+    // Closing the list, and Return in the search, ask nobody.
+    let mut runtime = scene("pull-reviewers");
+    reach(&mut runtime, "pick-person:user:U1");
+    typed(&mut runtime, "pick-search", "ju");
+    returns(&mut runtime, command());
+    reach(&mut runtime, "pull-reviewers");
+    assert!(runtime.find("pick-menu").is_none());
+    assert!(asked(&runtime, "pullRequests.requestReviewers").is_empty());
+
     let mut runtime = scene("pull-reviewers");
     reach(&mut runtime, "pick-person:user:U1");
     reach(&mut runtime, "pick-person:user:U2");
     typed(&mut runtime, "pick-search", "ju");
     let main = runtime.state.main_mut().expect("the main screen");
-    assert!(main.pull_picker().is_some());
-    reach(&mut runtime, "pull-reviewers");
+    let words = main.pull_reviewer_words().expect("somebody is picked");
+    assert!(words.starts_with("Ask "), "{words}");
+    assert!(words.contains("take back the request to "), "{words}");
+    assert!(asked(&runtime, "pullRequests.requestReviewers").is_empty());
+    reach(&mut runtime, "pick-send");
     let sent = asked(&runtime, "pullRequests.requestReviewers");
     assert_eq!(sent[0]["reviewers"], json!([{"id": "U2", "kind": "user"}]));
     assert_eq!(sent[0]["requested"], false);
