@@ -56,6 +56,10 @@ fn wire_checks(observed: Observed, at: i64) -> Value {
 impl Listing {
     /// Upstream's `pullRequests.checks`, or its error.
     pub async fn checks(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.azure_asked_checks(pages, &repository, number).await;
+        }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             let checks = self.gitlab_checks(glab, &repository, number).await;
@@ -115,6 +119,10 @@ impl Listing {
         const OPERATION: &str = "getPullRequestPreview";
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             return self.bitbucket_preview(api, &repository, input).await;
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.azure_preview(pages, &repository, number).await;
         }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
