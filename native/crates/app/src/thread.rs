@@ -34,7 +34,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
-                .children(navigate_view::overlays(app, main, dark))
+                .children(navigate_view::overlays(app, main, dark, details))
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
@@ -191,9 +191,12 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         } else {
             row
         };
+        // An answer and a plan are marked where their Markdown is made (`rows::said`).
+        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
+            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
         let row = match words {
-            Some(words) => navigate_view::mark(shown.look, row, words, at),
-            None => row,
+            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
+            _ => row,
         };
         // With and without the card: its coming must not move the message's buttons.
         let card =
