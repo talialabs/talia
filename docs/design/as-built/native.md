@@ -767,14 +767,17 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
-- Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects) and the projects of
-  other servers than the shown one.
+- The list has the projects of every paired server, the shown one's first, with
+  the server's name where there are several; a press opens the page on the
+  project's server (`App::open_project_page_on`). Unlike the web app, the list has
+  a row per checkout, not per group, and a page writes to its own checkout.
+- "Checkouts" (`project_setup_view/checkouts.rs`) gives every checkout of the
+  project's group its grouping rule, kept on the device as the web app's
+  `sidebarProjectGroupingMode` and `…Overrides` (`shell::groups::Rules`, checked
+  against upstream in `tests/upstream/groups.mjs`). The device's own rule has no
+  control here; it stays "Group by repository".
 - The worktree commands are read when the page opens, after an approval and on a
   new connection; a read that failed has Retry.
-- Left of its review: `icon::of` takes the project of the server it is given: a
-  row of another server drawn with the shown one may carry the picture of a
-  project of the same id.
 - For tests: the folder of `Home::new()` is not a git repository until the test
   runs `git init`. A draft that holds an earlier worktree writes it into its row
   (`Draft::hold`), where the message field's lists read the folder.
@@ -1679,6 +1682,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
+  opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
+  button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
+  same way. A list whose being open is kept for the whole server (`main.issues`,
+  `main.devices`) is drawn only where `main.is_front()`. A page that moves into a pane needs
+  this for its lists (`pulls_view`, `saved_views_view`, the submenus of `issues_view`).
 - An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
   quit and a new pairing, and comes back once the thread's queue is here: into the
   message while it waits, else into the field. It is still lost when its pane
@@ -1796,7 +1805,7 @@ The web app's other toasts with a button, and why each is not here:
   prompts are not opened, row 69), "Attach to chat" and "Copy path" (the preview
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
-  "Open guide" (no pull request guide), the app's own update (it has none).
+  the app's own update (it has none).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -3139,3 +3148,20 @@ Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. A person has to try both, and the permission, on a Mac.
+
+## The review guide of a pull request
+
+The Guide tab of a pull request's page (`app/pull_guide.rs`, `pull_guide_view.rs`,
+`client/src/pull_guide.rs`), there only when the server's setting "Review guides" is on: asking
+for a guide, waiting for it (asked every five seconds, also with another page open), "Open
+guide" on the notice that says how the run ended, the tour with the code of its excerpts and
+the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
+
+Missing, against the web:
+
+- "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
+  menu. Both are on the Guide tab.
+- Commenting on an excerpt's lines and asking about them.
+- The questions of a stop are words, not buttons.
+- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
+- At most 200 lines of one excerpt are drawn.
