@@ -572,6 +572,124 @@ fn processes_in(folder: &Path) -> Vec<String> {
         .collect()
 }
 
+/// A program that records nothing and does `body`.
+fn script(at: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(at, format!("#!/bin/sh\n{body}\n")).expect("a script");
+    std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o755)).expect("a program");
+}
+
+/// What a finished call answered.
+async fn answer(client: &mut Client, method: &str, payload: Value) -> Value {
+    let id = client.request(method, payload).await;
+    let answer = client.next(&id).await;
+    assert_eq!(answer["exit"]["_tag"], "Success", "{method}: {answer}");
+    answer["exit"]["value"].clone()
+}
+
+/// Waits until the start's check has said there is no `claude`: a refresh that
+/// comes while it runs takes its answer, which looked before the install.
+async fn claude_missed(client: &mut Client) {
+    let id = client.request("subscribeServerConfig", json!({})).await;
+    let missing = "Claude Agent CLI (`claude`) was not found on PATH.";
+    while !client.next(&id).await.to_string().contains(missing) {}
+}
+
+/// Installed while talia runs, into a folder that only the profile puts on
+/// `PATH`: a `claude` is found by "Refresh providers" and runs a turn, a `gh` by
+/// "Rescan", and a newer `git` is the one run afterwards.
+#[tokio::test]
+async fn what_was_installed_since_the_start_is_found_and_runs() {
+    let home = Home::new();
+    std::fs::create_dir_all(home.state_dir()).expect("a folder");
+    let settings = json!({
+        // No `binaryPath`: `claude` is looked up.
+        "providerInstances": {"claudeAgent": {"driver": "claudeAgent", "enabled": true, "config": {}}},
+        "textGenerationModelSelection": {
+            "instanceId": "claudeAgent", "model": "claude-haiku-4-5",
+        },
+    });
+    let written = talia_json::stringify(&settings);
+    std::fs::write(home.state_dir().join("settings.json"), written).expect("the settings");
+    std::fs::create_dir_all(home.project()).expect("a project");
+    git(&home, &["init", "-q"]);
+
+    // Nothing of this machine's programs but what the test names.
+    let real = |name: &str| {
+        std::env::split_paths(&std::env::var_os("PATH").expect("a PATH"))
+            .map(|folder| folder.join(name))
+            .find(|program| program.is_file())
+            .expect("the program")
+    };
+    let base = home.path().join("there-at-start");
+    std::fs::create_dir(&base).expect("a folder");
+    for name in ["git", "printenv"] {
+        std::os::unix::fs::symlink(real(name), base.join(name)).expect("a link");
+    }
+    let added = home.path().join("added");
+    let shell = home.path().join("bash");
+    let profile = format!(
+        "[ -d '{0}' ] && PATH=\"{0}:$PATH\"; export PATH\nfor last; do :; done\nexec /bin/sh -c \"$last\"",
+        added.display()
+    );
+    script(&shell, &profile);
+    let mut command = command(&home);
+    command.env("PATH", &base).env("SHELL", &shell);
+    let server = Server::spawn(command).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+
+    claude_missed(&mut path.client).await;
+
+    std::fs::create_dir(&added).expect("a folder");
+    let fake = env!("CARGO_BIN_EXE_fake-claude");
+    let claude = format!(
+        "[ \"$1\" = --version ] && {{ echo '2.1.999 (Claude Code)'; exit 0; }}\nexec '{fake}' \"$@\""
+    );
+    script(&added.join("claude"), &claude);
+    let gh = "[ \"$1\" = --version ] && { echo 'gh version 2.99.0 (2026-01-01)'; exit 0; }\nexit 1";
+    script(&added.join("gh"), gh);
+    let ran = home.path().join("git-ran");
+    let wrapper = format!(
+        "echo \"$@\" >> '{}'\nexec '{}' \"$@\"",
+        ran.display(),
+        real("git").display()
+    );
+    script(&added.join("git"), &wrapper);
+
+    let refreshed = answer(&mut path.client, "server.refreshProviders", json!({})).await;
+    let claude = refreshed["providers"]
+        .as_array()
+        .and_then(|all| all.iter().find(|it| it["instanceId"] == "claudeAgent"))
+        .unwrap_or_else(|| panic!("{refreshed}"));
+    assert_eq!(claude["installed"], true, "{claude}\n{}", path.trouble());
+    assert_eq!(claude["version"], "2.1.999", "{claude}");
+
+    let found = answer(&mut path.client, "server.discoverSourceControl", json!({})).await;
+    let github = found["sourceControlProviders"]
+        .as_array()
+        .and_then(|all| all.iter().find(|it| it["kind"] == "github"))
+        .unwrap_or_else(|| panic!("{found}"));
+    assert_eq!(github["status"], "available", "{github}");
+
+    path.create_project_and_thread().await;
+    let cwd = json!({"cwd": home.project().display().to_string()});
+    answer(&mut path.client, "vcs.refreshStatus", cwd).await;
+    let ran = std::fs::read_to_string(ran).unwrap_or_default();
+    assert!(
+        !ran.is_empty(),
+        "the new git was not run\n{}",
+        path.trouble()
+    );
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let hello = path.send("hello", "Hello").await;
+    let end = watch.ended(&mut path.client, &hello).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+}
+
 #[tokio::test]
 async fn a_thread_from_the_first_message_to_a_restart() {
     let home = Home::new();
