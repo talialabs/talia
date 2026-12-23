@@ -108,6 +108,7 @@ impl Main {
                 let (full, _) = viewer::viewed_file(folder, path);
                 Some(media_reference::file(&full, cwd.as_deref()))
             }
+            Origin::Hosted { address, .. } => address.clone().map(Reference::Url),
             Origin::Output { .. } | Origin::Attachment(_) | Origin::Draft(_) => None,
         };
         let mut entries = Vec::new();
