@@ -68,7 +68,7 @@ fn put_by(
             aside.to_owned()
         }
     };
-    if backup.is_none() && clear(&old) {
+    if backup.is_none() && clear(&old, true) {
         return Ok(None);
     }
     if old != aside {
@@ -79,8 +79,9 @@ fn put_by(
 
 /// Removes the owner lock and empty folders from `folder`, and `folder` itself
 /// if that was all. Nothing else is removed. Says whether nothing of anybody's
-/// is left.
-fn clear(folder: &Path) -> bool {
+/// is left. The lock is at the `top` only: further down a file of that name is
+/// somebody's.
+fn clear(folder: &Path, top: bool) -> bool {
     let Ok(entries) = fs::read_dir(folder) else {
         return false;
     };
@@ -92,13 +93,13 @@ fn clear(folder: &Path) -> bool {
         let (name, path) = (entry.file_name(), entry.path());
         let name = name.to_string_lossy();
         let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        if name.starts_with(OWNER_FILES) {
+        if top && name.starts_with(OWNER_FILES) {
             let _ = fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path));
         } else if is_folder {
-            cleared &= clear(&path);
+            cleared &= clear(&path, false);
         } else {
             // What NFS and FUSE call a removed file that is still open.
-            cleared &= name.starts_with(".nfs") || name.starts_with(".fuse_hidden");
+            cleared &= top && (name.starts_with(".nfs") || name.starts_with(".fuse_hidden"));
         }
     }
     // Not empty only with such a file, or with something that came just now.

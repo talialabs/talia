@@ -334,8 +334,13 @@ async fn what_is_written_into_userdata_during_an_import_is_kept() {
     let home = Home::at(HEAD).await;
     let token = home.to().join("userdata/secrets/token");
     let written = token.clone();
+    // A theme may have this name: only at the top is it the lock's.
+    let theme = home.to().join("userdata/themes/server-owner.json");
+    let themed = theme.clone();
     let progress = Box::new(move |line: &str| {
         if line.starts_with("Copying attachments") {
+            std::fs::create_dir_all(themed.parent().unwrap()).unwrap();
+            std::fs::write(&themed, "{}").unwrap();
             std::fs::create_dir_all(written.parent().unwrap()).unwrap();
             std::fs::write(&written, "made up").unwrap();
         }
@@ -347,6 +352,7 @@ async fn what_is_written_into_userdata_during_an_import_is_kept() {
         b"made up"
     );
     assert!(!token.exists());
+    assert!(backup.join("themes/server-owner.json").is_file());
 }
 
 #[tokio::test(flavor = "multi_thread")]

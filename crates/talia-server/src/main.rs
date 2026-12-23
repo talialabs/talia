@@ -206,13 +206,12 @@ fn main() -> ExitCode {
     {
         // systemd leaves the service stopped after this; a Mac tries again by itself.
         let again = if options.service && cfg!(target_os = "linux") {
-            " Then run `talia service start`."
+            "When it has ended, run `talia service start`."
         } else {
-            ""
+            "Start talia again when it has ended."
         };
         eprintln!(
-            "talia does not start: `talia import` is copying data into {}. Start talia again when \
-             it has ended.{again}",
+            "talia does not start: `talia import` is copying data into {}. {again}",
             home.display()
         );
         return ExitCode::from(78);

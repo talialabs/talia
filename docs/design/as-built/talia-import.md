@@ -56,6 +56,10 @@ goes on that the other server still does. For users: `docs/running.md`.
   leaves one of them there; only on a file system that cannot do that are there two steps, and between them
   no `userdata`: a server that starts so warns and names the backup (`left_aside`). Between the steps the new
   copy is `userdata.backup-<time>.swapping`; a kill after the swap leaves the old data under that name.
+  All of this is about `--replace`. A kill between the last renames of a first import leaves, with the exchange,
+  the whole new copy as `userdata.backup-<time>.swapping` (a server may name it as the old data); without it no
+  `userdata`, a backup folder with nothing of anyone's and `userdata.importing-…`. The next import then says that
+  the folder is not empty; the source is untouched.
   Only `userdata` is replaced:
   talia's own worktrees stay below its home.
 - **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
