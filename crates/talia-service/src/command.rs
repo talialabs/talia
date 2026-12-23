@@ -173,7 +173,7 @@ const LOOKS: u32 = 20;
 /// What a version consists of: what `scripts/package.sh` packs, the second web
 /// app that docs/running.md says how to add, and what `scripts/release/assemble`
 /// adds to a download. `scripts/install` has the same list.
-const PARTS: [&str; 8] = [
+const PARTS: [&str; 9] = [
     "talia",
     "VERSION",
     "web",
@@ -182,6 +182,7 @@ const PARTS: [&str; 8] = [
     "LICENSE-upstream",
     "README.md",
     "THIRD-PARTY.txt",
+    "scripts",
 ];
 
 /// Whether `folder` is a version that `scripts/install` put there, whole or

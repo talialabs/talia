@@ -29,6 +29,9 @@ commit=$(git -C "$source" rev-parse --short HEAD)
 case $kind in
   server)
     cp -R "$built" "$folder"
+    # What installs a download: its README and scripts/get run it.
+    mkdir "$folder/scripts"
+    cp "$source/scripts/install" "$folder/scripts/install"
     printf 'release %s\n' "$version" >>"$folder/VERSION"
     # Playwright's page engine (talia-preview) and the workflow host's bundle are compiled in.
     "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source" --package talia-server --target "$target" \
