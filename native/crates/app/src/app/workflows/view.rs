@@ -16,6 +16,8 @@ pub enum Picker {
     Workflow,
     Kind,
     Order,
+    /// Whose runs are shown.
+    Server,
 }
 
 #[derive(Default)]

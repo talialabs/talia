@@ -13,15 +13,16 @@ pub use files::{Deleted, Leave, Open};
 pub use opening::Opening;
 pub use view::Picker;
 
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use serde_json::Value;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::time::{Millis, age_changes_in};
 use talia_native_client::workflows::list::{self, Row};
 use talia_native_client::workflows::{self, Detail, Snapshot};
 use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
-use super::Main;
 use super::pages::Page;
+use super::{App, Main};
 
 /// Which list is shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,6 +98,41 @@ impl State {
     pub(super) fn take_over(&mut self, old: State) {
         self.files.take_over(old.files);
         self.doing.reasons = old.doing.reasons;
+    }
+}
+
+impl App {
+    /// The servers whose runs can be shown, by environment and name: those that are connected and
+    /// have workflows switched on. `shown` is the screen of the server in front.
+    #[must_use]
+    pub(crate) fn workflow_servers<'a>(&'a self, shown: &Main) -> Vec<(&'a str, &'a str)> {
+        let current = self.shown_server();
+        (self.machines.known.iter())
+            .filter(|machine| {
+                let main = if machine.environment_id == current {
+                    Some(shown)
+                } else {
+                    self.machines.parked(&machine.environment_id)
+                };
+                main.is_some_and(|main| {
+                    main.workflows_on()
+                        && matches!(main.view.connection, Connection::Connected { .. })
+                })
+            })
+            .map(|machine| (machine.environment_id.as_str(), machine.label.as_str()))
+            .collect()
+    }
+
+    /// Shows the runs of another server: that server comes to the front, with its page.
+    pub fn show_workflows_of(&mut self, server: &str, tx: &mut Tx) {
+        if server == self.shown_server() {
+            return;
+        }
+        // The page that is left no longer follows its server's list.
+        if let Some(main) = self.main_mut() {
+            main.close_page();
+        }
+        self.open_there(server, tx, |main| main.open_page(Page::Workflows));
     }
 }
 

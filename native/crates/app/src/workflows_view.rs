@@ -51,6 +51,8 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .items_center()
         .window_drag()
         .child(icon(&WORKFLOW, 14.0).color(look.text));
+    // The lists of the pickers, which lie over the page.
+    let mut layer = Vec::new();
     let header = if main.workflows_on() && main.definitions_shown() {
         header.children(files::header(look, main))
     } else {
@@ -62,11 +64,10 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         header
             .child(text("Workflows").font(SMALL_MEDIUM).color(look.title))
             .child(el().grow(1.0))
+            .children(pickers::servers(app, look, main, &mut layer))
             .children(main.workflows().map(|_| scopes(look, main)))
             .children(definitions)
     };
-    // The lists of the pickers, which lie over the page.
-    let mut layer = Vec::new();
     let panel = col()
         .key("workflows")
         .role("main")
@@ -273,6 +274,7 @@ fn scopes(look: &Look, main: &Main) -> El {
         }
     };
     row()
+        .key("workflows-scopes")
         .role("group")
         .label("How to show workflows")
         .gap(2.0)
