@@ -96,6 +96,8 @@ fn footer(look: &Look, editor: &Editor, gone: bool) -> El {
         }
     });
     row()
+        // By key: a problem said above it must not move its buttons.
+        .key("task-form-buttons")
         .gap(8.0)
         .items_center()
         .child(enabled)

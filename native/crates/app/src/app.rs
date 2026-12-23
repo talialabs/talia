@@ -104,6 +104,8 @@ use crate::thread::SCROLL;
 const TIME: WakeKey = WakeKey::new(1);
 /// When the server is next to hear that the open thread is looked at.
 const VISIT: WakeKey = WakeKey::new(2);
+/// When a rewind has taken too long.
+const REWIND: WakeKey = WakeKey::new(3);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -354,6 +356,8 @@ pub struct Aside {
     pub whole: bool,
     /// What the last action on a proposed plan did, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// The button that edits a sent message: none, or whether it is off for the moment.
+    pub rewind: Option<bool>,
     /// Of a subagent's row.
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
@@ -370,6 +374,7 @@ impl PartialEq for Aside {
         self.card == other.card
             && self.whole == other.whole
             && self.said == other.said
+            && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
             && self.details.len() == other.details.len()
@@ -725,6 +730,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(VISIT, due);
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.rewind_clock(now)
+    {
+        tx.wake_at_unix_key(REWIND, due);
+    }
     if let Some(main) = app.main_mut() {
         let (turned, due) = main.issue_card_tick(now);
         changed |= turned;
@@ -898,6 +908,9 @@ impl Main {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        if self.take_rewind_focus() {
+            crate::composer::focus(tx);
+        }
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
@@ -912,11 +925,21 @@ impl Main {
         changed || back
     }
 
+    /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
+    /// dialog that has the keyboard need not be named here.
+    fn covered(&self) -> bool {
+        self.settings_page().is_some()
+            || self.page().is_some()
+            || self.palette().is_some()
+            || self.places.adding.is_some()
+    }
+
     /// Draws another view from now on.
-    fn show(&mut self, view: View, tx: &mut Tx) {
+    pub fn show(&mut self, view: View, tx: &mut Tx) {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
+        self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();
@@ -927,7 +950,10 @@ impl Main {
             let said = self.notice.take();
             self.switch(&first);
             self.notice = said.or(self.notice.take());
-            crate::composer::focus(tx);
+            // Not out of the hands of somebody who types elsewhere by now.
+            if !self.covered() && tx.focused().is_none() {
+                crate::composer::focus(tx);
+            }
         }
         self.tell_trial(was_loaded, was_there);
     }
@@ -959,6 +985,7 @@ impl Main {
         self.watch_setup();
         self.watch_queued_edit();
         self.settle_requests();
+        self.follow_rewind();
         self.load_pictures();
         self.load_shown_file();
         self.refold();
@@ -990,13 +1017,21 @@ impl Main {
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
         match event {
-            Event::Sent { thread, message } => self.sending_ended(&thread, &message),
+            Event::Sent {
+                thread,
+                message,
+                sequence,
+            } => {
+                self.sending_ended(&thread, &message);
+                self.message_answered(&thread, Some(sequence));
+            }
             Event::NotSent {
                 thread,
                 message,
                 reason,
                 maybe_arrived,
             } => {
+                self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
                 self.field.give_back(&thread, message.pictures);
