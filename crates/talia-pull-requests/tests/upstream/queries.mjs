@@ -66,3 +66,19 @@ for (const [target, module, name, aliased] of QUERIES) {
 for (const [target, module, name] of PLAIN) {
   write(target, sent(await operation(module, name)));
 }
+
+/** The files that hold several documents, one a line: only these are rewritten. */
+const LINES = [
+  ["activity", "pullRequestReviews", ["ReviewThreads", "ReviewThreadPages"]],
+  ["actions", "pullRequestReads", ["ReviewerCandidates"]],
+];
+for (const [target, module, names] of LINES) {
+  const path = NodePath.join(directory, `${target}.graphql`);
+  const lines = NodeFS.readFileSync(path, "utf8").split("\n");
+  for (const name of names) {
+    const at = lines.findIndex((line) => line.startsWith(`query ${name}(`));
+    if (at === -1) throw new Error(`no line for ${name} in ${target}.graphql`);
+    lines[at] = sent(await operation(module, name));
+  }
+  NodeFS.writeFileSync(path, lines.join("\n"));
+}

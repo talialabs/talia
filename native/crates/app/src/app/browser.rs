@@ -53,6 +53,9 @@ pub enum Pressed {
     Paste,
 }
 
+/// The room for the page and the largest picture, as they were said, and when.
+type SaidSize = ((u32, u32), (u32, u32), Millis);
+
 /// The tab that is watched, and what its socket has said.
 pub struct Live {
     pub thread: String,
@@ -76,9 +79,12 @@ pub struct Live {
     /// The answer typed into the page's question.
     pub answer: TextEdit,
     /// The room and the largest picture last said, and when.
-    said: Option<((u32, u32), (u32, u32), Millis)>,
-    /// The mouse buttons held down on the page, as their bits.
+    said: Option<SaidSize>,
+    /// The mouse buttons held down on the page, as their bits, and where the pointer was last.
     held: u8,
+    at: (f64, f64),
+    /// The keys held down on the page, to be let go when it loses the keyboard.
+    keys: Vec<(String, String, u32)>,
 }
 
 #[derive(Default)]
@@ -99,7 +105,8 @@ pub struct State {
     servers_stream: Option<u64>,
     /// What stands in the address field.
     pub address: TextEdit,
-    typing: bool,
+    /// The address field has the keyboard.
+    pub typing: bool,
     pub area: Option<Area>,
     pub live: Option<Live>,
     watches: u64,
@@ -405,6 +412,12 @@ impl Main {
         });
     }
 
+    /// A number for an [`Action::Watch`]: one count for all who watch a socket.
+    pub fn watch_number(&mut self) -> u64 {
+        self.browser.watches += 1;
+        self.browser.watches
+    }
+
     /// Opens the socket of the tab that is shown, and closes the one before.
     fn watch_shown_tab(&mut self) {
         let wanted = self.shown_browser_tab().and_then(|tab| {
@@ -429,8 +442,7 @@ impl Main {
     }
 
     fn watch_tab(&mut self, thread: String, tab: String, area: Area) {
-        self.browser.watches += 1;
-        let number = self.browser.watches;
+        let number = self.watch_number();
         let picture = Pixels::new();
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
@@ -453,6 +465,8 @@ impl Main {
             answer: TextEdit::new(""),
             said: None,
             held: 0,
+            at: (0.0, 0.0),
+            keys: Vec::new(),
         });
         self.act(Action::Watch { number, watch });
     }
@@ -499,7 +513,7 @@ impl Main {
             .shown_browser_tab()
             .and_then(|tab| self.browser_tab(tab));
         let url = url.map(|tab| tab.url.clone()).unwrap_or_default();
-        if self.browser.address.text.to_string() != url {
+        if *self.browser.address.text != *url {
             self.browser.address.replace_text(url);
         }
     }
@@ -766,6 +780,7 @@ impl Main {
             Act::Up => live.held &= !button.bit(),
             Act::Move => {}
         }
+        live.at = at;
         let held = live.held;
         let button = match act {
             Act::Move if held & 1 != 0 => Button::Left,
@@ -791,6 +806,52 @@ impl Main {
         };
         let by = (f64::from(by.0), f64::from(by.1));
         self.tell_browser(&Input::Wheel { at, by, modifiers });
+    }
+
+    /// The page lost the keyboard: what is still held down is let go.
+    pub fn leave_browser_page(&mut self) {
+        let Some(live) = &mut self.browser.live else {
+            return;
+        };
+        let held = std::mem::take(&mut live.held);
+        let keys = std::mem::take(&mut live.keys);
+        let at = live.at;
+        for (key, code, key_code) in keys {
+            self.tell_browser(&Input::Key {
+                down: false,
+                key,
+                code,
+                key_code,
+                text: None,
+                modifiers: 0,
+            });
+        }
+        for button in [Button::Left, Button::Right, Button::Middle] {
+            if held & button.bit() != 0 {
+                self.tell_browser(&Input::Mouse(Mouse {
+                    act: Act::Up,
+                    at,
+                    button,
+                    held: 0,
+                    clicks: 1,
+                    modifiers: 0,
+                }));
+            }
+        }
+    }
+
+    /// Any message of the protocol, for the parts of the panel that have their own.
+    pub fn send_browser(&mut self, message: &Value) {
+        let Some(live) = &self.browser.live else {
+            return;
+        };
+        let number = live.number;
+        if live.connected {
+            self.act(Action::Tell {
+                number,
+                message: message.to_string(),
+            });
+        }
     }
 
     /// Text that is put into the page, such as what was pasted.
@@ -853,6 +914,13 @@ impl Main {
             key_code,
             text,
         } = sent;
+        if let Some(live) = &mut self.browser.live {
+            live.keys
+                .retain(|(name, at, _)| *name != key || *at != code);
+            if down {
+                live.keys.push((key.clone(), code.clone(), key_code));
+            }
+        }
         self.tell_browser(&Input::Key {
             down,
             key,

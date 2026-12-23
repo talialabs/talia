@@ -554,7 +554,7 @@ pub trait MediaSizes: Send + Sync {
 
 /// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
 /// for an agent that hit a limit there and does not say. Always `wants`.
-/// `talia-usage`; `talia-run` asks when a turn has failed.
+/// `talia-limit-sources`; `talia-run` asks when a turn has failed.
 #[async_trait]
 pub trait HubResets: Send + Sync {
     /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives

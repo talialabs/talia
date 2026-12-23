@@ -85,7 +85,7 @@ fn the_command_is_offered_where_a_driver_has_limits() {
         provider("other", "codex", false),
     ];
     let untouched = providers[2].clone();
-    usage::add_command(&mut providers);
+    usage::add_command(&mut providers, &Default::default());
     let commands = json!([
         {"name": "compact"},
         {"name": "usage-limits", "description": "Show this provider's usage limits"},
@@ -100,4 +100,19 @@ fn the_command_is_offered_where_a_driver_has_limits() {
             .iter()
             .all(|provider| provider.get("workspaceSnapshots").is_none())
     );
+}
+
+#[test]
+fn the_command_is_offered_for_what_the_usage_limit_sources_read() {
+    let provider = |driver: &str| json!({"driver": driver, "slashCommands": []});
+    let offered = |sources: &[&str]| {
+        let mut providers = [provider("codex"), provider("cursor")];
+        let sources = sources.iter().map(|&driver| driver.to_owned()).collect();
+        usage::add_command(&mut providers, &sources);
+        providers.map(|provider| provider["slashCommands"] != json!([]))
+    };
+    assert_eq!(offered(&[]), [false, false]);
+    assert_eq!(offered(&["cursor"]), [false, true]);
+    // A hub that could not be read may route any driver.
+    assert_eq!(offered(&["*"]), [true, true]);
 }

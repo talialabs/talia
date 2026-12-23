@@ -290,9 +290,9 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let surface = match keys::letter(event) {
+        Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
-        Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('m') => Surface::Device(None),
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
@@ -318,6 +318,11 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "D",
         unavailable: (!repository).then_some("Available for Git repositories."),
     };
+    let browser = main.browser_supported().then(|| Opens {
+        surface: Surface::Browser(String::new()),
+        letter: "B",
+        unavailable: None,
+    });
     let pull = main.thread_pull().map(|pull| Opens {
         surface: Surface::PullRequest {
             host: pull.host,
@@ -325,11 +330,6 @@ fn launcher(look: &Look, main: &Main) -> El {
             number: pull.number,
         },
         letter: "P",
-        unavailable: None,
-    });
-    let browser = main.browser_supported().then(|| Opens {
-        surface: Surface::Browser(String::new()),
-        letter: "B",
         unavailable: None,
     });
     let devices = Opens {

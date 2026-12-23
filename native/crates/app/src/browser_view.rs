@@ -2,8 +2,8 @@
 //! draws it, with what a browser shows around a page.
 
 use rune::{
-    Color, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent, ScrollSpec,
-    SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
+    ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
@@ -115,6 +115,18 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 main.typing_address(focused);
             }
         });
+    // The first click takes the whole address, as in a browser: a click in the field itself only
+    // places the caret.
+    let first = (!main.browser.typing).then(|| {
+        el().key("browser-address-first")
+            .role("button")
+            .label("Edit address")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .cursor(Cursor::Text)
+            .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, false))
+    });
     row()
         .h(40.0)
         .px(8.0)
@@ -136,7 +148,13 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             yours && tab.forward,
         ))
         .child(reload)
-        .child(col().grow(1.0).min_w(0.0).pl(6.0).child(address))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .pl(6.0)
+                .child(el().w_full().child(address).children(first)),
+        )
 }
 
 /// Who moves the page, and the button that changes it.
@@ -269,9 +287,16 @@ fn takes_input(room: El, live: &Live) -> El {
             true
         })
         .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, true, event, tx))
-        .on_key_up(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, false, event, tx));
+        .on_key_up(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, false, event, tx))
+        .on_focus_change(|app: &mut App, focused: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !focused
+            {
+                main.leave_browser_page();
+            }
+        });
     if connected {
-        room.cursor(rune::Cursor::Default)
+        room.cursor(Cursor::Default)
     } else {
         room
     }
@@ -392,7 +417,7 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
 /// No page yet: what could be opened.
 fn empty(look: &Look, main: &Main) -> El {
     let cards = main.local_servers().iter().map(|server| {
-        let address = server.address();
+        let address = server.url.clone();
         let shown = format!("{}:{}", server.host, server.port);
         let process = server.process.clone().unwrap_or_else(|| "Listening".into());
         let open = Button::new("Open")
