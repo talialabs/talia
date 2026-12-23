@@ -142,6 +142,12 @@ impl Main {
                 .filter_map(|pane| Some((*shown.get(&pane.id)?, pane.size as f32)))
                 .collect(),
         });
+        let filled = { self.filled_place() }.and_then(|place| shown.get(place).copied());
+        let columns = columns.map(|mut column: PaneColumn| {
+            let is_shown = |(pane, _): &(PaneId, f32)| filled.is_none_or(|only| only == *pane);
+            column.panes.retain(is_shown);
+            column
+        });
         let columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
         if columns.is_empty() {
             let only = PaneColumn {
@@ -158,6 +164,9 @@ impl Main {
     /// Nothing is above the pane but the window's edge.
     #[must_use]
     pub fn is_at_top(&self) -> bool {
+        if self.filled_place() == Some(&*self.place) {
+            return true;
+        }
         let layout = self.tabs.layout.as_ref();
         let mut columns = layout
             .into_iter()

@@ -189,7 +189,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
-    let [keep, close, others, right, down, column] = std::array::from_fn(|_| tab.id.clone());
+    let [keep, close, others, right, down, column, fills] = std::array::from_fn(|_| tab.id.clone());
     let mut menu = menu;
     if tab.is_ghost() {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
@@ -216,6 +216,24 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 act_there(app, tx, |main| main.tab_to_column(&column));
             },
         ));
+    }
+    // The pane it is in has the keyboard: it was pressed.
+    if main.panes().len() > 1 {
+        let shown = main.tab_pane().and_then(|pane| pane.active.as_ref());
+        let filled = main.filled_place().is_some() && shown == Some(&tab.id);
+        menu = menu.item(
+            MenuItem::new(if filled {
+                "Show every pane"
+            } else {
+                "Fill the window"
+            })
+            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.show_tab(&fills);
+                    main.toggle_fill();
+                });
+            }),
+        );
     }
     if main.can_close_tab(&tab.id) {
         menu = menu.item(

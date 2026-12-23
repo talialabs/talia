@@ -126,6 +126,9 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("layout.cycleColumnWidth", Reach::List, |main, tx| {
         drag_view::run(main, tx, Main::cycle_column)
     }),
+    ("layout.fill", Reach::List, |main, tx| {
+        drag_view::run(main, tx, Main::toggle_fill)
+    }),
     ("layout.focusFirstColumn", Reach::List, |main, tx| {
         drag_view::run(main, tx, |main| main.go_to_edge(false))
     }),
@@ -218,7 +221,6 @@ pub const WAITING: &[&str] = &[
     "composer.stash",
     "composer.workspace",
     "layout.centerColumn",
-    "layout.fill",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
     "layout.moveToWorkspaceDown",

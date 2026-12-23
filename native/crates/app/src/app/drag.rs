@@ -25,6 +25,9 @@ pub struct State {
     sized: Option<Sized>,
     /// An arrow key has moved this edge, which still has the keyboard.
     stepped: Option<Edge>,
+    /// What fills the window whenever it has the keyboard, by [`Content::key`]. Not kept over a
+    /// restart, as in the web app.
+    filled: HashSet<String>,
     /// Where they are drawn, by id. Some may be gone.
     panes: HashMap<String, Frame>,
     strips: HashMap<String, Frame>,
@@ -118,8 +121,11 @@ impl Main {
         let layout = { self.layout() }.filter(|_| self.pages.open.is_none());
         let columns = { layout.into_iter() }.flat_map(|layout| &layout.workspace().columns);
         let panes = columns.flat_map(|column| column.panes.iter().enumerate());
+        let filled = self.filled_place();
         panes
+            .filter(|(_, pane)| filled.is_none_or(|only| only == pane.id))
             .filter_map(|(row, pane)| {
+                let row = if filled.is_some() { 0 } else { row };
                 let tabs = { pane.tabs.iter() }
                     .filter_map(|tab| Some((tab.id.clone(), *self.drag.tabs.get(&tab.id)?)));
                 Some(PaneFrame {
@@ -490,6 +496,29 @@ impl Main {
 
 /// Without the mouse.
 impl Main {
+    /// The pane with the keyboard fills the window, or no longer (`toggleMaximizedTab`).
+    pub fn toggle_fill(&mut self) {
+        let shown = self.layout().and_then(Layout::tab);
+        let Some(key) = shown.map(|tab| tab.content.key()) else {
+            return;
+        };
+        self.close_tab_menu();
+        self.give_up_drag();
+        if !self.drag.filled.remove(&key) {
+            self.drag.filled.insert(key);
+        }
+    }
+
+    /// The pane that fills the window now.
+    #[must_use]
+    pub fn filled_place(&self) -> Option<&str> {
+        let layout = self.layout()?;
+        let fills = |tab: &Tab| self.drag.filled.contains(&tab.content.key());
+        let there = layout.workspace().panes().count() > 1 && layout.tab().is_some_and(fills);
+        let place = layout.pane()?.id.as_str();
+        there.then_some(place)
+    }
+
     /// The pane with the keyboard goes past the one beside, above or below it.
     pub fn move_pane(&mut self, direction: Direction) {
         self.rearrange(|layout, ids| layout.move_focused(direction, ids));

@@ -607,6 +607,34 @@ fn the_keys_move_a_pane_pull_it_and_set_its_width() {
 }
 
 #[test]
+fn a_pane_fills_the_window_and_gives_it_back() {
+    let mut runtime = scene("beside-two");
+    let all = order(&runtime);
+    let wide = widths(&runtime);
+    let alt = Mods {
+        alt: true,
+        ..command()
+    };
+    key(&mut runtime, Key::Command('f'), alt);
+    assert_eq!(order(&runtime), "t1*!");
+    assert!(widths(&runtime)[0] > wide[0] * 1.9);
+    // Another pane is gone to: all are there again, and back.
+    runtime.click("t4/card");
+    settle(&mut runtime);
+    assert_eq!(order(&runtime), "t1* | t3* / t4*!");
+    runtime.click("t1/card");
+    settle(&mut runtime);
+    assert_eq!(order(&runtime), "t1*!");
+    let [x, y] = on_tab(&runtime, "t1");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    choose(&mut runtime, "Show every pane");
+    assert_eq!(order(&runtime), all);
+    assert_eq!(widths(&runtime), wide);
+}
+
+#[test]
 fn what_was_arranged_is_there_after_a_restart() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
