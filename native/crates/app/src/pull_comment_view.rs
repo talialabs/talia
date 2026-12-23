@@ -15,7 +15,7 @@ use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::quiet;
 use crate::issues_view::avatar;
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::opened::opened_in_pane;
+use crate::opened::opened_once_in_pane;
 use crate::pull_talk_view::{REPLY, reactions, rewriting};
 use crate::{comment_help_view, pull_media_view};
 
@@ -530,7 +530,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         };
         let field =
             comment_help_view::sending_field(look, main, Field::Reply, REPLY, field, send.clone());
-        let field = opened_in_pane(field, REPLY);
+        let field = opened_once_in_pane(field, Field::Reply, REPLY);
         let empty = main.pull_reply().text.trim().is_empty();
         let held = main.field_is_held(Field::Reply);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
