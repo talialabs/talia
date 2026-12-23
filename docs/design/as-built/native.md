@@ -715,6 +715,29 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
+## Browsing the project's files
+
+`client/src/browse.rs` and `client/src/file_look.rs`, `app/src/app/browse.rs` (and `browse/`),
+`app/src/browse_view.rs` (and `browse_view/`). The web app's `FileBrowserPanel.tsx`,
+`ProjectFilePicker.tsx`, `ProjectContentSearchDialog.tsx` and `FilePreviewPanel.tsx`.
+
+- "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
+  files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
+  A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
+  out when the tree changes (5,100 of them took 8 ms in a release build).
+- Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
+- Comments on lines: a press or a drag over the editor's line numbers. The record is the diff
+  comment's (`client/src/review.rs`), under `file:<path>`, and it moves with its lines as the
+  file is typed in (`tests/upstream/review.mjs`).
+- Different from the web app: comments stand beneath the file, not under their lines (Rune's
+  `CodeEditor` has no room between lines). A regex with lookaround finds nothing (`regex`).
+  There is no "go to line" field, as the web app has none: links and search results do it.
+- Not built: "Quote" and "Comment" over a text selection (only the line numbers start one),
+  comments on a file that is only shown (cut off, outside the project). A file starts as the
+  setting "Word wrap" says; its own switch is not kept.
+- Surprises: `virtual_rows`' key replaces the row element's own; scene names are one flat list,
+  and a second scene of a name is silently never drawn.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
