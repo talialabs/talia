@@ -309,6 +309,7 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                         .role("button")
                         .label("Remove")
                         .focusable(true)
+                        .press_on_return()
                         .h(28.0)
                         .px(10.0)
                         .center()
