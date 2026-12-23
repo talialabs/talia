@@ -37,6 +37,9 @@ const pull = (number, over = {}) => ({
   ...over,
 });
 const PULLS = {
+  // Stacked on one that is merged, and on one that is open.
+  1: pull(1, { stack: { parentPullRequest: { number: 5 } } }),
+  8: pull(8, { stack: { parentPullRequest: { number: "4" } } }),
   2: pull(2, { author: { app: { id: "id-robot", displayName: "Robot" } }, base: { ref: "release", sha: sha("e") } }),
   3: pull(3, { draft: true, author: null, updatedAt: null, labels: null, version: null, additions: null, body: null }),
   4: pull(4),
@@ -352,6 +355,8 @@ const FAILING = [
 const writing = (name, method, more, options = {}) => ({ name, method, input: { ...reference, ...more }, ...options });
 const failingWrite = (status, body = { message: "No" }, headers) => (_url, method) =>
   method === "GET" ? undefined : { status, body, ...(headers ? { headers } : {}) };
+const acting = (name, more, options) => writing(name, "runAction", more, options);
+const review = (name, verdict, body, more = {}, options) => writing(name, "submitReview", { verdict, body, comments: [], ...more }, options);
 const WRITES = [
   writing("a comment", "comment", { body: 'Say "more" — à é\n\n`code`' }),
   writing("a blank comment", "comment", { body: "  " }),
@@ -364,6 +369,53 @@ const WRITES = [
   writing("a comment with a refused token", "comment", { body: "x" }, { change: failingWrite(401) }),
   writing("a comment that is not read", "comment", { body: "x" }, { change: failingWrite(200, "<html>") }),
   writing("a comment that fails", "comment", { body: "x" }, { change: failingWrite(500) }),
+  acting("merging", { action: "merge" }),
+  acting("merging by squash", { action: "merge", mergeMethod: "squash" }),
+  acting("merging by a merge commit", { action: "merge", mergeMethod: "merge" }),
+  acting("merging by a rebase", { action: "merge", mergeMethod: "rebase" }),
+  acting("merging the head that was read", { action: "merge", expectedHeadSha: sha("b") }),
+  acting("merging a head that is named short", { action: "merge", expectedHeadSha: "bbbbbbb" }),
+  acting("merging a head that has moved", { action: "merge", expectedHeadSha: sha("c") }),
+  acting("merging one on top of an open one", { number: 8, action: "merge" }),
+  acting("merging one on top of a merged one", { number: 1, action: "merge" }),
+  acting("merging one whose parent cannot be read", { number: 8, action: "merge" }, { change: on("/pulls/4", 500) }),
+  acting("merging one that cannot be read", { action: "merge" }, { change: on("/pulls/4", 500) }),
+  acting("merging is refused", { action: "merge" }, { change: failingWrite(409, { error: { message: "Checks are missing" } }) }),
+  acting("merging and no clear answer", { action: "merge" }, { change: failingWrite(502, "bad gateway") }),
+  acting("closing", { action: "close" }),
+  acting("closing a head that has moved", { action: "close", expectedHeadSha: sha("c") }),
+  acting("opening it again", { action: "reopen" }),
+  acting("ready", { action: "ready" }),
+  acting("a draft", { action: "draft" }),
+  acting("updating the branch", { action: "update-branch" }),
+  acting("merging later", { action: "enable-auto-merge" }),
+  acting("deleting the branch", { action: "delete-branch" }),
+  acting("closing by an update", { action: "close", updateMethod: "merge" }),
+  acting("merging a stack", { action: "merge", stackNumber: 1 }),
+  review("approving", "approve", ""),
+  review("approving with a word", "approve", "Fine."),
+  review("asking for changes", "request-changes", "Not yet."),
+  review("asking for changes without a word", "request-changes", " "),
+  review("an empty review", "comment", ""),
+  review("a review of lines", "comment", "", {
+    comments: [
+      { path: "src/a.ts", position: { kind: "added", newLine: 3 }, body: "Here." },
+      { path: "src/a.ts", position: { kind: "deleted", oldLine: 4 }, body: "There." },
+      { path: "src/new name.ts", oldPath: "src/old.ts", position: { kind: "context", oldLine: 5, newLine: 6, side: "left" }, body: "Before." },
+      { path: "src/a.ts", position: { kind: "context", oldLine: 5, newLine: 6, side: "right" }, body: "After." },
+    ],
+  }),
+  review("a review of the head that was read", "approve", "", { expectedHeadSha: sha("b") }),
+  review("a review of a head that has moved", "approve", "", { expectedHeadSha: sha("c") }),
+  review("a review and no clear answer", "approve", "", {}, { change: failingWrite(500) }),
+  writing("a title", "update", { title: 'Say "more"' }),
+  writing("a description", "update", { body: "" }),
+  writing("both", "update", { title: "A", body: "B" }),
+  writing("nothing", "update", {}),
+  writing("edits by maintainers", "update", { title: "A", maintainerCanModify: true }),
+  writing("a comment again", "updateComment", { commentId: "c/1", kind: "issue-comment", body: "Better." }),
+  writing("a comment on a line again", "updateComment", { commentId: "c-2", kind: "review-comment", body: "Better." }),
+  writing("a comment again, blank", "updateComment", { commentId: "c-1", kind: "issue-comment", body: " " }),
   writing("a reaction", "setReaction", { subjectId: "c-1", content: "heart", reacted: true }),
   writing("labels", "setLabels", { add: ["bug"], remove: [] }),
   writing("asking for a review", "requestReviewers", { reviewers: ["octo"], requested: true }),

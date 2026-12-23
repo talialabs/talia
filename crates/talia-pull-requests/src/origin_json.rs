@@ -169,6 +169,18 @@ pub(crate) struct Pull {
     labels: Option<Vec<Label>>,
     pub web_url: String,
     version: Option<Version>,
+    stack: Option<Stack>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stack {
+    parent_pull_request: Option<Parent>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Parent {
+    number: Int,
 }
 
 fn count(number: Option<Int>) -> i64 {
@@ -183,6 +195,12 @@ fn there(text: Option<&String>) -> Option<&str> {
 impl Pull {
     pub(crate) fn number(&self) -> u64 {
         u64::try_from(self.number.0).unwrap_or_default()
+    }
+
+    /// The pull request below it in its stack.
+    pub(crate) fn stacked_on(&self) -> Option<u64> {
+        let parent = self.stack.as_ref()?.parent_pull_request.as_ref()?;
+        Some(u64::try_from(parent.number.0).unwrap_or_default())
     }
 
     pub(crate) fn state(&self) -> &'static str {

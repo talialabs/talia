@@ -204,27 +204,8 @@ fn git(folder: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&done.stdout).trim().to_owned()
 }
 
-/// Of what upstream offers: what this server does so far.
-fn offered(answer: &mut Value) {
-    match answer {
-        Value::Object(fields) => {
-            for (name, value) in fields {
-                match name.as_str() {
-                    "actions" | "mergeMethods" | "verdicts" => *value = json!([]),
-                    "inlineComment" => *value = json!(false),
-                    "edit" => *value = json!({ "changeRequest": false, "comment": false }),
-                    _ => offered(value),
-                }
-            }
-        }
-        Value::Array(items) => items.iter_mut().for_each(offered),
-        _ => {}
-    }
-}
-
-/// What differs from one run to the next, or is not built.
+/// Without what differs from one run to the next.
 fn comparable(method: &str, mut answer: Value) -> Value {
-    offered(&mut answer);
     let listed = match method {
         "list" if answer["ok"].is_object() => Some(&mut answer["ok"]),
         "list" => answer.pointer_mut("/error/listResult"),
@@ -389,8 +370,12 @@ async fn the_pages_write_to_origin_what_upstream_writes() -> anyhow::Result<()> 
             // read what is answered to it.
             "a comment that is not read" => theirs = json!({ "ok": null }),
             // Upstream does not say that it may be there.
-            "a comment that fails" => {
+            "a comment that fails" | "a review and no clear answer" => {
                 theirs["error"]["detail"] = json!(format!("No{UNCLEAR}"));
+            }
+            "merging and no clear answer" => {
+                let detail = text(&theirs["error"]["detail"]);
+                theirs["error"]["detail"] = json!(format!("{detail}{UNCLEAR}"));
             }
             _ => {}
         }
@@ -658,5 +643,52 @@ async fn a_name_stays_one_part_of_an_origin_address() -> anyhow::Result<()> {
     let seen = origin.fake.server.seen();
     let path = "/v1/origin/repos/acme/web/pulls/threads/..%2F..%2Fx%3Fy%23z";
     assert_eq!(seen[0].path, path);
+    Ok(())
+}
+
+/// A page read a moment ago does not vouch for the head that is merged, and
+/// after the merge other pull requests are compared with the new base.
+#[tokio::test]
+async fn a_push_right_after_a_page_was_read_stops_the_merge() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let cases = cases(&recorded, "pages");
+    let page = cases.iter().find(|case| case["name"] == "one pull request");
+    let input = page.unwrap()["input"].clone();
+    let origin = Origin::new().await?;
+    origin.replay(&cases);
+    let listing = origin.listing()?;
+    let read = ask(&listing, "detail", &input).await;
+    let head = text(&read["ok"]["headSha"]);
+    origin.fake.server.take_seen();
+
+    let pushed = "c".repeat(40);
+    let raw = json!({
+        "number": 4, "title": "Change 4", "state": "open",
+        "head": { "ref": "feature/4", "sha": pushed }, "base": { "ref": "main" },
+        "webUrl": "https://cursor.com/codebase/acme/web/pull/4",
+    });
+    origin.fake.server.handle(move |_| Some(Answer::ok(&raw)));
+    let mut merge = input.clone();
+    merge["action"] = json!("merge");
+    merge["expectedHeadSha"] = json!(head);
+    let said = ask(&listing, "runAction", &merge).await;
+
+    let detail = text(&said["error"]["detail"]);
+    assert!(detail.starts_with(&format!("The head is now {pushed}, not {head}.")));
+    let seen = origin.fake.server.take_seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].method, "GET");
+
+    merge["expectedHeadSha"] = json!(pushed);
+    let said = ask(&listing, "runAction", &merge).await;
+    assert!(said["error"].is_null(), "{said}");
+    origin.replay(&cases);
+    origin.fake.server.take_seen();
+    let mut other = input;
+    other["number"] = json!(7);
+    ask(&listing, "detail", &other).await;
+    let seen = origin.fake.server.seen();
+    let base = seen.iter().any(|one| one.path.ends_with("heads%2Fmain"));
+    assert!(base, "{seen:#?}");
     Ok(())
 }

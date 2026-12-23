@@ -34,7 +34,7 @@
        "url": null
       }
      ],
-     "observedAt": 1798031274746
+     "observedAt": 1798032695401
     }
    },
    "asked": [
@@ -133,7 +133,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798031274797,
+       "observedAt": 1798032695516,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -168,7 +168,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-01T00:00:00Z",
-       "observedAt": 1798031274797,
+       "observedAt": 1798032695516,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -267,7 +267,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798031274821,
+       "observedAt": 1798032695538,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -307,7 +307,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:02Z",
-       "observedAt": 1798031274821,
+       "observedAt": 1798032695538,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -403,7 +403,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798031274841,
+       "observedAt": 1798032695556,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -491,7 +491,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:06Z",
-       "observedAt": 1798031274846,
+       "observedAt": 1798032695561,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -591,7 +591,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798031274851,
+       "observedAt": 1798032695566,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -631,7 +631,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:06Z",
-       "observedAt": 1798031274851,
+       "observedAt": 1798032695566,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -670,7 +670,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798031274851,
+       "observedAt": 1798032695566,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -709,7 +709,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798031274851,
+       "observedAt": 1798032695566,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -749,7 +749,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:02Z",
-       "observedAt": 1798031274851,
+       "observedAt": 1798032695566,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -784,7 +784,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-01T00:00:00Z",
-       "observedAt": 1798031274851,
+       "observedAt": 1798032695566,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -861,7 +861,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798031274858,
+       "observedAt": 1798032695571,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -900,7 +900,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798031274858,
+       "observedAt": 1798032695571,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -939,7 +939,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798031274858,
+       "observedAt": 1798032695571,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -1085,7 +1085,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798031274866,
+     "observedAt": 1798032695577,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1240,7 +1240,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:05Z",
-     "observedAt": 1798031274877,
+     "observedAt": 1798032695588,
      "mergedAt": "2026-01-03T00:00:00Z",
      "closedAt": "2026-01-03T00:00:00Z",
      "reviewers": [],
@@ -1382,7 +1382,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-01T00:00:00Z",
-     "observedAt": 1798031274883,
+     "observedAt": 1798032695597,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1527,7 +1527,7 @@
      "baseBranch": "release",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:02Z",
-     "observedAt": 1798031274890,
+     "observedAt": 1798032695609,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1691,7 +1691,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:07Z",
-     "observedAt": 1798031274899,
+     "observedAt": 1798032695619,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1838,7 +1838,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:06Z",
-     "observedAt": 1798031274903,
+     "observedAt": 1798032695624,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00Z",
      "reviewers": [],
@@ -2258,7 +2258,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798031274866
+     "observedAt": 1798032695577
     }
    },
    "asked": [],
@@ -2298,7 +2298,7 @@
      "closedAt": "2026-01-03T00:00:00Z",
      "mergedAt": "2026-01-03T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:05Z",
-     "observedAt": 1798031274877
+     "observedAt": 1798032695588
     }
    },
    "asked": [],
@@ -3202,7 +3202,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798031275048,
+     "observedAt": 1798032695804,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3402,7 +3402,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798031275062,
+     "observedAt": 1798032695827,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3603,7 +3603,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798031275073,
+     "observedAt": 1798032695845,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -4589,6 +4589,1460 @@
    ]
   },
   {
+   "name": "merging",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging by squash",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "mergeMethod": "squash"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"squash\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging by a merge commit",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "mergeMethod": "merge"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging by a rebase",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "mergeMethod": "rebase"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot merge with the rebase strategy."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "merging the head that was read",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "expectedHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging a head that is named short",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "expectedHeadSha": "bbbbbbb"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging a head that has moved",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "expectedHeadSha": "cccccccccccccccccccccccccccccccccccccccc"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The head is now bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, not cccccccccccccccccccccccccccccccccccccccc. Review the new commits first."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging one on top of an open one",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 8,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This pull request is stacked on #4. Merge #4 first, or merge the stack on Cursor Origin."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/8",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging one on top of a merged one",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 1,
+    "action": "merge"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/1",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/5",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/1/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/1",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging one whose parent cannot be read",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 8,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "No"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/8",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 500,
+      "body": "{\"message\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging one that cannot be read",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "No"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 500,
+      "body": "{\"message\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging is refused",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "Checks are missing"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 409,
+      "body": "{\"error\":{\"message\":\"Checks are missing\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging and no clear answer",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "Cursor Origin request failed (HTTP 502)."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 502,
+      "body": "bad gateway"
+     }
+    }
+   ]
+  },
+  {
+   "name": "closing",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "close"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"state\":\"closed\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "closing a head that has moved",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "close",
+    "expectedHeadSha": "cccccccccccccccccccccccccccccccccccccccc"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The head is now bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, not cccccccccccccccccccccccccccccccccccccccc. Review the new commits first."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "opening it again",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "reopen"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"state\":\"open\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "ready",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "ready"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"draft\":false}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a draft",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "draft"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"draft\":true}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "updating the branch",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "update-branch"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot update-branch a change request."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "merging later",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "enable-auto-merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot enable-auto-merge a change request."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "deleting the branch",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "delete-branch"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot delete a change request's source branch."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "closing by an update",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "close",
+    "updateMethod": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot update a branch by merge."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "merging a stack",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "stackNumber": 1
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This stack action is not supported or has no expected head revision."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "approving",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"approve\",\"body\":\"\",\"comments\":[]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "approving with a word",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "Fine.",
+    "comments": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"approve\",\"body\":\"Fine.\",\"comments\":[]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "asking for changes",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "request-changes",
+    "body": "Not yet.",
+    "comments": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"request_changes\",\"body\":\"Not yet.\",\"comments\":[]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "asking for changes without a word",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "request-changes",
+    "body": " ",
+    "comments": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "A review needs a summary or at least one comment."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "an empty review",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "",
+    "comments": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "A review needs a summary or at least one comment."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "a review of lines",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "position": {
+       "kind": "added",
+       "newLine": 3
+      },
+      "body": "Here."
+     },
+     {
+      "path": "src/a.ts",
+      "position": {
+       "kind": "deleted",
+       "oldLine": 4
+      },
+      "body": "There."
+     },
+     {
+      "path": "src/new name.ts",
+      "oldPath": "src/old.ts",
+      "position": {
+       "kind": "context",
+       "oldLine": 5,
+       "newLine": 6,
+       "side": "left"
+      },
+      "body": "Before."
+     },
+     {
+      "path": "src/a.ts",
+      "position": {
+       "kind": "context",
+       "oldLine": 5,
+       "newLine": 6,
+       "side": "right"
+      },
+      "body": "After."
+     }
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"comment\",\"body\":\"\",\"comments\":[{\"body\":\"Here.\",\"inline\":{\"path\":\"src/a.ts\",\"side\":\"right\",\"startLine\":3,\"endLine\":3}},{\"body\":\"There.\",\"inline\":{\"path\":\"src/a.ts\",\"side\":\"left\",\"startLine\":4,\"endLine\":4}},{\"body\":\"Before.\",\"inline\":{\"path\":\"src/new name.ts\",\"side\":\"left\",\"startLine\":5,\"endLine\":5}},{\"body\":\"After.\",\"inline\":{\"path\":\"src/a.ts\",\"side\":\"right\",\"startLine\":6,\"endLine\":6}}]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a review of the head that was read",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": [],
+    "expectedHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"approve\",\"body\":\"\",\"comments\":[]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a review of a head that has moved",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": [],
+    "expectedHeadSha": "cccccccccccccccccccccccccccccccccccccccc"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "The head is now bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, not cccccccccccccccccccccccccccccccccccccccc. Review the new commits first."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a review and no clear answer",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "No"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"approve\",\"body\":\"\",\"comments\":[]}",
+     "reply": {
+      "status": 500,
+      "body": "{\"message\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a title",
+   "method": "update",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a description",
+   "method": "update",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "body": ""
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"body\":\"\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "both",
+   "method": "update",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "A",
+    "body": "B"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"A\",\"body\":\"B\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "nothing",
+   "method": "update",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "update",
+     "detail": "Nothing was changed."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "edits by maintainers",
+   "method": "update",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "title": "A",
+    "maintainerCanModify": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "update",
+     "detail": "This host does not support maintainer edits."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "a comment again",
+   "method": "updateComment",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "c/1",
+    "kind": "issue-comment",
+    "body": "Better."
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/comments/c%2F1",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"body\":\"Better.\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a comment on a line again",
+   "method": "updateComment",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "c-2",
+    "kind": "review-comment",
+    "body": "Better."
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/comments/c-2",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"body\":\"Better.\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a comment again, blank",
+   "method": "updateComment",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "commentId": "c-1",
+    "kind": "issue-comment",
+    "body": " "
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "updateComment",
+     "detail": "A comment cannot be empty."
+    }
+   },
+   "asked": []
+  },
+  {
    "name": "a reaction",
    "method": "setReaction",
    "input": {
@@ -4743,7 +6197,7 @@
       "error": {
        "_tag": "PullRequestOperationError",
        "operation": "summary",
-       "detail": "cursor-origin requests to origin.cursor.com are paused due to a rate limit. Retry at 2026-12-23T13:08:55.195Z."
+       "detail": "cursor-origin requests to origin.cursor.com are paused due to a rate limit. Retry at 2026-12-23T13:32:36.424Z."
       }
      },
      "asked": []
@@ -4773,7 +6227,7 @@
        "closedAt": "2026-01-03T00:00:00Z",
        "mergedAt": "2026-01-03T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798031275197,
+       "observedAt": 1798032696427,
        "author": {
         "login": "author-one",
         "name": "author-one Person",
