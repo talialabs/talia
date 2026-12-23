@@ -562,6 +562,7 @@ impl Main {
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
+        self.pull_talk.take_over(old.pull_talk);
         self.workflows.take_over(old.workflows);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {

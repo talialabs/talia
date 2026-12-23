@@ -3,7 +3,7 @@
 use crate::app::notices::Notice;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
-use talia_native_client::commits::pulls::{self, Check, Detail, PullRef, Said};
+use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
@@ -67,7 +67,7 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
         .key(key.to_owned())
 }
 
-fn markdown(look: &Look, key: String, words: &str) -> El {
+pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
     Markdown::new(words)
         .key(key)
         .style(look.markdown.clone())
@@ -84,7 +84,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
         .selection_group(false)
 }
 
-fn card(look: &Look) -> El {
+pub(crate) fn card(look: &Look) -> El {
     col()
         .w_full()
         .radius(12.0)
@@ -94,15 +94,15 @@ fn card(look: &Look) -> El {
         .gap(6.0)
 }
 
-fn heading(look: &Look, words: &str) -> El {
+pub(crate) fn heading(look: &Look, words: &str) -> El {
     text(words.to_owned()).font(SMALL_MEDIUM).color(look.title)
 }
 
-fn quiet(look: &Look, words: String) -> El {
+pub(crate) fn quiet(look: &Look, words: String) -> El {
     text(words).font(TINY).color(look.muted).wrap()
 }
 
-fn waiting(look: &Look, words: &str) -> El {
+pub(crate) fn waiting(look: &Look, words: &str) -> El {
     row()
         .gap(8.0)
         .items_center()
@@ -215,14 +215,17 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
             format!("+{} −{} · {files}", detail.additions, detail.deletions),
         ));
 
-    let description =
-        card(look)
-            .child(heading(look, "Description"))
-            .child(if detail.body.trim().is_empty() {
-                quiet(look, "No description provided.".to_owned())
-            } else {
-                markdown(look, "pull-body".to_owned(), &detail.body)
-            });
+    let description = card(look)
+        .child(heading(look, "Description"))
+        .child(if detail.body.trim().is_empty() {
+            quiet(look, "No description provided.".to_owned())
+        } else {
+            markdown(look, "pull-body".to_owned(), &detail.body)
+        })
+        .children(page.talk.as_ref().and_then(|talk| {
+            let can = detail.capabilities.reactions == Some(true);
+            crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
+        }));
 
     // A read that failed leaves what was read before, which may no longer be so.
     let error = page.error.clone().map(|error| {
@@ -250,7 +253,10 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .child(checks(look, &detail.checks).key("pull-checks"))
         .child(description.key("pull-description"))
-        .child(conversation(look, page))
+        .child(crate::pull_talk_view::conversation(
+            look, main, page, detail,
+        ))
+        .children(crate::pull_talk_view::composer(look, main, detail))
 }
 
 /// Whether it can be merged, and the button that does it.
@@ -409,53 +415,4 @@ fn checks(look: &Look, checks: &[Check]) -> El {
         .key("pull-checks")
         .child(heading(look, &pulls::checks_words(checks)))
         .children((!checks.is_empty()).then(|| col().children(lines)))
-}
-
-fn conversation(look: &Look, page: &Page) -> El {
-    let title = heading(look, "Conversation");
-    let body = match (&page.said, &page.said_error) {
-        (_, Some(error)) => col().child(quiet(look, error.clone()).color(look.failed)),
-        (None, None) => col().child(waiting(look, "Loading comments…")),
-        (Some(said), None) if said.is_empty() => {
-            col().child(quiet(look, "No comments yet.".to_owned()))
-        }
-        (Some(said), None) => col().gap(10.0).children(
-            said.iter()
-                .enumerate()
-                .map(|(index, said)| comment(look, index, said)),
-        ),
-    };
-    card(look).key("pull-conversation").child(title).child(body)
-}
-
-fn comment(look: &Look, index: usize, said: &Said) -> El {
-    let did = match said.review.as_deref().map(str::to_lowercase).as_deref() {
-        Some("approved") => " approved",
-        Some("changes_requested" | "changes-requested") => " requested changes",
-        _ => "",
-    };
-    let day = said.at.split('T').next().unwrap_or_default();
-    col()
-        .key(format!("comment:{index}"))
-        .gap(4.0)
-        .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(
-                    text(format!("{}{did}", said.author))
-                        .font(TINY_MEDIUM)
-                        .color(look.title),
-                )
-                .child(text(day.to_owned()).font(TINY).color(look.faint)),
-        )
-        .children(
-            said.path
-                .clone()
-                .map(|path| text(path).font(TINY.mono()).color(look.muted).truncate()),
-        )
-        .children(
-            (!said.body.trim().is_empty())
-                .then(|| markdown(look, format!("comment-body:{index}"), &said.body)),
-        )
 }

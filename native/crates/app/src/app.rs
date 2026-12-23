@@ -46,6 +46,7 @@ pub mod project;
 pub mod project_setup;
 pub mod providers;
 pub mod pull_review;
+pub mod pull_talk;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -259,6 +260,7 @@ pub struct Main {
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub pull_review: pull_review::State,
+    pub pull_talk: pull_talk::State,
     pub issue_links: issue_links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
@@ -929,6 +931,7 @@ impl Main {
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             pull_review: pull_review::State::default(),
+            pull_talk: pull_talk::State::default(),
             issue_links: issue_links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),

@@ -1,15 +1,16 @@
-//! What is done with a pull request from the list: quick actions and the menu of forges.
+//! What is done with a pull request: from the list, and written on its page.
 
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::notices::Kind;
 use talia_native::issues_scenes;
+use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::pulls::{asked, press, row};
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{enter, scene, settle};
 
 fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
     let main = runtime.state.main_mut().expect("the main screen");
@@ -138,4 +139,115 @@ fn the_list_is_narrowed_to_one_forge_and_the_others_stay_offered() {
     press(&mut runtime, "pull-host:all");
     let list = asked(&runtime, "pullRequests.list");
     assert_eq!(list.last().expect("a list").get("host"), None);
+}
+
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    press(runtime, key);
+    enter(runtime, words);
+    settle(runtime);
+}
+
+/// Answers the reads that follow a write.
+fn read_again(runtime: &mut Runtime<App>) {
+    answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(runtime, "pullRequests.detail", Ok(talk_detail()));
+    answered(runtime, "pullRequests.activity", Ok(talk_activity()));
+}
+
+fn lost() -> Refusal {
+    Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    }
+}
+
+#[test]
+fn an_approval_names_the_head_on_screen_and_goes_once() {
+    let mut runtime = scene("pull-talk");
+    press(&mut runtime, "pull-mode:approve");
+    press(&mut runtime, "pull-send");
+    press(&mut runtime, "pull-send");
+    assert_eq!(
+        asked(&runtime, "pullRequests.submitReview"),
+        [
+            json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+            "number": 44, "verdict": "approve", "body": "", "comments": [],
+            "expectedHeadSha": "4f1c2ab"})
+        ]
+    );
+    answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    assert_eq!(
+        told(&runtime).pop().expect("a notice").1,
+        "Review submitted"
+    );
+}
+
+#[test]
+fn words_stay_after_a_lost_answer_and_leave_once_the_host_has_them() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "Looks right");
+    press(&mut runtime, "pull-send");
+    let sent = asked(&runtime, "pullRequests.comment");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Looks right");
+    answered(&mut runtime, "pullRequests.comment", Err(lost()));
+    assert_eq!(
+        told(&runtime).pop().expect("a notice").1,
+        "No answer came; it may have been done"
+    );
+    assert_eq!(main_of(&runtime).pull_draft().text, "Looks right");
+    read_again(&mut runtime);
+    press(&mut runtime, "pull-send");
+    answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
+    assert_eq!(main_of(&runtime).pull_draft().text, "");
+}
+
+#[test]
+fn a_thread_is_answered_and_resolved() {
+    let mut runtime = scene("pull-talk");
+    press(&mut runtime, "pull-reply:t1");
+    typed(&mut runtime, "pull-reply", "It is checked first.");
+    press(&mut runtime, "pull-reply-send");
+    let sent = asked(&runtime, "pullRequests.replyToThread");
+    assert_eq!(sent[0]["threadId"], "t1");
+    assert_eq!(sent[0]["body"], "It is checked first.");
+    answered(&mut runtime, "pullRequests.replyToThread", Ok(Value::Null));
+    assert!(runtime.find("pull-reply").is_none());
+    read_again(&mut runtime);
+    press(&mut runtime, "pull-resolve:t1");
+    let sent = asked(&runtime, "pullRequests.setThreadResolution");
+    assert_eq!(sent[0]["resolved"], true);
+    // The resolved one is folded, and can be opened and unresolved.
+    assert!(runtime.find("pull-resolve:t2").is_none());
+    press(&mut runtime, "pull-unfold:t2");
+    press(&mut runtime, "pull-resolve:t2");
+    let sent = asked(&runtime, "pullRequests.setThreadResolution");
+    assert_eq!(sent.last().expect("sent")["resolved"], false);
+}
+
+#[test]
+fn a_reaction_shows_at_once_and_is_taken_back_when_refused() {
+    let mut runtime = scene("pull-talk");
+    press(&mut runtime, "reaction::rocket");
+    let sent = asked(&runtime, "pullRequests.setReaction");
+    assert_eq!(sent[0]["content"], "rocket");
+    assert_eq!(sent[0]["reacted"], false);
+    assert_eq!(sent[0].get("subjectId"), None);
+    let rocket = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let read = talia_native_client::pull_talk::read(&talk_activity());
+        main.pull_reactions("", &read.reactions)[0].count
+    };
+    assert_eq!(rocket(&runtime), 1);
+    answered(
+        &mut runtime,
+        "pullRequests.setReaction",
+        Err(Refusal {
+            tag: "PullRequestOperationError".to_owned(),
+            text: r#"{"detail":"Not allowed."}"#.to_owned(),
+        }),
+    );
+    assert_eq!(rocket(&runtime), 2);
+    let last = told(&runtime).pop().expect("a notice");
+    assert_eq!(last.1, "The reaction could not be saved");
 }

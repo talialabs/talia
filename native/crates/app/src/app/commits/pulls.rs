@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::commits::pulls::{self, Detail, PullRef, Said};
+use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_talk::{self, Talk};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
@@ -52,7 +53,7 @@ pub struct Armed {
 pub struct Page {
     pub detail: Option<Detail>,
     pub error: Option<String>,
-    pub said: Option<Vec<Said>>,
+    pub talk: Option<Talk>,
     pub said_error: Option<String>,
     /// The chosen way of merging, where one was chosen.
     pub method: Option<String>,
@@ -290,6 +291,14 @@ impl Main {
         self.read_pull(shown, again, Then::Show);
     }
 
+    /// Reads it from the host after something was written on it, shown or not.
+    pub(crate) fn reread_pull(&mut self, shown: Shown) {
+        let page = self.commits.pulls.pages.get(&shown.key);
+        if page.is_some_and(|page| !page.merging) {
+            self.read_pull(shown, true, Then::Show);
+        }
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -422,7 +431,7 @@ impl Main {
         page.reading = false;
         // The read before a merge leaves the conversation out, and took the place of one that
         // may have been asking for it.
-        if page.said.is_none() {
+        if page.talk.is_none() {
             let number = page.number;
             self.ask_activity(shown, number);
         }
@@ -436,7 +445,10 @@ impl Main {
                 return;
             };
             match answer {
-                Ok(answer) => page.said = Some(pulls::conversation(&answer)),
+                Ok(answer) => {
+                    page.talk = Some(pull_talk::read(&answer));
+                    main.pull_talk.read_back(&key);
+                }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
