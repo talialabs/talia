@@ -81,20 +81,70 @@ fn of_lines(layout: &Layout, shown: &Shown) -> f32 {
     36.0 + middle + bottom + reserved
 }
 
+/// What stands at the end of the first line.
+enum End {
+    /// How the thread is doing, or the draft's mark.
+    Status,
+    Nothing,
+    Room(El),
+}
+
 /// The lines of the card, and the card's height.
 pub(crate) fn thread_card(
     look: &Look,
     layout: &Layout,
     marks: &Marks,
-    mut it: Pieces<'_>,
+    it: Pieces<'_>,
 ) -> (El, f32) {
     let shown = lines(layout, it.thread, it.environment, marks);
+    // A time that ends the top line stands in the corner; a hidden one leaves the status there.
+    let end = if layout.time_in_corner() || layout.hides(Item::Time) {
+        End::Status
+    } else {
+        End::Nothing
+    };
+    place(look, layout, shown, end, it)
+}
+
+/// What a draft's card has something for (`sidebarCardSharedItem`).
+fn drafted(thread: &ThreadRow, environment: &str, token: Token) -> bool {
+    match token.item {
+        Item::Title | Item::ProjectIcon | Item::Time => true,
+        Item::ProjectName => !thread.project.is_empty(),
+        Item::Environment => !environment.is_empty(),
+        _ => false,
+    }
+}
+
+/// The lines of a draft's card, and its height: a thread's card with what a draft has, and the
+/// Draft mark, given as its status, where the time would be (`SidebarDraftBlock`). `cornered`
+/// is done to the mark where it takes the corner, which what comes over the row also takes.
+pub(crate) fn draft_card(
+    look: &Look,
+    layout: &Layout,
+    mut it: Pieces<'_>,
+    cornered: impl FnOnce(El) -> El,
+) -> (El, f32) {
+    let has = |token| drafted(it.thread, it.environment, token);
+    let (mut shown, in_corner) = layout.draft_lines(has);
+    for tokens in shown.iter_mut().flatten() {
+        tokens.retain(|one| one.item == Item::Spacer || has(*one));
+    }
+    // The corner is where "Discard draft" comes, so it is kept free without the mark too.
+    let end = if in_corner {
+        it.status = cornered(std::mem::replace(&mut it.status, el()));
+        End::Status
+    } else {
+        End::Room(el().size(20.0, 20.0))
+    };
+    place(look, layout, shown, end, it)
+}
+
+fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_>) -> (El, f32) {
     let height = of_lines(layout, &shown);
     let title_line = layout.title_line();
     let wraps = layout.title_wraps();
-    let [top, middle, bottom] = shown.clone();
-    // A time that ends the top line stands in the corner; a hidden one leaves the status there.
-    let corner_taken = layout.time_in_corner() || layout.hides(Item::Time);
+    let [top, middle, bottom] = shown;
     let mut slot = None;
     let mut draw = |tokens: Vec<Token>, at: Line, it: &mut Pieces<'_>| -> Vec<El> {
         let mut drawn = Vec::new();
@@ -119,7 +169,11 @@ pub(crate) fn thread_card(
     }
     let second = middle.map(|tokens| draw(tokens, Line::Middle, &mut it));
     let third = bottom.map(|tokens| draw(tokens, Line::Bottom, &mut it));
-    let slot = slot.or_else(|| corner_taken.then(|| std::mem::replace(&mut it.status, el())));
+    let slot = slot.or_else(|| match end {
+        End::Status => Some(std::mem::replace(&mut it.status, el())),
+        End::Nothing => None,
+        End::Room(room) => Some(room),
+    });
     let taller = |line: Line, one: El| {
         if wraps && title_line == line {
             one.min_h(if line == Line::Top { 40.0 } else { 20.0 })

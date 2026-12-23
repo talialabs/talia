@@ -35,6 +35,7 @@ impl Refusal {
 /// One request with one answer.
 #[derive(Clone, PartialEq)]
 pub struct Call {
+    /// A method of the socket, or the path of a route ([`Call::is_posted`]).
     pub method: &'static str,
     pub payload: Value,
     /// Sent again when the connection broke before the answer: [`Call::repeatable`], and a read.
@@ -329,7 +330,7 @@ impl Worker {
 
     /// The connection is gone: what may not be asked twice has failed.
     pub(super) fn lose_calls(&mut self) {
-        let reason = "The connection broke before the server answered.";
+        let reason = super::posted::BROKE;
         let commands = std::mem::take(&mut self.commands);
         for mut command in commands {
             command.request = None;

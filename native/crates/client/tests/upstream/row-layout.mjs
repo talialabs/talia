@@ -1,20 +1,41 @@
 // Writes expected/row-layout.json: how the web app's own code arranges made-up thread row layouts
-// and picks the lines of a hover card's pull requests. Needs `. scripts/upstream-env.sh`, then
+// (and a draft's card) and picks the lines of a hover card's pull requests. Needs `. scripts/upstream-env.sh`, then
 // `node row-layout.mjs`.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { source } from "./web.mjs";
 
 const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
 const upstream = process.env.TALIA_UPSTREAM;
 const runtime = "packages/client-runtime/src";
+const block = "apps/web/src/components/sidebar/SidebarDraftBlock.tsx";
 execFileSync("git", ["-C", upstream, "diff", "--quiet", "HEAD", WEB, "--",
   `${runtime}/threadRowLayout.ts`, `${runtime}/threadPullRequests.ts`,
   "packages/shared/src/sidebarRowLayout.ts"]);
 const load = (path) => import(pathToFileURL(join(upstream, path)));
 const rows = await load(`${runtime}/threadRowLayout.ts`);
 const list = await load(`${runtime}/threadPullRequests.ts`);
+// `draftCardLines` is not exported and stands in a file of components: its own text is run.
+const [draftSource] = source(block).match(/^function draftCardLines\([\s\S]*?^\}/m);
+const draftCardLines = new Function(`return ${stripTypeScriptTypes(draftSource)}`)();
+
+// A draft has the title, the mark in the time's place, the project and the environment.
+const drafted = (layout, absent) => {
+  const has = (t) => ["title", "time"].includes(t.id) ||
+    (["projectIcon", "projectName", "environment"].includes(t.id) && !absent.includes(t.key));
+  const titleLine = ["top", "middle", "bottom"].find((l) => layout[l].some((t) => t.id === "title"));
+  const placed = draftCardLines(layout, has);
+  const shown = rows.resolveSidebarRowLines({ lines: placed.lines, titleLine,
+    keepLines: layout.keepLines, hasContent: has });
+  return {
+    draft: ["top", "middle", "bottom"].map((l) =>
+      shown[l] === null ? null : shown[l].map((t) => t.key)),
+    markInCorner: placed.markInCorner,
+  };
+};
 
 let seed = 11;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -52,6 +73,7 @@ const layouts = Array.from({ length: 60 }, () => {
   const shown = rows.resolveSidebarRowLines({ lines: layout, titleLine, keepLines: layout.keepLines,
     hasContent: (t) => !absent.includes(t.key) });
   return {
+    ...drafted(layout, absent),
     given, ...whole(layout), absent,
     shown: ["top", "middle", "bottom"].map((l) => shown[l] === null ? null : shown[l].map((t) => t.key)),
     move, moved: whole(rows.moveSidebarRowToken(layout, move.key, move.line, move.at)),
@@ -61,6 +83,25 @@ const layouts = Array.from({ length: 60 }, () => {
     spacer, spaced: whole(rows.insertSidebarRowSpacer(layout, spacer.line, spacer.at).layout),
   };
 });
+
+// Chosen so that the mark takes each of its places. What a case does not name is hidden.
+const items = ["projectIcon", "projectName", "title", "environment:wide", "branch:wide",
+  "terminals", "subagents", "pullRequest", "issues", "agents", "time"];
+const only = ({ top = [], middle = ["title"], bottom = [], keep }) => {
+  const named = [...top, ...middle, ...bottom].map((value) => value.split(":")[0]);
+  const hidden = items.filter((value) => !named.includes(value.split(":")[0]));
+  return { top, middle, bottom, hidden, ...(keep ? { keep } : {}) };
+};
+const drafts = [
+  [{}, []],
+  [{}, ["environment"]],
+  [only({ top: ["time"], bottom: ["agents", "environment:wide"] }), ["environment"]],
+  [only({ top: ["projectIcon", "time"], bottom: ["agents", "spacer"] }), []],
+  [only({ top: ["projectIcon", "time"], bottom: ["spacer"], keep: ["bottom"] }), []],
+  [only({ top: ["projectName"], bottom: ["branch"] }), []],
+  [only({ top: ["time", "projectName"], bottom: ["environment:wide"] }), []],
+  [only({ top: ["time", "agents"], middle: ["environment:wide"], bottom: ["title"] }), []],
+].map(([given, absent]) => ({ given, absent, ...drafted(rows.resolveSidebarRowLayout(given), absent) }));
 
 const day = () => `2026-12-${String(1 + Math.floor(random() * 6)).padStart(2, "0")}T10:00:00.000Z`;
 const links = () => {
@@ -101,4 +142,4 @@ const previews = Array.from({ length: 30 }, () => {
 });
 
 writeFileSync(new URL("expected/row-layout.json", import.meta.url),
-  JSON.stringify({ layouts, previews }) + "\n");
+  JSON.stringify({ layouts, drafts, previews }) + "\n");

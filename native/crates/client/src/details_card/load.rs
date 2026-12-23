@@ -32,13 +32,23 @@ pub struct Disk {
 }
 
 /// Whether work on the machine stalls, as the server tells it.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Level {
     #[default]
     None,
     Elevated,
     Severe,
+}
+
+/// A word of a later server reads as `none`: it must not take the other levels with it.
+impl<'de> Deserialize<'de> for Level {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(from)?.as_str() {
+            "elevated" => Self::Elevated,
+            "severe" => Self::Severe,
+            _ => Self::None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -401,6 +411,14 @@ mod tests {
             total: of("totalBytes"),
             percent: of("usedPercent"),
         }
+    }
+
+    #[test]
+    fn a_level_of_a_later_server_costs_only_its_own_line() {
+        let said = serde_json::json!({"memory": "critical", "cpu": "severe", "io": "elevated"});
+        let read: Pressure = serde_json::from_value(said).expect("still a pressure");
+        let levels = (read.memory, read.cpu, read.io);
+        assert_eq!(levels, (Level::None, Level::Severe, Level::Elevated));
     }
 
     #[test]
