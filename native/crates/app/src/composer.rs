@@ -371,8 +371,10 @@ fn action(look: &Look, main: &Main) -> El {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }
         None if editing => send,
-        None if queues => send.help("Ctrl or ⌘ with Return steers instead"),
-        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
+        None if queues => send.help(format!("{} with Return steers instead", keys::MOD)),
+        None if main.is_running() => {
+            send.help(format!("{} with Return queues it instead", keys::MOD))
+        }
         None => send,
     };
     if can {

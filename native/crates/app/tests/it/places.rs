@@ -1222,3 +1222,17 @@ fn a_real_server_says_why_a_clone_failed() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
+    let mut runtime = adding("source-folder");
+    folders(&mut runtime, "~/", &["notes", "work"]);
+    press(&mut runtime, Key::Down);
+    let keys = if cfg!(target_os = "macos") {
+        "⌘ ↵"
+    } else {
+        "Ctrl ↵"
+    };
+    let elements = runtime.elements();
+    assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
+}
