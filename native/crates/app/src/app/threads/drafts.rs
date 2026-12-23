@@ -261,7 +261,11 @@ impl Main {
         let one = *one;
         let id = one.thread;
         let started = self.view.shell.thread(&id).is_some();
-        let new = one.new.filter(|_| !started);
+        // A thread whose start was never answered comes back even so: what was asked for is
+        // then taken out of its words, as it would have been.
+        let new = one
+            .new
+            .filter(|new| !started || new.draft.unconfirmed.is_some());
         let open = new.as_ref().is_some_and(|new| new.open);
         if let Some(new) = new {
             self.threads.drafts.push(*new.draft);
@@ -285,7 +289,10 @@ impl Main {
         if let Some(doubt) = one.doubt {
             self.doubts.insert(id.clone(), doubt);
         }
-        if open && self.thread_id().is_none() {
+        if started {
+            self.settle_unanswered();
+        }
+        if open && !started && self.thread_id().is_none() {
             self.give_tab_to(&id);
             self.open_thread(&id);
             self.ask_refs(&id);

@@ -2,11 +2,13 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
+use std::sync::Arc;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::send::Picture;
+use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::threads::choose;
 use crate::{scene, settle};
@@ -397,4 +399,42 @@ fn a_draft_behind_a_new_tab_is_left_when_discarded() {
     });
     change(&mut runtime, |main| main.open_thread(&id));
     assert_eq!(main(&runtime).draft_words(), PAINT);
+}
+
+/// A launch whose answer was lost is thrown away; the list has the thread; "Undo".
+#[test]
+fn undo_does_not_bring_back_words_that_the_started_thread_has() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    reply(&mut runtime, "orchestration.launchThread", Err(lost));
+    assert_eq!(main(&runtime).draft_words(), "Light the lamp");
+    let of = id.clone();
+    change(&mut runtime, |main| main.discard_draft(&of));
+    let of = id.clone();
+    change(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        let row = ThreadRow::sample(&of, "Light", "Lighthouse", ThreadState::Working, 0);
+        shell.threads.insert(0, Arc::new(row));
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    let main = main(&runtime);
+    assert_eq!(
+        (main.draft_words().as_str(), main.notice.as_deref()),
+        ("", None),
+        "the thread was started with these words"
+    );
 }
