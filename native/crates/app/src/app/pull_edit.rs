@@ -493,6 +493,7 @@ impl Main {
             return;
         }
         let seen = self.time_noted();
+        let away = self.edit_key().as_ref() != Some(&at.0);
         let Some(field) = self.pull_edit.fields.get_mut(&at) else {
             self.pull_edit.saving.remove(&at);
             return;
@@ -509,6 +510,13 @@ impl Main {
             field.from.clone_from(&now);
             field.changed = Some((now, seen));
             self.pull_edit.saving.remove(&at);
+            if away {
+                let failed = match at.1 {
+                    Part::Title => "The title could not be saved",
+                    Part::Body => "Could not save the description",
+                };
+                self.not_saved_over(failed, shown.number);
+            }
             self.reread_pull(shown);
             return;
         }

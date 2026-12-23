@@ -289,8 +289,12 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script inside one, such as a heredoc's, keeps the shell's colours, and
-  PowerShell is told only by how a command starts. The row that tells of an
+  here. A script handed to a shell, Python or Node with `-c` or `-e` has its own
+  (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
+  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
+  reads words and quotes only, so a heredoc, a script with a `\` in double quotes,
+  a command with `$(…)` beside it and the web app's other programs keep the
+  shell's colours. PowerShell is told only by how a command starts. The row that tells of an
   ended subagent has "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
@@ -709,6 +713,8 @@ is said of a refusal; held against the web's code by
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
+- A title, description or comment being rewritten and not saved is lost at a quit, as in the
+  web app.
 - Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
@@ -2182,9 +2188,12 @@ are picked in the page's header. Details are in
   every motion, which takes a scrolled-up conversation to its end: a test there
   presses with the pointer.
 - "Woke" is put away from the alarm that the row's clock becomes.
-- Find's words are marked in answers and plans where their Markdown is made, and
-  in the other rows' plain text. Not marked: a question card's Markdown, and a
-  part that is folded inside its row, such as a long message's hidden rest.
+- Find's words are marked in what the server searches: answers and plans where
+  their Markdown is made, the words of a message and the answers of a question
+  card as plain text. A row whose hit may be folded inside it (a long message,
+  what an agent or a task sent, an answered question) is opened for the hit and
+  stays open; a long plan shows whole while there are words in the field. The
+  script at the head of a workflow's thread is not opened for a hit.
 
 ## Settings: source control and issues
 
@@ -2234,9 +2243,35 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 `thread_groups_view.rs`, scenes `thread-group*`. Shown only where a server has
 `threadGroupsEnabled`: the row menu's entries, the window, and a heading in the
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
-on the device. Missing: the switch itself (no Labs page here yet), the group's
-icon, colour and tint, the heading's other menu entries, dragging in a block
-with headings, and the numbers beside rows while groups are on.
+on the device. A heading's menu is the web app's: new thread in the group, pin,
+settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
+numbers count the list as it is drawn. The switch is on the Labs page
+(`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
+gateway), behind the web app's warning, shown once per device.
+
+Missing: the group's icon, colour and tint, and dragging in a block with
+headings. "Custom…" snooze is offered only when a group's threads are all on one
+server. A failed action on a group says so on each thread, not once with a count.
+The Labs warning is not drawn over the blurred rows. "Background compaction" is
+left off: the server obeys it, this app does not read it.
+
+## Where the session's token goes
+
+- `client/src/store/keys.rs` opens a connection, asks on it who the server is and
+  sends the signed request or upgrade on that same connection. Nothing else can
+  read the token (`store::Token`).
+- A proxy that closes the connection after every answer can no longer be used:
+  the request would need a second connection, on which nothing says who answers,
+  so it fails with "The server closed the connection before anything was sent."
+- Left open: a server that copies the public id still gets the token, and plain
+  http is open to anybody on the way. https is the answer to both.
+- A video or a sound is played by the system's program from a signed address. The
+  server is checked just before; the program's own connections are not.
+- TCP keepalive ends a request on a dead connection in about a minute while it
+  waits for the answer. One that is still sending ends when the system gives up
+  retransmitting, or when its own time is over.
+- Cancelling a dictation still forgets the recording, also while it is being
+  written down. Keeping it needs a place and a button for it: not built.
 
 ## An app of an MCP server in the answer
 
@@ -2254,15 +2289,15 @@ and the app hears whether the server took it. A link opens only just after a pre
 chat both the message and the note are the side chat's. An app may ask for full screen just after
 a press in it; a question of any app, or anything of its thread or side chat that waits (a secret
 too), brings it back, as do Escape, the app's own wish to be closed and another side chat in the
-tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider window has a margin. An app with something unanswered is not closed
-to make room, and one that asks for its document again is stopped.
+tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider
+window has a margin. An app with something unanswered is not closed to make room, and one that asks for its document again is stopped.
 
 An app whose server declared `clipboardWrite` may put text on the viewer's clipboard, only just
 after a press in it (the server's page lets it only from a click, the window takes it only after a
 press the person made there).
 
 Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
-on the server, so they would be the server's devices); no reading of the clipboard; an app stops after five minutes without input (the server's limit) and when its row is
-gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
+on the server, so they would be the server's devices); no reading of the clipboard; an app stops
+after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.

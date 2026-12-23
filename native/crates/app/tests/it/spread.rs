@@ -73,6 +73,13 @@ fn refs(runtime: &mut Runtime<App>, machine: &str) {
     poll(runtime);
 }
 
+/// The project's own worktree commands are read before a start; it has none.
+fn no_commands(runtime: &mut Runtime<App>, machine: &str) {
+    let none = json!({"commands": []});
+    answer(runtime, machine, "workspace.layoutCommands", none);
+    poll(runtime);
+}
+
 fn type_words(runtime: &mut Runtime<App>, words: &str) {
     let words = words.to_owned();
     runtime.update(move |app, _| {
@@ -164,6 +171,7 @@ fn a_machine_chosen_by_hand_keeps_the_thread_and_takes_its_attachments() {
     // Nothing moves it again, and its send does not wait.
     refs(&mut runtime, "env-tower");
     send(&mut runtime);
+    no_commands(&mut runtime, "env-tower");
     assert_eq!(shown(&runtime), "Tower");
     assert_eq!(
         asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
@@ -191,6 +199,7 @@ fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
     assert_eq!(shown(&runtime), "Tower");
     assert_eq!(words(&runtime), "light the lamp");
     refs(&mut runtime, "env-tower");
+    no_commands(&mut runtime, "env-tower");
     let started = asked(&mut runtime, "env-tower", "orchestration.launchThread");
     assert_eq!(started.len(), 1, "{:?}", said(&runtime));
     assert!(

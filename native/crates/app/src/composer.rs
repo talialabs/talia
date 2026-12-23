@@ -127,7 +127,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(queue_view::view(look, main))
-        .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
+        .children(
+            (main.thread_id())
+                .filter(|_| main.editing_queued().is_none())
+                .and_then(|thread| attachments::view(look, main, thread)),
+        )
         .children(ask::panel(look, main))
         .children(notice)
         .children(dictation_view::preview(look, main))
@@ -237,18 +241,20 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Enter {
         return enter(app, event, tx);
     }
-    if !event.mods.cmd {
+    let thread = app.main().and_then(Main::thread_id).map(str::to_owned);
+    thread.is_some_and(|thread| paste(app, event, &thread))
+}
+
+/// ⌘V with a picture on the clipboard attaches it to the message of `thread`.
+pub(crate) fn paste(app: &mut App, event: &KeyEvent, thread: &str) -> bool {
+    if !event.mods.cmd || keys::letter(event) != Some('v') {
         return false;
     }
-    let pasted = match &event.key {
-        _ if keys::letter(event) == Some('v') => (app.clipboard)(),
-        _ => return false,
-    };
     // Text on the clipboard is the field's to paste.
-    let Some((picture, main)) = pasted.zip(app.main_mut()) else {
+    let Some((picture, main)) = (app.clipboard)().zip(app.main_mut()) else {
         return false;
     };
-    main.attach(picture);
+    main.attach_to(thread, picture);
     true
 }
 
