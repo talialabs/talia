@@ -32,7 +32,6 @@ const MEMORY: u64 = 768 * 1024 * 1024;
 const PROCESSOR_SECONDS: u64 = 30;
 
 /// Reads the document on standard input. What `talia` runs for [`COMMAND`].
-#[must_use]
 pub fn run(mut args: impl Iterator<Item = OsString>) -> ExitCode {
     let extension = args.next().and_then(|word| word.into_string().ok());
     let extension = extension.unwrap_or_default();
