@@ -43,6 +43,10 @@ impl Expo {
         if path == "/api" {
             return json!({ "device": "UDID-1" });
         }
+        // The session's agent-device daemon, asked to close a claim.
+        if path == "/rpc" {
+            return json!({ "result": { "ok": true } });
+        }
         let id = &body["variables"]["id"];
         let data = match body["operationName"].as_str().unwrap_or_default() {
             "T3CreateEasSimulatorSession" => {
