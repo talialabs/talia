@@ -304,7 +304,7 @@ impl Main {
     }
 
     /// Tries a host that failed again.
-    pub fn retry_device_host(&mut self, id: &str, label: &str) {
+    pub fn retry_saved_host(&mut self, id: &str, label: &str) {
         if !self.changes_devices() || !self.device_settings.retrying.insert(id.to_owned()) {
             return;
         }
