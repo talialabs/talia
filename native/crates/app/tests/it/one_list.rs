@@ -130,6 +130,17 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
     tokio.block_on(a.kill());
 }
 
+/// Waits until the server that is not shown has answered. Before that its rows are the kept copy,
+/// which is drawn like any other: a drop does nothing to them, and a settle waits in the outbox.
+fn until_beside_is_live(runtime: &mut Runtime<App>, id: &str) {
+    until(runtime, "the other server's own list", |runtime| {
+        runtime.state.machines.parked(id).is_some_and(|there| {
+            matches!(there.view.connection, Connection::Connected { .. })
+                && !there.view.shell.copied
+        })
+    });
+}
+
 /// Presses it once it takes a press: a row on its way out still answers `find`, and the one that
 /// comes back may not be there yet.
 fn press_once_live(runtime: &mut Runtime<App>, key: &str) {
@@ -153,6 +164,7 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     until(&mut runtime, "both servers' threads", |runtime| {
         open(runtime) == Some("two") && runtime.find("one/card/row-settle").is_some()
     });
+    until_beside_is_live(&mut runtime, &id_a);
     let stays = |runtime: &Runtime<App>| {
         assert_eq!(open(runtime), Some("two"));
         assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
@@ -161,8 +173,8 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
     // Its buttons.
     runtime.click("one/card/row-settle");
     // It is offered back though its server is not shown.
-    until(&mut runtime, "the offer", |runtime| {
-        runtime.find("undo-last").is_some()
+    until(&mut runtime, "the offer, and the row gone", |runtime| {
+        runtime.find("undo-last").is_some() && runtime.find("one/card").is_none()
     });
     runtime.click("undo-last");
     until(&mut runtime, "taken back by Undo", |runtime| {
@@ -601,11 +613,12 @@ fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
     let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
     let store = Store::in_home(&own.path().join("home"));
-    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
     let mut runtime = started(&store);
     until(&mut runtime, "both servers' threads", |runtime| {
         open(runtime) == Some("two") && runtime.find("one/card").is_some()
     });
+    until_beside_is_live(&mut runtime, &id_a);
     settle(&mut runtime);
     let (top, under) = if above(&runtime, "one", "two") {
         ("one", "two")
