@@ -34,9 +34,11 @@ pub(crate) fn about(item: &str, form: &Form, off: bool, look: &Look) -> Option<E
             .child(words(look, said))
             .child(row().key("access-label").child(words(look, ACCESS_NAME)))
             .child(
-                row()
-                    .key("access")
-                    .child(access_list(item, form).disabled(off).build_trigger(&look.kit)),
+                row().key("access").child(
+                    access_list(item, form)
+                        .disabled(off)
+                        .build_trigger(&look.kit),
+                ),
             )
             .child(
                 row()

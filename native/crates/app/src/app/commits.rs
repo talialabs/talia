@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
-use talia_native_client::details_card::repositories::Pinned;
 use talia_native_client::commits::editors::{self, open_payload};
 use talia_native_client::commits::{
     Confirmation, Items, Next, Progress, Run, Stacked, Status, Term, confirmation, failure_words,
     feature_branch_unavailable, needs_confirmation, refusal_words,
 };
+use talia_native_client::details_card::repositories::Pinned;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commands};
 

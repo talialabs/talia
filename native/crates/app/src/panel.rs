@@ -104,7 +104,11 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
             "openIn" => opens,
             "branch" => main.card_shows("branch"),
             "git" => git || changes.is_some(),
-            "repositories" => !main.repositories().is_empty() || main.repositories_explained(),
+            "repositories" => {
+                !main.repositories().is_empty()
+                    || main.repositories_explained()
+                    || main.offers_repositories()
+            }
             "scripts" => main.card_shows("scripts"),
             _ => true,
         })
