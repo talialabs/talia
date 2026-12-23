@@ -127,6 +127,13 @@ impl Glance {
     }
 }
 
+impl Glance {
+    /// A run of it ended well and the user has not looked since.
+    pub(crate) fn is_unseen(&self) -> bool {
+        self.unseen
+    }
+}
+
 /// How the server is reached, where it is not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Link {

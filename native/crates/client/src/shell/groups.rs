@@ -29,6 +29,12 @@ pub struct Group<'a> {
 }
 
 impl Group<'_> {
+    /// What the group is remembered by on this device.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
     /// Copies on other servers may disagree: then it is pinned.
     #[must_use]
     pub fn pinned(&self) -> bool {

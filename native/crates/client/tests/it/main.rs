@@ -2,6 +2,7 @@
 
 mod dictation;
 mod first_run;
+mod folders;
 mod forward;
 mod glance;
 mod group_drag;
