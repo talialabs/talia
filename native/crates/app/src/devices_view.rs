@@ -23,9 +23,9 @@ pub const SCREEN: &str = "device-screen";
 const RAIL: f32 = 48.0;
 const PAD: f32 = 12.0;
 
-pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>) -> El {
+pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>, can_save: bool) -> El {
     let mut layer = Vec::new();
-    let content = content(look, main, tab, &mut layer);
+    let content = content(look, main, tab, can_save, &mut layer);
     // The setup shows them inside itself.
     let updates = main.devices.service.as_ref();
     let updates = updates.filter(|service| service.onboarded && service.status != Status::Disabled);
@@ -43,7 +43,13 @@ pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>) -> El {
         .children(layer)
 }
 
-fn content(look: &Look, main: &Main, tab: Option<&DeviceTab>, layer: &mut Vec<El>) -> El {
+fn content(
+    look: &Look,
+    main: &Main,
+    tab: Option<&DeviceTab>,
+    can_save: bool,
+    layer: &mut Vec<El>,
+) -> El {
     let Some(service) = &main.devices.service else {
         return loading(look, "Devices", &[], "Finding devices…");
     };
@@ -56,7 +62,7 @@ fn content(look: &Look, main: &Main, tab: Option<&DeviceTab>, layer: &mut Vec<El
         service.device(&session.target())
     });
     if let Some(device) = open {
-        return workspace(look, main, service, device, layer);
+        return workspace(look, main, service, device, can_save, layer);
     }
     let pending = main.devices.pending.as_ref();
     let pending = pending.filter(|one| one.thread == thread);
@@ -979,6 +985,7 @@ fn workspace(
     main: &Main,
     service: &Service,
     device: &Device,
+    can_save: bool,
     layer: &mut Vec<El>,
 ) -> El {
     let host = service.host(&device.host);
@@ -1016,7 +1023,7 @@ fn workspace(
                 .w_full()
                 .min_h(0.0)
                 .child(stage(look, main, device, host, live))
-                .child(rail(look, main, device, kind, live, layer))
+                .child(rail(look, main, device, kind, live, can_save, layer))
                 .on_layout_tx(devices_tools_view::measured)
                 .children(devices_tools_view::panel(
                     look, main, service, device, layer,
@@ -1261,6 +1268,7 @@ fn rail(
     device: &Device,
     kind: HostKind,
     live: Option<&Live>,
+    can_save: bool,
     layer: &mut Vec<El>,
 ) -> El {
     let deaf = !live.is_some_and(|live| live.input);
@@ -1334,6 +1342,22 @@ fn rail(
                     main.save_device_screenshot(now);
                 }
             },
+        ));
+    }
+    let time = main.device_recording_time();
+    let seen = live.is_some_and(|live| live.size.is_some());
+    if time.is_some() || seen && can_save {
+        let (name, sign_of) = match &time {
+            Some(time) => (format!("Stop recording ({time})"), &icons::STOP),
+            None => ("Record screen".to_owned(), &icons::CIRCLE),
+        };
+        buttons.push(sign(
+            look,
+            "device:record",
+            &name,
+            sign_of,
+            false,
+            |app: &mut App, _: &mut Tx| app.toggle_device_recording(),
         ));
     }
     buttons.push(more(look, main, kind, layer));

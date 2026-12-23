@@ -176,3 +176,64 @@ fn a_recording_goes_on_while_its_page_is_off_the_screen() {
     assert_eq!(watched(&runtime), 1);
     assert!(shows(&runtime, "Stop recording"));
 }
+
+#[test]
+fn going_to_pair_another_server_ends_the_movie_and_says_where_it_is() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 90);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    let files = saved(folder.path());
+    let [file] = files.as_slice() else {
+        panic!("one file: {files:?}");
+    };
+    // The index is at the end: the file can be played.
+    let written = std::fs::read(file).expect("the movie");
+    assert!(written.windows(4).any(|four| four == b"moov"));
+}
+
+#[test]
+fn a_device_screen_is_recorded_and_saved_when_it_is_no_longer_watched() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_timed("device", || CLOCK.load(Ordering::SeqCst));
+    assert!(runtime.find("device:record").is_none());
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    runtime.click("device:record");
+    settle(&mut runtime);
+    CLOCK.fetch_add(4_000, Ordering::SeqCst);
+    runtime.update(|_, _| ());
+    runtime.frame(0.5);
+    assert!(shows(&runtime, "Stop recording (0:04)"));
+    runtime.click("device:record");
+    finished(&mut runtime, &CLOCK, "Recording saved");
+
+    // Put away while recording: there are no more pictures, and the movie is saved.
+    runtime.click("device:record");
+    settle(&mut runtime);
+    side_pane(&mut runtime);
+    for _ in 0..2_000 {
+        CLOCK.fetch_add(500, Ordering::SeqCst);
+        runtime.update(|_, _| ());
+        runtime.frame(0.5);
+        let files = saved(folder.path());
+        let whole = |file: &PathBuf| {
+            let written = std::fs::read(file).unwrap_or_default();
+            written.windows(4).any(|four| four == b"moov")
+        };
+        if files.len() == 2 && files.iter().all(whole) {
+            return;
+        }
+        std::thread::yield_now();
+    }
+    panic!("{:?}", saved(folder.path()));
+}

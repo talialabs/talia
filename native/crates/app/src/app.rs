@@ -224,6 +224,8 @@ pub struct App {
     clock: fn() -> Millis,
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
+    /// Movies ended with their server's screen, to be said.
+    recorded: Vec<browser_record::Ended>,
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
@@ -635,6 +637,7 @@ impl App {
             clock,
             window_frame: window_frame::State::new(&store),
             parting: None,
+            recorded: Vec::new(),
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
@@ -762,6 +765,7 @@ impl App {
         match opened {
             Ok(session) => self.show_machine(session, tx),
             Err(unopened) => {
+                self.end_recordings();
                 self.machines.current = None;
                 self.screen = Screen::Pairing(Box::new(Pairing {
                     phase: Phase::Unopened {
@@ -779,6 +783,7 @@ impl App {
     /// `restore` is false where a screen of this server goes over to the new one: what it holds
     /// is all that the files say.
     fn enter(&mut self, session: Session, restore: bool) {
+        self.end_recordings();
         self.machines.current = Some(session.environment_id.clone());
         self.screen = match self.connected(session, restore) {
             Ok(main) => Screen::Main(main),
@@ -1070,6 +1075,7 @@ impl App {
 /// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
+    app.end_recordings();
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.commit_typed();
@@ -1179,6 +1185,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_recordings(now);
     }
     changed |= app.follow_drops();
+    changed |= app.say_recordings();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);

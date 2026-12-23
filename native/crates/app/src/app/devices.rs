@@ -13,6 +13,7 @@ use std::sync::Arc;
 use rune::Pixels;
 use talia_native_client::Refusal;
 use talia_native_client::browser::stream::{REFUSED, Seen};
+use talia_native_client::browser_record::Tap;
 use talia_native_client::client::Action;
 use talia_native_client::devices::input::{
     self, Button, Held, Key, Protocol, Screen as Config, Touch,
@@ -77,6 +78,8 @@ pub struct Live {
     /// The screen has been told that the window is behind others.
     away: bool,
     pub picture: Pixels,
+    /// Where the pictures also go while the screen is recorded.
+    pub(super) tap: Tap,
     /// The picture's size as shown, once there is one.
     pub size: Option<(u32, u32)>,
     /// The input socket takes what is sent.
@@ -93,6 +96,13 @@ pub struct Live {
     last_home: Option<Millis>,
     /// A screenshot is being saved.
     pub saving: bool,
+}
+
+impl Live {
+    /// The socket's number.
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
 }
 
 /// Which of the tab's little menus is open.
@@ -150,10 +160,11 @@ pub struct State {
 }
 
 /// Reads a picture of the screen, turns it and hands it to the image that shows it.
-fn painter(into: Pixels) -> Paint {
+fn painter(into: Pixels, tap: Tap) -> Paint {
     Arc::new(move |picture: &[u8], turn: u16| {
         let decoded = super::conversation::decode(picture, DECODE, DECODE)?;
         let (size, rgba) = turned(decoded.size, decoded.rgba, turn);
+        tap.seen_pixels(&rgba, size);
         into.set(size.0, size.1, rgba);
         Some(size)
     })
@@ -187,9 +198,10 @@ fn turned(size: (u32, u32), rgba: Vec<u8>, turn: u16) -> ((u32, u32), Vec<u8>) {
 }
 
 /// Puts a picture of the video, turned, where it is shown.
-fn drawer(into: Pixels) -> Draw {
+fn drawer(into: Pixels, tap: Tap) -> Draw {
     std::sync::Arc::new(move |width, height, rgba, turn| {
         let (size, rgba) = turned((width, height), rgba, turn);
+        tap.seen_pixels(&rgba, size);
         into.set(size.0, size.1, rgba);
         size
     })
@@ -301,6 +313,7 @@ impl Main {
                 protocol: live.protocol,
                 number: live.number,
                 picture: live.picture.clone(),
+                tap: live.tap.clone(),
                 away: live.away,
                 size: live.size,
                 input: live.input,
@@ -330,7 +343,9 @@ impl Main {
         self.devices.watches += 1;
         let number = WATCHES + self.devices.watches;
         let picture = Pixels::new();
-        let (paint, draw) = (painter(picture.clone()), drawer(picture.clone()));
+        let tap = Tap::default();
+        let paint = painter(picture.clone(), tap.clone());
+        let draw = drawer(picture.clone(), tap.clone());
         let screen = Watched::of(target, platform, kind, paint, draw);
         let protocol = screen.protocol;
         self.act(Action::Screen { number, screen });
@@ -341,6 +356,7 @@ impl Main {
             protocol,
             number,
             picture,
+            tap,
             away: false,
             size: None,
             input: false,
