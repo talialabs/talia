@@ -2229,6 +2229,14 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
   that a server serves are not in it (the web app's own page lists them).
 
+## Settings: local environment
+
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
+  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+  server it started and starts none, also after a restart, and the pairing screen offers to turn it
+  on. A server installed with `talia service` is not the app's and keeps running. Offered only where
+  the app has a program of a server.
+
 ## Settings: this machine (Sharing & access)
 
 - `app/access_extras.rs`, `access_extras_view.rs`: the icon (`environmentIcon`, null for the one the

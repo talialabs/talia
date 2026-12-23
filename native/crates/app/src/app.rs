@@ -59,6 +59,7 @@ pub mod link_menu;
 pub mod linking;
 pub mod links;
 pub mod live_html;
+pub mod local_env;
 pub mod machines;
 pub mod many;
 pub mod mcp_frame;
@@ -208,6 +209,7 @@ pub struct App {
     pub clipboard: fn() -> Option<Picture>,
     /// The About page's own state.
     pub about: about::State,
+    pub local_env: local_env::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
@@ -595,6 +597,7 @@ impl App {
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             about: about::State::default(),
+            local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             store,
             choices_seen: 0,
