@@ -2,12 +2,13 @@
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
-use talia_native_client::tabs::{Direction, Tab};
+use talia_native_client::tabs::{Content, Direction, Tab};
 
 use crate::app::right::Surface;
+use crate::app::tabs::Name;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, drag_view, icons, sidebar};
+use crate::{composer, drag_view, icons, sidebar, terminal_view};
 
 /// The list of a new tab, which has the keyboard when it opens.
 const NEW_TAB: &str = "new-tab-list";
@@ -90,15 +91,23 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
     )
 }
 
-/// A tab. Its sign gives way to a cross under the pointer, as in the web app.
-fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
-    let name = main.tab_name(tab);
-    let sign = match name.project {
+/// What a tab shows before its title.
+pub fn sign(look: &Look, tab: &Tab, name: &Name) -> El {
+    match name.project {
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
+        _ if matches!(tab.content, Content::Surface { .. }) => {
+            icon(&icons::TERMINAL, 14.0).color(look.muted)
+        }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
         Some(project) => sidebar::badge(look, project),
         None => el(),
-    };
+    }
+}
+
+/// A tab. Its sign gives way to a cross under the pointer, as in the web app.
+fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
+    let name = main.tab_name(tab);
+    let sign = sign(look, tab, &name);
     let closes = main.can_close_tab(&tab.id);
     let hides = if closes { 0.0 } else { 1.0 };
     let id = tab.id.clone();
@@ -148,7 +157,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 .children(cross),
         )
         .child(
-            text(name.title.to_owned())
+            text(name.title.clone().into_owned())
                 .font(font)
                 .color(ink)
                 .max_w(if shown { TITLES.1 } else { TITLES.0 })
@@ -160,7 +169,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .key(format!("thread-tab:{}", tab.id))
         .role("tab")
         .focusable(true)
-        .label(name.title.to_owned())
+        .label(name.title.clone().into_owned())
         .a11y_selected(shown)
         .hover_group()
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -179,7 +188,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 format!("{project} / {}\nDouble-click to keep open", name.title)
             }
             (_, Some(project)) => format!("{project} / {}", name.title),
-            _ => name.title.to_owned(),
+            _ => name.title.clone().into_owned(),
         })
         .child(if shown { face.fill(look.panel) } else { face })
 }
@@ -189,7 +198,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
-    let [keep, close, others, right, down, column, fills] = std::array::from_fn(|_| tab.id.clone());
+    let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
     let mut menu = menu;
     if tab.is_ghost() {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
@@ -217,20 +226,20 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
             },
         ));
     }
-    // The pane it is in has the keyboard: it was pressed.
     if main.panes().len() > 1 {
-        let shown = main.tab_pane().and_then(|pane| pane.active.as_ref());
-        let filled = main.filled_place().is_some() && shown == Some(&tab.id);
+        // The menu is of any tab of the pane, and the one that fills has the keyboard.
+        let shown = main.tab_pane().and_then(|pane| pane.active.as_ref()) == Some(&tab.id);
+        let filled = shown && main.is_filled();
+        let words = if filled {
+            "Show every pane"
+        } else {
+            "Fill the window"
+        };
         menu = menu.item(
-            MenuItem::new(if filled {
-                "Show every pane"
-            } else {
-                "Fill the window"
-            })
-            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| {
-                    main.show_tab(&fills);
-                    main.toggle_fill();
+                    main.show_tab(&fill);
+                    main.fill(!filled);
                 });
             }),
         );
@@ -273,6 +282,28 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .focus_return(composer::FIELD)
         .on_close(|app: &mut App| act(app, Main::close_tab_menu));
     entries(main, menu).build_overlay(&app.look(dark).kit, layer);
+}
+
+/// A pane that shows a terminal of a thread instead of its conversation.
+pub fn held(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
+    let look = app.look(dark);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(top(app, main, dark))
+        .child(
+            col()
+                .key("panel")
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(look.panel)
+                .corners(corners(main))
+                .clip_rounded(12.0)
+                .child(terminal_view::body(app, main, dark, terminal)),
+        )
 }
 
 /// A new tab: the projects a thread can be started in (`NewTabLauncher`).
@@ -393,9 +424,15 @@ pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
     true
 }
 
+/// `mod+alt+f`: the pane with the keyboard fills the window, or every pane is shown again.
+pub fn fill(main: &mut Main, _: &mut Tx) -> bool {
+    main.fill(!main.is_filled());
+    true
+}
+
 /// `mod+w`: the tab of the panel first, as long as that is no tab of this strip, then the shown one.
 pub fn close(main: &mut Main, tx: &mut Tx) -> bool {
-    let surface = main.surface().filter(|_| main.page().is_none());
+    let surface = { main.surface() }.filter(|_| main.page().is_none() && main.held().is_none());
     if let Some(surface) = surface.map(Surface::id) {
         main.close_surface(&surface);
         return true;

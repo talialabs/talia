@@ -16,7 +16,7 @@ use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
 use crate::app::drag::{Edge, Guide, Load};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{icons, sidebar, tabs_view};
+use crate::{icons, tabs_view};
 
 /// So far a press may go before it is a drag.
 const SLOP: f32 = 6.0;
@@ -540,10 +540,7 @@ fn ghost(look: &Look, main: &Main, [x, y]: [f64; 2]) -> Option<El> {
         Load::Tabs(_, all) => all.len(),
         _ => 1,
     };
-    let sign = match name.project {
-        Some(project) => sidebar::badge(look, project),
-        None => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
-    };
+    let sign = tabs_view::sign(look, &tab, &name);
     let badge = (count > 1).then(|| {
         el().key("count")
             .px(5.0)
@@ -568,7 +565,7 @@ fn ghost(look: &Look, main: &Main, [x, y]: [f64; 2]) -> Option<El> {
             .rotate((-2.0_f32).to_radians())
             .child(sign)
             .child(
-                text(name.title.to_owned())
+                text(name.title.to_string())
                     .font(SMALL_MEDIUM)
                     .color(look.text)
                     .max_w(240.0)
@@ -616,8 +613,11 @@ fn edge(look: &Look, guide: &Guide, drawn: &mut Vec<El>) {
 }
 
 /// A command changes where the panes stand, and the keyboard follows. The keys mean nothing else,
-/// also where there is nothing to change.
+/// also where there is nothing to change. Behind a page nobody would see it.
 pub fn run(main: &mut Main, tx: &mut Tx, change: impl FnOnce(&mut Main)) -> bool {
+    if main.covers_panes() {
+        return true;
+    }
     change(main);
     tabs_view::focus(main, tx);
     true

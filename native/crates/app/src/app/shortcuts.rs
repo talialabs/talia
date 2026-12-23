@@ -24,7 +24,6 @@ use crate::app::browser::{ADDRESS, PAGE};
 use talia_native_client::tabs::Direction;
 
 use crate::app::pages::Page;
-use crate::app::right::Surface;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -124,6 +123,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.sidebar_hidden = !main.sidebar_hidden;
         true
     }),
+    ("layout.fill", Reach::List, tabs_view::fill),
     ("layout.focusDown", Reach::List, |main, tx| {
         tabs_view::go(main, tx, Direction::Down)
     }),
@@ -138,9 +138,6 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("layout.cycleColumnWidth", Reach::List, |main, tx| {
         drag_view::run(main, tx, Main::cycle_column)
-    }),
-    ("layout.fill", Reach::List, |main, tx| {
-        drag_view::run(main, tx, Main::toggle_fill)
     }),
     ("layout.focusFirstColumn", Reach::List, |main, tx| {
         drag_view::run(main, tx, |main| main.go_to_edge(false))
@@ -182,8 +179,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     // Closing asks first: it ends the shell.
     ("terminal.close", Reach::Thread, |main, _| {
-        let terminal = matches!(main.surface(), Some(Surface::Terminal(_)));
-        let open = main.surface().filter(|_| terminal).map(Surface::id);
+        let open = main.held().map(|held| held.surface.id());
         if let Some(id) = &open {
             main.close_surface(id);
         }
@@ -191,14 +187,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
-        if let Some(Surface::Terminal(id)) = main.surface() {
-            tx.focus(terminal_view::key(id), false);
-        }
+        composer::focus(main, tx);
         true
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
-        if let Some(terminal) = main.toggle_terminal() {
-            tx.focus(terminal_view::key(&terminal), false);
+        if main.toggle_terminal() {
+            composer::focus(main, tx);
         }
         true
     }),
@@ -431,6 +425,11 @@ impl Main {
                     composer::focus(self, tx);
                 }
                 went
+            }
+            // In a terminal's pane they are for its thread's conversation, but for its own.
+            _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
+                let pane = self.panel_pane();
+                self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),
         }

@@ -18,6 +18,7 @@ mod calls;
 mod changes;
 mod code_blocks;
 mod commits;
+mod companions;
 mod conversation;
 mod covered;
 mod day;

@@ -16,7 +16,7 @@ mod saved;
 mod size;
 
 pub use drop::{Dragged, Drop, Edge, Frame, PaneFrame, under};
-pub use kept::{Closed, ClosedTabs};
+pub use kept::{Closed, ClosedTabs, PutAway};
 pub use picked::Picked;
 pub use place::{Destination, NewTabAt, Open, Placement, Position};
 pub use size::{Companion, NoRoom, READABLE, Rect, Room, Slot, Slots, companion_share};
@@ -297,7 +297,8 @@ impl At {
         self.is_same_column(other) && self.pane == other.pane
     }
 
-    fn is_same_column(self, other: Self) -> bool {
+    #[must_use]
+    pub fn is_same_column(self, other: Self) -> bool {
         self.workspace == other.workspace && self.column == other.column
     }
 }
