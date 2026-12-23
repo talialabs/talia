@@ -3362,3 +3362,14 @@ changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titl
 read again on the next connection. Sent before the folder of a project of several was read, the new
 worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
 `worktreeLaunchWithoutBaseRef`).
+
+## Workflow runs on an issue and a pull request, a widget's line, old threads brought over
+
+- `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
+  page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
+  upstream's phone app only.
+- `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app
+  says it of its primary server; here each server's notice is on that server's screen.
+
+Tried with the scripted server only.
