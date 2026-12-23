@@ -136,6 +136,7 @@ pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
 pub mod starts;
+pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;

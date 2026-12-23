@@ -230,6 +230,15 @@ pub fn settings(app: &mut App, dark: bool) {
     }
 }
 
+/// The same page with cleanup on, which shows its instructions and its cue.
+pub(crate) fn cleanup(app: &mut App, dark: bool) {
+    settings(app, dark);
+    app.choose_voice_device(VoiceDevice::switch_cleanup);
+    if let Some(main) = app.main_mut() {
+        usage_scenes::session(main);
+    }
+}
+
 pub fn consent(app: &mut App, dark: bool) {
     settings(app, dark);
     if let Some(main) = app.main_mut() {
