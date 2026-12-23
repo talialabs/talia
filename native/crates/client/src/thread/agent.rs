@@ -105,6 +105,7 @@ pub struct Record {
     pub model: Option<String>,
     pub executed_model: Option<String>,
     pub model_selection: Option<ModelSelection>,
+    pub provider_instance_id: Option<String>,
     pub thread_id: String,
     pub run_id: Option<String>,
     pub origin: String,

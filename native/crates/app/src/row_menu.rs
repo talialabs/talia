@@ -99,6 +99,12 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
             .key(format!("{KEY}-{action:?}"))
             // Once is enough.
             .aria_disabled(!enabled || action == RowAction::Delete && main.is_deleting(&row.id));
+        if main.session_denies_operate()
+            && talia_native_client::thread_menu::row_requires_operate(action)
+        {
+            menu = menu.item(crate::thread_menu_view::denied(item));
+            continue;
+        }
         let list = match action {
             RowAction::Snooze => {
                 let times = { open.presets.iter() }

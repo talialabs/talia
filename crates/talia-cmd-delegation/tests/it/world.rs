@@ -231,6 +231,15 @@ impl World {
         self.start(Phase::StartWorkers).await;
     }
 
+    /// Starts the reactors and workers, as the server does.
+    pub async fn start_engine(&self) {
+        for (_, feature, hook) in &self.app.start {
+            if *feature == "engine" {
+                hook(Default::default()).await.unwrap();
+            }
+        }
+    }
+
     /// What this crate does in one phase of the server's start.
     pub async fn start(&self, phase: Phase) {
         for (at, feature, hook) in &self.app.start {

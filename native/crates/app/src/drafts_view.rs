@@ -40,6 +40,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
     let project = { main.view.shell.projects.iter() }
         .find(|one| one.id == draft.project)
         .map_or("", |one| one.title.as_str());
+    let sign = crate::project_setup_view::icon::of(look, main, &draft.project, 16.0);
     let (fill, hover) = if draft.open {
         (look.card, look.card)
     } else {
@@ -50,7 +51,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(sidebar::badge(look, project))
+        .child(sign)
         .child(
             text(project)
                 .font(TINY)
@@ -199,7 +200,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .on_select(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.close_draft_row_menu();
-                    main.edit_project(&project);
+                    main.set_up_project(&project);
                 }
             });
         menu = menu.item(item);

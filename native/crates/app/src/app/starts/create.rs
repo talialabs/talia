@@ -363,7 +363,8 @@ impl Main {
         let settings = &self.server_config().value()["settings"];
         let base = settings["addProjectBaseDirectory"].as_str();
         let base = base.map(str::to_owned);
-        let path = folders::destination(base.as_deref(), &found.name);
-        self.open_destination(found.clone_url(host), base, &path);
+        let url = found.clone_url(host);
+        let path = folders::destination(base.as_deref(), url, &found.name, self.host_folders());
+        self.open_destination(url, base, &path);
     }
 }

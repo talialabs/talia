@@ -232,10 +232,9 @@ impl Worker {
         };
         let thread = opened.fold.id().to_owned();
         self.publish_thread(&thread);
-        let (session, pages) = (self.session.clone(), link.pages.clone());
-        let trust = self.trust.clone();
+        let (keys, pages) = (self.gate.keys(), link.pages.clone());
         tokio::spawn(async move {
-            let page = http::history(&session, &trust, &thread, &cursor).await;
+            let page = http::history(&keys, &thread, &cursor).await;
             // The socket ended meanwhile.
             let _ = pages.send(Page {
                 thread,

@@ -240,6 +240,8 @@ pub struct Usage {
     pub snapshot: Value,
     /// [`Published::readings`]
     pub readings: Vec<(Limits, bool)>,
+    /// [`ProviderStatus::workspace_usage`] of the whole reading.
+    pub workspace: Option<Value>,
     /// `isAwaitingFirstCheck`
     pub awaiting_first_check: bool,
 }
@@ -817,9 +819,16 @@ impl Providers {
             let usage = lock(&slot.usage);
             let awaits = matches!(*slot.answers, Answers::Status(_) | Answers::Named(_))
                 && slot.checks.load(Ordering::Acquire) == 0;
+            let readings = usage.readings(slot.instance.driver());
+            let whole = readings.iter().find(|(_, partial)| !partial);
+            let whole = whole.and_then(|(limits, _)| serde_json::to_value(limits).ok());
+            let workspace = whole
+                .zip(slot.status())
+                .and_then(|(whole, status)| status.workspace_usage(&whole));
             Usage {
                 snapshot: slot.shown(),
-                readings: usage.readings(slot.instance.driver()),
+                readings,
+                workspace,
                 awaiting_first_check: awaits,
             }
         };
@@ -1017,6 +1026,25 @@ impl Providers {
         }
     }
 
+    /// Has the driver of `instance` do what follows an update of its program,
+    /// before the check that verifies it.
+    pub(crate) async fn after_update(&self, instance: &str) {
+        let slots = self.slots();
+        let slot = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance);
+        let Some(slot) = slot else {
+            return;
+        };
+        let status = match &*slot.answers {
+            Answers::Named(held) => self.hydrated(slot, held).await,
+            _ => slot.status(),
+        };
+        if let Some(status) = status {
+            status.after_update().await;
+        }
+    }
+
     /// Publishes what `instance` has to add to its entry, without a check.
     pub fn restate(&self, instance: &str) {
         let slots = self.slots();
@@ -1029,7 +1057,17 @@ impl Providers {
         let Some(status) = slot.status() else {
             return;
         };
-        if restated(&*status, &mut lock(&slot.snapshot)) {
+        let changed = {
+            let mut snapshot = lock(&slot.snapshot);
+            let models = snapshot["models"].clone();
+            let changed = restated(&*status, &mut snapshot);
+            // Folders were compared with the older list (`mergeProviderSnapshot`).
+            if changed && snapshot["models"] != models {
+                lock(&slot.folders).expire();
+            }
+            changed
+        };
+        if changed {
             self.changed();
         }
     }

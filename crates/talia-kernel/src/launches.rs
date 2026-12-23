@@ -154,6 +154,9 @@ pub struct InstanceUsage {
     /// The last whole reading, if there was one, then what turns reported
     /// since, one for each time they did. Empty without `snapshot.usage_limits`.
     pub readings: Vec<UsageReading>,
+    /// What a Console workspace told beside the whole reading when the shown
+    /// windows are those of a key of its own (`workspaceUsage`). Not published.
+    pub workspace: Option<ServerProvidersItemUsageLimits>,
     pub awaiting_first_check: bool,
 }
 
@@ -175,6 +178,7 @@ impl InstanceUsage {
         });
         Self {
             readings: readings.into_iter().collect(),
+            workspace: None,
             snapshot,
             awaiting_first_check: false,
         }

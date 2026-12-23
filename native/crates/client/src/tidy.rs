@@ -44,10 +44,8 @@ impl Store {
     /// The width the user last dragged the list to.
     #[must_use]
     pub fn list_width(&self) -> Option<f32> {
-        let kept = std::fs::read_to_string(self.folder().join(FILE)).ok()?;
-        let kept: Value = serde_json::from_str(&kept).ok()?;
         #[expect(clippy::cast_possible_truncation, reason = "a width in points")]
-        let width = kept["width"].as_f64()? as f32;
+        let width = self.list_file()["width"].as_f64()? as f32;
         width.is_finite().then(|| width.max(LEAST_WIDTH))
     }
 
@@ -57,15 +55,66 @@ impl Store {
     ///
     /// When the file cannot be written.
     pub fn keep_list_width(&self, width: Option<f32>) -> io::Result<()> {
+        self.keep_in_list("width", width.map(|width| json!(width)))
+    }
+
+    /// The servers whose threads the list leaves out, by environment
+    /// (`sidebarExcludedEnvironmentIds`).
+    #[must_use]
+    pub fn hidden_servers(&self) -> Vec<String> {
+        let kept = self.list_file();
+        let ids = kept["hidden"].as_array().into_iter().flatten();
+        ids.filter_map(|id| id.as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn keep_hidden_servers(&self, hidden: &[String]) -> io::Result<()> {
+        let hidden = (!hidden.is_empty()).then(|| json!(hidden));
+        self.keep_in_list("hidden", hidden)
+    }
+
+    /// What is kept of the list; nothing where there is no file or it cannot be read.
+    fn list_file(&self) -> Value {
+        let kept = std::fs::read_to_string(self.folder().join(FILE)).ok();
+        let kept = kept.and_then(|kept| serde_json::from_str(&kept).ok());
+        kept.unwrap_or_default()
+    }
+
+    /// Writes one of the things kept of the list and leaves the others. `None` forgets it.
+    fn keep_in_list(&self, key: &str, value: Option<Value>) -> io::Result<()> {
+        let mut kept = self.list_file().as_object().cloned().unwrap_or_default();
+        match value {
+            Some(value) => {
+                kept.insert(key.to_owned(), value);
+            }
+            None => {
+                kept.remove(key);
+            }
+        }
         let file = self.folder().join(FILE);
-        let Some(width) = width else {
+        if kept.is_empty() {
             return match std::fs::remove_file(file) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
                 _ => Ok(()),
             };
-        };
+        }
         std::fs::create_dir_all(self.folder())?;
-        std::fs::write(file, talia_json::stringify(&json!({"width": width})))
+        std::fs::write(file, talia_json::stringify(&Value::Object(kept)))
+    }
+}
+
+/// What the line that opens the filter by machine says. `shown`: the names of those of `all` whose
+/// threads are listed.
+#[must_use]
+pub fn machines_label(all: usize, shown: &[&str]) -> String {
+    match shown {
+        _ if shown.len() == all => "All environments".to_owned(),
+        [] => "No environments".to_owned(),
+        [one] => (*one).to_owned(),
+        _ => format!("{} environments", shown.len()),
     }
 }
 
@@ -367,6 +416,8 @@ pub enum End {
     Unknown(Part, String),
     /// It was not asked of the server: the thread is there, and the list no longer draws it.
     Skipped(Part),
+    /// The title asked for was not changed: the one it has already fits.
+    Kept,
 }
 
 /// What became of several calls that are told together, on one server or several.
@@ -376,6 +427,7 @@ pub struct Tally {
     pub names_servers: bool,
     asked: usize,
     open: usize,
+    kept: usize,
     failed: Vec<(Part, String)>,
     unknown: Vec<(Part, String)>,
     skipped: Vec<(Part, String)>,
@@ -415,6 +467,7 @@ impl Tally {
     pub fn end(&mut self, end: End) -> bool {
         match end {
             End::Done => {}
+            End::Kept => self.kept += 1,
             End::Failed(part, why) => self.failed.push((part, why)),
             End::Unknown(part, why) => self.unknown.push((part, why)),
             End::Skipped(part) => {
@@ -424,6 +477,27 @@ impl Tally {
         }
         self.open = self.open.saturating_sub(1);
         self.open == 0
+    }
+
+    /// What is said of new titles that were not needed, when none failed (`titleRegenerationToast`).
+    #[must_use]
+    pub fn kept_told(&self) -> Option<(String, String)> {
+        let (kept, asked) = (self.kept, self.asked);
+        if kept == 0 || !self.failed.is_empty() {
+            return None;
+        }
+        let (title, text) = if asked == 1 {
+            ("Title kept", "The current title already fits this thread.")
+        } else if kept == asked {
+            (
+                "Titles kept",
+                "The current titles already fit these threads.",
+            )
+        } else {
+            let title = format!("Kept {kept} of {asked} titles");
+            return Some((title, "Those titles already fit their threads.".to_owned()));
+        };
+        Some((title.to_owned(), text.to_owned()))
     }
 
     /// The titles and words of what is to be told of `action`, when something did not go as asked.
@@ -461,6 +535,25 @@ impl Tally {
             _ => {}
         }
         all
+    }
+}
+
+/// What is asked before a thread is taken out of the pinned ones (`confirmAndUnpinThread`):
+/// `title` of one, or the `count` of several.
+#[must_use]
+pub fn unpin_question(title: &str, count: Option<usize>) -> (String, &'static str) {
+    match count {
+        None => (
+            format!("Unpin thread \"{title}\"?"),
+            "This will move the thread out of your pinned section.",
+        ),
+        Some(count) => {
+            let threads = if count == 1 { "thread" } else { "threads" };
+            (
+                format!("Unpin {count} {threads}?"),
+                "This will move these threads out of your pinned section.",
+            )
+        }
     }
 }
 
@@ -588,6 +681,27 @@ mod tests {
         );
         assert_eq!(delete[1].1, "\"Buoys\": The connection was lost.");
         assert!(tally.told(Several::Settle).is_empty());
+    }
+
+    #[test]
+    fn the_filter_by_machine_says_what_it_lists() {
+        assert_eq!(machines_label(2, &["Quay", "Pier"]), "All environments");
+        assert_eq!(machines_label(2, &[]), "No environments");
+        assert_eq!(machines_label(2, &["Pier"]), "Pier");
+        assert_eq!(machines_label(3, &["Quay", "Pier"]), "2 environments");
+    }
+
+    #[test]
+    fn what_is_kept_of_the_list_stays_beside_what_else_is_kept() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::in_home(folder.path());
+        store.keep_list_width(Some(300.0)).expect("kept");
+        store.keep_hidden_servers(&["a".to_owned()]).expect("kept");
+        assert_eq!(store.list_width(), Some(300.0));
+        store.keep_list_width(None).expect("forgotten");
+        assert_eq!(store.hidden_servers(), ["a"]);
+        store.keep_hidden_servers(&[]).expect("forgotten");
+        assert!(store.hidden_servers().is_empty());
     }
 
     #[test]

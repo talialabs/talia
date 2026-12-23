@@ -1,0 +1,201 @@
+[
+ {
+  "name": "a project of a workspace",
+  "repository": "acme/made",
+  "visibility": "private",
+  "published": {
+   "ok": {
+    "nameWithOwner": "acme/made",
+    "url": "https://bitbucket.org/acme/made.git",
+    "sshUrl": "git@bitbucket.org:acme/made.git"
+   }
+  },
+  "asked": [
+   {
+    "method": "POST",
+    "path": "/repositories/acme/made",
+    "body": {
+     "scm": "git",
+     "is_private": true
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "full_name": "acme/made",
+      "links": {
+       "html": {
+        "href": "https://bitbucket.org/acme/made"
+       },
+       "clone": [
+        {
+         "name": "https",
+         "href": "https://bitbucket.org/acme/made.git"
+        },
+        {
+         "name": "ssh",
+         "href": "git@bitbucket.org:acme/made.git"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "public, written as a path with .git",
+  "repository": " team space/acme/made.git ",
+  "visibility": "public",
+  "published": {
+   "ok": {
+    "nameWithOwner": "acme/made",
+    "url": "https://bitbucket.org/acme/made.git",
+    "sshUrl": "git@bitbucket.org:acme/made.git"
+   }
+  },
+  "asked": [
+   {
+    "method": "POST",
+    "path": "/repositories/acme/made",
+    "body": {
+     "scm": "git",
+     "is_private": false
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "full_name": "acme/made",
+      "links": {
+       "html": {
+        "href": "https://bitbucket.org/acme/made"
+       },
+       "clone": [
+        {
+         "name": "https",
+         "href": "https://bitbucket.org/acme/made.git"
+        },
+        {
+         "name": "ssh",
+         "href": "git@bitbucket.org:acme/made.git"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "no workspace",
+  "repository": "made",
+  "visibility": "private",
+  "published": {
+   "refused": "Bitbucket repositories must be specified as workspace/repository."
+  },
+  "asked": []
+ },
+ {
+  "name": "the name is taken",
+  "repository": "acme/made",
+  "visibility": "private",
+  "status": 400,
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "method": "POST",
+    "path": "/repositories/acme/made",
+    "body": {
+     "scm": "git",
+     "is_private": true
+    },
+    "reply": {
+     "status": 400,
+     "body": {
+      "error": {
+       "message": "no"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the token is refused",
+  "repository": "acme/made",
+  "visibility": "private",
+  "status": 401,
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "method": "POST",
+    "path": "/repositories/acme/made",
+    "body": {
+     "scm": "git",
+     "is_private": true
+    },
+    "reply": {
+     "status": 401,
+     "body": {
+      "error": {
+       "message": "no"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the server fails",
+  "repository": "acme/made",
+  "visibility": "private",
+  "status": 500,
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "method": "POST",
+    "path": "/repositories/acme/made",
+    "body": {
+     "scm": "git",
+     "is_private": true
+    },
+    "reply": {
+     "status": 500,
+     "body": {
+      "error": {
+       "message": "no"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an answer that cannot be read",
+  "repository": "acme/made",
+  "visibility": "private",
+  "text": "<html>",
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "method": "POST",
+    "path": "/repositories/acme/made",
+    "body": {
+     "scm": "git",
+     "is_private": true
+    },
+    "reply": {
+     "status": 200,
+     "text": "<html>"
+    }
+   }
+  ]
+ }
+]

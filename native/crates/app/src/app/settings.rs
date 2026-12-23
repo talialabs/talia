@@ -42,7 +42,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[Page::Projects];
+const NOT_BUILT: &[Page] = &[];
 
 impl Page {
     /// The page's name in an element's key.
@@ -126,6 +126,9 @@ pub enum Choice {
     Scope,
     /// A select of the settings' table, by the setting's id.
     Setting(&'static str),
+    /// The two selects of a row of the snooze choices, by the row.
+    SnoozeWhen(u64),
+    SnoozeUnit(u64),
 }
 
 /// A thread counts as recent for this long, when a provider to switch to is chosen.
@@ -216,9 +219,13 @@ impl Main {
         self.usage_settings_opened();
         self.links_opened();
         self.close_menu();
+        self.snooze_options.settle();
         self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
+        if matches!(page, Page::Providers | Page::SourceControl) {
+            self.read_secret_rights();
+        }
         if page == Page::Voice {
             self.ask_voice_again();
             self.confirm_reader(None);
@@ -236,6 +243,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
@@ -411,6 +419,7 @@ impl Main {
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();
+            self.reseed_forge_source();
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();

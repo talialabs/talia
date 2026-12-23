@@ -14,6 +14,21 @@ const TALIAS = /^\/api\/session\/[^/]+\/inbox$/;
 /** The keys whose values differ between servers. */
 const OWN = new Set(["url", "Authorization", "value", "config"]);
 
+/** The user's servers are added and removed together, so they arrive in any order. */
+const USERS = /^\/api\/experimental\/mcp\/t3u-/;
+function sortTogether(entries) {
+  for (let start = 0; start < entries.length; start += 1) {
+    let end = start;
+    while (USERS.test(entries[end]?.path ?? "") && entries[end].method === entries[start].method) end += 1;
+    if (end - start > 1) {
+      const together = entries.slice(start, end).sort((a, b) => a.path.localeCompare(b.path));
+      entries.splice(start, end - start, ...together);
+      start = end - 1;
+    }
+  }
+  return entries;
+}
+
 /** `value` with its keys in order: a server writes a query's in its own. */
 function ordered(value) {
   if (typeof value !== "object" || value === null) return value;
@@ -45,6 +60,6 @@ export function recordOpencode2(t) {
     // The instructions and T3's own server carry what is one server's own.
     else asked.push(/\/(mcp|instructions)\//.test(entry.path ?? "") ? redacted(entry) : entry);
   }
-  t.record("what opencode was asked", asked);
+  t.record("what opencode was asked", sortTogether(asked));
   t.record("what opencode was read", [...reads].sort().map((line) => JSON.parse(line)));
 }

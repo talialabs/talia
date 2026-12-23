@@ -541,15 +541,34 @@ impl Main {
         self.tools.editor = Some(Box::new(Editor::new(session, mode, form, enabled)));
     }
 
+    /// Why the managed policy keeps the setting at `path` as it is.
+    #[must_use]
+    pub fn mcp_managed(&self, path: &str) -> Option<String> {
+        tools::managed(self.server_config().value(), path)
+    }
+
+    /// Why the managed policy forbids a new server.
+    #[must_use]
+    pub fn mcp_add_managed(&self) -> Option<String> {
+        tools::managed_adding(self.server_config().value())
+    }
+
+    fn server_managed(&self, name: &str) -> bool {
+        self.mcp_managed(&format!("mcpServers.{name}")).is_some()
+    }
+
     /// "Add server". Not before the settings say which names are taken.
     pub fn add_mcp_server(&mut self) {
-        if !self.server_config().loaded() {
+        if !self.server_config().loaded() || self.mcp_add_managed().is_some() {
             return;
         }
         self.open_editor(Mode::Add, tools::form("", None), true);
     }
 
     pub fn edit_mcp_server(&mut self, name: &str) {
+        if self.server_managed(name) {
+            return;
+        }
         let configs = tools::configs(self.server_config().settings());
         let Some(config) = configs.get(name) else {
             return;
@@ -565,7 +584,7 @@ impl Main {
     /// "Add" of a server found in an agent: the dialog, filled with what the agent has. Nothing is
     /// added until it is saved.
     pub fn take_agent_server(&mut self, at: usize) {
-        if !self.server_config().loaded() {
+        if !self.server_config().loaded() || self.mcp_add_managed().is_some() {
             return;
         }
         let taken = self.server_names();
@@ -792,6 +811,9 @@ impl Main {
 
     /// "Turn on" and "Turn off" of a server of the list.
     pub fn switch_mcp_server(&mut self, name: &str, on: bool) {
+        if self.server_managed(name) {
+            return;
+        }
         let configs = tools::configs(self.server_config().settings());
         if let Some(config) = configs.get(name) {
             self.change_tools(tools::switch(name, config, on));
@@ -800,6 +822,9 @@ impl Main {
 
     /// "Turn on" of a server an agent configures itself.
     pub fn switch_agent_server_on(&mut self, name: &str) {
+        if self.mcp_managed("disabledAgentMcpServers").is_some() {
+            return;
+        }
         self.change_tools(tools::switch_agent(name, true));
     }
 
@@ -834,6 +859,9 @@ impl Main {
 
     /// The bin of a row: asks first.
     pub fn ask_remove_mcp_server(&mut self, name: &str) {
+        if self.server_managed(name) {
+            return;
+        }
         let configs = tools::configs(self.server_config().settings());
         let Some(config) = configs.get(name) else {
             return;

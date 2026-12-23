@@ -158,6 +158,31 @@ fn the_turns_are_stepped_through_and_the_overview_jumps() {
 }
 
 #[test]
+fn find_opens_a_long_message_and_an_answered_question_where_its_hit_is() {
+    let mut runtime = scene("thread-find-folded");
+    let labelled = |runtime: &Runtime<App>, label: &str| {
+        (runtime.elements().into_iter()).any(|one| one.label.as_deref() == Some(label))
+    };
+    assert!(labelled(&runtime, "Show full message"));
+    assert!(!there(&runtime, "asked"), "folded under its turn");
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "lantern");
+    rest(&mut runtime);
+    let listed = [("ask", 0, 1), ("asked", 1, 2)];
+    let number = finds(&runtime)[0].0;
+    answer(&mut runtime, number, Ok(found(3, 0, "ask", &listed)));
+    assert!(labelled(&runtime, "Show less"), "the message is whole");
+    assert!(there(&runtime, "thread-find-hit"));
+    press(&mut runtime, "thread-find-next");
+    assert!(there(&runtime, "asked"));
+    assert!(
+        there(&runtime, "thread-find-hit"),
+        "the card shows its answers"
+    );
+}
+
+#[test]
 fn find_asks_once_the_field_rests_and_steps_through_the_hits() {
     let mut runtime = scene("turns");
     runtime.key(command('f'));
@@ -412,4 +437,29 @@ fn beside_another_pane_each_keeps_its_own_place_and_find() {
     let button = path(&runtime, left, "to-end").expect("the way to the end on the left");
     assert!(button.rect[2] > 0.0, "{:?}", button.rect);
     assert!(path(&runtime, right, "to-end").is_none());
+}
+
+#[test]
+fn find_shows_the_whole_script_of_a_workflows_thread_where_its_hit_is() {
+    let mut runtime = scene("workflows-opening");
+    let labelled = |runtime: &Runtime<App>, label: &str| {
+        (runtime.elements().into_iter()).any(|one| one.label.as_deref() == Some(label))
+    };
+    assert!(labelled(&runtime, "Show full script"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+    });
+    let id = {
+        let thread = main_of(&runtime).thread().expect("the thread");
+        thread.items[0].message.clone().expect("the message")
+    };
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "judge");
+    rest(&mut runtime);
+    let number = finds(&runtime)[0].0;
+    let listed = [(id.as_str(), 0, 1)];
+    answer(&mut runtime, number, Ok(found(1, 0, &id, &listed)));
+    assert!(labelled(&runtime, "Show less"), "the script is whole");
 }
