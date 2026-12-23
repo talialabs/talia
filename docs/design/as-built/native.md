@@ -3732,9 +3732,14 @@ done: the web app shows such a server's own picture where it sends one; here it 
 
 As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
 a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`). The rows are those of
-the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
-so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
-row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+the panel "Subagents" (`Main::subagent_lines`), the threads of the list whose parent is this one, and,
+as the web app has them and its panel does not, a record's child that is in neither (archived, or at
+rest and left out) and the archived threads under this one. The archive is read where a subagent or a
+relative is not in the list: once for a connection and for each time a thread leaves the list.
+A row of one that the thread has a record of has the hover card of `SubagentTooltipContent`; it is the
+glance card's machine with a part of its own, and comes after 200 ms of a resting pointer or of the
+keyboard's focus. "Close right panel" puts the whole panel away and keeps its tabs. Unlike the web app:
+the card has no fast-mode sign, and names a branch or folder in one line with no middle cut.
 
 ## A long refusal stays on its dialog (226)
 
@@ -3766,12 +3771,3 @@ twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_
 - Open or closed is a pane's, by plan, and another thread starts closed.
 - Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
   enter the rule for a run that a usage limit stopped.
-
-the panel "Subagents" (`Main::subagent_lines`), the threads of the list whose parent is this one, and,
-as the web app has them and its panel does not, a record's child that is in neither (archived, or at
-rest and left out) and the archived threads under this one. The archive is read where a subagent or a
-relative is not in the list: once for a connection and for each time a thread leaves the list.
-A row of one that the thread has a record of has the hover card of `SubagentTooltipContent`; it is the
-glance card's machine with a part of its own, and comes after 200 ms of a resting pointer or of the
-keyboard's focus. "Close right panel" puts the whole panel away and keeps its tabs. Unlike the web app:
-the card has no fast-mode sign, and names a branch or folder in one line with no middle cut.
