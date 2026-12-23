@@ -256,3 +256,25 @@ fn a_new_threads_projects_are_not_cut_off_in_a_low_window() {
         list.rect
     );
 }
+
+/// The lists of `@`, `/` and `$` are no wider than the message field's box, as on the web page: in a
+/// narrow pane nothing of a row is cut off at the pane's side.
+#[test]
+fn the_fields_lists_are_no_wider_than_the_field() {
+    for name in ["at", "files", "commands", "skills"] {
+        let runtime = crate::scene_in(name, (640.0, 640.0), || scenes::NOW);
+        let all = runtime.elements();
+        let of = |end: &str| all.iter().find(|one| one.path.ends_with(end));
+        let written = all
+            .iter()
+            .find(|one| {
+                let last = one.path.rsplit('/').next().unwrap_or_default();
+                last.starts_with("written:")
+            })
+            .expect("the field's box");
+        let list = of("/suggestions").expect("the list");
+        let [x, _, w, _] = written.rect;
+        let [a, _, c, _] = list.rect;
+        assert!(a >= x - 0.5 && a + c <= x + w + 0.5, "{name}: {:?} {:?}", written.rect, list.rect);
+    }
+}
