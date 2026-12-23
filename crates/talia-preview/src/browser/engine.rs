@@ -261,13 +261,8 @@ impl Tab {
         Ok(result["objectId"].as_str().map(str::to_owned))
     }
 
-    /// What an expression is worth in a world of its own in a frame of the
-    /// tab's own session.
-    pub(crate) async fn read_in(&self, context: i64, expression: &str) -> Result<Value, CdpError> {
-        self.read_at(&self.session, context, expression).await
-    }
-
-    /// `read_in`, of a world in any of the tab's sessions.
+    /// What an expression is worth in a world of its own in a frame of one of
+    /// the tab's sessions.
     pub(crate) async fn read_at(
         &self,
         session: &str,

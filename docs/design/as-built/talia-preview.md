@@ -78,6 +78,7 @@ with no site isolation flag, nor do we), where the tab's session reaches it. A f
 when its answer asks for that (`Origin-Agent-Cluster: ?1`, as sign-in pages send it), which is
 also how the tests get one. `browser/frames.rs` has the browser attach a session to each, nested
 ones too, holds it until it is set up, and forgets it when the frame leaves that process.
+Its file picker, the person's and the agent's, and copy and cut in it work as in the page.
 
 - A snapshot reads each frame's tree and its hidden values in one world, so both are of the same
   document. A frame whose content would be in the tree without its hidden values having been read
@@ -215,10 +216,6 @@ opens even when the filter attaches no pages: pages are attached too, only to be
 
 Not built:
 
-- A file picker of a frame of another site that Chromium runs in a process of its own: a click
-  on it does nothing.
-- Copying from such a frame: copy and cut reach the person's clipboard from the other frames
-  (upstream gives each such frame a session).
 - Drawing an agent's page, as upstream: WebRTC is taken away only in frames of the page's own
   process. A frame of another site still has `RTCPeerConnection`; its UDP is shut off, but the
   names of ICE servers can be looked up outside the proxy.
