@@ -80,6 +80,8 @@ pub struct State {
     summaries: HashMap<String, TextEdit>,
     /// Pages whose summary may already be posted as a note.
     doubted: HashSet<String>,
+    /// The comments and replies that went out and were not heard of.
+    maybe: HashSet<(String, Slot)>,
     /// Comments on lines that wait for the review, by page.
     pub(super) held: HashMap<String, Vec<Held>>,
     /// The page whose "close with comment" was pressed once, the words it was pressed for, and
@@ -125,6 +127,7 @@ impl State {
         self.summaries = old.summaries;
         self.held = old.held;
         self.doubted = old.doubted;
+        self.maybe = old.maybe;
         self.replies = old.replies;
         self.rewrites = old.rewrites;
         self.editing = old.editing;
@@ -155,6 +158,8 @@ struct Write {
     partly: Option<Vec<String>>,
     /// The summary was first doubted by this send.
     doubts_summary: bool,
+    /// Its words were noted as gone out: they stay so until something is heard of them.
+    marked: bool,
     /// When it was pressed, where the host is read before the words go.
     pressed: Option<Millis>,
 }
@@ -190,6 +195,13 @@ impl Main {
             if !draft.comments.is_empty() {
                 let held = draft.comments.clone();
                 self.pull_talk.held.insert(page.clone(), held);
+            }
+            if draft.text_unsure {
+                self.pull_talk.maybe.insert((page.clone(), Slot::Composer));
+            }
+            for thread in &draft.replies_unsure {
+                let slot = Slot::Thread(thread.clone());
+                self.pull_talk.maybe.insert((page.clone(), slot));
             }
             for (thread, words_of) in &draft.replies {
                 let at = (page.clone(), thread.clone());
@@ -265,6 +277,10 @@ impl Main {
             if !reply.text.trim().is_empty() {
                 let draft = drafts.entry(page.clone()).or_default();
                 draft.replies.insert(thread.clone(), reply.text.clone());
+                let at = (page.clone(), Slot::Thread(thread.clone()));
+                if held.maybe.contains(&at) {
+                    draft.replies_unsure.insert(thread.clone());
+                }
                 if held.replying.get(page) == Some(thread) {
                     draft.replying = Some(thread.clone());
                 }
@@ -292,7 +308,16 @@ impl Main {
             draft.mode = held.modes.get(page).map(|mode| (*mode).to_owned());
             let summary = draft.summary.as_deref().unwrap_or_default();
             draft.summary_unsure = !summary.is_empty() && held.doubted.contains(page);
+            let at = (page.clone(), Slot::Composer);
+            draft.text_unsure = !draft.text.is_empty() && held.maybe.contains(&at);
         }
+        // Words that were taken back doubt nothing that is typed after them.
+        held.maybe.retain(|(page, slot)| {
+            drafts.get(page).is_some_and(|draft| match slot {
+                Slot::Composer => draft.text_unsure,
+                Slot::Thread(thread) => draft.replies_unsure.contains(thread),
+            })
+        });
         if drafts == held.kept {
             return false;
         }
@@ -454,10 +479,12 @@ impl Main {
         }
         let kind = detail.provider.clone();
         let failed = "Could not post the comment";
-        let Some(write) = self.talk_start(Slot::Composer, failed, "The host refused the comment.")
+        let Some(mut write) =
+            self.talk_start(Slot::Composer, failed, "The host refused the comment.")
         else {
             return;
         };
+        self.note_going_out(&mut write);
         let mut payload = write.shown.payload.clone();
         payload["body"] = body.trim().into();
         let call = Call::change(COMMENT, payload).within(WITHIN);
@@ -466,6 +493,7 @@ impl Main {
             if main.pull_talk.sending.get(&at) != Some(&write.number) {
                 return;
             }
+            main.note_heard(&write, &answer);
             if let Err(refusal) = answer {
                 main.pull_talk.sending.remove(&at);
                 main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
@@ -969,7 +997,46 @@ impl Main {
             hint,
             partly: None,
             doubts_summary: false,
+            marked: false,
             pressed: None,
+        })
+    }
+
+    /// Notes on the disk that these words go out: the app may be quit before the answer.
+    fn note_going_out(&mut self, write: &mut Write) {
+        write.marked = true;
+        let at = (write.shown.key.clone(), write.slot.clone());
+        self.pull_talk.maybe.insert(at);
+        self.write_pull_drafts();
+    }
+
+    /// An answer says whether they are there; none at all leaves the note.
+    fn note_heard(&mut self, write: &Write, answer: &Result<Value, Refusal>) {
+        let unheard = matches!(answer, Err(refusal)
+            if !refusal.never_sent() && pull_review::unsure(refusal));
+        if write.marked && !unheard {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            self.pull_talk.maybe.remove(&at);
+        }
+    }
+
+    /// Whether the composer's comment may already be posted.
+    #[must_use]
+    pub fn pull_comment_doubted(&self) -> bool {
+        !self.pull_reviewing() && self.sent_unheard(Slot::Composer)
+    }
+
+    /// The same of the reply whose field is open.
+    #[must_use]
+    pub fn pull_reply_doubted(&self) -> bool {
+        let thread = self.pull_replying().map(str::to_owned);
+        thread.is_some_and(|thread| self.sent_unheard(Slot::Thread(thread)))
+    }
+
+    fn sent_unheard(&self, slot: Slot) -> bool {
+        self.talk_key().is_some_and(|key| {
+            let at = (key, slot);
+            !self.pull_talk.sending.contains_key(&at) && self.pull_talk.maybe.contains(&at)
         })
     }
 
@@ -988,6 +1055,7 @@ impl Main {
                 return;
             }
             main.pull_talk.sending.remove(&at);
+            main.note_heard(&write, &answer);
             match answer {
                 Ok(_) => {
                     done(main);
@@ -1113,6 +1181,9 @@ impl Main {
             }
             REVIEW
         };
+        if plain {
+            self.note_going_out(&mut write);
+        }
         let key = write.shown.key.clone();
         self.talk_send(write, method, payload, move |main| {
             // What was typed since stays.
@@ -1149,7 +1220,7 @@ impl Main {
             return;
         }
         let slot = Slot::Thread(thread.clone());
-        let Some(write) =
+        let Some(mut write) =
             self.talk_start(slot, "Reply could not be posted", "The host refused it.")
         else {
             return;
@@ -1157,6 +1228,7 @@ impl Main {
         let mut payload = write.shown.payload.clone();
         payload["threadId"] = thread.clone().into();
         payload["body"] = body.trim().into();
+        self.note_going_out(&mut write);
         let key = write.shown.key.clone();
         self.talk_send(write, REPLY, payload, move |main| {
             let at = (key.clone(), thread.clone());

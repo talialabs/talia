@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
-use talia_native_client::Store;
+use talia_native_client::{Refusal, Store};
 
 use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, says};
@@ -248,4 +248,78 @@ fn a_host_whose_places_go_round_is_not_asked_for_ever() {
         answers += 1;
     }
     assert_eq!(answers, 100);
+}
+
+const COMMENT: &str = "pullRequests.comment";
+const REPLY: &str = "pullRequests.replyToThread";
+const COMMENT_UNHEARD: &str = "pull-comment-unheard";
+const REPLY_UNHEARD: &str = "pull-reply-unheard";
+
+/// A comment and a reply sent, and the app quit before an answer came.
+fn cut_off(store: &Store) -> Runtime<App> {
+    let mut runtime = scene("pull-talk");
+    kept(store, &mut runtime);
+    typed(&mut runtime, "pull-draft", "One remark.");
+    reach(&mut runtime, "pull-send");
+    reach(&mut runtime, "pull-reply:t1");
+    typed(&mut runtime, "pull-reply", "One reply.");
+    reach(&mut runtime, "pull-reply-send");
+    // While they are on their way nothing is in doubt.
+    assert!(runtime.find(COMMENT_UNHEARD).is_none());
+    assert!(runtime.find(REPLY_UNHEARD).is_none());
+    drop(runtime);
+
+    let mut runtime = scene("pull-talk");
+    kept(store, &mut runtime);
+    refresh(&mut runtime, talk_activity());
+    runtime
+}
+
+#[test]
+fn a_comment_and_a_reply_cut_off_by_a_quit_come_back_as_maybe_posted() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let mut runtime = cut_off(&store);
+    assert!(runtime.find(COMMENT_UNHEARD).is_some());
+    assert!(runtime.find(REPLY_UNHEARD).is_some());
+    assert_eq!(main_of(&runtime).pull_reply().text, "One reply.");
+
+    // Sent again, and heard of: nothing is in doubt, not even after another quit.
+    reach(&mut runtime, "pull-send");
+    assert!(runtime.find(COMMENT_UNHEARD).is_none());
+    answered(&mut runtime, COMMENT, Value::Null);
+    read_again(&mut runtime, talk_activity());
+    reach(&mut runtime, "pull-reply-send");
+    answered(&mut runtime, REPLY, Value::Null);
+    read_again(&mut runtime, talk_activity());
+    let drafts = store.pull_drafts("env");
+    let left = drafts
+        .values()
+        .any(|one| one.text_unsure || !one.replies_unsure.is_empty());
+    assert!(!left);
+}
+
+#[test]
+fn a_send_that_was_not_answered_stays_in_doubt_and_a_refused_one_does_not() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let mut runtime = scene("pull-talk");
+    kept(&store, &mut runtime);
+    let answers = [
+        ("GitHub returned HTTP 502.", true),
+        ("The host said no.", false),
+    ];
+    for (words, in_doubt) in answers {
+        typed(&mut runtime, "pull-draft", " More.");
+        reach(&mut runtime, "pull-send");
+        let refusal = Refusal {
+            tag: "PullRequestOperationError".to_owned(),
+            text: words.to_owned(),
+        };
+        let main = runtime.state.main_mut().expect("main");
+        issues_scenes::answer(main, COMMENT, Err(refusal));
+        settle(&mut runtime);
+        assert_eq!(runtime.find(COMMENT_UNHEARD).is_some(), in_doubt, "{words}");
+        read_again(&mut runtime, talk_activity());
+    }
 }

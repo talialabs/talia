@@ -2,7 +2,7 @@
 //! `PullRequestComposer`): comments, line threads that can be replied to and resolved, reactions,
 //! and which reviews may be given.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -478,6 +478,12 @@ pub struct Draft {
     /// The summary was in a review that a host may have taken in part.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary_unsure: bool,
+    /// The comment's words went out and nothing was heard of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text_unsure: bool,
+    /// The same of replies, by thread.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub replies_unsure: BTreeSet<String>,
     /// Replies being written, by thread.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replies: BTreeMap<String, String>,

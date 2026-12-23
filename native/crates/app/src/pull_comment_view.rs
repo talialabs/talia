@@ -14,7 +14,7 @@ use crate::app::dictation::Press;
 use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::quiet;
 use crate::issues_view::avatar;
-use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_once_in_pane;
 use crate::pull_talk_view::{REPLY, reactions, rewriting};
 use crate::{comment_help_view, pull_media_view};
@@ -26,6 +26,12 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
     }
+}
+
+/// Said above words that went out and were not heard of.
+pub(crate) fn unheard(look: &Look, key: &'static str, words: &'static str) -> El {
+    let words = text(words).font(SMALL).color(look.waiting);
+    words.wrap().role("status").key(key)
 }
 
 fn reply_field(app: &mut App) -> &mut rune::TextEdit {
@@ -539,17 +545,27 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             .on_press(send)
             .build(&look.kit)
             .key("pull-reply-send");
-        col().key("pull-reply-box").gap(6.0).child(field).child(
-            row()
-                .gap(6.0)
-                .child(send)
-                .children(comment_help_view::microphone(
-                    look,
-                    main,
-                    Field::Reply,
-                    REPLY,
-                )),
-        )
+        let doubt = main.pull_reply_doubted().then(|| {
+            let words = "The reply may already be posted: look at the conversation first.";
+            unheard(look, "pull-reply-unheard", words)
+        });
+        col()
+            .key("pull-reply-box")
+            .gap(6.0)
+            .child(field)
+            .child(
+                row()
+                    .gap(6.0)
+                    .child(send)
+                    .children(comment_help_view::microphone(
+                        look,
+                        main,
+                        Field::Reply,
+                        REPLY,
+                    )),
+            )
+            // Last: what comes and goes here moves no control.
+            .children(doubt)
     });
     block
         .children(quote.then(|| quoted(look, one)).flatten())
