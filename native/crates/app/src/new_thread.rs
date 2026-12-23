@@ -152,7 +152,8 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             stick_bottom: false,
         })
         .children(rows)
-        .children(starts_view::no_project(look, main));
+        .children(starts_view::no_project(look, main))
+        .children([starts_view::add_project(look)]);
     col().items_center().px(COLUMN_PAD).pb(16.0).child(list)
 }
 
