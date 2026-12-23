@@ -89,9 +89,16 @@ impl Played {
         let gzip = takes.is_some_and(|takes| takes.contains("gzip"));
         let mut response = if gzip {
             let mut packed = GzEncoder::new(Vec::new(), Compression::default());
-            let body = packed.write_all(body.as_bytes()).and_then(|()| packed.finish());
+            let body = packed
+                .write_all(body.as_bytes())
+                .and_then(|()| packed.finish());
             let coding = [(header::CONTENT_ENCODING, "gzip")];
-            (status.unwrap_or(StatusCode::OK), coding, body.unwrap_or_default()).into_response()
+            (
+                status.unwrap_or(StatusCode::OK),
+                coding,
+                body.unwrap_or_default(),
+            )
+                .into_response()
         } else {
             (status.unwrap_or(StatusCode::OK), body).into_response()
         };

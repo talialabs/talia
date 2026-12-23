@@ -31,7 +31,7 @@ use talia_contracts::{
     ProviderDriverKind, ServerSettings, UsageLimitSourceConfig, UsageLimitSourceConfigKind,
     UsageLimitSourceConfigManagementKey,
 };
-use talia_kernel::{BackgroundScopes, Env, HubResets, SettingsReader};
+use talia_kernel::{BackgroundWork, Env, HubResets, SettingsReader};
 use talia_prims::{DateTimeUtc, js};
 use talia_providers::health_interval;
 use tokio::sync::watch;
@@ -50,8 +50,7 @@ const MISSING: &str = "The usage limit source is missing or disabled.";
 struct Sources {
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
-    /// Which clients look; without it, whether any client reads the sources.
-    scopes: Want<dyn BackgroundScopes>,
+    policy: Want<dyn BackgroundWork>,
     http: fetch::Http,
     /// What the sources said when they were last read.
     latest: watch::Sender<Arc<Vec<Value>>>,
@@ -82,7 +81,7 @@ impl Feature for LimitSourcesFeature {
         let sources = Arc::new(Sources {
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
-            scopes: app.wants::<dyn BackgroundScopes>(),
+            policy: app.wants::<dyn BackgroundWork>(),
             http: fetch::Http::default(),
             latest: watch::Sender::default(),
             drivers: watch::Sender::default(),
@@ -358,13 +357,9 @@ impl Sources {
         self.publish(next);
     }
 
-    /// Whether the timer's read is asked for
-    /// (`shouldRunScopeWork({type: "provider-status"})`).
+    /// Whether the timer's read is asked for.
     fn wanted(&self) -> bool {
-        match self.scopes.get() {
-            Some(scopes) => scopes.wants_provider_status(None),
-            None => self.latest.receiver_count() > 0,
-        }
+        (self.policy.get()).is_none_or(|policy| policy.provider_work(None))
     }
 
     /// Reads at start, then as the settings and the interval say, until the

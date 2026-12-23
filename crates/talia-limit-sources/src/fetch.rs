@@ -146,9 +146,7 @@ fn unpacked(coding: Option<&str>, body: Bytes, most: usize) -> Option<Bytes> {
         // `deflate` is sent with zlib's header and without it.
         let zlib = packed.first().is_some_and(|first| first & 0x0f == 8);
         let read = match coding {
-            "deflate" if zlib => ZlibDecoder::new(packed)
-                .take(limit)
-                .read_to_end(&mut plain),
+            "deflate" if zlib => ZlibDecoder::new(packed).take(limit).read_to_end(&mut plain),
             "deflate" => DeflateDecoder::new(packed)
                 .take(limit)
                 .read_to_end(&mut plain),

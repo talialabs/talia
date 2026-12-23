@@ -105,10 +105,12 @@ talia-speech = { path = "../talia-speech" }
 talia-shell = { path = "../talia-shell" }
 talia-sign-ins = { path = "../talia-sign-ins" }
 talia-store = { path = "../talia-store" }
+talia-tailscale = { path = "../talia-tailscale" }
 talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-triage = { path = "../talia-triage" }
+talia-tunnel = { path = "../talia-tunnel" }
 talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }

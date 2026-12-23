@@ -1,11 +1,11 @@
 //! What the clients say they are doing (`background/BackgroundPolicy.ts`), as far
 //! as anything here asks: work nobody asked for, such as looking for local
-//! servers again, only runs while somebody looks.
+//! servers again or fetching a branch, only runs while somebody looks.
 //!
 //! The server has no power monitor of its own: upstream learns battery, lock,
 //! sleep and heat from its desktop app, and without one its snapshot stays
-//! stale and holds nothing back. So "pause on battery" and "when locked" are
-//! the desktop app's.
+//! stale and holds nothing back. So `pauseWhenHostLocked`,
+//! `pauseWhenHostLowPower` and `pauseWhenOnBattery` have nothing to act on.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,7 +15,7 @@ use talia_contracts::{
     ServerSettings,
 };
 use talia_contracts_rpc::{BackgroundBooleanState, BackgroundScope, ClientActivityReportInput};
-use talia_kernel::{BackgroundScopes, Env, SettingsReader};
+use talia_kernel::{BackgroundWork, Env, SettingsReader};
 
 const DEFAULT_TTL: f64 = 45_000.0;
 const MIN_TTL: f64 = 1_000.0;
@@ -35,6 +35,8 @@ struct Lease {
     /// Seen, and either focused or used just now.
     foreground: bool,
     low_power: bool,
+    /// The folders whose `vcs-status` the client shows.
+    status_folders: Vec<String>,
     /// What it asks for of the scope `provider-status`: all providers (`None`)
     /// or one instance.
     provider_status: Vec<Option<String>>,
@@ -72,6 +74,14 @@ impl Leases {
         let lease = Lease {
             foreground: input.visible && (input.focused || input.recently_interacted),
             low_power: input.low_power_mode == Some(BackgroundBooleanState::True),
+            status_folders: input
+                .scopes
+                .iter()
+                .filter_map(|scope| match scope {
+                    BackgroundScope::VcsStatus(status) => Some(status.cwd.clone()),
+                    _ => None,
+                })
+                .collect(),
             provider_status: input
                 .scopes
                 .iter()
@@ -109,15 +119,23 @@ impl Leases {
             .retain(|key, _| key.session != session || key.connection != connection);
     }
 
-    /// `shouldRunScopeWork` of `provider-status`: a lease asks for all providers
-    /// or for this one, from a device that does not ask for rest, and it is
-    /// looked at unless the profile runs for performance.
+    /// `shouldRunOpportunisticWork`: somebody is looking, on a device that does
+    /// not ask for rest.
+    pub fn somebody_looks(&self, now: i64, pause_on_low_power: bool) -> bool {
+        self.lock().values().any(|lease| {
+            lease.expires > now && lease.foreground && !(pause_on_low_power && lease.low_power)
+        })
+    }
+
+    /// `shouldRunScopeWork` for `provider-status`: a lease asks for all
+    /// providers or for this one, from a client that is not saving and is looked
+    /// at unless the profile is `performance`.
     fn wants_provider_status(
         &self,
         instance: Option<&str>,
         now: i64,
-        pause_on_low_power: bool,
         performance: bool,
+        pause_on_low_power: bool,
     ) -> bool {
         self.lock().values().any(|lease| {
             lease.expires > now
@@ -128,22 +146,31 @@ impl Leases {
         })
     }
 
-    /// `shouldRunOpportunisticWork`: somebody is looking, on a device that does
-    /// not ask for rest.
-    pub fn somebody_looks(&self, now: i64, pause_on_low_power: bool) -> bool {
+    /// `shouldRunScopeWork` for the `vcs-status` of a folder: a client shows it,
+    /// is not saving, and is looked at unless the profile is `performance`.
+    pub fn shows_status(
+        &self,
+        folder: &str,
+        now: i64,
+        performance: bool,
+        pause_on_low_power: bool,
+    ) -> bool {
         self.lock().values().any(|lease| {
-            lease.expires > now && lease.foreground && !(pause_on_low_power && lease.low_power)
+            lease.expires > now
+                && lease.status_folders.iter().any(|shown| shown == folder)
+                && !(pause_on_low_power && lease.low_power)
+                && (performance || lease.foreground)
         })
     }
 }
 
-/// The profile the settings resolve to (`resolveServerBackgroundActivitySettings`).
+/// The preset the settings start from, as `resolveServerBackgroundActivitySettings`
+/// names it in `profile`.
 fn base_profile(settings: &ServerSettings) -> Profile {
     let activity = &settings.background_activity;
     let untouched = activity.profile == Selection::Balanced
         && activity.base_profile.is_none()
-        && serde_json::to_value(&activity.overrides)
-            .is_ok_and(|set| set == serde_json::json!({}));
+        && serde_json::to_value(&activity.overrides).is_ok_and(|set| set == serde_json::json!({}));
     match activity.profile {
         // Settings from before the profiles speak through the older field.
         _ if untouched => settings.background_activity_profile,
@@ -180,14 +207,31 @@ impl Policy {
     }
 }
 
-impl BackgroundScopes for Policy {
-    fn wants_provider_status(&self, instance: Option<&str>) -> bool {
+impl BackgroundWork for Policy {
+    fn host_work(&self) -> bool {
+        // Upstream's host is never held back without its desktop app.
+        true
+    }
+
+    fn status_work(&self, cwd: &str) -> bool {
         let settings = self.settings.get().current();
+        let now = self.env.get().clock.now_millis();
+        self.leases.shows_status(
+            cwd,
+            now,
+            base_profile(&settings) == Profile::Performance,
+            pauses_on_low_power(&settings),
+        )
+    }
+
+    fn provider_work(&self, instance: Option<&str>) -> bool {
+        let settings = self.settings.get().current();
+        let now = self.env.get().clock.now_millis();
         self.leases.wants_provider_status(
             instance,
-            self.env.get().clock.now_millis(),
-            pauses_on_low_power(&settings),
+            now,
             base_profile(&settings) == Profile::Performance,
+            pauses_on_low_power(&settings),
         )
     }
 }
@@ -265,12 +309,24 @@ mod tests {
         let wants = |over: Value, instance: Option<&str>, performance: bool| {
             let leases = Leases::default();
             leases.report("s", "c", &report("a", over), 0);
-            leases.wants_provider_status(instance, 1, true, performance)
+            leases.wants_provider_status(instance, 1, performance, true)
         };
         assert!(wants(json!({ "scopes": all.clone() }), None, false));
-        assert!(wants(json!({ "scopes": all.clone() }), Some("claudeAgent"), false));
-        assert!(wants(json!({ "scopes": one.clone() }), Some("codex"), false));
-        assert!(!wants(json!({ "scopes": one.clone() }), Some("claudeAgent"), false));
+        assert!(wants(
+            json!({ "scopes": all.clone() }),
+            Some("claudeAgent"),
+            false
+        ));
+        assert!(wants(
+            json!({ "scopes": one.clone() }),
+            Some("codex"),
+            false
+        ));
+        assert!(!wants(
+            json!({ "scopes": one.clone() }),
+            Some("claudeAgent"),
+            false
+        ));
         assert!(!wants(json!({ "scopes": one }), None, false));
         assert!(!wants(json!({ "scopes": other }), None, false));
         let hidden = json!({ "scopes": all.clone(), "visible": false });

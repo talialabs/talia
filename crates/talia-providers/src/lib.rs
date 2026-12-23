@@ -36,9 +36,9 @@ use talia_app::{
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
-    ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
-    WorktreeRestore,
+    AgentDownloads, BackgroundWork, CheckpointScopes, DriverList, Env, InstanceModes,
+    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader,
+    UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -185,6 +185,7 @@ impl Feature for ProvidersFeature {
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
+        let policy = app.wants::<dyn BackgroundWork>();
         let settings = settings_of(reader.clone());
         app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
             Arc::clone(&settings),
@@ -211,6 +212,9 @@ impl Feature for ProvidersFeature {
                 maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
                 providers.look_for_releases(Arc::new(maintenance));
                 providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(policy) = policy.get() {
+                    providers.follow_policy(Arc::clone(policy));
+                }
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
                 }

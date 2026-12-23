@@ -47,6 +47,14 @@ async fn lan_listens_everywhere_and_serves_this_machine() {
     let state = std::fs::read_to_string(home.state_dir().join("server-runtime.json")).unwrap();
     let published = r#""host":"0.0.0.0","privateNetworkOnly":true"#;
     assert!(state.contains(published), "{state}");
+    // `--lan` reaches the config, which then asks whether this is a cloud
+    // machine: its private network is not to be offered.
+    let looked = |line: &str| {
+        line.contains("cloud machine's metadata service")
+            .then_some(())
+    };
+    let looked = tokio::time::timeout(PATIENCE, server.log.wait(looked)).await;
+    assert_eq!(looked.expect("in time"), Some(()), "{}", server.log.text());
     server.signal(rustix::process::Signal::TERM);
     assert_eq!(server.exit_code().await, Some(0));
 }

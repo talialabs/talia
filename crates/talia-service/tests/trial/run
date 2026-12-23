@@ -264,6 +264,11 @@ try:
     said = run(["/bin/sh", "-c", named], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
     check("the command it names prints a link", re.search(f"Pairing URL: http://[0-9.]+:{PORT + 1}/pair#token=", said.stdout), said)
 
+    said = talia("up", "--no-lan", "--base-dir", data)
+    check("up closes it again and keeps the port", f"Address:  http://127.0.0.1:{PORT + 1}" in said.stdout and "(was the private" in said.stdout, said)
+    said = talia("status", "--json", "--base-dir", data)
+    check("status for scripts", json.loads(said.stdout)["service"]["installed"] and not json.loads(said.stdout)["lan"]["enabled"], said)
+
     with open(f"{units}/{UNIT}") as file:
         check("no secret in the unit", SECRET not in file.read())
     logged = journal(began)

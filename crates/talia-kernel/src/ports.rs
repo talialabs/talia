@@ -2164,6 +2164,25 @@ pub trait ModelApis: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+
+    /// `shouldRunScopeWork` for `provider-status`: whether a client asks for
+    /// the periodic work on all providers, or on `instance` alone.
+    fn provider_work(&self, instance: Option<&str>) -> bool {
+        let _ = instance;
+        true
+    }
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.
@@ -3336,12 +3355,4 @@ pub trait PageRenderer: Send + Sync {
     /// The page's height at each of `widths`, as `(width, height)`. `None`
     /// where there is no browser yet or the page cannot be measured in time.
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
-}
-
-/// `BackgroundPolicy.shouldRunScopeWork` for the periodic work on providers
-/// (the scope `provider-status`). `talia-telemetry`.
-pub trait BackgroundScopes: Send + Sync {
-    /// Whether a client's lease asks for that work now: for all providers, or
-    /// for `instance` alone.
-    fn wants_provider_status(&self, instance: Option<&str>) -> bool;
 }

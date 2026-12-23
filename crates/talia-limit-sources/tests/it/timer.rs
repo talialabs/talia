@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result, anyhow};
 use axum::response::IntoResponse;
 use serde_json::json;
 use talia_app::{Feature, Registry, assemble};
-use talia_kernel::BackgroundScopes;
+use talia_kernel::BackgroundWork;
 use talia_limit_sources::LimitSourcesFeature;
 use talia_prims::ManualClock;
 use tokio::sync::watch;
@@ -23,8 +23,16 @@ struct Policy {
     asked: watch::Sender<u32>,
 }
 
-impl BackgroundScopes for Policy {
-    fn wants_provider_status(&self, instance: Option<&str>) -> bool {
+impl BackgroundWork for Policy {
+    fn host_work(&self) -> bool {
+        true
+    }
+
+    fn status_work(&self, _: &str) -> bool {
+        true
+    }
+
+    fn provider_work(&self, instance: Option<&str>) -> bool {
         assert_eq!(instance, None);
         self.asked.send_modify(|asked| *asked += 1);
         self.wants.load(Ordering::SeqCst)
@@ -39,7 +47,7 @@ impl Feature for Policed {
     }
 
     fn register(&self, app: &mut Registry) {
-        app.provides::<dyn BackgroundScopes>(Arc::clone(&self.0) as _);
+        app.provides::<dyn BackgroundWork>(Arc::clone(&self.0) as _);
     }
 }
 

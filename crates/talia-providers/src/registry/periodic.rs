@@ -121,6 +121,14 @@ impl Providers {
         }
     }
 
+    /// `shouldRunBackgroundWork` for this instance's `provider-status`.
+    fn wanted(&self, slot: &Slot) -> bool {
+        match self.policy.get() {
+            Some(policy) => policy.provider_work(Some(slot.instance.id.as_str())),
+            None => self.changes.receiver_count() > 0,
+        }
+    }
+
     async fn on_interval(&self, slot: &Arc<Slot>) {
         let listed = self.slots().iter().any(|kept| Arc::ptr_eq(kept, slot));
         let Answers::Status(status) = &slot.answers else {
@@ -131,8 +139,7 @@ impl Providers {
             return;
         }
         let limits = status.rereads_limits() && rereads(&shown);
-        // Nobody is there to see it.
-        if !(limits || status.checks_on_interval(&shown)) || self.changes.receiver_count() == 0 {
+        if !(limits || status.checks_on_interval(&shown)) || !self.wanted(slot) {
             return;
         }
         let soon = slot.recheck.swap(false, Ordering::AcqRel);
