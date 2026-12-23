@@ -3,10 +3,13 @@
 //! `imagePreviewUrl`; the host sends no diff of a picture).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use rune::{El, Image, Tx, col, el, text};
+use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_media;
+use talia_native_client::pull_shelf::Miss;
 
 use crate::app::pull_code::{Code, File};
 use crate::app::pull_media::Key;
@@ -23,21 +26,85 @@ fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     }
 }
 
-/// Gets the pictures of an element when it is on screen.
-fn wanting(shown: El, keys: Vec<Key>) -> El {
-    let again = keys.clone();
+/// The page that is shown, which the pictures are kept for.
+fn page(main: &Main) -> String {
+    main.shown_pull().map(|shown| shown.key).unwrap_or_default()
+}
+
+/// Gets the pictures of an element while it is on the screen, as `loading="lazy"` does.
+fn wanting(shown: El, keys: Vec<Key>, unknown: Vec<String>) -> El {
+    let Some(first) = keys.first() else {
+        return shown;
+    };
+    let name = format!("{}\n{}", first.page, first.source);
+    let shared: Arc<(String, Vec<Key>, Vec<String>)> = Arc::new((name, keys, unknown));
+    let (seen, moved, gone) = (Arc::clone(&shared), Arc::clone(&shared), shared);
     shown
-        .on_mount(move |app: &mut App, _| {
-            act(app, |main| {
-                again.iter().for_each(|key| main.retry_pull_picture(key));
-            });
-        })
+        .on_intersection(
+            IntersectionSpec::new(),
+            move |app: &mut App, entry: IntersectionEntry, _: &mut Tx| {
+                let (name, keys, unknown) = &*seen;
+                act(app, |main| {
+                    if entry.is_intersecting {
+                        main.see_pull_pictures(name, keys, unknown);
+                    } else {
+                        main.unsee_pull_pictures(name);
+                    }
+                });
+            },
+        )
+        // A text that was changed while on the screen names others.
         .on_layout(move |app: &mut App, _| {
+            let (name, keys, unknown) = &*moved;
             act(app, |main| {
-                keys.iter()
-                    .for_each(|key| main.want_pull_picture(key.clone()));
+                if main.pull_media.sees(name) {
+                    main.see_pull_pictures(name, keys, unknown);
+                }
             });
         })
+        .on_unmount(move |app: &mut App, _| {
+            act(app, |main| main.unsee_pull_pictures(&gone.0));
+        })
+}
+
+/// Why some of a text's pictures are not there, and for those that failed the button to try again.
+fn missed(look: &Look, main: &Main, keys: &[Key]) -> Vec<El> {
+    let missing = |miss: Miss| -> Vec<Key> {
+        let of = keys
+            .iter()
+            .filter(|key| main.pull_media.missing(key) == Some(miss));
+        of.cloned().collect()
+    };
+    let said = |words: String| text(words).font(TINY).color(look.muted).role("status");
+    let pictures = |count: usize| if count == 1 { "picture" } else { "pictures" };
+    let mut lines = Vec::new();
+    let failed = missing(Miss::Failed);
+    if !failed.is_empty() {
+        let count = failed.len();
+        let words = format!("{count} {} could not be loaded", pictures(count));
+        let again = Button::new("Try again")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut App| {
+                act(app, |main| {
+                    failed.iter().for_each(|key| main.retry_pull_picture(key));
+                });
+            });
+        let line = row().key("failed-pictures").gap(8.0).items_center();
+        lines.push(line.child(said(words)).child(again.build(&look.kit)));
+    }
+    let many = missing(Miss::TooMany).len();
+    if many > 0 {
+        let words = format!(
+            "{many} more {} not loaded",
+            match many {
+                1 => "picture is",
+                _ => "pictures are",
+            }
+        );
+        lines.push(said(words).key("more-pictures"));
+    }
+    lines
 }
 
 /// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
@@ -48,12 +115,18 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
         Vec::new()
     };
     if sources.is_empty() {
-        return crate::git_actions::pull::pulled(look, key, words, &detail.provider);
+        let plain = pull_media::placed(words).0;
+        return crate::git_actions::pull::pulled(look, key, &plain, &detail.provider);
     }
-    let of = |source: &str| Key {
-        cwd: detail.workspace_root.clone(),
-        repository: detail.repository.clone(),
-        source: source.to_owned(),
+    let page = page(main);
+    let of = {
+        let (cwd, repository) = (detail.workspace_root.clone(), detail.repository.clone());
+        move |source: &str| Key {
+            page: page.clone(),
+            cwd: cwd.clone(),
+            repository: repository.clone(),
+            source: source.to_owned(),
+        }
     };
     let ready: HashMap<String, Image> = (sources.iter())
         .filter_map(|source| {
@@ -62,22 +135,18 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
         })
         .collect();
     let written = pull_media::shown(words, |address| ready.contains_key(address));
+    let (written, links) = pull_media::placed(&written);
     let keys: Vec<Key> = sources.iter().map(|source| of(source)).collect();
-    let links: HashMap<String, String> = pull_media::linked(&written).into_iter().collect();
-    let (cwd, repository) = (detail.workspace_root.clone(), detail.repository.clone());
-    let markdown = pulled_markdown(look, key, &written, &detail.provider)
-        .images(move |source| ready.get(source).cloned())
+    let lines = missed(look, main, &keys);
+    let markdown = pulled_markdown(look, key.clone(), &written, &detail.provider)
+        .images(move |source| ready.get(pull_media::source_of(source)).cloned())
         .image_frame(move |shown, frame| {
-            let key = Key {
-                cwd: cwd.clone(),
-                repository: repository.clone(),
-                source: frame.src.to_owned(),
-            };
+            let key = of(pull_media::source_of(frame.src));
             let alt = frame.alt.to_owned();
             let link = links.get(frame.src).cloned();
             let name = match (&link, frame.alt) {
-                (Some(link), "") => link.clone(),
-                (Some(_), alt) => alt.to_owned(),
+                (Some(link), "") => format!("Open {link}"),
+                (Some(link), alt) => format!("{alt}, opens {link}"),
                 (None, "") => "Preview image".to_owned(),
                 (None, alt) => format!("Preview {alt}"),
             };
@@ -91,7 +160,17 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
                     None => act(app, |main| main.open_pull_picture(&key, &alt)),
                 })
         });
-    wanting(built(look, markdown), keys)
+    let unknown = pull_media::unknown(words);
+    let mut shown = built(look, markdown);
+    if !lines.is_empty() {
+        shown = col()
+            .key(format!("{key}-pictures"))
+            .w_full()
+            .gap(4.0)
+            .child(shown);
+        shown = lines.into_iter().fold(shown, El::child);
+    }
+    wanting(shown, keys, unknown)
 }
 
 /// What stands under a changed picture's name, in place of "No lines changed": the picture.
@@ -99,6 +178,7 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
     if !file.patch.hunks.is_empty()
         || file.change == "deleted"
         || !pull_media::previewed(&file.path)
+        || !pull_media::drawable(&file.path)
     {
         return None;
     }
@@ -106,6 +186,7 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
     let sha = tab.commit().or(detail.head_sha.as_deref())?;
     let address = pull_media::raw_file(&detail.provider, &detail.url, sha, &file.path)?;
     let key = Key {
+        page: page(main),
         cwd: detail.workspace_root.clone(),
         repository: detail.repository.clone(),
         source: address,
@@ -133,10 +214,23 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
             .on_press(move |app: &mut App| {
                 act(app, |main| main.open_pull_picture(&open, &path));
             })
-    } else if main.pull_media.failed(&key) {
-        said("This image could not be loaded.", "alert").key("failed")
     } else {
-        said("Loading image\u{2026}", "status").key("loading")
+        match main.pull_media.missing(&key) {
+            Some(Miss::Failed) => {
+                let again = key.clone();
+                said("This image could not be loaded. Try again", "button")
+                    .key("failed")
+                    .focusable(true)
+                    .on_press(move |app: &mut App| {
+                        act(app, |main| main.retry_pull_picture(&again));
+                    })
+            }
+            Some(Miss::TooMany) => {
+                said("This image is not loaded: the page has too many.", "status").key("many")
+            }
+            Some(Miss::Other) => said("This image could not be loaded.", "alert").key("other"),
+            None => said("Loading image\u{2026}", "status").key("loading"),
+        }
     };
     let shown = col()
         .key(format!("pull-picture:{}", file.path))
@@ -144,5 +238,5 @@ pub(crate) fn file(look: &Look, main: &Main, tab: &Code, file: &File) -> Option<
         .padding(12.0)
         .items_center()
         .child(shown);
-    Some(wanting(shown, vec![key]))
+    Some(wanting(shown, vec![key], Vec::new()))
 }

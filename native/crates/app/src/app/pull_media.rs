@@ -1,24 +1,40 @@
 //! The pictures of a pull request's page: those its texts name and the changed ones of its diff.
 //! What the host gives out only to a signed-in request comes through the server
-//! (`ChatMarkdownAssetImage`); the rest is got where it is.
+//! (`ChatMarkdownAssetImage`); the rest is got where it is. What is got, how many at once and what
+//! is let go is kept by [`Shelf`].
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use rune::Image;
-use talia_native_client::attached::{self, Source};
+use rune::{Image, ImageCache, ImageLimits};
+use talia_native_client::attached::{self, MOVED, Source};
 use talia_native_client::pictures::{self, Named};
-use talia_native_client::{NOT_REACHED, pull_media};
+use talia_native_client::pull_media;
+use talia_native_client::pull_shelf::{Miss, OnPage, Shelf};
 
-use super::Main;
 use super::viewer::{self, Entry, Origin};
+use super::{App, Main};
 
-/// How many are kept; past it they are forgotten and got again when they are drawn.
-const MOST: usize = 128;
+/// The longest side of a picture as it is kept: the page is narrower.
+const LONGEST: f32 = 1600.0;
 
-/// One picture: where it is named, and for which repository it is asked.
+/// What a picture may be: a source of many pixels is refused, and what is kept is scaled down.
+fn limits() -> ImageLimits {
+    ImageLimits::new()
+        .with_max_side(1600)
+        .with_max_pixels(1600 * 1600)
+        .with_max_alloc(16 * 1024 * 1024)
+        .with_max_source_side(16 * 1024)
+        .with_max_source_pixels(32_000_000)
+        .with_max_source_alloc(160 * 1024 * 1024)
+        .with_stream_animations_over(2 * 1024 * 1024)
+}
+
+/// One picture: the page it is shown on, where it is named and for which repository it is asked.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
+    /// The pull request whose page shows it.
+    pub page: String,
     /// The folder of the repository on the server.
     pub cwd: String,
     pub repository: String,
@@ -26,117 +42,200 @@ pub struct Key {
     pub source: String,
 }
 
-enum Shot {
-    Asked,
-    Decoding(Image, Arc<[u8]>),
-    Ready(Image, Arc<[u8]>),
-    Failed,
+impl OnPage for Key {
+    fn page(&self) -> &str {
+        &self.page
+    }
+}
+
+#[derive(Clone)]
+struct Shot {
+    image: Image,
+    bytes: Arc<[u8]>,
 }
 
 #[derive(Default)]
 pub struct State {
-    shots: HashMap<Key, Shot>,
+    shelf: Shelf<Key, Shot>,
+    /// Addresses that may be a video: their type is asked before their bytes.
+    unknown: HashSet<String>,
+    decoding: Vec<(Key, Shot)>,
+    cache: Option<ImageCache>,
+    /// The pull requests whose pages were open when last looked.
+    open: Vec<String>,
 }
 
 impl State {
     #[must_use]
     pub fn ready(&self, key: &Key) -> Option<(&Image, &Arc<[u8]>)> {
-        match self.shots.get(key)? {
-            Shot::Ready(image, bytes) => Some((image, bytes)),
-            Shot::Asked | Shot::Decoding(..) | Shot::Failed => None,
-        }
+        self.shelf.here(key).map(|shot| (&shot.image, &shot.bytes))
     }
 
     #[must_use]
-    pub fn failed(&self, key: &Key) -> bool {
-        matches!(self.shots.get(key), Some(Shot::Failed))
+    pub fn missing(&self, key: &Key) -> Option<Miss> {
+        self.shelf.missing(key)
+    }
+
+    /// Whether the block `name` is on the screen.
+    #[must_use]
+    pub fn sees(&self, name: &str) -> bool {
+        self.shelf.sees(name)
+    }
+
+    /// What the pictures that are here take.
+    #[must_use]
+    pub fn held(&self) -> usize {
+        self.shelf.held()
+    }
+
+    fn free(&self, gone: Vec<Shot>) {
+        if let Some(cache) = &self.cache {
+            for shot in gone {
+                cache.evict(shot.image.id());
+            }
+        }
+    }
+
+    fn done(&mut self, key: &Key, outcome: Result<(Shot, usize), Miss>) {
+        let gone = self.shelf.done(key, outcome);
+        self.free(gone);
     }
 }
 
 impl Main {
-    /// Gets a picture that is on screen and not here.
-    pub fn want_pull_picture(&mut self, key: Key) {
-        if self.pull_media.shots.contains_key(&key) {
-            return;
-        }
-        if self.pull_media.shots.len() >= MOST {
-            self.pull_media.shots.clear();
-        }
-        self.pull_media.shots.insert(key.clone(), Shot::Asked);
-        match pictures::named(&key.source, None) {
-            Named::Web(address) => match pull_media::hosted(&address) {
-                Some(fetch) => {
-                    let call = pull_media::address(&key.cwd, &key.repository, &fetch);
-                    self.call(call, move |main, answer| match answer {
-                        Ok(answer) => match attached::address(&answer) {
-                            Some(path) => {
-                                main.get_pull_picture(key, Source::Path(path.to_owned()));
-                            }
-                            None => main.get_pull_picture(key, Source::Web(fetch)),
-                        },
-                        Err(refusal) if refusal.tag == NOT_REACHED => {
-                            main.pull_media.shots.remove(&key);
-                        }
-                        // A host whose pictures the server cannot get may give them to anybody.
-                        Err(_) => main.get_pull_picture(key, Source::Web(fetch)),
-                    });
-                }
-                None => self.get_pull_picture(key, Source::Web(address)),
-            },
-            Named::Data(bytes) => self.keep_pull_picture(key, bytes.into()),
-            // A pull request names no file of the server's machine.
-            Named::File { .. } | Named::Blocked => {
-                self.pull_media.shots.insert(key, Shot::Failed);
-            }
+    /// The block `name` of a page is on the screen or close to it, and shows these.
+    pub fn see_pull_pictures(&mut self, name: &str, keys: &[Key], unknown: &[String]) {
+        self.pull_media.unknown.extend(unknown.iter().cloned());
+        self.pull_media.shelf.see(name, keys);
+        self.get_pull_pictures();
+    }
+
+    pub fn unsee_pull_pictures(&mut self, name: &str) {
+        self.pull_media.shelf.unsee(name);
+    }
+
+    /// Gets one that is not of a block that is watched.
+    pub fn want_pull_picture(&mut self, key: &Key) {
+        self.pull_media.shelf.want(key);
+        self.get_pull_pictures();
+    }
+
+    /// A press on one that could not be got.
+    pub fn retry_pull_picture(&mut self, key: &Key) {
+        self.pull_media.shelf.retry(key);
+        self.get_pull_pictures();
+    }
+
+    fn get_pull_pictures(&mut self) {
+        while let Some(key) = self.pull_media.shelf.next() {
+            self.get_pull_picture(key);
         }
     }
 
-    fn get_pull_picture(&mut self, key: Key, source: Source) {
+    fn miss_pull_picture(&mut self, key: &Key, miss: Miss) {
+        self.pull_media.done(key, Err(miss));
+        self.get_pull_pictures();
+    }
+
+    fn get_pull_picture(&mut self, key: Key) {
+        match pictures::named(&key.source, None) {
+            Named::Web(address) => {
+                let kind = self.pull_media.unknown.contains(&key.source);
+                match pull_media::hosted(&address) {
+                    Some(fetch) => {
+                        let call = pull_media::address(&key.cwd, &key.repository, &fetch);
+                        self.call(call, move |main, answer| {
+                            match answer.as_ref().ok().and_then(attached::address) {
+                                Some(path) => {
+                                    main.fetch_pull_picture(key, path.to_owned(), Some(fetch), kind)
+                                }
+                                // A host whose pictures the server cannot get may give them
+                                // to anybody.
+                                None => main.fetch_pull_picture(key, fetch, None, kind),
+                            }
+                        });
+                    }
+                    None => self.fetch_pull_picture(key, address, None, kind),
+                }
+            }
+            Named::Data(bytes) => self.decode_pull_picture(key, bytes.into()),
+            // A pull request names no file of the server's machine.
+            Named::File { .. } | Named::Blocked => self.miss_pull_picture(&key, Miss::Other),
+        }
+    }
+
+    /// Gets `address`: a path of the server's where `elsewhere` says where the host has it, else
+    /// an address of the web. With `kind` only its type is asked first.
+    fn fetch_pull_picture(
+        &mut self,
+        key: Key,
+        address: String,
+        elsewhere: Option<String>,
+        kind: bool,
+    ) {
+        let source = Source::Media {
+            address: address.clone(),
+            served: elsewhere.is_some(),
+            kind,
+        };
         self.get_file(
             source,
             |_| None,
             move |main, file| match file {
-                Ok(file) => main.keep_pull_picture(key, file.bytes),
-                Err(refusal) if refusal.tag == NOT_REACHED => {
-                    main.pull_media.shots.remove(&key);
+                Ok(file) if !kind => main.decode_pull_picture(key, file.bytes),
+                Ok(file) if file.bytes.starts_with(b"image/") => {
+                    main.fetch_pull_picture(key, address, elsewhere, false);
                 }
-                Err(_) => {
-                    main.pull_media.shots.insert(key, Shot::Failed);
-                }
+                Ok(_) => main.miss_pull_picture(&key, Miss::Other),
+                Err(refusal) => match elsewhere {
+                    // No login for that host on the server: it is got as anybody gets it.
+                    Some(there) if refusal.tag == MOVED => {
+                        main.fetch_pull_picture(key, there, None, kind);
+                    }
+                    _ => main.miss_pull_picture(&key, Miss::Failed),
+                },
             },
         );
     }
 
-    fn keep_pull_picture(&mut self, key: Key, bytes: Arc<[u8]>) {
-        let image = self.cached_image(Arc::clone(&bytes));
-        self.pull_media
-            .shots
-            .insert(key, Shot::Decoding(image, bytes));
+    fn decode_pull_picture(&mut self, key: Key, bytes: Arc<[u8]>) {
+        let cache = self
+            .pull_media
+            .cache
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let image = cache.load_scaled_with_limits(Arc::clone(&bytes), LONGEST, 1.0, limits());
+        self.pull_media.decoding.push((key, Shot { image, bytes }));
+    }
+
+    /// What wakes the window when one of these is decoded.
+    pub(crate) fn set_pull_media_waker(&mut self, waker: Option<rune::Waker>) {
+        self.pull_media.cache = waker.map(ImageCache::new);
     }
 
     /// True when a picture was decoded since this was last asked.
     pub(crate) fn pull_media_arrived(&mut self) -> bool {
-        let mut arrived = false;
-        for shot in self.pull_media.shots.values_mut() {
-            if let Shot::Decoding(image, bytes) = shot
-                && image.is_ready()
-            {
-                *shot = if image.error().is_some() {
-                    Shot::Failed
-                } else {
-                    Shot::Ready(image.clone(), Arc::clone(bytes))
-                };
-                arrived = true;
-            }
+        let decoded: Vec<(Key, Shot)> = {
+            let all = std::mem::take(&mut self.pull_media.decoding);
+            let (ready, waiting) = all.into_iter().partition(|(_, shot)| shot.image.is_ready());
+            self.pull_media.decoding = waiting;
+            ready
+        };
+        let arrived = !decoded.is_empty();
+        for (key, shot) in decoded {
+            let outcome = match shot.image.size() {
+                Some([width, height]) if shot.image.error().is_none() => {
+                    let pixels = width as usize * height as usize * 4;
+                    let weight = shot.bytes.len() + pixels;
+                    Ok((shot, weight))
+                }
+                _ => Err(Miss::Failed),
+            };
+            self.pull_media.done(&key, outcome);
+        }
+        if arrived {
+            self.get_pull_pictures();
         }
         arrived
-    }
-
-    /// One that failed is asked for again when it is shown anew.
-    pub fn retry_pull_picture(&mut self, key: &Key) {
-        if self.pull_media.failed(key) {
-            self.pull_media.shots.remove(key);
-        }
     }
 
     /// Opens a picture of the page over the window.
@@ -156,5 +255,20 @@ impl Main {
             name: viewer::name_of(&key.source, alt),
         };
         self.open_among(None, vec![entry], 0);
+    }
+}
+
+impl App {
+    /// Lets go of the pictures of pull requests that are on no screen any more.
+    pub(crate) fn follow_pull_media(&mut self) {
+        let Some(main) = self.main_mut() else { return };
+        let open = main.of_all_panes(|main| main.shown_pull().map(|shown| shown.key));
+        let open: Vec<String> = open.into_iter().flatten().collect();
+        if main.pull_media.open == open {
+            return;
+        }
+        let gone = main.pull_media.shelf.keep_pages(&open);
+        main.pull_media.free(gone);
+        main.pull_media.open = open;
     }
 }

@@ -173,7 +173,67 @@ const FOREIGN_PATIENCE: Duration = Duration::from_secs(30);
 /// # Errors
 /// When it is not there, is too large or is not asked for in time.
 pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError> {
-    from_web(address, trust, LARGEST_FOREIGN, MOST_HOPS).await
+    from_web(address, trust, LARGEST_FOREIGN, MOST_HOPS, false).await
+}
+
+/// [`foreign`] for a pull request's picture; with `kind`, one byte is asked and the answer's
+/// type is returned (`makePullRequestMediaKindAtom`).
+///
+/// # Errors
+/// As [`foreign`].
+pub(crate) async fn foreign_media(
+    address: &str,
+    trust: &Trust,
+    kind: bool,
+) -> Result<Vec<u8>, HttpError> {
+    from_web(address, trust, LARGEST_FOREIGN, MOST_HOPS, kind).await
+}
+
+/// The same from the server, by the path it gave, which says who may have it: no token. No
+/// redirect is followed.
+///
+/// # Errors
+/// As [`file`]; a redirect is a [`HttpError::Status`].
+pub(crate) async fn served_media(
+    keys: &Keys,
+    path: &str,
+    kind: bool,
+) -> Result<Vec<u8>, HttpError> {
+    let mut request = Request::builder().uri(path);
+    if kind {
+        request = request.header(header::RANGE, "bytes=0-0");
+    }
+    let asked = async {
+        let answer = keys.request(request, Bytes::new(), false).await;
+        let answer = answer.map_err(|_| HttpError::Silent)?;
+        let status = answer.status();
+        if !status.is_success() {
+            return Err(HttpError::Status(status));
+        }
+        if kind {
+            return Ok(content_type(answer.headers()));
+        }
+        let body = Limited::new(answer.into_body(), LARGEST_FOREIGN)
+            .collect()
+            .await
+            .map_err(|error| HttpError::Unreadable(error.to_string()))?;
+        Ok(body.to_bytes().to_vec())
+    };
+    tokio::time::timeout(FOREIGN_PATIENCE, asked)
+        .await
+        .map_err(|_| HttpError::Silent)?
+}
+
+/// Whether the server says to get a picture where the host has it: it has no login there.
+pub(crate) fn moved(served: bool, error: &HttpError) -> bool {
+    matches!(error, HttpError::Status(status) if served && status.is_redirection())
+}
+
+/// The type an answer names, in small letters.
+fn content_type(headers: &hyper::HeaderMap) -> Vec<u8> {
+    let named = headers.get(header::CONTENT_TYPE);
+    let named = named.and_then(|named| named.to_str().ok()).unwrap_or("");
+    named.trim().to_ascii_lowercase().into_bytes()
 }
 
 /// As the web app's `MAX_ICON_BYTES`.
@@ -190,7 +250,7 @@ pub async fn agent_icon(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpErr
             "Not an icon of the registry.".to_owned(),
         ));
     };
-    from_web(&address, trust, LARGEST_AGENT_ICON, 0).await
+    from_web(&address, trust, LARGEST_AGENT_ICON, 0, false).await
 }
 
 async fn from_web(
@@ -198,6 +258,7 @@ async fn from_web(
     trust: &Trust,
     largest: usize,
     hops: usize,
+    kind: bool,
 ) -> Result<Vec<u8>, HttpError> {
     let asked = async {
         let mut url = Url::parse(address)
@@ -208,11 +269,15 @@ async fn from_web(
                 HttpError::Unreachable(origin.clone(), error.to_string())
             };
             let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
-            let request = Request::builder()
+            let mut request = Request::builder()
                 .uri(path)
                 .header(header::HOST, url.authority())
                 .header(header::USER_AGENT, crate::rpc::AGENT)
-                .header(header::ACCEPT, "image/*,*/*;q=0.8")
+                .header(header::ACCEPT, "image/*,*/*;q=0.8");
+            if kind {
+                request = request.header(header::RANGE, "bytes=0-0");
+            }
+            let request = request
                 .body(Full::new(Bytes::new()))
                 .map_err(|error| failed(&error))?;
             // A name and password in the address are not sent.
@@ -239,6 +304,9 @@ async fn from_web(
             }
             if !status.is_success() {
                 return Err(HttpError::Status(status));
+            }
+            if kind {
+                return Ok(content_type(answer.headers()));
             }
             let body = Limited::new(answer.into_body(), largest)
                 .collect()
@@ -457,6 +525,46 @@ mod tests {
         format!("http://{address}/a.svg")
     }
 
+    /// A host that says `answer`, and the request's head as it was asked.
+    fn heard(answer: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let lines = BufReader::new(&socket).lines().map(Result::unwrap);
+            let head: Vec<String> = lines.take_while(|line| !line.is_empty()).collect();
+            tell.send(head.join("\n").to_ascii_lowercase()).unwrap();
+            let _ = socket.write_all(answer.as_bytes());
+        });
+        (format!("http://{address}/a"), told)
+    }
+
+    #[tokio::test]
+    async fn pull_media_a_type_is_asked_by_one_byte_and_failures_are_told() {
+        let trust = Trust::default();
+        let (address, told) = heard(
+            "HTTP/1.1 206 Partial Content\r\ncontent-type: Video/MP4\r\ncontent-length: 1\r\n\r\nx",
+        );
+        let got = foreign_media(&address, &trust, true).await.unwrap();
+        assert_eq!(got, b"video/mp4");
+        let asked = told.recv().unwrap();
+        assert!(asked.contains("\nrange: bytes=0-0"), "{asked}");
+        assert!(!asked.contains("authorization"), "{asked}");
+        let (address, told) = heard("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
+        let got = foreign_media(&address, &trust, false).await.unwrap_err();
+        assert!(
+            matches!(got, HttpError::Status(status) if status == 502),
+            "{got}"
+        );
+        assert!(!told.recv().unwrap().contains("range:"));
+        assert!(!moved(true, &got));
+        let found = HttpError::Status(hyper::StatusCode::FOUND);
+        assert!(moved(true, &found));
+        // An address of the web that only sends on is no word of the server's.
+        assert!(!moved(false, &found));
+    }
+
     #[tokio::test]
     async fn an_agents_icon_is_taken_from_nowhere_else_and_only_small() {
         let trust = Trust::default();
@@ -470,12 +578,12 @@ mod tests {
         }
         // One that says "over there" is not followed where no hop is taken.
         let moved = "HTTP/1.1 302 Found\r\nlocation: /b.svg\r\ncontent-length: 0\r\n\r\n";
-        let got = from_web(&serve(moved.into()), &trust, LARGEST_AGENT_ICON, 0).await;
+        let got = from_web(&serve(moved.into()), &trust, LARGEST_AGENT_ICON, 0, false).await;
         assert!(got.is_err());
         for (size, taken) in [(LARGEST_AGENT_ICON, true), (LARGEST_AGENT_ICON + 1, false)] {
             let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {size}\r\n\r\n");
             let answer = [head.into_bytes(), vec![b'a'; size]].concat();
-            let got = from_web(&serve(answer), &trust, LARGEST_AGENT_ICON, 0).await;
+            let got = from_web(&serve(answer), &trust, LARGEST_AGENT_ICON, 0, false).await;
             assert_eq!(got.is_ok(), taken, "{size}");
         }
     }
