@@ -50,7 +50,9 @@ pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
                 .key(format!("pull-line-thread:{id}"))
                 .mx(8.0)
                 .my(6.0)
-                .child(crate::pull_talk_view::thread(look, main, detail, &thread))
+                .child(crate::pull_talk_view::thread(
+                    look, main, detail, &thread, false,
+                ))
                 .children(crate::pull_ask_view::chat_thread(
                     look, main, detail, &thread,
                 ))
@@ -306,7 +308,9 @@ pub fn orphans(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
             .px(12.0)
             .gap(6.0);
         for thread in &orphans.threads {
-            list = list.child(crate::pull_talk_view::thread(look, main, detail, thread));
+            list = list.child(crate::pull_talk_view::thread(
+                look, main, detail, thread, false,
+            ));
         }
         list.children(orphans.held.iter().map(|one| held(look, main, one, true)))
     });

@@ -254,7 +254,51 @@ fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
         .key(key)
 }
 
-pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
+/// The code a thread is about, shown where the thread is not under it already.
+fn quoted(look: &Look, one: &Thread) -> Option<El> {
+    let lines = one.snippet.iter().enumerate().map(|(index, line)| {
+        let tint = match line.kind.as_str() {
+            "added" => Some(look.added),
+            "deleted" => Some(look.removed),
+            _ => None,
+        };
+        let number = line.line.map(|line| line.to_string()).unwrap_or_default();
+        let held = row()
+            .key(format!("snippet:{index}"))
+            .gap(10.0)
+            .px(8.0)
+            .items_center()
+            .child(
+                text(number)
+                    .font(TINY.mono())
+                    .color(look.faint)
+                    .w(28.0)
+                    .flex_none(),
+            )
+            .child(
+                text(line.text.clone())
+                    .font(TINY.mono())
+                    .color(look.text)
+                    .truncate()
+                    .min_w(0.0),
+            );
+        match tint {
+            Some(tint) => held.fill(tint.alpha(0.14)),
+            None => held,
+        }
+    });
+    (!one.snippet.is_empty()).then(|| {
+        col()
+            .key("pull-snippet")
+            .radius(6.0)
+            .fill(look.code)
+            .py(4.0)
+            .children(lines)
+    })
+}
+
+/// `quote`: the thread stands by itself, so the code it is about is drawn with it.
+pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, quote: bool) -> El {
     let id = one.id.clone();
     let place = match (&one.path, one.line) {
         (Some(path), Some(line)) => format!("{path}:{line}"),
@@ -265,6 +309,8 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
     let mut marks = Vec::new();
     if one.resolved {
         marks.push("Resolved");
+    } else if one.path.is_some() {
+        marks.push("Unresolved");
     }
     if one.outdated {
         marks.push("Outdated");
@@ -376,6 +422,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             .child(row().child(send))
     });
     block
+        .children(quote.then(|| quoted(look, one)).flatten())
         .children(comments)
         .children((left_out > 0).then(|| quiet(look, format!("{left_out} more on the host"))))
         .child(actions)
@@ -408,7 +455,7 @@ pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detai
                         };
                         remark(look, main, detail, one, &key)
                     }
-                    Item::Thread(one) => thread(look, main, detail, one),
+                    Item::Thread(one) => thread(look, main, detail, one, true),
                 };
                 match crate::pull_ask_view::chat(look, main, detail, item) {
                     Some(chat) => col().gap(4.0).child(said).child(chat),

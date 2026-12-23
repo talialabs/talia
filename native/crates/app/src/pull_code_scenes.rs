@@ -13,6 +13,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-code-tree", |app| tree(app, false)),
     ("pull-lines", |app| lines(app, false)),
     ("pull-lines-dark", |app| lines(app, true)),
+    ("pull-standing", |app| standing(app, false)),
 ];
 
 /// The first pull request of the list, with a diff and marks of viewed files.
@@ -209,4 +210,40 @@ pub fn lines(app: &mut App, dark: bool) {
     );
     main.hold_pull_comment();
     comment_on(main, 4, 5, "Should this wait for the write?");
+}
+
+/// One that reviewers have spoken on, with a remark on a line, on the page's summary.
+#[must_use]
+pub fn reviewed() -> (Value, Value) {
+    let mut detail = detail();
+    detail["reviewDecision"] = "review-required".into();
+    detail["reviewers"] = json!([{"login": "bea"}, {"login": "cal"}]);
+    let review = |id: &str, login: &str, state: &str| {
+        json!({"id": id, "kind": "review", "author": {"login": login}, "body": "",
+            "createdAt": "2026-12-22T09:00:00.000Z", "reviewState": state})
+    };
+    let mut activity = activity();
+    activity["comments"] = json!([review("r1", "bea", "APPROVED")]);
+    let line =
+        |kind: &str, line: u32, text: &str| json!({"kind": kind, "line": line, "text": text});
+    activity["reviewThreads"] = json!([{"id": "t1", "path": "src/lamp.ts", "line": 3,
+        "side": "right", "isResolved": false,
+        "snippet": [line("deleted", 2, "  private on = false;"),
+            line("added", 2, "  private on = this.read();"),
+            line("context", 3, "  light() { this.on = true; }")],
+        "comments": [{"id": "t1-1", "author": {"login": "bea"}, "body": "What if this throws?",
+            "createdAt": "2026-12-22T09:00:00.000Z"}]}]);
+    (detail, activity)
+}
+
+pub fn standing(app: &mut App, dark: bool) {
+    pulls_scenes::page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let groups = main.pulls.groups();
+    let mut entries = groups.iter().flat_map(|group| &group.entries);
+    let first = entries.find(|one| one.number == 44).cloned();
+    let Some(first) = first else { return };
+    main.select_pull(&first);
+    let (detail, activity) = reviewed();
+    scenes::answer_pull(main, &detail, &activity);
 }

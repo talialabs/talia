@@ -309,6 +309,8 @@ pub struct Detail {
     pub labels: Vec<crate::issues::Label>,
     #[serde(deserialize_with = "lenient::rows")]
     pub reviewers: Vec<Actor>,
+    /// `review-required` where the host's rules still want one.
+    pub review_decision: Option<String>,
 }
 
 impl Detail {

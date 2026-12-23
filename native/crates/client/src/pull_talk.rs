@@ -12,6 +12,7 @@ use crate::commits::pulls::Detail;
 use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
+use crate::pull_reviews;
 use crate::reactions::Reaction;
 use crate::time::millis;
 use crate::unsent::write_private;
@@ -54,6 +55,8 @@ struct RawThread {
     comments: Vec<Comment>,
     comment_count: Option<u64>,
     next_comments_cursor: Option<String>,
+    #[serde(deserialize_with = "lenient::rows")]
+    snippet: Vec<Quoted>,
 }
 
 #[derive(Default, Deserialize)]
@@ -68,6 +71,25 @@ struct Activity {
     #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
     review_threads_truncated: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
+    commits: Vec<Commit>,
+    comments_truncated: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Commit {
+    committed_date: String,
+}
+
+/// A line of the code a thread is about.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Quoted {
+    /// `added`, `deleted` or neither.
+    pub kind: String,
+    pub line: Option<u64>,
+    pub text: String,
 }
 
 /// A comment on a line, as the review that posted it lists it.
@@ -117,6 +139,8 @@ pub struct Thread {
     pub comments: Vec<Remark>,
     /// Also those the host left out.
     pub count: u64,
+    /// The code it is about, where the host gives it.
+    pub snippet: Vec<Quoted>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +160,10 @@ pub struct Talk {
     pub posted: Vec<Posted>,
     /// No thread and no reply was left out, so a review without line comments posted none.
     pub threads_complete: bool,
+    /// What each reviewer concluded last.
+    pub outcomes: Vec<pull_reviews::Outcome>,
+    /// Only the recent conversation was read: older reviews may be missing.
+    pub truncated: bool,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -214,11 +242,24 @@ pub fn read(activity: &Value) -> Talk {
             resolved: thread.is_resolved,
             outdated: thread.is_outdated,
             can_resolve: thread.can_resolve,
+            snippet: thread.snippet.clone(),
             count: thread.comment_count.unwrap_or(held).max(held),
             comments,
         });
     }
     threads.sort_by_key(|thread| thread.comments.first().map(|one| millis(&one.at)));
+    let outcomes = pull_reviews::latest(
+        activity.comments.iter().filter_map(|one| {
+            Some(pull_reviews::Given {
+                id: &one.id,
+                login: one.author.as_ref().map(|author| author.login.as_str()),
+                state: one.review_state.as_deref()?,
+                at: &one.created_at,
+            })
+        }),
+        { activity.commits.iter() }.map(|one| one.committed_date.as_str()),
+    );
+    let truncated = activity.comments_truncated;
     let mut threads = threads.into_iter().peekable();
     let mut items = Vec::new();
     let loose = { activity.comments.into_iter() }
@@ -239,6 +280,8 @@ pub fn read(activity: &Value) -> Talk {
         items,
         posted,
         threads_complete,
+        outcomes,
+        truncated,
     }
 }
 

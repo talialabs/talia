@@ -5,6 +5,7 @@ use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 use talia_native_client::pull_branch;
+use talia_native_client::pull_reviews;
 use talia_native_client::workflows::about;
 
 use crate::app::commits::pulls::{Page, Stack};
@@ -271,6 +272,7 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .child(checks(look, &detail.checks).key("pull-checks"))
+        .child(reviews(look, page, detail))
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
             col()
@@ -457,6 +459,73 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         _ => merge,
     };
     Some(card.child(row().key("pull-merge-row").child(merge)))
+}
+
+/// Where it stands with its reviewers, and what each said.
+fn reviews(look: &Look, page: &Page, detail: &Detail) -> El {
+    let asked: Vec<&str> = { detail.reviewers.iter() }
+        .map(|one| one.login.as_str())
+        .collect();
+    let talk = page.talk.as_ref();
+    let standing = pull_reviews::standing(
+        &asked,
+        detail.review_decision.as_deref(),
+        talk.map(|talk| talk.outcomes.as_slice()),
+    );
+    let mark = |outcome: Option<&str>| match outcome {
+        Some("approved") => (&icons::CHECK, look.done),
+        Some(_) => (&icons::CLOSE, look.failed),
+        None => (&icons::TIMER, look.muted),
+    };
+    let (sign, color) = mark(standing.outcome);
+    let meta = standing.meta.clone();
+    let said = match &meta {
+        Some(meta) => format!("{}, {meta}", standing.label),
+        None => standing.label.clone(),
+    };
+    let head = row()
+        .key("pull-standing")
+        .label(said)
+        .gap(8.0)
+        .items_center()
+        .child(icon(sign, 12.0).color(color))
+        .child(
+            text(standing.label.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children(meta.map(|meta| text(meta).font(TINY).color(look.muted)));
+    let reviewers = standing.reviewers.iter().map(|one| {
+        let (sign, color) = mark(one.outcome);
+        row()
+            .key(format!("reviewer:{}", one.login))
+            .label(format!("{}, {}", one.login, one.verdict))
+            .h(22.0)
+            .gap(8.0)
+            .items_center()
+            .child(icon(sign, 12.0).color(color))
+            .child(
+                text(one.login.clone())
+                    .font(SMALL)
+                    .color(look.text)
+                    .truncate(),
+            )
+            .child(text(one.verdict).font(TINY).color(look.muted))
+    });
+    card(look)
+        .key("pull-reviews")
+        .child(head)
+        .children((!standing.reviewers.is_empty()).then(|| col().children(reviewers)))
+        .children(talk.is_some_and(|talk| talk.truncated).then(|| {
+            quiet(
+                look,
+                "Only the recent conversation was read, so older reviews may be missing here."
+                    .to_owned(),
+            )
+        }))
 }
 
 fn checks(look: &Look, checks: &[Check]) -> El {
