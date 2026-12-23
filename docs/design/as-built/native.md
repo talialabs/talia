@@ -3226,3 +3226,12 @@ Missing, against the web:
 - The questions of a stop are words, not buttons.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## What is asked before the server is reached
+
+After a start the list and the opened threads come from the copy on this computer, and every request
+made then fails at once. So a new thread's folder (its branches, and the folders of a project of
+several) is asked only while connected, and again when the connection is a new one or the project has
+changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titles that failed are
+read again on the next connection. Sent before the folder was read, a new worktree names no base and
+the server decides, as in the web app (`planComposerTurn`, `worktreeLaunchWithoutBaseRef`).
