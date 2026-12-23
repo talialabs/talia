@@ -185,7 +185,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 crate::linking_view::page(look, main, app.now),
             ))
             .children(
-                crate::spread_view::settings(app, look)
+                crate::spread_view::settings(app, look, &mut layer)
                     .map(|part| preferences_view::around(look, main, "load-balancing", part)),
             )
             .children(
@@ -285,6 +285,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             ))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(crate::deliveries_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))
             .children(crate::linking_view::dialog(app, main, dark)),
     )

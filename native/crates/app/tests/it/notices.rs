@@ -428,6 +428,28 @@ fn settling_is_undone_from_the_sidebars_foot_for_five_seconds() {
     assert_eq!(offer(&runtime), None);
 }
 
+/// A page's foot has other buttons before the offer, and a press on it is not to be lost for that.
+#[test]
+fn the_undo_at_the_sidebars_foot_is_the_same_button_on_a_page() {
+    let mut runtime = window();
+    done(&mut runtime, "t4", RowAction::Settle);
+    let place = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }
+            .find(|element| element.key.as_deref() == Some("undo-last"))
+            .map(|element| element.path)
+    };
+    let before = place(&runtime);
+    assert!(before.is_some());
+    assert!(runtime.find("page-back").is_none());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.open_page(talia_native::app::pages::Page::Issues);
+    });
+    pass(&mut runtime, 0);
+    assert!(runtime.find("page-back").is_some(), "the foot of a page");
+    assert_eq!(place(&runtime), before);
+}
+
 /// Beside "Undo" the word of what was done stands whole or not at all.
 #[test]
 fn no_word_is_cut_beside_undo_at_the_sidebars_foot() {
@@ -525,4 +547,43 @@ fn a_clone_is_told_over_the_window_and_answered_there() {
     let draft = main.new_draft().expect("a new thread");
     assert_eq!(draft.row.project_id, project);
     assert!(labels(&runtime).is_empty());
+}
+
+/// Where the word "Undo" has no room its icon stands for it, and where that has none, nothing.
+#[test]
+fn undo_is_an_icon_where_its_word_has_no_room() {
+    let mut runtime = window();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.set_config(&json!({"settings": {"workflowsEnabled": true}}));
+    });
+    done(&mut runtime, "t4", RowAction::Settle);
+    // The width of the sidebar, then whether the word and the icon are seen.
+    for (width, word, sign) in [
+        (352.0, true, false),
+        (228.0, false, true),
+        (208.0, false, false),
+    ] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a window");
+            main.resize_list(width, SIZE.0);
+        });
+        pass(&mut runtime, 0);
+        let elements = runtime.elements();
+        for (key, seen) in [("undo-word", word), ("undo-icon", sign)] {
+            let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+            let one = found.unwrap_or_else(|| panic!("no {key}"));
+            let [.., seen_width, seen_height] = one.visible;
+            if seen {
+                assert_eq!(one.visible, one.rect, "{width} {key}");
+            } else {
+                // Edges fall between pixels, and the drawn arrow stands a pixel inside its box.
+                assert!(
+                    seen_width < 1.0 || seen_height == 0.0,
+                    "{width} {key}: {:?}",
+                    one.visible
+                );
+            }
+        }
+    }
 }

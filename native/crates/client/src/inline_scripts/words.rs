@@ -189,6 +189,26 @@ impl Reader {
                     target = Some(output && !copies);
                 }
                 b'&' if bytes.get(at + 1) == Some(&b'>') => at += 1,
+                // `((…))` as a command of its own or a condition: its `<<` shifts.
+                b'(' if bytes.get(at + 1) == Some(&b'(')
+                    && command
+                        .words
+                        .iter()
+                        .all(|word| before_arithmetic(word.value())) =>
+                {
+                    if self.is_arithmetic(bytes, at + 2)? {
+                        let mut inner = Vec::new();
+                        let end =
+                            self.enclosed(source, at + 2, depth, &mut inner, Enclosed::Arithmetic)?;
+                        command.inner.push((at, inner));
+                        at = end;
+                    } else {
+                        all.push(std::mem::take(&mut command));
+                        target = None;
+                        parens += 1;
+                        at += 1;
+                    }
+                }
                 b')' if closing && parens == 0 && cases == 0 => {
                     all.push(command);
                     return waiting.is_empty().then(|| (in_order(all), at + 1));
@@ -429,12 +449,21 @@ impl Reader {
         if bytes[at + 1] == b'{' {
             return self.enclosed(source, at + 2, depth, inner, Enclosed::Braces);
         }
-        if bytes.get(at + 2) == Some(&b'(') && is_arithmetic(bytes, at + 3) {
+        if bytes.get(at + 2) == Some(&b'(') && self.is_arithmetic(bytes, at + 3)? {
             return self.enclosed(source, at + 3, depth, inner, Enclosed::Arithmetic);
         }
         let (found, end) = self.commands(source, at + 2, true, depth + 1)?;
         inner.extend(found);
         Some(end)
+    }
+
+    /// [`arithmetic`], counted against what may still be read: a command can ask for it at each
+    /// `((`, and every time it may look to the command's end.
+    fn is_arithmetic(&mut self, bytes: &[u8], from: usize) -> Option<bool> {
+        let most = bytes.len().min(from.saturating_add(self.left));
+        let (found, read) = arithmetic(&bytes[..most], from);
+        self.left = self.left.saturating_sub(read);
+        (self.left > 0).then_some(found)
     }
 
     /// The inside of `${…}` or `$((…))`, which only has commands in substitutions of its own.
@@ -519,8 +548,17 @@ fn opens(bytes: &[u8], at: usize) -> bool {
     }
 }
 
-/// Whether what follows `$((` ends in `))`: else it is a `$(…)` that starts with a `(…)`.
-fn is_arithmetic(bytes: &[u8], from: usize) -> bool {
+/// The words a `((…))` can follow.
+fn before_arithmetic(word: &str) -> bool {
+    matches!(
+        word,
+        "for" | "if" | "while" | "until" | "elif" | "then" | "else" | "do" | "!" | "time" | "{"
+    )
+}
+
+/// Whether what follows `$((` or `((` ends in `))` (else it is a `(…)` that starts with a `(…)`),
+/// and how many bytes it took to tell.
+fn arithmetic(bytes: &[u8], from: usize) -> (bool, usize) {
     let mut open = 2usize;
     let mut quote = None;
     let mut at = from;
@@ -533,14 +571,14 @@ fn is_arithmetic(bytes: &[u8], from: usize) -> bool {
             (None, b')') => {
                 open -= 1;
                 if open == 1 {
-                    return bytes.get(at + 1) == Some(&b')');
+                    return (bytes.get(at + 1) == Some(&b')'), at + 1 - from);
                 }
             }
             _ => {}
         }
         at += 1;
     }
-    false
+    (false, bytes.len().saturating_sub(from))
 }
 
 /// Each command followed by those of its substitutions, as they stand in it.
@@ -569,4 +607,43 @@ fn body(source: &str, from: usize, heredoc: &Heredoc) -> Option<(Range<usize>, u
         at += line.len();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn heredocs(source: &str) -> Vec<String> {
+        let found = commands(source).expect(source);
+        let redirects = found.iter().flat_map(|command| &command.redirects);
+        let heredocs = redirects.filter_map(|redirect| match redirect {
+            Redirect::Heredoc(heredoc) => Some(heredoc.delimiter.clone()),
+            Redirect::Line { .. } => None,
+        });
+        heredocs.collect()
+    }
+
+    #[test]
+    fn arithmetic_that_shifts_is_no_heredoc() {
+        for line in [
+            "(( x = 1 << 2 ))",
+            "for ((i = 1; i < 1 << 4; i++)); do :; done",
+            "if (( x << 2 )); then :; fi",
+            "true && (( y <<= 1 ))",
+        ] {
+            let source = format!("{line}\ncat <<EOF\nhi\nEOF\n");
+            assert_eq!(heredocs(&source), ["EOF"], "{line}");
+        }
+        // Two subshells are no arithmetic, and `let` takes a heredoc as a shell does.
+        assert_eq!(heredocs("((cat <<A\nx\nA\n) )"), ["A"]);
+        assert_eq!(heredocs("let x=1<<2\ny\n2\n"), ["2"]);
+    }
+
+    #[test]
+    fn looking_for_where_arithmetic_ends_is_counted() {
+        // The parentheses of the comment keep each `$((` looking to the end of the command.
+        let one = "echo $((: # ((\n) )\n";
+        assert!(commands(&one.repeat(10)).is_some());
+        assert!(commands(&one.repeat(2_000)).is_none());
+    }
 }

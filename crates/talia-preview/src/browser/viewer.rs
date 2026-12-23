@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::motion::Motion;
 use super::sign_in::DialogAnswer;
+use super::snapshot::SHRINK_IMAGE;
 use super::tab::Tab;
 use super::text;
 use crate::address;
@@ -28,6 +29,9 @@ const SETTLE: Duration = Duration::from_millis(200);
 /// browser's own popup, longer labels are cut.
 pub(crate) const SELECT_OPTION_LIMIT: usize = 10_000;
 pub(crate) const SELECT_LABEL_LIMIT: usize = 150;
+/// How long a still may take, and how much of that its shrinking.
+const STILL_TIMEOUT: Duration = Duration::from_secs(2);
+const SHRINK_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// What goes to a viewer's socket.
 #[derive(Debug)]
@@ -67,11 +71,15 @@ struct State {
     last: Vec<u8>,
     /// The context of the world in which an element is being picked, while one is.
     picking: Option<i64>,
+    /// How often picking was ended from outside. A start that waited while this grew is not kept.
+    offs: u64,
     /// The guarded `<select>` under a held left press.
     select_press: Option<String>,
     /// The `<select>` whose options were offered last; only that offer answers.
     select_menu: Option<SelectMenu>,
 }
+
+mod annotate;
 
 struct SelectMenu {
     id: String,
@@ -446,7 +454,10 @@ impl Viewer {
         true
     }
 
-    /// One picture of the page as it is now.
+    /// One picture of the page as it is now (`captureViewport` of
+    /// `preview/ServerBrowserPage.ts`). Never with a clip scale: Chromium then
+    /// lays the page out at the picture's size, for good when two such
+    /// pictures are taken at once. The picture is shrunk afterwards.
     async fn still(&self, tab: &Tab) {
         let live = {
             let state = self.lock();
@@ -455,43 +466,27 @@ impl Viewer {
             }
             state.live
         };
-        if tab.dialog().is_some() {
-            return;
-        }
-        let Ok(metrics) = self.call(tab, "Page.getLayoutMetrics", json!({})).await else {
+        let deadline = tab.clock.monotonic() + STILL_TIMEOUT;
+        let params = json!({ "format": "jpeg", "quality": self.quality });
+        let shot = self.call(tab, "Page.captureScreenshot", params);
+        let Some(Ok(mut shot)) = talia_prims::timeout(&*tab.clock, STILL_TIMEOUT, shot).await
+        else {
             return;
         };
-        let view = &metrics["cssVisualViewport"];
-        let (width, height) = (
-            number(&view["clientWidth"], 0.0),
-            number(&view["clientHeight"], 0.0),
-        );
-        if width <= 0.0 || height <= 0.0 {
+        let Value::String(mut data) = shot["data"].take() else {
             return;
+        };
+        // A dialog holds up the page, which does the shrinking.
+        if tab.dialog().is_none() {
+            let budget = SHRINK_TIMEOUT.min(deadline.saturating_sub(tab.clock.monotonic()));
+            let shrinking = self.shrunk(tab, &data);
+            if let Some(Ok(Some(small))) =
+                talia_prims::timeout(&*tab.clock, budget, shrinking).await
+            {
+                data = small;
+            }
         }
-        let (max_width, max_height) = self.lock().max;
-        let dsf = tab.device_scale();
-        let scale = (f64::from(max_width) / (width * dsf))
-            .min(f64::from(max_height) / (height * dsf))
-            .min(1.0);
-        let shot = self.call(
-            tab,
-            "Page.captureScreenshot",
-            json!({
-                "format": "jpeg",
-                "quality": self.quality,
-                "clip": {
-                    "x": number(&view["pageX"], 0.0),
-                    "y": number(&view["pageY"], 0.0),
-                    "width": width,
-                    "height": height,
-                    "scale": scale,
-                },
-            }),
-        );
-        let shot = talia_prims::timeout(&*tab.clock, Duration::from_secs(2), shot).await;
-        let Some(Ok(shot)) = shot else { return };
-        let Ok(data) = STANDARD.decode(shot["data"].as_str().unwrap_or_default()) else {
+        let Ok(data) = STANDARD.decode(data) else {
             return;
         };
         {
@@ -503,6 +498,49 @@ impl Viewer {
             state.last.clone_from(&data);
         }
         self.push(Output::Frame { data, ack: None });
+    }
+
+    /// The JPEG `data` made to fit what this viewer takes, in a world of the
+    /// page's own; `None` when it fits as it is.
+    async fn shrunk(&self, tab: &Tab, data: &str) -> Result<Option<String>, CdpError> {
+        let size = STANDARD.decode(data).ok().and_then(|jpeg| jpeg_size(&jpeg));
+        let Some((width, height)) = size else {
+            return Ok(None);
+        };
+        let (max_width, max_height) = self.lock().max;
+        if width <= max_width && height <= max_height {
+            return Ok(None);
+        }
+        let scale = (f64::from(max_width) / f64::from(width))
+            .min(f64::from(max_height) / f64::from(height));
+        let side = |side: u32| {
+            // Both are small and positive.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let side = (f64::from(side) * scale).round() as u32;
+            side.max(1)
+        };
+        let tree = self.call(tab, "Page.getFrameTree", json!({})).await?;
+        let world = json!({
+            "frameId": tree["frameTree"]["frame"]["id"],
+            "worldName": "talia-preview-screenshot",
+        });
+        let world = self.call(tab, "Page.createIsolatedWorld", world).await?;
+        let shrink = json!({
+            "functionDeclaration": SHRINK_IMAGE,
+            "executionContextId": world["executionContextId"],
+            "arguments": [
+                { "value": data }, { "value": "image/jpeg" },
+                { "value": side(width) }, { "value": side(height) },
+                { "value": (f64::from(self.quality) / 100.0).clamp(0.01, 1.0) },
+            ],
+            "awaitPromise": true,
+            "returnByValue": true,
+        });
+        let mut answer = self.call(tab, "Runtime.callFunctionOn", shrink).await?;
+        Ok(match answer["result"]["value"].take() {
+            Value::String(small) => Some(small),
+            _ => None,
+        })
     }
 
     pub(crate) async fn set_paused(&self, tab: &Tab, paused: bool) {
@@ -545,6 +583,7 @@ impl Viewer {
 
     /// Releases every held key and button, and takes back the menu offered.
     async fn let_go(&self, tab: &Tab) {
+        self.end_pick(tab);
         let (keys, buttons) = {
             let mut state = self.lock();
             (
@@ -665,7 +704,7 @@ impl Viewer {
 
     /// Takes the viewer off the tab: what it held is let go.
     pub(crate) async fn detach(&self, tab: &Tab) {
-        self.pick(tab, false).await;
+        self.end_pick(tab);
         if tab.control.viewer().as_deref() == Some(&self.id) {
             let held = tab.control.release(&self.id).await;
             if held {
@@ -704,6 +743,8 @@ impl Viewer {
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         match message["type"].as_str().unwrap_or_default() {
             "takeControl" => {
+                // Nothing picked for an earlier hold of the tab goes on.
+                self.end_pick(tab);
                 let taking = tab.control.take(&self.id);
                 tokio::pin!(taking);
                 // The change of hands is shown at once, before what runs ends.
@@ -720,6 +761,14 @@ impl Viewer {
                     self.let_go(tab).await;
                 }
                 tab.broadcast_control();
+            }
+            // Ending one's own picking puts the page back, whoever holds the tab by then.
+            "pick" if message["on"] == false => self.end_pick(tab),
+            "pick" if message["on"] == true && message["op"].is_null() => {
+                // Counted here, in the order of the messages: an "off" read after this one skips
+                // the queue, and ends it even before it has begun.
+                let offs = self.lock().offs;
+                tab.control.human(&self.id, self.pick(tab, offs)).await?;
             }
             "dialog" => {
                 if tab.control.viewer().as_deref() == Some(&self.id)
@@ -765,12 +814,17 @@ impl Viewer {
     ) -> Result<(), CdpError> {
         match message["type"].as_str().unwrap_or_default() {
             "mouse" => {
-                self.mouse(tab, message).await?;
-                if message["action"] == "up" {
-                    self.take_pick(tab).await;
+                // While an element is picked the page gets nothing of the pointer.
+                let picking = self.lock().picking;
+                match picking {
+                    Some(context) => self.pick_mouse(tab, context, message).await,
+                    // Sent while the viewer was picking, and picking is over here: it is not
+                    // the page's.
+                    None if message["picking"] == true => {}
+                    None => self.mouse(tab, message).await?,
                 }
             }
-            "pick" => self.pick(tab, message["on"] == true).await,
+            "pick" => self.pick_message(tab, message).await,
             "wheel" => {
                 let now = tab.clock.monotonic();
                 self.lock().motion.scrolled(now);
@@ -866,107 +920,6 @@ impl Viewer {
         Ok(())
     }
 
-    /// Starts or ends picking an element. A page where it cannot start says so at once.
-    async fn pick(&self, tab: &Tab, on: bool) {
-        let before = self.lock().picking.take();
-        if let Some(context) = before {
-            let _ = self.run_pick(tab, context, "stop").await;
-        }
-        if !on {
-            return;
-        }
-        let started = self.start_pick(tab).await;
-        self.lock().picking = started;
-        // Only the viewer that asked hears of it, so one that never asks (the web app) never does.
-        self.push(Output::Message(match started {
-            Some(_) => json!({ "type": "picking" }),
-            None => json!({ "type": "picked", "element": null }),
-        }));
-    }
-
-    async fn start_pick(&self, tab: &Tab) -> Option<i64> {
-        let tree = self.call(tab, "Page.getFrameTree", json!({})).await.ok()?;
-        let world = json!({
-            "frameId": tree["frameTree"]["frame"]["id"],
-            "worldName": PICK_WORLD,
-        });
-        let world = self
-            .call(tab, "Page.createIsolatedWorld", world)
-            .await
-            .ok()?;
-        let context = world["executionContextId"].as_i64()?;
-        self.run_pick(tab, context, "start").await.map(|_| context)
-    }
-
-    async fn run_pick(&self, tab: &Tab, context: i64, op: &str) -> Option<Value> {
-        let expression = format!("({PICK_ELEMENT})({})", Value::from(op));
-        let params =
-            json!({ "contextId": context, "expression": expression, "returnByValue": true });
-        let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
-        answer["exceptionDetails"]
-            .is_null()
-            .then(|| answer["result"]["value"].clone())
-    }
-
-    /// Sends what a press picked, if it picked anything. A page that went on has nothing to pick.
-    async fn take_pick(&self, tab: &Tab) {
-        let Some(context) = self.lock().picking else {
-            return;
-        };
-        // Before "take", which forgets the node.
-        let node = self.picked_node(tab, context).await;
-        let mut element = self.run_pick(tab, context, "take").await;
-        if element.as_ref().is_some_and(Value::is_null) {
-            return;
-        }
-        self.lock().picking = None;
-        if let (Some(Value::Object(record)), Some(node)) = (element.as_mut(), node) {
-            // Where the page has no React or does not answer, the record stays as it is.
-            let react = tokio::select! {
-                react = self.react_context(tab, node) => react,
-                () = tab.clock.sleep(REACT_ANSWER) => None,
-            };
-            for name in ["componentName", "source"] {
-                if let Some(value) = react.as_ref().and_then(|react| react.get(name)) {
-                    record.insert(name.to_owned(), value.clone());
-                }
-            }
-        }
-        self.push(Output::Message(
-            json!({ "type": "picked", "element": element }),
-        ));
-    }
-
-    /// The picked node's number in the page, which every world of it knows.
-    async fn picked_node(&self, tab: &Tab, context: i64) -> Option<i64> {
-        let expression = format!("({PICK_ELEMENT})(\"element\")");
-        let params = json!({ "contextId": context, "expression": expression });
-        let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
-        let object = json!({ "objectId": answer["result"]["objectId"].as_str()? });
-        let node = self.call(tab, "DOM.describeNode", object).await.ok()?;
-        node["node"]["backendNodeId"].as_i64()
-    }
-
-    /// The component and source of a node, read by react-grab in the page's own world: React's
-    /// fibers are not seen from another. The answer is the page's words.
-    async fn react_context(&self, tab: &Tab, node: i64) -> Option<Value> {
-        let resolve = json!({ "backendNodeId": node });
-        let object = self.call(tab, "DOM.resolveNode", resolve).await.ok()?;
-        let params = json!({
-            "objectId": object["object"]["objectId"].as_str()?,
-            "functionDeclaration": REACT_CONTEXT,
-            "awaitPromise": true,
-            "returnByValue": true,
-        });
-        let answer = self
-            .call(tab, "Runtime.callFunctionOn", params)
-            .await
-            .ok()?;
-        answer["exceptionDetails"]
-            .is_null()
-            .then(|| answer["result"]["value"].clone())
-    }
-
     async fn mouse(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
         let action = message["action"].as_str().unwrap_or_default();
         let kind = match action {
@@ -987,9 +940,7 @@ impl Viewer {
             if let Some(stale) = stale {
                 self.release_object(tab, &stale);
             }
-            // A press that picks an element opens no list, so a select needs no guard.
-            let picking = self.lock().picking.is_some();
-            if tab.dialog().is_none() && !picking {
+            if tab.dialog().is_none() {
                 guarded = self.guard_select(tab, x, y).await;
                 self.lock().select_press.clone_from(&guarded);
             }
@@ -1099,11 +1050,24 @@ impl Viewer {
 const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
-const PICK_WORLD: &str = "talia-pick";
-const REACT_CONTEXT: &str = include_str!("../../data/react_context.js");
-/// How long the page has to say what React component an element is of.
-const REACT_ANSWER: Duration = Duration::from_secs(2);
-pub(crate) const PICK_ELEMENT: &str = include_str!("../../data/pick_element.js");
+/// talia's own `react-grab` hook, on every tab before the page's scripts.
+pub(crate) const REACT_GRAB: &str = include_str!("../../data/react_grab.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
 pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");
+
+/// The width and height a JPEG's frame header says.
+fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
+    let mut at = 2;
+    while let Some(&[0xff, marker, high, low]) = jpeg.get(at..at + 4) {
+        if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            let side = |from: usize| {
+                let bytes = jpeg.get(from..from + 2)?;
+                Some(u32::from(u16::from_be_bytes([bytes[0], bytes[1]])))
+            };
+            return Some((side(at + 7)?, side(at + 5)?));
+        }
+        at += 2 + usize::from(u16::from_be_bytes([high, low]));
+    }
+    None
+}

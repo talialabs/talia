@@ -1,6 +1,8 @@
 //! The panel's socket: who may watch and drive a tab, what a viewer gets, and
 //! what its input does on the page.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use crate::support::{Server, installed_browser, processes_under, site};
@@ -64,6 +66,57 @@ async fn without_a_browser_the_viewer_is_told_why() -> anyhow::Result<()> {
         "T3 could not install its headless browser: The download from storage.googleapis.com failed. Check this machine's network access. Try again."
     );
     assert_eq!(viewer.until_closed().await?.0, 4500);
+    server.stop().await
+}
+
+/// Every size the page has had is in its title, and `read` once it has looked
+/// for 2 s. The button lies below what a viewer's 640 by 400 would reach.
+const SIZED: &str = "<!doctype html><title>sized</title><style>body{margin:0}</style>\
+    <button style='position:fixed;left:0;top:680px;width:200px;height:40px' \
+      onclick='low = true'>low</button>\
+    <script>\
+      let low = false, reads = 0;\
+      const sizes = new Set();\
+      setInterval(() => {\
+        sizes.add(innerWidth + 'x' + innerHeight);\
+        document.title = [...sizes].join() + (low ? ' low' : '') + (++reads < 20 ? '' : ' read');\
+      }, 100);\
+    </script>";
+
+/// A picture smaller than the page is shrunk after it is taken: a clip scale
+/// would leave the page laid out at the picture's size.
+#[tokio::test]
+async fn a_small_viewer_does_not_shrink_the_page() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = crate::frames::serve(&[("/", SIZED)]).await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| title(tab).starts_with("1280x800"))
+        .await?;
+
+    // Each viewer takes 640 by 400 at most, and both get a picture as they
+    // join: with a clip scale, the two pictures at once left the page small.
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    let _watcher = server.watch(&tab, "reader").await?;
+    let reading = viewer.until_pictures(usize::MAX);
+    if let Ok(read) = tokio::time::timeout(Duration::from_millis(2500), reading).await {
+        read?;
+    }
+    assert_eq!(viewer.width, 640);
+    let shown = server.until(|tab| title(tab).ends_with("read")).await?;
+    assert_eq!(title(&shown), "1280x800 read");
+
+    click(&mut viewer, 100, 700).await?;
+    server
+        .until(|tab| title(tab) == "1280x800 low read")
+        .await?;
     server.stop().await
 }
 
@@ -275,12 +328,101 @@ async fn a_press_that_picks_a_select_opens_no_list() -> anyhow::Result<()> {
     viewer.send(json!({ "type": "pick", "on": true })).await?;
     viewer.until_said(|said| said["type"] == "picking").await?;
     click(&mut viewer, 100, 20).await?;
-    // A list would have been offered before what was picked is told.
+    // A list would have been offered before what was selected is told.
     let said = viewer
-        .until_said(|said| said["type"] == "picked" || said["type"] == "selectMenu")
+        .until_said(|said| said["type"] == "selection" || said["type"] == "selectMenu")
         .await?;
-    assert_eq!(said["type"], "picked");
-    assert_eq!(said["element"]["tagName"], "select");
+    assert_eq!(said["type"], "selection");
+    viewer
+        .send(json!({ "type": "pick", "op": "submit" }))
+        .await?;
+    let said = viewer.until_said(|said| said["type"] == "picked").await?;
+    assert_eq!(said["elements"][0]["element"]["tagName"], "select");
+    server.stop().await
+}
+
+#[tokio::test]
+async fn elements_are_selected_restyled_and_put_back() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}pick")).await?;
+    server.until(|tab| title(tab) == "pick").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    // `until_said` looks at all that was said so far, so each wait names what is new.
+    let selection = |count: usize, changes: u64| {
+        move |said: &Value| {
+            said["type"] == "selection"
+                && said["elements"].as_array().map(Vec::len) == Some(count)
+                && said["changes"] == changes
+        }
+    };
+
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.until_said(|said| said["many"] == true).await?;
+    click(&mut viewer, 100, 20).await?;
+    viewer.until_said(selection(1, 0)).await?;
+    // Shift adds, as upstream's picker has it.
+    for action in ["down", "up"] {
+        viewer
+            .send(json!({
+                "type": "mouse", "action": action, "x": 100, "y": 140,
+                "button": "left", "buttons": u32::from(action == "down"),
+                "clickCount": 1, "modifiers": 8,
+            }))
+            .await?;
+    }
+    viewer.until_said(selection(2, 0)).await?;
+
+    viewer
+        .send(
+            json!({ "type": "pick", "op": "style", "property": "color", "value": "rgb(1, 2, 3)" }),
+        )
+        .await?;
+    let said = viewer.until_said(selection(2, 2)).await?;
+    assert_eq!(said["styles"]["color"], "rgb(1, 2, 3)");
+
+    viewer
+        .send(json!({ "type": "pick", "op": "submit" }))
+        .await?;
+    let said = viewer.until_said(|said| said["type"] == "picked").await?;
+    assert_eq!(said["elements"][1]["element"]["tagName"], "button");
+    assert_eq!(said["styleChanges"][0]["property"], "color");
+    assert_eq!(said["styleChanges"][0]["value"], "rgb(1, 2, 3)");
+    assert!(said["styleChanges"][0]["selector"].is_string());
+
+    // A second press takes one away, and its looks come back.
+    click(&mut viewer, 100, 20).await?;
+    viewer.until_said(selection(1, 1)).await?;
+
+    // A dragged box selects what stands in it.
+    viewer
+        .send(json!({
+            "type": "pick", "op": "rect", "x": 0, "y": 0, "width": 300, "height": 110,
+        }))
+        .await?;
+    let said = viewer.until_said(|said| said["type"] == "boxed").await?;
+    assert_eq!(said["found"], 1);
+    viewer
+        .send(json!({ "type": "pick", "op": "erase", "x": 100, "y": 20 }))
+        .await?;
+    let said = viewer.until_said(|said| said["type"] == "erased").await?;
+    assert_eq!(said["element"], true);
+
+    // Ending puts the page back: the second button's colour was never its own.
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.until_said(|said| said["many"] == true).await?;
+    click(&mut viewer, 100, 140).await?;
+    viewer
+        .until_said(|said| said["styles"]["color"] == "rgb(0, 0, 255)")
+        .await?;
     server.stop().await
 }
 
@@ -301,10 +443,186 @@ async fn a_picked_element_of_react_says_its_component() -> anyhow::Result<()> {
 
     viewer.send(json!({ "type": "pick", "on": true })).await?;
     viewer.until_said(|said| said["type"] == "picking").await?;
-    click(&mut viewer, 100, 20).await?;
+    let element = picked(&mut viewer, 100, 20).await?;
+    assert_eq!(element["tagName"], "button");
+    assert_eq!(element["componentName"], "GoButton");
+    let source = &element["source"];
+    assert_eq!(source["fileName"], format!("{site}react"));
+    assert_eq!(source["lineNumber"], 6);
+    server.stop().await
+}
+
+/// A tab on a page of the test site, watched by the one who holds it.
+async fn held(page: &str) -> anyhow::Result<Option<(Server, crate::support::Viewer)>> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(None);
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}{page}")).await?;
+    server.until(|tab| title(tab) == page).await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    Ok(Some((server, viewer)))
+}
+
+async fn pick_on(viewer: &mut crate::support::Viewer) -> anyhow::Result<()> {
+    viewer.said.clear();
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.until_said(|said| said["type"] == "picking").await?;
+    Ok(())
+}
+
+/// Selects what is at a point and hands it in; null where the server says nothing can be.
+async fn picked(viewer: &mut crate::support::Viewer, x: u32, y: u32) -> anyhow::Result<Value> {
+    viewer.said.clear();
+    click(viewer, x, y).await?;
+    let said = viewer
+        .until_said(|said| said["type"] == "selection" || said["type"] == "picked")
+        .await?;
+    if said["type"] == "selection" {
+        viewer
+            .send(json!({ "type": "pick", "op": "submit" }))
+            .await?;
+    }
     let said = viewer.until_said(|said| said["type"] == "picked").await?;
-    assert_eq!(said["element"]["tagName"], "button");
-    assert_eq!(said["element"]["componentName"], "GoButton");
+    Ok(said["elements"][0]["element"].clone())
+}
+
+#[tokio::test]
+async fn the_page_and_its_frames_hear_nothing_of_a_press_that_picks() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("deaf").await? else {
+        return Ok(());
+    };
+    pick_on(&mut viewer).await?;
+    assert_eq!(picked(&mut viewer, 100, 50).await?["tagName"], "button");
+    pick_on(&mut viewer).await?;
+    assert_eq!(picked(&mut viewer, 100, 170).await?["tagName"], "iframe");
+    // A press that picks nothing is heard, and is the only one that was.
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    click(&mut viewer, 150, 50).await?;
+    server
+        .until(|tab| title(tab).starts_with("heard 150"))
+        .await?;
+    let title = title(&server.tab().await?).to_owned();
+    assert!(!title.contains("100"), "{title}");
+    server.stop().await
+}
+
+/// A press as a viewer sends it while it is picking.
+async fn marked_click(viewer: &mut crate::support::Viewer, x: u32, y: u32) -> anyhow::Result<()> {
+    for action in ["down", "up"] {
+        viewer
+            .send(json!({
+                "type": "mouse", "action": action, "x": x, "y": y,
+                "button": "left", "buttons": u32::from(action == "down"),
+                "clickCount": 1, "modifiers": 0, "picking": true,
+            }))
+            .await?;
+    }
+    Ok(())
+}
+
+/// The page saw the press at 150 and no other.
+async fn heard_only_at_150(server: &Server) -> anyhow::Result<()> {
+    server
+        .until(|tab| title(tab).starts_with("heard 150"))
+        .await?;
+    let title = title(&server.tab().await?).to_owned();
+    assert!(!title.contains("100"), "{title}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_press_sent_while_picking_is_dropped_once_picking_is_over() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("deaf").await? else {
+        return Ok(());
+    };
+    // A viewer that never began, as one that came back after a lost connection.
+    marked_click(&mut viewer, 100, 50).await?;
+    // One whose "off" passed a press still waiting.
+    pick_on(&mut viewer).await?;
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    marked_click(&mut viewer, 100, 50).await?;
+    click(&mut viewer, 150, 50).await?;
+    heard_only_at_150(&server).await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn an_off_that_passes_its_on_leaves_picking_off() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("deaf").await? else {
+        return Ok(());
+    };
+    viewer.said.clear();
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    // Queued behind the start: it reaches the page, which would be picked from were it on.
+    click(&mut viewer, 150, 50).await?;
+    heard_only_at_150(&server).await?;
+    assert!(!viewer.said.iter().any(|said| said["type"] == "picking"));
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_page_showing_a_dialog_can_be_let_go_and_picking_goes_with_it() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("later").await? else {
+        return Ok(());
+    };
+    click(&mut viewer, 100, 50).await?;
+    pick_on(&mut viewer).await?;
+    viewer
+        .until_said(|said| said["type"] == "control" && !said["dialog"].is_null())
+        .await?;
+    viewer.said.clear();
+    viewer.send(json!({ "type": "releaseControl" })).await?;
+    viewer
+        .until_said(|said| controller(said).is_some_and(|one| one != "you"))
+        .await?;
+    viewer.said.clear();
+    viewer.send(json!({ "type": "takeControl" })).await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    viewer
+        .send(json!({ "type": "dialog", "accept": true }))
+        .await?;
+    // The next press reaches the page, which raises its dialog again.
+    viewer.said.clear();
+    click(&mut viewer, 100, 50).await?;
+    let said = viewer
+        .until_said(|said| {
+            said["type"] == "picked" || said["type"] == "control" && !said["dialog"].is_null()
+        })
+        .await?;
+    assert_eq!(said["type"], "control");
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_page_that_went_on_picks_nothing() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("later").await? else {
+        return Ok(());
+    };
+    click(&mut viewer, 100, 140).await?;
+    pick_on(&mut viewer).await?;
+    server.until(|tab| title(tab) == "second").await?;
+    assert_eq!(picked(&mut viewer, 100, 50).await?, Value::Null);
+    server.stop().await
+}
+
+#[tokio::test]
+async fn half_a_character_in_a_page_still_lets_it_be_picked() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("lone").await? else {
+        return Ok(());
+    };
+    pick_on(&mut viewer).await?;
+    let element = picked(&mut viewer, 100, 50).await?;
+    let html = element["htmlPreview"].as_str().unwrap_or_default();
+    assert!(html.contains("a\u{fffd}b"), "{element}");
     server.stop().await
 }
 

@@ -18,6 +18,7 @@ use crate::scenes::{NOW, answer, item, show, thread_of, user};
 fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
     let over = !state.is_live();
     let kind = Kind::Agent(Box::new(Agent {
+        app_owned: false,
         id: id.into(),
         thread: Some(format!("{id}-thread")),
         title: title.into(),
@@ -134,7 +135,14 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
             "result": over.then_some(said), "progress": (!over).then_some(said)});
             serde_json::from_value::<Record>(record).ok().map(Arc::new)
         });
-    let records: Arc<[Arc<Record>]> = records.collect();
+    // A task that a linked server does.
+    let far = json!({"id": "tide", "threadId": "t1", "origin": "app_owned", "driver": "codex",
+        "runId": "r1", "status": "completed", "title": "Read the tide tables",
+        "startedAt": at(50), "updatedAt": at(40), "completedAt": at(40),
+        "result": "High water is at four.",
+        "remoteChild": {"environmentId": "e2", "threadId": "far", "label": "harbour-box"}});
+    let far = serde_json::from_value::<Record>(far).ok().map(Arc::new);
+    let records: Arc<[Arc<Record>]> = records.chain(far).collect();
     if let Some(open) = main.view.thread.as_mut() {
         Arc::make_mut(open).subagents = records;
     }
@@ -169,6 +177,14 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
         shell.threads.push(Arc::new(row));
     }
     main.open_surface(Surface::Subagents);
+}
+
+/// The same thread with the card's "Lineage" beside it, the panel closed.
+pub(crate) fn card(app: &mut App, dark: bool) {
+    panel(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.close_surface(&Surface::Subagents.id());
+    }
 }
 
 /// That panel with a workflow under way: its phases and agents under its row, one of which has

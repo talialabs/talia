@@ -103,6 +103,11 @@ impl Main {
         card.due
     }
 
+    /// It goes as if none had been up.
+    pub(super) fn drop_issue_card(&mut self) {
+        self.issue_links.card = Card::default();
+    }
+
     pub fn close_issue_card(&mut self, now: Millis) {
         let card = &mut self.issue_links.card;
         if card.open {

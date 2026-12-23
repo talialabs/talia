@@ -15,12 +15,12 @@ use crate::{FRAME, enter, scene, settle};
 mod lineage;
 mod side;
 mod side_choices;
-mod side_command;
+pub(crate) mod side_command;
 mod side_drafts;
 pub(crate) mod side_faults;
 
 /// The newest request of the app, by its number. What it follows is none.
-fn asked(runtime: &Runtime<App>) -> (u64, Value) {
+pub(crate) fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     let asked = actions(runtime)
         .iter()
         .rev()
@@ -31,7 +31,7 @@ fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     asked.unwrap_or_else(|| panic!("{:?}", actions(runtime).last()))
 }
 
-fn answered(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+pub(crate) fn answered(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.heard(Event::Answered { number, answer });
@@ -64,7 +64,7 @@ fn an_answer_is_forked_from_and_a_refusal_is_said() {
     assert_eq!(actions(&runtime).len(), sent);
 
     let refused = Refusal {
-        tag: "OrchestrationDispatchCommandError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "Thread t1 was deleted.".into(),
     };
     answered(&mut runtime, number, Err(refused));

@@ -203,7 +203,8 @@ impl Main {
             // One whose project's commands were just approved has been looked at: another look
             // would forget the approval and ask again, for ever.
             if !self.commands_cleared(&thread) && !self.machine_settled(queue, then) {
-                tx.wake_at_unix_key(super::spread::WAKE, 0);
+                // For the sends that do not look at once themselves: the next frame.
+                tx.wake_after_key(super::spread::WAKE, std::time::Duration::ZERO);
                 return true;
             }
             self.launch(tx, then);

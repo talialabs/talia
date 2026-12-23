@@ -38,6 +38,16 @@ fn approvals_say_what_upstream_says() {
     });
 }
 
+/// A newer Codex can ask for more than the card names, which is then not
+/// granted.
+#[test]
+fn only_known_permissions_are_asked_for_and_granted() {
+    let fixture = fixture();
+    compare(&fixture["asked"], |it| {
+        json!(approvals::known_permissions(it))
+    });
+}
+
 #[test]
 fn answers_reach_codex_as_upstream_sends_them() {
     let fixture = fixture();

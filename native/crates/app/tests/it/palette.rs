@@ -125,23 +125,26 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "New thread in Lighthouse",
             "New thread in...",
             "Link pull request to thread",
+            "Show subagents",
             "Restart agent session",
+            "New thread on feat/fog-signal",
             "Pin thread",
             "Settle thread",
             "Snooze",
             "Copy other",
             "Archive thread",
             "Delete",
-            "Go to file",
-            "Search project contents",
             "Open beside…",
             "Layout…",
+            "Go to file",
+            "Search project contents",
             "Add project",
             "Change appearance",
             "Change theme",
             "Toggle theme editor",
             "Open pull requests",
             "Open issues",
+            "Use talia in another app (MCP)",
             "Open usage",
             "Focus Next Workspace Area",
             "Focus Previous Workspace Area",
@@ -307,4 +310,30 @@ fn what_is_chosen_is_not_left_under_the_usage_page() {
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("usage").is_none());
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Appearance));
+}
+
+#[test]
+fn a_pointer_at_rest_under_the_list_chooses_nothing() {
+    let mut runtime = opened();
+    let place = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let row = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        let [x, y, w, h] = row.expect("a row").rect;
+        (x + w / 2.0, y + h / 2.0)
+    };
+    let (x, y) = place(&runtime, "palette-3");
+    chord(&mut runtime);
+    // It rests where a row comes to stand.
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    chord(&mut runtime);
+    let lit = |runtime: &Runtime<App>| main_of(runtime).palette_highlighted(100);
+    assert_eq!(lit(&runtime), 0);
+    // It moves over it, and then the rows change under it.
+    runtime.pointer_move(x + 2.0, y + 1.0);
+    settle(&mut runtime);
+    assert_eq!(lit(&runtime), 3);
+    runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(lit(&runtime), 0);
 }

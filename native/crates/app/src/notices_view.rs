@@ -8,6 +8,7 @@ use rune::{
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
+use crate::app::beside::Block;
 use crate::app::notices::{Kind, Notice};
 use crate::app::{App, Main};
 use crate::icons;
@@ -24,6 +25,30 @@ const PEEK: f32 = 12.0;
 const NARROWER: f32 = 18.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
+
+/// The messages of every server on the window: those of one beside the one with the keyboard stand
+/// left of its, and what is pressed there is done on that server.
+pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
+    let mut all: Vec<El> = view(app, main, dark, window).into_iter().collect();
+    for block in app.blocks(main) {
+        let Block::Open(server, beside) = block else {
+            continue;
+        };
+        if server == app.fronted() {
+            continue;
+        }
+        let right = INSET + depth(all.len()) * (WIDTH + INSET);
+        let region = app.drawn_in(server, || view(app, beside, dark, window));
+        all.extend(region.map(|region| {
+            let region = region
+                .key(format!("{NOTICES}:{server}"))
+                .label(format!("Notifications of {}", beside.environment))
+                .pin(None, Some(TOP), Some(right), None);
+            crate::pane_view::own(beside.pane(), region)
+        }));
+    }
+    all
+}
 
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     let shown: Vec<(u64, &Notice)> = { main.notices.stack.entries().iter() }
@@ -85,42 +110,70 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
 /// "Settled, Undo" in the free space of the sidebar's foot (`SidebarThreadUndoNotice`).
 pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
     let (done, count) = app.newest_undo(main)?;
-    let button = el()
+    // Laid out as the web app's, where whatever does not fit goes to a second line that is cut
+    // away. The icon takes no room beside the word, so it is out of sight while the word fits
+    // and stands for it where the word does not.
+    let button = row()
         .key("undo-last")
         .role("button")
         .focusable(true)
         .label("Undo")
         .h(24.0)
-        .px(6.0)
-        .radius(6.0)
-        .center()
+        .min_w(0.0)
+        .shrink()
+        .flex_wrap()
+        .clip_rounded(6.0)
+        .justify_end()
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             app.undo_newest();
         })
-        .child(text("Undo").font(TINY_MEDIUM).color(look.text));
-    // Reversed and wrapped: what does not fit goes to a second line, which is cut away, so that
-    // no word is cut in the middle. The empty first child lets "Undo" go there too.
+        .child(
+            el().key("undo-icon")
+                .ml(-16.0)
+                .size(16.0, 24.0)
+                .center()
+                .child(icon(&icons::UNDO, 14.0).color(look.text)),
+        )
+        .child(
+            el().key("undo-word")
+                .h(24.0)
+                .px(6.0)
+                .center()
+                .child(text("Undo").font(TINY_MEDIUM).color(look.text)),
+        );
+    // What was done stands beside the button whole, or not at all.
+    let offer = row_reverse()
+        .key("undo-notice")
+        .role("group")
+        .label(format!("{}, Undo", done.summary(count)))
+        .w(0.0)
+        .grow(1.0)
+        .min_w(16.0)
+        .h(24.0)
+        .flex_wrap()
+        .clip_rounded(0.0)
+        .items_center()
+        .child(button)
+        .child(
+            text(done.short(count))
+                .key("undo-summary")
+                .font(TINY)
+                .color(look.muted)
+                .mr(4.0),
+        );
+    // Where not even the icon has room, the whole offer goes to the line that is cut away.
+    // It has a key, because the buttons before it in the foot are not the same on every page.
     Some(
-        row_reverse()
-            .key("undo-notice")
-            .role("group")
-            .label(format!("{}, Undo", done.summary(count)))
+        row()
+            .key("undo")
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
             .flex_wrap()
             .clip_rounded(0.0)
-            .items_center()
             .child(el().w(0.0).h(24.0))
-            .child(button)
-            .child(
-                text(done.short(count))
-                    .key("undo-summary")
-                    .font(TINY)
-                    .color(look.muted)
-                    .mr(4.0),
-            ),
+            .child(offer),
     )
 }
 

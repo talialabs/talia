@@ -423,3 +423,38 @@ async fn an_origin_account_is_named_by_its_namespace() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Add project: where a repository on Origin is cloned from, and what the
+/// reader is told where that fails.
+#[tokio::test]
+async fn an_origin_repository_is_looked_up_as_upstream_looks_it_up() -> anyhow::Result<()> {
+    let recorded: Value =
+        serde_json::from_str(include_str!("../upstream/expected/publish_origin.json"))?;
+    let fake = Fake::start().await?;
+    for (index, case) in recorded["lookups"].as_array().unwrap().iter().enumerate() {
+        let name = case["name"].as_str().unwrap();
+        let origin = Origin::new(&fake, &format!("lookup-{index}"), &case["tokens"])?;
+        queue(&fake, &case["answers"]);
+        let input = json!({
+            "provider": "cursor-origin",
+            "repository": case["repository"],
+            "cwd": origin.app(),
+        });
+
+        let done = origin.repositories(&fake).lookup(&input).await;
+
+        assert_eq!(sent(&fake), case["asked"], "{name}");
+        assert_eq!(json!(origin.programs()), case["programs"], "{name}");
+        assert!(!fake.server.drop_queued(), "{name}");
+        if let Some(found) = case["found"].get("ok") {
+            let mut found = found.clone();
+            found["provider"] = json!("cursor-origin");
+            assert_eq!(done, Ok(found), "{name}");
+            continue;
+        }
+        let told = case["found"]["refused"].as_str();
+        let told = told.unwrap_or("The source control operation could not be completed.");
+        assert_eq!(detail(done), told, "{name}");
+    }
+    Ok(())
+}

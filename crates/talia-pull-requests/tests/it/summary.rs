@@ -11,10 +11,12 @@ use talia_contracts_rpc::{PullRequestRef, PullRequestSummary};
 use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
 use talia_pull_requests::github::GitHubError;
-use talia_pull_requests::{Locator, Summaries};
+use talia_pull_requests::{Listing, Locator, Summaries};
+use talia_shell::ProjectShells;
 
 use crate::branch::{git, git_driver};
 use crate::fake::{Answer, Fake};
+use crate::list::{Projects, project};
 
 fn recorded() -> Vec<Value> {
     serde_json::from_str(include_str!("../upstream/expected/summary.json")).unwrap()
@@ -163,6 +165,14 @@ async fn a_summary_is_read_for_the_projects_repository_and_kept() -> anyhow::Res
         Want::ready(Arc::new(Folders(folder.path().display().to_string()))),
         Arc::new(fake.clock.clone()),
     );
+    let shells: Arc<dyn ProjectShells> =
+        Arc::new(Projects(vec![project("project:one", "Example/Repo")?]));
+    let summaries = summaries.with_listing(Arc::new(Listing::new(
+        fake.github(),
+        git_driver(folder.path()),
+        Want::ready(shells),
+        Arc::new(fake.clock.clone()),
+    )));
     let open = recorded().remove(0);
     let answer = open["answer"].clone();
     fake.server.handle(move |_| Some(Answer::ok(&answer)));
@@ -223,5 +233,60 @@ async fn a_summary_is_read_for_the_projects_repository_and_kept() -> anyhow::Res
         refused.wire(),
         json!({ "_tag": "PullRequestUnavailableError", "reason": "provider-unsupported" })
     );
+    // Another machine's project: with a checkout on the named host it is read,
+    // and no other host is asked.
+    let elsewhere =
+        reference(json!({ "projectId": "project:two", "host": "github.com", "number": 8 }));
+    assert!(summaries.summary(&elsewhere, true).await.is_ok());
+    assert_eq!(asked(), 1);
+    let nowhere = reference(json!({ "projectId": "project:two", "host": "acme.ghe.com" }));
+    let refused = summaries.summary(&nowhere, true).await.unwrap_err();
+    assert_eq!(
+        refused.wire(),
+        json!({ "_tag": "PullRequestUnavailableError", "reason": "provider-unsupported" })
+    );
+    assert_eq!(asked(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_project_with_no_remote_reads_github_com_and_no_other_host() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let folder = tempfile::tempdir()?;
+    git(folder.path(), &["init", "-q"]);
+    let mut bare = serde_json::to_value(project("project:one", "Example/Repo")?)?;
+    bare["repositoryIdentity"] = Value::Null;
+    let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![serde_json::from_value(bare)?]));
+    let summaries = Summaries::new(
+        git_driver(folder.path()),
+        fake.github(),
+        Want::ready(Arc::new(Folders(folder.path().display().to_string()))),
+        Arc::new(fake.clock.clone()),
+    )
+    .with_listing(Arc::new(Listing::new(
+        fake.github(),
+        git_driver(folder.path()),
+        Want::ready(shells),
+        Arc::new(fake.clock.clone()),
+    )));
+    let answer = recorded().remove(0)["answer"].clone();
+    fake.server.handle(move |_| Some(Answer::ok(&answer)));
+    let asked = || fake.server.take_seen().len();
+
+    let named = reference(json!({ "host": "github.com" }));
+    assert!(summaries.summary(&named, true).await.is_ok());
+    assert_eq!(asked(), 1);
+    // A host nothing is checked out from gets nothing, and the failure says why.
+    for extra in [json!({ "host": "acme.ghe.com" }), json!({})] {
+        let refused = summaries
+            .summary(&reference(extra), true)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refused.why(),
+            "Change requests cannot be browsed for this project's host yet."
+        );
+    }
+    assert_eq!(asked(), 0);
     Ok(())
 }
