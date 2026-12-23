@@ -96,12 +96,14 @@ pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
+pub mod group_icon;
 pub mod sign_in;
 pub mod spread;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod thread_group_actions;
 pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
@@ -243,6 +245,8 @@ pub enum Screen {
 pub struct Pairing {
     pub link: TextEdit,
     pub phase: Phase,
+    /// The link that was opened from outside into the field, and when.
+    pub filled: Option<(String, Millis)>,
     answer: Latest<Result<Session, String>>,
 }
 
@@ -638,6 +642,7 @@ impl App {
             if !refused {
                 app.connect_others();
             }
+            app.outside_resumed();
         });
         // One that cannot be moved now is tried again at the next start.
         self.keep(None, Store::settle, |app, left, _| {
@@ -761,6 +766,9 @@ impl App {
     }
 
     pub fn pair(&mut self) {
+        if self.just_filled() {
+            return;
+        }
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
@@ -1005,6 +1013,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.recent_tick(app.time(), tx);
     changed |= app.hints_due(heard);
     changed |= crate::sign_in_view::open_waiting(app, tx);
+    changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
@@ -1414,6 +1423,7 @@ impl Main {
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
+        self.sync_project_setup();
         self.each_pane(Self::load_linked_issues);
         self.open_fork();
         self.each_pane(|main| {

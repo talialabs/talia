@@ -31,8 +31,9 @@ impl Main {
         if self.go_to_other_pane(id) {
             return;
         }
-        if let Some(left) = &self.selected {
-            self.past.push(left.clone());
+        // A tab beside a conversation is on its thread too, and the way back leads there.
+        if let Some(left) = self.thread_id().filter(|left| *left != id) {
+            self.past.push(left.to_owned());
             self.ahead.clear();
         }
         self.switch(id);
@@ -69,7 +70,7 @@ impl Main {
             if Some(id.as_str()) == self.thread_id() || !self.has_thread(&id) {
                 continue;
             }
-            if let Some(left) = self.selected.clone() {
+            if let Some(left) = self.thread_id().map(str::to_owned) {
                 let to = if back {
                     &mut self.ahead
                 } else {

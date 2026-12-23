@@ -92,6 +92,7 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod group_icon_view;
 mod handoff_card;
 mod handoff_request_scenes;
 mod handoff_scenes;
@@ -106,6 +107,7 @@ pub mod issues_view;
 pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
+mod labs_view;
 pub mod limits;
 mod link_card;
 mod link_menu_view;
@@ -189,6 +191,7 @@ pub mod scheduled_scenes;
 mod scheduled_view;
 mod secret_card;
 pub mod secret_scenes;
+mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
 pub mod settings_page;
@@ -622,7 +625,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
-        .children(project_menu::dialog(look, main))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
@@ -638,6 +640,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(handoff_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(project_menu::dialog(look, app, main))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))

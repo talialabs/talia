@@ -478,8 +478,15 @@ impl Launch {
                     .map_err(|error| invalid(format!("Invalid modelSelection: {error}")))?;
                 let delegated = self.delegated.get();
                 let delegated = delegated.ok_or_else(|| unavailable("no provider checks"))?;
+                // Where the thread will work (`handlers.ts:494-497`).
+                let folder = match strategy["type"].as_str() {
+                    Some("existing_worktree") => strategy["worktreePath"].as_str(),
+                    _ => project
+                        .as_ref()
+                        .map(|project| project.workspace_root.as_str()),
+                };
                 let checked = delegated
-                    .launch_selection(thread.as_ref(), calling.runtime_mode, asked)
+                    .launch_selection(thread.as_ref(), calling.runtime_mode, asked, folder)
                     .await;
                 let checked = checked.map_err(|it| refused(it.code, it.message))?;
                 json!(checked)

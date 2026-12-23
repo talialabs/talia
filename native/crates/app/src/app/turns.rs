@@ -139,14 +139,14 @@ impl Main {
 
     /// What the field holds apart from a question's answer: while a question has the field,
     /// what waits beside it.
-    fn message_words(&self) -> String {
+    pub(super) fn message_words(&self) -> String {
         match &self.asking {
             Some(asking) => asking.kept.clone(),
             None => self.draft_words(),
         }
     }
 
-    fn set_message_words(&mut self, words: String) {
+    pub(super) fn set_message_words(&mut self, words: String) {
         match &mut self.asking {
             Some(asking) => asking.kept = words,
             None => self.set_draft_words(&words),

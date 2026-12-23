@@ -12,8 +12,9 @@ use talia_native::app::trackers::{Removal, Target};
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with, settings_scenes, trackers_scenes};
 use talia_native_client::{Action, Event, Refusal, Store, trackers};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, Server, ask};
 
+use crate::secrets_page::{VALUE, stand_in_vault};
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
@@ -747,6 +748,83 @@ fn bitbuckets_credentials_and_the_offer_switch_are_taken_by_a_real_server() {
             .all(|one| one == ITS_OWN || one == "api.bitbucket.org:443"),
         "{asked:?}"
     );
+}
+
+/// The server reads the token from the provider: the app sends and is told only where from.
+#[test]
+fn a_hosts_token_is_read_from_a_secret_provider_by_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().feature_flags("secret_providers");
+    quiet_gh(&home);
+    stand_in_vault(&home);
+    let wall = Wall::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start_with(&home, 0, &wall.variables()).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let patch = json!({"patch": {"secretProviders": {"vault": {
+            "kind": "one_password", "label": "Vault",
+            "config": {"account": "example.1password.com"},
+        }}}});
+        ask(&session, "server.updateSettings", &patch).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(
+        &mut runtime,
+        "opening the thread",
+        |runtime| matches!(&runtime.state.screen, Screen::Main(main) if main.thread().is_some()),
+    );
+    let shows = |key: &'static str| move |runtime: &Runtime<App>| runtime.find(key).is_some();
+    until(&mut runtime, "the settings", shows("open-settings"));
+    runtime.click("open-settings");
+    until(&mut runtime, "the sections", shows("nav-source-control"));
+    runtime.click("nav-source-control");
+    until(&mut runtime, "what the server finds", |runtime| {
+        says(runtime, "Signed in as octo-keeper")
+    });
+    until(&mut runtime, "the trackers", shows("tracker:linear:"));
+    runtime.click("host:github");
+    until(&mut runtime, "the form", shows("token-source-trigger"));
+    let main = main_of_mut(&mut runtime);
+    main.tracker_host_mut().expect("the host").text = "github.invalid".to_owned();
+    main.tracker_host_typed();
+    runtime.frame(FRAME);
+    press(&mut runtime, "token-source-trigger");
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.role == "option" && one.accessible_name.as_deref() == Some("Vault"));
+    let option = found.expect("the provider").path;
+    runtime.click(&option);
+    settle(&mut runtime);
+    press(&mut runtime, "token-reference");
+    for letter in "op://walk/item/field".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "save-token");
+    let saved = "remove:token:github:github.invalid";
+    until(&mut runtime, "the saved token", shows(saved));
+    let tokens = &main_of(&runtime).server_config().settings()["sourceControlHosts"]["github"];
+    assert_eq!(
+        tokens["tokens"]["github.invalid"],
+        json!({"provider": "vault", "reference": "op://walk/item/field"})
+    );
+    assert!(main_of(&runtime).may_check_secrets());
+    let config = main_of(&runtime).server_config().value().to_string();
+    assert!(!config.contains(VALUE) && !shown(&runtime).contains(VALUE));
+    assert!(holding(&home.path().join("base"), VALUE).is_empty());
+    assert!(holding(&home.path().join("home"), VALUE).is_empty());
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
 
 /// What the tests above rest on: what a server asks GitHub goes to the wall and no further.

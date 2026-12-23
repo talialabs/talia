@@ -44,10 +44,12 @@ pub mod first_run;
 pub mod forges;
 pub mod forks;
 pub mod glance;
+pub mod group_icon;
 pub mod handoff;
 pub mod handoff_request;
 pub mod html;
 pub mod http;
+pub mod inline_scripts;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
 #[path = "../../../../crates/talia-search/src/js.rs"]

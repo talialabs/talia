@@ -11,6 +11,7 @@ pub(super) mod setup;
 pub mod snooze_form;
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use rune::Tx;
 use serde_json::{Value, json};
@@ -19,6 +20,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread_groups::{Group, Member};
 use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
     self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
@@ -36,6 +38,8 @@ use super::ways::Then;
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
+    /// Threads that are being put away together.
+    leaving: Vec<String>,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
@@ -166,7 +170,9 @@ impl Draft {
             .or_else(|| self.carried.clone())
             .or_else(|| self.defaults.first_model.clone())
             .unwrap_or_default();
+        let group = self.row.group.take();
         self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
+        self.row.group = group;
         self.hold(self.worktree.clone());
     }
 }
@@ -370,9 +376,11 @@ impl Main {
     /// A new thread of the project that nothing is in yet, the open one before the others: "New
     /// thread" takes it, and one that something is written in stays in the list
     /// (`useHandleNewThread`).
-    fn empty_draft(&self, project: &str) -> Option<String> {
+    fn empty_draft(&self, project: &str, group: Option<&str>) -> Option<String> {
         let empty = |draft: &&Draft| {
             draft.row.project_id == project
+                // A group's new thread stays that group's; an ordinary one does not become one.
+                && draft.row.group.as_deref().map(|it| it.group.id.as_str()) == group
                 && draft.stage == Stage::Writing
                 && !self.holds_content(draft)
         };
@@ -388,14 +396,30 @@ impl Main {
         begun.max().unwrap_or_default() + 1
     }
 
+    /// The group a new thread was begun in.
+    pub(super) fn draft_group(&self, id: &str) -> Option<Group> {
+        let member = self.threads.find(id)?.row.group.as_deref()?;
+        Some(member.group.clone())
+    }
+
     /// Opens the new thread of a project: the one being written, or another.
     pub fn new_thread_in(&mut self, project: &str) {
+        self.new_thread_of(project, None);
+    }
+
+    /// The same for a thread that starts in `group`.
+    pub fn new_thread_of(&mut self, project: &str, group: Option<Group>) {
         let Some(project) = self.project(project) else {
             return;
         };
-        let id = self.empty_draft(&project.id);
+        let of = group.as_ref().map(|group| group.id.as_str());
+        let id = self.empty_draft(&project.id, of);
         let id = id.unwrap_or_else(|| self.new_id("thread"));
-        self.begin_thread(&project.id, id);
+        self.begin_thread(&project.id, id.clone());
+        // Also takes the group's current name.
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
+        }
     }
 
     /// Opens the new thread of this id, with what is written where it is one already.
@@ -449,7 +473,7 @@ impl Main {
         // one that the project has.
         let holds = self.holds_content(draft);
         self.drop_picks();
-        let taken = !holds && self.empty_draft(project).is_some();
+        let taken = !holds && self.empty_draft(project, None).is_some();
         let Some(project) = self.project(project) else {
             return;
         };
@@ -615,6 +639,7 @@ impl Main {
         let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
             context,
+            group: self.draft_group(&id),
             thread: id.clone(),
             message: self.new_id("message"),
             project,
@@ -874,6 +899,7 @@ impl Main {
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
                 begun: draft.begun,
+                group: draft.row.group.as_deref().map(|it| it.group.clone()),
             });
             let message = draft.launching.as_ref().map(|launching| Message {
                 text: launching.text.clone(),
@@ -949,6 +975,8 @@ impl Main {
             route: Route::default(),
             begun: new.begun,
         };
+        let group = new.group.clone().map(Member::drafted);
+        draft.row.group = group.map(Arc::new);
         draft.aim(
             &project,
             self.server_config().value(),

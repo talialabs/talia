@@ -129,6 +129,8 @@ pub struct Seen {
     files: HashMap<String, Written>,
     /// Newer pictures of files, which take the old ones' place once they are decoded.
     coming: Vec<(String, Image)>,
+    /// A video's or sound's address that is to be opened now.
+    opening: Option<String>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
@@ -920,6 +922,28 @@ impl Main {
         if !self.seen.played.contains_key(&key) {
             self.play_from(key, attached::ask(id));
         }
+    }
+
+    /// Has `address` opened in the system's program, if the server there is still the session's.
+    ///
+    /// Left open: that program connects by itself, with no check, and may connect again while it
+    /// plays. A network that changes after the check gives another server the signed address, which
+    /// lets it name and read this one file where it is the same server's.
+    pub(crate) fn open_media(&mut self, address: String) {
+        self.get_file(
+            Source::Reach,
+            |_| None,
+            move |main, answer| match answer {
+                Ok(_) => main.seen.opening = Some(address),
+                Err(refusal) => {
+                    main.notify(Notice::error(refusal.text));
+                }
+            },
+        );
+    }
+
+    pub(crate) fn take_media_to_open(&mut self) -> Option<String> {
+        self.seen.opening.take()
     }
 
     /// Asks where `key` is played from.

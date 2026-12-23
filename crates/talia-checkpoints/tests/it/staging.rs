@@ -84,6 +84,13 @@ impl Slow {
         assert_eq!(status, "error");
     }
 
+    /// A capture while git stages the folder is given up, without reading it.
+    async fn capture_given_up(&mut self) {
+        let before = self.adds().len();
+        assert_eq!(self.capture().await, "error");
+        assert_eq!(self.adds().len(), before);
+    }
+
     /// Until git stages in the background, as the process `at` of all.
     async fn is_preparing(&self, at: usize) -> String {
         until(|| self.adds().len() == at).await;
@@ -135,7 +142,7 @@ async fn a_folder_that_takes_minutes_to_stage_has_checkpoints_later() {
     let turn = slow.checkpoints.capture_baseline(baseline(&slow.place, 0));
     turn.await.unwrap();
     assert_eq!(slow.adds().len(), 2);
-    slow.capture_too_slow(2).await;
+    slow.capture_given_up().await;
     // Nor does the person's own git.
     slow.sh("! git cat-file -e $(git hash-object big.txt); git add a.txt; git status --short");
 
@@ -163,9 +170,9 @@ async fn one_folder_is_staged_once_until_a_capture_succeeds() {
     slow.capture_too_slow(0).await;
     slow.is_preparing(2).await;
     // Another turn ends meanwhile.
-    slow.capture_too_slow(2).await;
+    slow.capture_given_up().await;
     settle().await;
-    slow.is_preparing(3).await;
+    assert_eq!(slow.clock.sleepers(), 2);
     slow.clock.advance(PREPARATION).await;
     until(|| slow.clock.sleepers() == 0).await;
     // Too slow for that too, so the next would be as well.
@@ -175,27 +182,26 @@ async fn one_folder_is_staged_once_until_a_capture_succeeds() {
 
     std::fs::remove_file(slow.path("slow")).unwrap();
     assert_eq!(slow.capture().await, "ready");
-    assert_eq!(slow.adds().len(), 4);
+    assert_eq!(slow.adds().len(), 3);
     std::fs::write(slow.path("slow"), "").unwrap();
     slow.capture_too_slow(0).await;
-    slow.is_preparing(6).await;
+    slow.is_preparing(5).await;
     slow.checkpoints.stop().await;
 }
 
-/// A capture can succeed while another still stages, when fewer files changed.
+/// Also one that git would be quick about waits for no turn: the folder is left
+/// alone while it is staged (`skipRepeatedCapture`).
 #[tokio::test]
-async fn two_never_stage_the_same_folder() {
+async fn nothing_else_reads_a_folder_that_is_staged() {
     let mut slow = Slow::new();
     slow.capture_too_slow(0).await;
     slow.is_preparing(2).await;
     std::fs::remove_file(slow.path("slow")).unwrap();
-    assert_eq!(slow.capture().await, "ready");
-    std::fs::write(slow.path("slow"), "").unwrap();
     slow.sh("echo more > more.txt");
-    slow.capture_too_slow(2).await;
-    settle().await;
-    assert_eq!(slow.clock.sleepers(), 2);
-    assert_eq!(slow.adds().len(), 3);
+    slow.capture_given_up().await;
+    let turn = slow.checkpoints.capture_baseline(baseline(&slow.place, 7));
+    turn.await.unwrap();
+    slow.sh("! git for-each-ref | grep -q 'ordinal/7$'");
     slow.checkpoints.stop().await;
 }
 

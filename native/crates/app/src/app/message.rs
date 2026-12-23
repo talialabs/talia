@@ -152,6 +152,10 @@ impl Main {
         if text.is_empty() && !attached {
             return false;
         }
+        // What a link has just put there is not sent by a press that was on its way.
+        if self.just_moved() && self.holds_linked() {
+            return false;
+        }
         // A thread that moved away, or is moving, takes no messages here.
         if self.handoff_closes_composer() {
             return true;
@@ -171,11 +175,14 @@ impl Main {
             return true;
         }
         self.cancel_held(&thread);
+        self.linked_sent(&thread);
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
             // Where new threads are spread, the machine is looked at before the first message.
-            if !self.machine_settled(queue, then) {
+            // One whose project's commands were just approved has been looked at: another look
+            // would forget the approval and ask again, for ever.
+            if !self.commands_cleared(&thread) && !self.machine_settled(queue, then) {
                 tx.wake_at_unix_key(super::spread::WAKE, 0);
                 return true;
             }
