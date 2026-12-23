@@ -1,5 +1,6 @@
 //! Made-up data for pictures of a terminal.
 
+use rune::PointerPress;
 use serde_json::json;
 use talia_native_client::{Action, Event, News};
 
@@ -55,4 +56,42 @@ pub fn open(app: &mut App, dark: bool, history: &str) {
 
 pub fn terminal(app: &mut App, dark: bool) {
     open(app, dark, PRINTED);
+}
+
+/// The search, at the newest of its matches.
+pub fn find(app: &mut App, dark: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_terminal_find("term-1");
+    if let Some(query) = main.terminal_query("term-1") {
+        query.insert("signal");
+    }
+    main.terminal_find_changed("term-1");
+}
+
+/// The pointer over a path that the server has found.
+pub fn link(app: &mut App, dark: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.terminal_point("term-1", 25, 4);
+    if let Some(number) = last(main, false) {
+        let answer = Ok(json!({"entries": [{"kind": "file"}]}));
+        main.heard(Event::Answered { number, answer });
+    }
+}
+
+/// The menu of a right click, with every line selected.
+pub fn menu(app: &mut App, dark: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.terminal_select_all("term-1");
+    main.open_terminal_menu("term-1", PointerPress { x: 960.0, y: 200.0 });
+}
+
+/// "Add to chat": the selection as a chip in the message field.
+pub fn chat(app: &mut App, dark: bool) {
+    terminal(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.terminal_select_all("term-1");
+    main.terminal_add_to_chat("term-1");
 }

@@ -605,6 +605,66 @@ async fn a_share_has_so_many_answers_at_once_whatever_is_asked() {
 }
 
 #[tokio::test]
+async fn what_a_command_printed_is_read_in_turn() {
+    let world = world(Vec::new()).await;
+    // Still running, so its stream stays open.
+    let running = world.store.write(|tx| {
+        tx.execute(
+            "UPDATE orchestration_v2_projection_turn_items SET status = 'running', \
+             payload_json = json_set(payload_json, '$.status', 'running', '$.completedAt', null)",
+            [],
+        )?;
+        Ok::<_, talia_store::Error>(())
+    });
+    running.await.unwrap();
+    let request = world
+        .request(
+            &format!("command-output?share={SHARE}&item={COMMAND}"),
+            &BodyDeadline::default(),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let mut route = reads(&world.shares, command_output);
+    let answer = route.call(request).await.unwrap();
+    let share = SHARE.to_owned().try_into().unwrap();
+    let place = world.shares.limits.take(&share, Kind::Answer).unwrap();
+    let turns = (place.turn().await, place.turn().await);
+
+    let mut body = answer.into_body().into_data_stream();
+    // Long enough for the read, if it did not wait.
+    let soon = Duration::from_millis(300);
+    while let Ok(line) = tokio::time::timeout(soon, body.next()).await {
+        assert_eq!(line.unwrap().unwrap(), ": ping\n\n");
+    }
+    drop(turns);
+    assert!(body.next().await.unwrap().unwrap().starts_with(b"data: "));
+    // It is open for as long as the command runs, and holds no turn then.
+    let first = place.turn().now_or_never().flatten();
+    assert!(first.is_some() && place.turn().now_or_never().flatten().is_some());
+}
+
+#[tokio::test]
+async fn a_message_on_its_way_ends_with_the_share() {
+    let world = world(Vec::new()).await;
+    let never = stream::pending::<Result<Bytes, Infallible>>();
+    let request = world
+        .request(&format!("messages?share={SHARE}"), &BodyDeadline::default())
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=part")
+        .body(Body::from_stream(never))
+        .unwrap();
+    let shares = Arc::clone(&world.shares);
+    let message = tokio::spawn(async move { told(submit(shares, request).await).status() });
+    rest().await;
+    world.lab.0.send_replace(false);
+    for _ in 0..2 {
+        assert!(!message.is_finished());
+        world.clock.advance(GRACE).await;
+        rest().await;
+    }
+    assert_eq!(message.await.unwrap(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn the_connections_of_a_share_are_cut_soon_after_it_ends() {
     for end in ["switched off", "archived", "a day later"] {
         let world = world(Vec::new()).await;

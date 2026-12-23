@@ -266,6 +266,8 @@ pub struct Provider {
     pub searches_on_host: bool,
     pub configured: bool,
     pub detail: Option<String>,
+    /// What can be done with one of its pull requests; none where the server does not say.
+    pub actions: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
