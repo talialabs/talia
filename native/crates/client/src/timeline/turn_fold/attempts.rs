@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::super::Row;
-use super::super::times::stamp;
+use super::super::times::{Phase, stamp};
 use super::shown_state;
 use crate::thread::agent::State;
 use crate::thread::{Item, Kind, RunStatus, Status, ThreadView};
@@ -19,12 +19,18 @@ pub(super) struct Folds {
     pub shut: HashSet<usize>,
 }
 
-/// An attempt's own answer stays in sight, and then nothing of the attempt is folded: the last
-/// thing it put out, a finished reply made before the attempt ended.
-fn answered<'a>(thread: &'a ThreadView, shown: &[Arc<Item>]) -> HashSet<String> {
+/// The replies that stay in sight whatever folds (`retainedAssistantReplyEntryIds`): a final
+/// answer, and, where the provider does not say, the last thing a replaced attempt put out if it
+/// is a reply finished before the attempt ended.
+pub(super) fn answers(thread: &ThreadView, shown: &[Arc<Item>]) -> HashSet<usize> {
+    let mut kept = HashSet::new();
     let mut last = HashMap::new();
-    for item in shown {
-        let Some(attempt) = stamp(&thread.stamps, item).attempt else {
+    for (at, item) in shown.iter().enumerate() {
+        let stamp = stamp(&thread.stamps, item);
+        if stamp.phase == Phase::Final {
+            kept.insert(at);
+        }
+        let Some(attempt) = stamp.attempt else {
             continue;
         };
         let output = !matches!(
@@ -32,28 +38,28 @@ fn answered<'a>(thread: &'a ThreadView, shown: &[Arc<Item>]) -> HashSet<String> 
             Kind::User { .. } | Kind::Wake(_) | Kind::Notice { .. } | Kind::McpSignIn(_)
         );
         if output {
-            last.insert(attempt.id.clone(), (item, attempt.ended));
-        }
-    }
-    (last.into_iter())
-        .filter(|(_, (item, ended))| {
-            matches!(
+            let done = matches!(
                 item.kind,
                 Kind::Assistant {
                     streaming: false,
                     ..
                 }
-            ) && item.status == Status::Done
-                && item.completed.zip(*ended).is_some_and(|(at, end)| at < end)
-        })
-        .map(|(attempt, _)| attempt)
-        .collect()
+            ) && stamp.phase == Phase::Unsaid
+                && item.status == Status::Done
+                && item
+                    .completed
+                    .zip(attempt.ended)
+                    .is_some_and(|(at, end)| at < end);
+            last.insert(attempt.id.clone(), (at, done));
+        }
+    }
+    kept.extend((last.into_values()).filter_map(|(at, done)| done.then_some(at)));
+    kept
 }
 
 pub(super) fn folds(
     thread: &ThreadView,
     shown: &[Arc<Item>],
-    (kept, live): (&HashSet<usize>, &HashSet<usize>),
     open: &HashSet<String>,
     asking: &HashSet<String>,
 ) -> Folds {
@@ -61,7 +67,11 @@ pub(super) fn folds(
         lines: HashMap::new(),
         shut: HashSet::new(),
     };
-    let answered = answered(thread, shown);
+    let answered: HashSet<String> = (answers(thread, shown).into_iter())
+        .filter_map(|at| stamp(&thread.stamps, &shown[at]).attempt)
+        .map(|attempt| attempt.id.clone())
+        .collect();
+    let live = super::live_agents(shown, asking);
     let failed = |run: &str| {
         (thread.runs.iter()).any(|times| times.id == run && times.status == RunStatus::Failed)
     };
@@ -87,7 +97,6 @@ pub(super) fn folds(
         );
         if stays
             || answered.contains(&attempt.id)
-            || kept.contains(&at)
             || live.contains(&at)
             || item.run.as_deref().is_some_and(failed)
         {

@@ -807,6 +807,8 @@ pub struct TurnItem {
     pub failed_test_count: Option<u64>,
     /// The run of the subagent's turn a `notification` tells of.
     pub source_run_id: Option<String>,
+    /// `commentary` or `final_answer`, of an agent's message where the provider says.
+    pub phase: Option<String>,
 
     // Who sent a message, when it was not the user.
     pub created_by: Option<String>,

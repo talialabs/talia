@@ -9,7 +9,7 @@ use regex::Regex;
 
 mod attempts;
 
-use super::times::{Report, Stamps, stamp};
+use super::times::{Phase, Report, Stamps, stamp};
 use super::{Calls, Row, edited, shown_state};
 use crate::changes;
 use crate::thread::agent::State;
@@ -424,7 +424,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
     for (index, item) in shown.iter().enumerate() {
         match item.kind {
             Kind::User { .. } => responses += 1,
-            Kind::Assistant { .. } => {
+            Kind::Assistant { .. } if !stamp(stamps, item).aside => {
                 terminal.insert(key(item.run.as_deref(), responses), index);
             }
             _ => {}
@@ -504,8 +504,12 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
             }
             continue;
         }
+        // Narration, and what was superseded, is no answer to keep for a word sent in.
         if matches!(item.kind, Kind::Assistant { .. }) {
-            last_reply = Some(index);
+            let at = stamp(stamps, item);
+            if at.phase != Phase::Commentary && at.attempt.is_none() {
+                last_reply = Some(index);
+            }
         }
         if !(member(item) || joins) {
             continue;
@@ -561,7 +565,9 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) 
 /// One entry of a turn, as far as which replies stay in sight depends on it
 /// (`TurnFoldReplyEntry`).
 enum Said<'a> {
-    Reply(usize, &'a str),
+    Reply(usize, &'a str, Phase),
+    /// A reply sent while the turn went on, which stays in sight and ends nothing.
+    Aside(usize),
     Steer,
     Wake,
     Answer,
@@ -578,9 +584,15 @@ fn tool_name(item: &Item) -> Option<&str> {
     }
 }
 
-fn said(index: usize, item: &Item) -> Said<'_> {
+fn said<'a>(stamps: &Stamps, index: usize, item: &'a Item) -> Said<'a> {
     match &item.kind {
-        Kind::Assistant { text, .. } => Said::Reply(index, text),
+        Kind::Assistant { text, .. } => {
+            let at = stamp(stamps, item);
+            match at.aside {
+                true => Said::Aside(index),
+                false => Said::Reply(index, text, at.phase),
+            }
+        }
         Kind::Reasoning { .. } => Said::Reasoning,
         Kind::Question(asked) if !asked.given.is_empty() => Said::Answer,
         Kind::Question(_)
@@ -652,13 +664,13 @@ fn reply_before<'a>(
     entries: &[Said<'a>],
     end: usize,
     mut skip: impl FnMut(&Said) -> bool,
-) -> Option<(usize, &'a str)> {
+) -> Option<(usize, &'a str, Phase)> {
     for entry in entries[..end].iter().rev() {
-        if matches!(entry, Said::Reasoning) || skip(entry) {
+        if matches!(entry, Said::Reasoning | Said::Aside(_)) || skip(entry) {
             continue;
         }
         return match *entry {
-            Said::Reply(index, text) => Some((index, text)),
+            Said::Reply(index, text, phase) => Some((index, text, phase)),
             _ => None,
         };
     }
@@ -689,9 +701,16 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
     let asks = |entry: &Said, of: &LazyLock<Option<Regex>>| matches!(entry, Said::Work(Some(name)) if matches(of, name));
     for (at, entry) in entries.iter().enumerate() {
         match entry {
+            Said::Aside(index) => {
+                kept.insert(*index);
+            }
             Said::Answer => {
                 let reply = reply_before(entries, at, |skipped| asks(skipped, &QUESTION_TOOL));
-                kept.extend(reply.map(|(index, _)| index));
+                if let Some((index, _, phase)) = reply
+                    && phase != Phase::Commentary
+                {
+                    kept.insert(index);
+                }
             }
             Said::Steer => {
                 let mut paused = false;
@@ -701,7 +720,9 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
                     paused |= pause;
                     pause
                 });
-                if let Some((index, text)) = reply {
+                if let Some((index, text, phase)) = reply
+                    && phase != Phase::Commentary
+                {
                     let text = text.trim();
                     if paused || (length(text) >= 120 && !is_interim(text)) {
                         kept.insert(index);
@@ -709,7 +730,9 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
                 }
             }
             Said::Wake => {
-                if let Some((index, text)) = reply_before(entries, at, |_| false) {
+                if let Some((index, text, phase)) = reply_before(entries, at, |_| false)
+                    && phase != Phase::Commentary
+                {
                     let text = text.trim();
                     if length(text) >= 120 && !is_interim(text) {
                         kept.insert(index);
@@ -723,7 +746,7 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
         .iter()
         .rposition(|entry| matches!(entry, Said::Reply(..)));
     let Some(last) = last else { return };
-    let Said::Reply(_, sign_off) = entries[last] else {
+    let Said::Reply(_, sign_off, _) = entries[last] else {
         return;
     };
     let sign_off = sign_off.trim();
@@ -733,7 +756,7 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
     let (mut housekeeping, mut steps) = (0, 0);
     let reply = reply_before(entries, last, |skipped| match skipped {
         Said::Wake => true,
-        Said::Reply(_, text) => length(text.trim()) < 180,
+        Said::Reply(_, text, _) => length(text.trim()) < 180,
         skipped if asks(skipped, &HOUSEKEEPING_TOOL) => {
             housekeeping += 1;
             housekeeping <= 4
@@ -744,7 +767,9 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
         }
         _ => false,
     });
-    let Some((index, text)) = reply else { return };
+    let Some((index, text, Phase::Unsaid)) = reply else {
+        return;
+    };
     let text = text.trim();
     if steps > 0 && length(text) < 400 {
         return;
@@ -1094,7 +1119,8 @@ pub(super) fn rows(
             .collect();
         let mut kept = HashSet::new();
         for turn in &found.turns {
-            retained(&told(turn, |at| said(at, &shown[at])), &mut kept);
+            let entries = told(turn, |at| said(&thread.stamps, at, &shown[at]));
+            retained(&entries, &mut kept);
         }
         if shown.len() != thread.items.len() {
             let all = turns(&thread.items, &thread.stamps, &separate);
@@ -1102,11 +1128,12 @@ pub(super) fn rows(
                 let entries = told(turn, |at| {
                     let item = &thread.items[at];
                     let known = index.get(item.id.as_str()).copied();
-                    said(known.unwrap_or(usize::MAX), item)
+                    said(&thread.stamps, known.unwrap_or(usize::MAX), item)
                 });
                 retained(&entries, &mut kept);
             }
         }
+        kept.extend(attempts::answers(thread, shown));
         let live = live_agents(shown, asking);
         for turn in &found.turns {
             let at_work = turn.run.is_some_and(|run| unfolded.contains(run));
@@ -1157,7 +1184,7 @@ pub(super) fn rows(
         order.extend(moved.remove(&at).into_iter().flatten());
         order.push(at);
     }
-    let replaced = attempts::folds(thread, shown, (&kept, &live), open, asking);
+    let replaced = attempts::folds(thread, shown, open, asking);
     for at in order {
         if let Some(fold) = lines.get(&at) {
             rows.push(Row::Fold {

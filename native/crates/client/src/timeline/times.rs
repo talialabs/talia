@@ -29,6 +29,15 @@ pub struct Report {
     pub child: Option<String>,
 }
 
+/// What the provider says an agent's message is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Unsaid,
+    Commentary,
+    Final,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Stamp {
     /// `startedAt`, else `updatedAt`.
@@ -47,6 +56,9 @@ pub struct Stamp {
     pub failed_tests: Option<u64>,
     /// Of a notification.
     pub report: Option<Arc<Report>>,
+    pub phase: Phase,
+    /// A message sent while the turn went on (`delivery: "async"`).
+    pub aside: bool,
 }
 
 /// By the id of the item.
@@ -87,6 +99,12 @@ impl Stamp {
                     child: source.and_then(|source| source.child_thread_id.clone()),
                 })
             }),
+            phase: match item.phase.as_deref() {
+                Some("commentary") => Phase::Commentary,
+                Some("final_answer") => Phase::Final,
+                _ => Phase::Unsaid,
+            },
+            aside: item.kind == "assistant_message" && item.delivery.as_deref() == Some("async"),
         }
     }
 }
@@ -104,6 +122,8 @@ pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
             retrying: false,
             failed_tests: None,
             report: None,
+            phase: Phase::Unsaid,
+            aside: false,
         })
 }
 
