@@ -6,7 +6,7 @@
 
 pub mod delete;
 pub mod menu;
-mod setup;
+pub(super) mod setup;
 pub mod snooze_form;
 
 use std::collections::{BTreeMap, HashSet};
@@ -18,7 +18,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::threads::visit::{Due, Visits};
+use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
     self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
 };
@@ -36,10 +36,8 @@ pub struct State {
     drafts: Vec<Draft>,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
-    visits: Visits,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    setup: Option<setup::Watch>,
     row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
@@ -207,10 +205,10 @@ impl Main {
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
         let Some(row) = row.cloned() else {
-            self.threads.visits.leave();
+            self.visits.leave();
             return None;
         };
-        match self.threads.visits.due(&row.id, &row.marks, now) {
+        match self.visits.due(&row.id, &row.marks, now) {
             Due::Nothing => None,
             Due::At(due) => Some(due),
             Due::Send { visited_at, opened } => {
@@ -220,7 +218,7 @@ impl Main {
                 // No press of a person: it may arrive twice.
                 self.call(Call::command(payload).repeatable(), move |main, answer| {
                     if answer.is_err() {
-                        main.threads.visits.lost(&thread);
+                        main.visits.lost(&thread);
                     }
                 });
                 None
@@ -323,6 +321,7 @@ impl Main {
             self.threads.drafts.push(draft);
             id
         });
+        self.give_tab_to(&id);
         self.open_thread(&id);
         self.ask_refs(&id);
     }
@@ -473,7 +472,7 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let context = self.review_context(&id, &text);
         let launch = Launch {
             context,
@@ -560,8 +559,12 @@ impl Main {
             draft.unconfirmed = None;
         }
         self.field.forget(id);
-        if self.thread_id() == Some(id) {
-            self.act(Action::Open(Some(id.to_owned())));
+        match self.pane_of(id) {
+            Some(pane) if self.has_keyboard(pane) => {
+                self.act(Action::Open(Some(id.to_owned())));
+            }
+            Some(_) => self.tell_followed(),
+            None => {}
         }
         self.forget_started();
         self.background_launched(id);
@@ -589,7 +592,7 @@ impl Main {
         let background = self.background_refused(id, reason, may_run);
         // This launch was refused, but an earlier one of this thread may have started it.
         if self.threads.unconfirmed(id).is_some() {
-            self.say_launch_unknown(id, reason);
+            self.say_launch_unknown(id, reason, background);
             self.settle_unanswered();
             return;
         }
@@ -601,7 +604,7 @@ impl Main {
 
     /// Says over another thread that this one did not start, with the way back to it.
     fn tell_elsewhere(&mut self, id: &str, why: &str) {
-        if self.thread_id() == Some(id) {
+        if self.pane_of(id).is_some() {
             return;
         }
         let draft = id.to_owned();
@@ -617,9 +620,10 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching.clone());
-        // Started in background and not open: a toast says so.
-        self.background_refused(id, reason, true);
-        self.say_launch_unknown(id, reason);
+        // Started in background and not open: a toast of its own says so, and the field when the
+        // thread is opened.
+        let background = self.background_refused(id, reason, true);
+        self.say_launch_unknown(id, reason, background);
         // The server takes one launch of a thread: what it has, if anything, is the first.
         if let Some(draft) = self.threads.find_mut(id) {
             draft.unconfirmed.get_or_insert(launching);
@@ -628,10 +632,13 @@ impl Main {
         self.settle_unanswered();
     }
 
-    fn say_launch_unknown(&mut self, id: &str, reason: &str) {
+    /// `told`: a toast has said it already.
+    fn say_launch_unknown(&mut self, id: &str, reason: &str, told: bool) {
         let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
         self.doubts.insert(id.to_owned(), said.clone());
-        self.say_of(id, said);
+        if !told {
+            self.say_in(Some(id), said);
+        }
     }
 
     /// The launches that are under way on a screen this one takes the place of: their answers go
@@ -663,37 +670,44 @@ impl Main {
             .filter_map(|draft| Some((draft.row.id.clone(), draft.unconfirmed.take()?)))
             .collect();
         for (id, launch) in arrived {
-            let open = self.thread_id() == Some(id.as_str());
-            let words = if open {
-                self.draft_words()
-            } else {
-                self.drafts.get(&id).cloned().unwrap_or_default()
-            };
-            let kept = self.field.take(&id);
-            let files = self.take_files(&id);
-            let untouched =
-                words.trim() == launch.text && files == launch.files && kept == launch.pictures;
-            let held = !words.is_empty() || !files.is_empty() || !kept.is_empty();
-            if !untouched {
-                self.field.give_back(&id, kept);
-                self.give_files_back(&id, files);
-            } else if open {
-                self.draft.replace_text("");
-            } else {
-                self.drafts.remove(&id);
-            }
-            self.doubts.remove(&id);
-            if open && (self.notice.as_deref()).is_some_and(|one| one.starts_with(UNKNOWN_LAUNCH)) {
-                self.notice = None;
-            }
-            // Words that stay are not those of the thread that was started, or not all.
-            if !untouched && held {
-                self.doubts.insert(id.clone(), STARTED_BEFORE.to_owned());
-                if open {
-                    self.notice = Some(STARTED_BEFORE.to_owned());
-                }
-            }
+            // Its words are in the field of the pane that shows it.
+            let pane = self.pane_of(&id).unwrap_or(self.pane());
+            self.in_pane(pane, |main| main.settle_launch(&id, &launch));
             self.launched(&id);
+        }
+    }
+
+    fn settle_launch(&mut self, id: &str, launch: &Launching) {
+        let open = self.thread_id() == Some(id);
+        let words = if open {
+            self.draft_words()
+        } else {
+            self.drafts.get(id).cloned().unwrap_or_default()
+        };
+        let kept = self.field.take(id);
+        let files = self.take_files(id);
+        let untouched =
+            words.trim() == launch.text && files == launch.files && kept == launch.pictures;
+        let held = !words.is_empty() || !files.is_empty() || !kept.is_empty();
+        if !untouched {
+            self.field.give_back(id, kept);
+            self.give_files_back(id, files);
+        } else if open {
+            self.draft.replace_text("");
+        } else {
+            self.drafts.remove(id);
+        }
+        self.doubts.remove(id);
+        let unknown = |one: &str| one.starts_with(UNKNOWN_LAUNCH);
+        if open && self.notice.as_deref().is_some_and(unknown) {
+            self.notice = None;
+        }
+        // Words that stay are not those of the thread that was started, or not all.
+        if !untouched && held {
+            self.doubts.insert(id.to_owned(), STARTED_BEFORE.to_owned());
+            if open {
+                self.notice = Some(STARTED_BEFORE.to_owned());
+            }
         }
     }
 

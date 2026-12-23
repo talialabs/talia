@@ -100,6 +100,11 @@ fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
         Some(first) if first == token::COMMAND => return token::run(args),
+        // The server runs this program on each attached document, so that no
+        // document can end the server.
+        Some(first) if first == talia_documents::child::COMMAND => {
+            return talia_documents::child::run(args);
+        }
         // An agent runs these to reach this server's tools, with the address
         // and the bearer of its session.
         Some(first) if talia_acp_bridge::is_command(&first) => {
@@ -192,7 +197,7 @@ fn main() -> ExitCode {
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
     let read = tracing::subscriber::with_default(log(options.log_level, None, None, false), || {
-        login_path::take_up(|again| {
+        login_path::take_up(&options.server.state_dir, |again| {
             launcher::hand_to(again, launcher);
             match &options.envelope {
                 Some(line) => line.hand_to(again),
@@ -239,6 +244,8 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
     let around = talia_tunnel::command::Around {
         state_dir,
         env: talia_server::system_env(),
+        random: Arc::new(talia_prims::SystemRandom),
+        cloudflare: talia_tunnel::cloudflare::ADDRESS.to_owned(),
         progress: |what| eprintln!("{what}"),
     };
     match runtime.block_on(talia_tunnel::command::run(command, &around)) {

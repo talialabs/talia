@@ -10,6 +10,7 @@ use talia_native::app::{App, Pairing, Phase, Screen};
 use talia_native::{SIZE, host_with, rewind_scenes, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Author;
 use talia_native_client::rewind::{self, Failure};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
@@ -81,7 +82,7 @@ fn rewound(thread: &mut ThreadView) {
 
 /// Presses the button of the second message, and "keep changes".
 fn rewind_second(runtime: &mut Runtime<App>) -> (u64, Value) {
-    runtime.click("again/sent/edit-from-here");
+    runtime.click("again/sent/buttons/edit-from-here");
     settle(runtime);
     runtime.click("rewind-keep");
     settle(runtime);
@@ -105,11 +106,14 @@ fn off(runtime: &Runtime<App>, key: &str) -> bool {
 #[test]
 fn a_sent_message_has_the_button_only_where_the_thread_can_go_back() {
     let mut runtime = scene("rewind");
-    for key in ["ask/sent/edit-from-here", "again/sent/edit-from-here"] {
+    for key in [
+        "ask/sent/buttons/edit-from-here",
+        "again/sent/buttons/edit-from-here",
+    ] {
         assert!(runtime.find(key).is_some(), "{key}");
     }
-    assert!(runtime.find("again/sent/copy-message").is_some());
-    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    assert!(runtime.find("again/sent/buttons/copy-message").is_some());
+    assert!(!off(&runtime, "again/sent/buttons/edit-from-here"));
 
     // A provider that cannot rewind has no button at all.
     runtime.update(|app, _| {
@@ -119,15 +123,15 @@ fn a_sent_message_has_the_button_only_where_the_thread_can_go_back() {
         main.set_config(&config);
     });
     settle(&mut runtime);
-    assert!(runtime.find("again/sent/edit-from-here").is_none());
-    assert!(runtime.find("again/sent/copy-message").is_some());
+    assert!(runtime.find("again/sent/buttons/edit-from-here").is_none());
+    assert!(runtime.find("again/sent/buttons/copy-message").is_some());
 }
 
 #[test]
 fn cancel_and_escape_throw_nothing_away() {
     let mut runtime = scene("rewind");
     for escape in [false, true] {
-        runtime.click("again/sent/edit-from-here");
+        runtime.click("again/sent/buttons/edit-from-here");
         settle(&mut runtime);
         assert!(runtime.find("rewind-confirm").is_some());
         if escape {
@@ -148,7 +152,7 @@ fn the_files_go_back_only_in_a_worktree() {
     let mut runtime = scene("rewind");
     runtime.update(|app, _| rewind_scenes::shown(app, false, false));
     settle(&mut runtime);
-    runtime.click("again/sent/edit-from-here");
+    runtime.click("again/sent/buttons/edit-from-here");
     settle(&mut runtime);
     runtime.click("rewind-files");
     settle(&mut runtime);
@@ -157,7 +161,7 @@ fn the_files_go_back_only_in_a_worktree() {
 
     runtime.update(|app, _| rewind_scenes::shown(app, false, true));
     settle(&mut runtime);
-    runtime.click("again/sent/edit-from-here");
+    runtime.click("again/sent/buttons/edit-from-here");
     settle(&mut runtime);
     runtime.click("rewind-files");
     settle(&mut runtime);
@@ -185,7 +189,7 @@ fn the_message_comes_back_only_when_the_thread_has_gone_back() {
             .any(|a| matches!(a, Action::Send { .. }))
     );
     assert_eq!(draft(&runtime), "meanwhile");
-    assert!(off(&runtime, "ask/sent/edit-from-here"));
+    assert!(off(&runtime, "ask/sent/buttons/edit-from-here"));
 
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
     assert_eq!(draft(&runtime), "meanwhile");
@@ -211,7 +215,7 @@ fn a_failure_is_shown_and_the_field_stays_as_it_is() {
         Some("File restore requires an isolated worktree.")
     );
     assert_eq!(draft(&runtime), "");
-    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    assert!(!off(&runtime, "again/sent/buttons/edit-from-here"));
 
     // The server takes it and gives up later.
     let (number, sent) = rewind_second(&mut runtime);
@@ -242,7 +246,7 @@ fn a_connection_that_breaks_before_the_answer_loses_nothing() {
     });
     settle(&mut runtime);
     let (number, _) = rewind_second(&mut runtime);
-    assert!(off(&runtime, "again/sent/edit-from-here"));
+    assert!(off(&runtime, "again/sent/buttons/edit-from-here"));
     let sentence = "The connection broke before the server answered.";
     let gone = Refusal {
         tag: NOT_REACHED.into(),
@@ -256,7 +260,7 @@ fn a_connection_that_breaks_before_the_answer_loses_nothing() {
     assert!(!runtime.state.main().expect("main").rewinding());
 
     // The thread stands as before, and the person presses again.
-    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    assert!(!off(&runtime, "again/sent/buttons/edit-from-here"));
     let (number, _) = rewind_second(&mut runtime);
     assert_eq!(rollbacks(&runtime).len(), 2);
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
@@ -293,7 +297,7 @@ fn a_rewind_that_takes_too_long_says_so_and_loses_nothing() {
     });
     settle(&mut runtime);
     assert_eq!(notice(&runtime), Some(rewind::TIMED_OUT));
-    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    assert!(!off(&runtime, "again/sent/buttons/edit-from-here"));
     show(&mut runtime, rewound);
     assert_eq!(draft(&runtime), AGAIN);
 }
@@ -301,7 +305,7 @@ fn a_rewind_that_takes_too_long_says_so_and_loses_nothing() {
 #[test]
 fn a_thread_that_runs_or_has_changed_is_not_rewound() {
     let mut runtime = scene("rewind");
-    runtime.click("again/sent/edit-from-here");
+    runtime.click("again/sent/buttons/edit-from-here");
     settle(&mut runtime);
     // A turn starts while the question is open.
     show(&mut runtime, |thread| {
@@ -316,11 +320,11 @@ fn a_thread_that_runs_or_has_changed_is_not_rewound() {
         notice(&runtime),
         Some("Interrupt the current turn before reverting checkpoints.")
     );
-    assert!(off(&runtime, "again/sent/edit-from-here"));
+    assert!(off(&runtime, "again/sent/buttons/edit-from-here"));
 
     // The message no longer goes back to where it did.
     let mut runtime = scene("rewind");
-    runtime.click("again/sent/edit-from-here");
+    runtime.click("again/sent/buttons/edit-from-here");
     settle(&mut runtime);
     show(&mut runtime, |thread| {
         let mut facts = (*thread.rewind).clone();
@@ -343,6 +347,8 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
             attachments,
             context,
             retried: false,
+            author: Author::You,
+            fresh: false,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -399,7 +405,7 @@ fn arrives_at(runtime: &mut Runtime<App>, number: u64, bytes: Result<&'static [u
 fn attachments_are_in_hand_before_anything_is_thrown_away() {
     let pictures = || vec![stored("image", "a1", "shot.png", "image/png")];
     let ask = |runtime: &mut Runtime<App>| {
-        runtime.click("again/sent/edit-from-here");
+        runtime.click("again/sent/buttons/edit-from-here");
         settle(runtime);
         runtime.click("rewind-keep");
         settle(runtime);
@@ -454,7 +460,7 @@ fn what_cannot_be_put_back_refuses() {
     ] {
         let mut runtime = scene("rewind");
         carrying(&mut runtime, attachments, context);
-        runtime.click("again/sent/edit-from-here");
+        runtime.click("again/sent/buttons/edit-from-here");
         settle(&mut runtime);
         runtime.click("rewind-keep");
         settle(&mut runtime);
@@ -519,7 +525,7 @@ fn a_try_that_was_given_up_still_gives_its_message_back() {
     let picture = vec![stored("image", "a1", "shot.png", "image/png")];
     carrying(&mut runtime, picture, Value::Null);
     let ask = |runtime: &mut Runtime<App>| {
-        press(runtime, "again/sent/edit-from-here");
+        press(runtime, "again/sent/buttons/edit-from-here");
         press(runtime, "rewind-keep");
     };
     ask(&mut runtime);
@@ -545,7 +551,7 @@ fn a_second_try_for_an_earlier_message_brings_each_back_once() {
     let (number, _) = rewind_second(&mut runtime);
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
     too_long(&mut runtime);
-    press(&mut runtime, "ask/sent/edit-from-here");
+    press(&mut runtime, "ask/sent/buttons/edit-from-here");
     press(&mut runtime, "rewind-keep");
     let (number, _) = rollbacks(&runtime).pop().expect("a command");
     answer(&mut runtime, number, Ok(json!({"sequence": 2})));
@@ -573,7 +579,7 @@ fn what_arrives_for_a_try_that_failed_is_not_the_next_ones() {
     // Asks, gives both addresses, and tells which fetch is for which.
     let ask = |runtime: &mut Runtime<App>| {
         let before = fetches(runtime).len();
-        press(runtime, "again/sent/edit-from-here");
+        press(runtime, "again/sent/buttons/edit-from-here");
         press(runtime, "rewind-keep");
         let asked = urls(runtime);
         for (at, (number, _)) in asked[asked.len() - 2..].iter().enumerate() {
@@ -606,7 +612,7 @@ fn last_sent(runtime: &Runtime<App>) -> Outgoing {
 fn a_message_on_its_way_holds_a_rewind_back() {
     let mut runtime = scene("rewind");
     // The question is open when the message goes.
-    press(&mut runtime, "again/sent/edit-from-here");
+    press(&mut runtime, "again/sent/buttons/edit-from-here");
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("main");
         main.draft.replace_text("And the lamp?");
@@ -615,7 +621,7 @@ fn a_message_on_its_way_holds_a_rewind_back() {
     settle(&mut runtime);
     press(&mut runtime, "rewind-keep");
     assert_eq!(rollbacks(&runtime), []);
-    assert!(off(&runtime, "again/sent/edit-from-here"));
+    assert!(off(&runtime, "again/sent/buttons/edit-from-here"));
 
     // Taken by the server, and not yet in the thread.
     let message = last_sent(&runtime);
@@ -628,13 +634,13 @@ fn a_message_on_its_way_holds_a_rewind_back() {
         });
     });
     settle(&mut runtime);
-    assert!(off(&runtime, "again/sent/edit-from-here"));
+    assert!(off(&runtime, "again/sent/buttons/edit-from-here"));
     show(&mut runtime, |thread| {
         let mut facts = (*thread.rewind).clone();
         facts.sequence = 50;
         thread.rewind = Arc::new(facts);
     });
-    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    assert!(!off(&runtime, "again/sent/buttons/edit-from-here"));
 
     // One that did not arrive holds nothing back.
     runtime.update(|app, tx| {
@@ -643,7 +649,7 @@ fn a_message_on_its_way_holds_a_rewind_back() {
         main.send(tx);
     });
     settle(&mut runtime);
-    assert!(off(&runtime, "again/sent/edit-from-here"));
+    assert!(off(&runtime, "again/sent/buttons/edit-from-here"));
     let message = last_sent(&runtime);
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("main");
@@ -655,7 +661,7 @@ fn a_message_on_its_way_holds_a_rewind_back() {
         });
     });
     settle(&mut runtime);
-    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    assert!(!off(&runtime, "again/sent/buttons/edit-from-here"));
 
     // Nor is a run that is only about to start passed over.
     show(&mut runtime, |thread| {
@@ -663,13 +669,13 @@ fn a_message_on_its_way_holds_a_rewind_back() {
         facts.starting = true;
         thread.rewind = Arc::new(facts);
     });
-    assert!(off(&runtime, "again/sent/edit-from-here"));
+    assert!(off(&runtime, "again/sent/buttons/edit-from-here"));
 }
 
 #[test]
 fn leaving_a_thread_drops_the_question_and_a_late_success_takes_back_the_complaint() {
     let mut runtime = scene("rewind");
-    press(&mut runtime, "again/sent/edit-from-here");
+    press(&mut runtime, "again/sent/buttons/edit-from-here");
     open(&mut runtime, "t2");
     open(&mut runtime, "t1");
     assert!(runtime.find("rewind-confirm").is_none());
@@ -725,7 +731,7 @@ fn turn(runtime: &mut Runtime<App>, line: &str) {
         let over = !runtime.state.main().is_some_and(|main| main.is_running());
         // The button takes a press again once the thread shows what the server took.
         over && said(runtime).contains(&line) && {
-            let key = format!("{}/sent/edit-from-here", message(runtime, &line));
+            let key = format!("{}/sent/buttons/edit-from-here", message(runtime, &line));
             runtime.find(&key).is_some() && !off(runtime, &key)
         }
     });
@@ -734,7 +740,7 @@ fn turn(runtime: &mut Runtime<App>, line: &str) {
 /// Presses "Edit from here" under the message, then `answer`, and waits for the thread.
 fn go_back(runtime: &mut Runtime<App>, line: &str, button: &str) {
     let item = message(runtime, line);
-    runtime.click(&format!("{item}/sent/edit-from-here"));
+    runtime.click(&format!("{item}/sent/buttons/edit-from-here"));
     runtime.frame(FRAME);
     until(runtime, "the question", |runtime| {
         runtime.find(button).is_some()
@@ -860,6 +866,8 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
             attachments: Vec::new(),
             context: Value::Null,
             retried: false,
+            author: Author::You,
+            fresh: false,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -936,7 +944,7 @@ fn a_rewind_cut_off_by_a_broken_connection_is_not_sent_again() {
 
     // The server hangs, the files are asked back, and the server goes without having read it.
     let item = message(&runtime, second);
-    runtime.click(&format!("{item}/sent/edit-from-here"));
+    runtime.click(&format!("{item}/sent/buttons/edit-from-here"));
     runtime.frame(FRAME);
     until(&mut runtime, "the question", |runtime| {
         runtime.find("rewind-files").is_some()
@@ -1036,7 +1044,7 @@ fn pairing_the_same_server_again_takes_along_what_a_rewind_holds() {
     let mut runtime = saving_scene(&home);
     let picture = vec![stored("image", "a1", "shot.png", "image/png")];
     carrying(&mut runtime, picture, Value::Null);
-    press(&mut runtime, "again/sent/edit-from-here");
+    press(&mut runtime, "again/sent/buttons/edit-from-here");
     press(&mut runtime, "rewind-keep");
     pair_the_same_again(&mut runtime);
     runtime.update(|app, _| {
@@ -1053,7 +1061,7 @@ fn pairing_the_same_server_again_takes_along_what_a_rewind_holds() {
 #[test]
 fn an_attachment_that_does_not_come_back_is_named() {
     let mut runtime = scene("rewind");
-    press(&mut runtime, "ask/sent/edit-from-here");
+    press(&mut runtime, "ask/sent/buttons/edit-from-here");
     press(&mut runtime, "rewind-keep");
     let (number, _) = rollbacks(&runtime).pop().expect("a command");
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
@@ -1061,7 +1069,7 @@ fn an_attachment_that_does_not_come_back_is_named() {
     // A second try, for the later message, still gets its picture when the first succeeds.
     let picture = vec![stored("image", "a1", "shot.png", "image/png")];
     carrying(&mut runtime, picture, Value::Null);
-    press(&mut runtime, "again/sent/edit-from-here");
+    press(&mut runtime, "again/sent/buttons/edit-from-here");
     press(&mut runtime, "rewind-keep");
     show(&mut runtime, |thread| {
         let mut facts = (*thread.rewind).clone();

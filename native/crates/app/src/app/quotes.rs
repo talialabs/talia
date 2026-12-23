@@ -114,7 +114,7 @@ pub fn written(edit: &TextEdit) -> String {
 }
 
 /// The same of what stands before byte `end` of the field.
-fn written_before(edit: &TextEdit, end: usize) -> String {
+pub(super) fn written_before(edit: &TextEdit, end: usize) -> String {
     let mut out = String::with_capacity(end);
     let mut at = 0;
     for (range, link) in edit.pills().filter(|(range, _)| range.end <= end) {
@@ -382,7 +382,7 @@ impl Main {
         let after = self.draft.text.len() - caret;
         let words = self.draft_words();
         self.set_draft_words(&words);
-        self.draft
-            .set_caret(self.draft.text.len().saturating_sub(after));
+        let caret = self.draft.text.len().saturating_sub(after);
+        self.draft.set_caret(caret);
     }
 }

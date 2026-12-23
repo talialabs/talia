@@ -8,7 +8,7 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::quotes::{self, Part, Quote};
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{composer, find_view, icons};
 
@@ -193,18 +193,16 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .w_full()
         .h_full()
         .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.close_comment()));
+    let pane = main.pane();
     let field = TextArea::new(&editor.comment)
+        .spellcheck(true)
         .label("Comment on selected text")
         .placeholder("Add an optional comment...")
         .plain()
         .width(None)
         .auto_grow(2, 8)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.quotes.editor {
-                Some(editor) => &mut editor.comment,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
+        .on_edit(move |app: &mut App| {
+            app.text_in(pane, |pane| Some(&mut pane.quotes.editor.as_mut()?.comment))
         })
         .on_key_preview(comment_key)
         .on_submit(|app: &mut App, tx: &mut Tx| {
@@ -399,20 +397,14 @@ fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
 
 /// The words of a sent message that quotes: its text, with a card where each link stands. `None`
 /// for a message that quotes nothing.
-pub fn sent(look: &Look, words: &str) -> Option<El> {
+pub fn sent(look: &Look, words: &str, drawn: &dyn Fn(&str) -> El) -> Option<El> {
     let found = quotes::collect(words);
     if found.is_empty() {
         return None;
     }
     let part = |part: &str| {
         let part = part.trim_matches(['\n', ' ']);
-        (!part.is_empty()).then(|| {
-            text(part)
-                .font(BODY.lh(22.0))
-                .color(look.text)
-                .wrap_anywhere()
-                .selectable(true)
-        })
+        (!part.is_empty()).then(|| drawn(part))
     };
     let mut out = col().gap(10.0).selection_group(true);
     let mut at = 0;

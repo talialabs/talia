@@ -1,5 +1,6 @@
 //! The session check other crates use, and the async side of [`Core`].
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
@@ -17,6 +18,7 @@ use url::Url;
 use crate::changes::Change;
 use crate::check::{Connection as Socket, SessionCheck, TicketUse};
 use crate::core::{Core, Verified};
+use crate::dpop::{Failure, Looks};
 use crate::error::{AuthError, Result};
 use crate::{answer, request, rows, scopes};
 
@@ -27,6 +29,12 @@ pub trait StartupPairing: Send + Sync {
     /// may do everything. Print it on the terminal and nowhere else: neither
     /// the log nor a browser's command line may have it.
     async fn pairing_url(&self, origin: &str) -> Result<String, HookError>;
+
+    /// The same for a link that is meant for another device, as the one for a
+    /// tunnel is. Its code is an ordinary pairing code with every right, so
+    /// that a phone paired by it stays signed in. The startup code gives a
+    /// device with a key one hour, as upstream does.
+    async fn public_pairing_url(&self, origin: &str) -> Result<String, HookError>;
 }
 
 #[derive(Clone)]
@@ -61,7 +69,9 @@ impl Auth {
             .await
     }
 
-    /// Who sent a request, by its cookie or its `Authorization` header.
+    /// Who sent a request, by its cookie or its `Authorization` header. A token
+    /// bound to a key counts only in the `DPoP` scheme and with a proof by that
+    /// key, which is then used up.
     pub(crate) async fn check(&self, parts: &Parts) -> Result<Verified> {
         let checked = self.credential(parts).await;
         self.checked(parts, checked)
@@ -87,6 +97,11 @@ impl Auth {
         }
     }
 
+    /// Logs why a session's token was not renewed.
+    pub(crate) fn refused(&self, parts: &Parts, error: &AuthError) {
+        self.note(&self.core.refused, parts, error);
+    }
+
     /// Logs why a pairing code let nobody in.
     pub(crate) fn unpaired(&self, parts: &Parts, error: &AuthError) {
         self.note(&self.core.unpaired, parts, error);
@@ -101,15 +116,46 @@ impl Auth {
             return Err(AuthError::Invalid("a page of another origin"));
         }
         let session = self.check_token(&credential.token).await?;
-        // talia checks no proofs, so it accepts nothing that calls for one. To
-        // take such a token as a bearer token would undo what binding is for.
-        if session.bound {
-            return Err(AuthError::Proof("a token bound to a key"));
-        }
-        if request::has_dpop_token(parts) {
-            return Err(AuthError::Proof("a proof for an unbound token"));
+        let sent = request::dpop_token(parts);
+        let unproven = |why| Err(AuthError::Proof(Failure::InvalidProof, why));
+        match &session.proof_key {
+            // To take such a token as a bearer token would undo what binding is for.
+            Some(_) if sent.as_ref() != Some(&credential.token) => {
+                return unproven("a bound token needs DPoP authorization");
+            }
+            Some(key) => {
+                let proof = request::header(parts, "dpop");
+                self.prove(parts, proof, key, &credential.token).await?;
+            }
+            None if sent.is_some() => {
+                return unproven("DPoP authorization with a token that is not bound");
+            }
+            None => {}
         }
         Ok(session)
+    }
+
+    /// Takes the proof of a request for `token`, which is bound to `key`.
+    async fn prove(
+        &self,
+        parts: &Parts,
+        proof: Option<String>,
+        key: &str,
+        token: &str,
+    ) -> Result<()> {
+        let core = Arc::clone(&self.core);
+        let proof = core.proof(parts, proof.as_deref(), Some(key), Some(token))?;
+        let looks = parts.extensions.get::<Looks>();
+        if looks.is_some_and(|looks| looks.used(&proof)) {
+            return Ok(());
+        }
+        let taken = tokio::task::spawn_blocking(move || core.use_proof(&proof).map(|()| proof));
+        let proof = taken.await.map_err(std::io::Error::from)??;
+        self.core.prune_proofs();
+        if let Some(looks) = looks {
+            looks.note(&proof);
+        }
+        Ok(())
     }
 
     async fn check_upgrade(&self, parts: &Parts, route: TicketUse) -> Result<Verified> {
@@ -120,14 +166,33 @@ impl Auth {
         let Some(ticket) = ticket else {
             return self.check(parts).await;
         };
-        let checked = match self.core.signer.ticket(ticket) {
-            Ok(claims) => {
-                self.read(move |core, conn| core.verify_ticket(conn, &claims, route))
-                    .await
-            }
-            Err(error) => Err(error),
-        };
+        // Vouched for only after the proof: a copied bound ticket is a stranger's.
+        let checked = self.ticketed(parts, &query, ticket, route).await;
         self.checked(parts, checked)
+    }
+
+    /// Who a socket's ticket stands for. A bound one needs a proof by its key.
+    async fn ticketed(
+        &self,
+        parts: &Parts,
+        query: &BTreeMap<String, String>,
+        ticket: &str,
+        route: TicketUse,
+    ) -> Result<Verified> {
+        let claims = self.core.signer.ticket(ticket)?;
+        let session = self
+            .read(move |core, conn| core.verify_ticket(conn, &claims, route))
+            .await?;
+        if let Some(key) = &session.proof_key {
+            // A socket cannot set headers, so its proof may travel in the query.
+            let proof = request::header(parts, "dpop").or_else(|| query.get("dpop").cloned());
+            if proof.as_deref().is_none_or(str::is_empty) {
+                let why = "a bound ticket without a proof";
+                return Err(AuthError::Proof(Failure::InvalidProof, why));
+            }
+            self.prove(parts, proof, key, ticket).await?;
+        }
+        Ok(session)
     }
 
     /// Completes when the session is revoked or expires. `changes` was
@@ -343,24 +408,38 @@ impl SessionCheck for Service {
 #[async_trait]
 impl StartupPairing for Service {
     async fn pairing_url(&self, origin: &str) -> Result<String, HookError> {
-        let mut url = Url::parse(origin)?;
+        let url = Url::parse(origin)?;
         let code = self
             .auth()?
             .write(|core, tx| core.create_startup_code(tx))
             .await?;
-        url.set_path("/pair");
-        if url.query().is_some() {
-            let kept: Vec<(String, String)> = url
-                .query_pairs()
-                .filter(|(name, _)| name != "token")
-                .map(|(name, value)| (name.into_owned(), value.into_owned()))
-                .collect();
-            url.set_query(None);
-            if !kept.is_empty() {
-                url.query_pairs_mut().extend_pairs(kept);
-            }
-        }
-        url.set_fragment(Some(&format!("token={}", code.credential)));
-        Ok(url.into())
+        Ok(with_code(url, &code.credential))
     }
+
+    async fn public_pairing_url(&self, origin: &str) -> Result<String, HookError> {
+        let url = Url::parse(origin)?;
+        let code = self
+            .auth()?
+            .write(|core, tx| core.create_public_code(tx))
+            .await?;
+        Ok(with_code(url, &code.credential))
+    }
+}
+
+/// The page that pairs with `code`, at the address of `url`.
+fn with_code(mut url: Url, code: &str) -> String {
+    url.set_path("/pair");
+    if url.query().is_some() {
+        let kept: Vec<(String, String)> = url
+            .query_pairs()
+            .filter(|(name, _)| name != "token")
+            .map(|(name, value)| (name.into_owned(), value.into_owned()))
+            .collect();
+        url.set_query(None);
+        if !kept.is_empty() {
+            url.query_pairs_mut().extend_pairs(kept);
+        }
+    }
+    url.set_fragment(Some(&format!("token={code}")));
+    url.into()
 }

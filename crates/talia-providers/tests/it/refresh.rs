@@ -236,6 +236,35 @@ async fn a_worktree_that_is_gone_is_scanned_as_its_project() {
     assert_eq!(found["skills"], json!([]));
 }
 
+/// A worktree that is back while its project is being read in its place: who
+/// asked then is not answered with the project's.
+#[tokio::test]
+async fn a_worktree_that_is_back_during_that_scan_is_scanned_itself() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let providers = machine.providers(&Arc::new(ManualClock::at(NOW)), Timeouts::default());
+    providers.refresh(None).await;
+    let [folder, project] = ["gone", "project"].map(|name| machine.root.join(name));
+    std::fs::create_dir(&project).unwrap();
+    providers.know_worktrees(Arc::new(Worktree {
+        folder: folder.clone(),
+        project,
+    }));
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": folder});
+        let list = refresh(&providers, payload).await.unwrap();
+        claude(&list)["workspaceSnapshots"][0].clone()
+    };
+
+    // The first is at its scan when the second is first polled.
+    let (_, second) = tokio::join!(ask(), async {
+        std::fs::create_dir(&folder).unwrap();
+        ask().await
+    });
+    assert_eq!(second["cwd"], json!(folder));
+    assert_eq!(second["fallbackCwd"], Value::Null);
+}
+
 /// A check that fails after one that succeeded keeps what was offered.
 #[tokio::test]
 async fn one_failed_check_keeps_the_models() {

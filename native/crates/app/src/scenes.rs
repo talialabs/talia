@@ -9,6 +9,7 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Failure;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -35,9 +36,11 @@ use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::diff_scenes;
 use crate::environments;
+use crate::events_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::palette_scenes;
@@ -56,6 +59,7 @@ use crate::usage_scenes;
 use crate::waits_scenes;
 use crate::ways_scenes;
 use crate::workflows_scenes;
+use crate::writing_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -85,6 +89,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::model_picker_scenes::ALL,
     crate::project_setup_scenes::ALL,
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
@@ -276,6 +281,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
+    ("handoff", |app| handoff_scenes::question(app, false)),
+    ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-moved", |app| {
+        handoff_scenes::moved(app, false, "departed")
+    }),
+    ("handoff-failed", |app| {
+        handoff_scenes::moved(app, true, "failed")
+    }),
+    ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("linked-machines-dark", |app| {
+        handoff_scenes::linked(app, true)
+    }),
     ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
     ("linked-pulls-dark", |app| {
         thread_pulls_scenes::panel(app, true)
@@ -354,12 +371,22 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("events", |app| events_scenes::happened(app, false)),
+    ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-senders", |app| events_scenes::senders(app, false)),
+    ("events-senders-dark", |app| {
+        events_scenes::senders(app, true)
+    }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
     ("quoted", |app| quotes_scenes::quoted(app, false)),
     ("quoted-dark", |app| quotes_scenes::quoted(app, true)),
     ("cite-comment", |app| quotes_scenes::comment(app, false)),
     ("cite-comment-dark", |app| quotes_scenes::comment(app, true)),
+    ("code-language", |app| writing_scenes::language(app, false)),
+    ("code-language-dark", |app| {
+        writing_scenes::language(app, true)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -599,6 +626,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        beside: Arc::default(),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
@@ -833,6 +861,8 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         attachments: Vec::new(),
         context: serde_json::Value::Null,
         retried: false,
+        author: Default::default(),
+        fresh: false,
     };
     item(id, run, Status::Done, kind)
 }
@@ -1191,7 +1221,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }));
 }
 
-fn streaming(app: &mut App, dark: bool) {
+pub(crate) fn streaming(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.truncate(9);
     let half = FIXED.find("        _ => Signal").unwrap_or(FIXED.len());
@@ -1317,6 +1347,8 @@ fn sent_pictures(app: &mut App, dark: bool) {
             attachments,
             context: serde_json::Value::Null,
             retried: false,
+            author: Default::default(),
+            fresh: false,
         };
         item(id, run, Status::Done, kind)
     };
@@ -1425,7 +1457,17 @@ fn run_failed(app: &mut App, dark: bool) {
     let items = vec![
         user("ask", "r1", "Import last year's tide log."),
         answer("first-words", "r1", "I'll read the log first."),
-        item("error", "r1", Status::Failed, Kind::Error(error.into())),
+        item(
+            "error",
+            "r1",
+            Status::Failed,
+            Kind::Error(Failure {
+                label: "Provider error".into(),
+                detail: error.into(),
+                failed: true,
+                ..Failure::default()
+            }),
+        ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
     if let Some(main) = app.main_mut() {
@@ -1459,7 +1501,7 @@ fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
 }
 
 /// A command that waits to be let through, after two that were answered.
-fn approval(app: &mut App, dark: bool) {
+pub(crate) fn approval(app: &mut App, dark: bool) {
     let answered = |request: &str, prompt: &str, decision| {
         let waiting = Waiting {
             decision: Some(decision),
@@ -1540,7 +1582,7 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
-fn question(app: &mut App, dark: bool) {
+pub(crate) fn question(app: &mut App, dark: bool) {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),
@@ -1661,22 +1703,26 @@ fn two_accounts(app: &mut App) {
     let Some(main) = app.main_mut() else {
         return;
     };
-    let mut other = main.view.catalog.providers.first().cloned();
-    if let Some(other) = &mut other {
-        "codex".clone_into(&mut other.instance);
-        "Codex".clone_into(&mut other.name);
-        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
-            name.clone_into(&mut model.name);
-        }
+    let mut config = providers();
+    let mut other = config["providers"][0].clone();
+    other["instanceId"] = "codex".into();
+    other["driver"] = "codex".into();
+    other["displayName"] = "Codex".into();
+    for (at, name) in ["GPT-6", "GPT-6 Mini"].into_iter().enumerate() {
+        other["models"][at]["name"] = name.into();
     }
-    let providers = main.view.catalog.providers.iter().cloned().chain(other);
-    main.view.catalog = Arc::new(Catalog {
-        providers: providers.collect(),
-    });
+    if let Some(all) = config["providers"].as_array_mut() {
+        all.push(other);
+    }
+    main.view.catalog = Arc::new(Catalog::read(&config));
     main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {
+    Catalog::read(&providers())
+}
+
+fn providers() -> serde_json::Value {
     let model = |slug: &str, name: &str| {
         serde_json::json!({"slug": slug, "name": name, "capabilities": {"optionDescriptors": [
             {"id": "effort", "label": "Effort", "type": "select", "options": [
@@ -1692,7 +1738,7 @@ fn catalog() -> Catalog {
         serde_json::json!({"name": name, "scope": scope, "shortDescription": description,
             "path": format!("/work/skills/{name}/SKILL.md"), "enabled": true})
     };
-    Catalog::read(&serde_json::json!({"providers": [
+    serde_json::json!({"providers": [
         {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
          "enabled": true, "models": models,
          "slashCommands": [
@@ -1702,7 +1748,7 @@ fn catalog() -> Catalog {
          "skills": [
             skill("release-notes", "project", "Write what changed since the last version"),
             skill("tide-tables", "user", "Read the harbour's tide tables")]}
-    ]}))
+    ]})
 }
 
 fn branches() -> Vec<Branch> {
