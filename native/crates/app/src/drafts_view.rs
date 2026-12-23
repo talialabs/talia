@@ -8,7 +8,7 @@ use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
 use crate::sidebar::{CARD, PITCH};
-use crate::{composer, glance_view, icons, sidebar};
+use crate::{composer, glance_view, icons, pane_view, sidebar};
 
 pub const KEY: &str = "draft-menu";
 
@@ -175,7 +175,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .label("Draft actions")
         .at(open.at.x, open.at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(main, composer::FIELD))
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_draft_row_menu();

@@ -77,7 +77,7 @@ use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::settings_page::switch;
-use crate::{composer, icons};
+use crate::{composer, icons, pane_view};
 
 /// The row of the list of projects that starts a thread without one.
 pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
@@ -420,9 +420,9 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_from_origin();
+                    // The search keeps the keyboard, as in the web app.
+                    pane_view::focus_now(main, tx, "ref-search", false);
                 }
-                // The search keeps the keyboard, as in the web app.
-                tx.focus("ref-search", false);
             })
     });
     let scroller = col()
