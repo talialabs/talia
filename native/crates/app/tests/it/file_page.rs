@@ -42,9 +42,9 @@ const PROBE: &str = r#"<!doctype html><meta charset="utf-8"><title>wait</title>
   await say("far", () => status("far.js"));
   await say("disk", () => status("file:///etc/hostname"));
   await say("session", () => fetch("/api/auth/session").then((a) => a.json()).then((a) => a.authenticated));
-  await say("clients", () => status("/api/auth/clients"));
-  await say("links", () => status("/api/auth/pairing-links"));
   await say("token", () => status("/api/auth/pairing-token", { method: "POST" }));
+  await say("ticket", () => status("/api/auth/websocket-ticket", { method: "POST" }));
+  await say("revoke", () => status("/api/auth/clients/revoke-others", { method: "POST" }));
   await say("socket", () => new Promise((done) => {
     const socket = new WebSocket(location.origin.replace("http", "ws") + "/ws");
     socket.onopen = () => done("open");
@@ -211,7 +211,7 @@ fn a_page_of_the_project_is_drawn_and_reaches_nothing_of_the_app() {
     }
     // The server answers it, and knows it for nobody.
     assert_eq!(of("session"), "false", "{found}");
-    for name in ["clients", "links", "token"] {
+    for name in ["token", "ticket", "revoke"] {
         assert_eq!(of(name), "401", "{name}: {found}");
     }
     assert_eq!(of("socket"), "refused", "{found}");
