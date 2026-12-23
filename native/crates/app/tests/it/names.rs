@@ -107,10 +107,39 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+// In parts, which run beside each other: together they press forty keys in every dialog.
 #[test]
-fn a_dialog_does_not_let_the_keyboard_out() {
+fn a_dialog_does_not_let_the_keyboard_out_part_1() {
+    the_keyboard_stays_in_dialogs(0);
+}
+
+#[test]
+fn a_dialog_does_not_let_the_keyboard_out_part_2() {
+    the_keyboard_stays_in_dialogs(1);
+}
+
+#[test]
+fn a_dialog_does_not_let_the_keyboard_out_part_3() {
+    the_keyboard_stays_in_dialogs(2);
+}
+
+#[test]
+fn a_dialog_does_not_let_the_keyboard_out_part_4() {
+    the_keyboard_stays_in_dialogs(3);
+}
+
+#[test]
+fn a_dialog_does_not_let_the_keyboard_out_part_5() {
+    the_keyboard_stays_in_dialogs(4);
+}
+
+/// Parts of [`the_keyboard_stays_in_dialogs`]. Every scene is in one, whatever their number. A
+/// light and a dark scene stand together in the list, so an odd number shares them out evenly.
+const PARTS: usize = 5;
+
+fn the_keyboard_stays_in_dialogs(part: usize) {
     let mut faults = BTreeMap::new();
-    for (name, _) in scenes::ALL {
+    for (name, _) in scenes::ALL.iter().skip(part).step_by(PARTS) {
         still::forget();
         let mut runtime = scene(name);
         // Not the card that stands by what is pointed at, nor what stands within one pane: the

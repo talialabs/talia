@@ -38,6 +38,16 @@ pub(super) fn account(look: &Look, main: &Main, layer: &mut Vec<El>, project: &s
             move |main| main.choose_project_account(&project, None),
         ));
     }
+    if main.settings_unreadable() {
+        control.push(button(
+            look,
+            "project-account-read-again",
+            "Read again",
+            ButtonVariant::Outline,
+            false,
+            Main::read_settings_again,
+        ));
+    }
     control.push(picker(look, main, layer, project, &one, off));
     let about = about(&one);
     let locked = main.project_account_locked();
