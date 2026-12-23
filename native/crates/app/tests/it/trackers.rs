@@ -974,3 +974,401 @@ fn a_switch_not_answered_when_the_server_is_paired_again_is_mentioned() {
     crate::rewind::pair_the_same_again(&mut runtime);
     assert!(says(&runtime, "It may have been switched."));
 }
+
+/// Brings `key` into sight and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+    settle(runtime);
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Chooses the option at `at` of a select.
+fn pick(runtime: &mut Runtime<App>, select: &str, at: &str) {
+    reach(runtime, &format!("{select}-trigger"));
+    runtime.click(&format!("{select}-option-{at}"));
+    settle(runtime);
+}
+
+/// The last change of the settings that was asked for.
+fn patched(runtime: &Runtime<App>) -> Value {
+    let last = sent(runtime, "server.updateSettings").pop();
+    last.expect("a change")["patch"].clone()
+}
+
+/// The server's settings with `more` in them, as they come after a change.
+fn settings_now(runtime: &mut Runtime<App>, more: Value) {
+    let main = main_of_mut(runtime);
+    let mut config = main.server_config().value().clone();
+    for (key, value) in more.as_object().expect("settings") {
+        config["settings"][key] = value.clone();
+    }
+    main.set_config(&config);
+    settle(runtime);
+}
+
+/// Types into a field of several lines and leaves it, which sends it.
+fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    reach(runtime, key);
+    enter_quietly(runtime, words);
+    runtime.update(|_, tx| tx.blur());
+    settle(runtime);
+}
+
+#[test]
+fn the_writing_style_is_chosen_and_its_own_instructions_written() {
+    let mut runtime = scene("source-control");
+    let field = "set-source-control-writing-instructions";
+    assert!(runtime.find(field).is_none());
+    pick(&mut runtime, "set-source-control-writing-style", "2");
+    assert_eq!(
+        patched(&runtime),
+        json!({"sourceControlWritingStyle": {"mode": "custom"}})
+    );
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlWritingStyle": {"mode": "custom"}}),
+    );
+    write(&mut runtime, field, "Be short.");
+    assert_eq!(
+        patched(&runtime),
+        json!({"sourceControlWritingStyle": {"customInstructions": "Be short."}})
+    );
+    reach(&mut runtime, "set-follow-change-request-templates");
+    assert_eq!(
+        patched(&runtime),
+        json!({"sourceControlWritingStyle": {"followChangeRequestTemplates": false}})
+    );
+}
+
+#[test]
+fn a_writer_of_its_own_is_switched_on_given_a_model_and_switched_off() {
+    let mut runtime = scene("source-control");
+    let key = "sourceControlWriterModelSelection";
+    assert!(runtime.find("writer-model-trigger").is_none());
+    reach(&mut runtime, "own-source-control-writer-model");
+    let start = patched(&runtime)[key].clone();
+    // It starts from the text generation model's provider, or the first that can.
+    assert!(start["instanceId"].is_string(), "{start}");
+    settings_now(&mut runtime, json!({ key: start }));
+    pick(&mut runtime, "writer-model", "claudeAgent\nclaude-opus-5-5");
+    let chosen = patched(&runtime)[key].clone();
+    assert_eq!(chosen["model"], "claude-opus-5-5");
+    settings_now(&mut runtime, json!({ key: chosen }));
+    pick(&mut runtime, "writer-effort", "2");
+    assert!(patched(&runtime)[key]["options"][0]["value"].is_string());
+    reach(&mut runtime, "own-source-control-writer-model");
+    assert_eq!(patched(&runtime), json!({ key: null }));
+}
+
+#[test]
+fn review_guides_are_switched_on_with_a_model_and_instructions() {
+    let mut runtime = scene("source-control");
+    let key = "reviewGuideModelSelection";
+    assert!(runtime.find("own-review-guide-model").is_none());
+    reach(&mut runtime, "set-review-guides");
+    assert_eq!(patched(&runtime), json!({"reviewGuidesEnabled": true}));
+    settings_now(&mut runtime, json!({"reviewGuidesEnabled": true}));
+    reach(&mut runtime, "own-review-guide-model");
+    assert!(patched(&runtime)[key]["model"].is_string());
+    write(&mut runtime, "set-review-guide-instructions", "Tests last.");
+    assert_eq!(
+        patched(&runtime),
+        json!({"reviewGuideInstructions": "Tests last."})
+    );
+}
+
+#[test]
+fn how_pull_requests_are_merged_is_set() {
+    let mut runtime = scene("source-control");
+    reach(&mut runtime, "set-remove-agent-credits-on-merge");
+    assert_eq!(
+        patched(&runtime),
+        json!({"removeAgentCreditsOnMerge": true})
+    );
+    pick(&mut runtime, "set-pull-request-merge-method", "2");
+    assert_eq!(
+        patched(&runtime),
+        json!({"pullRequestMergeMethod": "squash"})
+    );
+}
+
+fn github_hosts(runtime: &Runtime<App>) -> Value {
+    patched(runtime)["sourceControlHosts"]["github"]["hosts"].clone()
+}
+
+/// The server's GitHub choices as they come after a change.
+fn hosts_now(runtime: &mut Runtime<App>, hosts: Value) {
+    let main = main_of_mut(runtime);
+    let mut settings = main.server_config().settings().clone();
+    settings["sourceControlHosts"]["github"]["hosts"] = hosts;
+    let mut config = main.server_config().value().clone();
+    config["settings"] = settings.clone();
+    main.set_config(&config);
+    answer(runtime, "server.updateSettings", Ok(settings));
+    answer(
+        runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::two_logins()),
+    );
+    answer(runtime, trackers::LIST, Ok(trackers_scenes::accounts()));
+}
+
+fn open_with(runtime: &mut Runtime<App>, chooser: &str, choice: &str) {
+    reach(runtime, chooser);
+    reach(runtime, &format!("{chooser}:{choice}"));
+}
+
+#[test]
+fn a_hosts_default_account_is_chosen_and_given_back_to_gh() {
+    let mut runtime = scene("source-control-accounts");
+    assert!(says(&runtime, "old-mira can't be used"));
+    let rule = json!({"harbour": "mira-works"});
+    open_with(&mut runtime, "pin:github.com", "mira-works");
+    let chosen = github_hosts(&runtime);
+    assert_eq!(
+        chosen,
+        json!({"github.com": {"enabled": true, "account": "mira-works", "owners": rule}})
+    );
+    hosts_now(&mut runtime, chosen);
+    open_with(&mut runtime, "pin:github.com", "active");
+    assert_eq!(
+        github_hosts(&runtime),
+        json!({"github.com": {"enabled": true, "owners": rule}})
+    );
+}
+
+#[test]
+fn a_host_is_turned_off_and_an_unsent_choice_is_said() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    assert_eq!(github_hosts(&runtime)["github.com"]["enabled"], false);
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    assert!(says(
+        &runtime,
+        "No answer from the server: the GitHub account choice may have been saved."
+    ));
+}
+
+#[test]
+fn an_override_is_added_changed_and_removed() {
+    let mut runtime = scene("source-control-accounts");
+    open_with(
+        &mut runtime,
+        "add-override:github.com",
+        "repository:harbour/buoys",
+    );
+    let added = github_hosts(&runtime);
+    // It starts on a login the repository does not read as already.
+    assert_eq!(
+        added["github.com"]["repositories"],
+        json!({"harbour/buoys": "octo-keeper"})
+    );
+    hosts_now(&mut runtime, added);
+    let row = "rule:github.com:repository:harbour/buoys";
+    open_with(&mut runtime, row, "mira-works");
+    let changed = github_hosts(&runtime);
+    assert_eq!(
+        changed["github.com"]["repositories"],
+        json!({"harbour/buoys": "mira-works"})
+    );
+    hosts_now(&mut runtime, changed);
+    reach(&mut runtime, "drop:github.com:repository:harbour/buoys");
+    assert!(
+        github_hosts(&runtime)["github.com"]
+            .get("repositories")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_project_is_bound_to_a_second_team_and_unbound_from_both() {
+    let mut runtime = scene("source-control-teams");
+    let projects: Vec<String> = main_of(&runtime)
+        .view
+        .shell
+        .projects
+        .iter()
+        .map(|one| one.id.clone())
+        .collect();
+    let project = projects[0].clone();
+    let chooser = format!("bind:linear::{project}");
+    open_with(&mut runtime, &chooser, "BUOY");
+    assert_eq!(
+        sent(&runtime, "issueTrackers.bindProject").pop(),
+        Some(json!({"projectId": project, "binding":
+            {"tracker": "linear", "scope": "TIDE", "additionalScopes": ["BUOY"]}}))
+    );
+    answer(&mut runtime, "issueTrackers.bindProject", Ok(json!(null)));
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::found()),
+    );
+    answer(
+        &mut runtime,
+        trackers::LIST,
+        Ok(trackers_scenes::teams(&projects)),
+    );
+    reach(&mut runtime, &format!("{chooser}:TIDE"));
+    assert_eq!(
+        sent(&runtime, "issueTrackers.bindProject").pop(),
+        Some(json!({"projectId": project, "binding": null}))
+    );
+    answer(&mut runtime, "issueTrackers.bindProject", Err(broke()));
+    assert!(says(&runtime, "may have been changed."));
+}
+
+#[test]
+fn the_writing_styles_arrow_also_takes_the_instructions_back() {
+    let mut runtime = scene("source-control");
+    let arrow = "reset-source-control-writing-style";
+    assert!(runtime.find(arrow).is_none());
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlWritingStyle": {"mode": "repo_conventions",
+            "customInstructions": "Be short."}}),
+    );
+    reach(&mut runtime, arrow);
+    let sent = sent(&runtime, "server.updateSettings");
+    let cleared = json!({"sourceControlWritingStyle": {"customInstructions": ""}});
+    assert!(sent.iter().any(|one| one["patch"] == cleared), "{sent:?}");
+}
+
+#[test]
+fn rules_saved_in_other_letters_are_the_servers_and_are_written_clean() {
+    let mut runtime = scene("source-control-accounts");
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlHosts": {"github": {"hosts": {"GitHub.com":
+            {"account": " mira-works ", "owners": {"Harbour": "octo-keeper"}}}}}}),
+    );
+    assert!(says(&runtime, "GitHub account for github.com: mira-works"));
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    assert_eq!(
+        github_hosts(&runtime),
+        json!({"github.com": {"enabled": true, "account": "mira-works"}})
+    );
+}
+
+#[test]
+fn after_a_lost_answer_the_rules_wait_for_the_settings_as_they_are_now() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    // While it is not answered another press sends nothing.
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::two_logins()),
+    );
+    answer(
+        &mut runtime,
+        trackers::LIST,
+        Ok(trackers_scenes::accounts()),
+    );
+    assert!(says(&runtime, "Reading the settings again…"));
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+    // The change had landed: the next one is made from it.
+    let mut now = main_of(&runtime).server_config().settings().clone();
+    now["sourceControlHosts"]["github"]["hosts"]["github.com"]["enabled"] = json!(false);
+    answer(&mut runtime, "server.getSettings", Ok(now));
+    reach(&mut runtime, "use:github.com");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+    assert_eq!(github_hosts(&runtime)["github.com"]["enabled"], true);
+}
+
+#[test]
+fn a_managed_policy_leaves_the_rules_and_tokens_as_they_are() {
+    let mut runtime = scene("source-control-accounts");
+    let main = main_of_mut(&mut runtime);
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] =
+        json!({"organization": "Example Corp", "lockedSettings": ["sourceControlHosts"]});
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(says(&runtime, "Managed by Example Corp."));
+    reach(&mut runtime, "use:github.com");
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    reach(&mut runtime, "remove:token:github:github.com");
+    assert!(main_of(&runtime).forget_asked().is_none());
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+}
+
+#[test]
+fn a_repositorys_rule_with_a_login_that_is_gone_says_which_is_used() {
+    let mut runtime = scene("source-control-accounts");
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlHosts": {"github": {"hosts": {"github.com": {
+            "owners": {"harbour": "mira-works"},
+            "repositories": {"harbour/buoys": "old-mira"}}}}}}),
+    );
+    assert!(says(
+        &runtime,
+        "harbour/buoys: this login is no longer signed in, so the owner's mira-works is used."
+    ));
+}
+
+#[test]
+fn a_rule_not_answered_when_the_server_is_paired_again_is_mentioned() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    crate::rewind::pair_the_same_again(&mut runtime);
+    assert!(says(&runtime, "The change may have been made."));
+}
+
+/// The projects of the scene, by id.
+fn project_ids(runtime: &Runtime<App>) -> Vec<String> {
+    let projects = &main_of(runtime).view.shell.projects;
+    projects.iter().map(|one| one.id.clone()).collect()
+}
+
+#[test]
+fn a_second_accounts_project_is_unbound_under_its_id() {
+    let mut runtime = scene("source-control-teams");
+    let project = project_ids(&runtime).remove(0);
+    let mut list = trackers_scenes::accounts();
+    let second = &mut list["accounts"][0];
+    second["account"] = json!("juno@example.com");
+    second["scopes"] = json!([{"key": "QUAY", "name": "Quay"}]);
+    second["scopeNoun"] = json!("team");
+    list["accountBindings"] =
+        json!({&project: {"tracker": "linear", "scope": "QUAY", "accountId": "a2"}});
+    let main = main_of_mut(&mut runtime);
+    main.read_accounts();
+    answer(&mut runtime, trackers::LIST, Ok(list));
+    main_of_mut(&mut runtime).toggle_tracker_form(Target::Account("linear:a2".to_owned()));
+    settle(&mut runtime);
+    open_with(&mut runtime, &format!("bind:linear:a2:{project}"), "QUAY");
+    assert_eq!(
+        sent(&runtime, "issueTrackers.bindProject").pop(),
+        Some(json!({"projectId": project, "accountId": "a2", "binding": null}))
+    );
+    // Another press while it is not answered sends nothing.
+    open_with(&mut runtime, &format!("bind:linear:a2:{project}"), "QUAY");
+    assert_eq!(sent(&runtime, "issueTrackers.bindProject").len(), 1);
+}
+
+#[test]
+fn a_project_with_as_many_scopes_as_it_can_read_is_offered_no_more() {
+    let mut runtime = scene("source-control-teams");
+    let project = project_ids(&runtime).remove(0);
+    let keys: Vec<String> = (0..250).map(|at| format!("S{at}")).collect();
+    let mut list = trackers_scenes::teams(std::slice::from_ref(&project));
+    let offered = ["TIDE", "BUOY"].map(str::to_owned);
+    let offered = offered.iter().chain(&keys);
+    list["trackers"][0]["scopes"] = offered
+        .map(|key| json!({"key": key, "name": key}))
+        .collect();
+    list["bindings"][&project]["additionalScopes"] = json!(keys);
+    main_of_mut(&mut runtime).read_accounts();
+    answer(&mut runtime, trackers::LIST, Ok(list));
+    let chooser = format!("bind:linear::{project}");
+    reach(&mut runtime, &chooser);
+    assert!(runtime.find(&format!("{chooser}:S249")).is_some());
+    assert!(runtime.find(&format!("{chooser}:BUOY")).is_none());
+}

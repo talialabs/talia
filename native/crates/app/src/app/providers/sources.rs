@@ -17,6 +17,8 @@ pub enum SourceAt {
     Config(Scope, &'static str),
     /// The token of a host on the source control page.
     Forge,
+    /// The API key in the form of a text generator.
+    Generator,
 }
 
 /// Whether a committed reference resolves, as the server was asked.
@@ -118,6 +120,9 @@ impl Main {
         if at == SourceAt::Forge {
             return self.forge_source();
         }
+        if at == SourceAt::Generator {
+            return self.generator_source();
+        }
         if let SourceAt::Config(Scope::Add, key) = at {
             let adding = self.providers.adding.as_mut()?;
             return adding.draft_mut()?.source_mut(key);
@@ -144,7 +149,7 @@ impl Main {
                     .find(|(one, _)| *one == key);
                 Some((&mut one?.1, committed))
             }
-            SourceAt::Forge => None,
+            SourceAt::Forge | SourceAt::Generator => None,
         }
     }
 
@@ -188,6 +193,7 @@ impl Main {
                     *edit = secret();
                 }
             }
+            SourceAt::Generator => self.clear_generator_key(),
         }
     }
 
@@ -231,6 +237,7 @@ impl Main {
                 }
             }
             SourceAt::Forge => self.set_forge_source(reference),
+            SourceAt::Generator => self.set_generator_source(reference),
         }
     }
 

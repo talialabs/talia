@@ -101,6 +101,21 @@ fn comparable(value: &mut Value) {
                 if varies.contains(&name.as_str()) || (name == "cause" && !value.is_array()) {
                     *value = "some".into();
                 }
+                // A fingerprint ends in what git's settings are, and the diff's
+                // hash takes them in. On a Mac git notes more of them about a
+                // new repository (`core.ignorecase`, `core.precomposeunicode`).
+                if cfg!(target_os = "macos") {
+                    if name == "diffHash" {
+                        *value = "some".into();
+                    }
+                    if name == "fingerprint"
+                        && let Some((content, said)) =
+                            value.as_str().and_then(|it| it.rsplit_once('-'))
+                        && let Some((_, status)) = said.split_once(':')
+                    {
+                        *value = format!("{content}:{status}").into();
+                    }
+                }
                 comparable(value);
             }
         }

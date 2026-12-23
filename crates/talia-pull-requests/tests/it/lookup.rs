@@ -75,7 +75,13 @@ async fn a_repository_is_looked_up_on_every_forge_as_upstream_does() -> anyhow::
             git(&cwd, &["remote", "add", "origin", remote]);
         }
         for (file, content) in case["files"].as_object().into_iter().flatten() {
-            let file = home.join(file);
+            // `fj` keeps its accounts elsewhere on a Mac.
+            let file = match file.strip_prefix(".local/share/forgejo-cli/") {
+                Some(rest) if cfg!(target_os = "macos") => home.join(format!(
+                    "Library/Application Support/forgejo-cli.forgejo-cli/{rest}"
+                )),
+                _ => home.join(file),
+            };
             std::fs::create_dir_all(file.parent().unwrap())?;
             std::fs::write(file, content.as_str().unwrap())?;
         }

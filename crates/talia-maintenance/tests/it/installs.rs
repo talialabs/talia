@@ -67,6 +67,122 @@ pub fn executable(path: &Path, text: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// A made-up installation on disk, and the program that runs it.
+struct Laid {
+    program: Program,
+    root: String,
+    _folder: tempfile::TempDir,
+}
+
+fn laid_out(layout: &Value) -> Laid {
+    let folder = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(folder.path()).unwrap();
+    let root_text = root.to_str().unwrap().to_owned();
+    for (file, text) in layout["files"].as_object().unwrap() {
+        let text = text.as_str().unwrap().replace("ROOT", &root_text);
+        executable(&root.join(file), &text);
+    }
+    for (link, target) in layout["links"].as_object().into_iter().flatten() {
+        let link = root.join(link);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(root.join(target.as_str().unwrap()), link).unwrap();
+    }
+    let mut path: Vec<String> = layout["path"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|folder| root.join(folder.as_str().unwrap()).display().to_string())
+        .collect();
+    // On a Mac `uname` says whether `fx upgrade` runs on it.
+    if cfg!(target_os = "macos") && layout["driver"] == "fx" {
+        path.push("/usr/bin".to_owned());
+    }
+    let home = root.join("home");
+    let mut env: talia_claude_cli::options::Env = [
+        ("PATH".into(), path.join(":").into()),
+        ("HOME".into(), home.clone().into()),
+    ]
+    .into_iter()
+    .collect();
+    for (name, value) in layout["env"].as_object().into_iter().flatten() {
+        let value = value.as_str().unwrap().replace("ROOT", &root_text);
+        env.insert(name.into(), value.into());
+    }
+    let driver = layout["driver"].as_str().unwrap();
+    let program = Program {
+        driver: driver.to_owned(),
+        binary: match (layout["binary"].as_str(), driver) {
+            // A path from the folder, or a name on `PATH`.
+            (Some(file), _) if file.contains('/') => root.join(file).display().to_string(),
+            (Some(name), _) => name.to_owned(),
+            (None, "claudeAgent") => "claude".to_owned(),
+            (None, other) => other.to_owned(),
+        },
+        env: env.clone(),
+        server: env,
+        folder: home.clone(),
+        home,
+        version: Some(layout["version"].as_str().unwrap_or("1.0.0").to_owned()),
+        downloaded: false,
+    };
+    Laid {
+        program,
+        root: root_text,
+        _folder: folder,
+    }
+}
+
+/// mise, Volta and Vite+ with scripted managers: the button, what it runs, the
+/// note beside it and what the managers were asked.
+#[tokio::test]
+async fn what_a_manager_installed_is_updated_as_upstream_updates_it() {
+    let layouts: Value = serde_json::from_str(include_str!("../upstream/managers.json")).unwrap();
+    for layout in layouts.as_array().unwrap() {
+        let name = layout["name"].as_str().unwrap();
+        let laid = laid_out(layout);
+        let (program, root) = (&laid.program, laid.root.as_str());
+        let expected = &layout["upstream"];
+        let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(ManualClock::at(0)));
+        let found = maintenance.resolve(program).await;
+        let at = "1970-01-01T00:00:00.000Z";
+        let note = maintenance.advise(program, true, at).await.to_string();
+        let relative = |text: &str| {
+            text.replace(root, "ROOT")
+                .replace(&root.to_lowercase(), "ROOT")
+        };
+        let update = found.and_then(|install| install.update().cloned());
+        let said = update.map_or(Value::Null, |update| {
+            let added = update
+                .env
+                .iter()
+                .filter(|&(name, value)| program.env.get(name) != Some(value));
+            let added: Vec<_> = added
+                .map(|(name, value)| json!([name.to_str(), value.to_str()]))
+                .collect();
+            json!({
+                "command": relative(&update.command),
+                "executable": relative(&update.executable),
+                "args": update.args.iter().map(|arg| relative(arg)).collect::<Vec<_>>(),
+                "lockKey": relative(&update.lock_key),
+                "added": added,
+            })
+        });
+        assert_eq!(said, expected["update"], "{name}");
+        // Where talia has no button and upstream only says who updates it,
+        // talia says nothing.
+        if layout["noNote"] != true {
+            let asked = std::fs::read_to_string(Path::new(root).join("asked")).unwrap_or_default();
+            let asked: Vec<String> = asked.lines().map(relative).collect();
+            assert_eq!(json!(asked), expected["asked"], "{name}");
+            let note: Value = serde_json::from_str(&relative(&note)).unwrap();
+            let mut upstream = expected["advisory"].clone();
+            // talia installs no chosen version.
+            upstream["canInstallVersion"] = false.into();
+            assert_eq!(note, upstream, "{name}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn each_installation_is_updated_as_upstream_updates_it() {
     let layouts: Value = serde_json::from_str(include_str!("../upstream/layouts.json")).unwrap();
@@ -91,49 +207,9 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
     maintenance.downloads_from(Arc::new(Channel(Some("2.0.0"))));
     for layout in layouts.as_array().unwrap() {
         let name = layout["name"].as_str().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        let root = std::fs::canonicalize(folder.path()).unwrap();
-        let root_text = root.to_str().unwrap();
-        for (file, text) in layout["files"].as_object().unwrap() {
-            let text = text.as_str().unwrap().replace("ROOT", root_text);
-            executable(&root.join(file), &text);
-        }
-        for (link, target) in layout["links"].as_object().into_iter().flatten() {
-            let link = root.join(link);
-            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
-            std::os::unix::fs::symlink(root.join(target.as_str().unwrap()), link).unwrap();
-        }
-        let path: Vec<String> = layout["path"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|folder| root.join(folder.as_str().unwrap()).display().to_string())
-            .collect();
-        let home = root.join("home");
-        let mut env: talia_claude_cli::options::Env = [
-            ("PATH".into(), path.join(":").into()),
-            ("HOME".into(), home.clone().into()),
-        ]
-        .into_iter()
-        .collect();
-        for (name, value) in layout["env"].as_object().into_iter().flatten() {
-            let value = value.as_str().unwrap().replace("ROOT", root_text);
-            env.insert(name.into(), value.into());
-        }
-        let driver = layout["driver"].as_str().unwrap();
-        let program = Program {
-            driver: driver.to_owned(),
-            binary: match (layout["binary"].as_str(), driver) {
-                (Some(file), _) => root.join(file).display().to_string(),
-                (None, "claudeAgent") => "claude".to_owned(),
-                (None, other) => other.to_owned(),
-            },
-            env: env.clone(),
-            server: env,
-            home,
-            version: Some("1.0.0".to_owned()),
-            downloaded: false,
-        };
+        let laid = laid_out(layout);
+        let (program, root_text) = (laid.program, laid.root.as_str());
+        let driver = program.driver.as_str();
         let relative = |text: &str| text.replace(root_text, "ROOT");
         if driver == "antigravity" {
             let at = "1970-01-01T00:00:00.000Z";
@@ -185,8 +261,8 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             continue;
         }
         let found = maintenance.resolve(&program).await;
-        let said = found.map_or(Value::Null, |install| {
-            let update = install.update().unwrap().clone();
+        let update = found.and_then(|install| install.update().cloned());
+        let said = update.map_or(Value::Null, |update| {
             json!({
                 "command": relative(&update.command),
                 "executable": relative(&update.executable),
@@ -195,6 +271,33 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             })
         });
         assert_eq!(said, expected[name], "{name}");
+    }
+}
+
+/// Upstream offers `pi update --self` here, which writes with npm into Volta's
+/// folder; talia offers nothing.
+#[tokio::test]
+async fn a_pi_that_a_link_leads_into_volta_has_no_button() {
+    let package = "home/.volta/tools/image/packages/@earendil-works/pi-coding-agent";
+    let manifest =
+        format!("{package}/lib/node_modules/@earendil-works/pi-coding-agent/package.json");
+    for held in [false, true] {
+        let mut files = serde_json::Map::new();
+        files.insert("home/.volta/bin/volta-shim".into(), "#!/bin/sh\n".into());
+        if held {
+            files.insert(manifest.clone(), r#"{"version":"1.0.0"}"#.into());
+        }
+        let laid = laid_out(&json!({
+            "driver": "pi",
+            "files": files,
+            "links": {
+                "home/.volta/bin/pi": "home/.volta/bin/volta-shim",
+                "home/bin/pi": "home/.volta/bin/pi",
+            },
+            "path": ["home/bin", "home/.volta/bin"],
+        }));
+        let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(ManualClock::at(0)));
+        assert!(maintenance.resolve(&laid.program).await.is_none(), "{held}");
     }
 }
 
@@ -239,6 +342,7 @@ async fn opencode_is_installed_from_the_package_of_its_generation() {
                     env: env.clone(),
                     server: env.clone(),
                     home: root.join("home"),
+                    folder: root.join("home"),
                     version: Some(version.to_owned()),
                     downloaded: false,
                 })

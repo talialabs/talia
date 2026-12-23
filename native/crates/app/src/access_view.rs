@@ -25,7 +25,7 @@ const MARGIN: i32 = 4;
 /// The list of single permissions scrolls beyond this.
 const SCOPE_LIST: f32 = 232.0;
 
-pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let now = app.now;
     let away = main.connection_banner().is_some();
     let mut page = col()
@@ -41,12 +41,15 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
                 .fill(look.raised)
                 .child(banner)
         }));
+    // This app's own, whatever the server shown here says.
+    page = page.children(crate::access_extras_view::this_app(look, app));
     // Nothing of what was heard holds for a server that refuses this app.
     if main.access_refused() {
         return page;
     }
     page = page
         .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .children(crate::access_extras_view::section(look, main, layer))
         .child(permissions(look, main));
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {

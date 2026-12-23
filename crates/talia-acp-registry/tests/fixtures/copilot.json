@@ -77,7 +77,8 @@
      "deltaContent": "root"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -110,7 +111,8 @@
      "parentToolCallId": "task-a"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -165,7 +167,8 @@
     },
     "agentId": "agent-b"
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "event": {
@@ -176,7 +179,8 @@
     },
     "agentId": "agent-b"
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -209,7 +213,8 @@
      "parentToolCallId": "task-a"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -264,7 +269,8 @@
      "parentToolCallId": "task-a"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -297,7 +303,8 @@
     },
     "agentId": "agent-b"
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -363,7 +370,8 @@
     },
     "agentId": "agent-b"
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -407,7 +415,8 @@
      "mcpToolName": "open"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -484,7 +493,8 @@
      "toolName": "view"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "update": {
@@ -522,7 +532,8 @@
     "childSessionId": "copilot-task:task-b",
     "status": "completed",
     "result": null
-   }
+   },
+   "notices": null
   },
   {
    "update": {
@@ -570,7 +581,8 @@
     "childSessionId": "copilot-task:task-c",
     "status": "failed",
     "result": "it broke"
-   }
+   },
+   "notices": null
   },
   {
    "event": {
@@ -578,7 +590,8 @@
     "type": "subagent.completed",
     "data": {}
    },
-   "ends": null
+   "ends": null,
+   "notices": null
   },
   {
    "event": {
@@ -586,7 +599,11 @@
     "type": "assistant.idle",
     "data": {}
    },
-   "ends": null
+   "ends": null,
+   "notices": [
+    "s",
+    "idle"
+   ]
   },
   {
    "event": {
@@ -596,7 +613,141 @@
      "toolCallId": "x"
     }
    },
-   "ends": null
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.turn_start",
+    "data": {}
+   },
+   "ends": null,
+   "notices": [
+    "s",
+    "working"
+   ]
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.turn_start",
+    "data": {},
+    "agentId": "agent-b"
+   },
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.turn_start",
+    "data": {
+     "aborted": true
+    }
+   },
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.idle",
+    "data": {},
+    "agentId": "agent-b"
+   },
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.idle",
+    "data": {
+     "aborted": true
+    }
+   },
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.idle",
+    "data": {
+     "aborted": false
+    }
+   },
+   "ends": null,
+   "notices": [
+    "s",
+    "idle"
+   ]
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "session.compaction_complete",
+    "data": {
+     "success": true,
+     "outcome": "applied"
+    }
+   },
+   "ends": null,
+   "notices": [
+    "s",
+    "compacted"
+   ]
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "session.compaction_complete",
+    "data": {
+     "success": true
+    }
+   },
+   "ends": null,
+   "notices": [
+    "s",
+    "compacted"
+   ]
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "session.compaction_complete",
+    "data": {
+     "success": true,
+     "outcome": "rejected"
+    }
+   },
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "session.compaction_complete",
+    "data": {
+     "success": false,
+     "outcome": "applied"
+    }
+   },
+   "ends": null,
+   "notices": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "session.compaction_complete",
+    "data": {
+     "success": true
+    },
+    "agentId": "agent-b"
+   },
+   "ends": null,
+   "notices": null
   }
  ],
  "calls": [
