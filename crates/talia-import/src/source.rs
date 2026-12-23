@@ -79,10 +79,6 @@ impl Source {
         })
     }
 
-    pub fn is_first_generation(&self) -> bool {
-        self.first_generation
-    }
-
     /// The threads of `state.sqlite` where `statev2.sqlite` is what is copied:
     /// an older app may have gone on with it. Empty where there is only one.
     pub fn older_threads(&self) -> Result<Vec<String>> {
