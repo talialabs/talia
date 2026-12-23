@@ -995,7 +995,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     for (index, group) in groups.iter().enumerate() {
         rows.push(group_head(look, group, index > 0));
         let note = |key: String, words: String, color: Color| {
-            row()
+            col()
                 .key(key)
                 .pl(36.0)
                 .pr(12.0)
@@ -1548,7 +1548,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
         .chain(opened.problem.clone())
         .enumerate()
         .map(|(index, words)| {
-            row()
+            col()
                 .key(format!("issue-alert:{index}"))
                 .role("alert")
                 .px(10.0)
