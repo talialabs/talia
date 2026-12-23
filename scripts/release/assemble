@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Makes one download from what was built: the files beside it and the archive.
+#
+#   assemble server <platform> <version> <source checkout> <package folder> <upstream licence> <out>
+#   assemble mac-app <platform> <version> <source checkout> <talia.app> <upstream licence> <out>
+#   assemble linux-app <platform> <version> <source checkout> <talia-native> <upstream licence> <out>
+#
+# <package folder> is what scripts/package.sh made. The result is <out>/talia-<platform>.tar.gz or,
+# for the Mac app, .zip (which keeps what a Mac needs of a bundle); what is in it is also left in
+# <out>/staging for the checks. The source checkout gives talia's licence and the crates.
+set -euo pipefail
+tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+[ $# = 7 ] || { sed -n 2,10p "$0" >&2; exit 2; }
+kind=$1 platform=$2 version=$3 source=$4 built=$5 upstream=$6 out=$7
+case $platform in
+  linux-x64) target=x86_64-unknown-linux-gnu; readme=linux; arch=x64 ;;
+  linux-arm64) target=aarch64-unknown-linux-gnu; readme=linux; arch=arm64 ;;
+  macos-arm64) target=aarch64-apple-darwin; readme=macos; arch=arm64 ;;
+  mac-app-arm64) target=aarch64-apple-darwin; readme=mac-app; arch=arm64 ;;
+  desktop-linux-x64) target=x86_64-unknown-linux-gnu; readme=linux-app; arch=x64 ;;
+  *) echo "assemble: unknown platform $platform" >&2; exit 2 ;;
+esac
+grep -q 'Copyright (c)' "$upstream" || { echo "assemble: no copyright line in $upstream" >&2; exit 1; }
+mkdir -p "$out/staging"
+out=$(cd "$out" && pwd)
+folder=$out/staging/talia-$platform
+rm -rf "$folder"
+commit=$(git -C "$source" rev-parse --short HEAD)
+case $kind in
+  server)
+    cp -R "$built" "$folder"
+    printf 'release %s\n' "$version" >>"$folder/VERSION"
+    # Playwright's page engine (talia-preview) and the workflow host's bundle are compiled in.
+    "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source" --package talia-server --target "$target" \
+      --also "$source/crates/talia-preview/data/playwright/LICENSE" \
+      --also "$source/crates/talia-preview/data/playwright/NOTICE" \
+      --also "$source/crates/talia-workflows/host/LICENSE-vendor" \
+      --web "$folder/web/third-party-licenses.json"
+    ;;
+  mac-app)
+    mkdir "$folder"
+    cp -R "$built" "$folder/talia.app"
+    printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
+    "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source/native" --package talia-native --target "$target" \
+      --note "Rune's notices and the licences of its fonts and grammars are in talia.app/Contents/Resources."
+    ;;
+  linux-app)
+    mkdir "$folder"
+    cp "$built" "$folder/talia-desktop"
+    cp "$source/assets/icon.svg" "$folder/talia-desktop.svg"
+    cp "$tools/talia-desktop.desktop" "$folder/"
+    printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
+    # Rune's licence and notices and those of the fonts it brings, as native/scripts/mac-app has them.
+    rune=$(cd "$source/native" && cargo metadata --format-version 1 --locked |
+      python3 -c 'import json, os, sys
+for package in json.load(sys.stdin)["packages"]:
+    if package["name"] in ("rune-ui-kit-core", "rune-kit-core"):
+        print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))')
+    cp "$rune/LICENSE" "$folder/LICENSE-rune"
+    cp "$rune/THIRD_PARTY_NOTICES.md" "$folder/"
+    (cd "$rune/crates" && find rune*/assets rune-highlights/vendor -type f \
+      \( -iname '*licen*' -o -iname '*ofl*' -o -iname '*notice*' -o -iname '*copying*' \) |
+      sort | while read -r file; do printf '\n==== %s ====\n\n' "$file"; cat "$file"; done) \
+      >"$folder/LICENSES-fonts-and-grammars.txt"
+    "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source/native" --package talia-native --target "$target" \
+      --note "Rune's notices and the licences of its fonts and grammars are in LICENSE-rune, THIRD_PARTY_NOTICES.md and LICENSES-fonts-and-grammars.txt."
+    ;;
+  *) echo "assemble: server, mac-app or linux-app, not $kind" >&2; exit 2 ;;
+esac
+cp "$source/LICENSE" "$folder/LICENSE"
+cp "$upstream" "$folder/LICENSE-upstream"
+sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/$commit/g" -e "s/@ARCH@/$arch/g" \
+  "$tools/README-$readme.md" >"$folder/README.md"
+[ "$(wc -l <"$folder/README.md")" -le 25 ] || { echo "assemble: the README has more than 25 lines" >&2; exit 1; }
+
+if [ "$kind" = mac-app ]; then
+  rm -f "$out/talia-$platform.zip"
+  ditto -c -k --keepParent "$folder" "$out/talia-$platform.zip"
+  ls -l "$out/talia-$platform.zip"
+  exit
+fi
+# No names of the machine's users in the archive's headers, and none of a Mac's extra files.
+if tar --version | grep -q 'GNU tar'; then
+  owner=(--owner=0 --group=0 --numeric-owner)
+else
+  owner=(--uid 0 --gid 0 --uname "" --gname "" --no-xattrs --no-mac-metadata)
+fi
+COPYFILE_DISABLE=1 tar "${owner[@]}" -C "$out/staging" -czf "$out/talia-$platform.tar.gz" "talia-$platform"
+ls -l "$out/talia-$platform.tar.gz"
