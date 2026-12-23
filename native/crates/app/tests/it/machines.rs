@@ -8,6 +8,7 @@ use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
 use talia_native_testing::{Home, Server};
 
@@ -25,6 +26,32 @@ fn write(runtime: &mut Runtime<App>, text: &str) {
     for letter in text.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
+    // What was typed is in the field from the next frame on.
+    runtime.frame(FRAME);
+}
+
+/// Starts a new thread and waits until a message would start it. Its id.
+fn begin(runtime: &mut Runtime<App>) -> String {
+    runtime.click("new-thread");
+    until(runtime, "the new thread's page", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let branches = main.new_draft().is_some_and(|draft| draft.refs.is_some());
+            branches && main.selection().is_some_and(|one| !one.model.is_empty())
+        })
+    });
+    let main = runtime.state.main().expect("a server is shown");
+    main.new_draft().expect("a new thread").row.id.clone()
+}
+
+/// Goes to a new thread that the server has not got.
+fn show_new(runtime: &mut Runtime<App>, thread: &str) {
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(thread);
+        }
+    });
+    runtime.frame(FRAME);
 }
 
 fn draft(runtime: &Runtime<App>) -> String {
@@ -296,23 +323,8 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     until(&mut runtime, "the server", |runtime| {
         open(runtime).is_some()
     });
-    runtime.click("new-thread");
-    until(&mut runtime, "the new thread's page", |runtime| {
-        let main = runtime.state.main();
-        main.is_some_and(|main| {
-            let branches = main.new_draft().is_some_and(|draft| draft.refs.is_some());
-            branches && main.selection().is_some_and(|one| !one.model.is_empty())
-        })
-    });
-    // The field has the keyboard already.
-    for letter in "start this".chars() {
-        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
-    }
-    runtime.frame(FRAME);
-    let thread = {
-        let main = runtime.state.main().expect("a server is shown");
-        main.new_draft().expect("a new thread").row.id.clone()
-    };
+    let thread = begin(&mut runtime);
+    write(&mut runtime, "start this");
 
     // Sent to a server that hangs and then goes: no answer comes, and it waits for a connection.
     let was = server.origin.clone();
@@ -353,13 +365,7 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
             matches!(main.view.connection, Connection::Connected { .. }) && main.view.shell.loaded
         })
     });
-    // The new thread is still the one that is open; the server has not got it.
-    runtime.update(|app, _| {
-        if let Some(main) = app.main_mut() {
-            main.open_thread(&thread);
-        }
-    });
-    runtime.frame(FRAME);
+    show_new(&mut runtime, &thread);
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "start this");
     let main = runtime.state.main().expect("a server is shown");
@@ -372,4 +378,97 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
 fn stage(runtime: &Runtime<App>) -> Option<Stage> {
     let main = runtime.state.main().expect("a server is shown");
     main.new_draft().map(|draft| draft.stage.clone())
+}
+
+fn copy(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for entry in std::fs::read_dir(from).expect("a folder") {
+        let entry = entry.expect("an entry");
+        let (path, to) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type().expect("a kind");
+        if kind.is_dir() {
+            copy(&path, &to);
+        } else if kind.is_file() {
+            std::fs::copy(path, to).expect("a copy");
+        }
+    }
+}
+
+#[test]
+fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store.clone(), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    let thread = begin(&mut runtime);
+    write(&mut runtime, "with a picture");
+    show(&mut runtime, "one");
+    write(&mut runtime, "on its way");
+
+    // The machine hangs: the message and the new thread's picture are sent and not answered.
+    server.freeze();
+    let send = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            if let Some(main) = app.main_mut() {
+                main.send(tx);
+            }
+        });
+    };
+    send(&mut runtime);
+    assert_eq!(draft(&runtime), "");
+    show_new(&mut runtime, &thread);
+    assert_eq!(draft(&runtime), "with a picture");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let picture = Picture::new("lamp.png", crate::server::PNG.to_vec());
+            main.attach(picture.expect("a picture"));
+        }
+    });
+    send(&mut runtime);
+    assert_eq!(
+        stage(&runtime),
+        Some(Stage::Sending("with a picture".into()))
+    );
+
+    // What it has on disk comes up at another address, and is paired instead.
+    let copied = Home::new();
+    for folder in ["base", "home", "project"] {
+        copy(&home.path().join(folder), &copied.path().join(folder));
+    }
+    let other = tokio.block_on(Server::start(&copied, 0));
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &other.pairing_url);
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("replace-confirm").is_some()
+    });
+    read();
+    runtime.click("replace-confirm");
+    until(&mut runtime, "the other server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            matches!(main.view.connection, Connection::Connected { .. }) && main.view.shell.loaded
+        })
+    });
+    show(&mut runtime, "one");
+    until(&mut runtime, "the message back", |runtime| {
+        draft(runtime) == "on its way"
+    });
+    show_new(&mut runtime, &thread);
+    assert_eq!(stage(&runtime), Some(Stage::Writing));
+    assert_eq!(draft(&runtime), "with a picture");
+    assert_eq!(attached(&runtime), (1, 0));
+    drop(runtime);
+    tokio.block_on(server.kill());
+    tokio.block_on(other.kill());
 }

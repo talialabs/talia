@@ -6,13 +6,16 @@ impl Main {
     /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        // What was typed since stays.
+        let before = |since: &str| match since {
+            "" => text.clone(),
+            since => format!("{text}\n\n{since}"),
+        };
         if self.thread_id() != Some(thread) {
-            self.drafts.insert(thread.to_owned(), text);
-        } else if self.draft.text.is_empty() {
-            self.draft.replace_text(text);
+            let kept = self.drafts.entry(thread.to_owned()).or_default();
+            *kept = before(kept);
         } else {
-            // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft.text);
+            let both = before(&self.draft.text);
             self.draft.replace_text(both);
         }
     }

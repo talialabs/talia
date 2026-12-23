@@ -76,6 +76,8 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// The launch that waits for the server to have its pictures.
+    storing: Option<(Launch, Vec<Picture>)>,
     /// A new worktree is made for it, which the server tells about as it goes.
     prepares: bool,
 }
@@ -265,6 +267,7 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                storing: None,
                 prepares: false,
             };
             draft.aim(
@@ -437,6 +440,10 @@ impl Main {
             self.send_launch(launch, pictures, json!([]));
             return;
         }
+        // Kept in the draft too: the answer's handler does not outlive this screen.
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.storing = Some((launch.clone(), pictures.clone()));
+        }
         let payload = start::persist(&launch.thread, &launch.message, &pictures);
         let call = Call::change("assets.persistChatAttachments", payload);
         self.call(call, move |main, answer| match answer {
@@ -450,6 +457,7 @@ impl Main {
         let payload = launch.payload(&self.new_id("command"), &title, attachments);
         let id = launch.thread.clone();
         if let Some(draft) = self.threads.find_mut(&id) {
+            draft.storing = None;
             draft.launching = Some(Launching {
                 launch,
                 pictures,
@@ -534,9 +542,22 @@ impl Main {
         }
     }
 
+    /// A new thread whose pictures were still on the way goes back into its field: what was to
+    /// send it is gone with the screen.
+    pub(super) fn return_unstored(&mut self) {
+        let waiting: Vec<(Launch, Vec<Picture>)> = { self.threads.drafts.iter_mut() }
+            .filter_map(|draft| draft.storing.take())
+            .collect();
+        for (launch, pictures) in waiting {
+            let reason = "Its pictures were still on the way.";
+            self.launch_failed(&launch, pictures, reason);
+        }
+    }
+
     fn launch_failed(&mut self, launch: &Launch, pictures: Vec<Picture>, reason: &str) {
         if let Some(draft) = self.threads.find_mut(&launch.thread) {
             draft.stage = Stage::Writing;
+            draft.storing = None;
         }
         self.field.give_back(&launch.thread, pictures);
         self.give_files_back(&launch.thread, launch.files.clone());

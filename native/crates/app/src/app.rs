@@ -151,6 +151,9 @@ pub struct Main {
     pub notice: Option<String>,
     /// Where the server is, for one that is connected to.
     origin: String,
+    /// The connection this screen took the place of, which may still give back what it had not
+    /// had confirmed.
+    closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
     /// The user has put the details card away.
@@ -495,6 +498,7 @@ impl Main {
             field: Field::default(),
             server,
             origin: String::new(),
+            closing: None,
             view: View {
                 connection: Connection::START,
                 shell: Arc::default(),
@@ -576,13 +580,15 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        // Once a thread is open: opening the first one clears what was said.
+        let back = self.selected.is_some() && self.hear_closing();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
-        changed
+        changed || back
     }
 
     /// Draws another view from now on.

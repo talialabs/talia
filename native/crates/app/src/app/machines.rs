@@ -3,7 +3,7 @@
 //! to it is at once and loses nothing.
 
 use rune::Tx;
-use talia_native_client::client::Action;
+use talia_native_client::client::{Action, Event};
 use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session};
 
@@ -224,6 +224,9 @@ impl App {
 impl Main {
     /// What was written and attached on the screen this one takes the place of.
     fn take_over(&mut self, mut old: Main) {
+        // What its connections have said by now goes over with the rest.
+        old.hear_while_away();
+        old.hear_closing();
         // An answer in the field stays with its question; the message comes back.
         old.park();
         if let Some(open) = old.selected.take()
@@ -235,6 +238,33 @@ impl Main {
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
+        self.return_unstored();
+        self.asks = old.asks;
+        for ask in self.asks.values_mut() {
+            ask.responding = false;
+        }
+        if let Server::Live(client) = old.server {
+            client.act(Action::Close);
+            self.closing = Some(client);
+        }
+    }
+
+    /// What a replaced connection gives back. True when there was something.
+    pub(super) fn hear_closing(&mut self) -> bool {
+        let Some(client) = &mut self.closing else {
+            return false;
+        };
+        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let back = events
+            .into_iter()
+            .filter(|event| matches!(event, Event::NotSent { .. } | Event::NotAnswered { .. }));
+        // Each goes before what is in the field: the last first keeps their order.
+        let back: Vec<_> = back.collect();
+        let heard = !back.is_empty();
+        for event in back.into_iter().rev() {
+            self.heard(event);
+        }
+        heard
     }
 
     /// [`Main::take_news`] of a server that is not on the screen: nothing scrolls or takes the
@@ -253,5 +283,27 @@ impl Main {
             self.heard(event);
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Ask;
+
+    #[test]
+    fn a_typed_answer_goes_over_and_can_be_sent_again() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        let ask = Ask {
+            responding: true,
+            index: 1,
+            ..Ask::default()
+        };
+        old.asks.insert("request".into(), ask);
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let ask = &new.asks["request"];
+        assert!(!ask.responding);
+        assert_eq!(ask.index, 1);
     }
 }
