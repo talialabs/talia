@@ -57,6 +57,12 @@ const SECRETS: &[(&str, &str)] = &[
         "${1}<redacted>",
     ),
     (r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", "${1}<redacted>"),
+    // A token bound to a key. It has a dot: the reasons a proof is refused
+    // for, which name DPoP too, stay readable.
+    (
+        r"(?i)\b(dpop\s+)[A-Za-z0-9_~+/=-]{8,}\.[A-Za-z0-9._~+/=-]+",
+        "${1}<redacted>",
+    ),
     // Keys that show what they are.
     (
         r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})",
@@ -241,6 +247,7 @@ mod tests {
             (r#"stderr="{\"access_token\": \"zzz999\"}""#, "zzz999"),
             ("Authorization: Basic dXNlcjpwYXNz", "dXNlcj"),
             ("sent bearer 0123456789abcdef", "0123456789"),
+            ("sent DPoP 0123456789abcdef.ghijklmnop", "0123456789"),
             ("remote: ghp_0123456789abcdefghijABCDEF", "0123456789"),
             ("jwt eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl here", "c2lnbmF0"),
         ] {
@@ -255,6 +262,8 @@ mod tests {
             r#"failed   git.pull: {"_tag":"GitCommandError","cwd":"/home/u/p","exitCode":128}"#,
             "started again without CLAUDE_CODE_TASK_LIST_ID, T3CODE_HOST",
             "git@github.com:owner/repo.git",
+            "DPoP authorization with a token that is not bound",
+            "invalid DPoP signature",
         ] {
             assert_eq!(clean(line), line);
         }

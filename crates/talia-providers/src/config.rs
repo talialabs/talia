@@ -54,6 +54,12 @@ impl Instance {
         self.entry.config.as_ref()?.get(key)
     }
 
+    /// Whether the two entries run the same agent the same way: at most the
+    /// name, the colour and the usage access differ (`runtimeEqual`).
+    pub fn runs_as(&self, other: &Instance) -> bool {
+        self.id == other.id && same_runtime(&self.entry, &other.entry)
+    }
+
     /// `resolveProviderInstanceEnabled`: either switch turns an instance off.
     pub fn enabled(&self) -> bool {
         let in_config = self.config("enabled").and_then(Value::as_bool);
@@ -121,6 +127,16 @@ pub fn instances(settings: &ServerSettings) -> Vec<Instance> {
         }
     }
     instances
+}
+
+pub(crate) fn same_runtime(a: &ProviderInstanceConfig, b: &ProviderInstanceConfig) -> bool {
+    let runtime = |entry: &ProviderInstanceConfig| ProviderInstanceConfig {
+        display_name: None,
+        accent_color: None,
+        usage_access: None,
+        ..entry.clone()
+    };
+    runtime(a) == runtime(b)
 }
 
 fn bare_entry(driver: ProviderDriverKind) -> ProviderInstanceConfig {
