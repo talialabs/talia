@@ -541,14 +541,11 @@ fn pages_come_back_once_after_a_real_server_is_started_again() {
         main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
     });
     for (path, title) in ["one", "two"].iter().zip(PAGES) {
-        settle(&mut runtime);
-        beside::new_tab(&mut runtime);
-        runtime.click("open:b");
-        until(&mut runtime, "a new tab", |runtime| {
-            runtime.find("browser-address").is_some()
+        let url = format!("http://localhost:{port}/{path}");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.new_browser_tab(Some(url));
         });
-        runtime.click("browser-address");
-        enter(&mut runtime, &format!("localhost:{port}/{path}"));
         until(&mut runtime, "the page's title", |runtime| {
             pages(runtime).iter().any(|(_, one)| one == title)
         });
