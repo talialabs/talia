@@ -180,8 +180,9 @@ fn needs_you_lists_the_questions_and_opens_the_run_that_asks() {
     answered(&mut runtime, number, release());
     assert!(said(&runtime).contains("What the run did"));
     click(&mut runtime, "workflow-open-run");
-    let words = said(&runtime);
-    assert!(words.contains("the run waits for you"), "{words}");
+    // The decision stands with the question, so the run shown over it has no card of its own.
+    assert!(runtime.find("workflow-step:ship").is_some());
+    assert!(runtime.find("workflow-asks-ship").is_none());
     click(&mut runtime, "workflow-to-question");
     assert!(runtime.find("workflow-open-run").is_some());
 }
@@ -485,6 +486,10 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
     until(&mut runtime, "the workflow", |runtime| {
         let main = runtime.state.main();
         let snapshot = main.and_then(|main| main.workflows());
+        // The server runs definitions with the `node` on `PATH`, and says so where there is none.
+        if let Some(problem) = snapshot.and_then(|snapshot| snapshot.problem.as_deref()) {
+            panic!("the server's workflows: {problem}");
+        }
         snapshot.is_some_and(|snapshot| !snapshot.workflows.is_empty())
     });
     // The hook is registered a moment after the file is loaded.
@@ -582,7 +587,8 @@ fn a_threads_own_workflow_unfolds_stops_and_opens_its_agents() {
 #[test]
 fn a_real_agents_workflow_is_seen_and_stopped() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::new();
+    // The scripted claude that can run a workflow of its own.
+    let home = Home::new().streaming();
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;
@@ -603,7 +609,7 @@ fn a_real_agents_workflow_is_seen_and_stopped() {
             .is_some_and(|main| main.thread().is_some())
     });
     runtime.click("message");
-    enter(&mut runtime, "PARITY WORKFLOW please");
+    enter(&mut runtime, "workflow of your own");
     let workflow = |runtime: &Runtime<App>| {
         let thread = runtime.state.main()?.thread()?;
         thread.workflows.first().cloned()

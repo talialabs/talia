@@ -29,6 +29,13 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 - Markers at the lines of a definition's problems; they are listed with their line numbers.
 - The opening block that stands in place of the script in a workflow's own thread.
 
+## Tests
+
+`app/tests/it/workflows.rs`. Two of them use a real server. The one of a run needs `node` 22.18 or
+newer on `PATH`, as the server does to run definitions: a machine without it says so in the failure.
+The one of a thread's own workflow uses the scripted agent of `testing/src/claude.py`, which was
+given such a workflow for it (the server's `fake-claude` has none).
+
 ## What surprised
 
 - Steps do not move a run's `updatedAt`, so a run under way is read again on any change of the list.

@@ -52,7 +52,8 @@ impl Home {
     }
 
     /// Has the agent write the answer to a prompt `stream A | B | C` in pieces (`claude.py`), one
-    /// for each call of [`Home::release`].
+    /// for each call of [`Home::release`], and run a workflow of its own for the prompt
+    /// `workflow of your own`.
     #[must_use]
     pub fn streaming(self) -> Self {
         let gate = self.path().join("gate");

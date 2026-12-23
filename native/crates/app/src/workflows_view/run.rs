@@ -396,11 +396,13 @@ pub(super) fn view(
         .map(|reference| chip(look, reference))
         .collect::<Vec<_>>();
     let header = col()
+        .key("workflow-header")
         .gap(4.0)
         .children(back)
         .children(parent)
         .child(
             row()
+                .key("workflow-title")
                 .gap(8.0)
                 .items_start()
                 .child(
@@ -421,6 +423,7 @@ pub(super) fn view(
         )
         .child(
             row()
+                .key("workflow-meta")
                 .gap(10.0)
                 .flex_wrap()
                 .items_center()
@@ -451,7 +454,14 @@ pub(super) fn view(
                         .color(look.muted)
                 })),
         )
-        .children((!chips.is_empty()).then(|| row().gap(6.0).flex_wrap().pt(4.0).children(chips)));
+        .children((!chips.is_empty()).then(|| {
+            row()
+                .key("workflow-chips")
+                .gap(6.0)
+                .flex_wrap()
+                .pt(4.0)
+                .children(chips)
+        }));
     let questions = node
         .questions
         .iter()
@@ -487,7 +497,7 @@ pub(super) fn view(
                 .wrap()
         }))
         .children(questions)
-        .child(body)
+        .child(col().key("workflow-body").child(body))
 }
 
 /// Cancels the run, once a person has said so.
@@ -792,7 +802,7 @@ fn panel(
                     app.now,
                 )
             });
-        return col().gap(12.0).children(pause).child(card);
+        return (col().gap(12.0).children(pause)).child(col().key("workflow-card").child(card));
     }
     if let Some(steps) = rows.iter().find_map(|row| match row {
         feed::Row::Quick { steps, .. } if feed::quick_key(steps) == shown => Some(steps),

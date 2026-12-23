@@ -140,7 +140,10 @@ fn one(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
         .child(name)
         .children(stop);
     let plan = open.then(|| plan(look, main, workflow, now));
-    col().child(head).children(plan)
+    col()
+        .key(format!("thread-workflow-row-{}", workflow.id))
+        .child(head)
+        .children(plan)
 }
 
 fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {

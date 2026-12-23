@@ -126,14 +126,15 @@ impl Main {
         self.workflows.doing.follow(snapshot);
         self.keep_pick();
         self.follow_definitions();
-        // Steps do not move a run's time, so a run under way is read again on any change.
-        let moved = self.workflows.detail.as_ref().is_some_and(|detail| {
+        // Steps do not move a run's time, so a run under way is read again on any change. The
+        // steps held may still be those of the run shown before: then this one is not read yet.
+        let moved = self.workflow_detail().is_none_or(|detail| {
             let listed = (self.workflows.snapshot.as_ref())
                 .and_then(|snapshot| snapshot.run(&detail.run.id));
             detail.run.ended.is_none()
                 || listed.is_some_and(|run| run.updated != detail.run.updated)
         });
-        if moved || self.workflows.detail.is_none() {
+        if moved {
             self.read_run();
         }
     }

@@ -270,16 +270,21 @@ fn content(app: &App, main: &Main, dark: bool) -> El {
             ))
     });
     if snapshot.runs.is_empty() && snapshot.workflows.is_empty() {
-        return col().grow(1.0).min_h(0.0).children(problem).child(empty(
+        // What follows a part that is only sometimes there has a key, so that a press on it is
+        // not lost when that part comes.
+        let none = empty(
             look,
             "No workflow runs yet",
             "A workflow ties agents, code, schedules and questions to you into one run that \
                  survives restarts. Write one under Definitions, or ask an agent to.",
-        ));
+        );
+        let none = none.key("workflows-empty");
+        return col().grow(1.0).min_h(0.0).children(problem).child(none);
     }
     let (rows, skipped) = main.workflow_rows();
     col().grow(1.0).min_h(0.0).children(problem).child(
         row()
+            .key("workflows-columns")
             .grow(1.0)
             .min_h(0.0)
             .child(list_column(app, main, dark, snapshot, &rows, skipped))

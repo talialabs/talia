@@ -139,6 +139,7 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
             )
         });
     col()
+        .key("workflow-preview")
         .gap(8.0)
         .pt(4.0)
         .child(row().gap(8.0).flex_wrap().items_start().children(choices))
