@@ -380,7 +380,7 @@ impl Main {
         shown
     }
 
-    fn any_notice_shown(&self) -> bool {
+    pub(super) fn any_notice_shown(&self) -> bool {
         { self.notices.stack.entries().iter() }.any(|entry| self.shows_notice(&entry.item))
     }
 

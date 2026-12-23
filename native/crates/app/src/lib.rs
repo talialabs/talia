@@ -193,6 +193,7 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod second_machine_view;
 mod secret_card;
 pub mod secret_scenes;
 mod secret_source_view;
@@ -201,6 +202,7 @@ mod secrets_page_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
@@ -342,10 +344,13 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
         app.hold_modifiers(mods, tx);
+        let now = app.time();
         if let Some(main) = app.main_mut() {
+            main.dictation_modifiers(mods, now);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }
@@ -634,6 +639,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
+        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
@@ -646,9 +652,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
-        .children(handoff_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        // Over the settings: a project is added to another machine from its page there.
+        .children(handoff_view::dialog(app, main, dark))
         .children(project_menu::dialog(look, app, main))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))

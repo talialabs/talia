@@ -648,6 +648,29 @@ impl Main {
         done
     }
 
+    /// The tab that stands beside the conversation and is seen gets the keyboard. False when
+    /// there is none.
+    pub(super) fn focus_side_tab(&mut self) -> bool {
+        const KIND: Companion = Companion::Panel;
+        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
+            return false;
+        };
+        let mut found = false;
+        self.arrange_companions(|_, layout, ids| {
+            let tabs = tabs_of(layout, &thread, KIND);
+            let chat = layout.chat_of(&thread, None);
+            if let (Some(shown), Some(chat)) = (front(layout, &tabs), chat)
+                && is_beside(shown, chat, KIND)
+                && is_shown(layout, shown)
+            {
+                let tab = layout.tab_at(shown).id.clone();
+                layout.focus_tab(&tab, ids);
+                found = true;
+            }
+        });
+        found
+    }
+
     /// The key of one surface: goes to its tab where that is hidden behind another; where it is
     /// on the screen, all that stands beside the conversation goes away
     /// (`toggleThreadSurfaceTab`). False when it has no tab.
