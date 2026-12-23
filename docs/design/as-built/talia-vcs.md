@@ -13,7 +13,7 @@
 - `handoff.rs`, `tools.rs`: the kernel's `ThreadWorktrees` for the agents' `t3_worktree_handoff`, `_status` and `_list` (`WorktreeMcpService.ts`). The project's folder is only read, so uncommitted work stays in it; the worktree and branch are removed again if the thread cannot be moved. A handoff goes on when the call is dropped, since moving the thread ends the session that made it. A project with repositories of its own moves the thread into a task folder with a worktree of every one, however many. `tests/upstream/handoff.sh` records upstream's service over 23 scripted repositories (dirty tree, conflict, taken branch or folder, failing hook, refused move, missing remote); `tests/it/handoff.rs` compares answers, the command and what is left on disk. As upstream: when `git worktree add` itself fails half way (a failing `post-checkout` hook), the worktree and branch it made stay.
 - `restore.rs`: the kernel's `WorktreeRestore` for `talia-turn-start`, `talia-terminal` and `t3_thread_send` (`restoreMissingWorktree.ts`). A worktree that is gone, or holds only `node_modules` and `.next`, is made again at its path: from the local branch, else the pushed one, else a new branch from what the project has checked out. Only below the folders for worktrees, and below those of the server the data was imported from. The need for a setup is a file in `userdata/pending-worktree-setup` until a setup worked. A stop (the restore's caller going away) ends git and the hooks it runs; the checkout that is left is noted and the next restore fills its submodules. The folder of a task in several repositories gets back each checkout it lost, also while the thread's own folder is there, and a plain project folder its links (`restore_tasks.rs`); a checkout someone else made in such a place stops it, and so does a link or a folder with files and no `.git` (`git worktree repair` can bring that one back). Stricter than upstream: nothing is pruned from a repository unless git can then add the worktree, only `node_modules` and `.next` are emptied, and the restore of a task folder holds the lock that adding, renaming and removing hold. When something of a task folder is gone, the project's layout command (`worktreeLayout.create`) runs first, as in upstream: only the text a person approved, not for a thread over a link below full access, and one at a time per project. If it may not run or fails, plain checkouts come back (`tasks/layout.rs`, `lay_out_again`). Stricter than upstream: nor does it run while anything in the folder is saved nowhere else (`all_saved`, in doubt too), since a command that begins with `rm -rf "$T3_WORKTREE_ROOT"` would delete it. What it started ends with it, also after a good end; a stop and the time limit send TERM, and KILL after a second. Git that gets a KILL leaves a checkout with a `.git` and half its files: so after a run that a signal, a stop or the limit ended, a place that was empty before it and has no whole checkout now (git's record has a `locked` or an `index.lock`, or `.git` is missing) is emptied, with git's record of it, and made again. If that fails, so does the restore. The same holds when a new task folder is laid out. An undo does the same, and a stopped one ends the command with all it started. An ignored dependency that a package manager replaced with its own clone is dropped from the folder's record, unless a person tracks it by hand; the clone stays. Left out with the rest of managed policy: its `worktreeLayoutCommands`. Not done as upstream: a repository whose branch is made new, because the recorded one is gone, is not said.
 - Who may run it (`TaskFolders.ts`): nothing runs for a linked thread below full access, nor for an agent that lacks full access itself. For the latter the caller sets `WantedWorktree::asked_by` (and `run_setup_script(.., asked_by)`).
-- `undo.rs`: the same for an undo, which also replaces a folder without its checkout, see `talia-checkpoints.md`. As upstream it runs no setup and does not make a deleted branch anew. In a task folder it makes every checkout that is gone again (`TaskFolders.restore`; `tests/upstream/tasks.sh` records upstream's), also when it takes only the conversation back; with something else in the place of one it fails and touches nothing there.
+- `undo.rs`: the same for an undo, which also replaces a folder without its checkout, see `talia-checkpoints.md` and "Folders an undo sets aside" below. As upstream it runs no setup and does not make a deleted branch anew. In a task folder it makes every checkout that is gone again (`TaskFolders.restore`; `tests/upstream/tasks.sh` records upstream's), also when it takes only the conversation back; with something else in the place of one it fails and touches nothing there.
 - `leases.rs`: who waits for whom in a folder (`workspaceLease.ts`), behind the kernel's `FolderLeases`. The order in which claims are taken is at the top of the file; keep to it. A turn's start holds every checkout of its project (`sharedCheckoutRoots`) or of its task folder (upstream: only the thread's own) until its run is stored as running, so a switch, pull or commit either comes first or sees the run and refuses. When the project cannot be read the start fails and is tried again. An undo holds every checkout of its task folder, so a switch, pull or commit in the other repositories waits for it; upstream holds only the thread's own folder, and a commit beside it can fall into the undo. The lock is not fair on purpose.
 - `guard.rs`: a checkout keeps its branch while a run works in it (`sharedCheckoutGuard.ts`): also a run in a task folder that has it, and one in a project's folder into which the repository was just cloned.
 
@@ -93,3 +93,63 @@ A removal that a person asked for writes no note. If the server is killed during
 - `worktreeSetup.cancel` answers only when the attempt has cleaned up, as upstream's fiber interrupt does.
 - `vcs.refreshBranch` answers before its read of the status ends. If `HEAD` moves meanwhile, that read can drop the cached remote part, and `refsRevision` is missing until the next poll. Upstream does the same, so a recorded case must not move `HEAD` after that call.
 - Upstream runs the setup script for `existing_worktree` launches as well.
+
+## Folders an undo sets aside
+
+`.replaced-<worktree>-<random>/` beside the worktree (`undo.rs`). In it:
+
+| Name | What |
+|---|---|
+| `folder` | what was in the way. It goes back, or what the new checkout lacks moves there and the rest is deleted once the files are back |
+| `thread`, `request` | whose it is, and the undo that made it. All attempts of one undo have the same request |
+| `superseded` | written before anything moves: the files of which the checkout had another version. A later merge leaves them out, so what an undo deleted since does not come back |
+| `unsure` | written with it: something was left out that may be nowhere else |
+| `merged` | nothing is left to move |
+| `changed` | a new checkout that gave way, with anything in it that git did not put there, or before that is known. Never deleted |
+| `checkout` | such a checkout in which nothing was written since git was asked. Deleted |
+| `modules` | the repositories of the submodules in `changed`, with their branches and stashes |
+| `record` | a link to git's record of the worktree, while our lock is on that |
+| `kept` | the rest of `folder`. Never deleted |
+| `told` | the request whose message named it, written before the message |
+| `failed` | git's error, of a checkout made only in part that waits for the last attempt |
+
+- `folder` becomes `kept` instead of being deleted when a file in it that git ignores
+  differs from the worktree's, when there is `unsure`, or when there is `told` and a file
+  is left in it: a person was told to look there, and may have worked in it. A `told`
+  folder that is not merged yet becomes `kept` before the next merge, so nothing of it
+  moves into the worktree, where the undo could delete it. It also becomes `kept` when a
+  file is left that differs and is not in `superseded`, or has a ctime that is not older
+  than that list: something that still runs in the folder wrote it after the merge. A folder in which `told` cannot be
+  written is not named while it still has a `folder`.
+- A folder that cannot be read, on either side, is left out by itself; the rest arrives.
+  A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
+- `.git` in a `changed` is renamed to `.git-was`, also in its submodules: it names git's
+  record, which the worktree made next gets, and a commit would land there. Before that,
+  what only the record has is saved, since the next prune deletes it: `modules` moves into
+  the aside (copied if the repository is on another disk, without sockets and pipes), and if
+  no branch is checked out the commit gets the ref `refs/talia/undo/<random>`. Nothing
+  removes that ref: delete it with the folder (`git update-ref -d`). After a kill in
+  between, the next undo or start of a turn in that worktree, of any thread, does all this
+  before it prunes, and fails with the reason if it cannot.
+- Until that is done the record has git's `locked` file, so that no prune drops it, not
+  even one for another thread's worktree or by a person. The file says that talia made it;
+  one that a person made stays, and then git makes no worktree there until they unlock it.
+- Not saved: what else only the record names, which is the reflog, what was staged and then
+  changed again, and the autostash and state of a rebase. The objects stay in the
+  repository until git's gc removes them, by default after two weeks: `git fsck
+  --lost-found` finds them. Moving the whole record into the aside would not change that,
+  since gc looks only at records that are in the repository.
+- For git in a submodule of a `changed`, from the aside:
+  `git --git-dir=modules/<name> --work-tree=changed/<path> log`.
+- A merge moves with a rename that replaces nothing (`RENAME_NOREPLACE`, else a hard link),
+  because the agent is open by then. What it made meanwhile stays, and so does the aside's.
+- The last look at a clean checkout, after it was moved, compares names, sizes and times and
+  does not ask git: a submodule names the place where it was.
+- A message names three folders. Only these are `told`; those that no message has named
+  come first.
+- An attempt that will be repeated leaves its checkout in place if anything is in it, and
+  the next one goes on with it, so an undo leaves one `changed`, not five with a
+  `node_modules` each. If git made the checkout only in part (a hook failed), the
+  attempts after it give the same error without trying again; a new undo does try.
+- Not covered: folders that become unreadable or change while they are compared, and a
+  clock that was set back between a merge and what is written after it.

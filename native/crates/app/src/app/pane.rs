@@ -35,6 +35,9 @@ pub struct Pane {
     pub open: HashSet<String>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The list that is open under the message field, and where the list of models is.
+    pub(crate) menu: Option<crate::field::Menu>,
+    pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// What is typed into the secret cards.
@@ -57,6 +60,7 @@ pub struct Pane {
     pub conversation: conversation::State,
     pub quotes: quotes::State,
     pub turns: turns::State,
+    pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     pub device: devices::Shown,
@@ -89,6 +93,8 @@ impl Pane {
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
+            menu: None,
+            models: model_picker::State::default(),
             cards: HashMap::new(),
             secrets: secrets::Secrets::default(),
             mcp: mcp_sign_in::McpSignIns::default(),
@@ -103,6 +109,7 @@ impl Pane {
             conversation: conversation::State::default(),
             quotes: quotes::State::default(),
             turns: turns::State::default(),
+            writing: writing::State::default(),
             page: browser::Shown::default(),
             device: devices::Shown::default(),
         }
@@ -521,6 +528,7 @@ impl Main {
 
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
+        self.menu = None;
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;

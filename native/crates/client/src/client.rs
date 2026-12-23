@@ -47,6 +47,7 @@ use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::time::Millis;
 use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
 use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
@@ -580,6 +581,7 @@ impl Worker {
     async fn pause(&mut self, until: Option<Instant>) -> Result<connection::Event, Closed> {
         loop {
             let deadline = self.commands.iter().map(|command| command.deadline).min();
+            let settling = self.settling();
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
@@ -643,6 +645,7 @@ impl Worker {
                 },
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
+                () = at(settling) => self.publish_shell(),
             }
         }
     }
@@ -659,6 +662,7 @@ impl Worker {
         let opened = connect(&session, &trust);
         tokio::pin!(opened);
         let opened = loop {
+            let settling = self.settling();
             tokio::select! {
                 opened = &mut opened => break opened,
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
@@ -719,6 +723,7 @@ impl Worker {
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
+                () = at(settling) => self.publish_shell(),
             }
         };
         let (socket, capabilities) = match opened {
@@ -789,6 +794,7 @@ impl Worker {
                 None => link.heard + PING_AFTER,
             };
             let write = self.kept.as_ref().and_then(Keeper::due);
+            let settling = self.settling();
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
@@ -826,6 +832,10 @@ impl Worker {
                     if let Some(kept) = &mut self.kept {
                         kept.write_due();
                     }
+                    Ok(())
+                }
+                () = at(settling) => {
+                    self.publish_shell();
                     Ok(())
                 }
             };
@@ -968,6 +978,19 @@ impl Worker {
         self.run = None;
         self.publish_run();
     }
+
+    /// The list as it is now, with what is seen of it now ([`ShellFold::observe`]).
+    fn publish_shell(&mut self) {
+        self.shell.observe(wall());
+        let shell = Arc::new(self.shell.view());
+        self.publish(|view| view.shell = shell);
+    }
+
+    /// When a thread that stopped working has been waited for long enough.
+    fn settling(&self) -> Option<Instant> {
+        let left = self.shell.due()? - wall();
+        Some(Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or_default()))
+    }
 }
 
 enum Ended {
@@ -1000,6 +1023,14 @@ impl Command {
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())
     }
+}
+
+/// The time of day, as the server's dates count it.
+fn wall() -> Millis {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| {
+        Millis::try_from(since.as_millis()).unwrap_or(Millis::MAX)
+    })
 }
 
 /// Never, without a time.

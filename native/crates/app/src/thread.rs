@@ -158,6 +158,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         secrets: &main.secrets,
         handoffs: &main.handoff_cards,
         links: &main.links,
+        machines: &app.machines.known,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())

@@ -12,6 +12,7 @@ mod command_sessions;
 mod control;
 mod core;
 mod desktop;
+mod dpop;
 mod error;
 mod feature;
 mod files;
@@ -26,6 +27,7 @@ mod token;
 pub use check::{Connection, SessionCheck, TicketUse};
 pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
 pub use control::{ListedSession, NewPairingLink, NewSession, PairingLink};
+pub use dpop::checked_twice;
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};
 pub use links::{

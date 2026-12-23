@@ -181,6 +181,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     secrets: &main.secrets,
                     handoffs: &main.handoff_cards,
                     links: &main.links,
+                    machines: &app.machines.known,
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);

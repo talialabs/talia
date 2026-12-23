@@ -210,8 +210,8 @@ async fn a_settings_change_keeps_what_upstream_keeps() {
         set(&step["entry"]);
         let at_once = shown();
         // Where upstream's check was over before its entry could be sent,
-        // only the checked one was seen.
-        if theirs.len() > 1 {
+        // only the checked one was seen. A kept instance has no other.
+        if theirs.len() > 1 || step["kept"] == true {
             compare(&format!("{name}, at once"), at_once, &theirs[0]);
         }
         providers.settings_changed().await;

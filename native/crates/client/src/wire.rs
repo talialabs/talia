@@ -614,9 +614,6 @@ pub struct TurnItem {
     pub fields: Value,
     pub secret_status: Option<String>,
 
-    // A server that needs a sign-in (`system_notice`), with `provider_thread_id` above.
-    pub mcp_sign_in: Value,
-
     // A thread the agent asks to move (`handoff_request`).
     pub handoff_status: Option<String>,
     pub accepted_label: Option<String>,
@@ -632,6 +629,21 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
+    /// `info`, `warning` or `error`.
+    pub level: Option<String>,
+    /// A server that needs a sign-in, with `provider_thread_id` above.
+    pub mcp_sign_in: Value,
+    /// How often the provider has tried again, on an `error` item.
+    pub retry: Value,
+
+    // Who sent a message, when it was not the user.
+    pub created_by: Option<String>,
+    pub creation_source: Option<String>,
+    pub scheduled_task_id: Option<String>,
+    pub sender_thread_id: Option<String>,
+    pub linked_sender: Value,
+    /// The message started the agent anew.
+    pub fresh_context: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -647,6 +659,8 @@ pub struct ForkSource {
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
+    /// The subagent's thread a `notification` is about.
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

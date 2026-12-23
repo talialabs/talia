@@ -21,8 +21,10 @@ fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
         instance: "claudeAgent".into(),
         driver: "claudeAgent".into(),
         model: "claude-sonnet-5-5".into(),
+        selection: None,
         turn: Some("turn".into()),
         state,
+        interrupted: false,
     }));
     let status = match state {
         State::Failed => Status::Failed,

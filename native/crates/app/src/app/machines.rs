@@ -3,13 +3,14 @@
 //! to it is at once and loses nothing.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::app::notices::Notice;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
-use talia_native_client::{Machine, Session, Store};
+use talia_native_client::{Locked, Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
 use crate::thread::SCROLL;
@@ -44,6 +45,8 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// The server and the thread last looked at for whether another server's filter hides them.
+    pub(super) revealed: Option<(String, String)>,
 }
 
 struct Unkept {
@@ -105,6 +108,25 @@ impl State {
         found.map(|(_, main)| &**main)
     }
 
+    /// The screen of a server that is not shown, to do something there.
+    pub(super) fn parked_main(&mut self, environment_id: &str) -> Option<&mut Main> {
+        let mut parked = self.parked.iter_mut();
+        let found = parked.find(|(id, _)| id == environment_id);
+        found.map(|(_, main)| &mut **main)
+    }
+
+    /// The snoozes of the servers that are not shown that are over by now. True when there was one.
+    pub(super) fn wake_parked(&mut self, now: Millis) -> bool {
+        let mut woke = false;
+        for (_, main) in &mut self.parked {
+            if main.view.shell.wakes_due(now) {
+                Arc::make_mut(&mut main.view.shell).wake(now);
+                woke = true;
+            }
+        }
+        woke
+    }
+
     /// Takes the screen of a server that is not shown: it was removed, or has another session now.
     fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
         let at = self
@@ -132,6 +154,55 @@ impl App {
         self.machines.known = known;
     }
 
+    /// Connects every saved server that has no screen yet: its list is followed while another one
+    /// is shown, and it is there at once when it is chosen.
+    pub(super) fn connect_others(&mut self) {
+        self.read_machines();
+        let rest = { self.machines.known.iter().rev() }
+            .map(|one| one.environment_id.clone())
+            .collect();
+        self.connect_next(rest);
+    }
+
+    /// One after another, the last first: a store that says no to one is not asked for the rest.
+    fn connect_next(&mut self, mut rest: Vec<String>) {
+        let id = loop {
+            let Some(id) = rest.pop() else {
+                return;
+            };
+            if !self.has_screen(&id) {
+                break id;
+            }
+        };
+        let made = self.machines.times_paired(&id);
+        let asked = id.clone();
+        self.keep(
+            None,
+            move |store| store.open(&asked),
+            move |app, opened, _| {
+                match opened {
+                    // Shown, removed or paired again meanwhile: that has its screen, or none.
+                    Some(Ok(session))
+                        if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
+                    {
+                        if let Ok(mut main) = app.connected(session, true) {
+                            main.aside = true;
+                            app.machines.parked.push((id, main));
+                        }
+                    }
+                    Some(Err(unopened)) if matches!(unopened.why, Locked::Refused(_)) => return,
+                    _ => {}
+                }
+                app.connect_next(rest);
+            },
+        );
+    }
+
+    fn has_screen(&self, environment_id: &str) -> bool {
+        self.machines.current.as_deref() == Some(environment_id)
+            || self.machines.parked(environment_id).is_some()
+    }
+
     pub fn toggle_machines(&mut self) {
         self.machines.open = !self.machines.open;
         self.machines.removing = None;
@@ -154,6 +225,7 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.keep_unsent();
             main.write_all_files();
+            main.close_row_menu();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
@@ -165,6 +237,7 @@ impl App {
                     main.links.clear();
                 });
                 main.forget_runs();
+                main.aside = true;
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -184,10 +257,15 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        main.aside = false;
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
+        // One never shown has yet to open what was open the last time.
+        if main.view.shell.loaded {
+            main.resume_tabs();
+        }
         if main.thread_id().is_none()
             && let Some(first) = main.thread_to_open()
         {
@@ -220,6 +298,7 @@ impl App {
             return;
         }
         if self.machines.parked(environment_id).is_some() {
+            self.carry_view(environment_id);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
             // Which one is shown is remembered for the next start.
@@ -531,7 +610,7 @@ impl App {
         }
     }
 
-    /// What the servers that are not shown have said. True when the open list shows other words.
+    /// What the servers that are not shown have said. True when the list shows something else.
     pub(super) fn hear_parked(&mut self) -> bool {
         let mut changed = false;
         let now = self.time();
@@ -540,7 +619,7 @@ impl App {
             main.note_time(now);
             changed |= main.hear_while_away();
         }
-        changed && self.machines.open
+        changed
     }
 }
 
@@ -639,8 +718,6 @@ impl Main {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use rune::TextEdit;
     use talia_native_client::Store;
     use talia_native_client::thread::Queued;
