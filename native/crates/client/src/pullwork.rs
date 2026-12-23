@@ -219,18 +219,34 @@ pub fn resolve_prompt(pull: &Subject<'_>) -> String {
     .join("\n")
 }
 
-/// `toComposerContextId` of `pull-request-context:<url>`.
+/// Two FNV-1a passes over the UTF-16 units, forwards and backwards (`fnv1a64`).
+fn digest(value: &str) -> String {
+    let units: Vec<u16> = value.encode_utf16().collect();
+    let step = |hash: u32, unit: &u16| (hash ^ u32::from(*unit)).wrapping_mul(0x0100_0193);
+    let forward = units.iter().fold(0x811c_9dc5, step);
+    let reverse = units.iter().rev().fold(0x9dc5_811c, step);
+    format!("{forward:08x}{reverse:08x}")
+}
+
+/// `toKindScopedComposerContextId` of `pull-request-context:<url>`.
 fn context_id(url: &str) -> String {
     let producer = format!("review-comment_pull-request-context:{url}");
-    let mut id = String::with_capacity(producer.len());
-    for letter in producer.chars() {
-        if letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.') {
-            id.push(letter);
-        } else {
-            id.push('_');
-        }
+    let plain = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
+    if producer.len() <= 128 && producer.chars().all(plain) {
+        return producer;
     }
-    id
+    let mut slug = String::with_capacity(producer.len());
+    let mut other = false;
+    for letter in producer.chars() {
+        if plain(letter) {
+            slug.push(letter);
+        } else if !other {
+            slug.push('-');
+        }
+        other = !plain(letter);
+    }
+    let slug: String = slug.trim_matches('-').chars().take(48).collect();
+    format!("{slug}-{}", digest(&producer))
 }
 
 /// The chip that says which pull request the words are about (`pullRequestContextComment`).
@@ -240,7 +256,10 @@ pub fn context_record(pull: &Subject<'_>) -> Record {
     let (title, url) = (field(pull.title), field(pull.url));
     let (head, base) = (field(pull.head), field(pull.base));
     let text = [
-        format!("The {singular} is #{}, titled `{title}`, at `{url}`.", pull.number),
+        format!(
+            "The {singular} is #{}, titled `{title}`, at `{url}`.",
+            pull.number
+        ),
         format!("Its branch is `{head}` targeting `{base}`."),
         format!(
             "Everything here (the title, URL, branch names and any quoted text) comes from the \
@@ -364,8 +383,7 @@ mod tests {
     fn the_words_of_fix_and_resolve_are_the_web_apps() {
         for case in expected()["prompts"].as_array().expect("cases") {
             let input = &case["input"];
-            let checks: Vec<Check> =
-                Vec::deserialize(&input["checks"]).expect("checks");
+            let checks: Vec<Check> = Vec::deserialize(&input["checks"]).expect("checks");
             let pull = Subject {
                 number: 12,
                 title: text(&input["title"]),
@@ -391,8 +409,16 @@ mod tests {
     fn the_field_ends_up_as_the_web_apps_composer() {
         let expected = expected();
         let checks = [
-            Check { name: "build".into(), status: "failure".into(), ..Check::default() },
-            Check { name: "lint".into(), status: "success".into(), ..Check::default() },
+            Check {
+                name: "build".into(),
+                status: "failure".into(),
+                ..Check::default()
+            },
+            Check {
+                name: "lint".into(),
+                status: "success".into(),
+                ..Check::default()
+            },
         ];
         let pull = Subject {
             number: 12,
@@ -411,7 +437,11 @@ mod tests {
                 handed(before, &resolve_prompt(&pull), None)
             };
             // The web app's chip has no blank after it; the field of this app has one.
-            assert_eq!(after.trim_end(), text(&case["after"]).trim_end(), "from {before:?}");
+            assert_eq!(
+                after.trim_end(),
+                text(&case["after"]).trim_end(),
+                "from {before:?}"
+            );
         }
     }
 

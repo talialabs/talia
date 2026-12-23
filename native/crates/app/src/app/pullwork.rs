@@ -174,7 +174,10 @@ impl Main {
         let Some(shown) = self.pullwork_shown(at) else {
             return;
         };
-        if !self.pullwork_detail(at).is_some_and(pullwork::may_mark_ready) {
+        if !self
+            .pullwork_detail(at)
+            .is_some_and(pullwork::may_mark_ready)
+        {
             return;
         }
         let Some(number) = self.pullwork.start(&shown.key) else {
@@ -188,7 +191,9 @@ impl Main {
             }
             let pull = shown.number;
             match answer {
-                Ok(_) => main.notify(Notice::success("Marked ready for review")),
+                Ok(_) => {
+                    main.notify(Notice::success("Marked ready for review"));
+                }
                 Err(refusal) => {
                     let words = refusal_words(&refusal);
                     let notice = if refusal.never_sent() {
@@ -231,7 +236,11 @@ impl Main {
         }
         let links = self.linked_pulls();
         let link = links.iter().find(|link| Which::of(link) == *which)?;
-        if link.snapshot.as_ref().is_some_and(|one| one.state != "open") {
+        if link
+            .snapshot
+            .as_ref()
+            .is_some_and(|one| one.state != "open")
+        {
             return None;
         }
         let row = self.thread_row()?;

@@ -58,12 +58,9 @@ fn ready(look: &Look, main: &Main, at: At, key: &str, words: &str) -> El {
 pub fn card(look: &Look, main: &Main, pull: El) -> El {
     let offered = main.pullwork_detail(At::Card).and_then(pullwork::action);
     let action = match offered {
-        Some(Action::Resolve) if main.hands_off() => Some(resolve(
-            look,
-            At::Card,
-            "pull-card-resolve",
-            "Resolve",
-        )),
+        Some(Action::Resolve) if main.hands_off() => {
+            Some(resolve(look, At::Card, "pull-card-resolve", "Resolve"))
+        }
         Some(Action::Ready) => Some(ready(look, main, At::Card, "pull-card-ready", "Ready")),
         Some(Action::Fix) if main.hands_off() => Some(button(
             look,
@@ -92,12 +89,7 @@ pub fn page(look: &Look, main: &Main) -> Option<El> {
     let detail = main.pullwork_detail(At::Page)?;
     let mut buttons = Vec::new();
     if pullwork::conflicting(detail) && main.hands_off() {
-        buttons.push(resolve(
-            look,
-            At::Page,
-            "pull-resolve",
-            "Resolve conflicts",
-        ));
+        buttons.push(resolve(look, At::Page, "pull-resolve", "Resolve conflicts"));
     }
     if pullwork::may_mark_ready(detail) {
         buttons.push(ready(

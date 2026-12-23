@@ -55,7 +55,10 @@ fn fix_writes_the_task_into_the_field_and_sends_nothing() {
     assert!(written.contains("> test: 2 failed"));
     assert!(written.contains("[#52](t3-context://v1/review-comment/"));
     assert!(says(&runtime, "Added to the composer"));
-    assert_eq!(sent(&runtime, "orchestration.dispatchCommand").len(), commands);
+    assert_eq!(
+        sent(&runtime, "orchestration.dispatchCommand").len(),
+        commands
+    );
     // Once is enough.
     press(&mut runtime, "pull-card-fix");
     assert_eq!(words(&runtime).trim_end(), written.trim_end());
@@ -104,7 +107,10 @@ fn a_lost_answer_is_not_called_a_failure() {
         text: "The connection broke.".into(),
     };
     answer(&mut runtime, number, Err(why));
-    assert!(says(&runtime, "No answer came; #52 may have been marked ready"));
+    assert!(says(
+        &runtime,
+        "No answer came; #52 may have been marked ready"
+    ));
     assert!(!says(&runtime, "Could not mark"));
 }
 
