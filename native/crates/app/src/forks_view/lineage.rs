@@ -1,15 +1,17 @@
 //! "Lineage" in the card: the thread's relatives, each a way there, the button that merges a fork
 //! back, and "Disconnect agent session".
 
-use rune::{Color, El, Shadow, Tx, col, el, icon, row, text};
-use rune_kit::Spinner;
+use rune::{Color, El, Icon, Shadow, Tx, col, el, icon, row, text};
+use rune_kit::{HoverCard, Placement, Spinner};
 use talia_native_client::forks::lineage::Relation;
-use talia_native_client::thread::agent::elapsed_compact;
+use talia_native_client::thread::agent::{State as Doing, elapsed_compact};
 use talia_native_client::thread::panel::Target;
 use talia_native_client::time::Millis;
 
-use crate::app::forks::{Agent, Agents, Group, Line, Merge, Section};
+use crate::app::forks::{Agent, Agents, Card, Group, Line, Merge, Section};
+use crate::app::glance::card::Part;
 use crate::app::{App, Main};
+use crate::glance_card_view;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 
@@ -186,16 +188,11 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
         .chain(when)
         .collect::<Vec<_>>()
         .join("  ");
-    let hint = match &one.remote {
-        Some(remote) => format!("Open on {}", remote.label),
-        None => "Open subagent".to_owned(),
-    };
     let open = row()
         .key(format!("agent-open:{}", one.key))
         .role("button")
         .focusable(true)
         .label(format!("{} {}", one.title, one.status))
-        .help(format!("{}. {hint}. {}", one.title, one.status))
         .h(42.0)
         .grow(1.0)
         .min_w(0.0)
@@ -226,15 +223,23 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
                 )
                 .child(text(second).font(TINY).color(look.muted).truncate()),
         );
+    // A card of its own where the thread knows the subagent, else the words of a tooltip.
+    let open = match (&one.card, &one.remote) {
+        (Some(_), _) => glance_card_view::pointed(open, &agents.of, &one.key, Part::Agent),
+        (None, Some(remote)) => open.help(format!("{}. Open on {}", one.title, remote.label)),
+        (None, None) => open.help(format!("{}. Open subagent. {}", one.title, one.status)),
+    };
     let thread = one.thread.clone();
     let open = match one.remote.clone() {
         Some(remote) => {
             let title = one.title.clone();
             open.on_press(move |app: &mut App, tx: &mut Tx| {
+                app.close_thread_card();
                 crate::subagent::open_on(app, tx, &remote, &title);
             })
         }
         None => open.on_press(move |app: &mut App| {
+            app.close_thread_card();
             if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
                 main.open_related(thread);
             }
@@ -249,6 +254,108 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
         .hover_group()
         .child(open)
         .children(stop)
+}
+
+/// The hover card of the row `key` in the card of the thread `of` (`SubagentTooltipContent`).
+pub(crate) fn hover_card(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    of: &str,
+    key: &str,
+    layer: &mut Vec<El>,
+) {
+    // The pane that shows that thread, whichever has the keyboard.
+    let one = main.panes().into_iter().find_map(|pane| {
+        let found = main.with_pane(pane, |main| {
+            let here = main.thread_id() == Some(of);
+            here.then(|| main.lineage_row(key)).flatten()
+        });
+        found.flatten()
+    });
+    let Some((one, card)) = one.and_then(|mut one| one.card.take().map(|card| (one, card))) else {
+        return;
+    };
+    let look = app.look(dark);
+    HoverCard::new("agent-card")
+        .anchor_key(Part::Agent.anchor(of, key))
+        .open(true)
+        .placement(Placement::LeftStart)
+        .width(320.0)
+        .label("About this subagent")
+        .on_hover_tx(glance_card_view::hover_card_itself)
+        .child(about(look, &one, card, app.now))
+        .build_overlay(&look.kit, layer);
+}
+
+fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
+    let line = |sign: &'static Icon, color: Color, words: String| {
+        row()
+            .gap(8.0)
+            .items_center()
+            .child(icon(sign, 12.0).color(color))
+            .child(
+                text(words)
+                    .font(TINY)
+                    .color(look.muted)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+    };
+    let working = card.state.is_live() && card.state != Doing::Waiting;
+    let (sign, color) = match card.state {
+        Doing::Completed => (&icons::CHECK, look.done),
+        Doing::Failed => (&icons::CLOSE, look.failed),
+        _ if working => (&icons::CIRCLE_DASHED, look.working),
+        _ => (&icons::CIRCLE_DASHED, look.muted),
+    };
+    let took = one
+        .times
+        .map(|(from, to)| elapsed_compact(to.unwrap_or(now) - from));
+    let state = row()
+        .gap(6.0)
+        .items_center()
+        .child(icon(sign, 12.0).color(color))
+        .child(text(card.word).font(TINY).color(color).grow(1.0))
+        .children(took.map(|took| text(took).font(TINY).color(look.muted)));
+    let model = row()
+        .gap(8.0)
+        .items_center()
+        .child(crate::subagent::sign(look, &one.driver, 12.0))
+        .child(
+            text(card.model)
+                .font(TINY)
+                .color(look.muted)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        );
+    let places = card.places.into_iter().map(|place| {
+        let branch = place.starts_with("Branch: ");
+        let sign = if branch {
+            &icons::BRANCH
+        } else {
+            &icons::FOLDER
+        };
+        line(sign, look.muted, place)
+    });
+    let preview = (card.preview).map(|words| line(&icons::TERMINAL, look.muted, words));
+    col()
+        .key("agent-about")
+        .px(10.0)
+        .py(8.0)
+        .gap(6.0)
+        .child(
+            text(one.title.as_str())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate(),
+        )
+        .child(model)
+        .child(state)
+        .children(places)
+        .children(preview)
 }
 
 fn stop(look: &Look, agents: &Agents, one: &Agent, target: Target, stopping: bool) -> El {

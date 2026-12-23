@@ -680,6 +680,18 @@ impl Main {
         found
     }
 
+    /// A surface of the open thread is on the screen, in this pane or another.
+    pub(crate) fn in_sight(&self, surface: &Surface) -> bool {
+        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
+            return false;
+        };
+        let content = content(&thread, &surface.id());
+        self.layout().is_some_and(|layout| {
+            let at = layout.find_content(&content);
+            at.is_some_and(|at| layout.visible().any(|one| one.id == layout.tab_at(at).id))
+        })
+    }
+
     /// The key of one surface: goes to its tab where that is hidden behind another; where it is
     /// on the screen, all that stands beside the conversation goes away
     /// (`toggleThreadSurfaceTab`). False when it has no tab.

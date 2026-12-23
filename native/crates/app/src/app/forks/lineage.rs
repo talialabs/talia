@@ -14,7 +14,7 @@ use crate::app::Main;
 
 mod agents;
 
-pub use agents::{Agent, Agents, Group};
+pub use agents::{Agent, Agents, Card, Group};
 
 /// How many relatives the card shows at first, and how many more for each press.
 const FIRST: usize = 5;
@@ -32,9 +32,11 @@ pub struct State {
     actions: Option<String>,
     /// The relatives the list does not have, by id.
     named: HashMap<String, Named>,
-    /// The archived threads, as last asked for, by id: the list has them not, and an archived fork
-    /// is still a fork.
-    archived: Vec<(String, Kin)>,
+    /// The archived threads, as last asked for: the list has them not, and an archived fork is
+    /// still a fork, an archived subagent still one of its thread's.
+    archived: Vec<Archived>,
+    /// On which connection, and after how many threads had left the list, it was last asked for.
+    archive_asked: Option<(u64, u64)>,
     /// Of which thread "Previous agents" is open.
     previous_open: Option<String>,
     /// As [`State::more`], for the agents at work and the earlier ones.
@@ -42,6 +44,17 @@ pub struct State {
     more_previous: Option<(String, usize)>,
     /// The thread of the subagent that is being stopped.
     stopping: Option<String>,
+}
+
+/// What the card shows of an archived thread.
+pub(super) struct Archived {
+    pub id: String,
+    pub kin: Kin,
+    pub title: String,
+    pub selection: ModelSelection,
+    pub project: String,
+    pub branch: Option<String>,
+    pub worktree: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -101,10 +114,10 @@ impl Main {
         };
         // Those of the archive that the list does not have, as the web app puts both together.
         let archived = self.forks.lineage.archived.iter();
-        let archived = archived.filter(|(id, _)| self.view.shell.thread(id).is_none());
+        let archived = archived.filter(|one| self.view.shell.thread(&one.id).is_none());
         let threads: Vec<(&str, &Kin)> = { self.view.shell.threads.iter() }
             .map(|row| (row.id.as_str(), &row.kin))
-            .chain(archived.map(|(id, kin)| (id.as_str(), kin)))
+            .chain(archived.map(|one| (one.id.as_str(), &one.kin)))
             .collect();
         lineage::relatives(&thread.id, &threads, &thread.origins.transfers)
     }
@@ -205,21 +218,45 @@ impl Main {
         named.retain(|_, named| !matches!(named, Named::Failed));
     }
 
-    /// Asks for the titles of the relatives that the list does not have.
+    /// Asks for the titles of the relatives that the list does not have, and for the archive where
+    /// a relative or a subagent is not in the list.
     pub(crate) fn name_relatives(&mut self) {
-        let unknown: Vec<String> = (self.relatives().into_iter())
+        let gone: Vec<String> = (self.relatives().into_iter())
             .map(|relative| relative.thread)
-            .filter(|id| {
-                self.view.shell.thread(id).is_none() && !self.forks.lineage.named.contains_key(id)
+            .filter(|id| self.view.shell.thread(id).is_none())
+            .collect();
+        // A subagent at rest may only be left out of the list until its family has been read.
+        let children: Vec<(String, bool)> = (self.thread().into_iter())
+            .flat_map(|thread| thread.subagents.iter())
+            .filter_map(|record| {
+                let child = record.child_thread_id.as_ref()?;
+                let here = self.view.shell.thread(child).is_some();
+                let titled = record.title.is_some();
+                (!here && !self.may_be_left_out(child)).then(|| (child.clone(), titled))
             })
             .collect();
+        let state = &self.forks.lineage;
+        let unread = |id: &str| !state.archived.iter().any(|one| one.id == id);
+        let missing = (gone.iter().chain(children.iter().map(|(id, _)| id))).any(|id| unread(id));
+        let asking = (self.handoff.connections, self.view.shell.removals);
+        let untitled = children
+            .iter()
+            .filter(|(_, titled)| !titled)
+            .map(|(id, _)| id);
+        let unknown: Vec<String> = (gone.iter().chain(untitled))
+            .filter(|id| !state.named.contains_key(*id))
+            .cloned()
+            .collect();
+        if missing && state.archive_asked != Some(asking) {
+            self.forks.lineage.archive_asked = Some(asking);
+            self.read_archive();
+        }
         if unknown.is_empty() {
             return;
         }
         for id in &unknown {
             self.forks.lineage.named.insert(id.clone(), Named::Asked);
         }
-        self.read_archive();
         let payload = json!({"threadIds": unknown});
         let call = Call::read("orchestration.getThreadTitles", payload);
         self.call(call, move |main, answer| {
@@ -243,7 +280,15 @@ impl Main {
             let threads = answer["threads"].as_array();
             let read = (threads.into_iter().flatten())
                 .filter_map(|thread| serde_json::from_value::<Thread>(thread.clone()).ok())
-                .map(|thread| (thread.id.clone(), Kin::of(&thread)));
+                .map(|thread| Archived {
+                    id: thread.id.clone(),
+                    kin: Kin::of(&thread),
+                    title: thread.title,
+                    selection: thread.model_selection,
+                    project: thread.project_id,
+                    branch: thread.branch,
+                    worktree: thread.worktree_path,
+                });
             main.forks.lineage.archived = read.collect();
         });
     }

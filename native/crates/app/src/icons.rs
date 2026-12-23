@@ -177,6 +177,7 @@ icons! {
     HARD_DRIVE r#"<path d="M1.75 8.75l2-5a1.25 1.25 0 0 1 1.15-.75h6.200a1.25 1.25 0 0 1 1.15.75l2 5v3a1.25 1.25 0 0 1-1.25 1.25H3a1.25 1.25 0 0 1-1.25-1.25zM1.75 8.75h12.500M4.500 10.900h.01M6.750 10.900h.01"/>"#
     ARROWS_DOWN_UP r#"<path d="M5 2.75v10.500M2.75 11l2.25 2.25L7.250 11M11 13.250V2.750M8.750 5L11 2.750 13.250 5"/>"#
     CIRCLE r#"<circle cx="8" cy="8" r="5.75"/>"#
+    CIRCLE_DASHED r#"<circle cx="8" cy="8" r="5.75" stroke-dasharray="3.2 2.82"/>"#
     CIRCLE_DOT r#"<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="1" fill="currentColor"/>"#
     CIRCLE_CHECK r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.5 8.25l1.75 1.75 3.25-3.75"/>"#
     CIRCLE_SLASH r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.75 10.25l4.5-4.5"/>"#

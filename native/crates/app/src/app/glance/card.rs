@@ -24,6 +24,8 @@ pub enum Part {
     Row,
     Pulls,
     Issues,
+    /// A subagent's row in the details card, keyed by its thread's pane and its row.
+    Agent,
 }
 
 impl Part {
@@ -34,6 +36,7 @@ impl Part {
             Self::Row => "row",
             Self::Pulls => "pulls",
             Self::Issues => "issues",
+            Self::Agent => "agent",
         };
         format!("thread-anchor:{part}:{server}:{thread}")
     }
@@ -162,6 +165,23 @@ impl Main {
             card.due = Some(now + CLOSE_AFTER);
         }
         card.due
+    }
+
+    /// The pointer came onto a subagent's row of the details card, or left it. `of` is the thread
+    /// whose card that is.
+    pub fn point_agent(
+        &mut self,
+        of: &Arc<str>,
+        row: &str,
+        on: bool,
+        now: Millis,
+    ) -> Option<Millis> {
+        if on {
+            let due = self.point_badge(of, row, Part::Agent, true, now);
+            self.glance.card.over_row = true;
+            return due;
+        }
+        self.point_row(of, row, false, now)
     }
 
     /// The pointer came into the open card, which stays, or left it.

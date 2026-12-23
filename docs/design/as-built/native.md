@@ -3504,6 +3504,11 @@ Tried with the scripted server only.
 
 As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
 a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`). The rows are those of
-the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
-so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
-row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+the panel "Subagents" (`Main::subagent_lines`), the threads of the list whose parent is this one, and,
+as the web app has them and its panel does not, a record's child that is in neither (archived, or at
+rest and left out) and the archived threads under this one. The archive is read where a subagent or a
+relative is not in the list: once for a connection and for each time a thread leaves the list.
+A row of one that the thread has a record of has the hover card of `SubagentTooltipContent`; it is the
+glance card's machine with a part of its own. "Close right panel" puts the whole panel away and keeps
+its tabs. Unlike the web app: the card does not come with the keyboard's focus, has no fast-mode sign,
+and names a branch or folder in one line with no middle cut.

@@ -1,19 +1,23 @@
 //! The subagents in the card's "Lineage": those at work with their Stop, and the earlier ones. The
-//! rows are those the list of threads holds and the thread's own records of them; nothing is read
-//! for them.
+//! rows are those of the panel "Subagents", and, as in the web app, those it leaves out: the
+//! threads of the list, the archived ones, and what the thread's records know of a child that is
+//! in neither.
 
 use std::cmp::Reverse;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use talia_native_client::thread::agent::{Remote, State as Doing};
-use talia_native_client::thread::agent_model;
+use talia_native_client::forks::lineage::Kin;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread::agent::{self, Record, Remote, State as Doing};
+use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::panel::{self, Line, Target};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{Millis, millis};
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, commands, commits};
 
-use super::{FIRST, PAGE};
+use super::{Archived, FIRST, Named, PAGE};
 use crate::app::Main;
+use crate::app::fold::place;
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 
@@ -36,9 +40,21 @@ pub struct Agent {
     /// When it began, and ended where it has; none for one whose time is not said.
     pub times: Option<(Millis, Option<Millis>)>,
     pub stop: Option<Target>,
+    /// Its hover card; none for one that the thread has no record of, or that is elsewhere.
+    pub card: Option<Card>,
     /// It is not over.
     active: bool,
     created: Option<Millis>,
+}
+
+/// What the hover card of a row says beside its title and time (`SubagentTooltipContent`).
+pub struct Card {
+    pub model: String,
+    pub state: Doing,
+    pub word: &'static str,
+    /// Where it works, if that is not where this thread does.
+    pub places: Vec<String>,
+    pub preview: Option<String>,
 }
 
 /// Those at work, or the earlier ones: all of them, and how many of them are shown.
@@ -50,6 +66,8 @@ pub struct Group {
 
 #[derive(Default)]
 pub struct Agents {
+    /// The thread they are under.
+    pub of: std::sync::Arc<str>,
     pub active: Group,
     pub previous: Group,
     /// "Previous agents" is open.
@@ -108,12 +126,14 @@ impl Main {
             .filter(|line| line.depth == 0)
             .filter_map(|line| line.thread.as_deref())
             .collect();
-        let others = self.view.shell.threads.iter().filter(|row| {
-            row.kin.agent
-                && !row.kin.side_chat
-                && row.kin.parent.as_deref() == Some(&thread.id)
-                && !listed.contains(row.id.as_str())
-        });
+        let under =
+            |kin: &Kin| kin.agent && !kin.side_chat && kin.parent.as_deref() == Some(&thread.id);
+        let others = self
+            .view
+            .shell
+            .threads
+            .iter()
+            .filter(|row| under(&row.kin) && !listed.contains(row.id.as_str()));
         rows.extend(others.map(|row| {
             let status = match row.kin.status.as_str() {
                 "rolled_back" => "interrupted",
@@ -135,8 +155,49 @@ impl Main {
                 failed: status_word == "Failed",
                 times: None,
                 stop: None,
+                card: None,
                 active: !finished(status),
                 created: row.kin.created,
+            }
+        }));
+        let unlisted = |id: &str| !listed.contains(id) && self.view.shell.thread(id).is_none();
+        let archived: HashMap<&str, &Archived> = (self.forks.lineage.archived.iter())
+            .map(|one| (one.id.as_str(), one))
+            .collect();
+        let records: Vec<&Record> = thread.subagents.iter().map(AsRef::as_ref).collect();
+        let latest = panel::latest(&records);
+        rows.extend(
+            (latest.iter())
+                .filter(|(child, _)| unlisted(child))
+                .map(|(child, record)| self.of_record(child, record, archived.get(child).copied())),
+        );
+        let unrecorded = archived.values().filter(|one| {
+            under(&one.kin) && unlisted(&one.id) && !latest.contains_key(one.id.as_str())
+        });
+        rows.extend(unrecorded.map(|one| {
+            let status = match one.kin.status.as_str() {
+                "rolled_back" => "interrupted",
+                status => status,
+            };
+            let instance = one.selection.instance_id.as_str();
+            let (model, effort) = self.agent_model(Some(instance), "", Some(&one.selection));
+            let status_word = talia_native_client::forks::lineage::status_label(status);
+            Agent {
+                key: format!("thread:{}", one.id),
+                thread: Some(one.id.clone()),
+                remote: None,
+                title: agent::title(&one.title),
+                driver: instance.to_owned(),
+                model,
+                effort,
+                status: status_word,
+                running: status_word == "Running",
+                failed: status_word == "Failed",
+                times: None,
+                stop: None,
+                card: None,
+                active: !finished(status),
+                created: one.kin.created,
             }
         }));
         // Those elsewhere after those here, and each the newest first, those without a time last.
@@ -182,7 +243,14 @@ impl Main {
             matches!(target, Target::Workflow { .. })
                 || record.is_some() && line.started.is_some() && line.active
         });
+        let child = line.thread.as_deref();
+        let card = record.filter(|_| line.remote.is_none()).map(|record| {
+            let archived =
+                { self.forks.lineage.archived.iter() }.find(|one| Some(one.id.as_str()) == child);
+            self.card_of(record, shown, row.map(AsRef::as_ref), archived)
+        });
         Agent {
+            card,
             key: line.key.clone(),
             thread: line.thread.clone(),
             remote: line.remote.clone(),
@@ -200,6 +268,108 @@ impl Main {
         }
     }
 
+    /// A child that is neither on the panel nor in the list: archived, or at rest and left out.
+    fn of_record(&self, child: &str, record: &Record, archived: Option<&Archived>) -> Agent {
+        let state = panel::status(&record.status);
+        let shown = match state {
+            Doing::Idle if record.parked == Some(true) => Doing::Waiting,
+            state => state,
+        };
+        let selection = { archived.map(|one| &one.selection) }.or(record.model_selection.as_ref());
+        let slug = match selection {
+            Some(_) => "",
+            None => record.model.as_deref().unwrap_or(""),
+        };
+        let instance = selection
+            .map(|selection| selection.instance_id.as_str())
+            .or(record.provider_instance_id.as_deref());
+        let (model, effort) = self.agent_model(instance, slug, selection);
+        let named = match self.forks.lineage.named.get(child) {
+            Some(Named::Title(title)) => Some(title.as_str()),
+            _ => None,
+        };
+        let title = { archived.map(|one| one.title.as_str()) }
+            .or(record.title.as_deref())
+            .or(named);
+        let at = |time: &Option<String>| time.as_deref().and_then(millis);
+        let times = { at(&record.started_at) }
+            .filter(|_| record.parked != Some(true))
+            .zip(at(&record.completed_at))
+            .map(|(from, to)| (from, Some(to)));
+        Agent {
+            key: format!("thread:{child}"),
+            thread: Some(child.to_owned()),
+            remote: None,
+            title: title.map_or_else(|| child.to_owned(), agent::title),
+            driver: record.driver.clone(),
+            model,
+            effort,
+            status: panel::status_label(shown),
+            running: shown == Doing::Running,
+            failed: shown == Doing::Failed,
+            times,
+            stop: None,
+            card: Some(self.card_of(record, shown, None, archived)),
+            active: state.is_live(),
+            created: archived.and_then(|one| one.kin.created),
+        }
+    }
+
+    fn card_of(
+        &self,
+        record: &Record,
+        state: Doing,
+        row: Option<&ThreadRow>,
+        archived: Option<&Archived>,
+    ) -> Card {
+        // What a thread of this app's was started with is that thread's, unless the record says.
+        let selection = record.model_selection.as_ref().or_else(|| {
+            let ours = row.filter(|row| row.runs_under.is_none());
+            ours.map(|row| &row.selection)
+                .or_else(|| archived.map(|one| &one.selection))
+        });
+        let instance = selection.map_or_else(
+            || record.provider_instance_id.as_deref().unwrap_or_default(),
+            |selection| selection.instance_id.as_str(),
+        );
+        let model = agent_model::hover_model(
+            self.view.catalog.provider(instance),
+            instance,
+            record.model.as_deref().unwrap_or_default(),
+            selection,
+        );
+        let places = self.thread_row().map_or_else(Vec::new, |own| {
+            if let Some(row) = row {
+                return agent_model::elsewhere(place(own), place(row));
+            }
+            let Some(one) = archived else {
+                return Vec::new();
+            };
+            let projects = &self.view.shell.projects;
+            let project = projects.iter().find(|project| project.id == one.project);
+            let root = project.map_or("", |project| project.workspace_root.as_str());
+            let there = Place {
+                project: &one.project,
+                project_title: project.map_or("", |project| project.title.as_str()),
+                folder: one.worktree.as_deref().unwrap_or(root),
+                branch: one.branch.as_deref(),
+                worktree: one.worktree.is_some(),
+            };
+            agent_model::elsewhere(place(own), there)
+        });
+        Card {
+            model,
+            state,
+            word: agent_model::hover_state(state, record.status == "interrupted"),
+            places,
+            preview: agent_model::preview(
+                state.is_over(),
+                record.result.as_deref().unwrap_or_default(),
+                record.progress.as_deref().unwrap_or_default(),
+            ),
+        }
+    }
+
     /// The model's short name, and the effort where one was set.
     fn agent_model(
         &self,
@@ -214,6 +384,12 @@ impl Main {
         let model = agent_model::row_model(listed, slug, selection);
         let effort = selection.and_then(|selection| self.set_effort(selection));
         (model, effort)
+    }
+
+    /// The row whose hover card is up.
+    #[must_use]
+    pub fn lineage_row(&self, key: &str) -> Option<Agent> {
+        self.lineage_rows().into_iter().find(|one| one.key == key)
     }
 
     /// The card's subagents.
@@ -236,6 +412,7 @@ impl Main {
             })
             .count();
         Agents {
+            of: thread.id.as_str().into(),
             failed: previous.iter().filter(|one| one.failed).count(),
             previous_open: state.previous_open.as_deref() == Some(&thread.id),
             active: Group {
@@ -322,15 +499,20 @@ impl Main {
 
     /// The button to the panel "Subagents", and whether that is open.
     pub(super) fn lineage_panel(&self) -> Option<bool> {
-        let open = self.surface() == Some(&Surface::Subagents);
+        let open = self.in_sight(&Surface::Subagents);
         (open || self.has_subagents()).then_some(open)
     }
 
+    /// "Open subagents in panel", or "Close right panel": the whole panel goes, and its tabs stay.
     pub fn toggle_lineage_panel(&mut self) {
-        if self.surface() == Some(&Surface::Subagents) {
-            self.close_surface(&Surface::Subagents.id());
-        } else {
+        if !self.in_sight(&Surface::Subagents) {
             self.open_surface(Surface::Subagents);
+            return;
+        }
+        self.toggle_side_tabs();
+        // One that was moved out of the panel has no panel to close.
+        if self.in_sight(&Surface::Subagents) {
+            self.close_surface(&Surface::Subagents.id());
         }
     }
 }

@@ -1,15 +1,19 @@
 //! The card's "Lineage": relatives, merging a fork back, disconnecting the agent's session.
 
-use rune::Runtime;
+use rune::{Env, Runtime};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::forks::Agents;
 use talia_native::app::right::Surface;
+use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::{Action, NOT_REACHED, Refusal};
+use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
+use talia_native_testing::{Home, Server};
 
 use super::{answered, asked};
+use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{scene, settle};
+use crate::{FRAME, enter, scene, settle};
 
 fn refusal() -> Refusal {
     Refusal {
@@ -182,4 +186,102 @@ fn a_title_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
     assert_eq!(reads(&runtime), 1);
     show(&mut runtime, Connection::Connected { failures: 0 });
     assert_eq!(reads(&runtime), 2);
+}
+
+fn agents(runtime: &Runtime<App>) -> Option<Agents> {
+    let section = runtime.state.main()?.lineage()?;
+    Some(section.agents)
+}
+
+#[test]
+fn the_cards_stop_ends_one_subagent_of_a_real_server_and_a_workflow() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    // Two subagents, each at work until its file is there.
+    let (first, second) = (home.path().join("first"), home.path().join("second"));
+    runtime.click("message");
+    enter(
+        &mut runtime,
+        &format!(
+            "hand out until {}; until {}",
+            first.display(),
+            second.display()
+        ),
+    );
+    let stoppable = |runtime: &Runtime<App>| {
+        agents(runtime).is_some_and(|agents| {
+            agents.active.rows.len() == 2 && agents.active.rows.iter().all(|one| one.stop.is_some())
+        })
+    };
+    until(&mut runtime, "both at work, each with its Stop", stoppable);
+    let rows = agents(&runtime).expect("just seen").active.rows;
+    let (stopped, going) = (rows[0].key.clone(), rows[1].key.clone());
+    let key = format!("agent-stop:{stopped}");
+    until(&mut runtime, "the Stop", |runtime| {
+        runtime.find(&key).is_some()
+    });
+    runtime.click(&key);
+    until(&mut runtime, "one of them over", |runtime| {
+        agents(runtime).is_some_and(|agents| {
+            let gone = &agents.previous.rows;
+            gone.iter().any(|one| one.key == stopped) && agents.stopping.is_none()
+        })
+    });
+    let after = agents(&runtime).expect("just seen");
+    let at_work: Vec<&str> = (after.active.rows.iter())
+        .map(|one| one.key.as_str())
+        .collect();
+    assert_eq!(at_work, [going.as_str()]);
+    assert!(after.active.rows[0].running);
+    std::fs::write(&first, "").expect("a file");
+    std::fs::write(&second, "").expect("a file");
+    until(&mut runtime, "the other has ended too", |runtime| {
+        agents(runtime).is_some_and(|agents| agents.active.rows.is_empty())
+    });
+
+    // A workflow of the agent's own, stopped from its row.
+    let workflow = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main()?.thread()?;
+        thread.workflows.first().cloned()
+    };
+    runtime.click("message");
+    enter(&mut runtime, "workflow of your own");
+    until(&mut runtime, "the workflow", |runtime| {
+        workflow(runtime).is_some_and(|one| one.stoppable())
+    });
+    let id = workflow(&runtime).expect("just seen").id.clone();
+    let key = agents(&runtime)
+        .and_then(|agents| {
+            let mut rows = agents.active.rows.iter();
+            let found = rows.find(|one| one.key.ends_with(&id) || one.stop.is_some())?;
+            Some(format!("agent-stop:{}", found.key))
+        })
+        .unwrap_or_default();
+    until(&mut runtime, "the workflow's row in the card", |runtime| {
+        runtime.find(&key).is_some()
+    });
+    runtime.click(&key);
+    until(&mut runtime, "the stop", |runtime| {
+        workflow(runtime).is_some_and(|one| one.state.is_over())
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

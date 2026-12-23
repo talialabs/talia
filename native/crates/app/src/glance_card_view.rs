@@ -40,10 +40,16 @@ pub(crate) fn pointed(el_: El, server: &Arc<str>, thread: &str, part: Part) -> E
     el_.on_hover_change(move |app: &mut App, on: bool, tx: &mut Tx| {
         hover(app, tx, |main, now| match part {
             Part::Row => main.point_row(&server, &thread, on, now),
+            Part::Agent => main.point_agent(&server, &thread, on, now),
             part => main.point_badge(&server, &thread, part, on, now),
         });
     })
     .child(anchor)
+}
+
+/// The pointer came into an open card or left it.
+pub(crate) fn hover_card_itself(app: &mut App, on: bool, tx: &mut Tx) {
+    hover(app, tx, |main, now| main.point_thread_card(on, now));
 }
 
 /// The card that is up, pushed into `layer`.
@@ -51,6 +57,11 @@ pub(crate) fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some((server, thread, part)) = main.thread_card() else {
         return;
     };
+    if part == Part::Agent {
+        // Of a row of the details card, which is named by its thread and not by its server.
+        crate::forks_view::agent_card(app, main, dark, server, thread, layer);
+        return;
+    }
     let found = app.every_screen(main).find(|(id, _)| *id == &**server);
     let Some((_, screen)) = found else { return };
     // A row that is gone, such as a deleted thread's, has no card.
@@ -62,6 +73,7 @@ pub(crate) fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         Part::Row => Some(details(look, screen, row_)),
         Part::Pulls => pulls_card(look, screen, server, row_),
         Part::Issues => issues_card(look, screen, server, row_),
+        Part::Agent => None,
     };
     let Some(body) = body else { return };
     HoverCard::new("thread-card")
@@ -73,10 +85,9 @@ pub(crate) fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             Part::Row => "About this thread",
             Part::Pulls => "Pull requests",
             Part::Issues => "Linked issues",
+            Part::Agent => "About this subagent",
         })
-        .on_hover_tx(|app: &mut App, on: bool, tx: &mut Tx| {
-            hover(app, tx, |main, now| main.point_thread_card(on, now));
-        })
+        .on_hover_tx(hover_card_itself)
         .child(body)
         .build_overlay(&look.kit, layer);
 }
