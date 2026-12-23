@@ -5,8 +5,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use talia_contracts::{
-    OrchestrationV2Actor as Actor, OrchestrationV2ConversationMessageRole as Role,
-    OrchestrationV2CreationSource as Source, OrchestrationV2RunOutputSchema,
+    OrchestrationMessageContext, OrchestrationV2Actor as Actor,
+    OrchestrationV2ConversationMessageRole as Role, OrchestrationV2CreationSource as Source,
+    OrchestrationV2RunOutputSchema,
 };
 use talia_model::*;
 use talia_prims::js;
@@ -28,10 +29,14 @@ fn pattern(text: &str) -> Regex {
 /// A command the provider runs itself; it only does so when the command opens
 /// the prompt, so nothing goes ahead of it (`isSlashCommandMessage`).
 pub(crate) fn is_slash_command(message: &Message) -> bool {
+    message.role == Role::User && is_slash_command_text(&message.text)
+}
+
+pub(crate) fn is_slash_command_text(text: &str) -> bool {
     // A first word with a second slash is a path.
     static COMMAND: LazyLock<Regex> =
         LazyLock::new(|| pattern(&format!("^{SPACE}*/{NOT_SPACE}+(?:{SPACE}|$)")));
-    message.role == Role::User && COMMAND.is_match(&message.text)
+    COMMAND.is_match(text)
 }
 
 pub(crate) fn is_compact_text(text: &str) -> bool {
@@ -117,9 +122,16 @@ pub(crate) fn quote_slash_commands(text: &str) -> String {
 
 /// The message's words with its chips and quoted answers written out.
 pub(crate) fn provider_text(message: &Message) -> String {
-    let context = message.context.as_ref().and_then(Option::as_ref);
+    with_records(&message.text, message.context.as_ref())
+}
+
+pub(crate) fn with_records(
+    text: &str,
+    context: Option<&Option<OrchestrationMessageContext>>,
+) -> String {
+    let context = context.and_then(Option::as_ref);
     let records = context.map_or(&[][..], |context| &context.records[..]);
-    project_composer_context_for_provider(&message.text, records)
+    project_composer_context_for_provider(text, records)
 }
 
 /// Whether the agent may offer a next prompt after this turn

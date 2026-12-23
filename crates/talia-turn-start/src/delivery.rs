@@ -37,6 +37,9 @@ pub(crate) struct Prompt {
     pub context: String,
     /// The user's files.
     pub attachments: Vec<ChatAttachment>,
+    /// Messages in `text` that the attempt before this one was sent and did not
+    /// read.
+    pub carried_steers: Vec<MessageId>,
     /// The provider runs this message as a command.
     pub slash_command: bool,
     /// The turn continues after a restart by being told so, not natively.

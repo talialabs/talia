@@ -136,6 +136,16 @@ impl Start {
         };
         let items = self.read(&[RecordField::TurnItems], filter).await?;
         let mut rows: Vec<Row> = items.turn_items.into_iter().filter_map(Row::of).collect();
+        // `historyWithPromptReference`
+        if let Some((message, reference)) = self.reference.get() {
+            for row in &mut rows {
+                if let TurnItem::UserMessage(item) = &mut row.item
+                    && item.message_id == *message
+                {
+                    item.text.clone_from(reference);
+                }
+            }
+        }
         rows.sort_by(|a, b| (a.ordinal, a.id.as_str()).cmp(&(b.ordinal, b.id.as_str())));
         Ok(rows)
     }

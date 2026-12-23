@@ -32,6 +32,19 @@ impl Drop for CodexSession {
     }
 }
 
+fn not_unloaded(thread: &ProviderThread, error: Failed) -> AdapterError {
+    AdapterError::Protocol {
+        driver: driver(),
+        detail: format!(
+            "Failed to unload Codex thread for provider thread {}",
+            thread.id
+        ),
+        reason: None,
+        payload: None,
+        cause: Some(cause(error)),
+    }
+}
+
 #[async_trait]
 impl SessionRuntime for CodexSession {
     fn instance_id(&self) -> &ProviderInstanceId {
@@ -74,6 +87,8 @@ impl SessionRuntime for CodexSession {
             apply_model_selection: true,
             apply_thread_title: true,
             unload_thread: true,
+            prefers_message_references: true,
+            restart_steer_receipts: self.0.version().tells_read_steers,
             reports_steer_acceptance: true,
             // Commands, terminals and subagents all live in the app-server.
             background_tasks_end_with_process: true,
@@ -173,17 +188,9 @@ impl SessionRuntime for CodexSession {
         await_closed: bool,
     ) -> Result<(), AdapterError> {
         let unloaded = self.0.unload(thread, await_closed).await;
-        unloaded.map_err(|error| AdapterError::Protocol {
-            driver: driver(),
-            detail: format!(
-                "Failed to unload Codex thread for provider thread {}",
-                thread.id
-            ),
-            reason: None,
-            payload: None,
-            cause: Some(cause(error)),
-        })
+        unloaded.map_err(|error| not_unloaded(thread, error))
     }
+
 
     async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
         if let Some(native) = native_id(thread) {

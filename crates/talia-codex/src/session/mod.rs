@@ -702,6 +702,8 @@ struct Version {
     /// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases
     /// still take only a boolean.
     takes_threshold: bool,
+    /// `supportsRestartSteerReceipts`: 0.166 and later.
+    tells_read_steers: bool,
     /// `compactionKeepsAdditionalContext`: 0.171 and later.
     keeps_context: bool,
 }
@@ -720,6 +722,7 @@ impl Version {
         let since = |first| major > 0 || minor >= first;
         Self {
             takes_threshold: since(164) || (since(163) && version.get(3).is_none()),
+            tells_read_steers: since(166),
             keeps_context: since(171),
         }
     }
