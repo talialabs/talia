@@ -1214,7 +1214,6 @@ impl Shared {
         if !known {
             self.stop_leftovers(&native).await;
             self.find_stranded(&native).await;
-            self.recover_background(&native).await;
             self.recover(&native).await;
         }
         let asked = |error: Failure| failed(error.to_string());
@@ -1243,15 +1242,19 @@ impl Shared {
         if version::native_goals(&probed) {
             self.read_goal(native).await;
         }
-        if version::precomputes(&probed) {
-            self.update(|state, out| {
-                if let Some(thread) = state.threads.get_mut(native) {
-                    thread.session_scoped = thread.turn.is_none();
-                    let patch = json!({ "pendingBackgroundTasks": [], "updatedAt": out.now });
-                    state.thread(out, native, patch);
-                }
-            });
-        }
+        // After the goal, whose event no run hears yet.
+        self.recover_background(native).await;
+        self.update(|state, out| {
+            let beside = state.has_background(native);
+            if !beside && !version::precomputes(&probed) {
+                return;
+            }
+            if let Some(thread) = state.threads.get_mut(native) {
+                thread.session_scoped = thread.turn.is_none();
+            }
+            // Nothing new is not said again: reading the goal already did.
+            state.sync_roster(out, native);
+        });
     }
 
     /// `readGoal`
