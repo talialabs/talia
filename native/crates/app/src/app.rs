@@ -101,6 +101,7 @@ pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
+pub mod pull_guide_lines;
 pub mod pull_lines;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
