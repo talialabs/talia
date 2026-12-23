@@ -108,17 +108,12 @@ after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
-<<<<<<< HEAD
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs` and
-`72-opencode2-subagents.mjs` (both compare every request OpenCode gets) against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
-`orphan.rs`. Never run against a real OpenCode.
-=======
-`parity/scenarios/63-opencode2-providers.mjs` and `64-opencode2-thread.mjs`
+`72-opencode2-subagents.mjs` (the last two compare every request OpenCode gets)
 against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
 `orphan.rs`; for texts `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`,
 upstream's client and generator on a scripted server) and
 `parity/scenarios/65-opencode2-texts.mjs`. Never run against a real OpenCode.
->>>>>>> rewrite
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance
 whose settings changed starts with no models, where upstream keeps those listed
