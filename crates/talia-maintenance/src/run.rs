@@ -400,9 +400,15 @@ impl Runner {
         let same = |it: &(Program, Install)| {
             target(&run.driver, &it.1).is_some_and(|(lock, _)| lock == run.lock_key)
         };
-        let Some((_, install)) = fresh.filter(same) else {
+        let Some((program, install)) = fresh.filter(same) else {
             return self.state(run, "failed", CHANGED, None);
         };
+        // Which OpenCode is installed decides what it may be given. One whose
+        // version cannot be read is left as it is: it may be a 2, which the
+        // package of 1.x would replace.
+        if run.driver == "opencode" && program.version.is_none() {
+            return self.state(run, "failed", UNVERIFIED, None);
+        }
         if targeted {
             let why = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
             return self.state(run, "failed", why, None);
