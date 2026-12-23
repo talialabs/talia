@@ -30,6 +30,7 @@ pub(crate) fn session_rules(
     paths: &[Value],
     grants: &[Value],
     server: &str,
+    disabled_skills: &[String],
 ) -> Vec<Value> {
     let full = policy.runtime_mode == RuntimeMode::FullAccess;
     let mut rules = if full {
@@ -62,6 +63,12 @@ pub(crate) fn session_rules(
     rules.push(rule("t3-code-*", "*", "deny"));
     rules.push(rule(&format!("{server}_*"), "*", "allow"));
     rules.push(rule("t3u-*", "*", "deny"));
+    // Skills the user switched off follow every allow, saved grants too.
+    rules.extend(
+        disabled_skills
+            .iter()
+            .map(|name| rule("skill", name, "deny")),
+    );
     rules
 }
 

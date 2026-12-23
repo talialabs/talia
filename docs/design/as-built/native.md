@@ -390,11 +390,16 @@ client cannot read stay in the list that is written. Characters that are not
 drawn, or that turn the order of others round, are shown as their numbers. The
 command field takes lines; Cmd or Ctrl with Return saves.
 
-Missing against the web app: the icon picker, the preview address and opening
-it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
-app gave it), stopping the server an action started, and the action run last is
-forgotten when the app ends. The form keeps the icon and the preview fields of an
-action it changes.
+An action has an icon and, if wanted, a preview address that is opened once a run
+has typed its command, without waiting for the server to answer, as in the web
+app: as a tab of the Browser where the server draws one, else in this machine's
+browser (a loopback address becomes the server's host when that is on a private
+network). The web app opens nothing in that second case. The card shows a dot and
+Stop while a server of this thread listens on the address's port. The action run
+last is a device preference.
+
+Missing against the web app: an action's keyboard shortcut (deleting an action
+leaves a shortcut the web app gave it) and the Servers section of the card.
 
 ## What is not sent
 
@@ -556,6 +561,55 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
   built alike instead.
 
+## Issues
+
+The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one issue beside its list or beside a thread: list, search, filters, sort, comment, close and reopen, labels, assignees, reactions, title and description. In a narrow window the issue stands alone with "Back to issues". Saved views are one piece any list can use (`ViewsPage`, `saved_views_view.rs`); they and the last filter are two files in the app's folder.
+
+Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
+
+Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings: defaults, theme, accounts
+
+- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
+  this app has that page: `settings_page::start_from_remote_row`.
+- A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
+  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+- The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
+  `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
+
+## Going back to a message
+
+"Edit from here" under a sent message (the row shows on hover) takes the thread
+back to before it and puts the message into the field again. The web app has no
+other way to edit a sent message. `client/src/rewind.rs` decides everything
+(which messages have the button, what the dialog offers, what is refused, when
+it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
+`rows::user_buttons` is the row: one line adds a button.
+
+- It deletes the later messages, and with "Revert files too" the later changes
+  in the thread's own worktree, a person's edits included.
+- Attachments are read before `checkpoint.rollback` is sent, so a file that
+  cannot be read stops it while nothing is gone.
+- An accepted command is not a done rewind. It is done when the thread shows
+  it, and after 120 s the app says it has not. A try that was given up is kept
+  until it fails or another does its work, so its message still comes back.
+  Pairing the same server again gives up one that was not answered, and says so.
+- `checkpoint.rollback` is sent once. Kept over a broken connection it could
+  later discard a turn that another window had run meanwhile.
+- The server takes a rewind while a message is on its way, so the app does not
+  offer one until the thread shows the message (by the server's sequence).
+- A turn that a notification woke counts when the target is chosen.
+- Missing: "Revert repositories too" for a task folder with repositories, a
+  target after a failed run on another provider, a button on the first loaded
+  message while older history is not loaded. A message with terminal, review or
+  element context, or a reply to a response, is refused here; the web app
+  restores it. A reference to a
+  thread or a machine comes back as its name only; the web app restores the
+  reference.
+- The message is only in memory until the thread shows the rewind: quitting in
+  between loses it.

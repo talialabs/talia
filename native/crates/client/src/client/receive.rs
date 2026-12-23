@@ -192,8 +192,8 @@ impl Worker {
                         run.opened = true;
                         run.attach(link).await?;
                         let input = run.input();
-                        self.call(link, "terminal.write", input, Origin::Other)
-                            .await
+                        let origin = Origin::Typed { terminal };
+                        self.call(link, "terminal.write", input, origin).await
                     }
                     Some(Followup::Message(sending)) => self.step(link, sending).await,
                     Some(Followup::Branch(thread, branch)) => {
@@ -227,15 +227,28 @@ impl Worker {
         };
         match command.origin {
             Origin::Message(mut sending) => {
+                let sequence = value.as_ref().and_then(|value| value["sequence"].as_i64());
                 if sending.goes_on(value) {
                     return Some(Followup::Message(sending));
                 }
                 let (thread, message) = (sending.thread, sending.message);
-                self.tell(Event::Sent { thread, message });
+                self.tell(Event::Sent {
+                    thread,
+                    message,
+                    sequence: sequence.unwrap_or_default(),
+                });
                 None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
+            Origin::Typed { terminal } => {
+                let run = self.run.as_mut().filter(|run| run.terminal == terminal);
+                if let Some(run) = run {
+                    run.typed();
+                    self.publish_run();
+                }
+                None
+            }
             Origin::Diff { cwd } => Some(Followup::Diff {
                 cwd,
                 preview: value.as_ref().and_then(vcs::preview),
@@ -268,7 +281,7 @@ impl Worker {
                 let maybe_arrived = lost && sending.at_message();
                 self.not_sent(sending.thread, sending.message, reason, maybe_arrived);
             }
-            Origin::Terminal { .. } => self.fail(reason),
+            Origin::Terminal { .. } | Origin::Typed { .. } => self.fail(reason),
             Origin::Request {
                 thread,
                 request,

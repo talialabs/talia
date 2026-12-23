@@ -10,16 +10,19 @@
 //!
 //! **What root runs before it has asked**: only programs of the system's
 //! folders, by their whole path, with little of the environment. The
-//! downloaded browser lies where its owner can write, so it runs as that
-//! owner, in a session of its own ([`Host::theirs`]).
+//! downloaded browser lies where a user can write, so it runs as that user
+//! ([`owner`]), in a session of its own ([`Host::theirs`]).
+
+mod owner;
 
 use std::ffi::OsString;
 use std::io::{BufRead, IsTerminal as _, Write};
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use talia_app::{browser_setup_command, shell_word};
 use talia_prims::Clock;
 use tokio::process::Command;
 
@@ -95,16 +98,6 @@ const KEPT: &[&str] = &[
     "FTP_PROXY",
     "ALL_PROXY",
     "NO_PROXY",
-];
-
-/// Where `sudo` looks for programs.
-const ROOT_PATHS: &[&str] = &[
-    "/usr/local/sbin",
-    "/usr/local/bin",
-    "/usr/sbin",
-    "/usr/bin",
-    "/sbin",
-    "/bin",
 ];
 
 /// The machine the command runs on.
@@ -246,32 +239,34 @@ impl Host<'_> {
         }
     }
 
-    /// Whom the program at `file` runs as, when talia is root: its owner. One
-    /// of root's runs only if nobody else can have put it there.
+    /// Whom the program at `file` runs as, when talia is root: whoever can
+    /// change what is at that path ([`owner::first_user`]). Root runs one only
+    /// if nobody else can have put it there.
     async fn runs_as(&self, file: &Path) -> Result<Option<Account>, Unasked> {
         if !self.root {
             return Ok(None);
         }
-        let found = std::fs::metadata(file);
-        let owner = found
-            .map_err(|error| Unasked::Failed(error.to_string()))?
-            .uid();
-        if owner == 0 && !only_roots(file) {
+        let user = owner::first_user(file, owner::part).map_err(Unasked::Failed)?;
+        if user.is_none() && !only_roots(file) {
             return Err(Unasked::Failed(
                 "it is root's, but others can write where it is".to_owned(),
             ));
         }
-        self.account(owner).await.map(Some)
+        self.account(user.unwrap_or(0)).await.map(Some)
     }
 
-    /// Whom `fc-match` runs as, when talia is root: whoever the server's data
-    /// is of, or else whoever called.
+    /// Whom `fc-match` runs as, when talia is root: whoever can change the
+    /// server's data, or else whoever called.
     async fn data_owner(&self, data: &Path) -> Result<Option<Account>, Unasked> {
         if !self.root {
             return Ok(None);
         }
-        let there = data.ancestors().find_map(|path| path.metadata().ok());
-        let mut uid = there.map_or(0, |found| found.uid());
+        let there = data
+            .ancestors()
+            .find(|path| path.symlink_metadata().is_ok());
+        let user = there.map(|path| owner::first_user(path, owner::part));
+        let user = user.transpose().map_err(Unasked::Failed)?;
+        let mut uid = user.flatten().unwrap_or(0);
         if uid == 0 {
             let caller = self.var("SUDO_UID").and_then(|uid| uid.parse().ok());
             uid = caller.unwrap_or(0);
@@ -443,48 +438,10 @@ impl Host<'_> {
     }
 
     /// The command that runs this setup as root, as the server's machine would
-    /// type it: `sudo` forgets the user's `PATH`.
+    /// type it.
     fn root_command(&self, args: &[&str]) -> String {
-        let under = |directory: &str| self.executable.starts_with(directory);
-        let system = ROOT_PATHS.iter().any(|directory| under(directory));
         let path = self.var("PATH").unwrap_or_default();
-        let on_path = std::env::split_paths(path)
-            .map(|directory| directory.join("talia"))
-            .find(|file| {
-                std::fs::metadata(file)
-                    .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
-            });
-        let ours = on_path.filter(|found| {
-            let real = |file: &Path| std::fs::canonicalize(file).ok();
-            real(found).is_some_and(|found| Some(found) == real(&self.executable))
-        });
-        let (program, launcher) = match ours {
-            Some(found) => {
-                let relative = !path.is_empty()
-                    && path.split(':').any(|entry| !Path::new(entry).is_absolute());
-                let hidden = system
-                    && !ROOT_PATHS
-                        .iter()
-                        .any(|directory| found.parent() == Some(Path::new(directory)));
-                if relative || hidden {
-                    let found = std::path::absolute(&found).unwrap_or(found);
-                    (shell_word(&found.to_string_lossy()), false)
-                } else {
-                    ("talia".to_owned(), false)
-                }
-            }
-            None => (shell_word(&self.executable.to_string_lossy()), true),
-        };
-        let mut command = format!("{program} browser setup");
-        for arg in args {
-            command.push(' ');
-            command.push_str(&shell_word(arg));
-        }
-        if launcher || system {
-            format!("sudo {command}")
-        } else {
-            format!("sudo env \"PATH=$PATH\" {command}")
-        }
+        browser_setup_command(&self.executable, path, args)
     }
 }
 
@@ -543,15 +500,6 @@ fn only_roots(file: &Path) -> bool {
         })
     };
     std::fs::canonicalize(file).is_ok_and(|real| file.ancestors().chain(real.ancestors()).all(kept))
-}
-
-/// `value` as one word of a POSIX shell.
-fn shell_word(value: &str) -> String {
-    let plain = |at: char| at.is_ascii_alphanumeric() || "_@%+=:,./-".contains(at);
-    if !value.is_empty() && value.chars().all(plain) {
-        return value.to_owned();
-    }
-    format!("'{}'", value.replace('\'', r#"'"'"'"#))
 }
 
 /// The first browser installed below the server's data.
