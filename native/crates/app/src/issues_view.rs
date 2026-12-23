@@ -1478,12 +1478,20 @@ fn header(
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))
-        .child(col().child(dates).child(crate::workflows_view::about::section(
-            app,
-            main,
-            look,
-            talia_native_client::workflows::about::issue(&opened.reference, &entry.url, &entry.host),
-        )))
+        .child(
+            col()
+                .child(dates)
+                .child(crate::workflows_view::about::section(
+                    app,
+                    main,
+                    look,
+                    talia_native_client::workflows::about::issue(
+                        &opened.reference,
+                        &entry.url,
+                        &entry.host,
+                    ),
+                )),
+        )
 }
 
 fn problems(look: &Look, opened: &Opened) -> Option<El> {
