@@ -138,11 +138,12 @@ pub(crate) fn next_levels(previous: Levels, sample: &Sample) -> Levels {
         .is_none_or(|share| share < SHORT_MEMORY_SHARE);
     let memory = match memory_read {
         true => {
-            let of_host = match counts {
-                true => grade(previous.memory, sample.memory_some, 10.0, f64::INFINITY)
-                    .max(grade(previous.memory, sample.memory_full, 2.0, 10.0)),
-                false => Level::None,
-            };
+            let of_host =
+                match counts {
+                    true => grade(previous.memory, sample.memory_some, 10.0, f64::INFINITY)
+                        .max(grade(previous.memory, sample.memory_full, 2.0, 10.0)),
+                    false => Level::None,
+                };
             of_host.max(grade(previous.memory, sample.agents_memory_full, 5.0, 20.0))
         }
         false => previous.memory,

@@ -393,7 +393,10 @@ impl Sampler {
             key: scope.path.clone(),
             agent: scope.agent.clone(),
             thread_id: scope.thread.clone(),
-            memory_bytes: read(&scope.path, "memory.current").trim().parse().unwrap_or(0),
+            memory_bytes: read(&scope.path, "memory.current")
+                .trim()
+                .parse()
+                .unwrap_or(0),
             cpu_micros: field(&read(&scope.path, "cpu.stat"), "usage_usec "),
         });
         used.collect()
