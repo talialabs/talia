@@ -16,6 +16,7 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::glance::Marks;
+use crate::app::one_list::Listed;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::environments;
@@ -40,27 +41,22 @@ const SLIM_PITCH: f32 = 40.0;
 /// An open shelf shows this much of itself and scrolls.
 const SHELF: f32 = 4.0 * PITCH;
 
-type Threads = Arc<[Arc<ThreadRow>]>;
+type Threads = Arc<[Listed]>;
 
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
         return rail(main, look);
     }
-    let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
-        .filter(|row| row.section != Section::Unlisted && main.in_scope(&row.project_id))
-        .collect();
+    let all = app.one_list(main);
     let these = |keep: &dyn Fn(&ThreadRow) -> bool| -> Threads {
-        all.iter()
-            .filter(|row| keep(row))
-            .map(|row| Arc::clone(row))
-            .collect()
+        all.iter().filter(|it| keep(&it.row)).cloned().collect()
     };
     let searching = !main.thread_query().is_empty();
     let listed = these(&|row| row.section == Section::Active);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
-        && all.iter().all(|row| row.section == Section::Settled)
+        && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || !main.scoped_projects().is_empty());
     let list = if searching {
         find_view::results(app, main, dark)
@@ -254,7 +250,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
-        .all(|row| matches!(row.section, Section::Snoozed | Section::Settled));
+        .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
     let keys = Arc::clone(&threads);
     col()
         .key(key)
@@ -264,15 +260,19 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
             threads.len(),
             if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
-                let id = keys.get(index).map(|row| row.id.clone());
-                id.unwrap_or_default().into()
+                let key = keys.get(index).map(|it| it.key.clone());
+                key.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                let (Some(main), Some(thread)) = (app.main(), threads.get(index)) else {
+                let Some(it) = threads.get(index) else {
                     return el();
                 };
+                let Some(main) = app.screen_of(it.there.as_deref()) else {
+                    return el();
+                };
+                let (thread, there) = (&it.row, it.there.as_ref());
                 let look = app.look(dark);
-                let chosen = main.thread_id() == Some(&thread.id);
+                let chosen = there.is_none() && main.thread_id() == Some(&thread.id);
                 let shown = glance::shown(thread, Link::of(&main.view.connection));
                 // How long the word of the row has been so.
                 let counted = shown.since.map(|since| working(app.now - since));
@@ -284,7 +284,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 let snoozable = thread.can_snooze(app.now);
                 let marks = main.row_marks(thread);
                 // While the times are open from the row's clock, its buttons stay.
-                let held = { main.row_menu() }
+                let held = there.is_none() && { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let version = (
                     (
@@ -301,33 +301,45 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         thread.section as u8,
                         thread.pinned,
                         (thread.settled, thread.retitling, snoozable, held),
+                        there.is_some(),
                         one_line,
                         chosen,
                         dark,
                     ),
                 );
                 // A title that is being written is drawn anew with each letter.
-                let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
+                let renaming = { main.renaming() }
+                    .filter(|rename| there.is_none() && rename.thread == thread.id);
                 let title = match renaming {
                     Some(rename) => title_field(look, &rename.text),
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
                     if one_line {
+                        let row = Row {
+                            thread,
+                            there,
+                            shown,
+                            chosen,
+                        };
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
+                            .child(slim(look, row, &when, &marks, title))
                     } else {
+                        let row = Row {
+                            thread,
+                            there,
+                            shown,
+                            chosen,
+                        };
                         col().h(PITCH).pt(4.0).child(card(
                             look,
                             &main.environment,
-                            thread,
-                            shown,
+                            row,
                             &when,
                             &marks,
                             app.now,
-                            chosen,
                             title,
                             Buttons { snoozable, held },
                         ))
@@ -335,7 +347,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 match renaming {
                     Some(_) => draw(Some(title)),
-                    None => memo(&thread.id, version, || draw(None)),
+                    None => memo(&it.key, version, || draw(None)),
                 }
             },
         )
@@ -373,7 +385,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     };
     let chosen = threads
         .iter()
-        .any(|row| main.thread_id() == Some(row.id.as_str()));
+        .any(|it| it.there.is_none() && main.thread_id() == Some(it.row.id.as_str()));
     let open = asked.unwrap_or(chosen);
     let count = threads.len();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
@@ -433,7 +445,23 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
     }
 }
 
-fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool) -> El {
+/// A thread as its row shows it.
+#[derive(Clone, Copy)]
+struct Row<'a> {
+    thread: &'a ThreadRow,
+    /// Its server, when that is not the shown one. Such a row is for opening its thread.
+    there: Option<&'a Arc<str>>,
+    shown: Shown,
+    chosen: bool,
+}
+
+fn surface(look: &Look, row: El, it: Row) -> El {
+    let Row {
+        thread,
+        there,
+        shown,
+        chosen,
+    } = it;
     let id = thread.id.clone();
     let (fill, hover) = if chosen {
         (look.card, look.card)
@@ -452,36 +480,53 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
         .hover_group()
         .radius(8.0)
         .fill(fill)
-        .hover_fill(hover)
-        .on_secondary_press({
-            let id = id.clone();
-            move |app: &mut App, at: PointerPress, _: &mut Tx| {
-                let now = app.now;
-                if let Some(main) = app.main_mut() {
-                    main.open_row_menu(&id, at, now);
-                }
-            }
-        })
-        .on_middle_press({
-            let id = id.clone();
-            move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.open_in_tab(&id);
-                    composer::focus(tx);
-                }
-            }
-        })
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_row(&id);
-                composer::focus(tx);
-            }
-        });
+        .hover_fill(hover);
+    let row = match there {
+        None => here(row, id),
+        Some(server) => elsewhere(row, Arc::clone(server), id),
+    };
     if chosen {
         row.box_shadow(look.raised_shadow)
     } else {
         row
     }
+}
+
+/// What a press does on a row of the shown server.
+fn here(row: El, id: String) -> El {
+    row.on_secondary_press({
+        let id = id.clone();
+        move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            let now = app.now;
+            if let Some(main) = app.main_mut() {
+                main.open_row_menu(&id, at, now);
+            }
+        }
+    })
+    .on_middle_press({
+        let id = id.clone();
+        move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_in_tab(&id);
+                composer::focus(tx);
+            }
+        }
+    })
+    .on_press(move |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_row(&id);
+            composer::focus(tx);
+        }
+    })
+}
+
+/// And on a row of another one.
+fn elsewhere(row: El, server: Arc<str>, id: String) -> El {
+    let (in_tab, thread) = (Arc::clone(&server), id.clone());
+    row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_placed(&in_tab, &thread, true, tx);
+    })
+    .on_press(move |app: &mut App, tx: &mut Tx| app.open_placed(&server, &id, false, tx))
 }
 
 /// Project and status, title, and where it runs with which agent.
@@ -539,15 +584,19 @@ struct Buttons {
 fn card(
     look: &Look,
     environment: &str,
-    thread: &ThreadRow,
-    shown: Shown,
+    it: Row,
     when: &str,
     marks: &Marks,
     now: Millis,
-    chosen: bool,
     field: Option<El>,
     Buttons { snoozable, held }: Buttons,
 ) -> El {
+    let Row {
+        thread,
+        there,
+        shown,
+        chosen,
+    } = it;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -569,7 +618,18 @@ fn card(
                 .grow(1.0)
                 .truncate(),
         )
-        .children(thread.pinned.then(|| unpin(look, &thread.id)))
+        .children(thread.pinned.then(|| {
+            match there {
+                None => unpin(look, &thread.id),
+                Some(_) => el()
+                    .key("pinned")
+                    .center()
+                    .w(16.0)
+                    .h(16.0)
+                    .label("Pinned")
+                    .child(icon(&icons::PIN, 12.0).color(look.muted)),
+            }
+        }))
         // Over how the thread is doing: it is on its way out.
         .child({
             let corner = glance_view::corner(
@@ -593,22 +653,22 @@ fn card(
         });
     // Over the corner, and as much of the line as they need, under the pointer and while the
     // keyboard is in the row, which a press of the pointer alone does not count as.
-    let top = el()
-        .h(20.0)
-        .child(top.w_full())
-        .children((when != DELETING).then(|| {
-            let buttons = row()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h(20.0)
-                .justify_end()
-                .child(actions(look, thread, snoozable));
-            if held {
-                buttons
-            } else {
-                buttons.group_opacity(0.0, 1.0)
-            }
-        }));
+    let top =
+        el().h(20.0)
+            .child(top.w_full())
+            .children((when != DELETING && there.is_none()).then(|| {
+                let buttons = row()
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h(20.0)
+                    .justify_end()
+                    .child(actions(look, thread, snoozable));
+                if held {
+                    buttons
+                } else {
+                    buttons.group_opacity(0.0, 1.0)
+                }
+            }));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {
@@ -651,7 +711,7 @@ fn card(
                 ))
                 .child(agent),
         );
-    surface(look, body, thread, shown, chosen)
+    surface(look, body, it)
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
@@ -745,15 +805,13 @@ fn unpin(look: &Look, thread: &str) -> El {
         })
 }
 
-fn slim(
-    look: &Look,
-    thread: &ThreadRow,
-    shown: Shown,
-    when: &str,
-    marks: &Marks,
-    chosen: bool,
-    field: Option<El>,
-) -> El {
+fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
+    let Row {
+        thread,
+        there,
+        shown,
+        chosen,
+    } = it;
     // One that asks for an answer keeps its title bright, also where a subagent asks.
     let asks = matches!(
         shown.mark,
@@ -782,7 +840,7 @@ fn slim(
         })
         .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
-            match slim_action(look, thread).filter(|_| when != DELETING) {
+            match slim_action(look, thread).filter(|_| when != DELETING && there.is_none()) {
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
@@ -804,7 +862,7 @@ fn slim(
                 None => text(when).font(TINY).color(look.faint),
             },
         );
-    surface(look, line, thread, shown, chosen)
+    surface(look, line, it)
 }
 
 /// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).

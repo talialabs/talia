@@ -25,7 +25,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
 
@@ -38,12 +38,6 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
-- The web app connects to every saved environment at once and lists their
-  threads together. This app shows one server at a time; one that was opened
-  stays connected, with what was written there, until the app is closed.
-  Notifications and the Dock number count every connected server (a click
-  switches to it); one not opened since the app started tells nothing, where
-  the web app would.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
@@ -579,6 +573,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+
+## One list for all servers
+
+At start every saved server is connected (`App::connect_others`), after the shown
+one, one after another; a vault that refuses one is not asked for the rest. Each
+has a `Main` of its own, kept aside: its list is followed, no thread is opened.
+The sidebar draws the rows of all of them as one list (`client/src/shell/across.rs`,
+held against the web app's own partition and sort). Notifications and the Dock
+number so count every server. A press on a row of a server that is not shown
+shows that server with the thread (`App::open_placed`). With one server nothing
+is different.
+
+Not yet: on a row of a server that is not shown there is no menu, snooze, settle,
+unpin or wake; the search, the project filter, the thread keys and the palette are
+the shown server's (the filter narrows each server's rows by what was chosen
+there); projects of one repository are not joined; "Back" stays on one server.
 
 ## Tabs and panes
 
