@@ -277,8 +277,7 @@ impl Shared {
             runtime.require_advertised_http_mcp();
         }
         runtime.bridge_mcp(bridges, flavor.mcp_over_http());
-        let follows =
-            flavor.follows_work_state() && runtime.initialized()["protocolVersion"] == 2;
+        let follows = flavor.follows_work_state() && runtime.initialized()["protocolVersion"] == 2;
         if let Some(startup) = startup {
             runtime.hold_first_prompt(startup);
         }

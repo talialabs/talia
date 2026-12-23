@@ -241,7 +241,11 @@ impl State {
                 task.insert("kind".to_owned(), json!("command"));
                 let command = terminal.and_then(|it| it.command.as_deref());
                 let command = command.map(talia_prims::js::trim);
-                put(&mut task, "description", command.filter(|it| !it.is_empty()));
+                put(
+                    &mut task,
+                    "description",
+                    command.filter(|it| !it.is_empty()),
+                );
                 (!id.is_empty()).then_some(Value::Object(task))
             })
             .collect()

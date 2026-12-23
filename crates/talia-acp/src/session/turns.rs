@@ -1861,12 +1861,11 @@ impl SessionRuntime for AcpSession {
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         // Of one thread, upstream counts only the transcripts it is still
         // reading, and talia reads none.
-        thread.is_none()
-            && {
-                let state = self.shared.lock();
-                (self.shared.adapter.flavor.wakes_after_turn() || state.work.follows)
-                    && state.has_background_work()
-            }
+        thread.is_none() && {
+            let state = self.shared.lock();
+            (self.shared.adapter.flavor.wakes_after_turn() || state.work.follows)
+                && state.has_background_work()
+        }
     }
 
     async fn close(&self) {
