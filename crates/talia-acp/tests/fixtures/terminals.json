@@ -1,0 +1,4338 @@
+{
+ "environment": {
+  "PATH": "/usr/bin:/bin",
+  "KEPT": "kept",
+  "OVER": "base",
+  "T3_ACP_MCP_AUTHORIZATION": "another thread's",
+  "t3_Acp_Mcp_Endpoint": "another thread's",
+  "T3CODE_THREAD_ID": "another-thread"
+ },
+ "own": {
+  "T3_ACP_MCP_NODE": "node of the thread",
+  "T3CODE_THREAD_ID": "thread",
+  "OVER": "own"
+ },
+ "cases": [
+  {
+   "name": "a shell command",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo hello | tr a-z A-Z; exit 3"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 3,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "HELLO\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 3,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "no shell where there are arguments",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo",
+      "args": [
+       "$HOME",
+       "a  b"
+      ]
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "$HOME a  b\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a shell command where shells are not for it",
+   "shellCommands": false,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo hello"
+     },
+     "error": {
+      "code": -32603,
+      "message": "Could not start terminal command 'echo hello'."
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/wait_for_exit received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/output received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "pwd",
+      "args": []
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "/\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a program that is not there",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "no-such-program",
+      "args": [
+       "x"
+      ]
+     },
+     "error": {
+      "code": -32603,
+      "message": "Could not start terminal command 'no-such-program'."
+     }
+    }
+   ]
+  },
+  {
+   "name": "a shell command that is not there",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "no-such-program"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 127,
+      "signal": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "a folder that is not there",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true",
+      "cwd": "/no/such/folder"
+     },
+     "error": {
+      "code": -32603,
+      "message": "Could not start terminal command 'true'."
+     }
+    }
+   ]
+  },
+  {
+   "name": "an empty command",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": ""
+     },
+     "error": {
+      "code": -32603,
+      "message": "Could not start terminal command ''."
+     }
+    }
+   ]
+  },
+  {
+   "name": "its own folder",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "pwd",
+      "cwd": "/usr"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "/usr\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "errors beside the output",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo one; sleep 0.2; echo two >&2"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "one\ntwo\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a signal of its own",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "kill -9 $$"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": null,
+      "signal": "SIGKILL"
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": null,
+       "signal": "SIGKILL"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the variables of a thread",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf \"%s|\" \"$KEPT\" \"$OVER\" \"$T3_ACP_MCP_AUTHORIZATION\" \"$t3_Acp_Mcp_Endpoint\" \"$T3CODE_THREAD_ID\" \"$T3_ACP_MCP_NODE\""
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "kept|own|||thread|node of the thread|",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the variables of an unknown session",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "unknown",
+      "command": "printf \"%s|\" \"$KEPT\" \"$OVER\" \"$T3_ACP_MCP_AUTHORIZATION\" \"$t3_Acp_Mcp_Endpoint\" \"$T3CODE_THREAD_ID\" \"$T3_ACP_MCP_NODE\""
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "unknown",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "unknown",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "kept|base|||||",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "variables of the request",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf \"%s|\" \"$KEPT\" \"$OVER\" \"$T3_ACP_MCP_AUTHORIZATION\" \"$t3_Acp_Mcp_Endpoint\" \"$T3CODE_THREAD_ID\" \"$T3_ACP_MCP_NODE\"",
+      "env": [
+       {
+        "name": "OVER",
+        "value": "first"
+       },
+       {
+        "name": "OVER",
+        "value": "request"
+       },
+       {
+        "name": "T3CODE_THREAD_ID",
+        "value": "asked"
+       }
+      ]
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "kept|request|||asked|node of the thread|",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "all of the output",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf '0123456789'",
+      "outputByteLimit": 10
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "0123456789",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the end of the output",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf '0123456789'",
+      "outputByteLimit": 4
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "6789",
+      "truncated": true,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "no output",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf '0123456789'",
+      "outputByteLimit": 0
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "",
+      "truncated": true,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "cut in a character",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf 'a\\303\\251\\342\\202\\254z'",
+      "outputByteLimit": 3
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "z",
+      "truncated": true,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "cut at a character",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf 'a\\303\\251\\342\\202\\254z'",
+      "outputByteLimit": 4
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "€z",
+      "truncated": true,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "bytes that are no text",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf 'a\\377b\\342\\202c\\360\\237\\230'",
+      "outputByteLimit": 100
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "a�b�c�",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a byte order mark",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "printf '\\357\\273\\277text'",
+      "outputByteLimit": 100
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "﻿text",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a limit of nothing",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo x",
+      "outputByteLimit": null,
+      "env": null,
+      "cwd": null,
+      "args": null
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "x\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "ended by kill",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo ready; exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "until",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1",
+      "text": "ready"
+     },
+     "result": null
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "ready\n",
+      "truncated": false
+     }
+    },
+    {
+     "operation": "kill",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": null,
+      "signal": "SIGTERM"
+     }
+    },
+    {
+     "operation": "kill",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "ready\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": null,
+       "signal": "SIGTERM"
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/output received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/wait_for_exit received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "kill",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/kill received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/release received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": "ready\n"
+    },
+    {
+     "operation": "line",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": "echo ready; exec sleep 100"
+    }
+   ]
+  },
+  {
+   "name": "a command that answers kill",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec 2>/dev/null; trap 'echo bye; exit 7' TERM; echo ready; while :; do sleep 0.1; done"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "until",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1",
+      "text": "ready"
+     },
+     "result": null
+    },
+    {
+     "operation": "kill",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 7,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "ready\nbye\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 7,
+       "signal": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "something left in the background",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "sleep 100 & echo done"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "done\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    }
+   ]
+  },
+  {
+   "name": "a terminal of another session",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo",
+      "args": [
+       "mine"
+      ]
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "other",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/output received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "other",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/wait_for_exit received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "kill",
+     "params": {
+      "sessionId": "other",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/kill received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "other",
+      "terminalId": "t3-term-1"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/release received an unknown terminal ID 't3-term-1'."
+     }
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "other",
+      "terminalId": "t3-term-1"
+     },
+     "result": null
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": "mine\n"
+    },
+    {
+     "operation": "line",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": "echo mine"
+    }
+   ]
+  },
+  {
+   "name": "too many at once",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-2"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-3"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-4"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-5"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-6"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-7"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-8"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-9"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-10"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-11"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-12"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-13"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-14"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-15"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-16"
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/create exceeded the limit of 16 concurrent terminals."
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "exec sleep 100"
+     },
+     "result": {
+      "terminalId": "t3-term-17"
+     }
+    }
+   ]
+  },
+  {
+   "name": "too many unreleased",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-2"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-2"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-3"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-3"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-4"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-4"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-5"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-5"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-6"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-6"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-7"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-7"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-8"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-8"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-9"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-9"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-10"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-10"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-11"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-11"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-12"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-12"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-13"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-13"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-14"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-14"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-15"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-15"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-16"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-16"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-17"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-17"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-18"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-18"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-19"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-19"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-20"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-20"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-21"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-21"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-22"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-22"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-23"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-23"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-24"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-24"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-25"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-25"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-26"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-26"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-27"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-27"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-28"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-28"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-29"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-29"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-30"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-30"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-31"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-31"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-32"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-32"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-33"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-33"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-34"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-34"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-35"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-35"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-36"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-36"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-37"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-37"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-38"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-38"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-39"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-39"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-40"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-40"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-41"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-41"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-42"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-42"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-43"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-43"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-44"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-44"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-45"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-45"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-46"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-46"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-47"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-47"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-48"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-48"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-49"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-49"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-50"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-50"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-51"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-51"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-52"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-52"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-53"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-53"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-54"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-54"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-55"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-55"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-56"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-56"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-57"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-57"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-58"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-58"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-59"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-59"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-60"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-60"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-61"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-61"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-62"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-62"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-63"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-63"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-64"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-64"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "error": {
+      "code": -32603,
+      "message": "ACP terminal/create exceeded the limit of 64 unreleased terminals."
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "true"
+     },
+     "result": {
+      "terminalId": "t3-term-65"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the outputs that are kept",
+   "shellCommands": true,
+   "steps": [
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 1"
+     },
+     "result": {
+      "terminalId": "t3-term-1"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {
+      "output": "1\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 2"
+     },
+     "result": {
+      "terminalId": "t3-term-2"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-2"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-2"
+     },
+     "result": {
+      "output": "2\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-2"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 3"
+     },
+     "result": {
+      "terminalId": "t3-term-3"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-3"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-3"
+     },
+     "result": {
+      "output": "3\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-3"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 4"
+     },
+     "result": {
+      "terminalId": "t3-term-4"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-4"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-4"
+     },
+     "result": {
+      "output": "4\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-4"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 5"
+     },
+     "result": {
+      "terminalId": "t3-term-5"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-5"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-5"
+     },
+     "result": {
+      "output": "5\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-5"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 6"
+     },
+     "result": {
+      "terminalId": "t3-term-6"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-6"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-6"
+     },
+     "result": {
+      "output": "6\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-6"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 7"
+     },
+     "result": {
+      "terminalId": "t3-term-7"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-7"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-7"
+     },
+     "result": {
+      "output": "7\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-7"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 8"
+     },
+     "result": {
+      "terminalId": "t3-term-8"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-8"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-8"
+     },
+     "result": {
+      "output": "8\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-8"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 9"
+     },
+     "result": {
+      "terminalId": "t3-term-9"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-9"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-9"
+     },
+     "result": {
+      "output": "9\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-9"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 10"
+     },
+     "result": {
+      "terminalId": "t3-term-10"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-10"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-10"
+     },
+     "result": {
+      "output": "10\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-10"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 11"
+     },
+     "result": {
+      "terminalId": "t3-term-11"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-11"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-11"
+     },
+     "result": {
+      "output": "11\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-11"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 12"
+     },
+     "result": {
+      "terminalId": "t3-term-12"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-12"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-12"
+     },
+     "result": {
+      "output": "12\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-12"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 13"
+     },
+     "result": {
+      "terminalId": "t3-term-13"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-13"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-13"
+     },
+     "result": {
+      "output": "13\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-13"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 14"
+     },
+     "result": {
+      "terminalId": "t3-term-14"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-14"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-14"
+     },
+     "result": {
+      "output": "14\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-14"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 15"
+     },
+     "result": {
+      "terminalId": "t3-term-15"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-15"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-15"
+     },
+     "result": {
+      "output": "15\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-15"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 16"
+     },
+     "result": {
+      "terminalId": "t3-term-16"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-16"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-16"
+     },
+     "result": {
+      "output": "16\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-16"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 17"
+     },
+     "result": {
+      "terminalId": "t3-term-17"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-17"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-17"
+     },
+     "result": {
+      "output": "17\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-17"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 18"
+     },
+     "result": {
+      "terminalId": "t3-term-18"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-18"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-18"
+     },
+     "result": {
+      "output": "18\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-18"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 19"
+     },
+     "result": {
+      "terminalId": "t3-term-19"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-19"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-19"
+     },
+     "result": {
+      "output": "19\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-19"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 20"
+     },
+     "result": {
+      "terminalId": "t3-term-20"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-20"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-20"
+     },
+     "result": {
+      "output": "20\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-20"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 21"
+     },
+     "result": {
+      "terminalId": "t3-term-21"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-21"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-21"
+     },
+     "result": {
+      "output": "21\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-21"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 22"
+     },
+     "result": {
+      "terminalId": "t3-term-22"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-22"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-22"
+     },
+     "result": {
+      "output": "22\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-22"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 23"
+     },
+     "result": {
+      "terminalId": "t3-term-23"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-23"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-23"
+     },
+     "result": {
+      "output": "23\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-23"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 24"
+     },
+     "result": {
+      "terminalId": "t3-term-24"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-24"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-24"
+     },
+     "result": {
+      "output": "24\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-24"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 25"
+     },
+     "result": {
+      "terminalId": "t3-term-25"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-25"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-25"
+     },
+     "result": {
+      "output": "25\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-25"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 26"
+     },
+     "result": {
+      "terminalId": "t3-term-26"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-26"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-26"
+     },
+     "result": {
+      "output": "26\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-26"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 27"
+     },
+     "result": {
+      "terminalId": "t3-term-27"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-27"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-27"
+     },
+     "result": {
+      "output": "27\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-27"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 28"
+     },
+     "result": {
+      "terminalId": "t3-term-28"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-28"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-28"
+     },
+     "result": {
+      "output": "28\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-28"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 29"
+     },
+     "result": {
+      "terminalId": "t3-term-29"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-29"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-29"
+     },
+     "result": {
+      "output": "29\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-29"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 30"
+     },
+     "result": {
+      "terminalId": "t3-term-30"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-30"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-30"
+     },
+     "result": {
+      "output": "30\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-30"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 31"
+     },
+     "result": {
+      "terminalId": "t3-term-31"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-31"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-31"
+     },
+     "result": {
+      "output": "31\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-31"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 32"
+     },
+     "result": {
+      "terminalId": "t3-term-32"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-32"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-32"
+     },
+     "result": {
+      "output": "32\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-32"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 33"
+     },
+     "result": {
+      "terminalId": "t3-term-33"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-33"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-33"
+     },
+     "result": {
+      "output": "33\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-33"
+     },
+     "result": {}
+    },
+    {
+     "operation": "create",
+     "params": {
+      "sessionId": "known",
+      "command": "echo 34"
+     },
+     "result": {
+      "terminalId": "t3-term-34"
+     }
+    },
+    {
+     "operation": "wait_for_exit",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-34"
+     },
+     "result": {
+      "exitCode": 0,
+      "signal": null
+     }
+    },
+    {
+     "operation": "output",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-34"
+     },
+     "result": {
+      "output": "34\n",
+      "truncated": false,
+      "exitStatus": {
+       "exitCode": 0,
+       "signal": null
+      }
+     }
+    },
+    {
+     "operation": "release",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-34"
+     },
+     "result": {}
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-1"
+     },
+     "result": null
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-2"
+     },
+     "result": null
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-3"
+     },
+     "result": "3\n"
+    },
+    {
+     "operation": "snapshot",
+     "params": {
+      "sessionId": "known",
+      "terminalId": "t3-term-34"
+     },
+     "result": "34\n"
+    }
+   ]
+  }
+ ]
+}

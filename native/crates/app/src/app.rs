@@ -34,8 +34,10 @@ pub mod companions;
 pub mod conversation;
 pub mod details_card;
 mod device;
+pub mod device_settings;
 pub mod devices;
 pub mod devices_fold;
+pub mod devices_rename;
 pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
@@ -92,10 +94,12 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_lines;
 pub mod pull_review;
+pub(crate) mod pull_sharing;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -121,6 +125,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod snapshot;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -144,6 +149,7 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_many;
 pub mod usage_rest;
 pub mod viewer;
 mod waking;
@@ -218,9 +224,15 @@ pub struct App {
     clock: fn() -> Millis,
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
+    /// Movies ended with their server's screen, to be said.
+    recorded: Vec<browser_record::Ended>,
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// How this system takes a SnapShot; none where it cannot.
+    pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
+    /// A capture is under way.
+    pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
     pub local_env: local_env::State,
@@ -273,6 +285,8 @@ pub struct App {
     pub(crate) dragging: drag::State,
     /// Projects being added to another machine, which spans two servers.
     pub second: second_machine::State,
+    /// Pull request calls held back for the router, and what it has learned.
+    pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     spread: spread::State,
     pub ssh: ssh::State,
@@ -328,6 +342,7 @@ pub struct Main {
     panes: Panes,
     pub field: Field,
     pub(crate) spread: spread::Machine,
+    pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
     pub view: View,
     /// What the sidebar looks for.
@@ -396,6 +411,7 @@ pub struct Main {
     pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
+    pub pull_branch: pull_branch::State,
     pub pull_edit: pull_edit::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
@@ -461,6 +477,7 @@ pub struct Main {
     pub tools: tools::State,
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
+    pub device_settings: device_settings::State,
     pub upkeep: upkeep::State,
     pub resume: resume::State,
     access_extras: access_extras::State,
@@ -602,6 +619,8 @@ impl App {
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            snapshots: None,
+            capturing: std::sync::Arc::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),
@@ -618,12 +637,14 @@ impl App {
             clock,
             window_frame: window_frame::State::new(&store),
             parting: None,
+            recorded: Vec::new(),
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
             updater: updater::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
+            sharing: pull_sharing::State::new(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -744,6 +765,7 @@ impl App {
         match opened {
             Ok(session) => self.show_machine(session, tx),
             Err(unopened) => {
+                self.end_recordings();
                 self.machines.current = None;
                 self.screen = Screen::Pairing(Box::new(Pairing {
                     phase: Phase::Unopened {
@@ -761,6 +783,7 @@ impl App {
     /// `restore` is false where a screen of this server goes over to the new one: what it holds
     /// is all that the files say.
     fn enter(&mut self, session: Session, restore: bool) {
+        self.end_recordings();
         self.machines.current = Some(session.environment_id.clone());
         self.screen = match self.connected(session, restore) {
             Ok(main) => Screen::Main(main),
@@ -788,6 +811,8 @@ impl App {
             }
         })?;
         let mut main = Main::new(Server::Live(client));
+        main.sharing.on = self.sharing_on();
+        main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);
@@ -1051,6 +1076,7 @@ impl App {
 /// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
+    app.end_recordings();
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.commit_typed();
@@ -1107,6 +1133,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
+        main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
     }
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
@@ -1121,6 +1148,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= crate::sign_in_view::open_waiting(app, tx);
     changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
+    let now = app.time();
+    changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
@@ -1157,6 +1186,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_recordings(now);
     }
     changed |= app.follow_drops();
+    changed |= app.say_recordings();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
@@ -1278,6 +1308,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
+    changed |= app.step_sharing();
     if let Some(due) = app.adding_due() {
         tx.wake_at_unix_key(second_machine::WAKE, due);
     }
@@ -1317,6 +1348,7 @@ impl Main {
             panes: Panes::default(),
             field: Field::default(),
             spread: spread::Machine::default(),
+            sharing: pull_sharing::Held::default(),
             server,
             origin: String::new(),
             closing: None,
@@ -1375,6 +1407,7 @@ impl Main {
             pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
+            pull_branch: pull_branch::State::default(),
             pull_edit: pull_edit::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
@@ -1437,6 +1470,7 @@ impl Main {
             tools: tools::State::default(),
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
+            device_settings: device_settings::State::default(),
             upkeep: upkeep::State::default(),
             resume: resume::State::default(),
             access_extras: access_extras::State::default(),
@@ -1582,6 +1616,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.device_settings_reconnected();
             self.handoff.connections += 1;
         }
         self.report_browser_settings();
@@ -1629,6 +1664,7 @@ impl Main {
         self.sync_details_card();
         self.follow_repositories();
         self.sync_devices();
+        self.sync_device_settings();
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
