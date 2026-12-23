@@ -56,8 +56,8 @@ What `native/` does with a thread. The layout of the workspace is in
   something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
-- Rune reads only text from the clipboard, so a pasted picture is read with
-  `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
+- The key that pastes a picture reads it with `arboard`, before the field reads
+  the clipboard (its text, HTML and picture). On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
@@ -164,8 +164,8 @@ list or a quote are dropped; the chip of a pasted key takes no press.
 A file link named by its file, and `$name` of a skill the thread's provider has,
 are chips (`client/src/sent/mentions.rs`); the words stay as typed otherwise. A
 file chip wears the file's sign and opens it; a skill chip shows what the skill is
-for. A message with a `$` asks for the folder's skills. Unlike the web app, two
-files of one name are not told apart by their folders.
+for. A message with a `$` asks for the folder's skills. Two files of one name in a
+message are told apart by their folders (`file_link::parent_suffixes`).
 
 ## The terminal
 
@@ -573,6 +573,9 @@ task).
   loses it, as a reload of the web app does. Undo refuses where something new
   was written since, and offers it again. No second store: `begun` (the order)
   is the one new field of `client/src/unsent.rs`.
+  A kept one comes back before there is a connection: what it asks the server
+  (the folder's branches and repositories) waits for one, and is asked then
+  (`Main::follow_drafts`), as the web app's queries wait.
   As in the web app, discarding a thread's draft again drops its older offer,
   also one that was refused for new content: making room loses what it held.
   As there, another server does not show the offer, which runs out meanwhile.
@@ -897,8 +900,10 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   request's `checks` and changed files, where a silent gap would mislead.
 - `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
   that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
-- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
-  never show `text` itself for a call of this area.
+- 97 of the contract's error classes carry no `message` on the wire: upstream's classes make it of their fields.
+  `client/src/refusals.rs` has those sentences, and `Refusal::text` is made of them where the answer comes in
+  (`rpc.rs said`). Only what `refusals::read` names stays JSON there, because the app reads its fields: show it with
+  `commits::refusal_words` or the words of its page. `tests/upstream/refusals.mjs` records what upstream says.
 
 ## The pull requests page and its page of one (rows 62, 63)
 
@@ -1132,6 +1137,16 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- A paste keeps the addresses of the links in the clipboard's HTML,
+  `[words](url)`, when the HTML and the plain text say the same words
+  (`client/src/pasted_links.rs`, compared with the web app's code by
+  `tests/upstream/pasted_links.mjs`). Only `http`, `https` and `mailto`; not in
+  code, not as the answer to a question, not with Ctrl or ⌘ with Shift and V. A
+  picture goes with the words, or instead of them, as the HTML says. Different:
+  our own HTML reader knows the common character references only, and a page it
+  cannot read to the end keeps its plain text; which `$` of a link's words gets a
+  backslash follows the table copy's simpler rule. Not done: files on the
+  clipboard are not attached. Nobody has pasted from a real browser.
 - Return (with Shift where Return sends) goes on with a list, a checkbox or a
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
@@ -3435,6 +3450,17 @@ changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titl
 read again on the next connection. Sent before the folder of a project of several was read, the new
 worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
 `worktreeLaunchWithoutBaseRef`).
+
+## Workflow runs on an issue and a pull request, a widget's line, old threads brought over
+
+- `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
+  page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
+  upstream's phone app only.
+- `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app
+  says it of its primary server; here each server's notice is on that server's screen.
+
+Tried with the scripted server only.
 
 ## The subagents in the card's "Lineage"
 

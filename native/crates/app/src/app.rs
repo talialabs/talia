@@ -115,6 +115,7 @@ pub mod read_aloud;
 pub mod recent;
 pub mod releases;
 pub mod restore;
+pub mod restoring;
 pub mod resume;
 pub mod review;
 pub mod rewind;
@@ -166,6 +167,7 @@ pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
+pub mod webhook;
 pub mod window_frame;
 pub mod workflows;
 pub mod writing;
@@ -500,6 +502,7 @@ pub struct Main {
     pub upkeep: upkeep::State,
     pub resume: resume::State,
     access_extras: access_extras::State,
+    restoring: restoring::State,
 }
 
 /// What was done on an approval card.
@@ -868,6 +871,7 @@ impl App {
         main.load_outbox(&self.store, &environment_id, self.clock);
         main.watch_config();
         main.watch_clones();
+        main.watch_restoring();
         main.window_is(!self.away, self.time());
         Ok(Box::new(main))
     }
@@ -1429,6 +1433,7 @@ impl Main {
             pasted: pasted::State::default(),
             usage: usage::State::default(),
             viewer: viewer::State::default(),
+            restoring: restoring::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
