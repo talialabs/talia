@@ -5,12 +5,16 @@ use std::path::Path;
 
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
+use talia_store::StateDir;
 
-use crate::error::{Result, file};
+use crate::error::{Error, Result, file};
 
 /// Moves `staging` to `state`, and what is there now to `backup`.
 pub(crate) fn put(staging: &Path, state: &Path, backup: Option<&Path>) -> Result<()> {
     let put = |error| file("put in place", state)(error);
+    if !StateDir::new(staging).database().is_file() {
+        return Err(Error::NoDatabase(staging.to_owned()));
+    }
     let Some(backup) = backup else {
         return fs::rename(staging, state).map_err(put);
     };
@@ -38,6 +42,16 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_folder_without_a_database_is_not_put_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let [new, state] = ["new", "state"].map(|name| dir.path().join(name));
+        fs::create_dir(&new).unwrap();
+        let refused = put(&new, &state, None);
+        assert!(matches!(refused, Err(Error::NoDatabase(_))), "{refused:?}");
+        assert!(!state.exists());
+    }
+
     /// Killed at any moment, the import leaves either the old data there or the
     /// new. Often enough that a gap between two steps would be seen.
     #[test]
@@ -45,8 +59,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let [new, state, old] = ["new", "state", "old"].map(|name| dir.path().join(name));
         fs::create_dir(&new).unwrap();
+        fs::write(StateDir::new(&new).database(), "").unwrap();
         fs::create_dir(&state).unwrap();
         fs::write(state.join("mine"), "").unwrap();
+        // What was there is put in place too, further down.
+        fs::write(StateDir::new(&state).database(), "").unwrap();
         let done = AtomicBool::new(false);
         let missing = std::thread::scope(|scope| {
             let watching = scope.spawn(|| {

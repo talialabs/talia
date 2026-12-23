@@ -72,6 +72,7 @@ async fn read(shared: Arc<Shared>, mut events: Events) {
             next = events.next() => match next {
                 Some(Ok(event)) => {
                     broken = 0;
+                    shared.client.heard(&event);
                     shared.take(&event).await;
                 }
                 // The connection broke: opened again, as the SDK does.
