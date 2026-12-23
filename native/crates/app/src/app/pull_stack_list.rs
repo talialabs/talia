@@ -120,7 +120,7 @@ impl Main {
                 Ok(value) => {
                     Stack::read(value).map_or(Heard::Alone, |stack| Heard::Read(stack, now))
                 }
-                Err(refusal) => Heard::Failed(refusal_words(&refusal)),
+                Err(refusal) => Heard::Failed(refusal_words(refusal)),
             };
         });
     }

@@ -244,13 +244,17 @@ fn member(look: &Look, main: &Main, workflow: &Workflow, member: &Member, now: M
     };
     let key = format!("thread-workflow-agent-{}-{}", workflow.id, member.index);
     match member.child_thread.clone() {
-        Some(child) => pressed(
-            line,
-            look,
-            key,
-            format!("Open {} chat", member.label),
-            move |main| main.open_related(&child),
-        ),
+        Some(child) => {
+            let menu = crate::small_menu_view::side(&child);
+            let line = pressed(
+                line,
+                look,
+                key,
+                format!("Open {} chat", member.label),
+                move |main| main.open_related(&child),
+            );
+            line.on_secondary_press(menu)
+        }
         None => line.key(key).label(member.label.clone()),
     }
 }

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use rune::Waker;
 use talia_native_client::Action;
 use talia_native_client::read_aloud::{
-    Ask, Catalog, Heard, Provider, Recording, SERVED_PIECE, SYSTEM_PIECE, Settings, pieces, speech,
+    Ask, Catalog, Heard, Provider, Recording, SERVED_PIECE, SYSTEM_PIECE, Settings, pieces, spoken,
 };
 
 use super::notices::Notice;
@@ -19,6 +19,10 @@ use crate::speaker::{Playing, Speaker};
 /// than the server takes: the first words come soon.
 const FETCHED_PIECE: usize = 2_000;
 const _: () = assert!(FETCHED_PIECE <= SERVED_PIECE);
+
+/// The reading that is a voice being tried in the settings: of no thread, under this name.
+const PREVIEW: &str = "read-aloud-preview";
+const SAMPLE: &str = "This is talia. Your agent’s response is ready to read aloud.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -38,6 +42,8 @@ pub struct State {
     /// A hosted provider waits for the user's word on the settings page.
     confirming: Option<Provider>,
     reading: Option<Reading>,
+    /// Why the voice could not be tried, said beside its button.
+    preview_error: Option<String>,
     next: u64,
 }
 
@@ -206,7 +212,12 @@ impl Main {
                 &settings.voice,
                 settings.skip_code_blocks,
             );
-        if other {
+        // A tried voice stops at any change: what is heard would not be what is chosen.
+        let changed = old != *settings;
+        if changed {
+            self.read_aloud.preview_error = None;
+        }
+        if other || changed && self.previewing() {
             self.stop_reading();
         } else if old.speed.to_bits() != settings.speed.to_bits() {
             self.change_speed();
@@ -258,6 +269,34 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        // What the answer shows typeset is said in words.
+        let typeset = self.device().value("mathRenderingEnabled") == true;
+        self.start_reading(thread, item, markdown, typeset);
+    }
+
+    /// A voice is being tried in the settings.
+    #[must_use]
+    pub fn previewing(&self) -> bool {
+        let reading = self.read_aloud.reading.as_ref();
+        reading.is_some_and(|reading| reading.item == PREVIEW)
+    }
+
+    #[must_use]
+    pub fn preview_error(&self) -> Option<&str> {
+        self.read_aloud.preview_error.as_deref()
+    }
+
+    /// The button that tries the chosen voice with a sentence, or stops it.
+    pub fn press_preview(&mut self) {
+        self.read_aloud.preview_error = None;
+        if self.previewing() {
+            self.stop_reading();
+        } else if self.reads_aloud() {
+            self.start_reading(String::new(), PREVIEW, SAMPLE, false);
+        }
+    }
+
+    fn start_reading(&mut self, thread: String, item: &str, markdown: &str, typeset: bool) {
         self.stop_reading();
         let settings = &self.read_aloud.settings;
         let limit = if settings.provider.served() {
@@ -265,7 +304,8 @@ impl Main {
         } else {
             SYSTEM_PIECE
         };
-        let pieces = pieces(&speech(markdown, settings.skip_code_blocks), limit);
+        let words = spoken(markdown, settings.skip_code_blocks, typeset);
+        let pieces = pieces(&words, limit);
         if pieces.is_empty() {
             return;
         }
@@ -318,8 +358,13 @@ impl Main {
     }
 
     fn reading_failed(&mut self, why: &str) {
+        let preview = self.previewing();
         self.stop_reading();
-        self.notify(Notice::error(format!("Could not read aloud: {why}")));
+        if preview {
+            self.read_aloud.preview_error = Some(why.to_owned());
+        } else {
+            self.notify(Notice::error(format!("Could not read aloud: {why}")));
+        }
     }
 
     /// Plays the piece that is due when it is there, and asks for what is wanted next.
@@ -432,9 +477,13 @@ impl Main {
         let Some(reading) = &self.read_aloud.reading else {
             return false;
         };
-        let unseen = self.settings_page().is_some()
-            || self.covers_panes()
-            || self.pane_of(&reading.thread).is_none();
+        let unseen = if reading.item == PREVIEW {
+            self.settings_page() != Some(super::settings::Page::Voice)
+        } else {
+            self.settings_page().is_some()
+                || self.covers_panes()
+                || self.pane_of(&reading.thread).is_none()
+        };
         if unseen {
             self.stop_reading();
             return true;

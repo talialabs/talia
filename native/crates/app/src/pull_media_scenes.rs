@@ -1,16 +1,18 @@
 //! Made-up states of a pull request's page with pictures in it, for pictures and tests.
 
 use serde_json::{Value, json};
+use talia_native_client::Machine;
 
 use crate::app::pull_code::Tab;
 use crate::app::pull_media::Key;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Screen};
 use crate::{issues_scenes, pull_code_scenes, pulls_scenes, scenes, viewer_scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-media", |app| pictured(app, false)),
     ("pull-media-dark", |app| pictured(app, true)),
     ("pull-media-coming", |app| open(app, false)),
+    ("pull-media-two-servers", beside),
 ];
 
 /// The commit the branch stands at.
@@ -125,4 +127,31 @@ pub fn pictured(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         want(main);
     }
+}
+
+fn known(id: &str, label: &str) -> Machine {
+    Machine {
+        environment_id: id.to_owned(),
+        label: label.to_owned(),
+        origin: format!("https://{id}.example.test"),
+        current: id == "env-desk",
+    }
+}
+
+/// Two servers side by side, each on a pull request with its pictures; "Desk" has the keyboard.
+fn beside(app: &mut App) {
+    pictured(app, false);
+    let screen = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
+    let Screen::Main(mut tower) = screen else {
+        return;
+    };
+    tower.environment = "Tower".into();
+    pictured(app, false);
+    if let Some(main) = app.main_mut() {
+        main.environment = "Desk".into();
+    }
+    app.machines.known = vec![known("env-desk", "Desk"), known("env-tower", "Tower")];
+    app.machines.current = Some("env-desk".to_owned());
+    app.machines.hold_screen("env-tower", tower);
+    app.lay_out_scripted(&["env-desk", "env-tower"]);
 }

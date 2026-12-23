@@ -7,14 +7,15 @@ use serde_json::{Value, json};
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{Author, Failure, Sender};
-use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ToolKind};
 use talia_native_client::{Action, Event};
 
 use crate::app::{App, Server};
-use crate::scenes::{NOW, answer, answer_call, item, show, thread_of};
+use crate::scenes::{NOW, answer, answer_call, item, show, thread_of, tool};
 
 fn sent(id: &str, run: &str, words: &str, author: Author, context: Value) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: words.into(),
         attachments: Vec::new(),
         context,
@@ -187,6 +188,56 @@ pub(crate) fn running(app: &mut App, dark: bool) {
     show(app, dark, thread);
 }
 
+/// A turn at work that messages were sent into: two read, one the agent has not come to.
+pub(crate) fn steer(app: &mut App, dark: bool) {
+    let steered = |id: &str, words: &str, author, how, status| {
+        let mut item = sent(id, "r1", words, author, Value::Null);
+        let held = Arc::make_mut(&mut item);
+        held.status = status;
+        if let Kind::User { steer, .. } = &mut held.kind {
+            *steer = Some(how);
+        }
+        item
+    };
+    let drawing = tool(ToolKind::Command, "Ran command", "scripts/draw-buoys north");
+    let items = vec![
+        sent("ask", "r1", "Draw the buoys.", Author::You, Value::Null),
+        answer("first", "r1", "The north bank first."),
+        steered(
+            "land",
+            "Keep them off the land.",
+            Author::You,
+            Steer::Sent,
+            Status::Done,
+        ),
+        steered(
+            "wreck",
+            "And mark the wreck.",
+            Author::You,
+            Steer::Promoted,
+            Status::Done,
+        ),
+        answer("second", "r1", "Both noted."),
+        steered(
+            "guest",
+            "Can the horn start a minute earlier?",
+            Author::Guest("Ada".into()),
+            Steer::Sent,
+            Status::Done,
+        ),
+        item("drawing", "r1", Status::Running, Kind::Tool(drawing)),
+        steered(
+            "numbers",
+            "Number them too.",
+            Author::You,
+            Steer::Sent,
+            Status::Running,
+        ),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Running)]);
+    show(app, dark, thread);
+}
+
 /// Messages of others than the user here.
 pub(crate) fn senders(app: &mut App, dark: bool) {
     let agent = Author::Agent(Sender {
@@ -252,6 +303,22 @@ pub(crate) fn senders(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.toggle("agent");
     }
+}
+
+/// Two messages by which the fold goes by height and not by typed lines: twelve headings, which are
+/// tall, and one line of 1100 letters, which is not.
+pub(crate) fn tall(app: &mut App, dark: bool) {
+    let headings = (1..=12)
+        .map(|buoy| format!("# Buoy {buoy}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let line = "Check the lamp against the chart. ".repeat(32);
+    let items = vec![
+        sent("headings", "r1", &headings, Author::You, Value::Null),
+        sent("one-line", "r1", line.trim(), Author::You, Value::Null),
+    ];
+    let runs = [("r1", RunStatus::Completed)];
+    show(app, dark, thread_of(items, &runs));
 }
 
 /// A message with more files than are shown at once, and one that only names one in its words.

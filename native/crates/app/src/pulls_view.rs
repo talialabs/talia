@@ -20,6 +20,7 @@ use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
 use crate::saved_views_view;
+use crate::small_menu_view::pull_number;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
@@ -814,6 +815,15 @@ pub(crate) fn status(look: &Look, one: &Entry) -> Vec<El> {
     parts
 }
 
+/// A row's number.
+fn number(look: &Look, one: &Entry) -> El {
+    let words = text(format!("#{}", one.number))
+        .key(format!("pull-number:{}", one.key()))
+        .font(TINY)
+        .color(look.muted);
+    pull_number(words, one.number, &one.url, &one.provider)
+}
+
 fn line(look: &Look, main: &Main, one: &Entry, now: i64, wide: f32, rail: Option<El>) -> El {
     let (glyph, color, words) = sign(look, one);
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
@@ -830,7 +840,7 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, wide: f32, rail: Option
                 .truncate()
                 .min_w(0.0),
         )
-        .child(small(format!("#{}", one.number)))
+        .child(number(look, one))
         .child(col().grow(1.0))
         .children(match rail {
             None => crate::pull_stack_list_view::badge(look, main, one),
