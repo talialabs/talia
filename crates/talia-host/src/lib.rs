@@ -3,6 +3,7 @@
 mod agent_mcp;
 mod export;
 mod keep_awake;
+mod limits;
 mod load;
 mod mounts;
 mod pressure;
