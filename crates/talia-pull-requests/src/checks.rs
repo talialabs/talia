@@ -5,6 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::activity::actor;
+use crate::answers::About;
 use crate::detail::{Observed, ref_key, trimmed};
 use crate::github::{Context, GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
@@ -69,7 +70,7 @@ impl Listing {
         let found = found.map_err(failed("checks"))?;
         let observed = self.observed(&repository, number, &found, false).await;
         let checks = wire_checks(observed.map_err(failed("checks"))?, at);
-        self.hold(key, checks.clone());
+        self.hold_about(key, About::of(&repository, number), checks.clone());
         Ok(checks)
     }
 
@@ -85,7 +86,7 @@ impl Listing {
                 checks.insert(field.to_owned(), value.clone());
             }
         }
-        self.hold(key, Value::Object(checks));
+        self.hold_about(key, About::of(repository, number), Value::Object(checks));
     }
 
     /// Upstream's `pullRequests.preview`, or its error.
@@ -150,7 +151,7 @@ impl Listing {
             "isDraft": pr["isDraft"],
             "createdAt": pr["createdAt"],
         });
-        self.hold(key, preview.clone());
+        self.hold_about(key, About::of(&repository, number), preview.clone());
         Ok(preview)
     }
 }
