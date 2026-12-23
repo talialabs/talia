@@ -1,7 +1,10 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
 //! with its own field (`SideThreadPane`).
 
-use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
+use rune::{
+    Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, ScrollSpec, Shadow, Tx, col, el,
+    icon, memo, row, text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::timeline::Row;
@@ -10,7 +13,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, thread};
+use crate::{attachments, composer, icons, thread};
 
 mod ask;
 
@@ -137,6 +140,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         .child(context(look, main))
         .child(read)
         .children(ask::card(look, main, thread))
+        .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         .child(field(look, main, chat, thread))
 }
 
@@ -335,6 +339,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
     let typed = thread.to_owned();
+    let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label("Side chat message")
         .placeholder("Ask anything...")
@@ -350,6 +355,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 None => &mut app.nowhere,
             },
             Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            composer::paste(app, event, &pasted)
         })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -377,15 +385,52 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.attach_files_to(&dropped, paths);
+            }
+        })
         .child(col().grow(1.0).min_w(0.0).child(input))
+        .child(attach(look, thread))
         .child(button)
+}
+
+fn attach(look: &Look, thread: &str) -> El {
+    let thread = thread.to_owned();
+    el().key("side-attach")
+        .role("button")
+        .focusable(true)
+        .label("Attach files")
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .child(icon(&icons::ATTACH, 16.0).color(look.muted))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let asked_from = app.place();
+            let pane = app.main().map(Main::pane);
+            let thread = thread.clone();
+            let options = FileDialogOptions::default();
+            tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+                    return;
+                };
+                // The files were chosen for the side chat the button was pressed on.
+                if app.place() == asked_from
+                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                {
+                    main.attach_files_to(&thread, &paths);
+                }
+                app.leave_pane(entered);
+            });
+        })
 }
 
 /// Send, or stop while something runs and nothing is written.
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let written = !chat.field.text.trim().is_empty();
+    let attached = !main.pictures_of(thread).is_empty() || !main.files_of(thread).is_empty();
+    let written = !chat.field.text.trim().is_empty() || attached;
     let stops = !written && main.side_running(thread);
-    let open = !main.side_deleting(thread);
+    let open = !main.side_deleting(thread) && main.files_ready_of(thread);
     let can =
         stops || open && written && matches!(main.view.connection, Connection::Connected { .. });
     let (key, name, sign) = if stops {

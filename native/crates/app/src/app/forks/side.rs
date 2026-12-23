@@ -353,7 +353,9 @@ impl Main {
             return;
         };
         let text = written(&chat.field).trim().to_owned();
-        if text.is_empty() {
+        let attached = !self.pictures_of(thread).is_empty() || !self.files_of(thread).is_empty();
+        // A message waits until the server has its files.
+        if text.is_empty() && !attached || !self.files_ready_of(thread) {
             return;
         }
         if side::parse(&text).is_some() {
@@ -361,6 +363,9 @@ impl Main {
                 Some("Side chat not started. Side chats cannot start side chats.".to_owned());
             return;
         }
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
         chat.field.replace_text(String::new());
         chat.wrote = true;
         let waiting: Vec<String> = (self.side_items(thread))
@@ -381,6 +386,8 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
+            pictures: self.field.take(thread),
+            files: self.take_files(thread),
             model,
             access,
             ..Outgoing::default()
