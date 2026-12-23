@@ -46,17 +46,25 @@ impl Main {
     #[must_use]
     pub fn rules_locked(&self) -> Option<String> {
         self.hosts_managed("github.hosts").or_else(|| {
-            let unread = self
-                .trackers
-                .unread
-                .then_some("Reading the settings again…");
+            let unread = self.trackers.unread.then_some(if self.trackers.unreadable {
+                "The settings could not be read."
+            } else {
+                "Reading the settings again…"
+            });
             self.locked(false).or(unread).map(str::to_owned)
         })
     }
 
+    /// Whether asking for the settings was refused, so that only another asking helps.
+    #[must_use]
+    pub fn settings_unreadable(&self) -> bool {
+        self.trackers.unread && self.trackers.unreadable
+    }
+
     /// Asks for the settings as they are now: what is here may miss a change.
-    pub(super) fn read_settings_again(&mut self) {
+    pub(crate) fn read_settings_again(&mut self) {
         self.trackers.unread = true;
+        self.trackers.unreadable = false;
         self.trackers.serial += 1;
         let number = self.trackers.serial;
         self.trackers.reading = number;
@@ -65,11 +73,12 @@ impl Main {
             if main.trackers.reading != number {
                 return;
             }
-            if let Ok(settings) = answer
-                && settings.is_object()
-            {
-                main.trackers.unread = false;
-                main.settings_saved(settings);
+            match answer {
+                Ok(settings) if settings.is_object() => {
+                    main.trackers.unread = false;
+                    main.settings_saved(settings);
+                }
+                _ => main.trackers.unreadable = true,
             }
         });
     }

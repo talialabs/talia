@@ -1,6 +1,10 @@
 //! A thread as rows: what a turn did is folded away once the turn is over, as in upstream's
 //! `MessagesTimeline.logic.ts`.
 
+mod times;
+
+pub use times::{Stamp, Stamps};
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -361,6 +365,7 @@ pub fn rows_shown(
         .runs
         .iter()
         .rfind(|run| run.status != RunStatus::Held);
+    let turns = times::Turns::of(thread);
     // A segment is what follows one message of the user within one turn.
     let mut items = &shown[..];
     while let Some(first) = items.first() {
@@ -386,17 +391,24 @@ pub fn rows_shown(
         let run = first.run.as_ref();
         let run = run.and_then(|id| thread.runs.iter().rfind(|run| run.id == *id));
         // The next segment of the same turn, if a word in between began it.
-        let goes_on = |item: &Item| item.run == first.run && first.run.is_some();
-        let continued = rows.iter().rev().any(|row| match row {
-            Row::Item(item) | Row::Answer(item) => {
-                goes_on(item) && !matches!(item.kind, Kind::User { .. })
-            }
-            _ => false,
-        });
+        let before = &shown[..shown.len() - rest.len() - segment.len()];
+        let continued = first.run.is_some()
+            && (before.iter().rev())
+                .any(|item| item.run == first.run && !matches!(item.kind, Kind::User { .. }));
         // The turn's lines stand at its first fold.
         let diff = run.filter(|_| !continued).and_then(|run| {
             changes::lines(&thread.turns, &run.id).or_else(|| edited(thread, &run.id))
         });
+        // The run's own times are the latest turn's; an older one goes by what is in it.
+        let took = if continued {
+            let steer = before.iter().rev();
+            let steer = { steer }.find(|item| matches!(item.kind, Kind::User { .. }));
+            steer.and_then(|steer| turns.after(steer, segment))
+        } else {
+            let own = run.filter(|run| latest.is_some_and(|latest| latest.id == run.id));
+            own.and_then(|run| Some(run.completed? - run.started?))
+                .or_else(|| turns.whole(first.run.as_deref()?))
+        };
         segment_rows(
             &mut rows,
             segment,
@@ -405,7 +417,7 @@ pub fn rows_shown(
             continued,
             // "Zen" has nothing to fold.
             (open, asking, calls == Calls::Zen),
-            diff,
+            (diff, took),
         );
     }
     // One the server makes before the cache runs out has a line of its own while it runs.
@@ -716,13 +728,13 @@ fn segment_rows(
     latest: Option<&RunTimes>,
     continued: bool,
     (open, asking, unfolded): (&HashSet<String>, &HashSet<String>, bool),
-    diff: Option<(u64, u64)>,
+    (diff, took): (Option<(u64, u64)>, Option<Millis>),
 ) {
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
     let is_latest = run.is_some() && run.map(|run| &run.id) == latest.map(|run| &run.id);
     let is_over = run.is_none_or(|run| match run.status {
-        RunStatus::Completed => true,
-        // A stopped turn stays open until there is a newer one.
+        // A turn in which something was stopped stays open until there is a newer one.
+        RunStatus::Completed => !(run.stop_asked && is_latest),
         RunStatus::Interrupted | RunStatus::Failed => !is_latest,
         _ => false,
     });
@@ -793,7 +805,7 @@ fn segment_rows(
     }
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
-    let label = fold_label(segment, run, continued);
+    let label = fold_label(took, run, continued);
     let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
     rows.extend(segment[..woke].iter().cloned().map(Row::Item));
     rows.push(Row::Fold {
@@ -814,21 +826,12 @@ fn is_created(item: &Item) -> bool {
     matches!(item.kind, Kind::Created { .. })
 }
 
-fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) -> String {
-    let from_items = || {
-        let start = segment.iter().filter_map(|item| item.started).min()?;
-        let end = segment.iter().filter_map(|item| item.completed).max()?;
-        Some(end - start)
-    };
-    let from_run = |run: &RunTimes| Some(run.completed? - run.started?);
-    let took = match run {
-        Some(run) if !continued => from_run(run).or_else(from_items),
-        _ => from_items(),
-    };
-    let stopped = run.is_some_and(|run| run.status == RunStatus::Interrupted);
+fn fold_label(took: Option<Millis>, run: Option<&RunTimes>, continued: bool) -> String {
+    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
+    // What follows a word in between only continues, also in a stopped turn.
     let (verb, alone) = match (stopped, continued) {
-        (true, _) => ("You stopped after", "You stopped this response"),
         (_, true) => ("Continued for", "Continued"),
+        (true, _) => ("You stopped after", "You stopped this response"),
         _ => ("Worked for", "Worked"),
     };
     took.map_or_else(
@@ -908,6 +911,7 @@ mod tests {
             stop: None,
             tasks: None,
             resume: Default::default(),
+            stamps: Default::default(),
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -917,6 +921,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    stop_asked: false,
                     retry_preparation: false,
                 })
                 .collect(),
@@ -1098,12 +1103,12 @@ mod tests {
         );
         assert_eq!(
             shown(&thread, &[]),
-            ["ask", "Worked for 1.6s", "answer", "next", "only an answer"]
+            ["ask", "Worked for 2s", "answer", "next", "only an answer"]
         );
         let open = shown(&thread, &["fold:first words"]);
         assert_eq!(
             open[1..5],
-            ["Worked for 1.6s", "first words", "tool", "answer"]
+            ["Worked for 2s", "first words", "tool", "answer"]
         );
 
         // A turn that still runs shows everything it does, under how long it has been at it.
@@ -1123,8 +1128,40 @@ mod tests {
         let next = thread(items, &[stopped, ("b", RunStatus::Running)]);
         assert_eq!(
             shown(&next, &[]),
-            ["ask", "You stopped after 1.6s", "working"]
+            ["ask", "You stopped after 2s", "working"]
         );
+    }
+
+    /// As a stopped subagent leaves the turn of its parent, which completes.
+    #[test]
+    fn a_turn_with_a_stop_in_it_folds_as_a_stopped_one_does() {
+        let items = vec![user("ask", "a"), tool("tool", "a")];
+        let done = ("a", RunStatus::Completed);
+        let mut alone = thread(items.clone(), &[done]);
+        alone.runs = alone.runs.iter().cloned().map(asked_to_stop).collect();
+        assert_eq!(shown(&alone, &[]), ["ask", "tool"]);
+        let mut next = thread(items, &[done, ("b", RunStatus::Running)]);
+        let runs = next.runs.iter().cloned();
+        next.runs = runs
+            .map(|run| {
+                if run.id == "a" {
+                    asked_to_stop(run)
+                } else {
+                    run
+                }
+            })
+            .collect();
+        assert_eq!(
+            shown(&next, &[]),
+            ["ask", "You stopped after 2s", "working"]
+        );
+    }
+
+    fn asked_to_stop(run: RunTimes) -> RunTimes {
+        RunTimes {
+            stop_asked: true,
+            ..run
+        }
     }
 
     #[test]
@@ -1137,9 +1174,10 @@ mod tests {
             tool("more", "a"),
             answer("answer", "a"),
         ];
-        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        let done = ("a", RunStatus::Completed);
+        let whole = thread(items.clone(), &[done]);
         assert_eq!(
-            shown(&thread, &[]),
+            shown(&whole, &[]),
             [
                 "ask",
                 "Worked for 1.6s",
@@ -1149,6 +1187,18 @@ mod tests {
                 "answer"
             ]
         );
+        // Only the turn's first line says that it was stopped.
+        let mut stopped = thread(items, &[done, ("b", RunStatus::Running)]);
+        let runs = stopped.runs.iter().cloned();
+        stopped.runs = runs
+            .map(|run| RunTimes {
+                stop_asked: run.id == "a",
+                ..run
+            })
+            .collect();
+        let rows = shown(&stopped, &[]);
+        assert_eq!(rows[1], "You stopped after 2s");
+        assert_eq!(rows[4], "Continued for 2s");
     }
 
     fn approval(id: &str, run: &str, pending: bool, since: Millis) -> Arc<Item> {

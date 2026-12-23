@@ -6,6 +6,7 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::catalog;
+use crate::webhook;
 use crate::wire::ModelSelection;
 
 pub const UPSERT: &str = "scheduledTasks.upsert";
@@ -17,6 +18,7 @@ pub enum Mode {
     Time,
     Once,
     Interval,
+    Webhook,
 }
 
 /// The folder a run works in.
@@ -44,6 +46,7 @@ pub struct Typed {
     /// The branch a new worktree starts from; empty for the project's default.
     pub base: String,
     pub path: String,
+    pub hook: webhook::Texts,
 }
 
 /// What is chosen in the form.
@@ -58,6 +61,7 @@ pub struct Form {
     pub place: Place,
     pub model: Option<ModelSelection>,
     pub enabled: bool,
+    pub hook: webhook::Choices,
 }
 
 impl Form {
@@ -72,16 +76,18 @@ impl Form {
             place: Place::Worktree,
             model,
             enabled: true,
+            hook: webhook::opened(&Value::Null).0,
         };
         let typed = Typed {
             time: "09:00".to_owned(),
             minutes: "15".to_owned(),
+            hook: webhook::opened(&Value::Null).1,
             ..Typed::default()
         };
         (form, typed)
     }
 
-    /// The form of a task the server has; none for a webhook's, which is edited in the web app.
+    /// The form of a task the server has; none for a schedule newer than the app.
     #[must_use]
     pub fn edit(task: &Value) -> Option<(Self, Typed)> {
         Self::edit_in(task, &TimeZone::system())
@@ -107,6 +113,10 @@ impl Form {
             "once" => {
                 typed.run_at = local(schedule["runAt"].as_str()?, here)?;
                 Mode::Once
+            }
+            "webhook" => {
+                (form.hook, typed.hook) = webhook::opened(schedule);
+                Mode::Webhook
             }
             "interval" => {
                 let every = schedule["everyMs"].as_f64()?;
@@ -140,28 +150,38 @@ impl Form {
         self.task.as_ref()?["id"].as_str()
     }
 
-    /// The payload of [`UPSERT`]. `default_base` is the project's default branch, if it is known.
+    /// The payload of [`UPSERT`]. `default_base` is the project's default branch, if it is known,
+    /// and `live` the edited task as the server has it now.
     ///
     /// # Errors
     /// What the person has to put right.
-    pub fn save(&self, typed: &Typed, default_base: Option<&str>) -> Result<Value, &'static str> {
-        self.save_in(typed, default_base, &TimeZone::system())
+    pub fn save(
+        &self,
+        typed: &Typed,
+        default_base: Option<&str>,
+        live: Option<&Value>,
+    ) -> Result<Value, String> {
+        self.save_in(typed, default_base, live, &TimeZone::system())
     }
 
     fn save_in(
         &self,
         typed: &Typed,
         default_base: Option<&str>,
+        live: Option<&Value>,
         here: &TimeZone,
-    ) -> Result<Value, &'static str> {
+    ) -> Result<Value, String> {
         let (title, prompt) = (typed.title.trim(), typed.prompt.trim());
         let model = self.model.as_ref();
         let Some(model) =
             model.filter(|_| !title.is_empty() && !prompt.is_empty() && !self.project.is_empty())
         else {
-            return Err("Add a title, prompt, project, and model.");
+            return Err("Add a title, prompt, project, and model.".to_owned());
         };
-        let schedule = self.schedule(typed, here)?;
+        let schedule = match self.mode {
+            Mode::Webhook => webhook::schedule(&self.hook, &typed.hook, self.task.as_ref(), live)?,
+            _ => self.schedule(typed, here)?,
+        };
         let workspace = self.workspace(typed, default_base)?;
         let kept = |key: &str, new: &str| {
             let stored = self.task.as_ref().and_then(|task| task[key].as_str());
@@ -225,6 +245,7 @@ impl Form {
                 };
                 Ok(json!({"type": "once", "runAt": run_at}))
             }
+            Mode::Webhook => Err("A webhook's schedule has its own fields."),
         }
     }
 
@@ -322,7 +343,7 @@ mod tests {
     #[test]
     fn a_new_task_saves_what_was_typed() {
         let (form, typed) = filled();
-        let input = form.save_in(&typed, Some("trunk"), &zone()).unwrap();
+        let input = form.save_in(&typed, Some("trunk"), None, &zone()).unwrap();
         assert_eq!(
             input,
             json!({
@@ -342,7 +363,8 @@ mod tests {
     #[test]
     fn what_is_missing_or_wrong_is_said() {
         let (mut form, mut typed) = filled();
-        let save = |form: &Form, typed: &Typed| form.save_in(typed, None, &zone()).unwrap_err();
+        let save =
+            |form: &Form, typed: &Typed| form.save_in(typed, None, None, &zone()).unwrap_err();
         for wrong in ["", "9", "24:00", "09:60", "09:5"] {
             typed.time = wrong.to_owned();
             assert_eq!(
@@ -394,7 +416,7 @@ mod tests {
         let (mut form, mut typed) = Form::edit_in(&task, &zone()).unwrap();
         assert_eq!((typed.time.as_str(), form.days), ("09:05", [true; 7]));
         typed.title = "Tidy more".to_owned();
-        let input = form.save_in(&typed, Some("trunk"), &zone()).unwrap();
+        let input = form.save_in(&typed, Some("trunk"), None, &zone()).unwrap();
         assert_eq!(input["id"], "task-1");
         assert_eq!(input["requireExisting"], true);
         assert_eq!(input["enabled"], false);
@@ -416,7 +438,7 @@ mod tests {
         }
         typed.base = "main".to_owned();
         form.project = "p2".to_owned();
-        let input = form.save_in(&typed, None, &zone()).unwrap();
+        let input = form.save_in(&typed, None, None, &zone()).unwrap();
         assert_eq!(
             input["workspaceStrategy"],
             json!({"type": "worktree", "baseRef": "main", "startFromOrigin": false})
@@ -432,7 +454,8 @@ mod tests {
         let task = stored(json!({"type": "once", "runAt": "2026-12-24T08:30:15.000Z"}));
         let (form, mut typed) = Form::edit_in(&task, &zone()).unwrap();
         assert_eq!(typed.run_at, "2026-12-24 09:30");
-        let save = |typed: &Typed| form.save_in(typed, None, &zone()).unwrap()["schedule"].clone();
+        let save =
+            |typed: &Typed| form.save_in(typed, None, None, &zone()).unwrap()["schedule"].clone();
         assert_eq!(save(&typed)["runAt"], "2026-12-24T08:30:15.000Z");
         typed.run_at = "2026-12-24 10:00".to_owned();
         assert_eq!(save(&typed)["runAt"], "2026-12-24T09:00:00.000Z");
@@ -440,11 +463,11 @@ mod tests {
         let task = stored(json!({"type": "interval", "everyMs": 90_000}));
         let (form, typed) = Form::edit_in(&task, &zone()).unwrap();
         assert_eq!(typed.minutes, "1.5");
-        let input = form.save_in(&typed, None, &zone()).unwrap();
+        let input = form.save_in(&typed, None, None, &zone()).unwrap();
         assert_eq!(
             input["schedule"],
             json!({"type": "interval", "everyMs": 90_000})
         );
-        assert!(Form::edit_in(&stored(json!({"type": "webhook"})), &zone()).is_none());
+        assert!(Form::edit_in(&stored(json!({"type": "on_the_moon"})), &zone()).is_none());
     }
 }

@@ -9,6 +9,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::themes::{self, Colors, Mode, Theme, color};
 
+use super::theme_search::Search;
 use crate::app::{App, Main, Notice, Screen};
 
 /// The two colours of a guided theme.
@@ -218,6 +219,8 @@ pub struct Adding {
     /// Themes whose ids are taken, until the person says which stays.
     pub conflicts: Vec<Theme>,
     conflicts_file: Option<String>,
+    /// "Search community themes" is shown in place of the file and the text.
+    pub search: Option<Search>,
 }
 
 #[derive(Default)]
@@ -254,12 +257,12 @@ fn read(path: &Path) -> Result<String, String> {
 
 impl Main {
     /// The installed themes as they are kept, also what of them this build does not read.
-    fn library(&self) -> Vec<Value> {
+    pub(super) fn library(&self) -> Vec<Value> {
         let held = self.device().value(themes::LIBRARY);
         held.as_array().cloned().unwrap_or_default()
     }
 
-    fn keep_library(&mut self, library: Vec<Value>) {
+    pub(super) fn keep_library(&mut self, library: Vec<Value>) {
         let value = if library.is_empty() {
             Value::Null
         } else {
@@ -293,7 +296,7 @@ impl Main {
     }
 
     /// Says which themes were added or updated.
-    fn say_themes(&mut self, labels: &[String], updated: bool) {
+    pub(super) fn say_themes(&mut self, labels: &[String], updated: bool) {
         let done = if updated { "updated" } else { "added" };
         let title = match labels {
             [] => return,
@@ -348,7 +351,7 @@ impl Main {
 
 impl App {
     /// Sets the looks anew, after a theme changed.
-    fn wear(&mut self) {
+    pub(super) fn wear(&mut self) {
         if let Some(device) = self.main().map(|main| main.device().clone()) {
             self.restyle(&device);
         }
