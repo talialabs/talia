@@ -1,8 +1,10 @@
 //! The client against the real server with a scripted `claude`.
 
 mod dictation;
+mod first_run;
 mod glance;
 mod merged;
+mod order;
 mod tls;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,7 +14,11 @@ use talia_native_client::Script;
 use talia_native_client::connection::State;
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::ProjectAction;
+use talia_native_client::shell::across::merged;
+use talia_native_client::shell::order::move_to;
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
+use talia_native_client::threads::actions::reorder_active;
+use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Client, Event, Follow, NOT_REACHED, News, Store, View};
 use talia_native_testing::{Home, PATIENCE, Server};
 
@@ -521,4 +527,122 @@ async fn any_request_is_answered_and_a_stream_starts_again_after_a_restart() {
         ),
         "{after:?}"
     );
+}
+
+/// The agent shows a page with the server's own tool: it is a row of the thread, and its picture
+/// comes from the route the app asks, with the session's token.
+#[tokio::test]
+async fn a_shown_page_is_a_row_whose_picture_comes_from_the_server() {
+    use talia_native_client::attached::{Decoded, Source};
+
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    if !home.browser() {
+        return;
+    }
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    until(&mut client, "the list", |view| {
+        view.shell.thread(THREAD).is_some()
+    })
+    .await;
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "an empty thread", |view| {
+        thread(view).is_some_and(|thread| thread.items.is_empty())
+    })
+    .await;
+    send(
+        &client,
+        r#"call html_render {"html":"<p>Lamp hours</p>","title":"Lamp hours","height":200}"#,
+    );
+    let shown = |view: &View| {
+        thread(view).and_then(|thread| {
+            thread.items.iter().find_map(|item| match &item.kind {
+                Kind::Page(page) => Some((**page).clone()),
+                _ => None,
+            })
+        })
+    };
+    let view = until(&mut client, "the page", |view| shown(view).is_some()).await;
+    let page = shown(&view).expect("just seen");
+    assert_eq!((&*page.title, &*page.thread), ("Lamp hours", THREAD));
+
+    fn size(png: &[u8]) -> Option<Decoded> {
+        let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+        let size = (number(16)?, number(20)?);
+        Some(Decoded {
+            natural: size,
+            size,
+            rgba: Vec::new(),
+        })
+    }
+    client.act(Action::Fetch {
+        number: 7,
+        source: Source::Own(talia_native_client::html::picture_path(
+            &page, 500, 2, true, 0x15_1515, 0,
+        )),
+        decode: size,
+    });
+    let fetched = tokio::time::timeout(PATIENCE, async {
+        loop {
+            if let Some(Event::Fetched { number: 7, file }) = client.event() {
+                return file;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("in time")
+    .expect("a picture");
+    assert_eq!(fetched.decoded.expect("a PNG").size.0, 1000);
+}
+
+#[tokio::test]
+async fn a_thread_moved_up_stays_there() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    server
+        .create_thread(&session, "thread-second", "Second thread")
+        .await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    let listed = |view: &View| -> Vec<String> {
+        view.shell
+            .threads
+            .iter()
+            .map(|row| row.id.clone())
+            .collect()
+    };
+    // The newer one is on top.
+    let view = until(&mut client, "both", |view| view.shell.threads.len() == 2).await;
+    assert_eq!(listed(&view), ["thread-second", THREAD]);
+
+    let rows = view.shell.threads.as_slice();
+    let active = merged([("here", rows)], |_, _| true);
+    let writes = move_to(
+        &active,
+        [("here", rows)],
+        active[1],
+        0,
+        |_| true,
+        millis("2030-01-01T00:00:00.000Z").expect("a time"),
+    )
+    .expect("a move");
+    let [write] = writes.as_slice() else {
+        panic!("{writes:?}");
+    };
+    client.act(Action::Call {
+        number: 1,
+        call: Call::command(reorder_active("command-move", &write.thread, &write.key)),
+    });
+    until(&mut client, "it is on top", |view| {
+        listed(view) == [THREAD, "thread-second"]
+    })
+    .await;
 }

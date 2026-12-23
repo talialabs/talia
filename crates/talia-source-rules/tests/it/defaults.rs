@@ -33,6 +33,9 @@ const KNOWN: &[&str] = &[
     // Only Antigravity's models are asked of its agent anew
     // (talia-antigravity); for the others a check brings them.
     "ProviderStatus::refresh_models",
+    // Only Codex's login is watched for, as upstream (talia-codex): no other
+    // driver of it looks for a sign-in in a terminal.
+    "ProviderStatus::outside_changes",
     // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
     // Only an instance whose entry changes between checks has one

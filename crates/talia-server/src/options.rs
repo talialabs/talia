@@ -49,8 +49,11 @@ Usage: talia [start|serve] [options] [cwd]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
        talia service update <package>
+       talia service protect [--undo] [--yes]
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
+       talia install
+       talia uninstall [--yes]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
 
@@ -110,12 +113,18 @@ Usage: talia [start|serve] [options] [cwd]
   comes back after a crash. The options are those of `serve`; install again to
   change them. update installs a package that `scripts/package.sh` made and
   restarts with it; when that does not start, the version from before runs
-  again. restart takes what is installed.
+  again. restart takes what is installed. protect (Linux) keeps the server's
+  memory for it when agents fill the machine's: it shows what it adds to systemd's
+  settings, asks, and uses sudo; --undo removes that, --yes asks nothing.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
     --yes            ask nothing, and keep what is not named
   status shows the service and who can reach it; --json is for scripts.
+
+  install makes the command `talia` in ~/.local/bin for the installed version.
+  uninstall removes the service, that command and every installed version; your
+  data stays. It asks first; --yes does not.
 
   tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
   own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
@@ -123,6 +132,13 @@ Usage: talia [start|serve] [options] [cwd]
   and whenever it runs. remove ends that and forgets the token.
     --token-file <file>  has the run token, and is not needed afterwards
     --address <url>      the public address, as it is set at Cloudflare
+  Instead of these, setup can make the tunnel and its DNS record, and remove
+  takes both away again when it gets the API token too:
+    --domain <domain>    a domain in your Cloudflare account
+    --name <name>        for https://<name>.<domain>. Default: talia
+    --api-token-file <file>  an API token with Account > Cloudflare Tunnel > Edit
+                         and Zone > DNS > Edit; - or none reads standard input.
+                         It is not kept.
     --base-dir <dir>     as above
 
   methods lists the calls of the web app as built, placeholder (a fixed, empty
@@ -557,6 +573,7 @@ fn service(
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
         "update" => return update(&arguments, around),
+        "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
@@ -581,6 +598,25 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service protect`.
+fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let mut protect = talia_service::Protect {
+        undo: false,
+        yes: false,
+    };
+    for argument in arguments {
+        match argument.to_string_lossy().as_ref() {
+            "--undo" => protect.undo = true,
+            "--yes" => protect.yes = true,
+            "-h" | "--help" => return Ok(Command::Help),
+            other => {
+                return Err(UsageError(format!("service protect does not take {other}")));
+            }
+        }
+    }
+    Ok(Command::Service(talia_service::Command::Protect(protect)))
 }
 
 /// The arguments after `service update`.
@@ -693,9 +729,10 @@ fn tunnel(
     mut arguments: impl Iterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
-    use talia_tunnel::command::{Command as Tunnel, host_of};
+    use talia_tunnel::command::{ApiToken, Command as Tunnel, host_of};
 
     let (mut what, mut token_file, mut address, mut base_dir) = (None, None, None, None);
+    let (mut domain, mut called, mut api_token) = (None, None, None);
     while let Some(argument) = arguments.next() {
         let argument = argument.to_string_lossy().into_owned();
         let (name, inline) = match argument.split_once('=') {
@@ -705,6 +742,9 @@ fn tunnel(
         let value = match name {
             "--token-file" => &mut token_file,
             "--address" => &mut address,
+            "--domain" => &mut domain,
+            "--name" => &mut called,
+            "--api-token-file" => &mut api_token,
             "--base-dir" => &mut base_dir,
             "-h" | "--help" => return Ok(Command::Help),
             "setup" | "status" | "remove" if what.is_none() => {
@@ -719,7 +759,32 @@ fn tunnel(
         *value = Some(given.ok_or_else(|| UsageError(format!("{name} needs a value")))?);
     }
     let base_dir = around.base_dir(base_dir.as_deref())?;
+    let api_token = match api_token.as_deref() {
+        None => None,
+        Some("-") => Some(ApiToken::Stdin),
+        Some(file) => Some(ApiToken::File(around.path(file)?)),
+    };
+    let takes_up = token_file.is_some() || address.is_some();
+    let makes = domain.is_some() || called.is_some();
+    if takes_up && (makes || api_token.is_some()) {
+        return Err(UsageError(
+            "tunnel setup takes up a tunnel (--token-file, --address) or makes one (--domain, \
+             --name, --api-token-file)"
+                .to_owned(),
+        ));
+    }
     let command = match what.as_deref() {
+        Some("setup") if makes || api_token.is_some() => {
+            let domain = domain.ok_or("tunnel setup needs --domain, such as example.org");
+            let domain = domain.map_err(|error| UsageError(error.to_owned()))?;
+            Tunnel::Make {
+                domain: domain
+                    .parse()
+                    .map_err(|error| UsageError(format!("{error}")))?,
+                name: called.unwrap_or_else(|| "talia".to_owned()),
+                api_token: api_token.unwrap_or(ApiToken::Stdin),
+            }
+        }
         Some("setup") => Tunnel::Setup {
             host: address
                 .as_deref()
@@ -737,13 +802,18 @@ fn tunnel(
                 }
             },
         },
-        _ if token_file.is_some() || address.is_some() => {
+        _ if takes_up || makes => {
             return Err(UsageError(
-                "--token-file and --address are for tunnel setup".to_owned(),
+                "--token-file, --address, --domain and --name are for tunnel setup".to_owned(),
             ));
         }
-        Some("status") => Tunnel::Status,
-        Some("remove") => Tunnel::Remove,
+        Some("remove") => Tunnel::Remove { api_token },
+        Some("status") if api_token.is_none() => Tunnel::Status,
+        Some("status") => {
+            return Err(UsageError(
+                "tunnel status needs no --api-token-file".to_owned(),
+            ));
+        }
         _ => return Err(UsageError("tunnel setup, status or remove?".to_owned())),
     };
     Ok(Command::Tunnel(command, base_dir.join("userdata")))
@@ -763,6 +833,35 @@ pub fn parse(
     if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
         return access(what == "up", arguments, around);
     }
+    if arguments.next_if(|first| first == "install").is_some() {
+        return match arguments.next() {
+            None => Ok(Command::Service(talia_service::Command::AddCommand)),
+            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help),
+            Some(other) => Err(UsageError(format!(
+                "install does not take {}: it makes the command `talia` for the installed \
+                 version. `scripts/install <package>` installs one",
+                other.to_string_lossy()
+            ))),
+        };
+    }
+    if arguments.next_if(|first| first == "uninstall").is_some() {
+        let mut yes = false;
+        for argument in arguments {
+            match argument.to_string_lossy().as_ref() {
+                "--yes" | "-y" => yes = true,
+                "-h" | "--help" => return Ok(Command::Help),
+                other => return Err(UsageError(format!("uninstall does not take {other}"))),
+            }
+        }
+        return Ok(Command::Service(talia_service::Command::RemoveAll { yes }));
+    }
+    if arguments.next_if(|first| first == "update").is_some() {
+        return Err(UsageError(
+            "talia cannot fetch new versions by itself yet. `talia service update <package>` \
+             installs one that `scripts/package.sh` made"
+                .to_owned(),
+        ));
+    }
     if arguments.next_if(|first| first == "tunnel").is_some() {
         return tunnel(arguments, around);
     }
@@ -778,6 +877,8 @@ pub fn parse(
         return Ok(Command::Version);
     }
     refuse_unbuilt(around.env)?;
+    // Upstream does not start with an export setting it cannot read.
+    talia_host::check_export_environment(around.env).map_err(|why| UsageError(why.to_owned()))?;
     // The option, else the variable, and the name to blame for a bad value.
     // An empty variable is not set, as upstream reads it; an empty option is
     // what it says (`--host ""` is every address).
@@ -1018,6 +1119,21 @@ mod tests {
                 assert!(known.contains(name), "{name}");
             }
         }
+    }
+
+    #[test]
+    fn an_export_setting_that_cannot_be_read_stops_the_start() {
+        for (name, value) in [
+            ("T3CODE_OTLP_PROTOCOL", "grpc"),
+            ("T3CODE_OTLP_HEADERS", "a-key-without-a-name"),
+            ("T3CODE_OTLP_EXPORT_INTERVAL_MS", "soon"),
+        ] {
+            let error = read("--base-dir t", &[(name, value)]).unwrap_err();
+            assert!(error.starts_with(name), "{error}");
+            assert!(!error.contains(value), "{error}");
+        }
+        // An empty one is not set.
+        assert!(read("--base-dir t", &[("T3CODE_OTLP_PROTOCOL", "")]).is_ok());
     }
 
     #[test]
@@ -1307,7 +1423,7 @@ mod tests {
 
     #[test]
     fn a_tunnel_is_set_up_with_an_address_and_a_file() {
-        use talia_tunnel::command::Command as Tunnel;
+        use talia_tunnel::command::{ApiToken, Command as Tunnel};
 
         let read = |arguments: &str| {
             let around = Surroundings {
@@ -1337,11 +1453,51 @@ mod tests {
             read("tunnel --base-dir t status"),
             Ok((Tunnel::Status, "/work/t/userdata".into()))
         );
-        assert_eq!(read("tunnel remove"), Ok((Tunnel::Remove, state)));
+        let made = |name: &str, api_token| {
+            let (domain, name) = ("example.org".parse().unwrap(), name.to_owned());
+            let make = Tunnel::Make {
+                domain,
+                name,
+                api_token,
+            };
+            Ok((make, state.clone()))
+        };
+        assert_eq!(
+            read("tunnel setup --domain example.org"),
+            made("talia", ApiToken::Stdin)
+        );
+        assert_eq!(
+            read("tunnel setup --domain example.org --name t --api-token-file key"),
+            made("t", ApiToken::File("/work/key".into()))
+        );
+        let with_token = Tunnel::Remove {
+            api_token: Some(ApiToken::Stdin),
+        };
+        assert_eq!(
+            read("tunnel remove --api-token-file -"),
+            Ok((with_token, state.clone()))
+        );
+        assert_eq!(
+            read("tunnel remove"),
+            Ok((Tunnel::Remove { api_token: None }, state))
+        );
         for (arguments, why) in [
             ("tunnel", "setup, status or remove?"),
             ("tunnel setup --token-file key", "needs --address"),
             ("tunnel setup --address a.example.org", "needs --token-file"),
+            ("tunnel setup --name t", "needs --domain"),
+            (
+                "tunnel setup --domain a.example.org --address a.example.org",
+                "or makes one",
+            ),
+            (
+                "tunnel setup --domain example.org --api-token eyJh",
+                "does not take --api-token",
+            ),
+            (
+                "tunnel status --api-token-file key",
+                "needs no --api-token-file",
+            ),
             ("tunnel setup --token eyJh", "does not take --token"),
             ("tunnel setup --token=eyJh", "does not take --token"),
             (
@@ -1552,6 +1708,17 @@ mod tests {
                 yes,
             }))
         };
+        assert_eq!(
+            read("service protect --undo --yes"),
+            Ok(talia_service::Command::Protect(talia_service::Protect {
+                undo: true,
+                yes: true
+            }))
+        );
+        assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
+        let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });
+        assert_eq!(read("uninstall"), remove(false));
+        assert_eq!(read("uninstall -y"), remove(true));
         assert_eq!(read("up"), up(None, false));
         assert_eq!(read("up --yes --lan"), up(Some(true), true));
         assert_eq!(read("up --no-lan"), up(Some(false), false));
@@ -1567,6 +1734,10 @@ mod tests {
             ("service update", "needs the folder of a package"),
             ("service update --port 5", "does not take --port"),
             ("service update a b", "unexpected argument b"),
+            ("service protect --port 5", "does not take --port"),
+            ("install target/package", "scripts/install <package>"),
+            ("uninstall talia", "does not take talia"),
+            ("update", "talia service update <package>"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),

@@ -1,11 +1,70 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! what is drawn.
 
+mod create;
 mod pull;
+mod repositories;
 
-pub(crate) use pull::dialog;
+pub(crate) use create::{add_project, sources};
 
-use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+/// A card in the middle of the window, over it.
+fn over(key: &str, card: El) -> El {
+    col()
+        .key(key.to_owned())
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .items_center()
+        .justify_center()
+        .px(24.0)
+        .fill(Color::BLACK.alpha(0.35))
+        .hit()
+        .child(card)
+}
+
+/// A switch with its title and a line under it.
+fn switch_line(
+    look: &Look,
+    key: &str,
+    title: &str,
+    said: &str,
+    on: bool,
+    press: fn(&mut Main),
+) -> El {
+    let turn = switch(look, on)
+        .key(format!("{key}-switch"))
+        .label(title.to_owned())
+        .on_press(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        });
+    row()
+        .key(key.to_owned())
+        .gap(10.0)
+        .items_center()
+        .child(turn)
+        .child(
+            col()
+                .gap(2.0)
+                .min_w(0.0)
+                .child(text(title.to_owned()).font(SMALL_MEDIUM).color(look.text))
+                .child(
+                    text(said.to_owned())
+                        .font(TINY)
+                        .color(look.muted)
+                        .truncate(),
+                ),
+        )
+}
+
+/// The open dialog of a start, over the window.
+pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    pull::dialog(app, main, dark, layer);
+    create::dialog(app, main, dark, layer);
+}
+
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};
 use talia_native_client::threads::{Mode, Ref};
@@ -52,7 +111,7 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.start_without_project();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         });
     Some(line)
@@ -173,7 +232,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.choose_mode(mode);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
     };
@@ -197,7 +256,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                     .on_press(|app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
                             main.use_previous_worktree();
-                            composer::focus(tx);
+                            composer::focus(main, tx);
                         }
                     }),
             )
@@ -234,7 +293,7 @@ fn ref_line(look: &Look, main: &Main, draft: &Draft, one: &Ref, now: Millis) -> 
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_ref(picked.clone());
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
 }
@@ -258,7 +317,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.threads.menu = None;
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
             escape
         });
@@ -291,7 +350,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.create_ref(&typed);
-                        composer::focus(tx);
+                        composer::focus(main, tx);
                     }
                 }),
         );
@@ -381,5 +440,6 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option
     Some(match main.threads.menu? {
         Menu::Mode => modes(app, look, main, draft),
         Menu::Base => branches(app, look, main, draft),
+        Menu::Repositories => repositories::menu(look, main, draft),
     })
 }

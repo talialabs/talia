@@ -1,7 +1,7 @@
 //! The switch, and what the server does at its start and its end.
 
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use talia_app::{Feature, Phase, Registry, ServerOptions};
@@ -33,6 +33,7 @@ impl Feature for AgentScopeFeature {
 
     fn register(&self, app: &mut Registry) {
         if !is_on(std::env::var_os(SWITCH).as_deref()) {
+            crate::owner::take_usual_score(Path::new("/proc"), std::process::id());
             app.provides(Arc::new(AgentScopes::default()));
             return;
         }

@@ -11,8 +11,8 @@ use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::thread_pulls::input::{self, Resolved};
 use talia_native_client::thread_pulls::{self, Link, Sort, url};
 
-use super::notices::Notice;
 use super::Main;
+use super::notices::Notice;
 use super::right::Surface;
 
 #[derive(Default)]

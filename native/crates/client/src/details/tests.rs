@@ -29,7 +29,10 @@ fn the_parts_are_those_the_web_app_reads() {
         let mut all = Vec::new();
         found(words, &mut all);
         if Value::Array(all.clone()) != case["details"] {
-            wrong.push(format!("{words:?}: {all:?}, the web app {}", case["details"]));
+            wrong.push(format!(
+                "{words:?}: {all:?}, the web app {}",
+                case["details"]
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -77,7 +77,8 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. A database of 5 GB took 15 to
+  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. From a T3 Code so old that it only
+  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
@@ -128,6 +129,19 @@ leaves its other options as they are. `up --lan` and `up --no-lan` do it without
 version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
 restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
 also one that you started by hand, with `--json` for scripts.
+
+**Only `talia`:** `~/.local/share/talia-app/talia install` makes the command `talia` in `~/.local/bin`, and says
+what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
+
+**When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
+kernel takes memory from the agents first and ends them before it. It refuses in this version, because the
+terminals are still in one group with the server and would be protected with it. It will need
+`TALIA_AGENT_SCOPES=1` in `~/.talia/service.env`, shows every file it writes, asks, and uses `sudo` for those of
+the machine; `service protect --undo` removes them, `service status` says whether it works.
+
+**To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and
+every installed version, after it has shown them and asked. Your data in `~/.talia` stays, and so does a folder
+among the versions that has something of yours in it. It refuses while another talia runs from one of them.
 
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
@@ -237,9 +251,15 @@ is enough to report a problem**; the times in the log are UTC.
 
 ## Opening it from elsewhere
 
-- The browser stays signed in for thirty days, over restarts too. To sign in another one,
+- A browser that opened talia's own link stays signed in for thirty days, over restarts too.
+  A phone, the desktop app or another browser (over https) that adds this server as an
+  environment with a link holds a token tied to a key of that device, and stays signed in as
+  long as it comes back within thirty days. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
-  second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
+  second computer start talia (or install the service) with `--lan`. The link and QR code a
+  starting server prints are for a browser that opens them: a phone or the desktop app that
+  adds the server with them is signed out after an hour, so use `talia pair` for those. The
+  public link of your own tunnel (below) is good for them too.
   `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
   signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
@@ -259,10 +279,18 @@ is enough to report a problem**; the times in the log are UTC.
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- A proxy of your own that speaks https in front of talia has to hand on the `Host` the client
+  used and send `X-Forwarded-Proto: https`, or pairing a device is refused.
 - **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
   `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
+  Or let talia make tunnel and DNS record: `talia tunnel setup --domain example.org --api-token-file
+  <file>` (Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit).
+- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+  switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
+  A guest sees the thread as you do, only not the text of file changes: also what every tool was given
+  and what every command printed, with any password or key in it, and the full paths on this machine.
 
 ## Downloads
 
@@ -339,6 +367,10 @@ in what both work with:
   - The webhooks of scheduled tasks: edit the task there, enter its secret if it had one, and save. It
     gets a new address, and whoever calls it needs that one.
 
+- Issue trackers (Linear, Jira): their keys are not copied. Enter each again under
+  Settings → Source control → Issue trackers; the import names them. Added accounts and which project
+  reads what are kept, so the projects list their issues as soon as the key is in.
+
 `--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
 
 ## More about the server
@@ -356,10 +388,18 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
-- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents a limit on
-  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents, the
+  terminals and the preview's browser together a limit on their memory (all but 4 GB, on a small machine three
+  quarters) and ends all that an agent started with it. It is off by
   default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
+  In terminals you notice this: a program that is killed because memory ran out takes its whole terminal
+  with it, the shell and everything else in it (other terminals go on). Terminals, agents and the browser
+  give way to your other programs when the processor or the disk is busy (weight 10 instead of 100) and
+  share a limit of 25 % of the machine's tasks (processes and threads). On a machine with swap they are slowed
+  down once together they have used all memory but 6 GB, on one with less than 12 GB half of it.
+  Exported bash functions, and other variables whose names a shell does not allow, do not reach them where
+  `/bin/sh` is `dash`, as on Debian and Ubuntu.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
@@ -416,6 +456,12 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
+  is for. When it had to make the thread's worktree again and other files were in the way, such as
+  an `.env` or new files, it does not delete what may be the only copy. The thread then says where
+  it is: a folder `.replaced-<name>-…` beside the worktree, with your files in `kept`, `changed` or
+  `folder`. Nothing deletes it by itself, so do that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
+  Commits made there without a branch are kept in the repository under `refs/talia/undo/`.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
@@ -426,6 +472,13 @@ installs of the development tools.)
   version talia names still offers that command, which would install T3 Code beside talia: do not
   run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
   version talia names and offers nothing.
+- **Rebase stack** stops at a pull request whose rebase would lose or undo some of its changes: a
+  commit that brings back what a lower one had taken back, or a change made while merging.
+- **Rebase stack** goes to GitHub itself where your git configuration sends its addresses elsewhere
+  (`insteadOf`), and does nothing when that cannot be switched off.
+- **Rebase stack** refuses a stack with a pull request from the default branch, or from the branch
+  the stack is based on: it would overwrite that branch.
+- **Rebase stack** runs none of your git hooks.
 
 ## What does not work yet
 
@@ -481,7 +534,10 @@ installs of the development tools.)
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.
 - **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
-  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead. No local models.
+  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead.
+- **Dictation on talia's machine** needs no key: install Node.js 22 or newer there (or set
+  `TALIA_NODE` to it) and download a model in the voice settings. Nothing is read aloud on the
+  machine yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it.
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to

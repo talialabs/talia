@@ -34,6 +34,9 @@ pub struct SessionFeatures {
     /// Results of delegated tasks and messages of other threads arrive as
     /// references that the agent reads with a tool.
     pub prefers_message_references: bool,
+    /// Says which steers a prompt brought along that the turn before it did not
+    /// read (`supportsRestartSteerReceipts`).
+    pub restart_steer_receipts: bool,
     /// Whether a new process can go on with a thread of this one. `None` when
     /// the capabilities say it (`supportsNativeResume`).
     pub can_resume_after_restart: Option<bool>,
@@ -91,6 +94,11 @@ pub trait SessionRuntime: Send + Sync {
     /// nothing.
     fn viewed_idle_timeout_ms(&self) -> Option<u64> {
         None
+    }
+    /// Ends when that hold no longer counts, because what the process was
+    /// started with has changed (`ViewedIdlePolicy.invalidated`).
+    async fn viewed_idle_invalidated(&self) {
+        std::future::pending().await
     }
     /// Whether the account's login is still the one the session was opened
     /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.

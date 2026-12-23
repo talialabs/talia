@@ -32,6 +32,7 @@ use talia_model::{
     Command, CommandId, InternalCommand, NodeId, ProjectId, RecordField, RunId, RunStatus,
     ThreadId, ThreadRecords, TurnItem, TurnItemId,
 };
+use talia_prims::meter;
 use talia_prims::{Random, js};
 use talia_provider::Secret;
 use tokio_util::sync::CancellationToken;
@@ -538,7 +539,10 @@ impl Secrets {
         let (reference, project) = (reference.to_owned(), project.to_string());
         let now = self.now();
         let value = self.blocking(move |vault| vault.consume(&reference, &project, now));
-        Ok(value.await?)
+        let value = value.await;
+        let result = if value.is_ok() { "used" } else { "rejected" };
+        meter::count(&meter::SECRET_REFS, &[("result", result)]);
+        Ok(value?)
     }
 
     /// Deletes expired values and files, now and then every hour.

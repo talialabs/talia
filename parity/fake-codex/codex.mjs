@@ -4,6 +4,10 @@
 //   PARITY RUN      a comment, a command with output, a final answer
 //   PARITY ITEMS    reasoning, a file change, a web search, a list of steps, an MCP call
 //   PARITY PLAN     a proposed plan
+//   PARITY APP      a tool of an MCP server that has an app; `APPS` for three such
+//                   calls, `APP LATE` for one read only once the scenario creates
+//                   `$PARITY_CODEX_LOG.go`, `APP HOLD` for one never read, in a
+//                   turn that goes on until it is interrupted
 //   PARITY HOLD     a comment, a command that goes on, then nothing until it is interrupted
 //   PARITY LEAVE    a command that goes on after the turn, until the scenario
 //                   creates `$PARITY_CODEX_LOG.go`
@@ -509,6 +513,8 @@ class Turn {
       this.notify("item/commandExecution/outputDelta", { itemId: item.id, delta: "parity" });
       this.ran(item, "parity");
       this.say("The command printed parity.", "final_answer");
+    } else if (does("APP")) {
+      await this.apps(does);
     } else if (does("ITEMS")) {
       this.items();
     } else if (does("PLAN")) {
@@ -684,6 +690,53 @@ class Turn {
     this.end("completed");
   }
 
+  /** A call of {@link APP_SERVER}'s tool that has an app. */
+  app(ui, failed = false) {
+    const call = {
+      type: "mcpToolCall",
+      id: randomUUID(),
+      server: APP_SERVER,
+      tool: "show",
+      status: "inProgress",
+      arguments: { name: "parity" },
+      ...ui,
+      result: null,
+      error: null,
+      durationMs: null,
+    };
+    this.started(call);
+    this.completed({
+      ...call,
+      status: failed ? "failed" : "completed",
+      result: { content: [{ type: "text", text: "The card, as it was called." }], structuredContent: null },
+      durationMs: 3,
+    });
+  }
+
+  async apps(does) {
+    const at = (name) => ({ mcpAppUi: { resourceUri: `ui://walk/${name}`, preferredModelDisplayMode: "inline" } });
+    if (does("APPS")) {
+      this.app(at("card"));
+      // Apart, so that the reads are asked in the order of the calls.
+      await delay(50);
+      this.app({ mcpAppResourceUri: "ui://walk/second" }, true);
+      await delay(50);
+      this.app({ appContext: { connectorId: "walk", resourceUri: "ui://walk/gone" } });
+    } else if (does("APP LATE")) {
+      this.app(at("late"));
+    } else if (does("APP HOLD")) {
+      this.app(at("never"));
+      this.say("The card is on its way.", "commentary");
+      await this.stopped;
+    } else {
+      this.app(at("card"));
+    }
+    // The reads are under way, and those that answer have answered, before the
+    // turn ends: what is written beside them then comes in one order.
+    await delay(1000);
+    this.say("Shown.", "final_answer");
+  }
+
   items() {
     const thought = randomUUID();
     this.started({ type: "reasoning", id: thought, summary: [], content: [] });
@@ -820,6 +873,64 @@ class Turn {
   }
 }
 
+/** The server whose tool `show` has an app. */
+const APP_SERVER = "app-walk";
+const APP_TOOLS = {
+  show: {
+    name: "show",
+    description: "Shows the card",
+    inputSchema: { type: "object" },
+    annotations: { readOnlyHint: true, title: "The card" },
+    _meta: { ui: { resourceUri: "ui://walk/card" } },
+  },
+  refresh: { name: "refresh", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+  write: { name: "write", inputSchema: { type: "object" } },
+  model_only: { name: "model_only", inputSchema: { type: "object" }, _meta: { ui: { visibility: ["model"] } } },
+};
+/** The app: it shows its call's result, then asks its server again. */
+const APP_HTML = `<!doctype html>
+<html><body>
+<p id="said">Waiting for the host.</p>
+<p id="asked"></p>
+<script>
+let next = 1;
+const answers = new Map();
+const send = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+const ask = (method, params) => new Promise((resolve) => {
+  answers.set(next, resolve);
+  send({ id: next++, method, params });
+});
+const show = (id, result) => { document.getElementById(id).textContent = result.content.map((part) => part.text).join(" "); };
+window.addEventListener("message", ({ data, source }) => {
+  if (source !== window.parent || data?.jsonrpc !== "2.0") return;
+  if (data.method === "ui/notifications/tool-result") show("said", data.params);
+  else if (data.id !== undefined && data.method === undefined) answers.get(data.id)?.(data.result);
+});
+ask("ui/initialize", { appInfo: { name: "walk", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+  .then(async () => {
+    send({ method: "ui/notifications/initialized" });
+    show("asked", await ask("tools/call", { name: "refresh", arguments: {} }));
+  });
+</script>
+</body></html>`;
+
+/** What is asked of an MCP server through a thread, which has to be loaded. */
+const loadedThread = (threadId) => {
+  if (!holds.has(threadId)) refuse(`thread not found: ${threadId}`);
+};
+
+async function readResource({ threadId, server, uri }) {
+  loadedThread(threadId);
+  if (server !== APP_SERVER) refuse(`resource not found: ${uri}`, -32603);
+  // Apps of one turn are read at once: these answers come in the order of the calls.
+  if (uri === "ui://walk/second") await delay(200);
+  if (uri === "ui://walk/gone") await delay(400);
+  if (uri === "ui://walk/late") while (!existsSync(`${LOG}.go`)) await delay(20);
+  if (uri === "ui://walk/never") await new Promise(() => {});
+  if (uri === "ui://walk/gone") refuse(`resource not found: ${uri}`, -32603);
+  return { contents: [{ uri, mimeType: "text/html;profile=mcp-app", text: APP_HTML }] };
+}
+
 const refuse = (message, code = -32600) => {
   throw Object.assign(new Error(message), { code });
 };
@@ -922,6 +1033,18 @@ function nextReset() {
 const left = new Map();
 
 const METHODS = {
+  "mcpServerStatus/list": ({ threadId, serverName }) => {
+    if (serverName !== APP_SERVER) refuse("Method not found: mcpServerStatus/list", -32601);
+    loadedThread(threadId);
+    const status = { name: APP_SERVER, tools: APP_TOOLS, resources: [], resourceTemplates: [], authStatus: "unsupported" };
+    return { data: [status], nextCursor: null };
+  },
+  "mcpServer/resource/read": readResource,
+  "mcpServer/tool/call": ({ threadId, server, tool }) => {
+    loadedThread(threadId);
+    if (server !== APP_SERVER || !APP_TOOLS[tool]) refuse(`unknown tool: ${tool}`, -32603);
+    return { content: [{ type: "text", text: `${tool} answered the app.` }] };
+  },
   initialize: () => ({
     userAgent: `T3 Code/${VERSION} (Linux; x86_64) unknown (T3 Code)`,
     codexHome: home,
@@ -1095,7 +1218,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       return;
     }
     if (!method) refuse(`Method not found: ${message.method}`, -32601);
-    send({ id: message.id, result: method(message.params ?? {}) });
+    const failed = (error) => send({ id: message.id, error: { code: error.code ?? -32603, message: error.message } });
+    const result = method(message.params ?? {});
+    // One that waits answers when it is done.
+    if (result instanceof Promise) result.then((done) => send({ id: message.id, result: done }), failed);
+    else send({ id: message.id, result });
   } catch (error) {
     send({ id: message.id, error: { code: error.code ?? -32603, message: error.message } });
   }

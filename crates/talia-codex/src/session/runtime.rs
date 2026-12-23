@@ -32,6 +32,19 @@ impl Drop for CodexSession {
     }
 }
 
+fn not_unloaded(thread: &ProviderThread, error: Failed) -> AdapterError {
+    AdapterError::Protocol {
+        driver: driver(),
+        detail: format!(
+            "Failed to unload Codex thread for provider thread {}",
+            thread.id
+        ),
+        reason: None,
+        payload: None,
+        cause: Some(cause(error)),
+    }
+}
+
 #[async_trait]
 impl SessionRuntime for CodexSession {
     fn instance_id(&self) -> &ProviderInstanceId {
@@ -40,6 +53,10 @@ impl SessionRuntime for CodexSession {
 
     fn driver(&self) -> &ProviderDriverKind {
         &self.0.adapter.driver
+    }
+
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        Some(self)
     }
 
     fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
@@ -74,6 +91,9 @@ impl SessionRuntime for CodexSession {
             apply_model_selection: true,
             apply_thread_title: true,
             unload_thread: true,
+            inject_history: true,
+            prefers_message_references: true,
+            restart_steer_receipts: self.0.version().tells_read_steers,
             reports_steer_acceptance: true,
             // Commands, terminals and subagents all live in the app-server.
             background_tasks_end_with_process: true,
@@ -84,6 +104,15 @@ impl SessionRuntime for CodexSession {
     /// `codexViewedIdlePolicy`
     fn viewed_idle_timeout_ms(&self) -> Option<u64> {
         Some(8 * 60 * 1000)
+    }
+
+    async fn viewed_idle_invalidated(&self) {
+        self.0.login.replaced.cancelled().await;
+    }
+
+    fn is_usage_login_current(&self, retry: Option<(&str, &str)>) -> Option<bool> {
+        let logins = &self.0.adapter.logins;
+        Some(logins.is_current(&self.0.login, retry))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
@@ -140,6 +169,22 @@ impl SessionRuntime for CodexSession {
         })
     }
 
+    async fn inject_history(
+        &self,
+        thread: &ProviderThread,
+        messages: Vec<HistoricalMessage>,
+        context: String,
+    ) -> Result<bool, AdapterError> {
+        let injected = self.0.inject(thread, &messages, &context).await;
+        injected.map_err(|error| AdapterError::Protocol {
+            driver: driver(),
+            detail: "Failed to inject historical context".to_owned(),
+            reason: None,
+            payload: None,
+            cause: Some(cause(error)),
+        })
+    }
+
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         let steered = self.0.steer(&input).await;
         steered.map_err(|error: Failed| AdapterError::Steer {
@@ -178,16 +223,16 @@ impl SessionRuntime for CodexSession {
         await_closed: bool,
     ) -> Result<(), AdapterError> {
         let unloaded = self.0.unload(thread, await_closed).await;
-        unloaded.map_err(|error| AdapterError::Protocol {
-            driver: driver(),
-            detail: format!(
-                "Failed to unload Codex thread for provider thread {}",
-                thread.id
-            ),
-            reason: None,
-            payload: None,
-            cause: Some(cause(error)),
-        })
+        unloaded.map_err(|error| not_unloaded(thread, error))
+    }
+
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        let archived = self.0.archive(thread).await;
+        archived.map_err(|error| not_unloaded(thread, error))
+    }
+
+    fn is_thread_archived(&self, thread: &ProviderThread) -> bool {
+        native_id(thread).is_some_and(|native| self.0.lock().archived.contains(native))
     }
 
     async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {

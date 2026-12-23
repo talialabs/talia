@@ -84,7 +84,11 @@ pub fn turns(checkpoints: &[Checkpoint]) -> Vec<Turn> {
                 }
             }),
             completed: optional(checkpoint.captured_at.as_ref()),
-            files: checkpoint.files.iter().map(|file| file.path.clone()).collect(),
+            files: checkpoint
+                .files
+                .iter()
+                .map(|file| file.path.clone())
+                .collect(),
             cut: checkpoint.files_total.is_some(),
         })
     };

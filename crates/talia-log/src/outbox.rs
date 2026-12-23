@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_contracts::stored;
@@ -11,6 +12,7 @@ use talia_kernel::{
     SinkError, cause,
 };
 use talia_model::{CommandId, ThreadId, Timestamp};
+use talia_prims::meter;
 use talia_store::rusqlite::{Connection, OptionalExtension, ToSql, params_from_iter};
 use talia_store::{Query, WriteTx};
 use tokio::sync::{Semaphore, watch};
@@ -254,7 +256,7 @@ fn claim_sql(lane: Lane, allowed: &str) -> String {
          attempt_count = attempt_count + 1, lease_owner = ?2, updated_at = ?1, last_error = NULL \
          WHERE effect_id = ({chosen}) \
          RETURNING effect_id, command_id, thread_id, effect_type, payload_json, \
-         attempt_count, available_at"
+         attempt_count, available_at, created_at"
     )
 }
 
@@ -266,6 +268,23 @@ struct Row {
     payload_json: String,
     attempt_count: u32,
     available_at: String,
+    created_at: String,
+}
+
+/// How long the effect could have run before it was claimed, for the metrics.
+fn waited(shared: &Arc<Shared>, tx: &mut WriteTx<'_>, row: &Row) {
+    if !meter::installed() {
+        return;
+    }
+    let millis = |at: &str| Timestamp::parse(at).ok().map(|at| at.epoch_millis());
+    let eligible = millis(&row.available_at).max(millis(&row.created_at));
+    let Some(eligible) = eligible else { return };
+    let wait = shared.now().epoch_millis().saturating_sub(eligible);
+    let wait = Duration::from_millis(u64::try_from(wait).unwrap_or(0));
+    let kind = row.effect_type.clone();
+    tx.after_commit(move || {
+        meter::time(&meter::EFFECT_QUEUE_WAIT, &[("effect_type", &kind)], wait);
+    });
 }
 
 fn decode(row: &Row) -> Result<PendingEffect, Failure> {
@@ -303,12 +322,14 @@ fn claim(
                     payload_json: row.get(4)?,
                     attempt_count: row.get(5)?,
                     available_at: row.get(6)?,
+                    created_at: row.get(7)?,
                 })
             })
             .optional()?;
         let Some(row) = row else { return Ok(None) };
         match decode(&row) {
             Ok(effect) => {
+                waited(shared, tx, &row);
                 let cancelled = CancellationToken::new();
                 let (shared, effect_id, token) =
                     (Arc::clone(shared), effect.id.clone(), cancelled.clone());

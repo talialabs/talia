@@ -77,7 +77,9 @@ fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
         return Vec::new();
     };
     // An answer with tables is drawn in parts that count their blocks anew.
-    let part = rest.strip_prefix(':').and_then(|part| part.parse::<usize>().ok());
+    let part = rest
+        .strip_prefix(':')
+        .and_then(|part| part.parse::<usize>().ok());
     let before = part
         .and_then(|part| crate::answer::texts(text).get(part).copied())
         .map_or(0, |words| {
@@ -247,6 +249,21 @@ impl Main {
             confirming: false,
             at,
         });
+    }
+
+    /// Puts a link into the message field at the caret, as a chip that says `label`.
+    pub(super) fn insert_reference(&mut self, link: &str, label: &str) {
+        self.close_comment();
+        let (caret, _) = self.draft.range();
+        let words = self.draft_words();
+        let in_words = written_before(&self.draft, caret).len();
+        let (range, lead) = quotes::reference_insertion(&words, in_words);
+        self.draft.set_selection(caret, caret + range.len());
+        if !lead.is_empty() {
+            self.draft.insert(lead);
+        }
+        self.draft.insert_pill(link.to_owned(), &chip(label));
+        self.draft.insert(" ");
     }
 
     /// Whether the field takes words now.

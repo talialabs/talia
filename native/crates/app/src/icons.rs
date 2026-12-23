@@ -24,6 +24,7 @@ icons! {
     SHIELD r#"<path d="M8 1.75l5 1.75v4c0 3.250-2 5.5-5 6.750-3-1.250-5-3.500-5-6.750v-4zM5.750 8l1.5 1.5 3-3"/>"#
     KEY r#"<circle cx="5.25" cy="10.75" r="2.75"/><path d="M7.25 8.750l6-6M10.750 5.250l2 2"/>"#
     ARCHIVE r#"<rect x="2" y="2.750" width="12" height="3" rx=".75"/><path d="M3 5.750v6.250A1.25 1.25 0 0 0 4.250 13.250h7.500A1.25 1.25 0 0 0 13 12V5.750M6.500 8.500h3"/>"#
+    MAXIMIZE r#"<path d="M9.5 2.75h3.75V6.5M13 3L9.25 6.75M6.5 13.25H2.75V9.5M3 13l3.75-3.75"/>"#
     ALARM_OFF r#"<circle cx="8" cy="9" r="4.75"/><path d="M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25M2.5 2.5l11 11"/>"#
     CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
     UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#
@@ -68,6 +69,10 @@ icons! {
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
+    LINK_OPEN r#"<path d="M6 5H5a3 3 0 0 0 0 6h1M10 5h1a3 3 0 0 1 0 6h-1"/>"#
+    ROTATE r#"<path d="M7.75 2.75 13.25 8.25 8.25 13.25 2.75 7.75zM11 2.5a5 5 0 0 1 2.5 2.5M5 13.5A5 5 0 0 1 2.5 11"/>"#
+    POINTER r#"<path d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
+    POINTER_FILL r#"<path fill="currentColor" stroke="none" d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
     PHONE r#"<rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.5"/><path d="M7.25 11.9h1.5"/>"#
     HOUSE r#"<path d="M2.75 7.25L8 2.75l5.25 4.5v5.5a.5.5 0 0 1-.5.5h-3v-3.5h-3.5v3.5h-3a.5.5 0 0 1-.5-.5z"/>"#
     SQUARE r#"<rect x="3.25" y="3.25" width="9.5" height="9.5" rx="1.5"/>"#
@@ -160,6 +165,8 @@ icons! {
     MESSAGE_SQUARE r#"<path d="M2.5 4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H5.5l-3 2.5z"/>"#
     MONITOR r#"<rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 14h5M8 11.25V14"/>"#
     SUN r#"<circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/>"#
+    SLIDERS r#"<path d="M2.5 4.75h6M11.5 4.75h2M2.5 11.25h2M7.5 11.25h6"/><circle cx="10" cy="4.75" r="1.5"/><circle cx="6" cy="11.25" r="1.5"/>"#
+    TEXT_SIZE r#"<path d="M3.25 4.5V3h9.5v1.5M8 3v10M5.75 13h4.5"/>"#
     MOON r#"<path d="M13.5 9.25A5.75 5.75 0 0 1 6.75 2.5a5.75 5.75 0 1 0 6.75 6.75z"/>"#
     PIN_OFF r#"<path d="M6 2.5h4l-.5 4 2 2.25v1.25H9.75M5.9 6.9L4.5 8.75V10H8v3.5M2.5 2.5l11 11"/>"#
     MAIL_OPEN r#"<path d="M2 6l6-3.75L14 6v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 6.5l6 3.75L14 6.5"/>"#

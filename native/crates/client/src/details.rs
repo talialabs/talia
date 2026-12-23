@@ -157,7 +157,8 @@ fn plain(html: &str) -> String {
     let mut rest = html;
     while let Some(at) = rest.find('<') {
         said.push_str(&rest[..at]);
-        let tag = rest[at + 1..].starts_with(|next: char| next.is_ascii_alphabetic() || next == '/');
+        let tag =
+            rest[at + 1..].starts_with(|next: char| next.is_ascii_alphabetic() || next == '/');
         match rest[at..].find('>').filter(|_| tag) {
             Some(end) => rest = &rest[at + end + 1..],
             None => {

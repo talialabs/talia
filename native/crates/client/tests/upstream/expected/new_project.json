@@ -1,0 +1,800 @@
+{
+ "folders": [
+  {
+   "name": "Lamp",
+   "folder": "lamp"
+  },
+  {
+   "name": "  The Lamp Room!  ",
+   "folder": "the-lamp-room"
+  },
+  {
+   "name": "Éclair été",
+   "folder": "eclair-ete"
+  },
+  {
+   "name": "Straße Øst",
+   "folder": "strasse-ost"
+  },
+  {
+   "name": "Æble-grød",
+   "folder": "aeble-grod"
+  },
+  {
+   "name": "Łódź",
+   "folder": "lodz"
+  },
+  {
+   "name": "école",
+   "folder": "ecole"
+  },
+  {
+   "name": "con",
+   "folder": "con-project"
+  },
+  {
+   "name": "COM1",
+   "folder": "com1-project"
+  },
+  {
+   "name": "lpt0",
+   "folder": "lpt0"
+  },
+  {
+   "name": "---",
+   "folder": "project"
+  },
+  {
+   "name": "日本",
+   "folder": "project"
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b",
+   "folder": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "v2.0_final",
+   "folder": "v2-0-final"
+  },
+  {
+   "name": "Ŧest ŋ",
+   "folder": "test-n"
+  },
+  {
+   "name": "naïve / façade",
+   "folder": "naive-facade"
+  }
+ ],
+ "incomplete": [
+  {
+   "typed": "a/",
+   "incomplete": true
+  },
+  {
+   "typed": "acme//",
+   "incomplete": true
+  },
+  {
+   "typed": "acme",
+   "incomplete": false
+  },
+  {
+   "typed": "acme/lamp",
+   "incomplete": false
+  },
+  {
+   "typed": " acme/ ",
+   "incomplete": true
+  },
+  {
+   "typed": "-a/",
+   "incomplete": false
+  },
+  {
+   "typed": "a_b/",
+   "incomplete": true
+  },
+  {
+   "typed": "a.b/",
+   "incomplete": false
+  },
+  {
+   "typed": "/",
+   "incomplete": false
+  },
+  {
+   "typed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+   "incomplete": false
+  }
+ ],
+ "hosts": [
+  {
+   "kind": "github",
+   "label": "GitHub",
+   "picker": "GitHub",
+   "hint": "owner/repo",
+   "https": true
+  },
+  {
+   "kind": "cursor-origin",
+   "label": "Cursor Origin",
+   "picker": "Cursor Origin",
+   "hint": "owner/repo",
+   "https": true
+  },
+  {
+   "kind": "gitlab",
+   "label": "GitLab",
+   "picker": "GitLab",
+   "hint": "group/project",
+   "https": false
+  },
+  {
+   "kind": "gitcafe",
+   "label": "GitCafe",
+   "picker": "GitCafe",
+   "hint": "owner/repo",
+   "https": false
+  },
+  {
+   "kind": "tanstack-source",
+   "label": "TanStack Source",
+   "picker": "TanStack Source",
+   "hint": "owner/repo",
+   "https": true
+  },
+  {
+   "kind": "forgejo",
+   "label": "Forgejo",
+   "picker": "Forgejo / Gitea",
+   "hint": "owner/repo",
+   "https": true
+  },
+  {
+   "kind": "bitbucket",
+   "label": "Bitbucket",
+   "picker": "Bitbucket",
+   "hint": "workspace/repository",
+   "https": false
+  },
+  {
+   "kind": "azure-devops",
+   "label": "Azure DevOps",
+   "picker": "Azure DevOps",
+   "hint": "project/repository",
+   "https": false
+  }
+ ],
+ "servers": [
+  {
+   "discovery": {
+    "sourceControlProviders": []
+   },
+   "settings": {},
+   "sources": [
+    {
+     "kind": "github",
+     "ready": false
+    }
+   ],
+   "targets": []
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "github",
+      "label": "github",
+      "status": "available",
+      "installHint": "Install github",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {},
+   "sources": [
+    {
+     "kind": "github",
+     "ready": true
+    }
+   ],
+   "targets": [
+    {
+     "kind": "github",
+     "repository": "keeper/lamp"
+    }
+   ]
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "github",
+      "label": "github",
+      "status": "available",
+      "installHint": "Install github",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {},
+   "sources": [
+    {
+     "kind": "github",
+     "ready": true
+    }
+   ],
+   "targets": [
+    {
+     "kind": "github",
+     "repository": "lamp"
+    }
+   ]
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "github",
+      "label": "github",
+      "status": "missing",
+      "installHint": "Install github",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {},
+   "sources": [
+    {
+     "kind": "github",
+     "ready": false
+    }
+   ],
+   "targets": []
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "github",
+      "label": "github",
+      "status": "available",
+      "installHint": "Install github",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "cursor-origin",
+      "label": "cursor-origin",
+      "status": "available",
+      "installHint": "Install cursor-origin",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "gitlab",
+      "label": "gitlab",
+      "status": "available",
+      "installHint": "Install gitlab",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "gitcafe",
+      "label": "gitcafe",
+      "status": "available",
+      "installHint": "Install gitcafe",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "tanstack-source",
+      "label": "tanstack-source",
+      "status": "available",
+      "installHint": "Install tanstack-source",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "forgejo",
+      "label": "forgejo",
+      "status": "available",
+      "installHint": "Install forgejo",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "bitbucket",
+      "label": "bitbucket",
+      "status": "available",
+      "installHint": "Install bitbucket",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "azure-devops",
+      "label": "azure-devops",
+      "status": "available",
+      "installHint": "Install azure-devops",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {
+    "offeredSourceControlProviders": {
+     "github": true,
+     "cursor-origin": true,
+     "gitlab": true,
+     "gitcafe": true,
+     "tanstack-source": true,
+     "forgejo": true,
+     "bitbucket": true,
+     "azure-devops": true
+    }
+   },
+   "sources": [
+    {
+     "kind": "azure-devops",
+     "ready": true
+    },
+    {
+     "kind": "bitbucket",
+     "ready": true
+    },
+    {
+     "kind": "cursor-origin",
+     "ready": true
+    },
+    {
+     "kind": "forgejo",
+     "ready": true
+    },
+    {
+     "kind": "gitcafe",
+     "ready": true
+    },
+    {
+     "kind": "github",
+     "ready": true
+    },
+    {
+     "kind": "gitlab",
+     "ready": true
+    },
+    {
+     "kind": "tanstack-source",
+     "ready": true
+    }
+   ],
+   "targets": [
+    {
+     "kind": "github",
+     "repository": "keeper/lamp"
+    },
+    {
+     "kind": "cursor-origin",
+     "repository": "keeper/lamp"
+    },
+    {
+     "kind": "gitlab",
+     "repository": "keeper/lamp"
+    },
+    {
+     "kind": "gitcafe",
+     "repository": "keeper/lamp"
+    },
+    {
+     "kind": "tanstack-source",
+     "repository": "keeper/lamp"
+    },
+    {
+     "kind": "forgejo",
+     "repository": "keeper/lamp"
+    }
+   ]
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "github",
+      "label": "github",
+      "status": "available",
+      "installHint": "Install github",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "cursor-origin",
+      "label": "cursor-origin",
+      "status": "available",
+      "installHint": "Install cursor-origin",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "gitlab",
+      "label": "gitlab",
+      "status": "available",
+      "installHint": "Install gitlab",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "gitcafe",
+      "label": "gitcafe",
+      "status": "available",
+      "installHint": "Install gitcafe",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "tanstack-source",
+      "label": "tanstack-source",
+      "status": "available",
+      "installHint": "Install tanstack-source",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "forgejo",
+      "label": "forgejo",
+      "status": "available",
+      "installHint": "Install forgejo",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "bitbucket",
+      "label": "bitbucket",
+      "status": "available",
+      "installHint": "Install bitbucket",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "azure-devops",
+      "label": "azure-devops",
+      "status": "available",
+      "installHint": "Install azure-devops",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {
+    "offeredSourceControlProviders": {
+     "github": true,
+     "cursor-origin": true,
+     "gitlab": true,
+     "gitcafe": true,
+     "tanstack-source": true,
+     "forgejo": true,
+     "bitbucket": true,
+     "azure-devops": true
+    }
+   },
+   "sources": [
+    {
+     "kind": "azure-devops",
+     "ready": true
+    },
+    {
+     "kind": "bitbucket",
+     "ready": true
+    },
+    {
+     "kind": "cursor-origin",
+     "ready": true
+    },
+    {
+     "kind": "forgejo",
+     "ready": true
+    },
+    {
+     "kind": "gitcafe",
+     "ready": true
+    },
+    {
+     "kind": "github",
+     "ready": true
+    },
+    {
+     "kind": "gitlab",
+     "ready": true
+    },
+    {
+     "kind": "tanstack-source",
+     "ready": true
+    }
+   ],
+   "targets": [
+    {
+     "kind": "github",
+     "repository": "lamp"
+    },
+    {
+     "kind": "cursor-origin",
+     "repository": "lamp"
+    },
+    {
+     "kind": "gitlab",
+     "repository": "lamp"
+    },
+    {
+     "kind": "tanstack-source",
+     "repository": "lamp"
+    }
+   ]
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "gitlab",
+      "label": "gitlab",
+      "status": "available",
+      "installHint": "Install gitlab",
+      "auth": {
+       "status": "unauthenticated",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {
+    "offeredSourceControlProviders": {
+     "github": false,
+     "gitlab": true
+    }
+   },
+   "sources": [
+    {
+     "kind": "gitlab",
+     "ready": false
+    }
+   ],
+   "targets": []
+  },
+  {
+   "discovery": {
+    "sourceControlProviders": [
+     {
+      "kind": "gitlab",
+      "label": "gitlab",
+      "status": "available",
+      "installHint": "Install gitlab",
+      "auth": {
+       "status": "authenticated",
+       "account": {
+        "_tag": "Some",
+        "value": "keeper"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     },
+     {
+      "kind": "bitbucket",
+      "label": "bitbucket",
+      "status": "available",
+      "installHint": "Install bitbucket",
+      "auth": {
+       "status": "unknown",
+       "account": {
+        "_tag": "None"
+       },
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     }
+    ]
+   },
+   "settings": {
+    "offeredSourceControlProviders": {
+     "github": true,
+     "cursor-origin": true,
+     "gitlab": true,
+     "gitcafe": true,
+     "tanstack-source": true,
+     "forgejo": true,
+     "bitbucket": true,
+     "azure-devops": true
+    }
+   },
+   "sources": [
+    {
+     "kind": "bitbucket",
+     "ready": true
+    },
+    {
+     "kind": "gitlab",
+     "ready": true
+    },
+    {
+     "kind": "azure-devops",
+     "ready": false
+    },
+    {
+     "kind": "cursor-origin",
+     "ready": false
+    },
+    {
+     "kind": "forgejo",
+     "ready": false
+    },
+    {
+     "kind": "gitcafe",
+     "ready": false
+    },
+    {
+     "kind": "github",
+     "ready": false
+    },
+    {
+     "kind": "tanstack-source",
+     "ready": false
+    }
+   ],
+   "targets": [
+    {
+     "kind": "gitlab",
+     "repository": "keeper/lamp"
+    }
+   ]
+  }
+ ]
+}

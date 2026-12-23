@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
+use crate::app::html;
+use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
@@ -20,8 +22,8 @@ use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    answer, approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons,
-    links_view, plan, printed, quotes_view, subagent, tables,
+    answer, approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view,
+    icons, links_view, plan, printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -38,6 +40,11 @@ pub struct Shown<'a> {
     pub pictures: &'a HashMap<String, Loaded>,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The pictures of shown pages, and whether the window is dark.
+    pub html: &'a html::State,
+    pub dark: bool,
+    /// Where these rows stand, which is how wide a shown page is.
+    pub place: html::Place,
     /// What the links of answers are read against.
     pub links: &'a Main,
 }
@@ -179,9 +186,16 @@ fn chevron(look: &Look, open: bool) -> El {
     icon(way, 14.0).color(look.muted)
 }
 
+/// The pane's rows stay where they are, also while an answer streams.
+pub fn hold(app: &App, tx: &mut Tx) {
+    if let Some(main) = app.main() {
+        tx.release_stick_bottom(main.scroll_key());
+    }
+}
+
 /// The row stays where it is; what it shows comes under it.
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
-    tx.release_stick_bottom(crate::thread::SCROLL);
+    hold(app, tx);
     if let Some(main) = app.main_mut() {
         main.toggle(key);
     }
@@ -252,6 +266,13 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
         Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Page(page) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
+            };
+            html_view::row(look, page, shown.html, spot, shown.dark)
+        }
         Kind::Wake(wake) => {
             let line = Line {
                 icon: wake_icon(wake),
