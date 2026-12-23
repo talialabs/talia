@@ -851,6 +851,14 @@ impl Shared {
     ) {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
+        // Before anything is waited for: the watchdog is done with this prompt.
+        {
+            let mut state = self.lock();
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
+            if let Some(turn) = turn {
+                turn.held.watched.answered(sequence);
+            }
+        }
         self.note_model(id).await;
         let fault = self.outcome(id, sequence, reason).await;
         let next = self.update(|state, out, now| {
@@ -859,7 +867,6 @@ impl Shared {
             let live = state.runtime.as_ref().is_some_and(|live| !live.is_closed());
             let turn = state.turn.as_mut().filter(|_| running)?;
             turn.add_usage(answer.get("usage"));
-            turn.held.watched.answered(sequence);
             let session = turn.session.clone();
             let current = turn.prompts == sequence;
             let interrupted = turn.interrupted;
