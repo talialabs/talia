@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 
 use crate::fixture::Server;
 use crate::restore::thread_at;
+use crate::undo::only_attempt;
 
 const PROJECT: &str = "project:layouts";
 /// `LAYOUT_COMMAND_TIMEOUT_MS`.
@@ -321,9 +322,10 @@ async fn a_stopped_undo_ends_the_projects_command() -> Result<()> {
     let folder = task.folder.to_str().context("a path")?;
     let lease = Arc::new(server.leases.undo(folder, true).await);
     let missing = MissingWorktree::OfTask { is_own_gone: true };
-    let undo = server
-        .restores
-        .make_again_for_undo(&task.thread, missing, Some(lease));
+    let undo =
+        server
+            .restores
+            .make_again_for_undo(&task.thread, missing, Some(lease), only_attempt());
     tokio::select! {
         ended = undo => ended.map(drop).map_err(|error| anyhow!("{error}"))?,
         up = is_up => up?,
@@ -360,7 +362,8 @@ async fn a_restore_runs_the_projects_command_only_for_whom_it_may() -> Result<()
             if is_undo {
                 let missing = MissingWorktree::OfTask { is_own_gone: false };
                 let restores = &server.restores;
-                let made = restores.make_again_for_undo(&task.thread, missing, None);
+                let made =
+                    restores.make_again_for_undo(&task.thread, missing, None, only_attempt());
                 made.await.map_err(|error| anyhow!("{error}"))?;
             } else {
                 restored(&server, &task).await?;

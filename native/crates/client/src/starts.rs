@@ -7,6 +7,7 @@ use crate::shell::ThreadRow;
 use crate::threads::{Mode, Ref, Workspace};
 use crate::time::{Millis, millis};
 
+pub mod projects;
 pub mod pull;
 
 /// How many refs one page of the list has (`VCS_REF_LIST_LIMIT`).

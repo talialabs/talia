@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use talia_kernel::StartNext;
 use talia_kernel::testing::id;
-use talia_model::StoredEvent;
+use talia_model::{EventBody, StoredEvent};
 
 use crate::world::{THREAD, World, all_writes, answer, stored_event};
 
@@ -201,6 +201,32 @@ async fn check_retry(name: &str, retried: bool) {
     let run = failure["events"][0]["payload"]["id"].as_str().unwrap();
     let ended = world.sessions.restart_loads().last().cloned();
     assert_eq!(ended, (!retried).then(|| format!("end {run}")), "{name}");
+}
+
+/// Such a run that a Stop reaches before its next try.
+#[tokio::test]
+async fn a_stop_before_the_next_try_ends_the_load() {
+    let mut answer = answer("continuation-retried");
+    let failure = answer["writes"].as_array_mut().unwrap().remove(0);
+    let world = World::of(&answer);
+    replay(&answer, &world).await;
+    assert_eq!(world.sessions.restart_loads(), [""; 0]);
+    let run = &failure["events"][0]["payload"];
+    let rows = answer["events"].as_array().unwrap();
+    let row = rows.iter().find(|row| row["event_type"] == "run.updated");
+    let mut event = stored_event(row.unwrap());
+    let at = "2026-01-01T00:00:00.000Z";
+    let item = json!({
+        "type": "run_interrupt_request", "id": "turn-item:stop", "threadId": run["threadId"],
+        "runId": run["id"], "nodeId": null, "providerThreadId": null, "providerTurnId": null,
+        "nativeItemRef": null, "parentItemId": null, "ordinal": 9, "status": "completed",
+        "title": null, "startedAt": at, "completedAt": at, "updatedAt": at, "message": "Stop",
+    });
+    event.event.draft.body = EventBody::TurnItemUpdated(serde_json::from_value(item).unwrap());
+    assert!(world.reactor.wants(&event));
+    world.reactor.handle(&event).await.unwrap();
+    let ended = format!("end {}", run["id"].as_str().unwrap());
+    assert_eq!(world.sessions.restart_loads().last(), Some(&ended));
 }
 
 macro_rules! continuations {
