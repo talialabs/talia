@@ -24,6 +24,7 @@ use super::fake::{open, policy, selection, start_turn};
 
 mod again;
 mod beside;
+mod user_tools;
 
 const SESSION: &str = "ses_1";
 
@@ -41,6 +42,8 @@ struct World {
     inbox: Vec<Value>,
     /// What it says runs beside the turns.
     jobs: Vec<Value>,
+    /// The error the next removals of an MCP server are answered with.
+    mcp_removal: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -74,6 +77,10 @@ impl Server {
 
     /// The answer about what the server keeps; `None` leaves it to the script.
     fn keep(&self, method: &Method, path: &str, body: &Value) -> Option<(StatusCode, Value)> {
+        if method == Method::DELETE && path.starts_with("/api/experimental/mcp/") {
+            let tag = self.world().mcp_removal?;
+            return Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "_tag": tag })));
+        }
         let rest = path.strip_prefix("/api/session/")?;
         let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
         let mut world = self.world();
@@ -200,6 +207,7 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json(StatusCode::OK, json!({ "data": jobs }))
         }
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
+        ("GET", "/api/skill") => json(StatusCode::OK, json!({"data": [{"id": "parity-review"}]})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),
         ("POST", path) if path.ends_with("/command") => {

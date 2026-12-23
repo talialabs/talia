@@ -8,6 +8,7 @@ mod steer;
 mod subagents;
 mod submit;
 mod turn;
+mod user_tools;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -130,6 +131,8 @@ struct Thread {
     instructions: Option<String>,
     /// T3's own server as added here: its name, folder and credential.
     mcp: Option<(String, String, String)>,
+    /// The user's servers as registered here: name and folder.
+    user_mcp: Vec<(String, String)>,
     turn: Option<Turn>,
     /// Told when an execution starts, while a command waits for its reply.
     command_start: Option<oneshot::Sender<()>>,
@@ -172,6 +175,7 @@ impl Thread {
             grants: Vec::new(),
             instructions: None,
             mcp: None,
+            user_mcp: Vec::new(),
             turn: None,
             command_start: None,
             busy: false,
@@ -986,6 +990,7 @@ impl Shared {
         grants: &[Value],
         policy: &RuntimePolicy,
         app_thread: &str,
+        registered: &[(String, String)],
     ) -> Vec<Value> {
         let plan = policy.interaction_mode == ProviderInteractionMode::Plan;
         let paths = if policy.runtime_mode == RuntimeMode::FullAccess && !plan {
@@ -1001,19 +1006,26 @@ impl Shared {
         let tools = ThreadId::try_from(app_thread.to_owned())
             .ok()
             .and_then(|thread| self.instance.host.mcp.read(&thread));
-        let disabled = tools
-            .as_ref()
-            .map_or(&[][..], |it| &it.tools.disabled_skills);
-        rules::session_rules(policy, &paths, grants, &server, disabled)
+        let tools = tools.as_ref().map(|it| &it.tools);
+        let servers = tools.map_or(&[][..], |it| &it.servers);
+        let user = user_tools::registered_names(app_thread, servers);
+        let stale: Vec<String> = registered
+            .iter()
+            .map(|(name, _)| name.clone())
+            .filter(|name| !user.contains(name))
+            .collect();
+        let disabled = tools.map_or(&[][..], |it| &it.disabled_skills);
+        rules::session_rules(policy, &paths, grants, &server, &user, &stale, disabled)
     }
 
     /// `writeRules`
     async fn write_rules(&self, native: &str, policy: &RuntimePolicy) -> Result<(), Failure> {
-        let Some((directory, agent, grants, written, app_thread)) = ({
+        let Some((directory, agent, grants, written, app_thread, registered)) = ({
             let state = self.lock();
             let root = state.threads.get(state.root_of(native));
             let app = root.map(|it| serde_json::to_value(&it.record).unwrap_or_default());
             let app = app.unwrap_or_default();
+            let registered = root.map(|it| it.user_mcp.clone()).unwrap_or_default();
             state.threads.get(native).map(|thread| {
                 (
                     thread.directory.clone(),
@@ -1021,13 +1033,21 @@ impl Shared {
                     thread.grants.clone(),
                     thread.rules.clone(),
                     app["appThreadId"].as_str().unwrap_or_default().to_owned(),
+                    registered.clone(),
                 )
             })
         }) else {
             return Ok(());
         };
         let rules = self
-            .rules(&directory, &agent, &grants, policy, &app_thread)
+            .rules(
+                &directory,
+                &agent,
+                &grants,
+                policy,
+                &app_thread,
+                &registered,
+            )
             .await;
         if written.as_ref() != Some(&rules) {
             let path = format!("/api/session/{}", encoded(native));
@@ -1123,7 +1143,14 @@ impl Shared {
         let model = rules::model_ref(&input.model_selection, variants)
             .ok_or_else(|| failed(malformed(&slug)))?;
         let permissions = self
-            .rules(&directory, "build", &[], policy, input.thread_id.as_str())
+            .rules(
+                &directory,
+                "build",
+                &[],
+                policy,
+                input.thread_id.as_str(),
+                &[],
+            )
             .await;
         // A session created with a title is never titled by OpenCode itself.
         let body = json!({
@@ -1380,6 +1407,10 @@ impl Shared {
                 false => held.filter(|held| wanted.as_ref() == Some(held)),
             };
         }
+        let servers = mcp.as_deref().map_or(&[][..], |it| &it.tools.servers);
+        let app_thread = input.thread_id.as_str();
+        self.prepare_user_mcp(native, app_thread, &directory, servers)
+            .await;
         let feedback = input
             .agent_feedback
             .clone()
@@ -1425,16 +1456,6 @@ impl Shared {
             }
         }
         Ok(())
-    }
-
-    async fn remove_mcp(&self, name: &str, directory: &str) {
-        let path = format!(
-            "/api/experimental/mcp/{}?location%5Bdirectory%5D={}",
-            encoded(name),
-            encoded(directory)
-        );
-        let remove = self.call(Method::DELETE, &path, None);
-        let _ = timeout(&*self.instance.host.env.clock, INVENTORY, remove).await;
     }
 
     async fn start(self: &Arc<Self>, input: &StartTurn) -> Result<(), AdapterError> {
@@ -1971,6 +1992,7 @@ impl Shared {
                 .values()
                 .filter_map(|it| it.mcp.clone())
                 .map(|(name, directory, _)| (name, directory))
+                .chain(state.threads.values().flat_map(|it| it.user_mcp.clone()))
                 .collect();
             (running, added)
         };
