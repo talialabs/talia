@@ -80,6 +80,13 @@ impl State {
         self.parked.iter_mut().map(|(_, main)| &mut **main)
     }
 
+    /// The servers that are not shown, each with its environment.
+    pub(super) fn parked_mut(&mut self) -> impl Iterator<Item = (&str, &mut Main)> {
+        self.parked
+            .iter_mut()
+            .map(|(id, main)| (id.as_str(), &mut **main))
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {
@@ -156,6 +163,8 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        // The window may have been left or come back to while it was put aside.
+        main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
@@ -541,6 +550,8 @@ impl Main {
             old.drafts.insert(open.clone(), words);
         }
         self.drafts = old.drafts;
+        // What happened in between is told against what was seen.
+        self.alerts = old.alerts;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);

@@ -129,6 +129,8 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The window does not have the user's eyes.
+    pub(crate) away: bool,
 }
 
 pub enum Screen {
@@ -398,6 +400,7 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            away: false,
         }
     }
 
@@ -536,11 +539,26 @@ impl App {
                 main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
+                main.window_is(!self.away, self.time());
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
         self.tell_menu_bar();
+    }
+
+    /// The window got the user's eyes, or lost them.
+    pub(crate) fn window_focus(&mut self, focused: bool) {
+        self.away = !focused;
+        let now = self.time();
+        if let Some(main) = self.main_mut() {
+            // The question of a merge ends where the window is left.
+            if !focused {
+                main.disarm_pulls();
+            }
+            main.window_is(focused, now);
+            main.visit(now);
+        }
     }
 
     pub(crate) fn tell_menu_bar(&self) {
@@ -820,6 +838,11 @@ impl Main {
             tools: tools::State::default(),
             upkeep: upkeep::State::default(),
         }
+    }
+
+    fn window_is(&mut self, focused: bool, now: Millis) {
+        self.set_viewing(focused);
+        self.notices_focus(focused, now);
     }
 
     pub fn act(&mut self, action: Action) {

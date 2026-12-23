@@ -394,7 +394,7 @@ fn stage(runtime: &Runtime<App>) -> Option<Stage> {
     main.new_draft().map(|draft| draft.stage.clone())
 }
 
-fn copy(from: &std::path::Path, to: &std::path::Path) {
+pub(crate) fn copy(from: &std::path::Path, to: &std::path::Path) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("a folder") {
         let entry = entry.expect("an entry");
