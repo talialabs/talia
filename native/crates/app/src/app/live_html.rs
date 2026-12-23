@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rune::{KeyEvent, Pixels};
+use rune::{KeyEvent, Pixels, Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::browser::stream::{Seen, Watch};
 use talia_native_client::browser::{self, Act, Button, Input, Mouse, Said, SelectMenu};
@@ -15,10 +15,18 @@ use super::browser::{Pressed, page_key, painter};
 use super::html::{Place, Size, Spot};
 use super::mcp_apps;
 use super::notices::Notice;
-use super::{Main, links::Followed};
+use super::{Main, Millis, links::Followed};
 
 /// How many pages run at once here; the server has a limit of its own.
 pub const MOST: usize = 2;
+/// How long after a press a link may open (the server holds its own to the same).
+pub const PRESSED: Millis = 1_000;
+/// How long the pointer rests on a still page before it is run: one that only passes over starts
+/// no browser.
+const REST: Millis = 150;
+const REST_WAKE: WakeKey = WakeKey::new(140);
+/// The server takes no more of one paste.
+const MOST_TYPED: usize = 10_000;
 
 /// One page that runs.
 pub struct Live {
@@ -42,8 +50,8 @@ pub struct Live {
     at: (f64, f64),
     keys: Vec<(String, String, u32)>,
     used: u64,
-    /// A press went to the page and no link has been opened since.
-    pub(super) armed: bool,
+    /// When a press went to the page, until a link was opened for it.
+    pub(super) armed: Option<Millis>,
     /// When what runs is an MCP app: its host.
     pub app: Option<Box<mcp_apps::Run>>,
 }
@@ -73,7 +81,7 @@ impl Live {
             at: (0.0, 0.0),
             keys: Vec::new(),
             used: 0,
-            armed: false,
+            armed: None,
             app,
         }
     }
@@ -92,9 +100,20 @@ pub struct State {
     scrolls: Vec<(Spot, f64)>,
     copied: Option<String>,
     clock: u64,
+    /// The time, for what has to have just been.
+    now: Millis,
+    /// The still page the pointer rests on, and when it has rested enough.
+    resting: Option<(Spot, String, Millis)>,
 }
 
 impl State {
+    /// Whether a press is recent enough to open a link; it opens one.
+    pub(super) fn pressed(&mut self, number: u64) -> bool {
+        let now = self.now;
+        let armed = self.number(number).and_then(|one| one.armed.take());
+        armed.is_some_and(|at| now - at <= PRESSED)
+    }
+
     #[must_use]
     pub fn all(&self) -> &[Live] {
         &self.pages
@@ -187,9 +206,33 @@ impl Main {
         self.act(Action::Watch { number, watch });
     }
 
+    /// What the time is, told before anything that has to have just happened is looked at.
+    pub fn page_time(&mut self, now: Millis) {
+        self.html.live.now = now;
+    }
+
+    /// The pointer came onto a still page. When to look again is given back.
+    pub fn page_hovered(&mut self, spot: Spot, attachment: &str, now: Millis) -> Millis {
+        let due = now + REST;
+        self.html.live.resting = Some((spot, attachment.to_owned(), due));
+        due
+    }
+
+    /// Runs the page the pointer has rested on long enough.
+    pub fn run_rested(&mut self, now: Millis) -> bool {
+        let rested = |(_, _, due): &mut (Spot, String, Millis)| *due <= now;
+        let Some((spot, attachment, _)) = self.html.live.resting.take_if(rested) else {
+            return false;
+        };
+        self.run_page(spot, &attachment, true);
+        true
+    }
+
     /// The pointer left a page: a refusal is not held against the next time.
     pub fn left_page(&mut self, spot: Spot, attachment: &str) {
         let key = (spot, attachment.to_owned());
+        let here = |(at, name, _): &mut (Spot, String, Millis)| *at == spot && name == attachment;
+        self.html.live.resting.take_if(here);
         if self.html.live.refused.remove(&key).is_some() {
             self.html.version += 1;
         }
@@ -282,8 +325,8 @@ impl Main {
                 (Some(Told::Link { url, held }), _) => {
                     // Only what the person just pressed, and once.
                     // An app asks its host for a link.
-                    if live.app.is_none() && std::mem::take(&mut live.armed) {
-                        let spot = live.spot;
+                    let (spot, page) = (live.spot, live.app.is_none());
+                    if page && self.html.live.pressed(number) {
                         self.html.live.links.push((spot, url, held));
                     }
                 }
@@ -345,6 +388,7 @@ impl Main {
     }
 
     /// A mouse button went down or up, or the pointer moved.
+    #[expect(clippy::too_many_arguments, reason = "what a pointer event holds")]
     pub fn page_mouse(
         &mut self,
         number: u64,
@@ -353,7 +397,9 @@ impl Main {
         button: Button,
         clicks: u32,
         modifiers: u8,
+        now: Millis,
     ) {
+        self.html.live.now = now;
         self.html.live.clock += 1;
         let used = self.html.live.clock;
         let Some(live) = self.html.live.number(number) else {
@@ -367,7 +413,7 @@ impl Main {
             }
             Act::Up => {
                 live.held &= !button.bit();
-                live.armed = true;
+                live.armed = Some(now);
             }
             Act::Move => {}
         }
@@ -404,11 +450,12 @@ impl Main {
     }
 
     /// A key on a page.
-    pub fn page_key(&mut self, number: u64, down: bool, event: &KeyEvent) -> Pressed {
+    pub fn page_key(&mut self, number: u64, down: bool, event: &KeyEvent, now: Millis) -> Pressed {
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => return pressed,
         };
+        self.html.live.now = now;
         let Some(live) = self.html.live.number(number) else {
             return Pressed::No;
         };
@@ -417,13 +464,16 @@ impl Main {
         if down {
             live.keys.push((key, code, key_code));
             // Return on a focused link presses it.
-            live.armed = true;
+            if matches!(event.key, rune::Key::Enter) {
+                live.armed = Some(now);
+            }
         }
         self.tell_page(number, &input);
         Pressed::Done
     }
 
     pub fn page_type(&mut self, number: u64, text: String) {
+        let text: String = text.chars().take(MOST_TYPED).collect();
         if !text.is_empty() {
             self.tell_page(number, &Input::Text(text));
         }
@@ -434,6 +484,7 @@ impl Main {
         let Some(live) = self.html.live.number(number) else {
             return;
         };
+        live.armed = None;
         let held = std::mem::take(&mut live.held);
         let keys = std::mem::take(&mut live.keys);
         let at = live.at;
@@ -517,4 +568,17 @@ impl Main {
     pub fn take_page_copy(&mut self) -> Option<String> {
         self.html.live.copied.take()
     }
+}
+
+/// Looks at whether the pointer has rested on a page.
+pub(super) fn tick(app: &mut super::App, now: Millis, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    main.page_time(now);
+    let ran = main.run_rested(now);
+    if let Some((_, _, due)) = &main.html.live.resting {
+        tx.wake_at_unix_key(REST_WAKE, *due);
+    }
+    ran
 }

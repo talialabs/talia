@@ -1,7 +1,7 @@
 //! A page that runs, over the still picture of it: the pointer, the wheel and the keys go to it.
 
 use rune::{
-    Cursor, Drag, El, KeyEvent, Mods, Phase, PointerButton, PointerEvent, SurfaceFit, Tx,
+    Cursor, Drag, El, KeyEvent, Mods, Phase, PointerButton, PointerEvent, SurfaceFit, Tx, WakeKey,
     WheelEvent, col, el, text,
 };
 use talia_native_client::browser::{Act, Button, modifiers};
@@ -13,6 +13,8 @@ use crate::app::html::{Spot, State};
 use crate::app::live_html::Live;
 use crate::look::{Look, SMALL};
 
+const HOVER_WAKE: WakeKey = WakeKey::new(141);
+
 /// The key of the card of the enlarged page, which a page's scroll moves.
 pub const LARGE_SCROLL: &str = "page-card";
 
@@ -21,10 +23,12 @@ pub const LARGE_SCROLL: &str = "page-card";
 #[must_use]
 pub fn wire(frame: El, look: &Look, page: &Page, spot: Spot, state: &State) -> El {
     let attachment = page.attachment.clone();
-    let mut frame = frame.on_hover_change(move |app: &mut App, inside: bool, _: &mut Tx| {
+    let mut frame = frame.on_hover_change(move |app: &mut App, inside: bool, tx: &mut Tx| {
+        let now = app.time();
         if let Some(main) = app.main_mut() {
             if inside {
-                main.run_page(spot, &attachment, true);
+                let due = main.page_hovered(spot, &attachment, now);
+                tx.wake_at_unix_key(HOVER_WAKE, due);
             } else {
                 main.left_page(spot, &attachment);
             }
@@ -79,10 +83,11 @@ fn held(mods: Mods) -> u8 {
 }
 
 fn key(app: &mut App, number: u64, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let now = app.time();
     let Some(main) = app.main_mut() else {
         return false;
     };
-    match main.page_key(number, down, event) {
+    match main.page_key(number, down, event, now) {
         Pressed::No => false,
         Pressed::Done => true,
         Pressed::Leave => {
@@ -127,6 +132,7 @@ pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
         })
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             let button = pressed(tx.button());
+            let now = app.time();
             let Some(main) = app.main_mut() else { return };
             let act = match drag.phase {
                 Phase::Down => {
@@ -137,14 +143,24 @@ pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
                 Phase::Up => Act::Up,
             };
             let at = (drag.x, drag.y);
-            main.page_mouse(number, act, at, button, drag.clicks, held(drag.press_mods));
+            main.page_mouse(
+                number,
+                act,
+                at,
+                button,
+                drag.clicks,
+                held(drag.press_mods),
+                now,
+            );
         })
         .on_pointer_move_local(move |app: &mut App, event: PointerEvent, _: &mut Tx| {
             if event.pressing {
                 return;
             }
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.page_mouse(number, Act::Move, (event.x, event.y), Button::None, 0, 0);
+                let at = (event.x, event.y);
+                main.page_mouse(number, Act::Move, at, Button::None, 0, 0, now);
             }
         })
         .on_wheel(move |app: &mut App, event: WheelEvent, _: &mut Tx| {

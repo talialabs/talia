@@ -405,10 +405,10 @@ impl Main {
         };
         let spot = live.spot;
         // Only a press that was just made opens a link, and once.
-        let pressed = matches!(ask, Ask::OpenLink { .. }) && std::mem::take(&mut live.armed);
         let Some(shown) = live.app.as_ref().map(|run| run.app.clone()) else {
             return;
         };
+        let pressed = matches!(ask, Ask::OpenLink { .. }) && self.html.live.pressed(number);
         let target = json!({ "threadId": shown.thread, "itemId": shown.item });
         let with = |key: &str, value: Value| {
             let mut payload = target.clone();

@@ -3,6 +3,7 @@
 use rune::{Env, Runtime};
 use talia_native::app::html::{Place, Size, Spot};
 use talia_native::app::{App, Server};
+use talia_native::scenes;
 use talia_native::{SIZE, host_with, html_scenes};
 use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::browser::stream::Seen;
@@ -201,8 +202,24 @@ fn a_link_is_opened_only_after_a_press_and_only_to_the_web() {
     };
     let press = |runtime: &mut Runtime<App>| {
         let main = runtime.state.main_mut().expect("the main screen");
-        main.page_mouse(number, Act::Down, (10.0, 10.0), Button::Left, 1, 0);
-        main.page_mouse(number, Act::Up, (10.0, 10.0), Button::Left, 1, 0);
+        main.page_mouse(
+            number,
+            Act::Down,
+            (10.0, 10.0),
+            Button::Left,
+            1,
+            0,
+            scenes::NOW,
+        );
+        main.page_mouse(
+            number,
+            Act::Up,
+            (10.0, 10.0),
+            Button::Left,
+            1,
+            0,
+            scenes::NOW,
+        );
     };
     // Nobody pressed: a page cannot open anything by itself.
     said(&mut runtime, number, link("https://example.org/a"));
@@ -219,6 +236,23 @@ fn a_link_is_opened_only_after_a_press_and_only_to_the_web() {
     );
     let sent = told(&actions(&mut runtime));
     assert!(sent.iter().any(|one| one.contains("\"down\"")), "{sent:?}");
+    // A press is good for a moment only, and not after the page lost the keyboard.
+    press(&mut runtime);
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .page_time(scenes::NOW + 5_000);
+    said(&mut runtime, number, link("https://example.org/later"));
+    assert!(opened(&mut runtime).is_empty());
+    press(&mut runtime);
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .leave_page(number);
+    said(&mut runtime, number, link("https://example.org/left"));
+    assert!(opened(&mut runtime).is_empty());
 }
 
 #[test]
@@ -327,7 +361,7 @@ fn the_real_server_draws_a_long_page_in_strips_and_runs_it() {
     });
     let main = runtime.state.main_mut().expect("the main screen");
     let number = main.html.live.all()[0].number;
-    main.page_mouse(number, Act::Move, (100.0, 100.0), Button::None, 0, 0);
+    main.page_mouse(number, Act::Move, (100.0, 100.0), Button::None, 0, 0, now());
     until(&mut runtime, "the pointer's answer", |runtime| {
         let main = runtime.state.main().expect("the main screen");
         main.html
