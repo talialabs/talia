@@ -1,5 +1,6 @@
 //! What the header of a pull request's page keeps: whether it is scrolled out of sight, the
-//! threads the request is linked from, "Approve" at its top and the switch for maintainer edits.
+//! threads the request is linked from, "Approve" at its top, the switch for maintainer edits, and
+//! what its menu does with a thread: "Fix findings" and the checkouts.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -8,6 +9,9 @@ use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::issues::{self, LinkedThread};
 use talia_native_client::pull_head::{self, Own, Verdicts};
+use talia_native_client::pullwork::{self, Subject, Unresolved};
+use talia_native_client::review::Record;
+use talia_native_client::starts::pull::{self, Prepared};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, pull_review};
 
@@ -22,6 +26,7 @@ const WITHIN: Duration = Duration::from_secs(120);
 const ASKS_FOR: Millis = 3_000;
 /// A second press sooner than this is the same hand still pressing.
 const TOO_SOON: Millis = 400;
+const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 
 #[derive(Default)]
 pub struct State {
@@ -31,8 +36,8 @@ pub struct State {
     linked: HashMap<String, Linked>,
     /// The page whose list of linked threads is open.
     listing: Option<String>,
-    /// By page: how often its activity was read, and the verdicts of the last reading.
-    verdicts: HashMap<String, (u64, Verdicts)>,
+    /// By page: how often its activity was read, and what the last reading said.
+    heard: HashMap<String, Heard>,
     /// "Approve" asks to be pressed again.
     armed: Option<Armed>,
     /// By page: the number of the approval that is on its way.
@@ -43,7 +48,38 @@ pub struct State {
     more: Option<String>,
     /// By page: what the switch for maintainer edits was set to, until the page is read again.
     edits: HashMap<String, Edits>,
+    /// The new thread for which a checkout is being prepared from the menu.
+    preparing: Option<String>,
     tries: u64,
+}
+
+#[derive(Default)]
+struct Heard {
+    read: u64,
+    verdicts: Verdicts,
+    open: Unresolved,
+}
+
+/// Where "Fix findings" stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Findings {
+    Ready,
+    /// The conversation is not read yet.
+    Reading,
+    /// It could not be read.
+    Unread,
+}
+
+/// What a checkout from the menu is for.
+enum Then {
+    Say {
+        title: &'static str,
+        words: String,
+    },
+    Task {
+        prompt: String,
+        records: Vec<Record>,
+    },
 }
 
 struct Armed {
@@ -185,9 +221,10 @@ impl Main {
 
     /// Heard with every reading of the activity.
     pub(crate) fn hear_pull_verdicts(&mut self, page: &str, activity: &Value) {
-        let held = self.pull_head.verdicts.entry(page.to_owned()).or_default();
-        held.0 += 1;
-        held.1 = pull_head::verdicts(activity);
+        let held = self.pull_head.heard.entry(page.to_owned()).or_default();
+        held.read += 1;
+        held.verdicts = pull_head::verdicts(activity);
+        held.open = pull_head::left_open(activity);
     }
 
     /// What stands at the top for the shown page; none where the web app says nothing.
@@ -195,8 +232,8 @@ impl Main {
         let key = self.pull_key()?;
         let page = self.pull_page()?;
         let detail = page.detail.as_ref()?;
-        let (read, verdicts) = self.pull_head.verdicts.get(&key)?;
-        let own = pull_head::own_review(detail, verdicts)?;
+        let heard = self.pull_head.heard.get(&key)?;
+        let own = pull_head::own_review(detail, &heard.verdicts)?;
         if !self.pull_may_write() {
             return None;
         }
@@ -205,7 +242,7 @@ impl Main {
         }
         let head = page.seen_head().unwrap_or_default();
         let sent = { self.pull_head.sent.get(&key) }
-            .filter(|sent| sent.head == head && sent.read == *read);
+            .filter(|sent| sent.head == head && sent.read == heard.read);
         Some(match (own, sent) {
             _ if self.pull_head.approving.contains_key(&key) => Approval::Sending,
             (Own::Approved, _) => Approval::Approved,
@@ -266,7 +303,7 @@ impl Main {
                 return;
             }
             main.pull_head.approving.remove(&shown.key);
-            let read = { main.pull_head.verdicts.get(&shown.key) }.map_or(0, |held| held.0);
+            let read = { main.pull_head.heard.get(&shown.key) }.map_or(0, |held| held.read);
             let which = format!("#{}", shown.number);
             let failed = "The review could not be submitted";
             let sent = |taken| Sent {
@@ -402,6 +439,152 @@ impl Main {
             main.doubt_pull_page(&shown.key);
             main.reread_pull(shown);
         });
+    }
+
+    /// Where "Fix findings" stands on the shown page; none before the page is read.
+    #[must_use]
+    pub(crate) fn pull_findings(&self) -> Option<Findings> {
+        let key = self.pull_key()?;
+        let page = self.pull_page()?;
+        page.detail.as_ref()?;
+        Some(match &page.said_error {
+            _ if self.pull_head.heard.contains_key(&key) => Findings::Ready,
+            Some(_) => Findings::Unread,
+            None => Findings::Reading,
+        })
+    }
+
+    /// Whether a checkout from the menu is being prepared.
+    #[must_use]
+    pub(crate) fn pull_preparing(&self) -> bool {
+        let draft = self.pull_head.preparing.as_deref();
+        draft.is_some_and(|draft| self.awaits_checkout(draft))
+    }
+
+    /// "Fix findings": into the thread beside the page, else a new thread on the pull request's
+    /// own checkout, which gets the task once the code is there.
+    pub(crate) fn fix_pull_findings(&mut self, page: &str) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let Some(heard) = self.pull_head.heard.get(page) else {
+            return;
+        };
+        let here = self.hands_off();
+        let pull = Subject::of(detail, shown.number);
+        let host = pull_head::host_label(&detail.url);
+        let (prompt, records) = pullwork::fix_findings(&pull, &heard.open, here, host);
+        if !here {
+            let url = detail.url.clone();
+            self.prepare_pull(&shown, &url, true, Then::Task { prompt, records });
+        } else if let Some(thread) = self.thread_id().map(str::to_owned) {
+            let title = "Added to the composer";
+            self.write_for_thread(&thread, &prompt, records, title, READ_OVER);
+        }
+    }
+
+    /// "Check out in a worktree" and "Check out in this repository": a new thread on the pull
+    /// request's branch.
+    pub(crate) fn check_out_pull_here(&mut self, page: &str, worktree: bool) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let url = detail.url.clone();
+        let term = pull::presentation(&url, None).1.long();
+        let then = if worktree {
+            Then::Say {
+                title: "Checked out",
+                words: format!("The {term} is in its own worktree, with a thread open on it."),
+            }
+        } else {
+            Then::Say {
+                title: "Checked out here",
+                words: format!(
+                    "This repository is on the {term}'s branch, with a thread open on it."
+                ),
+            }
+        };
+        self.prepare_pull(&shown, &url, worktree, then);
+    }
+
+    /// Opens a new thread of the project and checks the pull request out for it.
+    fn prepare_pull(&mut self, shown: &Shown, url: &str, worktree: bool, then: Then) {
+        if self.pull_preparing() {
+            return;
+        }
+        let Some(project) = shown.payload["projectId"].as_str() else {
+            return;
+        };
+        let folder = { self.view.shell.projects.iter() }.find(|one| one.id == project);
+        let Some(folder) = folder.map(|one| one.workspace_root.clone()) else {
+            return;
+        };
+        let Some(draft) = self.asked_thread(project) else {
+            return;
+        };
+        let term = pull::presentation(url, None).1;
+        let payload = pull::prepare(&folder, url, worktree, &draft);
+        let title = format!("Preparing the {} checkout...", term.long());
+        let waiting = self.notify(Notice::loading(title).stays());
+        let run = self.begin_checkout(&draft, Some(waiting));
+        self.drop_picks();
+        self.pull_head.preparing = Some(draft.clone());
+        let call = Call::change("git.preparePullRequestThread", payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            // Another checkout was asked for, the thread went elsewhere, or the person put the
+            // message away: the draft is left as it is.
+            if !main.end_checkout(&draft, run) {
+                return;
+            }
+            let failed = format!("Could not prepare the {} checkout", term.long());
+            let refusal = match answer.map(|answer| Prepared::read(&answer)) {
+                Ok(Some(prepared)) => {
+                    main.release_held(&draft);
+                    main.checked_out(&draft, prepared, term);
+                    main.pull_checked_out(draft, then);
+                    return;
+                }
+                Ok(None) => (failed, "The server's answer names no branch.".to_owned()),
+                Err(refusal) if !refusal.never_sent() && pull_review::unsure(&refusal) => (
+                    "No answer came; it may have been done".to_owned(),
+                    "Look at the repository before checking out again.".to_owned(),
+                ),
+                Err(refusal) => (failed, refusal_words(&refusal)),
+            };
+            main.cancel_held(&draft);
+            main.notify(Notice::error(refusal.0).text(refusal.1));
+        });
+    }
+
+    fn pull_checked_out(&mut self, draft: String, then: Then) {
+        let (prompt, records) = match then {
+            Then::Say { title, words } => {
+                self.notify(Notice::success(title).text(words));
+                return;
+            }
+            Then::Task { prompt, records } => (prompt, records),
+        };
+        let title = "Checkout ready";
+        if self.thread_id() == Some(draft.as_str()) {
+            self.write_for_thread(&draft, &prompt, records, title, READ_OVER);
+            return;
+        }
+        // Nothing moves under the hands of a person who has gone elsewhere.
+        let words = "Open its thread to put the task in the composer.";
+        let notice = Notice::success(title).text(words);
+        let notice = notice.action("Open it", move |main| {
+            main.open_draft(&draft);
+            if main.thread_id() == Some(draft.as_str()) {
+                main.write_for_thread(&draft, &prompt, records, title, READ_OVER);
+            }
+        });
+        self.notify(notice.stays());
     }
 
     /// The page was read: what the host says stands again.

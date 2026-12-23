@@ -11,6 +11,8 @@ use super::notices::Notice;
 use super::pull_code::Tab;
 use super::right::Surface;
 
+const ADDED: &str = "Added to the composer";
+
 /// What the thread is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
@@ -27,8 +29,15 @@ impl Main {
     }
 
     /// Writes `prompt` and the chips of `records` into the message of the thread on the screen,
-    /// and says `added`.
-    fn write_for_thread(&mut self, thread: &str, prompt: &str, records: Vec<Record>, added: &str) {
+    /// and says `added` under `title`.
+    pub(super) fn write_for_thread(
+        &mut self,
+        thread: &str,
+        prompt: &str,
+        records: Vec<Record>,
+        title: &'static str,
+        added: &str,
+    ) {
         let added = added.to_owned();
         self.in_message_of(thread, |main| {
             let mut words = main.own_draft_words();
@@ -41,7 +50,7 @@ impl Main {
             if main.words_aside().is_some() {
                 main.say_kept_aside();
             } else {
-                main.notify(Notice::success("Added to the composer").text(added));
+                main.notify(Notice::success(title).text(added));
             }
         });
         for record in records {
@@ -50,7 +59,7 @@ impl Main {
     }
 
     /// A new thread in the project, and its id.
-    fn asked_thread(&mut self, project: &str) -> Option<String> {
+    pub(super) fn asked_thread(&mut self, project: &str) -> Option<String> {
         self.new_thread_in(project);
         let draft = self.new_draft().filter(|one| one.row.project_id == project);
         let id = draft.map(|draft| draft.row.id.clone());
@@ -81,7 +90,7 @@ impl Main {
         };
         let Some(thread) = thread else { return };
         let what = asked_words(term, &prompt);
-        self.write_for_thread(&thread, &prompt, vec![record], &what);
+        self.write_for_thread(&thread, &prompt, vec![record], ADDED, &what);
     }
 
     /// A question of a stop of the review guide, or the stop alone: into the thread beside the
@@ -117,7 +126,7 @@ impl Main {
             let Some(thread) = self.thread_id().map(str::to_owned) else {
                 return false;
             };
-            self.write_for_thread(&thread, prompt, records.into(), &what);
+            self.write_for_thread(&thread, prompt, records.into(), ADDED, &what);
             return true;
         }
         let words = |name: &str| shown.payload[name].as_str().map(str::to_owned);
@@ -127,7 +136,7 @@ impl Main {
         let Some(thread) = self.asked_thread(&project) else {
             return false;
         };
-        self.write_for_thread(&thread, prompt, records.into(), &what);
+        self.write_for_thread(&thread, prompt, records.into(), ADDED, &what);
         self.open_surface(Surface::PullRequest {
             project: Some(project),
             host: words("host"),

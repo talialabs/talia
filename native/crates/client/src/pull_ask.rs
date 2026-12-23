@@ -76,7 +76,7 @@ fn html_comments(body: &str) -> Vec<(usize, usize)> {
 }
 
 /// `readableBody`: the words without the HTML comments a reader never sees.
-fn readable_body(raw: &str) -> Option<String> {
+pub(crate) fn readable_body(raw: &str) -> Option<String> {
     visible_body(raw)?;
     let body = raw.replace("\r\n", "\n").replace('\r', "\n");
     let blank = |one: char| matches!(one, ' ' | '\t');
