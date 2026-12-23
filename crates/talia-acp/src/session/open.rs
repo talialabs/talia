@@ -236,6 +236,8 @@ impl Shared {
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
         let startup = flavor.startup(&launch.command);
+        // Before the process is there: what it starts is its own.
+        let launched = clock.now_millis();
         let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
         if !flavor.accepts_http_mcp() {
             runtime.require_advertised_http_mcp();
@@ -251,7 +253,7 @@ impl Shared {
             if !self.ended.is_cancelled() {
                 state.runtime = Some(runtime);
                 state.restart = false;
-                state.launched = self.adapter.host.env.clock.now_millis();
+                state.launched = launched;
                 state.active = None;
                 state.unprompted = None;
                 state.configured = None;
