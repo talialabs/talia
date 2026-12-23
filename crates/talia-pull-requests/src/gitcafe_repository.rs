@@ -285,6 +285,15 @@ pub(crate) async fn create(
         )));
     }
     let repository = path_of(&made).ok_or(Unmade::Unsure)?;
+    // The person's code goes nowhere but where they named, though upstream
+    // takes the answer's word.
+    if !repository.eq_ignore_ascii_case(&at.repository) {
+        return Err(Unmade::Unfinished(format!(
+            "GitCafe answered with {repository} where {} was asked for, so nothing was pushed. \
+             Check both on GitCafe before retrying.",
+            at.repository
+        )));
+    }
     Ok(Target {
         host: at.host,
         repository,

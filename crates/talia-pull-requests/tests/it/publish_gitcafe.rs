@@ -366,3 +366,47 @@ async fn a_publish_asks_what_upstream_asks() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Upstream would add and push to whatever the answer names.
+#[tokio::test]
+async fn an_answer_about_another_repository_is_pushed_nowhere() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().join("other");
+    let app = home.join("app");
+    std::fs::create_dir_all(&app)?;
+    git(&app, &["init", "-q", "-b", "main"]);
+    let made = json!({ "repoId": "r1", "state": "complete", "owner": "someone", "name": "else" });
+    let http = Arc::new(Replay {
+        answers: Mutex::new([json!({ "status": 201, "body": made.to_string() })].into()),
+        seen: Mutex::default(),
+    });
+    let logins = Logins::new(
+        Arc::new(Environment("git.cafe")),
+        Arc::new(Saved(Value::Null)),
+        Arc::new(fake.clock.clone()),
+        "/server".to_owned(),
+    );
+    let repositories = Repositories::new(
+        driver(&home, &home),
+        fake.github(),
+        home.clone(),
+        home.clone(),
+        None,
+    )
+    .with_hosted(Arc::new(Api { http, logins }));
+    let input = json!({
+        "cwd": app,
+        "provider": "gitcafe",
+        "repository": "acme/new",
+        "visibility": "private",
+    });
+
+    let said = detail(repositories.publish(&input).await);
+
+    assert!(
+        said.starts_with("GitCafe answered with someone/else where acme/new was asked for"),
+        "{said}"
+    );
+    assert!(lines(&app, &["remote"]).is_empty());
+    Ok(())
+}
