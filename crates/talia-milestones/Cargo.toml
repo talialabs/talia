@@ -1,0 +1,31 @@
+[package]
+name = "talia-milestones"
+version = "0.0.0"
+description = "Upstream's milestones: the coarse changes worth telling someone about, and the hub that keeps them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

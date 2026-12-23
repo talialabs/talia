@@ -1,0 +1,497 @@
+{
+ "linux": [
+  {
+   "name": "no limits",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "max 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "max\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.stat": [
+     "usage_usec 0\nuser_usec 1\n",
+     "usage_usec 100\nuser_usec 1\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.current": [
+     "1073741824\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.stat": [
+     "anon 1\ninactive_file 1\nactive_file 2\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.4375,
+    "cpuCount": 4,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "a container with limits",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/\n"
+    ],
+    "/sys/fs/cgroup/cpu.max": [
+     "200000 100000\n"
+    ],
+    "/sys/fs/cgroup/memory.max": [
+     "8589934592\n"
+    ],
+    "/sys/fs/cgroup/cpu.stat": [
+     "usage_usec 5000000\nuser_usec 1\n",
+     "usage_usec 5300000\nuser_usec 1\n"
+    ],
+    "/sys/fs/cgroup/memory.current": [
+     "3221225472\n"
+    ],
+    "/sys/fs/cgroup/memory.stat": [
+     "anon 1\ninactive_file 1073741824\nactive_file 2\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.75,
+    "cpuCount": 2,
+    "availableMemoryBytes": 6442450944,
+    "totalMemoryBytes": 8589934592
+   }
+  },
+  {
+   "name": "a service with a quota below two CPUs on a busy host",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "150000 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "68719476736\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.stat": [
+     "usage_usec 0\nuser_usec 1\n",
+     "usage_usec 1000\nuser_usec 1\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.current": [
+     "1073741824\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.0033333333333332993,
+    "cpuCount": 1,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "a quota above the CPUs there are",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "1600000 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "max\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.stat": [
+     "usage_usec 0\nuser_usec 1\n",
+     "usage_usec 700000\nuser_usec 1\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.875,
+    "cpuCount": 4,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "pinned to two CPUs",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Cpus_allowed_list:\t2-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "max 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "max\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.125,
+    "cpuCount": 2,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "v2 below the v1 controllers",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "31 30 0:27 / /sys/fs/cgroup/unified rw - cgroup2 cgroup2 rw\n30 23 0:26 / /sys/fs/cgroup ro - tmpfs tmpfs ro\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/unified/t3.slice/server.scope/cpu.max": [
+     "100000 100000\n"
+    ],
+    "/sys/fs/cgroup/unified/t3.slice/server.scope/memory.max": [
+     "2147483648\n"
+    ],
+    "/sys/fs/cgroup/unified/t3.slice/server.scope/cpu.stat": [
+     "usage_usec 0\nuser_usec 1\n",
+     "usage_usec 150000\nuser_usec 1\n"
+    ],
+    "/sys/fs/cgroup/unified/t3.slice/server.scope/memory.current": [
+     "1073741824\n"
+    ],
+    "/sys/fs/cgroup/unified/t3.slice/server.scope/memory.stat": [
+     "anon 1\ninactive_file 0\nactive_file 2\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.75,
+    "cpuCount": 1,
+    "availableMemoryBytes": 1073741824,
+    "totalMemoryBytes": 2147483648
+   }
+  },
+  {
+   "name": "no cpu.stat and no memory.current",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "100000 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "2147483648\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0,
+    "cpuCount": 1,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "more used than allowed",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "max 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "1073741824\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.current": [
+     "2147483648\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.stat": [
+     "anon 1\ninactive_file 1024\nactive_file 2\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.4375,
+    "cpuCount": 4,
+    "availableMemoryBytes": 0,
+    "totalMemoryBytes": 1073741824
+   }
+  },
+  {
+   "name": "cgroup v1 only",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "5:memory:/docker/abc\n4:cpu,cpuacct:/docker/abc\n"
+    ],
+    "/sys/fs/cgroup/memory/memory.limit_in_bytes": [
+     "1073741824\n"
+    ],
+    "/sys/fs/cgroup/cpu/cpu.cfs_quota_us": [
+     "100000\n"
+    ],
+    "/sys/fs/cgroup/cpu/cpu.cfs_period_us": [
+     "100000\n"
+    ]
+   },
+   "snapshot": {
+    "cpuUtilization": 0.4375,
+    "cpuCount": 4,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "agents in a slice outside the capped cgroup",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "max 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "1073741824\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.current": [
+     "536870912\n"
+    ]
+   },
+   "slice": "/t3.slice/agents.slice",
+   "snapshot": {
+    "cpuUtilization": 0.4375,
+    "cpuCount": 4,
+    "availableMemoryBytes": 21474836480,
+    "totalMemoryBytes": 34359738368
+   }
+  },
+  {
+   "name": "agents in a slice inside the capped cgroup",
+   "files": {
+    "/proc/meminfo": [
+     "MemTotal:       33554432 kB\nMemFree:         100 kB\nMemAvailable:   20971520 kB\n"
+    ],
+    "/proc/stat": [
+     "cpu  1000 5 260 3400 35 3 3 3\ncpu0 100 0 50 1000 10 1 2 0\ncpu1 200 0 60 900 5 0 1 0\ncpu2 300 5 70 800 0 0 0 3\ncpu3 400 0 80 700 20 2 0 0\nbtime 1000\n",
+     "cpu  1028 5 267 3443 37 3 3 3\ncpu0 115 0 53 1002 10 1 2 0\ncpu1 210 0 62 907 6 0 1 0\ncpu2 301 5 71 818 0 0 0 3\ncpu3 402 0 81 716 21 2 0 0\nbtime 1000\n"
+    ],
+    "/proc/self/status": [
+     "Name:\tserver\nCpus_allowed_list:\t0-3\n"
+    ],
+    "/proc/self/mountinfo": [
+     "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+    ],
+    "/proc/self/cgroup": [
+     "0::/t3.slice/server.scope\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+     "max 100000\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+     "1073741824\n"
+    ],
+    "/sys/fs/cgroup/t3.slice/server.scope/memory.current": [
+     "536870912\n"
+    ]
+   },
+   "slice": "/t3.slice/server.scope/agents.slice",
+   "snapshot": {
+    "cpuUtilization": 0.4375,
+    "cpuCount": 4,
+    "availableMemoryBytes": 536870912,
+    "totalMemoryBytes": 1073741824
+   }
+  }
+ ],
+ "mac": [
+  {
+   "name": "a Mac",
+   "programs": {
+    "/usr/bin/vm_stat": "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                5123.\nPages active:                            301245.\nPages inactive:                          298871.\nPages speculative:                         1922.\nPages throttled:                              0.\nPages wired down:                        119876.\nPages purgeable:                           2301.\n\"Translation faults\":                 812345678.\nPages occupied by compressor:            204811.\n",
+    "/sbin/mount": "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\ndevfs on /dev (devfs, local, nobrowse)\n/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)\n/dev/disk3s7 on /Volumes/SharedPool (apfs, local, journaled)\n/dev/disk5s1 on /Volumes/Samsung T7 (apfs, local, nodev, nosuid, journaled)\n/dev/disk7s1 on /Volumes/Firefox (apfs, local, nodev, nosuid, read-only, noowners)\n/dev/disk8s2 on /Volumes/Backup (hfs, local, nodev, nosuid, journaled)\n//user@nas/share on /Volumes/NAS (smbfs, nodev, nosuid, mounted by user)\n"
+   },
+   "snapshot": {
+    "cpuUtilization": 0.75,
+    "cpuCount": 4,
+    "availableMemoryBytes": 5012127744,
+    "totalMemoryBytes": 34359738368,
+    "diskFreeBytes": 107374182400,
+    "diskTotalBytes": 1073741824000,
+    "disks": [
+     {
+      "mount": "/",
+      "freeBytes": 214748364800,
+      "totalBytes": 536870912000,
+      "isT3Storage": true
+     },
+     {
+      "mount": "/Volumes/Backup",
+      "label": "Backup",
+      "freeBytes": 53687091200,
+      "totalBytes": 2147483648000
+     },
+     {
+      "mount": "/Volumes/Samsung T7",
+      "label": "Samsung T7",
+      "freeBytes": 107374182400,
+      "totalBytes": 1073741824000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a Mac whose vm_stat says nothing",
+   "programs": {
+    "/usr/bin/vm_stat": "",
+    "/sbin/mount": "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\ndevfs on /dev (devfs, local, nobrowse)\n/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)\n/dev/disk3s7 on /Volumes/SharedPool (apfs, local, journaled)\n/dev/disk5s1 on /Volumes/Samsung T7 (apfs, local, nodev, nosuid, journaled)\n/dev/disk7s1 on /Volumes/Firefox (apfs, local, nodev, nosuid, read-only, noowners)\n/dev/disk8s2 on /Volumes/Backup (hfs, local, nodev, nosuid, journaled)\n//user@nas/share on /Volumes/NAS (smbfs, nodev, nosuid, mounted by user)\n"
+   },
+   "snapshot": {
+    "cpuUtilization": 0.75,
+    "cpuCount": 4,
+    "availableMemoryBytes": 3221225472,
+    "totalMemoryBytes": 34359738368,
+    "diskFreeBytes": 107374182400,
+    "diskTotalBytes": 1073741824000,
+    "disks": [
+     {
+      "mount": "/",
+      "freeBytes": 214748364800,
+      "totalBytes": 536870912000,
+      "isT3Storage": true
+     },
+     {
+      "mount": "/Volumes/Backup",
+      "label": "Backup",
+      "freeBytes": 53687091200,
+      "totalBytes": 2147483648000
+     },
+     {
+      "mount": "/Volumes/Samsung T7",
+      "label": "Samsung T7",
+      "freeBytes": 107374182400,
+      "totalBytes": 1073741824000
+     }
+    ]
+   }
+  }
+ ]
+}

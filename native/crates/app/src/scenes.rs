@@ -10,6 +10,7 @@ use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
+use talia_native_client::link_request;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -31,6 +32,7 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
@@ -43,10 +45,14 @@ use crate::events_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_request_scenes;
 use crate::handoff_scenes;
+use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::link_scenes;
 use crate::links_scenes;
+use crate::mcp_sign_in_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
@@ -55,6 +61,7 @@ use crate::release_scenes;
 use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
+use crate::secret_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
@@ -81,6 +88,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::glance_scenes::ALL,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
+    crate::thread_groups_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::appearance_scenes::ALL,
@@ -98,6 +106,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
     crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
@@ -323,6 +332,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
     }),
+    ("html-page", |app| html_scenes::page(app, false)),
+    ("html-page-dark", |app| html_scenes::page(app, true)),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -433,6 +444,28 @@ const FIRST: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("secret", |app| secret_scenes::asked(app, false)),
+    ("secret-dark", |app| secret_scenes::asked(app, true)),
+    ("secret-fields", |app| secret_scenes::fields(app, false)),
+    ("handoff-card", |app| {
+        handoff_request_scenes::asked(app, false)
+    }),
+    ("handoff-card-dark", |app| {
+        handoff_request_scenes::asked(app, true)
+    }),
+    ("handoff-card-projects", |app| {
+        handoff_request_scenes::projects(app, false)
+    }),
+    ("link", |app| link_scenes::asked(app, false)),
+    ("link-dialog", |app| link_scenes::dialog(app, false)),
+    ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
+    ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
+    ("mcp-sign-in-dialog", |app| {
+        mcp_sign_in_scenes::dialog(app, false)
+    }),
+    ("mcp-sign-in-dialog-dark", |app| {
+        mcp_sign_in_scenes::dialog(app, true)
+    }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
@@ -442,6 +475,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-files", |app| events_scenes::files(app, false)),
+    ("events-files-dark", |app| events_scenes::files(app, true)),
+    ("events-file-open", |app| {
+        events_scenes::file_open(app, false)
+    }),
+    ("events-file-open-dark", |app| {
+        events_scenes::file_open(app, true)
+    }),
     ("events-running", |app| events_scenes::running(app, false)),
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
@@ -482,6 +523,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-draw", |app| {
+        browser_draw_scenes::drawing(app, false)
+    }),
+    ("browser-draw-dark", |app| {
+        browser_draw_scenes::drawing(app, true)
+    }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
     }),
@@ -658,6 +705,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
+    ("at", |app| mentions(app, false, "Look at @la")),
+    ("at-dark", |app| mentions(app, true, "Look at @la")),
+    ("references", |app| references(app, false)),
+    ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
@@ -767,6 +818,10 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         Kind::Question(asked) if asked.waiting.pending => Some(ThreadState::NeedsInput),
         // The server lists a waiting card as a question.
         Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
+        Kind::Secret(asked) if asked.open() => Some(ThreadState::NeedsInput),
+        Kind::Link(asked) if asked.state == link_request::State::Pending => {
+            Some(ThreadState::NeedsInput)
+        }
         _ => None,
     });
     let first = asks.unwrap_or(if running {
@@ -1217,14 +1272,22 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     let Some(main) = app.main_mut() else {
         return;
     };
+    // A server that links machines, and one paired with this device for `@` to offer.
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["peerLinks"] = serde_json::json!(true);
+    main.set_config(&config);
+    main.places.mentions.paired = vec![("laptop".into(), "Harbour laptop".into())];
     main.draft = TextEdit::new(written);
     main.draft.focused = true;
     main.typed(NOW);
     if let Server::Scripted(actions) = &main.server
-        && let Some(Action::Call { number, call }) = actions.last()
-        && call.method == "projects.searchEntries"
+        && let Some(number) = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.searchEntries" => {
+                Some(*number)
+            }
+            _ => None,
+        })
     {
-        let number = *number;
         let entry = |path: &str, kind: &str| serde_json::json!({"path": path, "kind": kind});
         let answer = Ok(serde_json::json!({"entries": [
             entry("src/signal.rs", "file"),
@@ -1234,6 +1297,42 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
         ]}));
         main.heard(Event::Answered { number, answer });
     }
+}
+
+/// `#` in the message field: the project's pull requests, then the threads.
+fn references(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let identity = crate::app::links::identity("github", "github.com/harbour/lighthouse");
+            Arc::make_mut(project).repository_identity = Some(identity);
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.draft = TextEdit::new("Follow on from #");
+    main.draft.focused = true;
+    main.typed(NOW);
+    let pull = |number: u32, title: &str, state: &str, draft: bool| {
+        serde_json::json!({
+            "projectId": "p1", "host": "github.com", "repository": "harbour/lighthouse",
+            "number": number, "title": title, "state": state, "isDraft": draft,
+            "url": format!("https://github.com/harbour/lighthouse/pull/{number}"),
+            "headBranch": "feat/lamp", "baseBranch": "main",
+            "updatedAt": format!("2026-03-{:02}T10:00:00.000Z", number % 28),
+        })
+    };
+    let entries = [
+        pull(44, "Keep the lamp's state on disk", "open", false),
+        pull(41, "Count the fog signal in seconds", "open", true),
+        pull(38, "Start the signal on time", "merged", false),
+        pull(35, "A second lamp", "closed", false),
+    ];
+    let listing = serde_json::json!({"entries": entries, "providers": []});
+    answer_call(main, "pullRequests.list", listing);
 }
 
 /// The dialog that adds a project: where from, or a folder being browsed.

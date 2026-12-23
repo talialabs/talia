@@ -11,7 +11,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::keyboard;
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::groups::{Group, groups};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
 use super::{App, Main, Screen};
@@ -34,6 +34,12 @@ pub(crate) struct Listed {
     pub row: Arc<ThreadRow>,
     /// The thread's id; with its server where two servers have one of that id.
     pub key: String,
+}
+
+impl AsRef<ThreadRow> for Listed {
+    fn as_ref(&self) -> &ThreadRow {
+        &self.row
+    }
 }
 
 /// What rows call their projects where that is not the project's own title, by server and project.
@@ -268,10 +274,10 @@ impl App {
             .collect()
     }
 
-    /// The rows `thread.next`, `thread.previous` and `thread.jump` go by with more than one
-    /// server: the list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
-    fn gone_by(&self, main: &Main) -> Vec<Listed> {
-        let all = self.one_list(main);
+    /// Where `thread.next`, `thread.previous` and `thread.jump` stop with more than one server,
+    /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
+    /// shelf left out (`orderedThreadKeys`).
+    fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
         let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let unfolded = |section, asked: Option<bool>| {
             asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
@@ -279,14 +285,25 @@ impl App {
         let working = unfolded(Section::Working, main.working_open);
         let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
         let settled = unfolded(Section::Settled, main.settled_open);
-        { all.into_iter() }
-            .filter(|it| match it.row.section {
-                Section::Active => true,
-                Section::Working => working,
-                Section::Snoozed => snoozed,
-                Section::Settled => settled,
-                Section::Unlisted => false,
-            })
+        // Without its Working section the list holds what runs, in an order of its own.
+        let shelved = main.device().on("sidebarWorkingShelfEnabled");
+        let (mixed, rest): (Vec<Listed>, Vec<Listed>) = { all.iter().cloned() }.partition(|it| {
+            !shelved && matches!(it.row.section, Section::Active | Section::Working)
+        });
+        let mixed = shell::without_shelf(mixed);
+        let listed = { mixed.iter() }.chain(rest.iter().filter(|it| match it.row.section {
+            Section::Active => true,
+            Section::Working => working,
+            Section::Snoozed => snoozed,
+            Section::Settled => settled,
+            Section::Unlisted => false,
+        }));
+        // The shown server's drafts stand above them, and are not listed while a search is.
+        let drafts = (main.thread_query().is_empty()).then(|| main.listed_drafts());
+        let shown = Arc::<str>::from(self.shown_server());
+        { drafts.into_iter().flatten() }
+            .map(|draft| (draft.id.clone(), Arc::clone(&shown), draft.id))
+            .chain(listed.map(|it| (it.key.clone(), Arc::clone(&it.server), it.row.id.clone())))
             .collect()
     }
 
@@ -297,8 +314,8 @@ impl App {
         let keys = self.shown_jump_keys()?;
         let main = self.main()?;
         let at = if self.several_servers() {
-            (self.gone_by(main).iter())
-                .position(|it| *it.server == *server && it.row.id == thread)?
+            (self.stops(main, &self.one_list(main)).iter())
+                .position(|(_, on, id)| **on == *server && id == thread)?
         } else if server == self.shown_server() {
             main.listed_order().iter().position(|id| id == thread)?
         } else {
@@ -311,22 +328,22 @@ impl App {
         let Screen::Main(main) = &self.screen else {
             return false;
         };
-        let listed = self.gone_by(main);
+        let all = self.one_list(main);
+        let stops = self.stops(main, &all);
         let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let found = match to {
-            Go::Number(number) => number.checked_sub(1).and_then(|at| listed.get(at)),
+            Go::Number(number) => number.checked_sub(1).and_then(|at| stops.get(at)),
             Go::Next { back } => {
-                let keys: Vec<String> = listed.iter().map(|it| it.key.clone()).collect();
-                let current = listed.iter().find(|it| open(it)).map(|it| it.key.as_str());
+                let keys: Vec<String> = stops.iter().map(|(key, ..)| key.clone()).collect();
+                let current = all.iter().find(|it| open(it)).map(|it| it.key.as_str());
                 let current = current.or(main.thread_id());
-                let key = keyboard::adjacent(&keys, current, back);
-                key.and_then(|key| listed.iter().find(|it| it.key == key))
+                let to = keyboard::adjacent(&keys, current, back);
+                to.and_then(|to| stops.iter().find(|(key, ..)| key == to))
             }
         };
-        let Some(it) = found else {
+        let Some((_, server, thread)) = found.cloned() else {
             return false;
         };
-        let (server, thread) = (Arc::clone(&it.server), it.row.id.clone());
         self.open_there(&server, tx, |main| main.open_thread(&thread));
         composer::focus_shown(self, tx);
         true

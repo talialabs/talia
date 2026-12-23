@@ -1,7 +1,8 @@
 //! Runs one child process as upstream's `processRunner.ts` does: the child
 //! leads its own process group, output is capped, and a timeout, a cancel or a
 //! dropped future signals the whole group (SIGTERM, a second of grace, then
-//! SIGKILL) so hooks and filters die with git.
+//! SIGKILL) so hooks and filters die with git, and git can remove its lock
+//! files first.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
@@ -103,19 +105,93 @@ pub enum RunError {
     Cancelled,
 }
 
-/// Signals the group if the run is abandoned before the child was reaped.
-struct GroupGuard(Option<Pid>);
+/// The child of a run, and what ends its group if the run is abandoned.
+struct Running {
+    /// `None` once the run is over.
+    child: Option<Child>,
+    pid: Option<Pid>,
+}
 
-impl Drop for GroupGuard {
+impl Drop for Running {
     fn drop(&mut self) {
-        let Some(pid) = self.0.take() else { return };
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        let Some(pid) = self.pid else {
+            let _ = child.start_kill();
+            return;
+        };
+        // git removes its lock files on SIGTERM, and cannot on SIGKILL.
         let _ = kill_process_group(pid, Signal::TERM);
-        // Drop cannot wait, and the runtime may be shutting down.
-        std::thread::spawn(move || {
-            std::thread::sleep(FORCE_KILL_AFTER);
-            let _ = kill_process_group(pid, Signal::KILL);
-        });
+        let ending = Abandoned::new(child, pid);
+        // A thread of its own, as the runtime may be ending. Where none starts,
+        // `ending` is dropped at once, which does the same here.
+        let _ = std::thread::Builder::new()
+            .name("talia-git-end".to_owned())
+            .spawn(move || drop(ending));
     }
+}
+
+/// How many [`Abandoned`] children are not gone yet.
+static ABANDONED: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+/// A child nobody waits for. Dropping it sits the grace out, ends what is left
+/// of the group and reaps the child.
+struct Abandoned {
+    child: Child,
+    pid: Pid,
+}
+
+impl Abandoned {
+    fn new(child: Child, pid: Pid) -> Self {
+        *ABANDONED.0.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        Self { child, pid }
+    }
+}
+
+impl Drop for Abandoned {
+    fn drop(&mut self) {
+        // While the child is not reaped, its id is nobody else's, so it is not
+        // waited for before the last signal. A run given up in `terminate` may
+        // have reaped it: then only what is left of the group holds the id.
+        let reaped = self.child.id().is_none();
+        let gone = || reaped && test_kill_process_group(self.pid).is_err();
+        for _ in 0..polls(FORCE_KILL_AFTER) {
+            if gone() {
+                break;
+            }
+            std::thread::sleep(KILL_POLL);
+        }
+        if !gone() {
+            let _ = kill_process_group(self.pid, Signal::KILL);
+        }
+        // One stuck in the kernel is left to tokio, which reaps it later.
+        for _ in 0..polls(FORCE_KILL_AFTER) {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                break;
+            }
+            std::thread::sleep(KILL_POLL);
+        }
+        let (count, changed) = &ABANDONED;
+        *count.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        changed.notify_all();
+    }
+}
+
+fn polls(time: Duration) -> u128 {
+    time.as_millis() / KILL_POLL.as_millis()
+}
+
+/// Blocks until the children of abandoned runs are gone, at most `limit`, and
+/// says whether they are. A process about to exit calls this: SIGKILL reaches a
+/// child that ignores SIGTERM only while this process lives.
+pub fn wait_for_abandoned(limit: Duration) -> bool {
+    let (count, changed) = &ABANDONED;
+    let count = count.lock().unwrap_or_else(PoisonError::into_inner);
+    let (count, _) = changed
+        .wait_timeout_while(count, limit, |count| *count > 0)
+        .unwrap_or_else(PoisonError::into_inner);
+    *count == 0
 }
 
 async fn wait_for_group(child: &mut Child, pid: Pid) -> bool {
@@ -274,7 +350,6 @@ async fn run_and(spec: Spec<'_>, ends_group: bool) -> Result<Output, RunError> {
         .env_clear()
         .envs(spec.env)
         .process_group(0)
-        .kill_on_drop(true)
         .stdin(if spec.stdin.is_some() {
             Stdio::piped()
         } else {
@@ -285,13 +360,19 @@ async fn run_and(spec: Spec<'_>, ends_group: bool) -> Result<Output, RunError> {
     if let Some(cwd) = spec.cwd {
         command.current_dir(cwd);
     }
-    let mut child = command.spawn().map_err(RunError::Spawn)?;
+    let child = command.spawn().map_err(RunError::Spawn)?;
     // For the hooks it runs.
     talia_prims::descriptors::give_back(child.id());
     let pid = child
         .id()
         .and_then(|id| Pid::from_raw(i32::try_from(id).ok()?));
-    let mut guard = GroupGuard(pid);
+    let mut running = Running {
+        child: Some(child),
+        pid,
+    };
+    let Some(child) = running.child.as_mut() else {
+        return Err(RunError::Spawn(io::Error::other("no child")));
+    };
     if let Some(on_spawn) = spec.on_spawn {
         on_spawn();
     }
@@ -375,10 +456,10 @@ async fn run_and(spec: Spec<'_>, ends_group: bool) -> Result<Output, RunError> {
     };
 
     match (&finished, pid) {
-        (Ok(_), _) if !ends_group => guard.0 = None,
+        (Ok(_), _) if !ends_group => running.child = None,
         (_, Some(pid)) => {
-            terminate(&mut child, pid).await;
-            guard.0 = None;
+            terminate(child, pid).await;
+            running.child = None;
         }
         (_, None) => {}
     }

@@ -315,4 +315,23 @@ fn held_modifiers_show_on_each_row_the_keys_that_open_it_after_a_moment() {
     later(&mut runtime, 200);
     hold(&mut runtime, Mods::default());
     assert!(shown(&runtime).iter().all(Option::is_none), "let go");
+    drop(runtime);
+
+    // A draft's row stands first, and has the first keys.
+    let mut runtime = scene("drafts");
+    hold(&mut runtime, primary());
+    later(&mut runtime, 200);
+    let draft = main_of(&runtime).listed_drafts()[0].id.clone();
+    assert_eq!(runtime.state.row_hint("", &draft).as_deref(), Some(first));
+    let elements = runtime.elements();
+    let keyed = |key: &str| {
+        (elements
+            .iter()
+            .filter(|one| one.key.as_deref() == Some(key)))
+        .map(|one| one.rect)
+        .collect::<Vec<_>>()
+    };
+    let row = keyed(&format!("draft-{draft}"))[0];
+    let within = |hint: &[f32; 4]| hint[1] >= row[1] && hint[1] + hint[3] <= row[1] + row[3];
+    assert!(keyed("jump-hint").iter().any(within), "on the draft's row");
 }

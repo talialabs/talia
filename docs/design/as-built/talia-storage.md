@@ -115,7 +115,8 @@ enough, in a folder that is no link and really inside the home, and the setting 
   or named, and in `scratch`. Nothing removes them. What the server moved out of the way has texts
   of its own, also beside a worktree that lies deeper: `.removing-*` (a removal) and `.replaced-*` (an undo, `talia-checkpoints.md`) can
   have files that are nowhere else. Upstream reports its own (`.t3-replaced-*`) as any other folder.
-- Not built: correcting a thread's stored branch, and provider logs of deleted threads (talia writes none).
+- Not built: correcting a thread's stored branch, and removing the provider logs of deleted threads
+  (`talia-provider-logs` writes them, and they go after its own 14 days).
 
 ## Proof
 

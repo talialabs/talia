@@ -107,6 +107,8 @@ pub struct Caller {
     pub who: Who,
     /// Labs → Thread groups is on.
     pub thread_groups: bool,
+    /// Labs → Workflows is on.
+    pub workflows: bool,
     /// `t3_feedback` is listed to this caller.
     pub agent_feedback: bool,
     /// Agents are offered feedback at all (`AGENT_FEEDBACK_OFFERED`).

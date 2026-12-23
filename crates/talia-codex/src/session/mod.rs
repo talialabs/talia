@@ -34,8 +34,8 @@ use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_prims::clock::timeout;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, OpenAdapterSession,
-    OpenSession,
+    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, NativeLog,
+    OpenAdapterSession, OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -214,7 +214,11 @@ pub(crate) async fn open(
     });
     let launched = launched.await;
     (command.program, command.args) = (launched.command, launched.args);
-    let connection = (adapter.host.spawn)(&command).map_err(|error| failed(error.into()))?;
+    let mut connection = (adapter.host.spawn)(&command).map_err(|error| failed(error.into()))?;
+    let native = NativeLog::current();
+    native.environment(&command.env);
+    connection.stdin = native.writer("codex.app-server", connection.stdin);
+    connection.stdout = native.reader("codex.app-server", connection.stdout);
     if let Some(unit) = launched.unit {
         scopes.stop_after(unit, connection.control.gone());
     }
