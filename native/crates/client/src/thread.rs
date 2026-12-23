@@ -563,7 +563,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
-            prompt: cut(text(&mut item.prompt)),
+            // Whole: it is what a person approves.
+            prompt: text(&mut item.prompt),
             reason: text(&mut item.reason),
             app: text(&mut item.app_name),
             options: item.options.take(),

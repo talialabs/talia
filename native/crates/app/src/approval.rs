@@ -4,8 +4,9 @@
 use std::ops::Range;
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, Span, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
+use talia_native_client::approval_text::{self, Part, Text};
 use talia_native_client::output::{Detail, Fetch};
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 
@@ -17,15 +18,20 @@ use crate::rows::Shown;
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
 const LOST_CHILD: &str =
     "Provider process is gone. Interrupt or restart the child thread to respond.";
+/// The characters of a title, a label or a line that stands for more.
+const LINE: usize = 300;
 
 pub fn card(approval: &Approval, shown: &Shown) -> El {
     let look = shown.look;
     let child = shown.aside.child.as_ref();
     let (heading, label) = match child {
-        Some(child) => (
-            format!("Approval needed from {}", child.title),
-            format!("Approval from {}", child.title),
-        ),
+        Some(child) => {
+            let title = approval_text::line(&child.title, LINE);
+            (
+                format!("Approval needed from {title}"),
+                format!("Approval from {title}"),
+            )
+        }
         None => (approval.title().to_owned(), approval.title().to_owned()),
     };
     let open = child.map(|child| {
@@ -47,18 +53,25 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
         .child(icon(&icons::GUARDED, 16.0).color(look.waiting))
         .child(text(heading).font(TITLE).color(look.text).truncate())
         .children((!approval.app.is_empty()).then(|| {
-            text(approval.app.as_str())
+            text(approval_text::line(&approval.app, LINE))
                 .font(SMALL)
                 .color(look.muted)
                 .truncate()
         }))
         .children(open.map(|open| row().grow(1.0).justify_end().child(open)));
+    // What the card's words stand for, so that copying them gives the characters themselves.
+    let mut copies: Vec<Copy> = Vec::new();
+    let well = well(approval, shown, &mut copies);
     let reason = (!approval.reason.is_empty()).then(|| {
-        text(approval.reason.as_str())
-            .font(SMALL)
-            .color(look.muted)
-            .wrap_anywhere()
-            .selectable(true)
+        let style = |words: El| words.font(SMALL).color(look.muted);
+        boxes(
+            look,
+            "approval-reason",
+            &approval.reason,
+            None,
+            style,
+            &mut copies,
+        )
     });
     let lost = (approval.waiting.reply == Reply::Lost).then(|| {
         let words = if child.is_some() { LOST_CHILD } else { LOST };
@@ -74,13 +87,14 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .key("approval")
             .role("group")
             .label(label)
+            .selection_copy(move |selection| Some(copied(&copies, selection)))
             .padding(12.0)
             .gap(10.0)
             .radius(14.0)
             .fill(look.card)
             .border(1.0, look.line)
             .child(title)
-            .child(well(approval, shown))
+            .child(well)
             .children(reason)
             .children(lost)
             .child(actions(approval, shown))
@@ -88,8 +102,119 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
     )
 }
 
+/// A text of the card as it is drawn, and what it was made of.
+struct Copy {
+    key: String,
+    words: String,
+    parts: Vec<Part>,
+}
+
+/// The characters themselves of what is selected, not their names.
+fn copied(copies: &[Copy], selection: &TextSelection) -> String {
+    let selected = selection.texts().iter().filter(|one| one.is_selected());
+    let words = selected.map(|one| {
+        let copy = { copies.iter() }.find(|copy| one.key() == Some(copy.key.as_str()));
+        match copy {
+            Some(copy) => approval_text::source(&copy.words, &copy.parts, one.range()).to_owned(),
+            None => one.text().to_owned(),
+        }
+    });
+    words.collect::<Vec<_>>().join("\n")
+}
+
+/// Words with what a screen would not draw by its name, the names marked.
+fn marked(look: &Look, parts: &[Part]) -> El {
+    let mut words = String::new();
+    let mut spans = Vec::new();
+    for part in parts {
+        let start = words.len();
+        words.push_str(&part.text);
+        if part.named {
+            let span = Span::new(start, words.len()).color(look.waiting);
+            spans.push(span.bg(look.waiting.alpha(0.16), 1.0));
+        }
+    }
+    text(words).spans(spans).wrap_anywhere().selectable(true)
+}
+
+/// Whether words run past the edge of their box, at the narrowest window and erring on the
+/// small side.
+fn runs_past(parts: &[Part]) -> bool {
+    let words = parts
+        .iter()
+        .flat_map(|part| part.text.split_inclusive('\n'));
+    let mut rows = 0;
+    words.into_iter().any(|line| {
+        rows += line.chars().count().div_ceil(60).max(1);
+        rows > 7
+    })
+}
+
+/// A box that scrolls, with its scroll bar always there to say that there is more.
+fn scrolled(look: &Look, key: &str, from_end: bool, words: El) -> El {
+    col()
+        .key(format!("{key}-box"))
+        .max_h(160.0)
+        // The end of a cut text is what its box is for.
+        .scroll(ScrollSpec {
+            stick_bottom: from_end,
+        })
+        .focusable(true)
+        .child(words)
+        .scroll_bar_styled(
+            ScrollBarStyle::native(look.muted, look.text)
+                .inside()
+                .always_visible(),
+        )
+}
+
+/// A text that a person approves: all of it, or of a very long one its beginning and its end
+/// (the web app's `ApprovalText`).
+fn boxes(
+    look: &Look,
+    key: &str,
+    words: &str,
+    label: Option<&'static str>,
+    style: impl Fn(El) -> El,
+    copies: &mut Vec<Copy>,
+) -> El {
+    let Text {
+        parts,
+        tail,
+        hidden,
+        ..
+    } = approval_text::parts(words);
+    let mut past = runs_past(&parts);
+    let mut one = |key: String, parts: Vec<Part>, from_end: bool| {
+        let drawn = style(marked(look, &parts)).key(key.clone());
+        let drawn = match label {
+            Some(label) if !from_end => drawn.role("note").label(label),
+            _ => drawn,
+        };
+        let boxed = scrolled(look, &key, from_end, drawn);
+        copies.push(Copy {
+            key,
+            words: words.to_owned(),
+            parts,
+        });
+        boxed
+    };
+    let note = |words: String| row().child(text(words).font(TINY).color(look.waiting).wrap());
+    let head = one(key.to_owned(), parts, false);
+    let column = col().gap(4.0).min_w(0.0).child(head);
+    if hidden == 0 {
+        let more = past.then(|| note("Scroll to read all of it.".to_owned()));
+        return column.children(more);
+    }
+    past |= runs_past(&tail);
+    let between = note(approval_text::hidden_words(hidden));
+    let end = one(format!("{key}-end"), tail, true);
+    let more = past.then(|| note("Scroll each part to read all of it.".to_owned()));
+    column.child(between).child(end).children(more)
+}
+
 /// What is asked for: the command, the files, or the words of the request.
-fn well(approval: &Approval, shown: &Shown) -> El {
+fn well(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
     let look = shown.look;
     let well = col().radius(8.0).fill(look.code);
     if approval.files.is_empty() {
@@ -98,25 +223,26 @@ fn well(approval: &Approval, shown: &Shown) -> El {
         } else {
             &approval.prompt
         };
-        let words = text(words)
-            .role("note")
-            .label(approval.detail_label())
-            .wrap_anywhere()
-            .selectable(true);
-        let words = match approval.what.as_str() {
-            "command" => words.font(TINY_MEDIUM.mono().lh(18.0)).color(look.text),
-            _ => words.font(SMALL).color(look.muted),
+        let command = approval.what == "command";
+        let style = |words: El| match command {
+            true => words.font(TINY_MEDIUM.mono().lh(18.0)).color(look.text),
+            false => words.font(SMALL).color(look.muted),
         };
+        let label = Some(approval.detail_label());
+        let words = boxes(look, "approval-words", words, label, style, copies);
         return well.px(12.0).py(10.0).child(words);
     }
     let detail = (!approval.prompt.is_empty()).then(|| {
-        row().px(10.0).pt(8.0).child(
-            text(approval.prompt.as_str())
-                .font(SMALL)
-                .color(look.muted)
-                .wrap_anywhere()
-                .selectable(true),
-        )
+        let style = |words: El| words.font(SMALL).color(look.muted);
+        let words = boxes(
+            look,
+            "approval-words",
+            &approval.prompt,
+            None,
+            style,
+            copies,
+        );
+        col().px(10.0).pt(8.0).child(words)
     });
     let files = col()
         .key("files")
@@ -130,7 +256,11 @@ fn well(approval: &Approval, shown: &Shown) -> El {
         .py(8.0)
         .gap(4.0)
         .children(approval.files.iter().map(|one| file(look, one)));
-    let diffs = shown.aside.card.diff.then(|| diffs(approval, shown));
+    let diffs = shown
+        .aside
+        .card
+        .diff
+        .then(|| diffs(approval, shown, copies));
     well.children(detail).child(files).children(diffs)
 }
 
@@ -160,18 +290,25 @@ fn file(look: &Look, file: &File) -> El {
         .items_center()
         .child(icon(sign, 13.0).color(ink))
         .child(
-            text(file.path.as_str())
+            text(path(&file.path))
                 .font(SMALL)
                 .color(look.text)
                 .truncate()
                 .grow(1.0)
-                .help(file.path.clone()),
+                .help(path(&file.path)),
         )
         .children(counts)
 }
 
+/// A file's name on one line, nothing of it unseen.
+fn path(words: &str) -> String {
+    approval_text::named(words)
+        .replace('\n', "\\n")
+        .replace('\t', "\\t")
+}
+
 /// The changes, file by file, as far as the server has sent them.
-fn diffs(approval: &Approval, shown: &Shown) -> El {
+fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
     let look = shown.look;
     let mut seen: Vec<&str> = Vec::new();
     let parts = approval
@@ -185,7 +322,17 @@ fn diffs(approval: &Approval, shown: &Shown) -> El {
             seen.push(&file.item);
             let detail = shown.aside.details.get(index).and_then(Option::as_deref);
             let body = match detail {
-                Some(Detail { output, .. }) if !output.text.is_empty() => diff(look, &output.text),
+                Some(Detail { output, .. }) if !output.text.is_empty() => {
+                    let key = format!("approval-diff-{index}");
+                    let parts = approval_text::whole(&output.text);
+                    let drawn: String = parts.iter().map(|part| part.text.as_str()).collect();
+                    copies.push(Copy {
+                        key: key.clone(),
+                        words: output.text.clone(),
+                        parts,
+                    });
+                    diff(look, &drawn).key(key)
+                }
                 detail => {
                     let words = match detail.map(|detail| &detail.fetch) {
                         None | Some(Fetch::Loading) => "Loading diff…",
@@ -198,7 +345,7 @@ fn diffs(approval: &Approval, shown: &Shown) -> El {
             Some(
                 col()
                     .gap(4.0)
-                    .child(text(file.path.as_str()).font(TINY).color(look.muted))
+                    .child(text(path(&file.path)).font(TINY).color(look.muted))
                     .child(body),
             )
         });
@@ -262,15 +409,16 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     kit.ty.ui_medium = TITLE;
     let answers = |one: &Choose, variant: ButtonVariant| {
         let (request, decision) = (request.clone(), one.decision);
-        let button = Button::new(one.label.as_str())
-            .label_with(cut(one.label.clone()))
+        let label = approval_text::line(&one.label, LINE);
+        let button = Button::new(label.as_str())
+            .label_with(cut(label.clone()))
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
             .on_press(move |app: &mut App| decide(app, &request, decision));
         match &one.warning {
             Some(warning) => button
-                .help(warning.clone())
+                .help(approval_text::named(warning))
                 .leading(icon(&icons::WARNING, 13.0).color(look.waiting)),
             None => button,
         }
@@ -318,8 +466,9 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     });
 
     let session = buttons.session.as_ref().map(|one| {
-        Button::new(one.label.as_str())
-            .label_with(cut(one.label.clone()))
+        let label = approval_text::line(&one.label, LINE);
+        Button::new(label.as_str())
+            .label_with(cut(label.clone()))
             .control_size(ControlSize::Large)
             .pressed(card.always)
             .disabled(off)
@@ -395,11 +544,11 @@ fn decide(app: &mut App, request: &str, decision: Decision) {
 /// An approval that was answered, as one line among the work.
 pub fn answered(approval: &Approval, completed: bool, look: &Look) -> El {
     let (verb, approved) = verdict(approval.waiting.decision, completed);
-    let target = approval.prompt.split_whitespace().collect::<Vec<_>>();
+    let target = approval_text::line(&approval.prompt, LINE);
     let target = if target.is_empty() {
-        approval.app.clone()
+        approval_text::line(&approval.app, LINE)
     } else {
-        target.join(" ")
+        target
     };
     let sign = if approved {
         &icons::CHECK

@@ -113,8 +113,8 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             plain(look, &icons::AGENT, words)
         }
         Kind::Approval(approval) if approval.waiting.pending => {
-            let what = approval.prompt.split_whitespace().collect::<Vec<_>>();
-            let words = format!("Waiting for approval: {}", what.join(" "));
+            let what = talia_native_client::approval_text::line(&approval.prompt, 300);
+            let words = format!("Waiting for approval: {what}");
             plain(look, &icons::QUESTION, words)
         }
         Kind::Approval(one) => approval::answered(one, item.status == Status::Done, look),
