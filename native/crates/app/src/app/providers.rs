@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Map, Value};
-use talia_native_client::providers::{self, Control, Driver, Field, Row, Variable};
+use talia_native_client::providers::{self, Control, Driver, Field, Reference, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
@@ -18,6 +18,9 @@ use super::Main;
 use super::notices::Notice;
 use super::provider_models::{Choices, Models};
 use super::settings::Page;
+
+mod sources;
+pub use sources::{Check, SourceAt, SourceDraft};
 
 type Entry = Map<String, Value>;
 
@@ -44,6 +47,9 @@ pub enum Text {
     Env(usize),
     RowName(u64),
     RowValue(u64),
+    /// The path of a secret provider, for either kind of variable.
+    EnvRef(usize),
+    RowRef(u64),
 }
 
 /// The accent colour and its picker.
@@ -102,6 +108,9 @@ pub struct RowDraft {
     pub name: TextEdit,
     pub value: TextEdit,
     pub sensitive: bool,
+    /// Where the value is read from: `saved`'s, until another one is committed.
+    pub from: Option<Reference>,
+    pub source: SourceDraft,
 }
 
 impl RowDraft {
@@ -119,6 +128,8 @@ impl RowDraft {
             name: TextEdit::new(variable.name.clone()),
             value,
             sensitive: variable.sensitive,
+            from: variable.from.clone(),
+            source: SourceDraft::new(variable.from.as_ref()),
             saved: Some(variable),
         }
     }
@@ -135,13 +146,15 @@ impl RowDraft {
     }
 
     fn row(&self) -> Row {
-        // A secret field that is empty keeps what there is.
-        let kept = self.sensitive && self.value.text.is_empty();
+        // A secret field that is empty keeps what there is, but not a reference that was dropped.
         let referenced = self.saved.as_ref().is_some_and(|one| one.from.is_some());
+        let dropped = referenced && self.from.is_none();
+        let kept = self.sensitive && self.value.text.is_empty() && !dropped;
         Row {
             saved: self.saved.as_ref().map(|one| one.name.clone()),
             name: self.name.text.clone(),
-            value: (!kept && !referenced).then(|| self.value.text.clone()),
+            value: (!kept && self.from.is_none()).then(|| self.value.text.clone()),
+            from: self.from.clone(),
             sensitive: self.sensitive,
         }
     }
@@ -158,6 +171,7 @@ pub struct Editor {
     pub colour: Colour,
     pub fields: Vec<(&'static str, TextEdit)>,
     pub env: Vec<TextEdit>,
+    pub env_sources: Vec<SourceDraft>,
     pub rows: Vec<RowDraft>,
     pub models: Models,
 }
@@ -187,6 +201,13 @@ impl Editor {
                 })
                 .collect(),
             env: env_of(&driver).iter().map(|_| secret()).collect(),
+            env_sources: env_of(&driver)
+                .iter()
+                .map(|field| {
+                    let from = providers::variable(&entry, field.name).and_then(|one| one.from);
+                    SourceDraft::new(from.as_ref())
+                })
+                .collect(),
             rows: Vec::new(),
             models: Models::default(),
             seen: Entry::new(),
@@ -227,6 +248,11 @@ impl Editor {
                 *edit = TextEdit::new(now);
             }
         }
+        for (field, source) in env_of(&self.driver).iter().zip(&mut self.env_sources) {
+            let of =
+                |entry: &Entry| providers::variable(entry, field.name).and_then(|one| one.from);
+            source.reseed(of(&self.seen).as_ref(), of(&entry).as_ref());
+        }
         self.variables_of(&entry, &theirs, rows);
         self.seen = entry;
         self.theirs = theirs;
@@ -260,6 +286,14 @@ impl Editor {
             };
             if typed {
                 row.value = before.value;
+            }
+            // So does a reference that could not be sent, and a path that is being typed.
+            let committed = before.saved.as_ref().and_then(|one| one.from.as_ref());
+            row.source = before.source;
+            if before.from.as_ref() != committed {
+                row.from = before.from;
+            } else {
+                row.source.reseed(committed, row.from.as_ref());
             }
             self.rows.push(row);
         }
@@ -385,6 +419,8 @@ pub struct State {
     sign_in_next: Option<String>,
     rows: u64,
     open_select: Option<(Scope, &'static str)>,
+    open_source: Option<SourceAt>,
+    checks: HashMap<(String, String), Check>,
     pub(super) models: Choices,
 }
 
@@ -469,6 +505,8 @@ impl Main {
             self.providers.asking = None;
             self.providers.sign_in_next = None;
             self.providers.open_select = None;
+            self.providers.open_source = None;
+            self.providers.checks.clear();
             return;
         }
         let picked = self.picked_provider();
@@ -491,6 +529,8 @@ impl Main {
             }
             _ => {
                 state.open_select = None;
+                state.open_source = None;
+                state.checks.clear();
                 state.editor = Some(Editor::new(
                     picked.instance,
                     picked.driver,
@@ -536,6 +576,12 @@ impl Main {
                         .iter()
                         .find(|one| one.id == id)
                         .map(|one| &one.value),
+                    Text::EnvRef(at) => editor.env_sources.get(at).map(|one| &one.reference),
+                    Text::RowRef(id) => editor
+                        .rows
+                        .iter()
+                        .find(|one| one.id == id)
+                        .map(|one| &one.source.reference),
                     Text::Id => None,
                 }
             }
@@ -580,6 +626,14 @@ impl Main {
                         .iter_mut()
                         .find(|one| one.id == id)
                         .map(|one| &mut one.value),
+                    Text::EnvRef(at) => {
+                        editor.env_sources.get_mut(at).map(|one| &mut one.reference)
+                    }
+                    Text::RowRef(id) => editor
+                        .rows
+                        .iter_mut()
+                        .find(|one| one.id == id)
+                        .map(|one| &mut one.source.reference),
                     Text::Id => None,
                 }
             }
@@ -841,6 +895,7 @@ impl Main {
     pub fn toggle_select(&mut self, scope: Scope, key: &'static str) {
         let open = Some((scope, key));
         let state = &mut self.providers;
+        state.open_source = None;
         state.open_select = if state.open_select == open {
             None
         } else {
@@ -901,6 +956,8 @@ impl Main {
                 name: TextEdit::new(""),
                 value: secret(),
                 sensitive: true,
+                from: None,
+                source: SourceDraft::new(None),
             });
         }
     }
@@ -961,6 +1018,7 @@ impl Main {
             return;
         };
         row.sensitive = !row.sensitive;
+        row.source = SourceDraft::new(None);
         let value = if row.sensitive {
             let mut edit = secret();
             edit.insert(&row.value.text);
