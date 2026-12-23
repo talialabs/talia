@@ -313,7 +313,7 @@ fn threads(main: &Main, linked: Threads) -> Menu {
     for (id, title) in linked.threads {
         menu = menu.item(
             MenuItem::new(title)
-                .key(format!("pull-thread:{id}"))
+                .key(format!("pull-linked:{id}"))
                 .on_select(move |app: &mut App| {
                     act(app, |main| {
                         main.close_pull_threads();

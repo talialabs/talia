@@ -1,7 +1,7 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 use talia_native_client::pull_branch;

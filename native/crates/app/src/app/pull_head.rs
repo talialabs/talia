@@ -96,7 +96,6 @@ pub(crate) struct Threads {
     pub page: String,
     /// The id and the title of each.
     pub threads: Vec<(String, String)>,
-    pub failed: bool,
     pub listing: bool,
 }
 
@@ -157,7 +156,6 @@ impl Main {
             .collect();
         (!threads.is_empty() || linked.failed).then(|| Threads {
             listing: self.pull_head.listing.as_deref() == Some(page.as_str()),
-            failed: linked.failed,
             threads,
             page,
         })
