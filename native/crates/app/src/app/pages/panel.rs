@@ -3,6 +3,7 @@
 //! issues page holds both, that of the pull requests page only pull requests. They are kept for
 //! this run only, as in the web app: after a restart only what was chosen is there again.
 
+use rune::PointerPress;
 use talia_native_client::issues::Reference;
 use talia_native_client::workflows::Pull;
 
@@ -35,6 +36,15 @@ pub struct Panels {
     pulls: Vec<Item>,
     /// The pull request that stands beside the list of issues.
     pull: Option<Chosen>,
+    menu: Option<TabMenu>,
+}
+
+/// The menu of a tab, at the point that was pressed.
+#[derive(Clone, Debug)]
+pub struct TabMenu {
+    pub page: Page,
+    pub id: String,
+    pub at: PointerPress,
 }
 
 impl Panels {
@@ -180,6 +190,61 @@ impl Main {
 
     pub fn close_panel_tab_of(&mut self, page: Page, id: &str) {
         self.close_panel_tabs(page, |_, one| one == id);
+    }
+
+    /// Closes the other tabs, and shows this one.
+    pub fn close_other_panel_tabs(&mut self, page: Page, id: &str) {
+        let one = self.panel_tabs(page).iter().find(|one| one.id() == id);
+        let Some(one) = one.cloned() else {
+            return;
+        };
+        self.show_in_panel(page, one);
+        self.close_panel_tabs(page, |_, other| other != id);
+    }
+
+    /// Closes the tab of what the page with the keyboard has beside its list. False where it has
+    /// nothing there.
+    pub(crate) fn close_shown_panel_tab(&mut self) -> bool {
+        let Some(page) = self.page() else {
+            return false;
+        };
+        let Some(one) = self.panel_shown(page) else {
+            return false;
+        };
+        self.close_panel_tab_of(page, &one.id());
+        true
+    }
+
+    /// Puts a tab where it was dragged to, the others moving up.
+    pub fn move_panel_tab(&mut self, page: Page, id: &str, to: usize) {
+        let Some(tabs) = self.pages.panels.of(page) else {
+            return;
+        };
+        let Some(from) = tabs.iter().position(|one| one.id() == id) else {
+            return;
+        };
+        let to = to.min(tabs.len() - 1);
+        if to != from {
+            let one = tabs.remove(from);
+            tabs.insert(to, one);
+        }
+    }
+
+    #[must_use]
+    pub fn panel_menu(&self) -> Option<&TabMenu> {
+        self.pages.panels.menu.as_ref()
+    }
+
+    pub fn open_panel_menu(&mut self, page: Page, id: &str, at: PointerPress) {
+        self.pages.panels.menu = Some(TabMenu {
+            page,
+            id: id.to_owned(),
+            at,
+        });
+    }
+
+    pub fn close_panel_menu(&mut self) {
+        self.pages.panels.menu = None;
     }
 
     /// The pull request that the page with the keyboard has beside the list of issues.

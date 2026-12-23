@@ -1,6 +1,6 @@
 //! The tabs of the panel beside a page.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, PointerButton, Runtime};
 use talia_native::app::App;
 use talia_native::pulls_scenes;
 
@@ -57,4 +57,73 @@ fn a_closed_tab_leaves_its_place_to_the_one_after_it() {
     press(&mut runtime, "pulls-close");
     assert!(runtime.find("pulls-beside").is_none());
     assert_eq!(tabs(&runtime), Vec::<String>::new());
+}
+
+/// Picks an entry of the menu of the tab of this number.
+fn pick(runtime: &mut Runtime<App>, number: u64, entry: &str) {
+    let (x, y) = runtime.find(&tab(number)).expect("the tab");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(runtime);
+    press(runtime, &format!("panel-tab-menu-{entry}"));
+}
+
+fn tab(number: u64) -> String {
+    format!("panel-tab:github.com:Harbour/Lighthouse#{number}")
+}
+
+#[test]
+fn the_menu_of_a_tab_closes_the_others_those_to_the_right_or_all() {
+    let mut runtime = three();
+    pick(&mut runtime, 42, "right");
+    // The shown one was among them: the one that was pressed is shown.
+    assert_eq!(tabs(&runtime), ["#44", "#42*"]);
+    press(&mut runtime, &row(40));
+    pick(&mut runtime, 42, "others");
+    assert_eq!(tabs(&runtime), ["#42*"]);
+    press(&mut runtime, &row(40));
+    pick(&mut runtime, 42, "close");
+    assert_eq!(tabs(&runtime), ["#40*"]);
+    press(&mut runtime, &row(44));
+    pick(&mut runtime, 40, "all");
+    assert!(runtime.find("pulls-beside").is_none());
+    assert_eq!(tabs(&runtime), Vec::<String>::new());
+}
+
+#[test]
+fn a_tab_is_dragged_to_another_place() {
+    let mut runtime = three();
+    let from = runtime.find(&tab(40)).expect("the tab");
+    let to = runtime.find(&tab(44)).expect("the tab");
+    runtime.pointer_down(from.0, from.1);
+    runtime.pointer_move((from.0 + to.0) / 2.0, to.1);
+    runtime.pointer_move(to.0, to.1);
+    runtime.pointer_up(to.0, to.1);
+    settle(&mut runtime);
+    assert_eq!(tabs(&runtime), ["#40*", "#44", "#42"]);
+}
+
+#[test]
+fn the_middle_button_closes_a_tab() {
+    let mut runtime = three();
+    let (x, y) = runtime.find(&tab(42)).expect("the tab");
+    runtime.button_down(x, y, PointerButton::Middle);
+    runtime.button_up(x, y, PointerButton::Middle);
+    settle(&mut runtime);
+    assert_eq!(tabs(&runtime), ["#44", "#40*"]);
+}
+
+#[test]
+fn the_key_that_closes_a_tab_closes_the_shown_one_of_the_panel_first() {
+    let mut runtime = three();
+    let mut key = KeyEvent::from(Key::Text("w".to_owned()));
+    key.mods.cmd = true;
+    runtime.key(key.clone());
+    settle(&mut runtime);
+    assert_eq!(tabs(&runtime), ["#44", "#42*"]);
+    runtime.key(key.clone());
+    runtime.key(key);
+    settle(&mut runtime);
+    assert!(runtime.find("pulls-beside").is_none());
+    assert!(runtime.find("pull-list").is_some());
 }

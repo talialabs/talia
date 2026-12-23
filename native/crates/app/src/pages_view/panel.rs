@@ -1,7 +1,8 @@
 //! The row of tabs over what stands beside the list of a page (`RightPanelTabs` of the web app).
 //! A tab's sign gives way to a cross under the pointer, and the middle button closes it too.
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune::{Drag, El, Icon, Phase, PointerPress, Tx, col, el, icon, row, text};
+use rune_kit::{Menu, MenuItem};
 
 use crate::app::pages::Page;
 use crate::app::pages::panel::Item;
@@ -58,7 +59,7 @@ pub(super) fn tabs(
     close: Option<(&'static str, &'static str, &'static str)>,
 ) -> El {
     let shown = main.panel_shown(page).map(|one| one.id());
-    let tabs = main.panel_tabs(page).iter().map(|item| {
+    let tabs = main.panel_tabs(page).iter().enumerate().map(|(at, item)| {
         let id = item.id();
         let is_shown = shown.as_ref() == Some(&id);
         let words = match is_shown {
@@ -69,7 +70,8 @@ pub(super) fn tabs(
             Some((key, _, words)) if is_shown => (key.to_owned(), words.to_owned()),
             _ => (format!("panel-close:{id}"), format!("Close {words}")),
         };
-        tab(look, main, page, item, &words, is_shown, (cross_key, cross_words))
+        let drawn = tab(look, main, page, item, &words, is_shown, (cross_key, cross_words));
+        dragged(drawn, page, at, id)
     });
     row()
         .key("panel-tabs")
@@ -92,7 +94,7 @@ fn tab(
     (cross_key, cross_words): (String, String),
 ) -> El {
     let id = item.id();
-    let [by_cross, by_button] = std::array::from_fn(|_| id.clone());
+    let [by_cross, by_button, by_menu] = std::array::from_fn(|_| id.clone());
     let cross = el()
         .key(cross_key)
         .role("button")
@@ -154,9 +156,83 @@ fn tab(
                 main.close_panel_tab_of(page, &by_button);
             }
         })
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_panel_menu(page, &by_menu, at);
+            }
+        })
         .child(if shown {
             face.key("panel-shown").fill(look.panel)
         } else {
             face.hover_fill(look.hover)
         })
+}
+
+/// Dragged along the row, a tab changes places with those it passes. Escape puts it back.
+fn dragged(tab: El, page: Page, at: usize, id: String) -> El {
+    tab.on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        match drag.phase {
+            Phase::Down => drag.data = at as f32,
+            Phase::Move => {
+                let to = drag.data + (drag.dx / drag.w.max(1.0)).round();
+                main.move_panel_tab(page, &id, to.max(0.0) as usize);
+            }
+            Phase::Up if drag.cancelled() => {
+                main.move_panel_tab(page, &id, drag.data as usize);
+            }
+            Phase::Up => {}
+        }
+    })
+}
+
+const MENU: &str = "panel-tab-menu";
+
+/// The menu of a tab, where one is open.
+pub(crate) fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some(open) = main.panel_menu() else {
+        return;
+    };
+    let tabs = main.panel_tabs(open.page);
+    let found = tabs.iter().position(|one| one.id() == open.id);
+    let Some(at) = found.filter(|_| main.shows_page(open.page)) else {
+        return;
+    };
+    let page = open.page;
+    let entry = |key: &str, words: &str, enabled: bool, run: fn(&mut Main, Page, &str, usize)| {
+        let id = open.id.clone();
+        MenuItem::new(words.to_owned())
+            .key(format!("{MENU}-{key}"))
+            .aria_disabled(!enabled)
+            .on_select(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_panel_menu();
+                    run(main, page, &id, at);
+                }
+            })
+    };
+    Menu::new(MENU)
+        .label("Actions for this tab")
+        .at(open.at.x, open.at.y)
+        .open(true)
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_panel_menu();
+            }
+        })
+        .item(entry("close", "Close", true, |main, page, id, _| {
+            main.close_panel_tab_of(page, id);
+        }))
+        .item(entry("others", "Close others", tabs.len() > 1, |main, page, id, _| {
+            main.close_other_panel_tabs(page, id);
+        }))
+        .item(entry("right", "Close to the right", at + 1 < tabs.len(), |main, page, _, at| {
+            main.close_panel_tabs(page, |index, _| index > at);
+        }))
+        .item(entry("all", "Close all", true, |main, page, _, _| {
+            main.close_panel_tabs(page, |_, _| true);
+        }))
+        .build_overlay(&app.look(dark).kit, layer);
 }

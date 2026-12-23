@@ -16,6 +16,8 @@ use crate::{
 
 mod panel;
 
+pub(crate) use panel::menu as panel_menu;
+
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
 

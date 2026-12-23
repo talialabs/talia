@@ -958,7 +958,7 @@ impl Main {
             self.close_page();
             return true;
         }
-        if self.close_picked() {
+        if self.close_picked() || self.close_shown_panel_tab() {
             return true;
         }
         let tab = self.shown_tab().map(|tab| tab.id.clone());

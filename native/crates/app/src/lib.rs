@@ -669,6 +669,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let thread = panes(app, main, dark, details, room);
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    pages_view::panel_menu(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
     folders_view::menus(app, main, dark, &mut menus);
     // The menus of the pages, whose presses are of the pane each belongs to.
