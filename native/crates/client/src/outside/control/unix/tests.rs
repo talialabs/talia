@@ -338,7 +338,11 @@ fn many_silent_callers_are_bounded_and_let_go() {
     let hung_up = { silent.iter() }
         .filter(|stream| {
             stream.set_nonblocking(true).expect("set");
-            matches!((&mut &**stream).read(&mut [0; 8]), Ok(0))
+            // A caller whose half line was never read is told so by a reset.
+            match (&mut &**stream).read(&mut [0; 8]) {
+                Ok(read) => read == 0,
+                Err(error) => error.kind() == std::io::ErrorKind::ConnectionReset,
+            }
         })
         .count();
     assert_eq!(hung_up, 60 - CALLERS);
