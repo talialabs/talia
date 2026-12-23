@@ -294,6 +294,7 @@ impl Tab {
             }
             "Page.frameNavigated" => self.document_changed(&params["frame"]["id"]),
             "Page.frameDetached" => self.document_changed(&params["frameId"]),
+            "Page.fileChooserOpened" => self.chooser_opened(params),
             _ => {}
         }
     }
@@ -309,6 +310,8 @@ impl Tab {
         }
         self.refs().end();
         self.tell_in(&session, "Page.enable", json!({}));
+        self.record_copies_apart(&session);
+        self.intercept_apart(&session);
         self.follow_apart(&session);
         if let Some(identity) = chrome::identity(&self.browser.product, &self.browser.user_agent) {
             self.tell_in(&session, "Emulation.setUserAgentOverride", identity);
