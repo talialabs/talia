@@ -32,19 +32,24 @@ fn search_text(app: &mut App) -> &mut TextEdit {
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     menu(look, main, layer);
     if main.has_archived() {
-        list(look, app, main)
-    } else if main.archive.groups().is_some() {
-        nothing(look)
-    } else if let Some(why) = main.archive.error().filter(|_| !main.archive.loading()) {
-        failed(look, why)
-    } else {
-        col().key("archive-loading").items_center().py(40.0).child(
-            text("Loading archived threads")
-                .role("status")
-                .font(SMALL)
-                .color(look.muted),
-        )
+        return list(look, app, main);
     }
+    // "No archived threads" only of an answer that nothing has put in doubt since.
+    let asking = main.archive.loading();
+    match main.archive.error() {
+        Some(why) if !asking => failed(look, why),
+        None if !asking && main.archive.groups().is_some() => nothing(look),
+        _ => loading(look),
+    }
+}
+
+fn loading(look: &Look) -> El {
+    col().key("archive-loading").items_center().py(40.0).child(
+        text("Loading archived threads")
+            .role("status")
+            .font(SMALL)
+            .color(look.muted),
+    )
 }
 
 fn failed(look: &Look, why: &str) -> El {

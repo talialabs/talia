@@ -1,6 +1,7 @@
 //! Looking through an open file: finding in it, wrapping its lines, copying it: the state, and
 //! what changes it.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
@@ -31,6 +32,8 @@ pub struct Find {
     pub input: TextEdit,
     pub query: Query,
     pub found: Arc<[Match]>,
+    /// Where each line starts in the text that was looked through.
+    starts: Vec<usize>,
     pub current: Option<usize>,
 }
 
@@ -45,6 +48,21 @@ impl Find {
     fn search(&mut self, lines: &[String], from: usize) {
         self.found = file_look::matches(lines.iter().map(String::as_str), &self.query).into();
         self.current = file_look::first_from(&self.found, from);
+        self.starts.clear();
+        let mut at = 0;
+        for line in lines {
+            self.starts.push(at);
+            at += line.len() + 1;
+        }
+    }
+
+    /// Where the matches stand in the whole text, and which of them is the current one.
+    pub fn spans(&self) -> impl Iterator<Item = (Range<usize>, bool)> {
+        self.found.iter().enumerate().filter_map(|(number, one)| {
+            let start = *self.starts.get(one.line)?;
+            let range = start + one.range.start..start + one.range.end;
+            Some((range, self.current == Some(number)))
+        })
     }
 
     fn at(&self) -> usize {
@@ -78,7 +96,11 @@ impl Main {
         }
     }
 
+    /// The lines that are looked through: the editor's, where the file is in it.
     fn file_lines(&self, path: &str) -> Option<Arc<[String]>> {
+        if let Some(editing) = self.editing(path) {
+            return Some(editing.edit.text.split('\n').map(str::to_owned).collect());
+        }
         match self.opened_file(path)? {
             Opened::Ready { lines, .. } => Some(Arc::clone(lines)),
             _ => None,
@@ -124,6 +146,7 @@ impl Main {
                 input: TextEdit::new(String::new()),
                 query: Query::default(),
                 found: Arc::new([]),
+                starts: Vec::new(),
                 current: None,
             });
         }
@@ -163,7 +186,24 @@ impl Main {
         find.line()
     }
 
-    /// The file of `path` has come again: what was found is looked for anew.
+    /// Selects the current match in the editor and says to scroll to it. False when the file is not
+    /// in the editor.
+    pub(crate) fn show_match_in_editor(&mut self) -> bool {
+        let Some(find) = self.browse.file.find.as_ref() else {
+            return false;
+        };
+        let path = find.path.clone();
+        let current = find.spans().find(|(_, current)| *current);
+        if self.editing(&path).is_none() {
+            return false;
+        }
+        if let Some((range, _)) = current {
+            self.reveal_range(&path, range.start, range.end);
+        }
+        true
+    }
+
+    /// The file of `path` has come again, or was typed in: what was found is looked for anew.
     pub(crate) fn file_read_again(&mut self, path: &str) {
         let Some(lines) = self.file_lines(path) else {
             return;
@@ -187,6 +227,10 @@ impl Main {
     /// The whole of the file at `path`, when it is here and whole.
     #[must_use]
     pub fn whole_file(&self, path: &str) -> Option<Arc<str>> {
+        // What was typed and is not written yet is what the person sees.
+        if let Some(editing) = self.editing(path).filter(|one| one.is_unsaved()) {
+            return Some(Arc::from(editing.edit.text.as_str()));
+        }
         match self.opened_file(path)? {
             Opened::Ready {
                 text,
