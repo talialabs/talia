@@ -277,6 +277,12 @@ pub enum ToolKind {
 /// A row shows the beginning of an output; keeping megabytes of it would only cost memory.
 pub const LONGEST_OUTPUT: usize = 20_000;
 
+/// Whether a text ends here because no more of it is kept.
+#[must_use]
+pub fn cut_short(text: &str) -> bool {
+    text.len() > LONGEST_OUTPUT && text.ends_with("\n…")
+}
+
 fn cut(mut text: String) -> String {
     if text.len() > LONGEST_OUTPUT {
         text.truncate(text.floor_char_boundary(LONGEST_OUTPUT));
