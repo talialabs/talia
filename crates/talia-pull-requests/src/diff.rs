@@ -90,6 +90,7 @@ impl Listing {
             && self.on_forgejo(&input).await.is_none()
             && self.on_bitbucket(&input).await.is_none()
             && self.on_azure(&input).await.is_none()
+            && self.on_gitcafe(&input).await.is_none()
             && self.on_tanstack(&input).await.is_none()
         {
             let wanted = wanted.to_lowercase();
@@ -107,6 +108,8 @@ impl Listing {
         } else if let Some((_, repository)) = self.on_bitbucket(input).await {
             repository
         } else if let Some((_, repository)) = self.on_azure(input).await {
+            repository
+        } else if let Some((_, repository)) = self.on_gitcafe(input).await {
             repository
         } else if let Some((_, repository)) = self.on_tanstack(input).await {
             repository
@@ -155,6 +158,8 @@ impl Listing {
             self.bitbucket_diff(api, &repository, input).await?
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_diff(pages, &repository, input).await?
+        } else if let Some((api, repository)) = self.on_gitcafe(input).await {
+            self.gitcafe_diff(api, &repository, input).await?
         } else if let Some((api, repository)) = self.on_tanstack(input).await {
             self.tanstack_diff(api, &repository, input).await?
         } else if let Some((pages, repository)) = self.on_origin(input).await {
@@ -224,6 +229,13 @@ impl Listing {
             let paths = paths_key(&page, &named.repository.login);
             let slice = match self.held(&paths, TTL_MS, TTL_MS) {
                 Some(slice) => slice,
+                // GitCafe lists paths without their hunks, in larger pages.
+                None if let Some((api, repository)) = self.on_gitcafe(&page).await => {
+                    let mark = self.mark(&named.about);
+                    let found = self.gitcafe_paths(api, &repository, &page).await?;
+                    self.hold_read(paths, named.about.clone(), mark, found.clone());
+                    found
+                }
                 None => changed_paths(&self.diff_read(&page, &named).await?),
             };
             let files = slice["files"].as_array();

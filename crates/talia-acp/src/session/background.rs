@@ -598,7 +598,7 @@ impl State {
         turn.is_some_and(|turn| !self.requests.is_empty() || turn.has_working_subagents())
             || !self.background.wake.is_empty()
             || self.background.asked.is_some()
-            || !self.carried.is_empty()
+            || self.carried.iter().any(Subagent::is_working)
             || self.runs_left()
             || self.works_on_its_own()
     }

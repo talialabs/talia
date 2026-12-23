@@ -351,7 +351,8 @@
     },
     "repository": {
      "host": "github.com",
-     "path": "octo/lamp"
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp"
     },
     "provider": null,
     "model": null
@@ -366,7 +367,8 @@
     },
     "repository": {
      "host": "github.com",
-     "path": "octo/lamp"
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp"
     },
     "provider": null,
     "model": null
@@ -381,7 +383,8 @@
     },
     "repository": {
      "host": "github.com",
-     "path": "Octo/Lamp"
+     "path": "Octo/Lamp",
+     "clone": "https://github.com/Octo/Lamp"
     },
     "provider": null,
     "model": null
@@ -396,7 +399,8 @@
     },
     "repository": {
      "host": "github.com",
-     "path": "octo/lamp"
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp"
     },
     "provider": null,
     "model": null
@@ -411,7 +415,8 @@
     },
     "repository": {
      "host": "gitlab.com",
-     "path": "group/sub/lamp"
+     "path": "group/sub/lamp",
+     "clone": "https://gitlab.com/group/sub/lamp"
     },
     "provider": null,
     "model": null
@@ -486,7 +491,474 @@
   [
    "talia://new?pr=octo/lamp%2312",
    {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 12,
+     "url": "https://github.com/octo/lamp/pull/12"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp%2312",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 12,
+     "url": "https://github.com/octo/lamp/pull/12"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp%2F12",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 12,
+     "url": "https://github.com/octo/lamp/pull/12"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=%20Octo%2FLamp%2312%20",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "Octo/Lamp",
+     "clone": "https://github.com/Octo/Lamp",
+     "number": 12,
+     "url": "https://github.com/Octo/Lamp/pull/12"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp.git%233",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 3,
+     "url": "https://github.com/octo/lamp/pull/3"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp%230",
+   {
     "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=-octo%2Flamp%231",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=octo%2F..%231",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgithub.com%2FOcto%2FLamp%2Fpull%2F12",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "Octo/Lamp",
+     "clone": "https://github.com/Octo/Lamp",
+     "number": 12,
+     "url": "https://github.com/Octo/Lamp/pull/12"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgithub.com%2Focto%2Flamp%2Fpull%2F12%2Ffiles%3Fx%3D1%23y",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 12,
+     "url": "https://github.com/octo/lamp/pull/12"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=http%3A%2F%2Fwww.github.com%2Focto%2Flamp%2Fpull%2F2",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 2,
+     "url": "https://github.com/octo/lamp/pull/2"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgithub.acme.test%2Focto%2Flamp%2Fpull%2F4",
+   {
+    "pull": {
+     "host": "github.acme.test",
+     "path": "octo/lamp",
+     "clone": "https://github.acme.test/octo/lamp",
+     "number": 4,
+     "url": "https://github.acme.test/octo/lamp/pull/4"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Facme.ghe.com%2Focto%2Flamp%2Fpull%2F4",
+   {
+    "pull": {
+     "host": "acme.ghe.com",
+     "path": "octo/lamp",
+     "clone": "https://acme.ghe.com/octo/lamp",
+     "number": 4,
+     "url": "https://acme.ghe.com/octo/lamp/pull/4"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgitlab.com%2Fgroup%2Fsub%2Flamp%2F-%2Fmerge_requests%2F7",
+   {
+    "pull": {
+     "host": "gitlab.com",
+     "path": "group/sub/lamp",
+     "clone": "https://gitlab.com/group/sub/lamp",
+     "number": 7,
+     "url": "https://gitlab.com/group/sub/lamp/-/merge_requests/7"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgitlab.acme.test%2Fgroup%2Flamp%2F-%2Fmerge_requests%2F7",
+   {
+    "pull": {
+     "host": "gitlab.acme.test",
+     "path": "group/lamp",
+     "clone": "https://gitlab.acme.test/group/lamp",
+     "number": 7,
+     "url": "https://gitlab.acme.test/group/lamp/-/merge_requests/7"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fcodeberg.org%2Focto%2Flamp%2Fpulls%2F5",
+   {
+    "pull": {
+     "host": "codeberg.org",
+     "path": "octo/lamp",
+     "clone": "https://codeberg.org/octo/lamp",
+     "number": 5,
+     "url": "https://codeberg.org/octo/lamp/pulls/5"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fbitbucket.org%2Focto%2Flamp%2Fpull-requests%2F6",
+   {
+    "pull": {
+     "host": "bitbucket.org",
+     "path": "octo/lamp",
+     "clone": "https://bitbucket.org/octo/lamp",
+     "number": 6,
+     "url": "https://bitbucket.org/octo/lamp/pull-requests/6"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fdev.azure.com%2Forg%2Fproj%2F_git%2Flamp%2Fpullrequest%2F8",
+   {
+    "pull": {
+     "host": "dev.azure.com",
+     "path": "org/proj/_git/lamp",
+     "clone": "https://dev.azure.com/org/proj/_git/lamp",
+     "number": 8,
+     "url": "https://dev.azure.com/org/proj/_git/lamp/pullrequest/8"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Forg.visualstudio.com%2Fproj%2F_git%2Flamp%2Fpullrequest%2F8",
+   {
+    "pull": {
+     "host": "org.visualstudio.com",
+     "path": "proj/_git/lamp",
+     "clone": "https://org.visualstudio.com/proj/_git/lamp",
+     "number": 8,
+     "url": "https://org.visualstudio.com/proj/_git/lamp/pullrequest/8"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgit.cafe%2Focto%2Flamp%2Fpull%2F9",
+   {
+    "pull": {
+     "host": "git.cafe",
+     "path": "octo/lamp",
+     "clone": "https://git.cafe/octo/lamp",
+     "number": 9,
+     "url": "https://git.cafe/octo/lamp/pulls/9"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgit.cafe%2Focto%2Flamp%2Fpulls%2F9",
+   {
+    "pull": {
+     "host": "git.cafe",
+     "path": "octo/lamp",
+     "clone": "https://git.cafe/octo/lamp",
+     "number": 9,
+     "url": "https://git.cafe/octo/lamp/pulls/9"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fsource.tanstack.com%2F%40octo%2Flamp%2Fpull%2F10",
+   {
+    "pull": {
+     "host": "source.tanstack.com",
+     "path": "@octo/lamp",
+     "clone": "https://source.tanstack.com/@octo/lamp",
+     "number": 10,
+     "url": "https://source.tanstack.com/@octo/lamp/pull/10"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fcursor.com%2Fcodebase%2Focto%2Flamp%2Fpull%2F11",
+   {
+    "pull": {
+     "host": "origin.cursor.com",
+     "path": "octo/lamp",
+     "clone": "https://origin.cursor.com/octo/lamp",
+     "number": 11,
+     "url": "https://cursor.com/codebase/octo/lamp/pull/11"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fexample.test%2Focto%2Flamp%2Fpull%2F1",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=https%3A%2F%2Fgithub.com%2Focto%2Flamp%2Fissues%2F1",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=git%40github.com%3Aocto%2Flamp%231",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=12",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp%231&prompt=Trim%20it&repo=lamp&provider=claude",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 1,
+     "url": "https://github.com/octo/lamp/pull/1"
+    },
+    "prompt": {
+     "text": "Trim it",
+     "hidden": 0
+    }
+   }
+  ],
+  [
+   "talia://new?pr=octo%2Flamp%231&prompt=%E2%80%8B",
+   {
+    "error": "only-hidden"
+   }
+  ],
+  [
+   "talia://new?pr=octo/lamp%231&prompt=%20",
+   {
+    "pull": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp",
+     "number": 1,
+     "url": "https://github.com/octo/lamp/pull/1"
+    },
+    "prompt": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fexample.test%2Focto%2Flamp",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fgithub.com%2Focto%2Flamp%2Fpull%2F12",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "github.com",
+     "path": "octo/lamp",
+     "clone": "https://github.com/octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fgithub.com%2Focto%2Flamp%2Fissues%2F3",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fgitlab.acme.test%2Fgroup%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "gitlab.acme.test",
+     "path": "group/lamp",
+     "clone": "https://gitlab.acme.test/group/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fcodeberg.org%2Focto%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "codeberg.org",
+     "path": "octo/lamp",
+     "clone": "https://codeberg.org/octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fbitbucket.org%2Focto%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "bitbucket.org",
+     "path": "octo/lamp",
+     "clone": "https://bitbucket.org/octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fdev.azure.com%2Forg%2Fproj%2F_git%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "dev.azure.com",
+     "path": "org/proj/_git/lamp",
+     "clone": "https://dev.azure.com/org/proj/_git/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fgit.cafe%2Focto%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "git.cafe",
+     "path": "octo/lamp",
+     "clone": "https://git.cafe/octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=http%3A%2F%2Fgitlab.com%3A8443%2Fgroup%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "gitlab.com",
+     "path": "group/lamp",
+     "clone": "https://gitlab.com:8443/group/lamp"
+    },
+    "provider": null,
+    "model": null
    }
   ],
   [
@@ -765,6 +1237,36 @@
   {
    "id": "none",
    "repositoryIdentity": null
+  },
+  {
+   "id": "azure-old",
+   "repositoryIdentity": {
+    "canonicalKey": "org.visualstudio.com/proj/_git/lamp"
+   }
+  },
+  {
+   "id": "azure-ssh",
+   "repositoryIdentity": {
+    "canonicalKey": "ssh.dev.azure.com/v3/org2/proj/lamp"
+   }
+  },
+  {
+   "id": "azure-new",
+   "repositoryIdentity": {
+    "canonicalKey": "dev.azure.com/org3/proj/_git/lamp"
+   }
+  },
+  {
+   "id": "stack",
+   "repositoryIdentity": {
+    "canonicalKey": "source.tanstack.com/@octo/lamp"
+   }
+  },
+  {
+   "id": "alt",
+   "repositoryIdentity": {
+    "canonicalKey": "altssh.gitlab.com/octo/alt"
+   }
   }
  ],
  "matched": [
@@ -803,6 +1305,69 @@
     "path": "octo/none"
    },
    []
+  ],
+  [
+   {
+    "host": "dev.azure.com",
+    "path": "org/proj/_git/lamp"
+   },
+   [
+    "azure-old"
+   ]
+  ],
+  [
+   {
+    "host": "org.visualstudio.com",
+    "path": "proj/_git/lamp"
+   },
+   [
+    "azure-old"
+   ]
+  ],
+  [
+   {
+    "host": "dev.azure.com",
+    "path": "org2/proj/_git/lamp"
+   },
+   [
+    "azure-ssh"
+   ]
+  ],
+  [
+   {
+    "host": "org3.visualstudio.com",
+    "path": "proj/_git/lamp"
+   },
+   [
+    "azure-new"
+   ]
+  ],
+  [
+   {
+    "host": "source.tanstack.com",
+    "path": "octo/lamp"
+   },
+   [
+    "stack"
+   ]
+  ],
+  [
+   {
+    "host": "source.tanstack.com",
+    "path": "@octo/lamp"
+   },
+   [
+    "stack"
+   ]
+  ],
+  [
+   {
+    "host": "gitlab.com",
+    "path": "octo/alt"
+   },
+   [
+    "alt"
+   ]
   ]
  ]
 }

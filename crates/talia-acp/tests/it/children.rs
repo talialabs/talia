@@ -186,6 +186,72 @@ async fn a_child_works_on_when_the_turn_completes_and_takes_more_on_a_later_one(
     assert!(items(&events, true).contains(&asked));
 }
 
+/// The call that launched the child speaks again when its turn is over: of the
+/// same child, on the turn that shows it.
+#[tokio::test]
+async fn a_launch_call_that_reports_later_makes_no_second_subagent() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    let call = |status: &str| {
+        root(
+            &agent,
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "d1", "title": "Review",
+                "status": status, "rawInput": {"subagentSession": "child-1"}}),
+        );
+    };
+    call("in_progress");
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    idle(&agent);
+    let mut events = session.until(over).await;
+    assert_eq!(states(&events), ["running"]);
+
+    go_on(&agent, &mut session).await;
+    says(&agent, "It is fine.");
+    finished(&agent);
+    call("completed");
+    call("completed");
+    idle(&agent);
+    let later = session.until(over).await;
+    assert_eq!(states(&later), ["completed"]);
+    events.extend(later);
+    let threads = events.iter();
+    let threads = threads.filter(|it| matches!(it, AdapterEvent::AppThreadCreated { .. }));
+    assert_eq!(threads.count(), 1);
+    assert!(!session.runtime.has_background_work(None).await);
+}
+
+/// A child that is over while one below it works is shown at work, and ends
+/// with that one, also when its turn completed before.
+#[tokio::test]
+async fn a_child_waits_for_the_one_below_it_after_the_turn() {
+    for exits in [false, true] {
+        let agent = second_version();
+        let mut session = open(&agent).await;
+        announced(&agent, "running");
+        delegated(&agent, "d1", "Look at it.");
+        let below = |state: Value| {
+            child(
+                &agent,
+                json!({"sessionUpdate": "subagent_update", "sessionId": "child-2", "state": state}),
+            );
+        };
+        below(json!({"state": "running"}));
+        finished(&agent);
+        idle(&agent);
+        assert_eq!(states(&session.until(over).await), ["running"]);
+        if exits {
+            agent.die(0);
+        } else {
+            below(json!({"state": "idle", "stopReason": "end_turn"}));
+        }
+        settle().await;
+        let ended = if exits { "failed" } else { "completed" };
+        assert_eq!(states(&session.rest().await), [ended]);
+        assert!(!session.runtime.has_background_work(None).await);
+    }
+}
+
 #[tokio::test]
 async fn an_agent_that_exits_fails_the_children_that_work() {
     let agent = second_version();

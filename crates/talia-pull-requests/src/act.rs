@@ -211,6 +211,10 @@ impl Listing {
     /// Answers the project's folder.
     pub async fn act(&self, method: &str, input: &Value) -> Result<String, Value> {
         blank(method, input).map_err(|refused| refused.0)?;
+        if let Some((api, repository)) = self.on_gitcafe(input).await {
+            self.gitcafe_act(method, api, &repository, input).await?;
+            return Ok(repository.root);
+        }
         if let Some((api, repository)) = self.on_tanstack(input).await {
             let root = repository.root.clone();
             self.tanstack_act(method, api, &repository, input).await?;
@@ -273,6 +277,11 @@ impl Listing {
 
     /// `labelCandidates` or `reviewerCandidates`, which only read.
     pub async fn choices(&self, method: &str, input: &Value) -> Result<Value, Value> {
+        if let Some((api, repository)) = self.on_gitcafe(input).await {
+            // Nothing is chosen here yet: both are refused.
+            let refused = self.gitcafe_act(method, api, &repository, input).await;
+            return refused.map(|()| Value::Null);
+        }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             return if method == "labelCandidates" {
                 self.forgejo_label_choices(gt, &repository, input).await
@@ -290,13 +299,12 @@ impl Listing {
             }
             return waited_for(self.bitbucket_candidates(api, &repository, input)).await;
         }
-        if self.on_tanstack(input).await.is_some() {
-            let detail = if method == "labelCandidates" {
-                "This host cannot change the labels on a change request."
-            } else {
-                "This host cannot say who may review a change request."
-            };
-            return Err(Refused::say(method, detail).0);
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            if method != "labelCandidates" {
+                let detail = "This host cannot say who may review a change request.";
+                return Err(Refused::say(method, detail).0);
+            }
+            return self.tanstack_label_choices(api, &repository, input).await;
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             // Azure DevOps names nobody and no label to choose from: both are
