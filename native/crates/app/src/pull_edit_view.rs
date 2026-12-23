@@ -6,13 +6,14 @@ use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_edit::{self, Person};
 
+use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, pulled, quiet};
-use crate::icons;
+use crate::git_actions::pull::{card, heading, quiet};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
+use crate::{comment_help_view, icons};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -178,7 +179,9 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
         None if detail.body.trim().is_empty() => {
             quiet(look, "No description provided.".to_owned()).key("pull-body-none")
         }
-        None => pulled(look, "pull-body".to_owned(), &detail.body, &detail.provider),
+        None => {
+            crate::pull_media_view::pulled(look, main, detail, "pull-body".to_owned(), &detail.body)
+        }
         Some(typed) => {
             let busy = main.pull_saving(Part::Body);
             let page = main.pull_key().unwrap_or_default();
@@ -196,9 +199,8 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
                     if !changed {
                         submitted(app);
                     }
-                })
-                .build(&look.kit)
-                .key("pull-body-field");
+                });
+            let area = comment_help_view::field(look, main, Field::Body, "pull-body-field", area);
             col()
                 .key("pull-body-editing")
                 .gap(8.0)

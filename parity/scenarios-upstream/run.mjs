@@ -148,6 +148,7 @@ function environment(server, name) {
     ),
     TZ: "UTC",
     LANG: "C.UTF-8",
+    TALIA_AGENT_SCOPES: "",
     CI: "1",
     E2E_TELEMETRY_DISABLED: "1",
     PLAYWRIGHT_BROWSERS_PATH:

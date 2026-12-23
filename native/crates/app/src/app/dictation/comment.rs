@@ -222,6 +222,7 @@ impl Main {
                 Then::Send => {
                     if self.save_comment() {
                         self.dictation.send_now = Some(super::Sending {
+                            recorded: false,
                             queue: false,
                             thread: run.thread,
                             aim: run.aim,

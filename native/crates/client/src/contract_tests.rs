@@ -173,6 +173,7 @@ fn the_answers_about_pull_requests_are_read_in_every_shape_of_the_contract() {
     whole::<pull_list::Listing>(contract, "PullRequestListResult");
     whole::<pull_list::Stats>(contract, "PullRequestListStatsResult");
     whole::<pulls::Detail>(contract, "PullRequestDetail");
+    whole::<crate::comment_help::Options>(contract, "PullRequestFilterOptions");
     whole::<links::Preview>(contract, "PullRequestPreview");
     whole::<pull_edit::Labels>(contract, "PullRequestLabelCandidateList");
     whole::<pull_edit::People>(contract, "PullRequestReviewerCandidateList");

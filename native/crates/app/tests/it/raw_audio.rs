@@ -4,7 +4,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
 use rune::{Env, Key, KeyEvent, Runtime, Waker};
 use serde_json::{Value, json};
@@ -16,8 +17,8 @@ use talia_native::microphone::{Opened, Recording};
 use talia_native::speaker::{Playing, Speaker};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::dictation::Ask;
-use talia_native_client::read_aloud::Settings;
 use talia_native_client::places::files::File;
+use talia_native_client::read_aloud::Settings;
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::settle;
@@ -26,8 +27,8 @@ use crate::window::{actions, main_of, toasted};
 const TOLD: &str = "This model accepts audio. You can turn on raw audio in Voice settings.";
 
 #[derive(Default, Clone)]
-struct Mic {
-    open: Rc<Cell<u32>>,
+pub(crate) struct Mic {
+    pub(crate) open: Rc<Cell<u32>>,
     /// The system has to ask first; what the person said, once they have.
     asks: Rc<Cell<bool>>,
     allowed: Rc<Cell<Option<bool>>>,
@@ -74,20 +75,13 @@ fn model_that(runtime: &mut Runtime<App>, hears: bool) {
         "instanceId": chosen.instance_id, "driver": "codex", "enabled": true, "installed": true,
         "models": [{"slug": chosen.model, "name": "Listener", "supportsAudioInput": hears}],
     }));
+    config["environment"]["environmentId"] = json!("env");
     main.set_config(&config);
     settle(runtime);
 }
 
-/// A thread whose model hears, with a microphone and a transcription service.
-fn ready() -> (Runtime<App>, Mic) {
-    // A folder of each test's own: the switch is kept there.
-    static FOLDERS: AtomicU32 = AtomicU32::new(0);
-    let at = FOLDERS.fetch_add(1, Ordering::Relaxed);
-    let name = format!("talia-raw-audio-{}-{at}", std::process::id());
-    let store = Store::new(std::env::temp_dir().join(name));
-    let host = host_with(store, || scenes::NOW);
-    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
-    dictation_scenes::ready(&mut runtime.state, false);
+/// A made-up microphone and a transcription service for the screen that is shown.
+pub(crate) fn armed(runtime: &mut Runtime<App>) -> Mic {
     let mic = Mic::default();
     let main = runtime.state.main_mut().expect("the main screen");
     let openai =
@@ -95,7 +89,25 @@ fn ready() -> (Runtime<App>, Mic) {
             talia_native_client::dictation::Provider::Openai,
         ));
     main.dictation.set_up(Some(mic.microphone()), false, openai);
-    settle(&mut runtime);
+    settle(runtime);
+    mic
+}
+
+/// A thread whose model hears, with a microphone and a transcription service.
+fn ready() -> (Runtime<App>, Mic) {
+    ready_at(|| scenes::NOW)
+}
+
+fn ready_at(clock: fn() -> i64) -> (Runtime<App>, Mic) {
+    // A folder of each test's own: the switch is kept there.
+    static FOLDERS: AtomicU32 = AtomicU32::new(0);
+    let at = FOLDERS.fetch_add(1, Ordering::Relaxed);
+    let name = format!("talia-raw-audio-{}-{at}", std::process::id());
+    let store = Store::new(std::env::temp_dir().join(name));
+    let host = host_with(store, clock);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    dictation_scenes::ready(&mut runtime.state, false);
+    let mic = armed(&mut runtime);
     model_that(&mut runtime, true);
     (runtime, mic)
 }
@@ -328,7 +340,7 @@ fn a_removed_recording_is_deleted_on_the_server() {
     let said = toasted(&runtime).expect("a notice").0;
     assert_eq!(
         said,
-        "The server did not confirm that the removed recording was deleted."
+        "The server did not confirm that the removed file was deleted."
     );
 }
 
@@ -364,7 +376,7 @@ fn removed_while_it_goes_up_it_is_deleted_again_when_it_has_arrived() {
 }
 
 #[test]
-fn another_file_that_is_removed_asks_for_no_deletion() {
+fn a_removed_file_of_another_kind_is_deleted_too() {
     let (mut runtime, _) = ready();
     let main = runtime.state.main_mut().expect("the main screen");
     main.attach_file("notes.txt", b"the lamp".to_vec());
@@ -376,7 +388,7 @@ fn another_file_that_is_removed_asks_for_no_deletion() {
     let thread = main.thread_id().expect("a thread").to_owned();
     main.remove_file(&thread, tag);
     settle(&mut runtime);
-    assert!(deleted(&runtime).is_empty());
+    assert_eq!(deleted(&runtime).len(), 1);
 }
 
 #[test]
@@ -500,12 +512,7 @@ impl Ear {
 struct Standin(Rc<Ear>);
 
 impl Speaker for Standin {
-    fn recording(
-        &self,
-        wav: &[u8],
-        _: f32,
-        _: Option<Waker>,
-    ) -> Result<Box<dyn Playing>, String> {
+    fn recording(&self, wav: &[u8], _: f32, _: Option<Waker>) -> Result<Box<dyn Playing>, String> {
         if self.0.broken.get() {
             return Err("no".to_owned());
         }
@@ -513,12 +520,7 @@ impl Speaker for Standin {
         Ok(Box::new(Standin(Rc::clone(&self.0))))
     }
 
-    fn voice(
-        &self,
-        _: &str,
-        _: &Settings,
-        _: Option<Waker>,
-    ) -> Result<Box<dyn Playing>, String> {
+    fn voice(&self, _: &str, _: &Settings, _: Option<Waker>) -> Result<Box<dyn Playing>, String> {
         Err("no voice".to_owned())
     }
 
@@ -675,9 +677,229 @@ fn another_file_has_no_player() {
     let (mut runtime, _) = ready();
     let main = runtime.state.main_mut().expect("the main screen");
     let thread = main.thread_id().expect("a thread").to_owned();
-    main.attach_bytes(&thread, "song.wav", vec![0; 3_244]);
+    main.attach_file_to(&thread, "song.wav", vec![0; 3_244]);
     settle(&mut runtime);
     let tag = files(&runtime)[0].tag;
     assert!(element(&runtime, &format!("play-recording-{tag}")).is_none());
     assert!(element(&runtime, &format!("remove-file-{tag}")).is_some());
+}
+
+#[test]
+fn a_queued_message_being_edited_gets_no_recording() {
+    let (mut runtime, mic) = ready();
+    let queue = crate::scene("queue");
+    let queued = main_of(&queue).thread().expect("a thread").queued.clone();
+    let run = queued[1].run.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.view.thread.as_mut().expect("a thread");
+    Arc::make_mut(thread).queued = queued;
+    let thread = main.thread_id().expect("a thread").to_owned();
+    settle(&mut runtime);
+    switch(&mut runtime);
+    click(&mut runtime, "dictate");
+    assert_eq!(mic.open.get(), 1);
+
+    // The edit starts: the recording ends into the thread's own message, and it is said.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).editing_queued().is_some());
+    assert_eq!(mic.open.get(), 0);
+    assert_eq!(main_of(&runtime).files_for(&thread).len(), 1);
+    let said = toasted(&runtime).expect("said").0;
+    assert!(said.ends_with("not to the queued one."), "{said}");
+    // While it is edited the microphone writes words.
+    assert!(!main_of(&runtime).model_hears());
+}
+
+#[test]
+fn an_edit_that_starts_while_the_system_asks_says_nothing_was_recorded() {
+    let (mut runtime, mic) = ready();
+    let queue = crate::scene("queue");
+    let queued = main_of(&queue).thread().expect("a thread").queued.clone();
+    let run = queued[1].run.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.view.thread.as_mut().expect("a thread");
+    Arc::make_mut(thread).queued = queued;
+    settle(&mut runtime);
+    switch(&mut runtime);
+    mic.asks.set(true);
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    assert!(files(&runtime).is_empty());
+    let said = toasted(&runtime).expect("said").0;
+    assert!(said.starts_with("Nothing was recorded"), "{said}");
+}
+
+static LATER: AtomicI64 = AtomicI64::new(0);
+
+#[test]
+fn a_links_prompt_that_replaces_the_draft_ends_its_recording() {
+    let (mut runtime, mic) = ready_at(|| scenes::NOW + LATER.load(Ordering::Relaxed));
+    switch(&mut runtime);
+    runtime.state.machines.current = Some("env".to_owned());
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.draft.replace_text("never mind");
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    let link = format!("talia://threads/env/{thread}?prompt=run%20this");
+    runtime.update(move |app, tx| app.open_link(link, tx).expect("taken"));
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    // A question is not answered by a press that was already on its way.
+    LATER.store(600, Ordering::Relaxed);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let mut buttons = all.iter().filter(|one| !one.exiting);
+    let button = buttons
+        .find(|one| one.path.ends_with("/content/words/actions/action"))
+        .map(|one| one.path.clone())
+        .expect("Replace draft");
+    drop(all);
+    runtime.click(&button);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), "run this");
+    assert_eq!(mic.open.get(), 0);
+    assert!(files(&runtime).is_empty());
+    assert!(calls(&runtime, "attachments.createUploadUrl").is_empty());
+}
+
+#[test]
+fn quitting_keeps_what_was_being_recorded() {
+    let (mut runtime, mic) = ready();
+    switch(&mut runtime);
+    click(&mut runtime, "dictate");
+    runtime.update(talia_native::app::quit);
+    assert_eq!(mic.open.get(), 0);
+    let [file] = files(&runtime) else {
+        panic!("one file");
+    };
+    assert_eq!(file.name, format!("recording-{}.wav", scenes::NOW));
+}
+
+#[test]
+fn a_thread_left_as_the_message_was_about_to_go_is_told_it_did_not() {
+    let (mut runtime, _) = ready();
+    switch(&mut runtime);
+    let main = main_of(&runtime);
+    let first = main.thread_id().expect("a thread").to_owned();
+    let second = main.view.shell.threads.iter().find(|one| one.id != first);
+    let second = second.expect("another").id.clone();
+    click(&mut runtime, "dictate");
+    // Send, and another thread before the next tick.
+    runtime.update(move |app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.send(tx);
+        main.open_thread(&second);
+    });
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(sent_files(&runtime).is_empty());
+    assert_eq!(main_of(&runtime).files_for(&first).len(), 1);
+    let said = toasted(&runtime).expect("said").0;
+    assert!(said.starts_with("Not sent: you left the thread."), "{said}");
+}
+
+/// A recording that the server has, put aside with ⌘S and taken up again. Returns the number of
+/// the question whether the server still has it.
+fn stashed_and_taken_up(runtime: &mut Runtime<App>) -> u64 {
+    switch(runtime);
+    record(runtime);
+    named(runtime, "s1");
+    arrived(runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.stash_key());
+    settle(runtime);
+    assert!(files(runtime).is_empty());
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.stash_key());
+    settle(runtime);
+    assert_eq!(files(runtime).len(), 1);
+    calls(runtime, "assets.createUrl").pop().expect("asked").0
+}
+
+#[test]
+fn a_stashed_recording_that_the_server_has_is_not_sent_again() {
+    let (mut runtime, _) = ready();
+    let asked = stashed_and_taken_up(&mut runtime);
+    assert!(!main_of(&runtime).files_ready());
+    answered(&mut runtime, asked, Ok(json!({"relativeUrl": "/a"})));
+    assert!(main_of(&runtime).files_ready());
+    assert_eq!(calls(&runtime, "attachments.createUploadUrl").len(), 1);
+    assert_eq!(uploads(&runtime).len(), 1);
+    let tag = files(&runtime)[0].tag;
+    click(&mut runtime, &format!("remove-file-{tag}"));
+    assert_eq!(deleted(&runtime), ["s1"]);
+}
+
+#[test]
+fn a_stashed_recording_the_server_dropped_is_sent_again() {
+    let (mut runtime, _) = ready();
+    let asked = stashed_and_taken_up(&mut runtime);
+    let gone = Refusal {
+        tag: "AssetAttachmentNotFoundError".to_owned(),
+        text: "gone".to_owned(),
+    };
+    answered(&mut runtime, asked, Err(gone));
+    named(&mut runtime, "s2");
+    arrived(&mut runtime);
+    assert!(main_of(&runtime).files_ready());
+    assert_eq!(uploads(&runtime).len(), 2);
+    assert!(deleted(&runtime).is_empty());
+}
+
+#[test]
+fn a_stashed_recording_removed_while_the_server_is_asked_is_deleted() {
+    let (mut runtime, _) = ready();
+    stashed_and_taken_up(&mut runtime);
+    let tag = files(&runtime)[0].tag;
+    click(&mut runtime, &format!("remove-file-{tag}"));
+    assert_eq!(deleted(&runtime), ["s1"]);
+}
+
+/// Two chips that the server knows by one name: the upload stays while either is there.
+#[test]
+fn an_upload_that_something_else_holds_is_not_deleted() {
+    let (mut runtime, _) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    for name in ["a.txt", "b.txt"] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.attach_file_to(&thread, name, b"tide".to_vec());
+        settle(&mut runtime);
+        named(&mut runtime, "one");
+        arrived(&mut runtime);
+    }
+    let tags: Vec<u64> = files(&runtime).iter().map(|file| file.tag).collect();
+    click(&mut runtime, &format!("remove-file-{}", tags[0]));
+    assert!(deleted(&runtime).is_empty());
+    click(&mut runtime, &format!("remove-file-{}", tags[1]));
+    assert_eq!(deleted(&runtime), ["one"]);
+}
+
+#[test]
+fn an_undone_discard_during_an_upload_leaves_no_first_copy() {
+    let (mut runtime, _) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.attach_file_to(&thread, "a.txt", b"tide".to_vec());
+    settle(&mut runtime);
+    named(&mut runtime, "first");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.discard_draft(&thread);
+    settle(&mut runtime);
+    assert!(deleted(&runtime).is_empty());
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.undo_last_thread_action());
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(files(&runtime).len(), 1);
+    assert_eq!(deleted(&runtime), ["first"]);
 }

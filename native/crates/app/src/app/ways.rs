@@ -617,19 +617,29 @@ impl Main {
         }
         let kept = self.field.pictures.entry(thread.clone()).or_default();
         kept.extend(pictures);
-        // The server may have thrown the earlier upload away by now.
-        for file in &mut files {
-            file.upload = Upload::UnderWay;
-        }
-        for tag in self.add_files(&thread, files) {
-            self.upload_file(thread.clone(), tag);
+        // The server may have thrown an earlier upload away by now: it is asked, and the file
+        // is sent again only if so.
+        let held: Vec<Option<String>> = files
+            .iter_mut()
+            .map(
+                |file| match std::mem::replace(&mut file.upload, Upload::UnderWay) {
+                    Upload::Done(id) => Some(id),
+                    _ => None,
+                },
+            )
+            .collect();
+        for (tag, held) in self.add_files(&thread, files).into_iter().zip(held) {
+            match held {
+                Some(id) => self.verify_upload(thread.clone(), tag, id),
+                None => self.upload_file(thread.clone(), tag),
+            }
         }
         self.ways.menu = None;
     }
 
     pub fn delete_stashed(&mut self, id: &str) {
         if let Some(gone) = self.unsent.take_aside(id) {
-            self.release_recordings(&gone.written.files);
+            self.release_uploads(&gone.written.files);
         }
         if self.stashed().is_empty() {
             self.ways.menu = None;

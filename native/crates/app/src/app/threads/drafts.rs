@@ -306,6 +306,8 @@ impl Main {
         let mut missing = Vec::new();
         for file in &mut files {
             if !matches!(file.upload, Upload::Done(_)) {
+                // What that one left on the server, or still brings, is not to stay.
+                self.release_uploads(std::slice::from_ref(file));
                 self.tag_files(std::slice::from_mut(file));
                 missing.push(file.tag);
             }
