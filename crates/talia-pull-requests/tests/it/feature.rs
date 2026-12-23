@@ -15,10 +15,10 @@ fn the_feature_announces_thread_links_and_stack_actions() {
     let announced = &app.slot::<EnvironmentCapabilities>().0;
     for name in [
         "threadPullRequests",
+        "threadPullRequestLinking",
         "pullRequestStackActions",
         "threadPullRequestWatch",
     ] {
         assert_eq!(announced.get(name), Some(&true.into()), "{name}");
     }
-    assert_eq!(announced.get("threadPullRequestLinking"), None);
 }
