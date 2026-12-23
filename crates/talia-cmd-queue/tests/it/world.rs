@@ -1,6 +1,7 @@
 //! The queue on an answer's starting point, with its clock and its ids.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -260,6 +261,8 @@ pub struct Log {
     sink: FakeSink,
     /// The commands that cannot be stored.
     pub broken: Mutex<Vec<String>>,
+    /// How many of the next waits for an effect cannot read it.
+    pub unreadable: AtomicU32,
 }
 
 impl Log {
@@ -335,6 +338,14 @@ impl Outbox for Log {
         panic!("the queue runs no effect")
     }
     async fn wait_settled(&self, effect_id: &str) -> Result<bool, SinkError> {
+        let fails = |left: u32| left.checked_sub(1);
+        let order = Ordering::Relaxed;
+        if self.unreadable.try_update(order, order, fails).is_ok() {
+            return Err(SinkError::Write {
+                event_count: 0,
+                cause: Some(cause("the database is busy")),
+            });
+        }
         loop {
             let settled = self.settled.notified();
             match self.status(effect_id).as_deref() {
@@ -479,6 +490,7 @@ pub struct World {
     pub sessions: Arc<Busy>,
     pub log: Arc<Log>,
     pub dispatcher: Arc<dyn Dispatcher>,
+    pub clock: ManualClock,
     app: App,
 }
 
@@ -495,6 +507,7 @@ impl World {
             wrote: Notify::new(),
             sink: FakeSink::default(),
             broken: Mutex::default(),
+            unreadable: AtomicU32::new(0),
         });
         let agents = answer["providers"].as_object().unwrap().iter();
         let agents = agents.map(|(instance, agent)| {
@@ -516,9 +529,10 @@ impl World {
         let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
         let promoted = Arc::new(Promoted::default());
         let sessions = Arc::new(Busy::before(answer));
+        let clock = ManualClock::at(now.epoch_millis());
         let rest = Rest {
             env: Arc::new(Env {
-                clock: Arc::new(ManualClock::at(now.epoch_millis())),
+                clock: Arc::new(clock.clone()),
                 uuids: Arc::new(Drawn::by(answer)),
             }),
             log: log.clone(),
@@ -542,6 +556,7 @@ impl World {
             sessions,
             log,
             dispatcher: dispatcher.get().clone(),
+            clock,
             app,
         }
     }
