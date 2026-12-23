@@ -297,6 +297,8 @@ fn the_reason_of_a_workflows_question_is_typed_on_the_page_beside_a_thread() {
     main.set_workflows(&[workflows_scenes::list()]);
     main.set_workflows_scope(Scope::NeedsYou);
     main.set_workflow_detail(&workflows_scenes::release());
+    // Beside a thread the page has room for the list or the question.
+    main.show_workflows_detail(true);
     settle(&mut runtime);
     write(&mut runtime, "r");
     assert!(path_in(&runtime, right, "workflow-reason").is_some());
