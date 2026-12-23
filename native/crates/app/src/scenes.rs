@@ -55,6 +55,7 @@ use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
+use crate::linked_scenes;
 use crate::links_scenes;
 use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
@@ -790,6 +791,20 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("subagent-panel-linked-dark", |app| {
         subagent_scenes::linked(app, true)
+    }),
+    ("linked-thread", |app| linked_scenes::running(app, false)),
+    ("linked-thread-dark", |app| {
+        linked_scenes::running(app, true)
+    }),
+    ("linked-thread-reading", |app| {
+        linked_scenes::reading(app, false)
+    }),
+    ("linked-thread-away", |app| linked_scenes::away(app, false)),
+    ("linked-thread-away-dark", |app| {
+        linked_scenes::away(app, true)
+    }),
+    ("linked-thread-unlinked", |app| {
+        linked_scenes::unlinked(app, false)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {

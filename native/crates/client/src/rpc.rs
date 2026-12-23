@@ -201,10 +201,15 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
     let error = exit.cause.iter().find_map(|cause| cause.get("error"));
     let defect = exit.cause.iter().find_map(|cause| cause.get("defect"));
     Err(match (error, defect) {
-        (Some(error), _) => Refusal {
-            tag: error["_tag"].as_str().unwrap_or_default().to_owned(),
-            text: said(error),
-        },
+        (Some(error), _) => {
+            let tag = error["_tag"].as_str().unwrap_or_default().to_owned();
+            // Why a linked thread could not be read is in its other fields.
+            let text = match tag == crate::linked::NOT_READ {
+                true => talia_json::stringify(error),
+                false => said(error),
+            };
+            Refusal { tag, text }
+        }
         (None, Some(defect)) => Refusal {
             tag: String::new(),
             text: said(defect),
