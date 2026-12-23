@@ -171,6 +171,21 @@ impl Around {
     /// Makes the version in `folder` the installed one. Gives what is worth
     /// telling of that.
     pub(crate) async fn take(&self, folder: &Path, lock: &Lock) -> Result<String, Refused> {
+        self.take_with(folder, lock, &[]).await
+    }
+
+    /// The same once an update has changed the version: what this program does
+    /// not know in the installed one came with it and does not stop anything.
+    async fn take_back(&self, folder: &Path, lock: &Lock) -> Result<String, Refused> {
+        self.take_with(folder, lock, &["--back"]).await
+    }
+
+    async fn take_with(
+        &self,
+        folder: &Path,
+        lock: &Lock,
+        more: &[&str],
+    ) -> Result<String, Refused> {
         let failed =
             |error: std::io::Error| Refused(format!("Could not write the installer: {error}"));
         let mut script = tempfile::NamedTempFile::new().map_err(failed)?;
@@ -184,7 +199,8 @@ impl Around {
             })
         };
         let (script, folder, home) = (text(script.path())?, text(folder)?, text(&self.home)?);
-        let arguments = ["-I", &script, &folder, "--home", &home, "--locked"];
+        let mut arguments = vec!["-I", &script, &folder, "--home", &home, "--locked"];
+        arguments.extend(more);
         let input = lock.shared().map_err(failed)?;
         let ran = run_with(self, "python3", &arguments, COPYING, input).await?;
         let Some(ran) = ran else {
@@ -381,7 +397,12 @@ impl Service<'_> {
         underway: &Underway,
     ) -> Result<String, Refused> {
         let options = self.may_update()?;
-        command::check_installed(self.around, &options.base_dir)?;
+        // As it was before a program that did this first and was killed.
+        let earlier = underway.journal.as_ref().and_then(Journal::begun);
+        // After that the installed one can be newer than this program.
+        if earlier.is_none() {
+            command::check_installed(self.around, &options.base_dir)?;
+        }
         let package = package
             .canonicalize()
             .map_err(|error| Refused(format!("Could not open {}: {error}", package.display())))?;
@@ -395,8 +416,6 @@ impl Service<'_> {
             .check_database(&options.base_dir, &package)
             .await?;
         let mut kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
-        // As it was before a program that did this first and was killed.
-        let earlier = underway.journal.as_ref().and_then(Journal::begun);
         if let Some(earlier) = &earlier {
             last = earlier.migration;
             kept.retain(|copy| earlier.copies.contains(&copy.path));
@@ -428,7 +447,10 @@ impl Service<'_> {
         underway.before.replace(before.clone());
         // From here on the manager starts the new version when the old one ends.
         (self.around.progress)("Installing the package ...");
-        let told = self.around.take(&package, lock).await?;
+        let told = match earlier {
+            Some(_) => self.around.take_back(&package, lock).await?,
+            None => self.around.take(&package, lock).await?,
+        };
         let Some(now) = self.around.installed_folder() else {
             return Err(Refused(
                 "The package was installed and is not there any more. Try again.".to_owned(),
@@ -629,7 +651,7 @@ impl Service<'_> {
             ))
         })?;
         let database = database.unwrap_or_default();
-        let mut told = self.around.take(before, lock).await.map_err(|error| {
+        let mut told = self.around.take_back(before, lock).await.map_err(|error| {
             Refused(format!(
                 "{failed}\n{database}It was stopped. Going back to {old} failed: {error}"
             ))
@@ -658,7 +680,7 @@ impl Service<'_> {
         };
         // Then it is probably not the version.
         self.manager.stop().await?;
-        let stays = match self.around.take(now, lock).await {
+        let stays = match self.around.take_back(now, lock).await {
             Ok(_) => format!("{version} is the installed one"),
             Err(error) => format!("{old} is the installed one ({error})"),
         };

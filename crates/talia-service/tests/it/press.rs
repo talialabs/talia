@@ -503,6 +503,24 @@ async fn one_that_never_gets_ready_makes_room_with_its_database() {
     assert!(why.contains("It was not ready in half an hour."), "{why}");
 }
 
+/// A newer version can have a part that this one does not know. Going forward
+/// that is for the newer one to know; the way back must not end at it.
+#[tokio::test]
+async fn a_part_that_the_old_version_does_not_know_does_not_stop_the_way_back() {
+    let mut machine = fetch::machine().await;
+    let folder = tempfile::tempdir().unwrap();
+    of_release(&package(folder.path(), "2222222"), "0.2.0");
+    std::fs::write(folder.path().join("a-new-part"), "x").unwrap();
+    hub_with("0.2.0", packed(folder.path(), "talia-linux-x64")).serve(&mut machine);
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    machine.set("bad-version", "2222222");
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(journal(&machine)["status"], "rolled-back");
+    assert_eq!(installed(&machine), "1111111");
+    assert!(apps(&machine).join("2222222/a-new-part").exists());
+}
+
 /// Where it was killed, by what the journal says then.
 #[tokio::test]
 async fn a_program_outside_that_was_killed_goes_on() {
@@ -539,6 +557,10 @@ async fn a_program_outside_that_was_killed_goes_on() {
             record["status"] = json!("installed");
             let new = apps(&machine).join("2222222");
             of_release(&package(&new, "2222222"), "0.2.0");
+            // Which this version does not know.
+            for folder in [new, apps(&machine).join(".waiting/package")] {
+                std::fs::write(folder.join("a-new-part"), "x").unwrap();
+            }
             std::fs::remove_file(app(&machine)).unwrap();
             std::os::unix::fs::symlink("talia-apps/2222222", app(&machine)).unwrap();
         }

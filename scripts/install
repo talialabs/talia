@@ -406,7 +406,7 @@ def take_lock(lock, path):
     raise busy
 
 
-def install(package, home, home_given, locked):
+def install(package, home, home_given, locked, back):
     home = os.path.abspath(home)
     share = os.path.join(home, ".local", "share")
     os.makedirs(share, exist_ok=True)
@@ -453,7 +453,9 @@ def install(package, home, home_given, locked):
         elif os.path.islink(link):
             current = os.path.realpath(link) if os.path.isdir(link) else None
             # What is elsewhere is never removed.
-            if current and os.path.dirname(current) == apps:
+            # On the way back it was just installed, and what this does not know in it came
+            # with it: it may be newer than this. It stays, by the same rule.
+            if current and os.path.dirname(current) == apps and not back:
                 refuse_other_in(current, home)
             refuse_followers(link, home)
         elif os.path.lexists(link):
@@ -557,10 +559,12 @@ def main():
     parser.add_argument("--home", help="the home folder to install for")
     # For `talia update`: the standard input is the open lock.
     parser.add_argument("--locked", action="store_true", help=argparse.SUPPRESS)
+    # And for its way back from a version that does not start.
+    parser.add_argument("--back", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
     try:
         install(arguments.package, arguments.home or os.path.expanduser("~"),
-                arguments.home is not None, arguments.locked)
+                arguments.home is not None, arguments.locked, arguments.back)
     except Exception as error:
         if SWITCHED:
             print(f"Note: the new version is installed, in {SWITCHED[0]}, but what comes after that "
