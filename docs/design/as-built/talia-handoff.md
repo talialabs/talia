@@ -140,6 +140,9 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 - The walk moves from the project's folder only.
 - `recentMessageLimit` is not built in `talia-reads`: the whole conversation is
   read and the newest 2000 messages are kept.
+- Beside a private remote, a public remote that is not called `origin`: public
+  work arrives noted as private, and its push there is refused until
+  `pushRemote` is set.
 
 ## Surprises
 
