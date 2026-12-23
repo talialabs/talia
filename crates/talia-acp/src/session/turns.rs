@@ -461,8 +461,12 @@ impl Shared {
         let mut blocks = match own {
             Some(blocks) => blocks.map_err(|error| self.protocol_of(error))?,
             None => {
-                let images = tokio::task::spawn_blocking(move || images(&attachments, &dir));
-                let images = images.await.map_err(|error| {
+                // Nothing to read without them: the message then waits for no disk.
+                let images = match attachments.is_empty() {
+                    true => Ok(Ok(Vec::new())),
+                    false => tokio::task::spawn_blocking(move || images(&attachments, &dir)).await,
+                };
+                let images = images.map_err(|error| {
                     self.adapter
                         .protocol(format!("Failed to read attachments: {error}"))
                 })?;

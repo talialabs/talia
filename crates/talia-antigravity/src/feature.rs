@@ -71,9 +71,9 @@ impl Feature for AntigravityFeature {
         // `talia-install` asks what of the managed runtime is in use.
         app.provides::<Runtimes>(Arc::clone(&driver.runtimes));
         // What the helpers of a subagent did is in `agy`'s records only.
-        let (reads, options) = (app.needs::<dyn Reads>(), app.needs::<ServerOptions>());
+        let (reads, options) = (app.wants::<dyn Reads>(), app.needs::<ServerOptions>());
         app.unary("orchestration.getNativeChildWork", move |request| {
-            let (reads, options) = (Arc::clone(reads.get()), Arc::clone(options.get()));
+            let (reads, options) = (reads.get().map(Arc::clone), Arc::clone(options.get()));
             async move { native_work::answer(reads, &options.state_dir, request).await }
         });
         let driver = Arc::new_cyclic(|me| {

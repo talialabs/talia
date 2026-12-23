@@ -292,6 +292,8 @@ fn a_record_that_is_never_read_holds_neither_a_message_nor_stop() {
         soon("the send", sending).await.unwrap().unwrap();
 
         let stop = session.stop();
+        // The model is read before the agent is told.
+        session.clock.advance(Duration::from_secs(5)).await;
         soon("the cancel", agent.heard("session/cancel")).await;
         agent.reply(&prompt, json!({"stopReason": "cancelled"}));
         agent.reply(&second, json!({"stopReason": "cancelled"}));

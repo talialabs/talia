@@ -21,7 +21,7 @@ use crate::flavor::DRIVER;
 use crate::launch::profile_of;
 
 pub(crate) async fn answer(
-    reads: Arc<dyn Reads>,
+    reads: Option<Arc<dyn Reads>>,
     state_dir: &Path,
     request: RpcRequest,
 ) -> Result<Value, RpcError> {
@@ -30,6 +30,9 @@ pub(crate) async fn answer(
         return Err(RpcError::Die("threadId is missing".to_owned()));
     };
     let thread_id = ThreadId::new(asked).map_err(|error| RpcError::Die(error.to_string()))?;
+    let Some(reads) = reads else {
+        return Err(RpcError::Die("there are no reads".to_owned()));
+    };
     let children = children(&*reads, state_dir, &thread_id).await;
     let children = children.map_err(|error| failed(asked, &error))?;
     Ok(json!({ "children": children }))
@@ -61,7 +64,8 @@ fn session_of(records: &ThreadRecords, run: &RunId) -> Option<String> {
     });
     attempt.or_else(|| {
         let thread = provider_thread(records, run)?;
-        thread.native_thread_ref.as_ref()?.native_id.clone()
+        let native = thread.native_thread_ref.as_ref()?.native_id.as_deref();
+        native.map(str::to_owned)
     })
 }
 
@@ -101,7 +105,7 @@ async fn children(
         |it: &&Subagent| it.driver.as_str() == DRIVER && it.origin == Origin::ProviderNative;
     let subagent = subagents
         .iter()
-        .find(|it| &it.id == node.node_id && it.child_thread_id.as_ref() == Some(thread_id));
+        .find(|it| it.id == node.node_id && it.child_thread_id.as_ref() == Some(thread_id));
     let Some(subagent) = subagent.filter(antigravity) else {
         return none;
     };
