@@ -53,6 +53,12 @@ impl Main {
         matches!(field, Field::Line | Field::Draft | Field::Reply)
     }
 
+    /// The field the caret is in, where it takes dictation.
+    pub(in crate::app) fn speaking_field(&self) -> Option<Field> {
+        self.help_focused_field()
+            .filter(|field| Self::field_takes_speech(*field))
+    }
+
     fn field_at(&self, field: Field) -> Option<At> {
         if self.settings_page().is_some() {
             return None;
@@ -160,7 +166,12 @@ impl Main {
             // Nothing is recorded yet: the button is not to be pressed.
             Some(Phase::Preparing) => true,
             Some(Phase::Recording | Phase::Transcribing) => {
-                if let Some(aimed) = self.dictation.run.as_mut().and_then(|run| run.aimed.as_mut()) {
+                if let Some(aimed) = self
+                    .dictation
+                    .run
+                    .as_mut()
+                    .and_then(|run| run.aimed.as_mut())
+                {
                     aimed.then = Some(press);
                 }
                 self.finish_dictation();
@@ -221,6 +232,11 @@ impl Main {
         edit.set_selection(change.start, change.end);
         match aimed.then {
             None => {}
+            Some(Press::Review { mode, .. }) if self.pull_mode() != Some(mode) => {
+                self.notify(Notice::error(
+                    "Not sent: the kind of review changed while you spoke.",
+                ));
+            }
             Some(Press::Review { page, mode, head }) => {
                 self.send_pull_review(&page, mode, head.as_deref());
             }

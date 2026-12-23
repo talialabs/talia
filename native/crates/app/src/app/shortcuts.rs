@@ -922,7 +922,11 @@ impl Main {
         match reach {
             Reach::Everywhere => true,
             Reach::List => list,
-            Reach::Thread => list && self.page().is_none(),
+            // A field of a pull request's page is dictated into on its page.
+            Reach::Thread => {
+                let field = name == "composer.dictation" && self.speaking_field().is_some();
+                list && (field || self.page().is_none())
+            }
         }
     }
 

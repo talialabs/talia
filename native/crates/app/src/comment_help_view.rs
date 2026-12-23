@@ -7,8 +7,8 @@ use talia_native_client::comment_help::Completion;
 use crate::app::comment_help::{Field, List};
 use crate::app::dictation::Phase;
 use crate::app::{App, Main};
-use crate::{dictation_view, icons};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{dictation_view, icons};
 
 /// The microphone of a field, and what is happening beside it; none where this app cannot record
 /// or has nowhere to send the sound, or the field takes no dictation.

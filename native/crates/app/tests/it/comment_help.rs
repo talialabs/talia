@@ -31,15 +31,19 @@ fn pass(runtime: &mut Runtime<App>, time: i64) {
     settle(runtime);
 }
 
-/// Turns the panel until the field is in the window, presses it and types.
-fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+/// Turns the panel until this control is in the window, and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     if !(100.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);
         settle(runtime);
     }
-    runtime.click(key);
-    settle(runtime);
+    press(runtime, key);
+}
+
+/// Presses the field and types.
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    reach(runtime, key);
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
@@ -192,14 +196,14 @@ fn cancelled(runtime: &Runtime<App>) -> bool {
 #[test]
 fn a_comment_is_dictated_and_sent_only_by_the_button() {
     let mut runtime = speaking("pull-help");
-    press(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "dictate:pull-draft");
     told(&mut runtime, Heard::Transcript("Seen.".to_owned()));
     assert_eq!(draft(&runtime), "Seen.");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
 
     // Pressed while it records, the button sends once the words are there, once.
-    press(&mut runtime, "dictate:pull-draft");
-    press(&mut runtime, "pull-send");
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-send");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
     told(&mut runtime, Heard::Transcript("Twice.".to_owned()));
     let sent = asked(&runtime, "pullRequests.comment");
@@ -226,6 +230,9 @@ fn a_recording_is_dropped_with_its_field_and_by_escape() {
     assert!(!main_of(&runtime).field_is_held(Field::Line));
     told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
     let main = main_of(&runtime);
-    assert_eq!(main.pull_writing().map(|one| one.text.text.to_string()), Some(String::new()));
+    assert_eq!(
+        main.pull_writing().map(|one| one.text.text.to_string()),
+        Some(String::new())
+    );
     assert_eq!(draft(&runtime), "");
 }

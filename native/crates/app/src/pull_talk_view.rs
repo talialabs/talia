@@ -382,13 +382,17 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             })
             .build(&look.kit)
             .key("pull-reply-send");
-        col()
-            .key("pull-reply-box")
-            .gap(6.0)
-            .child(field)
-            .child(row().gap(6.0).child(send).children(
-                comment_help_view::microphone(look, main, Field::Reply, REPLY),
-            ))
+        col().key("pull-reply-box").gap(6.0).child(field).child(
+            row()
+                .gap(6.0)
+                .child(send)
+                .children(comment_help_view::microphone(
+                    look,
+                    main,
+                    Field::Reply,
+                    REPLY,
+                )),
+        )
     });
     block
         .children(comments)
@@ -619,7 +623,12 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                     .gap(8.0)
                     .child(send)
                     .children(also)
-                    .children(comment_help_view::microphone(look, main, Field::Draft, DRAFT)),
+                    .children(comment_help_view::microphone(
+                        look,
+                        main,
+                        Field::Draft,
+                        DRAFT,
+                    )),
             ),
     )
 }

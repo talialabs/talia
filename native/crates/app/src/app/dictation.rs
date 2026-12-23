@@ -671,8 +671,7 @@ impl Main {
     /// there is nothing to dictate with.
     pub(super) fn dictation_by_key(&mut self) -> bool {
         // In a field of a pull request's page it is that field's.
-        if let Some(field) = self.help_focused_field().filter(|one| Self::field_takes_speech(*one))
-        {
+        if let Some(field) = self.speaking_field() {
             self.press_field_dictation(field);
             return true;
         }
@@ -863,8 +862,8 @@ impl Main {
         let run = self.dictation.run.as_ref();
         let aimed = run.and_then(|run| run.aimed.as_ref());
         let aimed = aimed.map(|aimed| aimed.project.clone());
-        let project = (aimed.as_deref())
-            .unwrap_or_else(|| row.map_or("", |row| row.project_id.as_str()));
+        let project =
+            (aimed.as_deref()).unwrap_or_else(|| row.map_or("", |row| row.project_id.as_str()));
         let shared = project_words(config, project);
         let shared: Vec<Word> = serde_json::from_value(shared.into()).unwrap_or_default();
         let device = &self.dictation.device;
