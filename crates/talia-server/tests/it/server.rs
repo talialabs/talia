@@ -60,7 +60,7 @@ impl Home {
 pub struct Log(watch::Receiver<Vec<String>>);
 
 impl Log {
-    fn follow(output: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Self {
+    pub fn follow(output: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Self {
         let (sender, lines) = watch::channel(Vec::new());
         tokio::spawn(async move {
             let mut output = BufReader::new(output).lines();
