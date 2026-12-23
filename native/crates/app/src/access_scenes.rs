@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_native_client::access::{NewLink, Reply, SCOPES, Secret};
 use talia_native_client::{Action, Event};
 
+use crate::app::access::Choice;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::Scene;
@@ -22,6 +23,27 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("access-network", |app| network(app, false)),
     ("access-network-dark", |app| network(app, true)),
+    ("access-mcp", |app| {
+        agent(app, false, "https://talia.example.com", 0)
+    }),
+    ("access-mcp-dark", |app| {
+        agent(app, true, "https://talia.example.com", 0);
+    }),
+    ("access-mcp-private", |app| {
+        agent(app, false, "https://box.example.ts.net", 0);
+    }),
+    ("access-mcp-level", |app| {
+        agent(app, false, "https://talia.example.com", 1);
+    }),
+    ("access-mcp-level-dark", |app| {
+        agent(app, true, "https://talia.example.com", 1);
+    }),
+    ("access-mcp-connect", |app| {
+        agent(app, false, "https://talia.example.com", 2);
+    }),
+    ("access-mcp-connect-dark", |app| {
+        agent(app, true, "https://talia.example.com", 2);
+    }),
     ("access-new-link", |app| dialog(app, false)),
     ("access-new-link-dark", |app| dialog(app, true)),
     ("access-revoke", |app| revoke(app, false)),
@@ -136,6 +158,28 @@ fn network(app: &mut App, dark: bool) {
         main.set_config(&config);
         main.access_event(&snapshot());
         main.toggle_addresses();
+    }
+}
+
+/// "Use in another app (MCP)" after so many presses of "Next", the last with a code.
+fn agent(app: &mut App, dark: bool, origin: &str, steps: u8) {
+    open(app, dark, origin);
+    if let Some(main) = app.main_mut() {
+        let mut config = settings_scenes::config(46);
+        config["environment"]["capabilities"]["mcpApprovalCodes"] = json!(true);
+        main.set_config(&config);
+        main.access_event(&snapshot());
+        main.open_mcp_wizard();
+        if steps > 0 {
+            // Claude.
+            main.choose_agent(Choice::App(1));
+            main.mcp_next();
+        }
+        if steps > 1 {
+            main.mcp_next();
+            main.get_approval_code();
+            answer(main, Reply::Code(Secret::new("EXAMPLE2CODE")));
+        }
     }
 }
 
