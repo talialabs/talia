@@ -187,11 +187,17 @@ enum Event {
 struct Snapshot {
     #[serde(default)]
     history: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "status")]
     status: Status,
     cols: Option<u16>,
     rows: Option<u16>,
     error: Option<String>,
+}
+
+/// A status of a newer server does not cost the screen: the shell is taken to be there.
+fn status<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Status, D::Error> {
+    let value = serde_json::Value::deserialize(value)?;
+    Ok(Status::deserialize(value).unwrap_or(Status::Running))
 }
 
 fn grid(cols: Option<u16>, rows: Option<u16>) -> Option<Size> {
@@ -393,6 +399,22 @@ mod tests {
         assert_eq!(heard(&json!({"type": "new kind"})), None);
         let exited = json!({"type": "exited", "exitCode": 0, "exitSignal": null});
         assert_eq!(heard(&exited), Some(Heard::Exited));
+    }
+
+    #[test]
+    fn a_status_of_a_newer_server_keeps_the_screen() {
+        let snapshot = json!({"type": "snapshot", "snapshot": {
+            "history": "$ ", "status": "suspended", "cols": 80, "rows": 24,
+        }});
+        assert_eq!(
+            heard(&snapshot),
+            Some(Heard::Snapshot {
+                history: "$ ".to_owned(),
+                size: Some(Size::new(80, 24)),
+                status: Status::Running,
+                error: None,
+            })
+        );
     }
 
     #[test]

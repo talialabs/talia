@@ -123,6 +123,22 @@ fn the_view_tells_the_shell_its_size() {
     assert!(narrower.last().expect("a size")["cols"].as_u64() < Some(cols));
 }
 
+/// `filesystem.getMetadata` takes paths only: a field the contract does not have is dropped unread.
+#[test]
+fn a_hovered_path_is_asked_about_by_its_path_alone() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| terminal_scenes::open(app, false, "see /etc/hosts\r\n"));
+    settle(&mut runtime);
+    answer(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.terminal_point("term-1", 6, 0);
+    });
+    settle(&mut runtime);
+    let asked = calls(&runtime, "filesystem.getMetadata");
+    assert_eq!(asked.last(), Some(&json!({"paths": ["/etc/hosts"]})));
+}
+
 #[test]
 fn keys_go_to_the_shell_but_for_those_of_terminals() {
     let mut runtime = scene("terminal");

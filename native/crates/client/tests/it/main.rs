@@ -4,6 +4,7 @@ mod device_settings;
 mod composer_tokens;
 mod dictation;
 mod first_run;
+mod folders;
 mod forward;
 mod glance;
 mod group_drag;
