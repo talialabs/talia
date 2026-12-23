@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -23,6 +24,7 @@ struct Keychain {
     asking: Mutex<()>,
     refuses_get: AtomicBool,
     refuses_set: AtomicBool,
+    refuses_delete: AtomicBool,
     /// How many of the next `set`s are refused.
     refusals: AtomicUsize,
 }
@@ -54,6 +56,9 @@ impl Vault for Keychain {
 
     fn delete(&self, account: &str) -> io::Result<bool> {
         drop(self.asking.lock());
+        if self.refuses_delete.load(Ordering::SeqCst) {
+            return Err(io::Error::other("Denied"));
+        }
         self.entries.lock().expect("entries").remove(account);
         Ok(true)
     }
@@ -216,12 +221,16 @@ fn said(runtime: &Runtime<App>) -> Option<(String, String)> {
     toasted(runtime)
 }
 
+fn open_list(runtime: &mut Runtime<App>) {
+    if runtime.find("add-environment").is_none() {
+        runtime.click("environments");
+    }
+}
+
 /// Pairs the server with `link` from wherever the app is, and waits for its screen.
 fn pair(runtime: &mut Runtime<App>, link: &str) {
     if runtime.state.main().is_some() {
-        if runtime.find("add-environment").is_none() {
-            runtime.click("environments");
-        }
+        open_list(runtime);
         runtime.click("add-environment");
     }
     runtime.click("link");
@@ -241,14 +250,33 @@ fn a_removal_answered_late_leaves_the_server_paired_again_alone() {
     pair(&mut runtime, &links[0]);
     until(&mut runtime, "the server saved", |_| store.load().is_some());
     let first = store.load().expect("a session");
+    show(&mut runtime, "one");
+    write(&mut runtime, "half written");
+
+    // A removal that is refused throws no drafts away.
+    keychain.refuses_delete.store(true, Ordering::SeqCst);
+    open_list(&mut runtime);
+    runtime.click(&format!("remove-environment:{}", first.environment_id));
+    runtime.click("remove-confirm");
+    until(&mut runtime, "the refusal", |runtime| {
+        said(runtime).is_some_and(|(title, _)| title.starts_with("Could not remove"))
+    });
+    assert_eq!(draft(&runtime), "half written");
+    keychain.refuses_delete.store(false, Ordering::SeqCst);
+    until(&mut runtime, "the draft on disk", |_| {
+        on_disk(own.path()).contains("half written")
+    });
 
     let asking = keychain.asking.lock().expect("held");
-    runtime.click("environments");
+    open_list(&mut runtime);
     runtime.click(&format!("remove-environment:{}", first.environment_id));
     runtime.click("remove-confirm");
     pair(&mut runtime, &links[1]);
     show(&mut runtime, "one");
-    write(&mut runtime, "typed after pairing again");
+    assert_eq!(draft(&runtime), "half written");
+    write(&mut runtime, ", typed after pairing again");
+    // The app can be quit while the system asks.
+    runtime.update(talia_native::app::quit);
     drop(asking);
     until(&mut runtime, "both answered", |_| {
         store.load().is_some_and(|now| now.token != first.token)
@@ -256,10 +284,33 @@ fn a_removal_answered_late_leaves_the_server_paired_again_alone() {
     for _ in 0..5 {
         runtime.frame(FRAME);
     }
-    assert_eq!(draft(&runtime), "typed after pairing again");
+    assert_eq!(draft(&runtime), "half written, typed after pairing again");
 
+    // And on disk: the next start has them.
     drop(runtime);
+    let kept = on_disk(own.path());
+    assert!(
+        kept.contains("half written, typed after pairing again"),
+        "{kept}"
+    );
+
     tokio.block_on(server.kill());
+}
+
+/// What is in the drafts' files under `folder`.
+fn on_disk(folder: &Path) -> String {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let found = entries.map(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            on_disk(&path)
+        } else if folder.ends_with("drafts") {
+            std::fs::read_to_string(path).unwrap_or_default()
+        } else {
+            String::new()
+        }
+    });
+    found.collect()
 }
 
 #[test]

@@ -134,6 +134,9 @@ impl App {
         let Some(id) = self.machines.current.take() else {
             return;
         };
+        if let Some(main) = self.main_mut() {
+            main.keep_unsent();
+        }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(main) => self.machines.parked.push((id, main)),
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -143,7 +146,7 @@ impl App {
     /// Shows the server of this session, as it was left or connecting anew.
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
-            self.enter(session);
+            self.enter(session, true);
         }
     }
 
@@ -293,11 +296,15 @@ impl App {
         let origin = session.origin.clone();
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
-        let old = self.machines.take(&id);
+        let mut old = self.machines.take(&id);
+        // It writes what it has and no more, before the new screen reads.
+        if let Some(old) = &mut old {
+            old.stop_keeping();
+        }
         self.machines.turn += 1;
         self.machines.said = None;
         *self.machines.paired.entry(id.clone()).or_default() += 1;
-        self.enter(session.clone());
+        self.enter(session.clone(), old.is_none());
         match (self.main_mut(), old) {
             (Some(main), Some(old)) => {
                 let moved = old.origin != origin;
@@ -306,7 +313,10 @@ impl App {
                     main.hold_launches();
                 }
             }
-            (None, Some(old)) => self.machines.parked.push((id, old)),
+            (None, Some(mut old)) => {
+                old.keep_unsent_of(&self.store, &id, false);
+                self.machines.parked.push((id, old));
+            }
             (_, None) => {}
         }
         self.save(session);
@@ -461,13 +471,21 @@ impl App {
         let shown = self.machines.current.as_deref() == Some(environment_id);
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
-        if shown || asked_about {
+        let let_go = shown || asked_about;
+        if let_go {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
+        }
+        // What kept its drafts has ended with its screen, so nothing is written behind this.
+        let forgotten = self.store.forget_unsent(environment_id);
+        if let_go {
             self.tell_menu_bar();
             if let Some(tx) = tx {
                 self.leave_pairing(tx);
             }
+        }
+        if let Err(error) = forgotten {
+            self.say(format!("Its drafts could not be removed: {error}"));
         }
         self.read_machines();
     }
@@ -480,6 +498,13 @@ impl App {
                 main.notify(Notice::error(notice));
             }
             Screen::Pairing(_) => self.machines.said = Some(notice),
+        }
+    }
+
+    /// Writes what the screens that are not shown still have to write.
+    pub(super) fn flush_parked(&mut self) {
+        for (_, main) in &mut self.machines.parked {
+            main.flush_unsent();
         }
     }
 
@@ -519,6 +544,7 @@ impl Main {
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
+        self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
@@ -541,9 +567,12 @@ impl Main {
             return false;
         };
         let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
-        let back = events
-            .into_iter()
-            .filter(|event| matches!(event, Event::NotSent { .. } | Event::NotAnswered { .. }));
+        let back = events.into_iter().filter(|event| {
+            matches!(
+                event,
+                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }
+            )
+        });
         // Each goes before what is in the field: the last first keeps their order.
         let back: Vec<_> = back.collect();
         let heard = !back.is_empty();
@@ -567,6 +596,9 @@ impl Main {
         }
         for event in events {
             self.heard(event);
+        }
+        if changed {
+            self.keep_unsent();
         }
         changed
     }

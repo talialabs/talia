@@ -62,6 +62,7 @@ pub mod tidy;
 pub mod tools;
 mod trial;
 pub mod turns;
+pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
@@ -256,6 +257,7 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
+    pub unsent: unsent::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub thread_menu: thread_menu::State,
@@ -501,7 +503,9 @@ impl App {
         }
     }
 
-    fn enter(&mut self, session: Session) {
+    /// `restore` is false where a screen of this server goes over to the new one: what it holds
+    /// is all that the files say.
+    fn enter(&mut self, session: Session, restore: bool) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         self.machines.current = Some(session.environment_id.clone());
@@ -523,12 +527,13 @@ impl App {
                 main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
-                main.load_scope(self.store.clone(), environment_id);
+                main.load_scope(self.store.clone(), environment_id.clone());
                 main.load_file_views(self.store.clone());
                 main.set_file_waker(self.waker.clone());
                 main.load_preferences(self.store.clone());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
+                main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -623,6 +628,15 @@ impl App {
     }
 }
 
+/// Before the app is gone: what was typed last is written, and each server's copy.
+pub fn quit(app: &mut App, _tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.flush_unsent();
+    }
+    app.flush_parked();
+    app.keep_before_quit();
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.waker = Some(waker);
 }
@@ -693,6 +707,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
+    // After whatever changed: it looks for itself whether there is something to write.
+    if let Some(main) = app.main_mut() {
+        changed |= main.keep_unsent();
+    }
     if changed {
         app.now = now;
     }
@@ -776,6 +794,7 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
+            unsent: unsent::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             thread_menu: thread_menu::State::default(),
@@ -876,6 +895,7 @@ impl Main {
         }
         self.view = view;
         self.forget_started();
+        self.bring_back_waiting();
         self.launch_again();
         self.watch_setup();
         self.watch_queued_edit();
@@ -909,11 +929,13 @@ impl Main {
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
         match event {
+            Event::Sent { thread, message } => self.sending_ended(&thread, &message),
             Event::NotSent {
                 thread,
                 message,
                 reason,
             } => {
+                self.sending_ended(&thread, &message);
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
