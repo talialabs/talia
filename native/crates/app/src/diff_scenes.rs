@@ -163,6 +163,19 @@ pub fn kept_comment(main: &mut Main, words: &str) {
     main.restore_line_comments(&thread, vec![record]);
 }
 
+/// A comment on a line of a file that is being written, and not added yet.
+pub fn writing_comment(main: &mut Main, words: &str) {
+    let Some(thread) = main.thread_id().map(str::to_owned) else {
+        return;
+    };
+    let path = "src/signal.rs";
+    let place = (thread.clone(), review::file_section(path).id);
+    main.comment_on_file(thread, path, "pub const LIMIT: u32 = 900;\n", 1, 1);
+    if let Some(field) = main.line_comment_field(&place) {
+        field.insert(words);
+    }
+}
+
 /// Side by side.
 pub fn split(app: &mut App) {
     opened(app);

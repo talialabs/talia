@@ -747,3 +747,24 @@ fn comments_and_linked_things_go_along_to_the_other_machine() {
         "{payload}"
     );
 }
+
+/// A comment that is not added yet has no way to the other machine: the thread stays.
+#[test]
+fn a_comment_being_written_keeps_the_new_thread_where_it_is() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        talia_native::diff_scenes::writing_comment(main, "half a thought");
+    });
+    settle(&mut runtime);
+    runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Desk");
+    let said = said(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.starts_with("Finish or cancel your comment")),
+        "{said:?}"
+    );
+}
