@@ -405,6 +405,15 @@ async fn where_to_clone_from_is_asked_and_a_missing_repository_named() {
         refused.contains("Repository acme/none was not found"),
         "{refused}"
     );
+
+    // Signed out: the sentence for every other failure.
+    let url = wanted["asked"][0]["url"].as_str().unwrap();
+    home.stand.answers("GET", url, 401, "{}");
+    let refused = repositories.lookup(&asked("acme/web")).await.unwrap_err();
+    assert_eq!(
+        refused["detail"],
+        "The source control operation could not be completed."
+    );
 }
 
 #[tokio::test]

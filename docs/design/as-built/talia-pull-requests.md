@@ -25,11 +25,13 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   is GitHub's), and cancel. What git echoes is redacted as upstream does (`record.sh redact`).
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
-  `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
+  `forgejo/repository.rs`), held against `record.sh lookup`. Also Cursor Origin (its API, with
+  the token of `origin`; a name, a remote's address or a page on cursor.com), GitCafe and
+  TanStack Source, each held against a stand-in. As upstream, a missing program or
   login is answered with its one fixed sentence; only "not found" and a bad name are said.
   Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
   only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
-  has to name the path, and Git Cafe and Cursor Origin are not looked up. A saved Bitbucket
+  has to name the path. A saved Bitbucket
   token may name a secret. Not built: discovery does not ask Bitbucket's `/user`, so a token
   shows as `unknown`; a lookup does not heed the pages' pause after Bitbucket's 429; lookups are not held to four
   programs at once.
@@ -381,8 +383,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   - a comment on several lines keeps its first line; from one side to the other it is refused
     (upstream comments on the last line alone).
 - Upstream reads some answers of Origin ahead of being asked, talia does not. A change that got no
-  clear answer says that it may have been made, and one whose answer cannot be read counts as made (upstream: failed). A repository is not
-  looked up for "Add project". Never run against Origin or the program `origin`.
+  clear answer says that it may have been made, and one whose answer cannot be read counts as made (upstream: failed).
+  Never run against Origin or the program `origin`.
 - Publishing to GitLab pins every `glab` call to one host: the one the dialog named
   (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
   it is that host only if it is also the host of the account discovery reports, which was shown

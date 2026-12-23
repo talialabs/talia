@@ -13,6 +13,7 @@ use talia_prims::Clock;
 
 use super::{Unanswered, Urls, transport_safe};
 use crate::github::{Method, Transport};
+use crate::origin;
 use crate::remote::encode_component;
 use crate::tool::Tool;
 
@@ -147,6 +148,25 @@ impl OriginCli {
             return Ok(json!({}));
         }
         serde_json::from_slice(&body).map_err(|_| Failed::Unread)
+    }
+
+    /// `getRepositoryCloneUrls`: where `asked`, a name or an address, is
+    /// cloned from.
+    pub(crate) async fn looked_up(&self, cwd: &str, asked: &str) -> Result<Urls, Unanswered> {
+        let name = origin::parse_repository(asked);
+        let name = name.ok_or_else(|| Unanswered::told(origin::MISNAMED))?;
+        let path = origin::repository_path(&name).map_err(|_| Unanswered::default())?;
+        let found = self.api(&mut Session::default(), cwd, Method::GET, &path, None);
+        let found = found.await.map_err(|failed| match failed {
+            Failed::Status(404) => Unanswered::not_found(&name),
+            Failed::Status(403) => Unanswered::told(format!(
+                "Your Cursor account does not have access to {} on Origin. Ask the repository \
+                 owner for access and try again.",
+                transport_safe(&name)
+            )),
+            _ => Unanswered::default(),
+        })?;
+        cloned_from(&found, &name).ok_or_else(Unanswered::default)
     }
 
     async fn namespace(&self, session: &mut Session, cwd: &str) -> Result<String, Unanswered> {

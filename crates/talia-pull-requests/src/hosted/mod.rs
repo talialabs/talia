@@ -124,6 +124,7 @@ impl Hosted {
             "gitlab" => self.gitlab(cwd, repository).await,
             "bitbucket" => self.bitbucket(repository).await,
             "azure-devops" => self.azure(cwd, repository).await,
+            "cursor-origin" => self.origin.looked_up(cwd, repository).await,
             "forgejo" => {
                 let found = self.forgejo.looked_up(cwd, repository).await;
                 found.map_err(|(error, name)| match error {
