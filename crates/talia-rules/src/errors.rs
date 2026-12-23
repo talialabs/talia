@@ -70,6 +70,7 @@ pub fn error_chain<'a>(
     error: &'a (dyn Error + 'static),
 ) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
     std::iter::successors(Some(unshared(error)), |error| {
+        let error: &'a (dyn Error + 'static) = *error;
         let next = match error.downcast_ref() {
             Some(ReadError::Failed { cause }) => Some(&**cause as &(dyn Error + 'static)),
             _ => error.source(),
