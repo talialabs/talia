@@ -113,16 +113,16 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   its usage page), composed with the local Go key as `checkUsageLimits` does. A
   server without the route is remembered by its version and not asked again, a
   stopped server of talia's is not started just to reread. The holding back of
-  delegated tasks on these readings is `talia-launch-slots`.
+  delegated tasks on these readings is `talia-launch-slots`. With a Go key on a
+  workspace without a Go plan or budgets the page shows the Go windows, and the
+  workspace's reading is kept beside them (`workspaceUsage`), by the time of the
+  check, for that crate to judge every other pool by.
 
 Missing: subagents in the background and everything else that runs
 beside a turn (their reports wake the session, which talia does not follow),
 a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
-skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
-on a workspace without a Go plan or budgets, the page shows the Go windows and a
-task held for another provider is not released early by the workspace's answer);
-the watch on `model.updated` and `skill.updated` that republishes a list by itself;
+skill mentions; the watch on `model.updated` and `skill.updated` that republishes a list by itself;
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
