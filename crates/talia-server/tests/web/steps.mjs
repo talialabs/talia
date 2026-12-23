@@ -5832,7 +5832,10 @@ exec '${real}' "$@"
     await dialog.getByRole("button", { name: "Rebase stack" }).click();
   };
   try {
-    await walk.restart();
+    // A step before may have asked a GitHub without stacks about this same pull
+    // request, and the server, as upstream's, keeps that answer for a minute,
+    // across a restart too.
+    await walk.restart(() => rmSync(join(sandbox.base, "caches", "pull-requests"), { recursive: true, force: true }));
     await page.goto(`${origin}/pull-requests`);
     await page.getByText(PAGE.row, { exact: true }).first().click();
     await page.getByText(PAGE.title, { exact: true }).first().waitFor();

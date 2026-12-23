@@ -336,8 +336,10 @@ try {
       };
       return { ...other, sandbox: its, restart };
     },
-    restart: async () => {
+    /** `whileDown` runs when the server has stopped and before it starts again. */
+    restart: async (whileDown) => {
       await server.stop();
+      whileDown?.();
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
