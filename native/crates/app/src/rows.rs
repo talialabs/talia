@@ -479,7 +479,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         };
         let text = links_view::wire(look, main, part.words, written);
         let text = media::inline(look, text, id, part.words, main.seen(), beside);
-        let text = code_blocks_view::frames(
+        let text = code_blocks_view::answer_frames(
             text,
             look,
             &key,
