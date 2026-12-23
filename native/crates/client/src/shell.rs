@@ -15,6 +15,7 @@ use crate::forks::lineage::Kin;
 use crate::glance::Glance;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
+use crate::turns::banners::{Goal, Limited};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
 /// What the sidebar shows. A thread that did not change is the same `Arc` as before.
@@ -166,6 +167,10 @@ pub struct ThreadRow {
     pub can_mark_unread: bool,
     /// The snooze it is under, while its section is [`Section::Snoozed`].
     pub snooze: Option<Snooze>,
+    /// What its agent works towards.
+    pub goal: Option<Arc<Goal>>,
+    /// A usage limit ended its latest run.
+    pub limited: Option<Arc<Limited>>,
     /// Nothing of it waits on the user or is about to run.
     may_be_snoozed: bool,
     /// When a message was written that no run has taken up.
@@ -220,6 +225,8 @@ impl ThreadRow {
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
             snooze: None,
+            goal: None,
+            limited: None,
             may_be_snoozed: !matches!(state, ThreadState::NeedsApproval | ThreadState::Starting),
             unadopted: None,
             pin_key: None,
@@ -509,7 +516,27 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
+    let limited = (thread.status == "failed"
+        && thread.last_error_class.as_deref() == Some("usage_limit"))
+    .then(|| thread.latest_run_id.clone())
+    .flatten()
+    .map(|run| {
+        Arc::new(Limited {
+            run,
+            reset_at: thread.usage_limit_reset_at.clone(),
+            stopped: completed
+                .or(requested)
+                .or_else(|| crate::time::millis(&thread.updated_at))
+                .unwrap_or_default(),
+            recovery: thread.limit_recovery.clone(),
+            snoozed_until: optional(thread.snoozed_until.as_ref()),
+            code: thread.last_error_code.clone(),
+            settled: thread.settled_override.as_deref() == Some("settled"),
+        })
+    });
     ThreadRow {
+        goal: thread.goal.clone().map(Arc::new),
+        limited,
         pull,
         id: thread.id.clone(),
         title: thread.title.clone(),

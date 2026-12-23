@@ -9,6 +9,7 @@ use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::commands::{self, Delivery};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
@@ -480,10 +481,21 @@ fn the_server_restarts_in_the_middle_of_an_answer() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
     day.say("stream Half of it| and the rest.");
-    day.sees("Half of it");
+    // The answer, and not the message that asks for it: a message whose turn has not begun is held
+    // by the server that comes back, as upstream's does.
+    let answered = |day: &Day| {
+        { day.runtime.elements().into_iter() }
+            .filter_map(|element| element.text)
+            .any(|text| text.trim_start().starts_with("Half of it"))
+    };
+    day.until("the first half", answered);
     day.restart();
+    day.until("the connection", |day| {
+        let main = day.runtime.state.main().expect("the main screen");
+        matches!(main.view.connection, Connection::Connected { .. })
+    });
     day.rests();
-    assert!(day.reads("Half of it"), "{}", day.screen());
+    assert!(answered(&day), "{}", day.screen());
     day.say("Are you back?");
     day.sees("You said: Are you back?");
     day.rests();

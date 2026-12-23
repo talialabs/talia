@@ -464,11 +464,14 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let text = self.draft_words().trim().to_owned();
+        let context = self.review_context(&id, &text);
         let launch = Launch {
+            context,
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft_words().trim().to_owned(),
+            text,
             model,
             access: access.to_owned(),
             workspace,
