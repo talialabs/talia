@@ -296,6 +296,10 @@ fn elsewhere(look: &Look, main: &Main, open: &Open) -> Option<El> {
     let source = match &open.entry().origin {
         Origin::Named { source, .. } => pictures::named(source, cwd.as_deref()),
         Origin::Viewed { path, .. } => pictures::named(path, cwd.as_deref()),
+        Origin::Hosted {
+            address: Some(address),
+            ..
+        } => Named::Web(address.clone()),
         _ => return None,
     };
     match source {

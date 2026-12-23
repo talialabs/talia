@@ -5,11 +5,12 @@ use rune::privacy::{self, Permission};
 use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
 
+use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, unfit};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
-use crate::settings_page::{card, heading, setting, switch};
+use crate::settings_page::{card, heading, setting, setting_noted, switch};
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("settings-snap-shot").gap(16.0);
@@ -319,20 +320,43 @@ fn permission(
     granted: bool,
     key: &'static str,
     ask: fn(&mut App),
+    asked: Option<bool>,
 ) -> El {
     let control = if granted {
         said(look, "Allowed").key(key)
     } else {
         button(look, key, "Allow", ButtonVariant::Neutral, ask)
     };
-    setting(look, title, about, None, vec![control])
+    // What the press did, until the answer is known.
+    let waiting = asked.filter(|_| !granted).map(|opened| {
+        let words = if opened {
+            format!(
+                "Asked. If macOS asks, answer there. System Settings was opened: turn on talia \
+                 under Privacy & Security, {title}."
+            )
+        } else {
+            format!(
+                "Asked. System Settings could not be opened: turn on talia there under Privacy \
+                 & Security, {title}."
+            )
+        };
+        said(look, words).key("snap-shot-asked")
+    });
+    setting_noted(look, title, about, waiting, None, vec![control])
 }
 
-fn allow(app: &mut App, which: Permission) {
+fn allow(app: &mut App, which: Permission, title: &str) {
     app.keep_snapshot_setup();
     // The system asks once; after that only its settings change the answer.
     privacy::request(which, |_| {});
-    privacy::open_privacy_settings(which).ok();
+    let opened = privacy::open_privacy_settings(which).is_ok();
+    app.snap.asked.insert(which, opened);
+    if !opened && let Some(main) = app.main_mut() {
+        main.notify(
+            Notice::error("Unable to open System Settings")
+                .text(format!("Allow talia under Privacy & Security, {title}.")),
+        );
+    }
 }
 
 fn setup(look: &Look, app: &App, step: Step) -> El {
@@ -373,7 +397,8 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             "Capture the window you're using.",
             !may_not_look(app),
             "snap-shot-allow-screen",
-            |app| allow(app, Permission::ScreenRecording),
+            |app| allow(app, Permission::ScreenRecording, "Screen Recording"),
+            app.snap.asked.get(&Permission::ScreenRecording).copied(),
         )
     };
     let accessibility = || {
@@ -387,7 +412,8 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             },
             privacy::status(Permission::Accessibility).is_granted(),
             "snap-shot-allow-text",
-            |app| allow(app, Permission::Accessibility),
+            |app| allow(app, Permission::Accessibility, "Accessibility"),
+            app.snap.asked.get(&Permission::Accessibility).copied(),
         )
     };
     let middle = match step {

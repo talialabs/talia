@@ -14,6 +14,7 @@ use talia_native_client::network::{self, Endpoint, EndpointKind};
 use crate::access_view::copy;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::preferences_view::around;
 use crate::settings_page::{card, setting};
 
 /// The card, if it has anything to say.
@@ -32,7 +33,7 @@ pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
                 "Network exposure changes restart the backend and must be controlled where the \
                  server process is launched.",
             );
-        rows.push(access);
+        rows.push(around(look, main, "network-access", access));
         if main.addresses_open() && listed.len() > 1 {
             let shown = main.reachable().map(|one| one.url);
             for (index, endpoint) in listed.iter().enumerate() {
@@ -41,17 +42,19 @@ pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
                 rows.push(entry.key(format!("endpoint-{index}")));
             }
         }
-        rows.extend(tailscale_row(look, main).map(|one| one.key("tailscale")));
+        rows.extend(
+            tailscale_row(look, main)
+                .map(|one| around(look, main, "tailscale-https", one.key("tailscale"))),
+        );
     }
     if let Some(url) = main.mcp_url() {
         let said = network::mcp_said(&url);
         let button = copy(look, main, "copy-mcp", "Copy", "mcp", Secret::new(url));
-        rows.push(
-            setting(look, "MCP URL", &said, None, vec![button])
-                .key("mcp-url")
-                .role("group")
-                .label("MCP URL"),
-        );
+        let row = setting(look, "MCP URL", &said, None, vec![button])
+            .key("mcp-url")
+            .role("group")
+            .label("MCP URL");
+        rows.push(around(look, main, "mcp-url", row));
     }
     (!rows.is_empty()).then(|| card(look, rows))
 }
