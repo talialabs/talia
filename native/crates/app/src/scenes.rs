@@ -55,6 +55,7 @@ use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
+use crate::linked_scenes;
 use crate::links_scenes;
 use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
@@ -275,6 +276,9 @@ const FIRST: &[(&str, Scene)] = &[
         scheduled_scenes::new_task(app, false)
     }),
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
+    ("scheduled-webhook", |app| {
+        scheduled_scenes::webhook(app, false)
+    }),
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
@@ -351,6 +355,7 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
@@ -791,6 +796,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-panel-linked-dark", |app| {
         subagent_scenes::linked(app, true)
     }),
+    ("linked-thread", |app| linked_scenes::running(app, false)),
+    ("linked-thread-dark", |app| {
+        linked_scenes::running(app, true)
+    }),
+    ("linked-thread-reading", |app| {
+        linked_scenes::reading(app, false)
+    }),
+    ("linked-thread-away", |app| linked_scenes::away(app, false)),
+    ("linked-thread-away-dark", |app| {
+        linked_scenes::away(app, true)
+    }),
+    ("linked-thread-unlinked", |app| {
+        linked_scenes::unlinked(app, false)
+    }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
         subagent_scenes::approvals(app, false)
@@ -1203,6 +1222,8 @@ fn shell(first: ThreadState) -> ShellView {
         })
     };
     ShellView {
+        lists: 1,
+        settled: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),
