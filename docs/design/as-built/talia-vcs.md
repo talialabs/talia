@@ -43,7 +43,7 @@ What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. Eight more (`launch-*`) record upstream's whole server: a new worktree, failures, cancels, setup scripts, branch names and worktrees that are gone. `talia-server/tests/it/launches.rs` plays them on talia's server and compares answers, setup snapshots, stored events and files.
+`tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. More (`launch-*`) record upstream's whole server: a new worktree, failures, cancels, setup scripts and their retry, branch names and worktrees that are gone. `talia-server/tests/it/launches.rs` plays them on talia's server and compares answers, setup snapshots, stored events and files.
 
 ## Stricter than upstream
 

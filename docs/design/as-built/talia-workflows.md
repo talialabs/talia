@@ -112,6 +112,10 @@ Upstream has bodies in its own process; a second process adds ways for a step to
 - A late answer refuses its caller only. Nothing ends the host for being late: a step that
   never returns holds it until the switch is turned off.
 - Requests go on descriptor 3 (`/bin/sh` moves them there); a step's program has no stdin.
+- A line ends at a newline byte only: `node:readline` also ends one at U+2028 and U+2029, which
+  lost the message and hung its run. The server escapes the two as well. A line the host cannot
+  read fails the call or request it names; one that names none pauses every run under way and
+  ends the host.
 - A new server ends the process group its predecessor's host left, when a process of it carries
   that host's mark (`workflow-host/group` in the state folder). On macOS the mark is read through
   `sysinfo`; macOS does not show the environment of its own programs, so a group of which only

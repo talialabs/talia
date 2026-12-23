@@ -134,10 +134,14 @@ also one that you started by hand, with `--json` for scripts.
 what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
 
 **When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
-kernel takes memory from the agents first and ends them before it. It refuses in this version, because the
-terminals are still in one group with the server and would be protected with it. It will need
-`TALIA_AGENT_SCOPES=1` in `~/.talia/service.env`, shows every file it writes, asks, and uses `sudo` for those of
-the machine; `service protect --undo` removes them, `service status` says whether it works.
+kernel takes memory from the agents first and ends them before it. It needs `TALIA_AGENT_SCOPES=1` in
+`~/.talia/service.env` and a `service restart` first, and refuses without, because what agents, terminals and the
+preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
+for those of the machine. After one more `service restart` it is complete: `service status` then says
+"Memory protection: on" and "OOM score: -900". What runs beside the server and is no agent, terminal or preview, such
+as the hooks of a repository when you commit from the app or a workflow's steps, is ended before the server too, but
+uses up the memory that is kept for it (1.5 GB). `service protect --undo` removes the files. Tried on a rented
+machine with Ubuntu 24.04 (systemd 255), also over a new start of the user's systemd, not over a reboot.
 
 **To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and
 every installed version, after it has shown them and asked. Your data in `~/.talia` stays, and so does a folder
@@ -391,7 +395,9 @@ in what both work with:
 - On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents, the
   terminals and the preview's browser together a limit on their memory (all but 4 GB, on a small machine three
   quarters) and ends all that an agent started with it. It is off by
-  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+  default. It was tried on one machine, Ubuntu 24.04 with systemd 255: `docs/design/agent-scopes-trial.md` says what
+  was seen, and how to try and undo it yourself. A Chrome that an agent or you start from a terminal moves itself out
+  of all this (it asks systemd for a group of its own), so the limit does not hold for it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
   In terminals you notice this: a program that is killed because memory ran out takes its whole terminal
   with it, the shell and everything else in it (other terminals go on). Terminals, agents and the browser
