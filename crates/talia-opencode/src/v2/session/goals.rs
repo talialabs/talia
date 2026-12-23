@@ -104,7 +104,7 @@ impl Shared {
         let ask = self.call(Method::POST, &path, Some(body));
         let answer = timeout(&*self.instance.host.env.clock, INVENTORY, ask).await;
         let goal = answer.and_then(Result::ok);
-        let goal = goal.and_then(|it| read(it.get("output").unwrap_or(&Value::Null)));
+        let goal = goal.and_then(|it| read(it.get("output")?));
         let Some(goal) = goal else {
             tracing::warn!("could not read an OpenCode goal");
             return false;

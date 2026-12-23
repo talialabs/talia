@@ -7,6 +7,7 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 use crate::app::places::{Adding, Step};
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::keys::MOD;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
 const FIELD: &str = "add-input";
@@ -258,7 +259,7 @@ fn body(look: &Look, main: &Main, adding: &Adding) -> El {
 }
 
 fn foot(look: &Look, adding: &Adding) -> El {
-    let hint = |keys: &'static str, words: &'static str| {
+    let hint = |keys: String, words: &'static str| {
         row()
             .gap(5.0)
             .items_center()
@@ -274,9 +275,9 @@ fn foot(look: &Look, adding: &Adding) -> El {
             .child(text(words).font(TINY).color(look.muted))
     };
     let go = match adding.step {
-        Step::Source => hint("↵", "Select"),
-        _ if adding.highlighted().is_some() => hint("Ctrl ↵", adding.action()),
-        _ => hint("↵", adding.action()),
+        Step::Source => hint("↵".to_owned(), "Select"),
+        _ if adding.highlighted().is_some() => hint(format!("{MOD} ↵"), adding.action()),
+        _ => hint("↵".to_owned(), adding.action()),
     };
     row()
         .px(16.0)
@@ -284,5 +285,5 @@ fn foot(look: &Look, adding: &Adding) -> El {
         .gap(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(go)
-        .child(hint("esc", "Close"))
+        .child(hint("esc".to_owned(), "Close"))
 }

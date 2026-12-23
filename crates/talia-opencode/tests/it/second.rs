@@ -25,7 +25,9 @@ use super::fake::{open, policy, selection, start_turn};
 
 mod again;
 mod beside;
+mod goals;
 mod left;
+mod user_tools;
 mod wakes;
 
 const SESSION: &str = "ses_1";
@@ -46,8 +48,12 @@ struct World {
     jobs: Vec<Value>,
     /// What it knows of shells: the state and the whole output, by the id.
     shells: HashMap<String, Value>,
+    /// The goal it answers when asked; without one the answer is of no use.
+    goal: Option<Value>,
     /// How many reads of the scripts fail.
     deaf: usize,
+    /// The error the next removals of an MCP server are answered with.
+    mcp_removal: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -107,6 +113,10 @@ impl Server {
             && method == Method::GET
         {
             return Some(self.shell(id));
+        }
+        if method == Method::DELETE && path.starts_with("/api/experimental/mcp/") {
+            let tag = self.world().mcp_removal?;
+            return Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "_tag": tag })));
         }
         let rest = path.strip_prefix("/api/session/")?;
         let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
@@ -227,6 +237,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             let session = json!({"id": id, "location": {"directory": "/work"}});
             json(StatusCode::OK, json!({"data": session}))
         }
+        ("POST", "/api/rpc/opencode.goal/get") => match &server.world().goal {
+            Some(goal) => json(StatusCode::OK, json!({ "output": goal })),
+            None => json(StatusCode::OK, json!({ "output": "nonsense" })),
+        },
         ("GET", "/api/experimental/job") => {
             let asked = uri.query().unwrap_or_default();
             let mut world = server.world();
@@ -241,6 +255,7 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         }
         ("GET", path) if path.starts_with("/api/fs/read/") => "not really".into_response(),
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
+        ("GET", "/api/skill") => json(StatusCode::OK, json!({"data": [{"id": "parity-review"}]})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),
         ("POST", path) if path.ends_with("/command") => {

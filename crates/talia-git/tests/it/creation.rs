@@ -159,10 +159,14 @@ async fn the_index_of_a_new_worktree_ends_up_newer_than_its_files() {
     let root = temp.path().canonicalize().unwrap();
     let env = repository(&root);
     let git = driver(env.clone());
+    // As an agent's move, whose call ends once its thread is in the worktree.
+    let call = CancellationToken::new();
     let made = git
+        .with_cancel(call.clone())
         .create_worktree(&request(&root, "fresh"), &settings(&root), None)
         .await
         .unwrap();
+    call.cancel();
     let worktree = Path::new(&made.path);
     git.index_refreshed(worktree).await;
 

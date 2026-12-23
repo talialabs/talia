@@ -152,6 +152,9 @@ pub struct Report {
     /// When the account's limits were last read in whole.
     pub probed_at: Option<String>,
     pub usage: Option<Usage>,
+    /// The workspace's own reading beside a whole `usage` of another key, by
+    /// which all but that key's pool are judged (`workspaceUsage`).
+    pub workspace: Option<Usage>,
     /// Only what a turn named.
     pub partial: bool,
 }
@@ -200,6 +203,7 @@ impl Instance {
                 .next()
                 .map(|reading| reading.limits.checked_at.clone()),
             usage: limits.map(Usage::of),
+            workspace: usage.workspace.as_ref().map(Usage::of),
             partial: false,
         };
         let reports = match limits {
@@ -209,6 +213,7 @@ impl Instance {
                 .iter()
                 .map(|reading| Report {
                     usage: Some(Usage::of(&reading.limits)),
+                    workspace: shown.workspace.clone().filter(|_| !reading.partial),
                     partial: reading.partial,
                     ..shown.clone()
                 })

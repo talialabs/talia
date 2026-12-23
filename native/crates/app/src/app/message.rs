@@ -1,10 +1,25 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::thread::RunStatus;
 use talia_native_client::ways::{self, Files};
+use talia_native_client::{Call, background};
 
 use super::threads::{Draft, Stage};
 use super::ways::Then;
 use super::*;
+
+/// A Stop that nothing has said anything about for this long can be pressed again
+/// (`STOP_PENDING_MAX_MS`).
+const STOP_PENDING_MAX: Millis = 10_000;
+/// The web app's words when a Stop is refused without any.
+const INTERRUPT_FAILED: &str = "Failed to interrupt the current turn.";
+
+/// A Stop of a turn that was pressed.
+pub(super) struct TurnStop {
+    /// The turn that ran then.
+    run: Option<String>,
+    asked: Millis,
+}
 
 impl Main {
     /// Says this of a thread where it is about that thread: over its field now if it is on the
@@ -93,6 +108,11 @@ impl Main {
         if self.dictation_takes_send(queue) {
             return;
         }
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -115,6 +135,10 @@ impl Main {
             return false;
         }
         if self.rewinding() {
+            return true;
+        }
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
             return true;
         }
         let text = self.message_to_send();
@@ -236,9 +260,50 @@ impl Main {
         }
     }
 
-    pub fn stop(&mut self) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.act(Action::Stop { thread });
+    /// Whether a Stop of the open thread's turn is still under way: its button waits, and no second
+    /// `thread.stop` goes out (the web app's `useStopPhase`).
+    #[must_use]
+    pub fn turn_stopping(&self, now: Millis) -> bool {
+        let id = self.thread_id().unwrap_or_default();
+        let stop = self.turn_stops.get(id);
+        stop.is_some_and(|stop| {
+            now < stop.asked + STOP_PENDING_MAX
+                && self.is_running()
+                // Another turn has its own Stop.
+                && self.running_run() == stop.run.as_deref()
+        })
+    }
+
+    /// When the button is free again, though nothing has said how the Stop went.
+    pub(super) fn turn_stop_due(&self, now: Millis) -> Option<Millis> {
+        let stop = self.turn_stops.get(self.thread_id()?)?;
+        Some(stop.asked + STOP_PENDING_MAX).filter(|due| *due > now)
+    }
+
+    fn running_run(&self) -> Option<&str> {
+        let runs = self.thread()?.runs.iter().rev();
+        let mut running = runs.filter(|run| run.status == RunStatus::Running);
+        running.next().map(|run| run.id.as_str())
+    }
+
+    pub fn stop(&mut self, now: Millis) {
+        if self.turn_stopping(now) {
+            return;
         }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let run = self.running_run().map(str::to_owned);
+        self.turn_stops
+            .insert(thread.clone(), TurnStop { run, asked: now });
+        self.notice = None;
+        let command = Call::command(background::stop(&thread));
+        self.call(command, move |main, answer| {
+            if let Err(refusal) = answer {
+                main.turn_stops.remove(&thread);
+                let said = Some(refusal.text).filter(|text| !text.is_empty());
+                main.notice = Some(said.unwrap_or_else(|| INTERRUPT_FAILED.to_owned()));
+            }
+        });
     }
 }

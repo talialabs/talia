@@ -12,6 +12,7 @@ mod steer;
 mod subagents;
 mod submit;
 mod turn;
+mod user_tools;
 mod wakes;
 
 use std::collections::{HashMap, HashSet};
@@ -132,6 +133,8 @@ struct Thread {
     instructions: Option<String>,
     /// T3's own server as added here: its name, folder and credential.
     mcp: Option<(String, String, String)>,
+    /// The user's servers as registered here: name and folder.
+    user_mcp: Vec<(String, String)>,
     turn: Option<Turn>,
     /// Told when an execution starts, while a command waits for its reply.
     command_start: Option<oneshot::Sender<()>>,
@@ -184,6 +187,7 @@ impl Thread {
             grants: Vec::new(),
             instructions: None,
             mcp: None,
+            user_mcp: Vec::new(),
             turn: None,
             command_start: None,
             busy: false,
@@ -225,6 +229,9 @@ struct State {
     /// Sessions of subagents nobody will hear of, each with its caller: they
     /// are stopped, and refused what they ask.
     strays: IndexMap<String, String>,
+    /// The user's servers that a thread left behind, by name and folder. They
+    /// are tried again at the close.
+    stranded_mcp: Vec<(String, String)>,
     /// The shells that outlast their calls, and how those ended that OpenCode
     /// spoke of (`shellInfo`).
     shells: IndexMap<String, Shell>,
@@ -322,6 +329,7 @@ pub(crate) async fn open(
             clearing: HashMap::new(),
             staged: HashSet::new(),
             strays: IndexMap::new(),
+            stranded_mcp: Vec::new(),
             shells: IndexMap::new(),
             known_shells: IndexMap::new(),
             replaying: HeldShells::default(),
@@ -1113,6 +1121,7 @@ impl Shared {
         grants: &[Value],
         policy: &RuntimePolicy,
         app_thread: &str,
+        registered: &[(String, String)],
     ) -> Vec<Value> {
         let plan = policy.interaction_mode == ProviderInteractionMode::Plan;
         let paths = if policy.runtime_mode == RuntimeMode::FullAccess && !plan {
@@ -1128,19 +1137,26 @@ impl Shared {
         let tools = ThreadId::try_from(app_thread.to_owned())
             .ok()
             .and_then(|thread| self.instance.host.mcp.read(&thread));
-        let disabled = tools
-            .as_ref()
-            .map_or(&[][..], |it| &it.tools.disabled_skills);
-        rules::session_rules(policy, &paths, grants, &server, disabled)
+        let tools = tools.as_ref().map(|it| &it.tools);
+        let servers = tools.map_or(&[][..], |it| &it.servers);
+        let user = user_tools::registered_names(app_thread, servers);
+        let stale: Vec<String> = registered
+            .iter()
+            .map(|(name, _)| name.clone())
+            .filter(|name| !user.contains(name))
+            .collect();
+        let disabled = tools.map_or(&[][..], |it| &it.disabled_skills);
+        rules::session_rules(policy, &paths, grants, &server, &user, &stale, disabled)
     }
 
     /// `writeRules`
     async fn write_rules(&self, native: &str, policy: &RuntimePolicy) -> Result<(), Failure> {
-        let Some((directory, agent, grants, written, app_thread)) = ({
+        let Some((directory, agent, grants, written, app_thread, registered)) = ({
             let state = self.lock();
             let root = state.threads.get(state.root_of(native));
             let app = root.map(|it| serde_json::to_value(&it.record).unwrap_or_default());
             let app = app.unwrap_or_default();
+            let registered = root.map(|it| it.user_mcp.clone()).unwrap_or_default();
             state.threads.get(native).map(|thread| {
                 (
                     thread.directory.clone(),
@@ -1148,13 +1164,21 @@ impl Shared {
                     thread.grants.clone(),
                     thread.rules.clone(),
                     app["appThreadId"].as_str().unwrap_or_default().to_owned(),
+                    registered.clone(),
                 )
             })
         }) else {
             return Ok(());
         };
         let rules = self
-            .rules(&directory, &agent, &grants, policy, &app_thread)
+            .rules(
+                &directory,
+                &agent,
+                &grants,
+                policy,
+                &app_thread,
+                &registered,
+            )
             .await;
         if written.as_ref() != Some(&rules) {
             let path = format!("/api/session/{}", encoded(native));
@@ -1250,7 +1274,14 @@ impl Shared {
         let model = rules::model_ref(&input.model_selection, variants)
             .ok_or_else(|| failed(malformed(&slug)))?;
         let permissions = self
-            .rules(&directory, "build", &[], policy, input.thread_id.as_str())
+            .rules(
+                &directory,
+                "build",
+                &[],
+                policy,
+                input.thread_id.as_str(),
+                &[],
+            )
             .await;
         // A session created with a title is never titled by OpenCode itself.
         let body = json!({
@@ -1490,6 +1521,10 @@ impl Shared {
                 false => held.filter(|held| wanted.as_ref() == Some(held)),
             };
         }
+        let servers = mcp.as_deref().map_or(&[][..], |it| &it.tools.servers);
+        let app_thread = input.thread_id.as_str();
+        self.prepare_user_mcp(native, app_thread, &directory, servers)
+            .await;
         let feedback = input
             .agent_feedback
             .clone()
@@ -1535,16 +1570,6 @@ impl Shared {
             }
         }
         Ok(())
-    }
-
-    async fn remove_mcp(&self, name: &str, directory: &str) {
-        let path = format!(
-            "/api/experimental/mcp/{}?location%5Bdirectory%5D={}",
-            encoded(name),
-            encoded(directory)
-        );
-        let remove = self.call(Method::DELETE, &path, None);
-        let _ = timeout(&*self.instance.host.env.clock, INVENTORY, remove).await;
     }
 
     async fn start(self: &Arc<Self>, input: &StartTurn) -> Result<(), AdapterError> {
@@ -2088,7 +2113,7 @@ impl Shared {
             if !state.is_idle(native) || state.has_background(native) {
                 return;
             }
-            let added = state.threads.shift_remove(native).and_then(|it| it.mcp);
+            let added = state.threads.shift_remove(native);
             let below = { state.owners.iter() }.filter(|(_, top)| *top == native);
             let below: Vec<String> = below.map(|(child, _)| child.clone()).collect();
             for child in below {
@@ -2097,9 +2122,17 @@ impl Shared {
             }
             added
         };
-        if let Some((name, directory, _)) = added {
+        let Some(Thread { mcp, user_mcp, .. }) = added else {
+            return;
+        };
+        if let Some((name, directory, _)) = mcp {
             self.remove_mcp(&name, &directory).await;
         }
+        let gone = user_mcp.iter().map(|(name, at)| self.remove_mcp(name, at));
+        let gone = futures_util::future::join_all(gone).await;
+        let left = { user_mcp.into_iter().zip(gone) }.filter(|(_, gone)| !gone);
+        let left = left.map(|(server, _)| server);
+        self.lock().stranded_mcp.extend(left);
     }
 
     async fn close(&self) {
@@ -2116,6 +2149,8 @@ impl Shared {
                 .values()
                 .filter_map(|it| it.mcp.clone())
                 .map(|(name, directory, _)| (name, directory))
+                .chain(state.threads.values().flat_map(|it| it.user_mcp.clone()))
+                .chain(state.stranded_mcp.iter().cloned())
                 .collect();
             (running, added)
         };
@@ -2127,9 +2162,9 @@ impl Shared {
                 let _ = timeout(&*self.instance.host.env.clock, Duration::from_secs(1), stop).await;
             }
         }
-        for (name, directory) in added {
-            self.remove_mcp(&name, &directory).await;
-        }
+        // Together, as each may take its five seconds.
+        let gone = added.iter().map(|(name, at)| self.remove_mcp(name, at));
+        futures_util::future::join_all(gone).await;
         self.ended.cancel();
         self.lock().out = None;
     }
