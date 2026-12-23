@@ -403,7 +403,9 @@ async fn a_group_without_the_mark_is_left_alone() {
     assert!(ended.is_err(), "it was not ours to end: {ended:?}");
 }
 
-/// The way a Mac is asked, on this machine.
+/// The way a Mac is asked, tried on Linux: a Mac hides the environment of the
+/// programs this test starts.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_mark_is_found_without_proc() {
     let home = tempfile::tempdir().unwrap();

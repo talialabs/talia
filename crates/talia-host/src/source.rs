@@ -11,7 +11,7 @@ use crate::mac::Mac;
 
 pub(crate) enum Source {
     Linux(Under),
-    Mac(Mac),
+    Mac(Box<Mac>),
 }
 
 /// The processors at one moment.
@@ -49,7 +49,7 @@ impl Source {
     /// This machine's, whose `/` is `root`.
     pub(crate) fn here(root: PathBuf) -> Self {
         match cfg!(target_os = "macos") {
-            true => Self::Mac(Mac::new(root)),
+            true => Self::Mac(Box::new(Mac::new(root))),
             false => Self::Linux(Under(root)),
         }
     }
@@ -193,7 +193,9 @@ mod tests {
     async fn a_mac_is_read_from_its_programs() {
         for case in recorded("mac") {
             let root = mac(&case["programs"]);
-            let resources = Arc::new(Resources::of(Source::Mac(Mac::new(root.path().into()))));
+            let resources = Arc::new(Resources::of(Source::Mac(Box::new(Mac::new(
+                root.path().into(),
+            )))));
             let clock = ManualClock::default();
             let asked = {
                 let (resources, clock) = (Arc::clone(&resources), clock.clone());
