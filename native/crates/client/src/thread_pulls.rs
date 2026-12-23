@@ -456,3 +456,6 @@ pub fn unlink_command(thread: &str, link: &Link) -> Value {
         "host": link.host, "repository": link.repository, "number": link.number,
     })
 }
+
+#[cfg(test)]
+mod tests;

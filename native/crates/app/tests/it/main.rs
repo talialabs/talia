@@ -36,6 +36,7 @@ mod settings;
 mod sign_in;
 mod terminal;
 mod text;
+mod thread_pulls;
 mod threads;
 mod turns;
 mod usage;

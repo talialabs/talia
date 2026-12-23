@@ -169,6 +169,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## A thread's linked pull requests
+
+- `client/src/thread_pulls*`: the links as the shell says them, the web app's
+  stacks and four orders, the one spelling of a key, what is read in what is
+  typed to link one, and the two commands. Held against the web app's own code
+  (`tests/upstream/thread-pulls.mjs`): 150 lists, 220 inputs.
+- The server may name a project's repository only after the list; the shell now
+  takes that answer in (`thread_pulls/identity.rs`), which a bare number needs.
+- The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
+  copy, open, unlink or dismiss, and "Link pull request". The details card has
+  the other links below the one it names.
+- Not there yet: watch and stop watching, mark ready, "Fix" checks and
+  conflicts, publishing a repository, linked issues in this tab, the dialog's
+  preview of the pull request's title and author, live state (the rows show what
+  the server last synced), and the sort is not remembered after a restart.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
