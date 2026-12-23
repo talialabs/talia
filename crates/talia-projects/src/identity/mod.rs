@@ -146,8 +146,13 @@ impl Identities {
         };
         match number {
             Some(number) => {
-                self.look_up(root.to_owned(), number).await;
-                self.peek(root).identity
+                if self.look_up(root.to_owned(), number).await {
+                    self.peek(root).identity
+                } else {
+                    // Invalidated while git was asked, so ask again: who waits
+                    // here must not hear that there is no repository.
+                    self.ask(root).await.ok().flatten()
+                }
             }
             // A lookup is under way, and there is no waiting for it.
             None => self.ask(root).await.ok().flatten(),
@@ -238,7 +243,9 @@ impl Identities {
         }
     }
 
-    async fn look_up(&self, root: String, number: u64) {
+    /// Whether the answer was kept: not when the folder was invalidated
+    /// meanwhile.
+    async fn look_up(&self, root: String, number: u64) -> bool {
         let kept = self.kept(&root);
         // Read before git is asked, so that a change meanwhile still shows.
         let config = match &kept {
@@ -256,7 +263,7 @@ impl Identities {
         let mut state = self.state();
         // Invalidated meanwhile: what was found is about the folder as it was.
         if state.pending.get(&root) != Some(&number) {
-            return;
+            return false;
         }
         state.pending.remove(&root);
         let failed = answer.is_err();
@@ -290,6 +297,7 @@ impl Identities {
             // Nobody may be listening.
             let _ = self.resolved.send(root);
         }
+        true
     }
 
     /// Forgets what is known about folders that changed.
@@ -400,6 +408,52 @@ mod tests {
             identity.provider = serde_json::from_value("gitlab".into()).ok();
             identity
         }
+    }
+
+    /// A forge's login asked while the folder changes under the lookup.
+    #[derive(Default)]
+    struct Changing {
+        identities: std::sync::OnceLock<(std::sync::Weak<Identities>, String)>,
+        changed: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl ForgeLogins for Changing {
+        async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity {
+            let once = !self.changed.swap(true, std::sync::atomic::Ordering::SeqCst);
+            if let Some((identities, folder)) = self.identities.get().filter(|_| once)
+                && let Some(identities) = identities.upgrade()
+            {
+                identities.invalidate(&[folder]);
+            }
+            identity
+        }
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_changes_during_its_lookup_is_looked_up_again() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let env: BTreeMap<OsString, OsString> = [
+            ("PATH", std::env::var_os("PATH").unwrap_or_default()),
+            ("HOME", root.clone().into_os_string()),
+            ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.into(), value))
+        .collect();
+        git(&root, &env, &["init", "-q"])?;
+        let url = "https://github.com/acme/widgets.git";
+        git(&root, &env, &["remote", "add", "origin", url])?;
+        let changing = Arc::new(Changing::default());
+        let forges: Arc<dyn ForgeLogins> = changing.clone();
+        let identities = Identities::new(Box::new(|| 0), env, Want::ready(forges));
+        let folder = root.to_string_lossy().into_owned();
+        let watched = (Arc::downgrade(&identities), folder.clone());
+        ensure!(changing.identities.set(watched).is_ok(), "set twice");
+        assert!(identities.resolve(&folder).await.is_some());
+        assert!(changing.changed.load(std::sync::atomic::Ordering::SeqCst));
+        Ok(())
     }
 
     #[tokio::test]

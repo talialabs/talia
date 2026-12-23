@@ -1,6 +1,6 @@
 //! What Codex asks while it works: approvals and questions.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Map, Value, json};
 use talia_codex_client::{Error, RequestError};
@@ -21,6 +21,10 @@ pub(super) enum Waiting {
     },
     Questions(oneshot::Sender<Value>),
 }
+
+/// The kinds of request a person allowed. Whoever asks holds on to the one of
+/// then: a late yes does not count once the mode was another.
+pub(super) type Allowed = Arc<Mutex<Vec<&'static str>>>;
 
 /// Forgets the request when nobody waits for it any more, which is also when
 /// Codex settled it itself.
@@ -53,6 +57,7 @@ impl Shared {
     ) -> Result<Value, Error> {
         let turn = params["turnId"].as_str().unwrap_or_default();
         let item = params["itemId"].as_str().unwrap_or_default();
+        let thread = params["threadId"].as_str().unwrap_or_default();
         match method {
             "item/commandExecution/requestApproval" => {
                 self.known(turn, "approval").await?;
@@ -68,15 +73,22 @@ impl Shared {
                 }
                 let request = params["approvalId"].as_str().unwrap_or(item);
                 let prompt = approvals::command_prompt(params);
-                self.approve(turn, "command", (item, request), prompt, params)
-                    .await
+                let decision = self
+                    .approve((thread, turn), "command", (item, request), prompt, params)
+                    .await?;
+                Ok(json!({ "decision": decision_text(decision) }))
             }
             "item/fileChange/requestApproval" => {
                 self.known(turn, "file change approval").await?;
                 let changes = self.lock().events.changes_of(turn, item);
                 let prompt = approvals::change_prompt(params, &changes);
-                self.approve(turn, "file-change", (item, item), prompt, params)
-                    .await
+                let decision = self
+                    .approve((thread, turn), "file-change", (item, item), prompt, params)
+                    .await?;
+                Ok(json!({ "decision": decision_text(decision) }))
+            }
+            "execCommandApproval" | "applyPatchApproval" => {
+                self.asked_as_before(method, params).await
             }
             "item/permissions/requestApproval" => {
                 self.known(turn, "permissions approval").await?;
@@ -124,39 +136,79 @@ impl Shared {
     /// Asks, unless a person said yes for the rest of the session.
     async fn approve(
         self: &Arc<Self>,
-        turn: &str,
+        (thread, turn): (&str, &str),
         kind: &'static str,
         ids: (&str, &str),
         prompt: Option<String>,
         params: &Value,
-    ) -> Result<Value, Error> {
-        let thread = params["threadId"].as_str().unwrap_or_default();
-        let mode = self.lock().events.runtime_mode(turn);
-        let is_allowed = self
-            .lock()
-            .allowed
-            .get(thread)
-            .is_some_and(|(of, kinds)| Some(*of) == mode && kinds.contains(&kind));
-        if is_allowed {
-            return Ok(json!({ "decision": "acceptForSession" }));
+    ) -> Result<ProviderApprovalDecision, Error> {
+        let allowed = self.allowed(thread, turn);
+        let kinds = || allowed.lock().unwrap_or_else(PoisonError::into_inner);
+        if kinds().contains(&kind) {
+            return Ok(ProviderApprovalDecision::AcceptForSession);
         }
         let decision = self.decide(turn, kind, ids, prompt, params).await?;
         let for_session = matches!(
             decision,
             ProviderApprovalDecision::AcceptForSession | ProviderApprovalDecision::AcceptAlways
         );
-        if let Some(mode) = mode.filter(|_| for_session) {
-            let mut state = self.lock();
-            let (of, kinds) = state
-                .allowed
-                .entry(thread.to_owned())
-                .or_insert_with(|| (mode, Vec::new()));
-            // Another turn may have changed the mode meanwhile.
-            if *of == mode {
-                kinds.push(kind);
-            }
+        if for_session {
+            kinds().push(kind);
         }
-        Ok(json!({ "decision": decision_text(decision) }))
+        Ok(decision)
+    }
+
+    /// `sessionAllowance`.
+    fn allowed(&self, thread: &str, turn: &str) -> Allowed {
+        let mut state = self.lock();
+        let Some(mode) = state.events.runtime_mode(turn) else {
+            return Allowed::default();
+        };
+        let allowed = state.allowed.entry(thread.to_owned());
+        let (of, kinds) = allowed.or_insert_with(|| (mode, Allowed::default()));
+        match *of == mode {
+            true => Arc::clone(kinds),
+            false => Allowed::default(),
+        }
+    }
+
+    /// The approvals of the older protocol, which name the thread only.
+    async fn asked_as_before(
+        self: &Arc<Self>,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, Error> {
+        let thread = params["conversationId"].as_str().unwrap_or_default();
+        let is_command = method == "execCommandApproval";
+        let Some(turn) = self.lock().events.active_turn_of(thread) else {
+            let what = if is_command { "exec" } else { "apply patch" };
+            let detail =
+                format!("No active Codex turn context for {what} approval thread {thread}.");
+            return Err(refuse(protocol(detail).to_string()));
+        };
+        let call = params["callId"].as_str().unwrap_or_default();
+        let (kind, request, prompt) = if is_command {
+            let request = params["approvalId"].as_str().unwrap_or(call);
+            let words = params["command"].as_array().into_iter().flatten();
+            let words: Vec<_> = words.filter_map(Value::as_str).collect();
+            let command = json!({ "command": words.join(" "), "cwd": params["cwd"] });
+            ("command", request, approvals::command_prompt(&command))
+        } else {
+            let prompt = approvals::change_prompt(params, &params["fileChanges"]);
+            ("file-change", call, prompt)
+        };
+        let asked = self.approve((thread, &turn), kind, (call, request), prompt, params);
+        let decision = match asked.await? {
+            ProviderApprovalDecision::Accept => json!("approved"),
+            ProviderApprovalDecision::AcceptForSession | ProviderApprovalDecision::AcceptAlways => {
+                json!("approved_for_session")
+            }
+            ProviderApprovalDecision::Decline => {
+                json!({ "denied": { "rejection": "User declined the request." } })
+            }
+            ProviderApprovalDecision::Cancel => json!("abort"),
+        };
+        Ok(json!({ "decision": decision }))
     }
 
     async fn decide(
@@ -252,11 +304,30 @@ impl Shared {
             );
             return Ok(cancelled());
         };
+        // Talia's own tools leave what they ask with the thread's MCP session
+        // while they wait. A request is talia's when it is one of those,
+        // whatever a server calls itself.
+        let message = params["message"].as_str().unwrap_or_default();
+        let approvals = &self.adapter.host.mcp.approvals;
+        let app_thread = self.lock().events.thread_of(&turn);
+        let own = app_thread
+            .filter(|_| elicitation::is_own(server))
+            .and_then(|thread| {
+                let request = approvals.find(&thread, message)?;
+                Some((thread, request))
+            });
+        // Talia asks only when a person has to answer, so its own request is
+        // never answered here: a turn's runtime mode alone does not say the
+        // thread is in full access.
         // Only the mode counts here, not what narrows it, as upstream does.
-        if self.lock().events.runtime_mode(&turn) == Some(RuntimeMode::FullAccess) {
+        if own.is_none() && self.lock().events.runtime_mode(&turn) == Some(RuntimeMode::FullAccess)
+        {
             return Ok(yes);
         }
-        let kept = self.kept_approval(&turn, thread, server, params);
+        let kept = match own {
+            Some(_) => None,
+            None => self.kept_approval(&turn, thread, server, params),
+        };
         let settings = self.adapter.host.settings.as_ref();
         if let (Some(kept), Some(settings)) = (&kept, settings)
             && settings.current().codex_mcp_tool_approvals.contains(kept)
@@ -267,7 +338,12 @@ impl Shared {
         let (app, options) = elicitation::describe(params);
         let options = elicitation::buttons(options, server, kept.is_some());
         let prompt = params["message"].as_str().map(str::to_owned);
-        let more = json!({ "appName": app, "options": options });
+        // Talia asking is the app itself: there is no other app to name.
+        let more = match own.as_ref().map(|(_, own)| &own.push_hooks) {
+            None => json!({ "appName": app, "options": options }),
+            Some(Some(hooks)) => json!({ "pushHooks": hooks, "options": options }),
+            Some(None) => json!({ "options": options }),
+        };
         let decision = self
             .choose(
                 &turn,
@@ -278,15 +354,24 @@ impl Shared {
                 more,
             )
             .await?;
-        if decision != ProviderApprovalDecision::AcceptAlways || !elicitation::is_own(server) {
-            return Ok(elicitation::response(params, decision));
-        }
         // The app's own servers are not in Codex's configuration, where it
         // would keep a lasting yes: the project's settings have it.
-        if let Some(kept) = kept {
+        let lasting =
+            decision == ProviderApprovalDecision::AcceptAlways && elicitation::is_own(server);
+        let response = if lasting {
+            yes
+        } else {
+            elicitation::response(params, decision)
+        };
+        // The person's answer in the app is what talia's own tool goes by, so
+        // it is left with the request before Codex carries a reply back.
+        if let Some((thread, own)) = &own {
+            approvals.answer(thread, own, response["action"] == "accept");
+        }
+        if let (true, Some(kept)) = (lasting, kept) {
             self.keep_approval(&turn, &kept, &native).await;
         }
-        Ok(yes)
+        Ok(response)
     }
 
     /// What a lasting yes to one of the app's own tools is kept as.
@@ -300,7 +385,7 @@ impl Shared {
         let tool = elicitation::lasting_tool(params)?;
         let state = self.lock();
         let is_ours = elicitation::is_own(server)
-            && state.loads.get(thread) == Some(&true)
+            && state.loads.get(thread).is_some_and(|load| load.own_mcp)
             && talia_claude_events::shared::is_own_tool(server, tool);
         let project = state.events.project_of(turn).filter(|_| is_ours)?;
         serde_json::from_value(json!({

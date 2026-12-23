@@ -47,7 +47,6 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 - English filler words are removed by the word list; upstream has a tagger model as well.
 - Word times for xAI and OpenRouter: upstream finds them with a local speech model. Those
   readings carry the loudness (PCM) and no words, as upstream's do without that model.
-- A key that names a secret in a vault is not read (`unreadable-key`).
 - Words for formulas: `synthesis/math` answers `null` for each (KaTeX and Speech Rule Engine are
   JavaScript). The web app says formulas itself; only clients that cannot would ask.
 
@@ -55,6 +54,7 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 Only when a person asks for something that needs it: never at start, never for showing a page.
 Each is checked against the digest before it is used, and deleted when it does not match.
+Requests go out through `talia-net`, so the proxies of the environment apply.
 Sizes are bytes.
 
 | Part | Address | Version | Check | Licence | linux x64 | linux arm64 | macOS arm64 | macOS x64 |
@@ -74,7 +74,6 @@ is on disk.
 
 Left as they are:
 
-- Downloads do not go through a proxy (`HTTPS_PROXY` is not read).
 - The linux builds need glibc 2.28 or newer, which talia does not check.
 - A linked file that was checked is known again by its size, times and inode, not hashed each time.
 

@@ -49,14 +49,18 @@
 //! ```
 
 mod body_deadline;
+mod invocation;
 mod lifecycle;
+mod refusals;
 mod registry;
 mod route;
 mod rpc;
 mod server;
 
-pub use body_deadline::BodyDeadline;
+pub use body_deadline::{BodyDeadline, GuestPass};
+pub use invocation::{browser_setup_command, shell_word};
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
+pub use refusals::{Refusals, Sender};
 pub use registry::{
     App, Feature, HttpRoute, Need, Problem, Problems, Registry, SocketClosedHook, Want, assemble,
 };
@@ -66,6 +70,7 @@ pub use rpc::{
     RpcSink, RpcTable, SinkClosed, Streaming, Unary,
 };
 pub use server::{
-    ConfigCompactor, ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, FixedConfig,
-    LimitSources, PublicHost, Reason, ServedAddress, ServerOptions, ViaTunnel, WelcomeTargets,
+    ConfigCompactor, ConfigPart, ConfigParts, Desktop, DevWeb, Environment,
+    EnvironmentCapabilities, FixedConfig, LimitSources, LoginPath, PublicHost, Reason, Rescan,
+    ServedAddress, ServerOptions, ViaTunnel, WelcomeTargets,
 };

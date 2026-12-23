@@ -8,6 +8,7 @@ use talia_contracts::{
     OrchestrationV2SecretRequestField, OrchestrationV2SecretRequestStatus,
     OrchestrationV2ThreadHandoff, ThreadPullRequestWatch, TrimmedNonEmptyString,
 };
+use talia_contracts::{GuestMessageId, GuestShareId};
 
 use crate::records::*;
 
@@ -147,7 +148,7 @@ macro_rules! internal_commands {
         /// Commands only the server issues (`OrchestrationV2InternalCommand`,
         /// `orchestrationV2.ts:4129-4445`). Upstream does not export their schema,
         /// so they are written here. Missing, to be added by whoever builds the
-        /// feature: guest shares and the other `*_request.record` cards.
+        /// feature: the other `*_request.record` cards.
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         #[serde(tag = "type")]
         pub enum InternalCommand {$(
@@ -195,6 +196,25 @@ internal_commands! {
     RunOutputSubmit(thread_id) = "run.output.submit" {
         run_id: RunId,
         value: Value,
+    },
+    /// A new guest link. The server checked that its host serves it.
+    ThreadGuestShareOpen(thread_id) = "thread.guest-share.open" {
+        share_id: GuestShareId,
+        host: TrimmedNonEmptyString,
+        expires_at: String,
+    },
+    /// A guest opened the link and gave a name. It works once.
+    ThreadGuestShareRedeem(thread_id) = "thread.guest-share.redeem" {
+        share_id: GuestShareId,
+        guest_name: TrimmedNonEmptyString,
+    },
+    /// A guest proposes a message. It waits for the owner to send or dismiss it.
+    ThreadGuestMessageSubmit(thread_id) = "thread.guest-message.submit" {
+        share_id: GuestShareId,
+        guest_message_id: GuestMessageId,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<ChatAttachment>,
     },
     ThreadWorkspaceMove(thread_id) = "thread.workspace.move" {
         project_id: ProjectId,
@@ -285,13 +305,6 @@ internal_commands! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fields: Option<Vec<OrchestrationV2SecretRequestField>>,
         secret_status: OrchestrationV2SecretRequestStatus,
-    },
-    /// The card that asks the thread's user to sign in to an MCP server,
-    /// `requested` when an agent just added the server for them.
-    McpSignInNoticeRecord(thread_id) = "mcp_sign_in.notice.record" {
-        run_id: RunId,
-        server: String,
-        requested: bool,
     },
     /// The card of `t3_thread_handoff` that asks the user to move the thread.
     HandoffRequestRecord(thread_id) = "handoff_request.record" {

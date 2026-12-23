@@ -2,6 +2,8 @@
 # (what CI does): such a failure does not fail its scenario. Columns: scenario, step, reason
 # (tab-separated). The whole step is let through, so a new difference in one is not noticed: take the
 # line out as soon as the step passes (the run says so).
+# Every descriptor also has a `serverInstallation` of the kind "talia", on purpose (docs/running.md):
+# with all of upstream's capabilities announced, that one difference stays.
 00-smoke	environment descriptor	talia announces only the capabilities it has built
 01-connect	environment descriptor	talia announces only the capabilities it has built
 01-connect	lifecycle	talia announces only the capabilities it has built
@@ -11,3 +13,7 @@
 50-opencode-providers	in the project: asked	with a folder the answer lists every provider, and talia cannot install or sign in the others
 54-agent-server	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while, which talia does not do yet
 29-workflow-times	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while (the tick takes a minute), which talia does not do yet
+61-guest-link	db auth_pairing_links	talia prints a second pairing link, for its public name, when a tunnel is set up
+61-guest-link	db orchestration_command_receipts	a guest is told "used" and "busy" before a command is made, so that refusals do not fill the database
+69-linked-merge	thread 4	the settled event of a live stream has a null limitRecovery, which upstream neither stores nor reads apart from none: an undefined value on the wire (talia-contracts, stored.rs)
+69-linked-merge	thread 5	the settled event of a live stream has a null limitRecovery, which upstream neither stores nor reads apart from none: an undefined value on the wire (talia-contracts, stored.rs)

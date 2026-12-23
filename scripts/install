@@ -163,15 +163,49 @@ class Process:
     def program(self):
         if self.exe and os.path.basename(self.exe) == "talia":
             # The very program, also when its file is gone.
-            return f"/proc/{self.pid}/exe"
+            return f"/proc/{self.pid}/exe" if os.path.exists("/proc/self/exe") else self.exe
         for argument in self.arguments[:2]:
             if os.path.basename(argument) == "talia":
                 return self.path(argument)
         return None
 
 
+def lines_of(*command):
+    try:
+        ran = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=60,
+                             stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return ran.stdout.splitlines()
+
+
+def processes_of_mac():
+    """This user's, or None. An argument with a space in it is seen as two."""
+    arguments = {}
+    for line in lines_of("/bin/ps", "-axww", "-o", "pid=,args="):
+        pid, *rest = line.split()
+        arguments[int(pid)] = rest
+    found, kind = {}, None
+    for line in lines_of("/usr/sbin/lsof", "-nP", "-w", "-a", "-u", str(os.getuid()), "-d", "txt,cwd", "-Fpfn"):
+        what, value = line[:1], line[1:]
+        if what == "p":
+            pid = int(value)
+            found[pid] = Process(pid, None, "/", arguments.get(pid, []))
+        elif what == "f":
+            kind = value
+        elif what == "n" and kind == "cwd":
+            found[pid].cwd = value
+        elif what == "n" and found[pid].exe is None:
+            # The first is the program, the others are libraries.
+            found[pid].exe = value
+    found.pop(os.getpid(), None)
+    return list(found.values()) or None
+
+
 def processes():
     """The processes of this machine, or None where they cannot be listed."""
+    if sys.platform == "darwin":
+        return processes_of_mac()
     if not os.path.exists("/proc/self/exe"):
         return None
     found = []
@@ -272,15 +306,6 @@ def texts_that_name(home):
     yield "your crontab", "\n".join(lines_of("crontab", "-l"))
 
 
-def lines_of(*command):
-    try:
-        ran = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=60,
-                             stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return ran.stdout.splitlines()
-
-
 def named_by(home, versions):
     """The version's name, and what names it, however the way to it is written."""
     found = {}
@@ -338,9 +363,9 @@ def install(package, home, home_given):
         source = os.path.realpath(package)
         version = check_package(source)
         app = os.path.join(link, "talia")
-        # Where systemd looks for the units of a user, unless the manager was told otherwise.
-        unit = os.path.join(home, ".config", "systemd", "user", "talia.service")
-        is_service = os.path.isfile(unit)
+        # Where systemd looks for the units of a user, unless the manager was told otherwise, and launchd.
+        is_service = any(os.path.isfile(os.path.join(home, unit)) for unit in (
+            ".config/systemd/user/talia.service", "Library/LaunchAgents/dev.talialabs.talia.service.plist"))
         if is_service and "talia service" not in run(os.path.join(source, "talia"), "--help", home).stdout:
             raise Refused(
                 f"talia is installed as a service, and {said(version)} cannot run as one: it would be "

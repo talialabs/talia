@@ -177,6 +177,11 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   upstream (`oracle/manifest.mjs`, `oracle/routes.mjs`).
 - **Agent feedback.** With the setting on and the server's tools there, the
   instructions say when to send `t3_feedback` (`mcp::feedback_line`).
+- **A session that starts** (`onSessionInit`): at the first `init` of each CLI
+  process the provider list is told the turn's folder, and reads it again if it
+  had read it, so that what session-start hooks and plugins bring shows. Nothing
+  waits. A thread without a folder tells nothing. `tests/oracle/session-init.mjs`
+  records when upstream does.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
@@ -187,10 +192,14 @@ in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
 1. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
-2. **Questions of the server's own tools** (`findApprovalRequest`,
-   `pushHooks`): upstream's MCP server asks a person through an elicitation
-   before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
-   recognise.
+
+## Questions of the server's own tools
+
+An elicitation of the `t3-code` server whose message `McpSessions::approvals`
+holds for the thread is talia's own: the card carries `pushHooks` instead of an
+app name, offers no choice for the session, and the person's answer is left with
+the request before the CLI gets one. The MCP request carries no tool name, so it
+is matched by server and message, as upstream does (`it::own_questions`).
 
 ## A CLI that is slow to start
 
@@ -217,6 +226,9 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
 - Stop asks the CLI to interrupt and waits ten seconds. Then it closes the CLI,
   and the turn ends as interrupted. A CLI that goes away while it is being asked
   is a Stop that worked, not a failure.
+- Not as upstream: a turn of an earlier run that is still open when the thread's
+  next turn starts is stopped first (`end_orphan`). Upstream refuses the new one
+  with `previous_turn_active`; a Claude continuation is still refused so.
 - Force stop goes through `SessionRuntime::force_close`: SIGKILL to the group at
   once, then the sweep for marked processes in other groups. A normal close
   waits for the CLI first, up to about seven seconds.

@@ -1,6 +1,7 @@
 //! Requests that the caller makes up itself: a call with one answer, and a stream that is followed.
 //! The worker knows only their numbers, so that a new request of the app needs nothing new here.
 
+use std::fmt;
 use std::time::Duration;
 
 use serde_json::value::RawValue;
@@ -28,13 +29,30 @@ impl Refusal {
 }
 
 /// One request with one answer.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
-    /// Sent again when the connection broke before the answer.
+    /// Sent again when the connection broke before the answer: [`Call::repeatable`], and a read.
     pub(super) again: bool,
+    /// It changes something.
+    pub(super) changes: bool,
     pub(super) timeout: Duration,
+    /// The payload carries a secret somebody typed, and `Debug` does not say it.
+    private: bool,
+}
+
+impl fmt::Debug for Call {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = to.debug_struct("Call");
+        shown.field("method", &self.method);
+        if self.private {
+            shown.field("payload", &"[private]");
+        } else {
+            shown.field("payload", &self.payload);
+        }
+        shown.field("again", &self.again).finish_non_exhaustive()
+    }
 }
 
 impl Call {
@@ -45,28 +63,55 @@ impl Call {
             method,
             payload,
             again: true,
+            changes: false,
             timeout: COMMAND_TIMEOUT,
+            private: false,
         }
     }
 
-    /// Something that changes something: never done twice. If the connection breaks before the
-    /// answer, the answer is a refusal with [`NOT_REACHED`], and it may have been done.
+    /// Keeps the payload out of `Debug`: it has a secret in it.
+    #[must_use]
+    pub fn private(mut self) -> Self {
+        self.private = true;
+        self
+    }
+
+    /// Something that changes something: sent once, and never later by itself. If the connection
+    /// breaks before the answer, the answer is a refusal with [`NOT_REACHED`], and it may have been
+    /// done.
     #[must_use]
     pub fn change(method: &'static str, payload: Value) -> Self {
         Self {
             again: false,
+            changes: true,
             ..Self::read(method, payload)
         }
     }
 
-    /// A command of `orchestration.dispatchCommand`. It gets a `commandId` if it has none; the server
-    /// does it once however often it arrives, so it is sent again after a broken connection.
+    /// A command of `orchestration.dispatchCommand`: a [`Call::change`]. It gets a `commandId` if it
+    /// has none.
     #[must_use]
     pub fn command(mut payload: Value) -> Self {
         if payload.get("commandId").is_none() {
             payload["commandId"] = json!(null);
         }
-        Self::read(DISPATCH, payload)
+        Self::change(DISPATCH, payload)
+    }
+
+    /// May be sent again after a broken connection, within the time it waits for its answer. Only
+    /// for a message of a person, which the server knows by its id and takes once, and for what is
+    /// no press of a person at all. Everything else a person does is sent once: sent later, it could
+    /// act on what has changed in between.
+    #[must_use]
+    pub fn repeatable(mut self) -> Self {
+        self.again = true;
+        self
+    }
+
+    /// Whether it is sent again after a broken connection.
+    #[must_use]
+    pub fn asks_again(&self) -> bool {
+        self.again
     }
 
     /// Waits this long for the answer instead of a minute.
@@ -212,11 +257,13 @@ impl Worker {
         let reason = "The connection broke before the server answered.";
         let commands = std::mem::take(&mut self.commands);
         for mut command in commands {
-            let sent = command.request.take().is_some();
-            if sent && !command.again {
-                self.unsent(command.origin, not_reached(reason));
-            } else {
+            command.request = None;
+            // One that may not be asked twice is not kept either, even if it was never written:
+            // sent later, it could overwrite what has changed in between.
+            if command.again {
                 self.commands.push(command);
+            } else {
+                self.unsent(command.origin, not_reached(reason));
             }
         }
         for mut followed in std::mem::take(&mut self.followed) {
@@ -259,3 +306,6 @@ impl Worker {
         true
     }
 }
+
+#[cfg(test)]
+mod tests;

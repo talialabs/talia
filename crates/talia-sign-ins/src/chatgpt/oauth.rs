@@ -12,10 +12,6 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::HeaderValue;
 use hyper::{Request, StatusCode};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use ring::signature::{self, RsaPublicKeyComponents, UnparsedPublicKey};
 use serde::Deserialize;
 use serde_json::Value;
@@ -188,7 +184,7 @@ struct Keys {
     until: i64,
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Pool = talia_net::Client<Full<Bytes>>;
 
 /// No answer at all.
 struct NoAnswer;
@@ -214,20 +210,13 @@ pub struct OAuth {
     keys: Mutex<Option<Arc<Keys>>>,
 }
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn pool() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the ChatGPT sign-in"))
-        .ok()?
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for the ChatGPT sign-in"))
+            .ok()?,
+    );
+    Some(talia_net::client(connector))
 }
 
 fn origin(url: &str) -> Option<String> {

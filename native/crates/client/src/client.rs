@@ -7,17 +7,22 @@
 mod act;
 mod calls;
 mod details;
+mod kept;
+mod opened;
 mod receive;
 mod run;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
+pub use opened::Beside;
+use opened::Opened;
 use run::Run;
 pub use run::{RunView, Script};
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::value::RawValue;
@@ -34,12 +39,13 @@ use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::devices::screen::{self, Screen};
 use crate::http::{self, HttpError, PROTOCOL};
+use crate::offline::Keeper;
 use crate::output::Detail;
 use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
-use crate::store::Session;
+use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
 use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
@@ -57,8 +63,12 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 /// What the user does.
 #[derive(Clone, Debug)]
 pub enum Action {
+    /// Write what the copy on this computer waits to write, and say when it is done.
+    Keep(std::sync::mpsc::Sender<()>),
     /// Shows a thread, or none.
     Open(Option<String>),
+    /// All threads that are on the screen: they are followed too, in [`View::beside`].
+    OnScreen(Vec<String>),
     /// Sends a message to a thread.
     Send {
         thread: String,
@@ -88,13 +98,10 @@ pub enum Action {
     Run(Script),
     /// Puts the terminal of the action away.
     CloseRun,
-    /// Saves a project's actions.
-    SaveScripts {
-        project: String,
-        scripts: Vec<Value>,
-    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
+    /// [`Action::LoadOlder`] of a thread that may be another one.
+    LoadOlderOf(String),
     /// The client ends. What it sent and the server did not confirm comes back as events.
     Close,
     /// Connects now instead of later.
@@ -102,6 +109,12 @@ pub enum Action {
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
     Details {
+        item: String,
+        open: bool,
+    },
+    /// [`Action::Details`] of a thread that may be another one.
+    DetailsOf {
+        thread: String,
         item: String,
         open: bool,
     },
@@ -149,6 +162,13 @@ pub enum Action {
         mime: &'static str,
         bytes: Arc<[u8]>,
     },
+    /// Writes a file that is downloaded. Answered by an [`Event::Answered`] with its path.
+    Save {
+        number: u64,
+        folder: PathBuf,
+        name: String,
+        bytes: Arc<[u8]>,
+    },
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -177,6 +197,14 @@ pub enum Event {
         thread: String,
         message: Outgoing,
         reason: String,
+        /// The server may have the message all the same.
+        maybe_arrived: bool,
+    },
+    /// The server has taken the message. A thread shows it from `sequence` on.
+    Sent {
+        thread: String,
+        message: Outgoing,
+        sequence: i64,
     },
     /// Something else the user asked for did not work.
     Failed { reason: String },
@@ -187,6 +215,8 @@ pub enum Event {
         request: String,
         feedback: Option<String>,
         reason: String,
+        /// The server may have the answer all the same.
+        maybe_arrived: bool,
     },
     /// The answer to an [`Action::Call`].
     Answered {
@@ -208,9 +238,13 @@ pub enum Event {
 #[derive(Clone, Debug)]
 pub struct View {
     pub connection: State,
+    /// While it waits: how long from when this was said until it tries again.
+    pub retry_in: Duration,
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
+    /// The threads that are shown beside it, by id.
+    pub beside: Arc<HashMap<String, Beside>>,
     /// The lines changed in the open thread's checkout, when it is a repository.
     pub changes: Option<Changes>,
     /// The project action that was run last, and what its terminal shows.
@@ -239,7 +273,20 @@ impl Client {
         session: Session,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
-        Self::launch(session, Trust::default(), wake)
+        Self::launch(session, Trust::default(), None, wake)
+    }
+
+    /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of
+    /// `store`, which is shown until the server has spoken. See [`crate::offline`].
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    pub fn start_keeping(
+        session: Session,
+        store: Store,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, Trust::default(), Some(store), wake)
     }
 
     /// [`Client::start`] with a certificate of a test's own.
@@ -252,22 +299,26 @@ impl Client {
         trust: Trust,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
-        Self::launch(session, trust, wake)
+        Self::launch(session, trust, None, wake)
     }
 
     fn launch(
         session: Session,
         trust: Trust,
+        store: Option<Store>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
+        let kept = store.map(|store| Keeper::new(store, &session));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         let (actions, inbox) = mpsc::unbounded_channel();
         let (publisher, view) = watch::channel(View {
             connection: State::START,
+            retry_in: Duration::ZERO,
             shell: Arc::default(),
             thread: None,
+            beside: Arc::default(),
             changes: None,
             run: None,
             details: Arc::default(),
@@ -284,11 +335,14 @@ impl Client {
             events: outbox,
             state: State::START,
             shell: ShellFold::default(),
-            thread: None,
-            details: Details::default(),
+            front: None,
+            watched: Vec::new(),
+            threads: Vec::new(),
+            checkouts: Vec::new(),
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
+            kept,
             watches: Watches::default(),
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
@@ -323,6 +377,14 @@ impl Client {
         self.events.try_recv().ok()
     }
 
+    /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
+    /// hears when it is on the disk, and at once when there is no worker.
+    pub fn keep_now(&mut self) -> std::sync::mpsc::Receiver<()> {
+        let (done, written) = std::sync::mpsc::channel();
+        self.act(Action::Keep(done));
+        written
+    }
+
     /// Waits for a view that `done` accepts. For tests and scripts.
     pub async fn until(&mut self, done: impl FnMut(&View) -> bool) -> Option<View> {
         self.view.wait_for(done).await.ok().map(|view| view.clone())
@@ -331,8 +393,7 @@ impl Client {
 
 type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
-/// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
-/// id and does it once.
+/// A request without an answer yet. It is sent once, unless it may be asked again.
 struct Command {
     method: &'static str,
     payload: serde_json::Value,
@@ -342,6 +403,9 @@ struct Command {
     origin: Origin,
     /// Sent again when the socket ended before the answer.
     again: bool,
+    /// By the clock on the wall, which a sleeping machine does not stop: a change that may be sent
+    /// again is not sent later than this.
+    until: Option<SystemTime>,
 }
 
 enum Followup {
@@ -369,6 +433,10 @@ enum Origin {
     },
     /// The terminal of a project action, which is typed into once it is open.
     Terminal {
+        terminal: String,
+    },
+    /// The command that was typed into it.
+    Typed {
         terminal: String,
     },
     /// The diff of a folder's branch against its base.
@@ -399,11 +467,18 @@ struct Worker {
     events: mpsc::UnboundedSender<Event>,
     state: State,
     shell: ShellFold,
-    thread: Option<ThreadFold>,
-    details: Details,
+    /// The open thread.
+    front: Option<String>,
+    /// The threads that stay followed when another one is opened.
+    watched: Vec<String>,
+    threads: Vec<Opened>,
+    /// The folders of the threads that are followed.
+    checkouts: Vec<Checkout>,
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
+    /// The copy of the list and the opened threads, when one is kept.
+    kept: Option<Keeper>,
     watches: Watches,
 }
 
@@ -415,8 +490,6 @@ struct Link {
     socket: Socket,
     conversation: Conversation,
     shell: RequestId,
-    thread: Option<RequestId>,
-    vcs: Option<Checkout>,
     heard: Instant,
     pinged: Option<Instant>,
     /// The server can stream what a command prints.
@@ -440,6 +513,7 @@ impl Checkout {
     /// The status, with the lines of the diff where there is one.
     fn changes(&self) -> Option<Changes> {
         let mut changes = self.status.clone()?;
+        changes.cwd.clone_from(&self.cwd);
         if let Some((base, insertions, deletions)) = &self.preview {
             changes.base.clone_from(base);
             changes.insertions = *insertions;
@@ -476,6 +550,7 @@ fn fraction() -> f64 {
 
 impl Worker {
     async fn run(mut self) {
+        self.show_kept_list().await;
         loop {
             let event = match self.attempt().await {
                 Ok(event) => event,
@@ -483,7 +558,11 @@ impl Worker {
             };
             let mut effect = step(&mut self.state, event, fraction());
             loop {
-                self.publish_connection();
+                let wait = match effect {
+                    Some(Effect::Wait(delay)) => delay,
+                    _ => Duration::ZERO,
+                };
+                self.publish_connection(wait);
                 let event = match effect {
                     Some(Effect::Connect) => break,
                     Some(Effect::Wait(delay)) => self.pause(Some(Instant::now() + delay)).await,
@@ -508,17 +587,25 @@ impl Worker {
                         self.give_up();
                         return Err(Closed);
                     }
+                    Action::Keep(done) => self.keep_now(done),
                     Action::Open(thread) => {
                         self.open(thread);
+                        self.show_kept_threads().await;
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::OnScreen(threads) => {
+                        self.watch(threads);
+                        self.show_kept_threads().await;
+                    }
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Branches { .. } => {}
                     Action::Stop { .. }
                     | Action::Queued { .. }
                     | Action::Switch { .. }
                     | Action::Run(_)
-                    | Action::SaveScripts { .. }
-                    | Action::LoadOlder => {
+                    | Action::LoadOlder
+                    | Action::LoadOlderOf(_) => {
                         self.fail("Not connected.");
                     }
                     Action::CloseRun => self.drop_run(),
@@ -528,6 +615,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Save {
+                        number,
+                        folder,
+                        name,
+                        bytes,
+                    } => self.save(number, folder, name, bytes),
                     Action::Upload {
                         number,
                         path,
@@ -538,7 +631,8 @@ impl Worker {
                     Action::Unfollow { number } => {
                         self.unfollow(number);
                     }
-                    Action::Details { item, open } => self.want(item, open),
+                    Action::Details { item, open } => self.want(None, item, open),
+                    Action::DetailsOf { thread, item, open } => self.want(Some(&thread), item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
@@ -570,20 +664,28 @@ impl Worker {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::Open(thread) => {
                         self.open(thread);
+                        self.show_kept_threads().await;
                     }
-                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::OnScreen(threads) => {
+                        self.watch(threads);
+                        self.show_kept_threads().await;
+                    }
+                    Action::Send { thread, message } => {
+                        self.not_sent(thread, message, NOT_CONNECTED, false);
+                    }
                     Action::Stop { .. }
                     | Action::Queued { .. }
-                    | Action::Branches { .. }
                     | Action::Switch { .. }
+                    | Action::Run(_) => self.fail("Not connected."),
+                    Action::Branches { .. }
                     | Action::LoadOlder
-                    | Action::Run(_)
-                    | Action::SaveScripts { .. }
+                    | Action::LoadOlderOf(_)
                     | Action::RetryNow => {}
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
                     }
+                    Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Fetch {
@@ -591,6 +693,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Save {
+                        number,
+                        folder,
+                        name,
+                        bytes,
+                    } => self.save(number, folder, name, bytes),
                     Action::Upload {
                         number,
                         path,
@@ -601,7 +709,8 @@ impl Worker {
                     Action::Unfollow { number } => {
                         self.unfollow(number);
                     }
-                    Action::Details { item, open } => self.want(item, open),
+                    Action::Details { item, open } => self.want(None, item, open),
+                    Action::DetailsOf { thread, item, open } => self.want(Some(&thread), item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
@@ -616,7 +725,7 @@ impl Worker {
             Ok(opened) => opened,
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused("This server needs a new pairing link.", true));
+                return Ok(refused(crate::offline::SIGN_IN, true));
             }
             Err(Unopened::OtherServer) => {
                 return Ok(refused("Another server answers at this address now.", true));
@@ -627,30 +736,31 @@ impl Worker {
         };
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
-        self.publish_connection();
+        self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
         let mut link = Link {
             socket,
             conversation: Conversation::new(capabilities.ws_ack_window),
             shell: 0,
-            thread: None,
-            vcs: None,
             heard: since,
             pinged: None,
             follows_output: capabilities.command_output_streaming == Some(true),
             pages,
         };
         let ended = self.converse(&mut link, &mut incoming).await;
+        if let Some(kept) = &mut self.kept {
+            kept.flush();
+        }
         // Whatever was under way on this socket gets no answer any more.
         self.lose_calls();
-        self.details.forget_requests();
+        self.lose_threads();
         if let Some(run) = &mut self.run {
             run.request = None;
-        }
-        if let Some(thread) = &mut self.thread
-            && thread.view().older == crate::thread::Older::Loading
-        {
-            thread.older_failed();
+            // Its terminal was not opened, and is not asked for again.
+            if !run.opened {
+                run.failed("The connection broke before the server answered.");
+                self.publish_run();
+            }
         }
         match ended {
             Ended::Closed => {
@@ -678,6 +788,7 @@ impl Worker {
                 Some(pinged) => pinged + PING_TIMEOUT,
                 None => link.heard + PING_AFTER,
             };
+            let write = self.kept.as_ref().and_then(Keeper::due);
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
@@ -711,6 +822,12 @@ impl Worker {
                     self.expire();
                     Ok(())
                 }
+                () = at(write) => {
+                    if let Some(kept) = &mut self.kept {
+                        kept.write_due();
+                    }
+                    Ok(())
+                }
             };
             if let Err(ended) = step {
                 return ended;
@@ -720,12 +837,14 @@ impl Worker {
 
     async fn begin(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.subscribe_shell(link).await?;
-        self.subscribe_thread(link).await?;
+        self.subscribe_threads(link).await?;
         self.subscribe_vcs(link).await?;
         self.ask_details(link).await?;
         if let Some(run) = &mut self.run {
             run.attach(link).await?;
         }
+        // Not what has waited too long, say while the machine slept.
+        self.expire();
         for command in &mut self.commands {
             command.send(link).await?;
         }
@@ -740,62 +859,6 @@ impl Worker {
         link.shell = link
             .request("orchestration.subscribeShell", &payload)
             .await?;
-        Ok(())
-    }
-
-    async fn subscribe_thread(&mut self, link: &mut Link) -> Result<(), Ended> {
-        if let Some(old) = link.thread.take()
-            && let Some(interrupt) = link.conversation.interrupt(old)
-        {
-            link.send(interrupt).await?;
-        }
-        let Some(thread) = &self.thread else {
-            return Ok(());
-        };
-        let mut payload = json!({
-            "threadId": thread.id(), "requestCompletionMarker": true,
-            // The last ten turns; the ones before come page by page.
-            "acceptBoundedSnapshot": true,
-            "acceptTextDeltas": true,
-        });
-        if let Some(sequence) = thread.sequence() {
-            payload["afterSequence"] = sequence.into();
-        }
-        let id = link
-            .request("orchestration.subscribeThread", &payload)
-            .await?;
-        link.thread = Some(id);
-        Ok(())
-    }
-
-    /// Follows the checkout of the open thread. Nothing happens while it stays the same.
-    async fn subscribe_vcs(&mut self, link: &mut Link) -> Result<(), Ended> {
-        let cwd = self.thread.as_ref().and_then(|thread| {
-            let view = self.publisher.borrow();
-            let row = view.shell.thread(thread.id())?;
-            (!row.cwd.is_empty()).then(|| row.cwd.clone())
-        });
-        if link.vcs.as_ref().map(|checkout| &checkout.cwd) == cwd.as_ref() {
-            return Ok(());
-        }
-        if let Some(old) = link.vcs.take().and_then(|checkout| checkout.request)
-            && let Some(interrupt) = link.conversation.interrupt(old)
-        {
-            link.send(interrupt).await?;
-        }
-        self.publish(|view| view.changes = None);
-        if let Some(cwd) = cwd {
-            // A passive reader: it does not keep the server asking the remote.
-            let payload = json!({"cwd": cwd, "includeRemote": false, "omitWorkingTreeFiles": true});
-            let request = link.request("subscribeVcsStatus", &payload).await?;
-            link.vcs = Some(Checkout {
-                request: Some(request),
-                cwd,
-                revision: String::new(),
-                preview: None,
-                status: None,
-            });
-        }
         Ok(())
     }
 
@@ -814,6 +877,23 @@ impl Worker {
             let file = fetch(&origin, &trust, &token, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Writes a downloaded file beside the socket: a disk can be slow.
+    fn save(&self, number: u64, folder: PathBuf, name: String, bytes: Arc<[u8]>) {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::task::spawn_blocking(move || {
+            let answer = match crate::browse::write_new(&folder, &name, &bytes) {
+                Ok(path) => Ok(Value::String(path.display().to_string())),
+                Err(error) => Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                }),
+            };
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
             wake();
         });
     }
@@ -866,10 +946,13 @@ impl Worker {
         (self.wake)();
     }
 
-    fn publish_connection(&self) {
+    fn publish_connection(&self, retry_in: Duration) {
         if self.publisher.borrow().connection != self.state {
             let state = self.state.clone();
-            self.publish(|view| view.connection = state);
+            self.publish(|view| {
+                view.connection = state;
+                view.retry_in = retry_in;
+            });
         }
     }
 
@@ -884,18 +967,6 @@ impl Worker {
     fn drop_run(&mut self) {
         self.run = None;
         self.publish_run();
-    }
-
-    fn publish_details(&self) {
-        let details = self.details.published();
-        if self.publisher.borrow().details != details {
-            self.publish(|view| view.details = details);
-        }
-    }
-
-    fn publish_thread(&self) {
-        let thread = self.thread.as_ref().map(|thread| Arc::new(thread.view()));
-        self.publish(|view| view.thread = thread);
     }
 }
 

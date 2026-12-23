@@ -106,7 +106,7 @@ fn a_queued_message_can_be_taken_away_or_steered() {
     for _ in 0..3 {
         runtime.frame(FRAME);
     }
-    runtime.click("steer-queued");
+    runtime.click("send-queued");
     settle(&mut runtime);
     let last = actions(&runtime).last();
     assert!(

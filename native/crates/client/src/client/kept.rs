@@ -1,0 +1,45 @@
+//! What the copy on this computer shows before the server has spoken.
+
+use super::*;
+
+impl Worker {
+    pub(super) fn keep_now(&mut self, done: std::sync::mpsc::Sender<()>) {
+        match &mut self.kept {
+            Some(kept) => kept.keep_now(done),
+            // Nothing is kept, so there is nothing to wait for.
+            None => drop(done),
+        }
+    }
+
+    pub(super) async fn show_kept_list(&mut self) {
+        let Some(kept) = &self.kept else {
+            return;
+        };
+        if let Some(list) = kept.read_list().await {
+            self.shell = list;
+            let shell = Arc::new(self.shell.view());
+            self.publish(|view| view.shell = shell);
+        }
+    }
+
+    /// The followed threads of which nothing is known yet.
+    pub(super) async fn show_kept_threads(&mut self) {
+        let Some(kept) = &self.kept else {
+            return;
+        };
+        let mut read = Vec::new();
+        for one in self
+            .threads
+            .iter_mut()
+            .filter(|one| one.fold.is_untouched())
+        {
+            if let Some(thread) = kept.read_thread(one.fold.id()).await {
+                read.push(thread.id().to_owned());
+                one.fold = thread;
+            }
+        }
+        for thread in read {
+            self.publish_thread(&thread);
+        }
+    }
+}

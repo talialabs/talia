@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use talia_contracts::{
     ServerSettings, ServerSettingsFullWireCloudSpeechCredentialsOpenai as Credential,
 };
+use talia_kernel::{SecretReader, read_secret};
 use talia_prims::js;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,14 +79,28 @@ pub(crate) fn api_key(text: &str) -> Option<&str> {
 }
 
 /// The key itself. `Err` is upstream's reason. A secret named in a vault is
-/// not read here.
-pub(crate) fn resolve_key(credential: Option<&Credential>) -> Result<String, &'static str> {
+/// asked of its provider every time, so that the key sent is never older than
+/// what the vault holds.
+pub(crate) async fn resolve_key(
+    credential: Option<&Credential>,
+    secrets: Option<&dyn SecretReader>,
+) -> Result<String, &'static str> {
     match credential {
         None => Err("missing-key"),
         Some(Credential::TrimmedString(text)) => api_key(text.as_str())
             .map(str::to_owned)
             .ok_or("unreadable-key"),
-        Some(Credential::SecretReference(_)) => Err("unreadable-key"),
+        Some(Credential::SecretReference(reference)) => {
+            if let Some(secrets) = secrets {
+                let named = std::slice::from_ref(reference);
+                secrets.invalidate(Some(named)).await;
+            }
+            let secret = read_secret(secrets, reference).await;
+            let secret = secret.map_err(|_| "unreadable-key")?;
+            api_key(secret.reveal())
+                .map(str::to_owned)
+                .ok_or("unreadable-key")
+        }
     }
 }
 

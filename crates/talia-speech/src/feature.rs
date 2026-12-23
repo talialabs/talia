@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicI64;
 use axum::http::Method;
 use talia_app::{Environment, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
+use talia_kernel::{Env, SecretReader, SettingsReader, SettingsWriter, TranscriptCleanup};
 
 use talia_prims::SystemRandom;
 
@@ -123,6 +123,7 @@ impl Feature for SpeechFeature {
             options: app.needs::<ServerOptions>(),
             settings: app.needs::<dyn SettingsReader>(),
             writer: app.wants::<dyn SettingsWriter>(),
+            secrets: app.wants::<dyn SecretReader>(),
             net: Net::new(self.providers.clone(), env.clone()),
             fetcher: Arc::new(Fetcher::new(self.providers.clone(), env)),
             catalog: catalog.unwrap_or_default(),

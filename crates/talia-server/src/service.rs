@@ -56,6 +56,7 @@ pub fn run(command: Command) -> ExitCode {
     };
     let uid = rustix::process::getuid().as_raw();
     let around = Around {
+        launchd: cfg!(target_os = "macos"),
         clock: Arc::new(SystemClock::new()),
         since_boot: || {
             let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
@@ -72,6 +73,8 @@ pub fn run(command: Command) -> ExitCode {
         variables: std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())
             .collect(),
+        proxy_by_option: std::env::var("NODE_OPTIONS")
+            .is_ok_and(|options| talia_net::asked_by_option(&options)),
         version_of: |program: &Path| version::of(Some(program)),
         address: |host, port, lan| access::address(Some(host), port, lan),
         exposure: access::exposure,

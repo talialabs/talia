@@ -1,0 +1,181 @@
+{
+ "GET /user": {
+  "id": 1,
+  "login": "octo"
+ },
+ "PullRequestSearchWithStacks": {
+  "data": {
+   "rateLimit": {
+    "cost": 1
+   },
+   "search": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "__typename": "PullRequest",
+      "id": "id-Acme/App-9",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "__typename": "User",
+       "login": "author-one",
+       "avatarUrl": "",
+       "name": "Author One"
+      },
+      "headRefName": "feature/9",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": null,
+      "latestReviews": {
+       "nodes": []
+      },
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "mergedAt": null,
+      "repository": {
+       "nameWithOwner": "Acme/App"
+      },
+      "reviewRequests": {
+       "nodes": [
+        {
+         "requestedReviewer": {
+          "__typename": "User",
+          "login": "octo"
+         }
+        }
+       ]
+      },
+      "labels": {
+       "nodes": [
+        {
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "SUCCESS"
+          }
+         }
+        }
+       ]
+      },
+      "stack": null,
+      "stackEntry": null
+     },
+     {
+      "__typename": "PullRequest",
+      "id": "id-Acme/App-8",
+      "number": 8,
+      "title": "Change 8",
+      "url": "https://github.com/Acme/App/pull/8",
+      "author": {
+       "__typename": "Bot",
+       "login": "helper-bot",
+       "avatarUrl": "https://example.test/b.png"
+      },
+      "headRefName": "feature/8",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": "REVIEW_REQUIRED",
+      "latestReviews": {
+       "nodes": [
+        {
+         "state": "CHANGES_REQUESTED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "r"
+         }
+        }
+       ]
+      },
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:08Z",
+      "mergedAt": null,
+      "repository": {
+       "nameWithOwner": "Acme/App"
+      },
+      "reviewRequests": {
+       "nodes": []
+      },
+      "labels": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "PENDING"
+          }
+         }
+        }
+       ]
+      },
+      "stack": {
+       "number": 2,
+       "size": 2,
+       "baseRefName": "main"
+      },
+      "stackEntry": {
+       "position": 1
+      }
+     },
+     {
+      "__typename": "PullRequest",
+      "id": "id-Acme/App-7",
+      "number": 7,
+      "title": "Change 7",
+      "url": "https://github.com/Acme/App/pull/7",
+      "author": {
+       "__typename": "User",
+       "login": "Octo",
+       "avatarUrl": "",
+       "name": null
+      },
+      "headRefName": "feature/7",
+      "baseRefName": "main",
+      "state": "OPEN",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": null,
+      "latestReviews": {
+       "nodes": []
+      },
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:07Z",
+      "mergedAt": null,
+      "repository": {
+       "nameWithOwner": "Acme/App"
+      },
+      "reviewRequests": {
+       "nodes": []
+      },
+      "labels": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": []
+      },
+      "stack": null,
+      "stackEntry": null
+     }
+    ]
+   }
+  }
+ }
+}

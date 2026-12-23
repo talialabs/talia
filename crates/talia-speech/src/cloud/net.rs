@@ -11,9 +11,6 @@ use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, Uri};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioTimer};
 use talia_app::Need;
 use talia_kernel::Env;
@@ -28,7 +25,7 @@ const CONNECT_WAIT: Duration = Duration::from_secs(10);
 /// have closed it.
 const IDLE: Duration = Duration::from_secs(5);
 
-type Connector = HttpsConnector<HttpConnector>;
+type Connector = talia_net::Connector;
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A connector that gives up after [`CONNECT_WAIT`].
@@ -57,7 +54,7 @@ impl Service<Uri> for Bounded {
     }
 }
 
-pub(crate) type Pool = Client<Bounded, Full<Bytes>>;
+pub(crate) type Pool = talia_net::Client<Full<Bytes>, Bounded>;
 
 /// The client, made at the first request.
 pub(crate) struct Net {
@@ -72,26 +69,19 @@ pub(crate) struct Net {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Unreachable;
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 pub(crate) fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for requests"))
-        .ok()?
-        .https_or_http()
-        .enable_http1()
-        .build();
+    let connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for requests"))
+            .ok()?,
+    );
     let connector = Bounded {
         inner: connector,
         clock,
     };
-    let mut client = Client::builder(TokioExecutor::new());
+    let mut client = hyper_util::client::legacy::Client::builder(TokioExecutor::new());
     client.pool_idle_timeout(IDLE).pool_timer(TokioTimer::new());
-    Some(client.build(connector))
+    Some(talia_net::client_with(&client, connector))
 }
 
 /// The header that carries `key`, kept out of what is logged of a request.

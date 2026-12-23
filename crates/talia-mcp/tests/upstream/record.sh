@@ -45,4 +45,5 @@ if [ $# -lt 2 ]; then
     if [ -f "$out/$file" ]; then mv "$out/$file" "$here/../../data/$file"; fi
   done
   env HOME="$home" node "$here/themes.record.mjs" "$upstream" "$here/../../data" "$out"
+  env HOME="$home" node "$here/thread_links.mjs" "$upstream" "$out"
 fi

@@ -17,7 +17,7 @@ use talia_git::{GitDriver, Invoke, RemoveWorktree};
 
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, TaskError, by_depth, store};
-use crate::at_risk::{program_to_wait_for, reason_to_keep_beside, what_would_be_lost_beside};
+use crate::at_risk::{reason_to_keep_beside, what_would_be_lost_beside};
 use crate::cleanup::leftovers::entry_at;
 use crate::cleanup::{MayGo, Stop, Unneeded};
 use crate::error::VcsError;
@@ -437,6 +437,7 @@ impl Services {
                 branch,
                 base_branch: None,
                 repositories: &repositories,
+                checkouts: &[],
                 cancel: &self.stopping,
             },
         );
@@ -512,7 +513,7 @@ impl Services {
         // it before anything goes.
         self.refuse_task_folder_in_use(cwd, &folder).await?;
         let real = real_location(Path::new(&folder.root)).await;
-        if let Some(reason) = program_to_wait_for(self.env.clock.as_ref(), &real).await {
+        if let Some(reason) = self.program_to_wait_for(&real).await {
             return Err(VcsError::Kept(reason));
         }
 
@@ -521,7 +522,7 @@ impl Services {
         if self
             .run_remove_command(cwd, &folder, commands, None)
             .await?
-            && let Some(reason) = program_to_wait_for(self.env.clock.as_ref(), &real).await
+            && let Some(reason) = self.program_to_wait_for(&real).await
         {
             return Err(VcsError::Kept(reason));
         }
@@ -721,6 +722,7 @@ impl Services {
                 branch: "",
                 base_branch: None,
                 repositories: &repositories,
+                checkouts: &[],
                 cancel: &never,
             },
         );
@@ -732,7 +734,7 @@ impl Services {
 
     /// Whether nothing that is nowhere else would go with the whole folder:
     /// every checkout by itself, and beside them only links.
-    async fn all_saved(&self, folder: &Folder) -> bool {
+    pub(super) async fn all_saved(&self, folder: &Folder) -> bool {
         let git = &self.workflow.git;
         let all = checkouts(folder);
         let mut real = Vec::new();

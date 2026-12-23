@@ -57,6 +57,12 @@ impl Play {
             Some("held") => Prompt::Held,
             _ => Prompt::Accepted,
         };
+        Self::begin_with(name, hazards, prompt).await
+    }
+
+    /// The scenario with another answer of the agent to the prompt.
+    pub async fn begin_with(name: &str, hazards: Hazards, prompt: Prompt) -> Self {
+        let scenario = scenario(name);
         let world = World::new(
             &seed(scenario),
             scenario["mode"].as_str(),
@@ -87,8 +93,12 @@ impl Play {
     }
 
     pub async fn steps(&mut self) {
+        self.steps_from(0).await;
+    }
+
+    pub async fn steps_from(&mut self, first: usize) {
         let steps = self.scenario["steps"].as_array().unwrap();
-        for (index, step) in steps.iter().enumerate() {
+        for (index, step) in steps.iter().enumerate().skip(first) {
             self.world.log(json!({ "step": index }));
             self.step(step).await;
             self.world.pass(0).await;
@@ -132,6 +142,13 @@ pub fn stop_of(name: &str) -> Vec<Value> {
     let steps = scenario["steps"].as_array().unwrap();
     let stop = steps.iter().find_map(|step| step["store"].as_array());
     stop.unwrap().clone()
+}
+
+/// What upstream did in this scenario from one of its steps on.
+pub fn log_from(name: &str, step: usize) -> Vec<Value> {
+    let log = scenario(name)["log"].as_array().unwrap();
+    let first = log.iter().position(|entry| entry["step"] == step);
+    log[first.unwrap()..].to_vec()
 }
 
 async fn compare(name: &str) {
