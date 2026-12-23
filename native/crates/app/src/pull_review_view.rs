@@ -1,6 +1,6 @@
 //! A row's quick actions (`PullRequestSpeedActions`) and the menu of forges beside the search.
 
-use rune::{El, Icon, col, el, icon, row, text};
+use rune::{Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Spinner;
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_review;
@@ -10,7 +10,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::{chevron, entry};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
-use crate::pulls_view::{dropdown, dropper};
+use crate::pulls_view::{ROW, dropdown, dropper};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -31,7 +31,9 @@ fn words(action: &str) -> (&'static str, &'static str, &'static Icon) {
 pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
     let key = one.key();
     let running = main.pull_review.running(&key);
-    if !main.pull_review.speed() && running.is_none() {
+    // A drag's rows keep their buttons, also when Shift is let go under it.
+    let swept = main.pull_swept(&key);
+    if !main.pull_review.speed() && running.is_none() && !swept {
         return None;
     }
     let offered = main.pull_review.offered(one);
@@ -52,7 +54,7 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
             .role("button")
             .focusable(true)
             .label(format!("{numbered} #{}", one.number))
-            .h(24.0)
+            .h(BUTTON)
             .px(8.0)
             .gap(5.0)
             .radius(7.0)
@@ -68,12 +70,14 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
         if running.is_some() {
             return button.aria_disabled(true);
         }
-        button
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
-                let now = app.time();
-                act(app, |main| main.quick_pull(&entry, action, now));
-            })
+        let button = button.hover_fill(look.hover);
+        if action == "close" {
+            return sweeps_from(look, button, swept, entry);
+        }
+        button.on_press(move |app: &mut App| {
+            let now = app.time();
+            act(app, |main| main.quick_pull(&entry, action, now));
+        })
     });
     Some(
         row()
@@ -85,6 +89,54 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
             .self_center()
             .children(buttons),
     )
+}
+
+/// How far the pointer goes before a press on "Close" is a drag (the web app's).
+const DRAG: f32 = 6.0;
+/// Further right than this the pointer has left the list.
+const OUTSIDE: f32 = 80.0;
+/// From a row's top to the top of its buttons.
+const ABOVE: f32 = (ROW - BUTTON) / 2.0;
+const BUTTON: f32 = 24.0;
+
+/// "Close", which also closes every row it is dragged over.
+fn sweeps_from(look: &Look, button: El, swept: bool, entry: Entry) -> El {
+    let button = if swept {
+        button.border(1.0, look.failed).a11y_selected(true)
+    } else {
+        button
+    };
+    let pressed = entry.clone();
+    button
+        .on_press(move |app: &mut App| {
+            let now = app.time();
+            act(app, |main| main.quick_pull(&pressed, "close", now));
+        })
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let now = app.time();
+            let key = entry.key();
+            let Some(main) = app.main_mut() else { return };
+            match drag.phase {
+                Phase::Down => {}
+                Phase::Move => {
+                    // Once it is a drag it stays one, also back over its own button.
+                    if drag.dx.hypot(drag.dy) > DRAG {
+                        drag.data = 1.0;
+                    }
+                    if drag.data > 0.0 {
+                        let from_top = ABOVE + drag.start_y + drag.dy;
+                        let below = (from_top / ROW).floor() as i64;
+                        let inside = drag.dx < OUTSIDE;
+                        main.sweep_pulls(&key, inside.then_some(below));
+                    }
+                }
+                Phase::Up => {
+                    if drag.data > 0.0 {
+                        main.end_pull_sweep(!drag.cancelled(), now);
+                    }
+                }
+            }
+        })
 }
 
 fn chosen_label(main: &Main) -> Option<String> {

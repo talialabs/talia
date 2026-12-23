@@ -1,11 +1,12 @@
-//! The list of pull requests: the pasted address, the key that copies, labels that fold and a
-//! read that failed.
+//! The list of pull requests: the pasted address, the key that copies, labels that fold, a read
+//! that failed, the menu of a row and the drag over "Close".
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::Value;
 use talia_native::app::{App, settings};
-use talia_native::pull_list_rest_scenes;
+use talia_native::{issues_scenes, pull_list_rest_scenes};
 
-use crate::pulls::{press, row, says as shown};
+use crate::pulls::{asked, press, row, says as shown};
 use crate::window::main_of;
 use crate::{enter, scene, settle};
 
@@ -97,4 +98,79 @@ fn a_list_at_its_longest_says_to_narrow_the_search() {
     }
     assert!(runtime.find("pull-more").is_none());
     assert!(shown(&runtime, "Narrow your search to find more"));
+}
+
+#[test]
+fn a_right_press_on_a_row_offers_its_link() {
+    let mut runtime = scene("pulls-quick");
+    let (x, y) = runtime.find(&row(44)).expect("the row");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    assert!(shown(&runtime, "Open on GitHub"));
+    press(&mut runtime, "pull-row-copy");
+    assert_eq!(
+        runtime.take_copy_request().map(|write| write.to_string()),
+        Some("https://github.com/Harbour/Lighthouse/pull/44".to_owned())
+    );
+    assert!(runtime.find("pull-row-copy").is_none());
+    assert!(main_of(&runtime).pulls.chosen().is_none());
+}
+
+/// Takes the pointer from the "Close" of one row by `(right, down)` and lets it go.
+fn drag_close(runtime: &mut Runtime<App>, number: u64, by: (f32, f32)) {
+    let key = close(number);
+    let (x, y) = runtime.find(&key).unwrap_or_else(|| panic!("no {key}"));
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x + by.0, y + by.1);
+    settle(runtime);
+    runtime.pointer_up(x + by.0, y + by.1);
+    settle(runtime);
+}
+
+fn close(number: u64) -> String {
+    format!("pull-quick:close:github.com:Harbour/Lighthouse#{number}")
+}
+
+/// Two rows that stand under one heading, the upper first.
+fn neighbours(runtime: &Runtime<App>) -> (u64, u64, f32) {
+    let groups = main_of(runtime).pulls.groups();
+    let group = groups.iter().find(|group| group.entries.len() > 1);
+    let group = group.expect("a heading with two rows");
+    let (upper, lower) = (group.entries[0].number, group.entries[1].number);
+    let height = |number| runtime.find(&row(number)).expect("a row").1;
+    (upper, lower, height(lower) - height(upper))
+}
+
+fn closed(runtime: &Runtime<App>) -> Vec<u64> {
+    let sent = asked(runtime, "pullRequests.runAction").into_iter();
+    sent.map(|sent| {
+        assert_eq!(sent["action"], "close");
+        sent["number"].as_u64().expect("a number")
+    })
+    .collect()
+}
+
+#[test]
+fn a_drag_over_close_closes_every_row_it_passed_once_and_says_so_once() {
+    let mut runtime = scene("pulls-quick");
+    let (upper, lower, apart) = neighbours(&runtime);
+    drag_close(&mut runtime, upper, (0.0, apart));
+    assert_eq!(closed(&runtime), [upper, lower]);
+    let main = runtime.state.main_mut().expect("main");
+    issues_scenes::answer(main, "pullRequests.runAction", Ok(Value::Null));
+    issues_scenes::answer(main, "pullRequests.runAction", Ok(Value::Null));
+    settle(&mut runtime);
+    let said = main_of(&runtime).notices_said();
+    let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["Closed 2 pull requests"]);
+    assert_eq!(closed(&runtime).len(), 2);
+}
+
+#[test]
+fn a_drag_that_leaves_the_list_closes_nothing() {
+    let mut runtime = scene("pulls-quick");
+    let (upper, _, apart) = neighbours(&runtime);
+    drag_close(&mut runtime, upper, (200.0, apart));
+    assert!(closed(&runtime).is_empty());
 }
