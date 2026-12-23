@@ -1,7 +1,10 @@
 //! The card's "Lineage": relatives, merging a fork back, disconnecting the agent's session.
 
+use rune::Runtime;
 use serde_json::json;
-use talia_native_client::Refusal;
+use talia_native::app::App;
+use talia_native::app::right::Surface;
+use talia_native_client::{Action, Refusal};
 
 use super::{answered, asked};
 use crate::window::{actions, main_of, toast, toasted};
@@ -92,4 +95,52 @@ fn a_relative_the_list_does_not_have_is_asked_for() {
         answered(&mut runtime, number, Ok(titles));
         assert_eq!(runtime.find("relative-put-away").is_none(), gone);
     }
+}
+
+#[test]
+fn a_thread_lists_its_subagents_and_stops_one_of_them() {
+    let mut runtime = scene("subagent-card");
+    let row = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements().into_iter();
+        { all }.find(|one| one.key.as_deref() == Some(key))
+    };
+    let previous = row(&runtime, "lineage-previous").expect("the earlier ones");
+    assert_eq!(previous.label.as_deref(), Some("3 previous agents"));
+    // Those at work are there; the earlier ones, and one that a subagent started, are not.
+    for (thread, shown) in [
+        ("oil", true),
+        ("wick", true),
+        ("lamp", false),
+        ("tank", false),
+    ] {
+        let key = format!("agent-open:thread:{thread}-thread");
+        assert_eq!(runtime.find(&key).is_some(), shown, "{thread}");
+    }
+
+    runtime.click("agent-stop:thread:oil-thread");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime);
+    assert_eq!(payload["type"], "subagent.stop");
+    assert_eq!(payload["threadId"], "t1");
+    assert_eq!(payload["runId"], "r1");
+    assert_eq!(payload["subagentId"], "oil");
+    // The server runs it in a thread of its own, which is stopped too.
+    let stopped = |one: &Action| matches!(one, Action::Stop { thread } if thread == "oil-thread");
+    assert!(actions(&runtime).iter().any(stopped));
+    // Until the server has answered, no other is stopped.
+    let other = "agent-stop:thread:wick-thread";
+    assert!(row(&runtime, other).expect("its Stop").disabled);
+    answered(&mut runtime, number, Ok(json!({"sequence": 3})));
+    assert!(!row(&runtime, other).expect("its Stop").disabled);
+
+    runtime.click("lineage-previous");
+    settle(&mut runtime);
+    for thread in ["lamp", "glass", "log"] {
+        let key = format!("agent-open:thread:{thread}-thread");
+        assert!(runtime.find(&key).is_some(), "{thread}");
+    }
+    runtime.click("agent-open:thread:wick-thread");
+    settle(&mut runtime);
+    let beside = Surface::Side("wick-thread".into());
+    assert_eq!(main_of(&runtime).surface(), Some(&beside));
 }
