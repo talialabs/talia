@@ -197,6 +197,10 @@ impl Worker {
                 self.watching(action);
                 Ok(())
             }
+            Action::Call { number, call } if call.is_posted() => {
+                self.post(number, call);
+                Ok(())
+            }
             Action::Call { number, call } => {
                 let origin = Origin::Called { number };
                 self.start(link, call.ready(), origin).await
