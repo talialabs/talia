@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
 
-use super::{dim, line, over, words};
+use super::{dim, line, mark, over, words};
 use crate::app::starts::pull::Dialog;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -27,15 +27,41 @@ fn open(reference: String) -> impl Fn(&mut App, &mut Tx) + 'static {
     }
 }
 
+/// The key of the line that checks out what is typed, where that is a request.
+pub(super) fn typed_key(main: &Main) -> Option<String> {
+    pull::reference(main.starts.search.text.trim()).map(|_| "checkout-pull".to_owned())
+}
+
+/// Takes the line of a request by its key; `false` where the key is of no request.
+pub(super) fn take(app: &mut App, line: &str, tx: &mut Tx) -> bool {
+    let Some(main) = app.main() else {
+        return false;
+    };
+    let reference = if line == "checkout-pull" {
+        pull::reference(main.starts.search.text.trim())
+    } else if let Some(number) = line.strip_prefix("pull:") {
+        let mut offered = main.offered_pulls().into_iter();
+        let one = offered.find(|one| one.number.to_string() == number);
+        one.map(|one| one.url.clone())
+    } else {
+        return false;
+    };
+    if let Some(reference) = reference {
+        open(reference)(app, tx);
+    }
+    true
+}
+
 /// "Checkout pull request", where what was typed in the search is one.
-pub(super) fn typed_line(look: &Look, main: &Main, root: &str) -> Option<El> {
+pub(super) fn typed_line(look: &Look, main: &Main, root: &str, lit: Option<&str>) -> Option<El> {
     let typed = main.starts.search.text.trim();
     let reference = pull::reference(typed)?;
     let (_, term) = presentation(main, root, typed);
     let name = format!("Checkout {}", term.long());
     let label = format!("{name} {reference}");
+    let checkout = line(look, "checkout-pull".into(), label, None);
     Some(
-        line(look, "checkout-pull".into(), label, None)
+        mark(checkout, look, lit == Some("checkout-pull"))
             .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
             .child(words(look, &name))
             .child(dim(look, &reference).max_w(140.0).truncate())
@@ -44,7 +70,7 @@ pub(super) fn typed_line(look: &Look, main: &Main, root: &str) -> Option<El> {
 }
 
 /// The heading and the rows of the project's open requests.
-pub(super) fn open_lines(look: &Look, main: &Main, root: &str) -> Vec<El> {
+pub(super) fn open_lines(look: &Look, main: &Main, root: &str, lit: Option<&str>) -> Vec<El> {
     let offered = main.offered_pulls();
     if offered.is_empty() {
         return Vec::new();
@@ -80,7 +106,9 @@ pub(super) fn open_lines(look: &Look, main: &Main, root: &str) -> Vec<El> {
                     );
                 }
             });
-        line(look, format!("pull:{}", one.number), name.clone(), None)
+        let key = format!("pull:{}", one.number);
+        let lit = lit == Some(key.as_str());
+        mark(line(look, key, name.clone(), None), look, lit)
             .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
             .child(words(look, &name))
             .child(button)

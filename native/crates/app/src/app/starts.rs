@@ -23,6 +23,8 @@ use super::threads::{Draft, Menu};
 pub struct State {
     /// What was typed over the open list of refs.
     pub search: TextEdit,
+    /// The line of that list the arrows stand on, by its key.
+    pub lit: Option<String>,
     /// The open list of refs.
     pub list: Option<List>,
     /// A ref is being checked out or made.
@@ -209,6 +211,7 @@ impl Main {
     pub(super) fn draft_menu_opened(&mut self) {
         self.starts.list = None;
         self.starts.search = TextEdit::default();
+        self.starts.lit = None;
         let Some(draft) = self.new_draft() else {
             return;
         };

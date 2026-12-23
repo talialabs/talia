@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
+use std::rc::Rc;
 
 use rune::{Color, El, Icon, PillStyle, Pixels, PointerPress, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
@@ -26,6 +27,21 @@ const CARD: &str = "link-card";
 
 /// The link's handlers and the chips of thread links, on a message's words.
 pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
+    wire_with(look, main, words, markdown, Rc::default(), |_, _, _| {})
+}
+
+/// [`wire`], with `chips` beside the links: by address, what `open` is given on a press.
+pub(crate) fn wire_with(
+    look: &Look,
+    main: &Main,
+    words: &str,
+    markdown: Markdown,
+    chips: Rc<BTreeMap<String, String>>,
+    open: fn(&mut App, &str, &mut Tx),
+) -> Markdown {
+    let mut own = DefaultHasher::new();
+    (&chips, look.kit.dark).hash(&mut own);
+    let own = own.finish();
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
     let named: Vec<&str> = origins.iter().map(String::as_str).collect();
@@ -39,12 +55,30 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         .filter(|link| main.thread_chip(link, None).1)
         .map(|link| link.thread.clone())
         .collect();
+    let (pressed, hovered, menued) = (chips.clone(), chips.clone(), chips.clone());
     let markdown = markdown
-        .on_link_tx(press)
-        .on_link_hover(hover)
-        .on_link_secondary(secondary);
+        .on_link_tx(
+            move |app: &mut App, url: &str, tx: &mut Tx| match pressed.get(url) {
+                Some(target) => open(app, target, tx),
+                None => press(app, url, tx),
+            },
+        )
+        .on_link_key(own)
+        // A chip has no card and no menu of a link.
+        .on_link_hover(move |app: &mut App, url: Option<&str>, rect, tx: &mut Tx| {
+            let link = url.filter(|url| !hovered.contains_key(*url));
+            hover(app, link, rect, tx);
+        })
+        .on_link_hover_key(own)
+        .on_link_secondary(move |app: &mut App, url: &str, at, tx: &mut Tx| {
+            if !menued.contains_key(url) {
+                secondary(app, url, at, tx);
+            }
+        })
+        .on_link_secondary_key(own);
     let markdown = code_paths(look, main, words, markdown);
-    if !words.contains("t3-thread:")
+    if chips.is_empty()
+        && !words.contains("t3-thread:")
         && !words.contains("/threads/")
         && !origins.iter().any(|origin| words.contains(origin))
     {
@@ -55,7 +89,7 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         .iter()
         .map(|(thread, project)| (*thread, icon::version(main, &project.id)))
         .collect();
-    (&origins, &gone, &drawn, look.kit.dark).hash(&mut key);
+    (&origins, &gone, &drawn, own).hash(&mut key);
     // The project's icon before the title, as the web app's chip has it.
     let marks: BTreeMap<String, Pixels> = projects
         .iter()
@@ -65,8 +99,12 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         })
         .collect();
     let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
+    let held = look.hover;
     markdown
         .link_pill(move |url| {
+            if chips.contains_key(url) {
+                return Some((PillStyle::new().bg(held).radius(4.0), None));
+            }
             let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
             let link = read::thread_link(url, &origins)?;
             let style = PillStyle::new()

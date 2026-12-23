@@ -323,7 +323,8 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
     let page = main.pull_key().unwrap_or_default();
     let may = main.pull_may_write();
     let replying = may && main.pull_replying() == Some(id.as_str());
-    let mut actions = row().gap(6.0).items_center();
+    // Keyed, so that its buttons stay the same ones when a reply comes in above them.
+    let mut actions = row().key("pull-thread-actions").gap(6.0).items_center();
     if may && pull_talk::can_reply(detail) {
         let toggled = id.clone();
         let words = if replying { "Cancel reply" } else { "Reply" };
