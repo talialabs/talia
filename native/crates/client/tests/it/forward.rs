@@ -83,6 +83,8 @@ async fn a_port_of_the_servers_machine_is_forwarded() {
     let mut client = client.expect("a thread");
 
     // With the tunnel off the port is listened on and nothing gets through.
+    let patch = json!({"patch": {"enablePreviewTunnel": false}});
+    call(&session, "server.updateSettings", &patch).await;
     forward(&client, 1, Forward::Unprobed(port));
     let Told::Listening(local) = told(&mut client, &mut woke, 1).await else {
         panic!("not listening");

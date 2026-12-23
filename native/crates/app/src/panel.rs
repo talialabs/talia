@@ -5,7 +5,6 @@
 use rune::{Color, El, Icon, Shadow, col, el, icon, row, text};
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
-use talia_native_client::wire::ContextUsage;
 
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -119,7 +118,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
         )
         .children(crate::workflows_view::in_thread::section(look, main, now))
         .children(limits::section(look, main, now))
-        .children(context.map(|context| filled(look, main, context)))
+        .children(context.map(|context| crate::details_card_view::context(look, main, context)))
         .children(crate::details_card_view::servers(look, main))
         .children(crate::forks_view::lineage(look, main))
         .children(crate::forks_view::side_chats(look, main))
@@ -202,53 +201,8 @@ fn changed(look: &Look, changes: &Changes) -> El {
         .child(count(format!("-{}", changes.deletions)).ml(7.0))
 }
 
-/// How long the bar of a full context is.
-const BAR: f32 = 76.0;
-
-/// How full the context is: a bar and a percentage, the number of tokens when the agent does not say
-/// how many fit, or that it has said nothing.
-fn filled(look: &Look, main: &Main, context: Option<ContextUsage>) -> El {
-    let share = context.and_then(|context| {
-        let max = context.max_tokens.filter(|max| *max > 0)?;
-        #[expect(clippy::cast_precision_loss, reason = "a share of a few pixels")]
-        let share = context.used_tokens as f32 / max as f32;
-        Some(share.min(1.0))
-    });
-    let words = match (share, context) {
-        (Some(share), _) => format!("{:.0}%", share * 100.0),
-        (None, Some(context)) => tokens(context.used_tokens),
-        (None, None) => "N/A".to_owned(),
-    };
-    let bar = share.map(|share| {
-        el().w(BAR)
-            .h(4.0)
-            .radius(2.0)
-            .fill(look.text.alpha(0.1))
-            .child(el().w(BAR * share).h(4.0).radius(2.0).fill(look.muted))
-    });
-    // The other rows' padding, and the card's inner one.
-    row()
-        .key("context")
-        .h(28.0)
-        .pl(12.0)
-        .pr(2.0)
-        .gap(10.0)
-        .items_center()
-        .label(format!("Context: {words}"))
-        .child(icon(&icons::GAUGE, 16.0).color(look.muted))
-        .child(
-            text("Context")
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .grow(1.0),
-        )
-        .children(bar)
-        .child(text(words).font(SMALL_MEDIUM).color(look.muted))
-        .child(compacts(look, main))
-}
-
 /// Compacts the context. While it cannot, it says why when the pointer rests on it.
-fn compacts(look: &Look, main: &Main) -> El {
+pub(crate) fn compacts(look: &Look, main: &Main) -> El {
     let reason = main.compact_unavailable();
     let words = reason.unwrap_or("Compact context");
     let ink = if reason.is_some() {
@@ -279,15 +233,6 @@ fn compacts(look: &Look, main: &Main) -> El {
                 main.compact();
             }
         })
-}
-
-/// `61234` as `61k`, `1000000` as `1m`.
-fn tokens(count: u64) -> String {
-    match count {
-        0..1_000 => count.to_string(),
-        1_000..1_000_000 => format!("{}k", count / 1_000),
-        _ => format!("{}m", count / 1_000_000),
-    }
 }
 
 /// The button at the window's top right that puts the card away and brings it back.

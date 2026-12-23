@@ -403,6 +403,17 @@ pub struct ContextUsage {
     pub used_tokens: u64,
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// The parts of it, for an agent that says them.
+    #[serde(default)]
+    pub input_tokens: Option<u64>,
+    #[serde(default)]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default)]
+    pub output_tokens: Option<u64>,
+    #[serde(default)]
+    pub reasoning_output_tokens: Option<u64>,
+    #[serde(default)]
+    pub breakdown: crate::details_card::Breakdown,
 }
 
 /// Something the agent waits for: an approval or an answer.

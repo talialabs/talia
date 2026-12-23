@@ -21,6 +21,8 @@ pub const WATCHES: u64 = 1 << 33;
 pub const PAGE: usize = 4;
 /// The title of the section, and how it is remembered closed.
 pub const SERVERS: &str = "Servers";
+/// Whether the context's parts are listed. The web app's key, kept as it keeps it: absent is closed.
+const BREAKDOWN: &str = "thread-details:collapsed:Context breakdown";
 
 /// A port that is forwarded, or about to be.
 #[derive(Debug)]
@@ -189,6 +191,20 @@ impl Main {
     pub fn toggle_section(&mut self, title: &str) {
         let closed = self.section_closed(title);
         self.keep_preference(&collapsed(title), Value::Bool(!closed));
+    }
+
+    #[must_use]
+    pub fn breakdown_shown(&self) -> bool {
+        self.device().value(BREAKDOWN) == Value::Bool(false)
+    }
+
+    pub fn toggle_breakdown(&mut self) {
+        let kept = if self.breakdown_shown() {
+            Value::Null
+        } else {
+            Value::Bool(false)
+        };
+        self.keep_preference(BREAKDOWN, kept);
     }
 
     /// Opens a server in the browser tab, or `outside` in the system's browser. What is returned is

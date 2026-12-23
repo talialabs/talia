@@ -1,8 +1,11 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: made-up data for its pictures.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, News};
 
 use crate::app::{App, Main, Server};
@@ -12,6 +15,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-servers", |app| servers(app, false)),
     ("details-servers-dark", |app| servers(app, true)),
     ("details-servers-forwarded", |app| forwarded(app, false)),
+    ("details-context", |app| context(app, false)),
+    ("details-context-dark", |app| context(app, true)),
 ];
 
 /// The number of the newest action that `wanted` knows.
@@ -100,5 +105,24 @@ pub fn forwarded(app: &mut App, dark: bool) {
     });
     if let Some(number) = asked {
         told(main, number, json!({"listening": 3001}));
+    }
+}
+
+/// A context whose parts the provider says, listed.
+pub fn context(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let kind = |kind: &str, tokens: u64| json!({"kind": kind, "tokens": tokens});
+    let usage = json!({"usedTokens": 61_400, "maxTokens": 200_000, "breakdown": [
+        kind("system_prompt", 3_200), kind("system_tools", 11_900), kind("t3_tools", 2_100),
+        kind("memory_files", 1_700), kind("messages", 42_500)]});
+    if let (Some(thread), Ok(usage)) = (
+        main.view.thread.as_mut(),
+        serde_json::from_value::<ContextUsage>(usage),
+    ) {
+        Arc::make_mut(thread).context = Some(usage);
+    }
+    if !main.breakdown_shown() {
+        main.toggle_breakdown();
     }
 }

@@ -3,10 +3,13 @@
 use rune::{Color, El, Icon, Mods, Shadow, Tx, col, el, icon, row, text};
 use rune_kit::Spinner;
 use talia_native_client::browser::LocalServer;
+use talia_native_client::details_card::{segments, tokens};
+use talia_native_client::wire::ContextUsage;
 
 use crate::app::details_card::{PAGE, SERVERS};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::diff_stat::grouped;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 
@@ -281,4 +284,137 @@ fn stop_button(look: &Look, main: &Main, pid: u32, port: u16, address: &str) -> 
                 main.stop_server(pid, port);
             }
         })
+}
+
+/// How long the bar of a full context is.
+const BAR: f32 = 76.0;
+
+/// How full the context is: a bar of what fills it and a percentage, the number of tokens when the
+/// agent does not say how many fit, or that it has said nothing. A press lists the parts.
+pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
+    let max = usage
+        .and_then(|usage| usage.max_tokens)
+        .filter(|max| *max > 0);
+    #[expect(clippy::cast_precision_loss, reason = "shares of a few pixels")]
+    let share = |part: u64, of: u64| (part as f32 / of as f32).min(1.0);
+    let used = usage
+        .zip(max)
+        .map(|(usage, max)| share(usage.used_tokens, max));
+    let words = match (used, usage) {
+        (Some(used), _) => format!("{:.0}%", used * 100.0),
+        (None, Some(usage)) => tokens(usage.used_tokens),
+        (None, None) => "N/A".to_owned(),
+    };
+    let label = match usage {
+        None => "Context: N/A. The provider has not reported context usage.".to_owned(),
+        Some(usage) => match max {
+            Some(max) => format!(
+                "Context: {} / {} tokens, {words} used",
+                tokens(usage.used_tokens),
+                tokens(max)
+            ),
+            None => format!("Context: {words} tokens used"),
+        },
+    };
+    let parts = usage.map(|usage| segments(&usage)).unwrap_or_default();
+    let shown = usage.is_some() && main.breakdown_shown();
+    let bar = max.map(|max| {
+        let mut left = BAR;
+        let pieces = parts.iter().enumerate().map(|(index, (name, count))| {
+            let width = (BAR * share(*count, max)).max(2.0).min(left);
+            left -= width;
+            el().w(width).h(4.0).fill(look.text.alpha(tone(name, index)))
+        });
+        row()
+            .w(BAR)
+            .h(4.0)
+            .clip_rounded(2.0)
+            .fill(look.text.alpha(0.1))
+            .children(pieces.collect::<Vec<_>>())
+    });
+    // The other rows' padding, and the card's inner one.
+    let mut head = row()
+        .key("context-parts")
+        .grow(1.0)
+        .h(28.0)
+        .pl(12.0)
+        .pr(6.0)
+        .gap(10.0)
+        .items_center()
+        .label(label)
+        .child(icon(&icons::GAUGE, 16.0).color(look.muted))
+        .child(
+            text("Context")
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .grow(1.0),
+        )
+        .children(bar)
+        .child(text(words).font(SMALL_MEDIUM).color(look.muted));
+    if usage.is_some() {
+        head = head
+            .role("button")
+            .focusable(true)
+            .expanded(shown)
+            .radius(7.0)
+            .hover_fill(look.hover)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_breakdown();
+                }
+            });
+    }
+    let list = usage.filter(|_| shown).map(|usage| {
+        let line = |name: &str, color: Color, value: String| {
+            row()
+                .h(20.0)
+                .gap(8.0)
+                .items_center()
+                .label(format!("{name}: {value}"))
+                .child(el().w(8.0).h(8.0).radius(2.0).fill(color))
+                .child(text(name).font(TINY).color(look.muted).grow(1.0))
+                .child(text(value).font(TINY.mono()).color(look.title))
+        };
+        let parts = parts.iter().enumerate().map(|(index, (name, count))| {
+            line(name, look.text.alpha(tone(name, index)), grouped(*count))
+        });
+        let (name, total) = match max {
+            Some(max) => (
+                "Used / max",
+                format!("{} / {}", grouped(usage.used_tokens), grouped(max)),
+            ),
+            None => ("Used", grouped(usage.used_tokens)),
+        };
+        col()
+            .key("context-breakdown")
+            .role("group")
+            .label("Context breakdown")
+            .pl(38.0)
+            .pr(10.0)
+            .pb(6.0)
+            .children(parts.collect::<Vec<_>>())
+            .child(line(name, Color::BLACK.alpha(0.0), total))
+    });
+    col()
+        .key("context")
+        .child(
+            row()
+                .pr(2.0)
+                .items_center()
+                .child(head)
+                .child(crate::panel::compacts(look, main)),
+        )
+        .children(list)
+}
+
+/// How strongly a part of the context is drawn: from strong to faint down the list.
+fn tone(name: &str, index: usize) -> f32 {
+    const BY_PLACE: [f32; 7] = [0.80, 0.64, 0.50, 0.40, 0.32, 0.26, 0.20];
+    match name {
+        "Cached input" | "Other context" | "Used context" => 0.80,
+        "New input" => 0.50,
+        "Output" => 0.32,
+        "Reasoning" => 0.20,
+        _ => BY_PLACE[index.min(BY_PLACE.len() - 1)],
+    }
 }

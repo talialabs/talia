@@ -806,6 +806,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),
+            ..ContextUsage::default()
         }),
         id: "t1".into(),
         items: items.into(),

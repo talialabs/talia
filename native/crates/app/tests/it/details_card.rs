@@ -77,6 +77,26 @@ fn has(runtime: &Runtime<App>, name: &str) -> bool {
 }
 
 #[test]
+fn the_contexts_parts_are_listed_and_put_away() {
+    let mut runtime = scene("details-context");
+    let head = "Context: 61k / 200k tokens, 31% used";
+    for wanted in [
+        head,
+        "Messages: 42,500",
+        "System tools: 11,900",
+        "talia tools: 2,100",
+        "Used / max: 61,400 / 200,000",
+    ] {
+        assert!(has(&runtime, wanted), "{wanted}: {:?}", names(&runtime));
+    }
+    press(&mut runtime, "context-parts");
+    assert!(has(&runtime, head));
+    assert!(!has(&runtime, "Messages: 42,500"), "{:?}", names(&runtime));
+    press(&mut runtime, "context-parts");
+    assert!(has(&runtime, "Messages: 42,500"), "{:?}", names(&runtime));
+}
+
+#[test]
 fn a_threads_servers_are_listed_and_one_is_stopped_once() {
     let mut runtime = scene("details-servers");
     for wanted in [
