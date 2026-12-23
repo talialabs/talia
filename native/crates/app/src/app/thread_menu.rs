@@ -2,7 +2,7 @@
 //! title, a new thread on its branch, the move to another project: the state, and what changes it.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rune::{PointerPress, TextEdit};
 use talia_native_client::Call;
@@ -13,6 +13,7 @@ use talia_native_client::threads::Mode;
 use talia_native_client::threads::Ref;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
+use talia_native_client::tidy::Tally;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Project;
 
@@ -78,6 +79,8 @@ pub enum Choice {
 struct Retitle {
     command: String,
     answered: bool,
+    /// Where it is one of several, what counts their ends.
+    together: Option<Arc<Mutex<Tally>>>,
 }
 
 impl Main {
@@ -215,7 +218,7 @@ impl Main {
             Item::ProjectSettings => {
                 let project = self.listed(thread).map(|row| row.project_id.clone());
                 if let Some(project) = project {
-                    self.edit_project(&project);
+                    self.set_up_project(&project);
                 }
                 return;
             }
@@ -294,9 +297,11 @@ impl Main {
         }
         let command = self.new_id("command");
         let payload = talia_native_client::threads::actions::regenerate_title(&command, thread);
+        let together = self.sending_batch(&row, RowAction::RegenerateTitle);
         let asked = Retitle {
             command: command.clone(),
             answered: false,
+            together: together.clone(),
         };
         self.thread_menu.retitles.insert(row.id.clone(), asked);
         let id = row.id.clone();
@@ -309,8 +314,8 @@ impl Main {
                 Ok(_) => asked.answered = true,
                 Err(refusal) => {
                     main.thread_menu.retitles.remove(&id);
-                    let title = RowAction::RegenerateTitle.failed();
-                    main.notify(Notice::error(title).text(refusal.text));
+                    let action = RowAction::RegenerateTitle;
+                    main.row_answered(together, &id, action, Some(refusal.text));
                 }
             }
         });
@@ -326,18 +331,27 @@ impl Main {
         self.thread_menu.retitles.retain(|thread, asked| {
             // A thread that is gone has nothing more to say.
             let Some(row) = shell.thread(thread) else {
+                if shell.loaded {
+                    let together = asked.together.take();
+                    said.extend(together.map(|told| (thread.clone(), Some(told), Title::Renamed)));
+                }
                 return !shell.loaded;
             };
             let outcome = row.menu.retitled.as_ref();
             match outcome.filter(|outcome| outcome.request == asked.command) {
                 Some(outcome) => {
-                    said.push(outcome.said());
+                    let together = asked.together.take();
+                    said.push((thread.clone(), together, outcome.said()));
                     false
                 }
                 None => true,
             }
         });
-        for title in said {
+        for (thread, together, title) in said {
+            if let Some(told) = together {
+                self.title_ended(&told, &thread, title);
+                continue;
+            }
             match title {
                 Title::Renamed => {}
                 Title::Kept => {
