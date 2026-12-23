@@ -121,7 +121,8 @@ fn toolbar(look: &Look, main: &Main) -> El {
     let open = Button::new("Open keybindings.json")
         .icon(&icons::FILE)
         .variant(ButtonVariant::Neutral)
-        .disabled(file.is_none())
+        // As in the web app: off where there is no editor to open it with.
+        .disabled(file.is_none() || main.preferred_editor().is_none())
         .on_press(move |app: &mut App| {
             if let Some(path) = &file {
                 act(app, |main| {
@@ -367,6 +368,8 @@ fn capture(look: &Look, edit: &Edit, command: &str) -> El {
         .items_center()
         .role("button")
         .focusable(true)
+        // While it records it is on: another press has nothing to add.
+        .checked(edit.recording)
         .label(format!("Keybinding for {command}: {words}"))
         .child(text(words).font(TINY).color(color).truncate())
         .on_press(|app: &mut App, tx: &mut Tx| {
