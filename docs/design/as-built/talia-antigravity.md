@@ -21,6 +21,10 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   that shows it (`talia-sign-ins`), `agy` is ended and the thread says to sign in. What it
   opens in `$BROWSER` may also be the sign-in of a tool, such as an MCP server or `gcloud`:
   only a link that `authorization.rs` takes for `agy`'s own ends it.
+- `profile_mcp.rs`: the MCP servers of the profile and its plugins, whose names are not
+  given again. The first prompt waits until `agy` has them, and a message sent meanwhile
+  waits behind it (`talia-acp`'s `opening.rs`). A release older than 1.5.1 is refused when
+  it greets, as in the provider list.
 - `records.rs`, `at_work.rs`: what `agy` writes about its subagents, and who of them still
   works, sleeps or was killed by it, and whether a reply of `agy` is still to come. A
   resumed session is not cancelled while a child works, a turn stays open while one does,
@@ -72,10 +76,6 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
 - The follower of a subagent's record is one for all its runs; a reply that a parked worker
   wrote between turns is read when it is seen to have ended.
-- A version that is too old is refused in the provider list and by a refresh of the
-  models, not when a session starts.
-- MCP servers of the profile and its plugins: their names are not given again
-  (`profile_mcp.rs`), but the first prompt does not wait for them.
 
 ## What is missing
 
