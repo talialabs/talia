@@ -1,0 +1,267 @@
+{
+ "setup": [
+  "touch ~/.hushlogin",
+  "git init -q -b main repo; cd repo; echo one > a.txt; git add -A; git commit -qm first"
+ ],
+ "steps": [
+  {
+   "project": "p",
+   "folder": "repo",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo run >> $ROOT/tries; echo begun; touch $ROOT/started; until [ -e $ROOT/go ]; do sleep 0.1; done; rm $ROOT/go; test -e $ROOT/ok",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "t1:",
+    "creationSource": "web",
+    "threadId": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "first"
+    },
+    "initialMessage": {
+     "messageId": "message-t1",
+     "text": "Hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "sh": "rm $ROOT/started"
+  },
+  {
+   "sh": "touch go"
+  },
+  {
+   "open": "t1",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t1"
+   }
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "events": "t1:"
+  },
+  {
+   "call": "orchestration.dispatchCommand",
+   "payload": {
+    "type": "prepared-run.retry",
+    "commandId": "retry-1:",
+    "threadId": "t1",
+    "runId": "run:thread:t1:ordinal:1"
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "sh": "rm $ROOT/started"
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "sh": "touch go"
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "events": "retry-1:"
+  },
+  {
+   "call": "orchestration.dispatchCommand",
+   "payload": {
+    "type": "prepared-run.retry",
+    "commandId": "retry-2:",
+    "threadId": "t1",
+    "runId": "run:thread:t1:ordinal:1"
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "sh": "rm $ROOT/started"
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "call": "worktreeSetup.cancel",
+   "payload": {
+    "threadId": "t1"
+   }
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "events": "retry-2:"
+  },
+  {
+   "call": "orchestration.dispatchCommand",
+   "payload": {
+    "type": "prepared-run.retry",
+    "commandId": "retry-3:",
+    "threadId": "t1",
+    "runId": "run:thread:t1:ordinal:1"
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "sh": "rm $ROOT/started"
+  },
+  {
+   "call": "orchestration.dispatchCommand",
+   "payload": {
+    "type": "run.interrupt",
+    "commandId": "stop:",
+    "threadId": "t1",
+    "runId": "run:thread:t1:ordinal:1"
+   }
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "events": "retry-3:"
+  },
+  {
+   "call": "orchestration.dispatchCommand",
+   "payload": {
+    "type": "prepared-run.retry",
+    "commandId": "retry-4:",
+    "threadId": "t1",
+    "runId": "run:thread:t1:ordinal:1"
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "sh": "rm $ROOT/started"
+  },
+  {
+   "call": "orchestration.dispatchCommand",
+   "payload": {
+    "type": "message.dispatch",
+    "commandId": "more:",
+    "createdBy": "user",
+    "creationSource": "web",
+    "threadId": "t1",
+    "messageId": "message-more",
+    "text": "More",
+    "attachments": [],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  },
+  {
+   "events": "more:"
+  },
+  {
+   "sh": "touch ok go"
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "events": "retry-4:"
+  },
+  {
+   "out": "wc -l < tries"
+  },
+  {
+   "out": "git -C repo worktree list | wc -l; git -C repo branch --format='%(refname:short)'"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "mine",
+    "path": null
+   },
+   "worktree": "$MINE"
+  },
+  {
+   "sh": "rm $ROOT/ok"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "t2:",
+    "creationSource": "web",
+    "threadId": "t2",
+    "projectId": "p",
+    "title": "t2",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "existing_worktree",
+     "worktreePath": "$MINE",
+     "branch": "mine"
+    },
+    "initialMessage": {
+     "messageId": "message-t2",
+     "text": "Hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "sh": "rm $ROOT/started"
+  },
+  {
+   "open": "t2",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t2"
+   }
+  },
+  {
+   "settle": "t2"
+  },
+  {
+   "sh": "touch go"
+  },
+  {
+   "events": "t2:"
+  }
+ ]
+}

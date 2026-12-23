@@ -207,6 +207,8 @@ pub struct ThreadRow {
     order: Millis,
     /// Where the user put it among the active ones, as the server has it.
     pub(crate) active_key: Option<String>,
+    /// When the server last wrote that place.
+    active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
@@ -272,6 +274,7 @@ impl ThreadRow {
             pin_key: None,
             order: at,
             active_key: None,
+            active_at: None,
             active_sort: order::implied(at),
             made_sort: order::implied(at),
         }
@@ -314,7 +317,7 @@ impl ThreadRow {
     pub fn snoozed(mut self, until: Millis) -> Self {
         self.snooze = Some(Snooze {
             until,
-            written: String::new(),
+            written: crate::usage::iso(until),
             awake: (self.section, self.order),
         });
         self.section = Section::Snoozed;
@@ -603,11 +606,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .active_order_key
         .clone()
         .filter(|key| !key.is_empty());
-    let active_sort = order::sort_key(
-        active_key.as_deref(),
-        optional(thread.active_order_at.as_ref()),
-        returned,
-    );
+    let active_at = optional(thread.active_order_at.as_ref());
+    let active_sort = order::sort_key(active_key.as_deref(), active_at, returned);
     let made = created
         .max(optional(thread.unsettled_at.as_ref()))
         .unwrap_or_default();
@@ -724,6 +724,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
         active_key,
+        active_at,
         active_sort,
         made_sort,
         snooze,
