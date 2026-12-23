@@ -115,12 +115,12 @@ esac
     )
 }
 
-fn listing(fake: &Fake) -> anyhow::Result<Listing> {
+fn listing(fake: &Fake) -> anyhow::Result<Arc<Listing>> {
     listing_of(fake, &format!("https://{HOST}/acme/app.git"))
 }
 
 /// The listing of one project, whose remote is `remote_url`.
-fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Listing> {
+fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Arc<Listing>> {
     let home = fake.dir.path();
     let project = serde_json::from_value(json!({
         "id": "app",
@@ -152,7 +152,7 @@ fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Listing> {
         Want::ready(shells),
         Arc::new(SystemClock::new()),
     );
-    Ok(listing.with_forgejo(env))
+    Ok(Arc::new(listing.with_forgejo(env)))
 }
 
 /// What differs from one run to the next, and what talia does not build yet.
@@ -208,6 +208,11 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
             "diff" => listing.diff(input).await,
+            "summary" => {
+                let read = listing.linked_summary(input).await.unwrap();
+                read.map_err(|error| error.wire())
+            }
+
             "labelCandidates" => listing.choices(method, input).await,
             _ => listing.act(method, input).await.map(|_| Value::Null),
         };
@@ -215,6 +220,11 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
+        if method == "summary" {
+            // What a link keeps of it, which is all that is read.
+            crate::sync::same_summary(&said, &case["answer"]);
+            continue;
+        }
         if method == "detail" && said.get("ok").is_some() {
             // Labels are all talia writes there.
             let (ours, theirs) = (&said["ok"], &case["answer"]["ok"]);

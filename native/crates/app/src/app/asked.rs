@@ -22,7 +22,8 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let thread = { self.side_asking(request) }.or_else(|| self.thread_id().map(str::to_owned));
+        let Some(thread) = thread else {
             return;
         };
         let card = self.cards.entry(request.to_owned()).or_default();
@@ -59,7 +60,7 @@ impl Main {
         for item in files {
             // A row of the change that is open keeps what it has.
             if open || !self.open.contains(&item) {
-                self.act(Action::Details { item, open });
+                self.act_details(item, open);
             }
         }
         self.refold();
@@ -109,7 +110,8 @@ impl Main {
     }
 
     pub(super) fn ask_mut(&mut self) -> Option<&mut Ask> {
-        self.asks.get_mut(&self.asking.as_ref()?.request)
+        let request = &self.asking.as_ref()?.request.clone();
+        self.asks.get_mut(request)
     }
 
     /// The field shows what was typed for the current question.

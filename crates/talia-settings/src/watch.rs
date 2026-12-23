@@ -2,7 +2,8 @@
 //! (upstream's `startWatcher`s). Upstream watches the directory and waits
 //! 100 ms for a burst of events to end; talia has no file watcher among its
 //! dependencies, so one task looks at both files every two seconds, and reads
-//! one once it has stopped changing for 100 ms.
+//! one once it has stopped changing for 100 ms. After a write of the server's
+//! own it looks at once.
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -84,7 +85,12 @@ pub(crate) async fn watch(
 ) {
     let look = async {
         loop {
-            tokio::time::sleep(EVERY).await;
+            // Upstream hears of the server's own writes as of all others, and
+            // reading them again marks the projects' settings as folded.
+            tokio::select! {
+                () = tokio::time::sleep(EVERY) => {}
+                () = settings.wrote.notified() => {}
+            }
             if keybindings_file.changed(keybindings.path()).await {
                 let changed = keybindings.clone();
                 if let Err(error) = tokio::task::spawn_blocking(move || changed.revalidate()).await

@@ -19,8 +19,9 @@ use crate::rpc::Source;
 pub const UPDATE: &str = "server.updateProvider";
 const ANTIGRAVITY: &str = "antigravity";
 const CODEX: &str = "codex";
+const MUSE: &str = "muse";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 6] = [CLAUDE, CODEX, "opencode", "fx", "pi", ANTIGRAVITY];
+const UPDATABLE: [&str; 7] = [CLAUDE, CODEX, "opencode", "fx", "pi", ANTIGRAVITY, MUSE];
 
 /// The server's downloads as `talia-maintenance` asks for them.
 pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);
@@ -94,10 +95,17 @@ pub(crate) fn program(
     // An agent's own updater is run in the server's environment.
     let mut server = host.env.clone();
     talia_prims::app_image::strip(&mut server);
+    // `makeMuseEnvironment`: an inherited key is dropped, and Muse does not
+    // update itself but when it is told to.
+    let mut own = host.env.clone();
+    if instance.driver() == MUSE {
+        own.retain(|name, _| !name.eq_ignore_ascii_case("META_API_KEY"));
+        own.insert("MUSE_NO_AUTO_UPDATE".into(), "1".into());
+    }
     Some(Program {
         driver: instance.driver().to_owned(),
         binary,
-        env: agent_env(&host.env, &[], &variables, &home),
+        env: agent_env(&own, &[], &variables, &home),
         server,
         home,
         version,

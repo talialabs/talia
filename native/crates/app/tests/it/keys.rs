@@ -246,8 +246,11 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
     let told = Rc::new(RefCell::new(Vec::new()));
     let hears = told.clone();
     runtime.state.menu_bar = Some(Box::new(move |paired| hears.borrow_mut().push(paired)));
+    // Only what is the window's own works then.
+    let window = ["Actual Size", "Zoom In", "Zoom Out", "Toggle Full Screen"];
     for item in menu::items(false) {
-        assert!(!item.is_enabled(), "{}", item.title());
+        let title = item.title();
+        assert_eq!(item.is_enabled(), window.contains(&title), "{title}");
     }
     // A session that was kept: the app begins with its server, though it does not answer.
     store
@@ -259,6 +262,6 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
         })
         .expect("kept");
     runtime.update(|app, _| app.resume());
-    runtime.update(|app, _| app.pair_again());
+    runtime.update(|app, _| app.add_machine());
     assert_eq!(*told.borrow(), [true, false]);
 }

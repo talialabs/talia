@@ -1,7 +1,8 @@
 //! Made-up usage for pictures and tests of the usage page.
 
 use serde_json::{Value, json};
-use talia_native_client::usage::SUMMARY;
+use talia_native_client::attached::{File, Source};
+use talia_native_client::usage::{Provider, SUMMARY, iso};
 use talia_native_client::{Action, Event};
 
 use crate::app::usage::{Breakdown, Metric};
@@ -84,6 +85,38 @@ pub fn answer(main: &mut Main, summary: Value) {
     }
 }
 
+/// Answers what the page asked about this session: it may say what the agents may read.
+pub fn session(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Own(_),
+            ..
+        } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let session = json!({"authenticated": true, "auth": {},
+            "scopes": ["providers:manage"], "permissions": ["providers:manage"]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
+/// The details of one model, open.
+pub fn model(app: &mut App, dark: bool) {
+    page(app, dark, Metric::Cost, Breakdown::Model);
+    if let Some(main) = app.main_mut() {
+        main.pick_usage_model(Provider::Claude, "claude-opus-5-5");
+    }
+}
+
 /// The usage page, filled.
 pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
     settings_scenes::limits(app, dark, 46);
@@ -95,15 +128,78 @@ pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
     }
 }
 
+fn window(id: &str, kind: &str, label: &str, used: u8, minutes: i64, length: u32) -> Value {
+    json!({"id": id, "kind": kind, "label": label, "usedPercent": used,
+        "resetsAt": iso(NOW + minutes * 60_000), "windowDurationMins": length})
+}
+
+fn login(instance: &str, driver: &str, name: &str, plan: &str, windows: &Value) -> Value {
+    json!({"instanceId": instance, "driver": driver, "displayName": name, "enabled": true,
+        "installed": true, "status": "ready", "models": [{"slug": "m", "name": "M"}],
+        "auth": {"status": "authenticated", "email": format!("{instance}@example.com"),
+            "label": plan},
+        "usageLimits": {"checkedAt": iso(NOW - 60_000), "windows": windows,
+            "resetCredits": {"availableCount": u8::from(instance == "codex")}}})
+}
+
+/// Two logins of Claude, pooled, and one of Codex.
+#[must_use]
+pub fn providers() -> Value {
+    let session = |used, minutes| window("five_hour", "session", "Session", used, minutes, 300);
+    let week = |used, minutes| window("seven_day", "weekly", "Weekly", used, minutes, 10_080);
+    json!([
+        login(
+            "claudeAgent",
+            "claudeAgent",
+            "Work",
+            "Max",
+            &json!([session(62, 132), week(41, 4_100)])
+        ),
+        login(
+            "claude_spare",
+            "claudeAgent",
+            "Spare",
+            "Pro",
+            &json!([session(8, 251), week(77, 1_730)])
+        ),
+        login(
+            "codex",
+            "codex",
+            "Codex",
+            "ChatGPT Plus Subscription",
+            &json!([
+                window("primary", "session", "Session", 23, 96, 300),
+                window("secondary", "weekly", "Weekly", 88, 6_300, 10_080),
+            ])
+        ),
+    ])
+}
+
+/// The limits tab, filled.
+pub fn limits(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.configured(&json!({"type": "providerStatuses",
+            "payload": {"providers": providers()}}));
+        main.open_usage(NOW);
+        session(main);
+        answer(main, summary());
+    }
+}
+
 /// Before the server may read an agent's files.
 pub fn access(app: &mut App, dark: bool) {
     settings_scenes::limits(app, dark, 46);
     if let Some(main) = app.main_mut() {
         main.open_usage(NOW);
+        session(main);
         let mut asked = summary();
         asked["accessRequests"] = json!([
             {"instanceId": "claudeAgent", "driver": "claudeAgent", "provider": "claude", "paths": []},
             {"instanceId": "codex", "driver": "codex", "provider": "codex", "paths": []},
+            // Of no provider the configuration lists: asked about only once it does.
+            {"instanceId": "claude_spare", "driver": "claudeAgent", "provider": "claude",
+                "paths": []},
         ]);
         answer(main, asked);
     }

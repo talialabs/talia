@@ -1,6 +1,6 @@
 //! What this crate adds to the server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -8,13 +8,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::Method;
+use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
-    EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink,
-    ServerOptions, Streaming, Unary, Want,
+    EnvironmentCapabilities, Feature, LoginPath, Need, Phase, Registry, Rescan, RpcError,
+    RpcRequest, RpcSink, ServerOptions, Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
 use talia_contracts::RepositoryIdentity;
@@ -33,34 +34,41 @@ use talia_contracts_rpc::{
     SourceControlPublishRepositoryInput, SourceControlSignInInput, SourceControlStarredInput,
 };
 use talia_git::{GitDriver, GitSettings};
+use talia_prims::feature_flags;
+use talia_provider::Secret;
 use talia_shell::ProjectShells;
 use talia_store::Store;
 use talia_vcs::GitActionHost;
+use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::guides::{self, Guides};
+use crate::kept::Kept;
+use crate::link_subjects::LinkReader;
 use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
-    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
-    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
-    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, ReviewGuideModel,
-    SettingsReader, SettlementPullRequests, SignInStore, cause,
+    EventSink, ForgeEnvironment, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer,
+    HostMediaRequest, HostMediaUrl, LinkSubject, LinkSubjects, NamedPullRequest, OpenPullRequest,
+    OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout,
+    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
+    Reads, RepositoryCloner, ReviewGuideModel, SecretReader, SettingsReader,
+    SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
+use crate::agent_env::AgentLogins;
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
-    detached, web_address,
+    decoded_settings, detached, web_address,
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
@@ -68,6 +76,7 @@ use crate::media::{self, Fetcher};
 use crate::settlement::Settlement;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Summaries};
+use crate::sync::{self, Notices, ProjectReads, SyncHost, Syncer};
 use crate::watch::{self, Fingerprint, WatchHost, Watcher};
 
 /// The server's client for GitHub, which what else asks GitHub goes through,
@@ -88,8 +97,12 @@ impl WatchHost for Shared {
         self.0.listing.fresh_detail(reference).await
     }
 
-    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
-        self.0.listing.fresh_activity(reference).await
+    async fn activity(
+        &self,
+        reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_conversation(reference, after).await
     }
 
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {
@@ -101,14 +114,83 @@ impl WatchHost for Shared {
         self.0.listing.watch_fingerprint(reference).await
     }
 
+    async fn checks(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_checks(reference).await
+    }
+
+    async fn moved(&self, reference: &Value) {
+        self.0.listing.invalidate();
+        let scope = self.0.listing.scope_of_reference(reference).await;
+        self.refresh(Some(scope), "invalidate");
+    }
+
+    async fn changes(&self, reference: &Value, changed: mpsc::Sender<()>, stop: CancellationToken) {
+        let listing = &self.0.listing;
+        // Only GitHub tells of changes.
+        if listing.on_gitlab(reference).await.is_some()
+            || listing.on_forgejo(reference).await.is_some()
+        {
+            return;
+        }
+        let Ok(repository) = listing.addressed(reference).await else {
+            return;
+        };
+        let number = reference["number"].as_u64().unwrap_or_default();
+        self.0
+            .github
+            .follow_pull_request(&repository.host, &repository.name, number, changed, stop)
+            .await;
+    }
+
     async fn invalidate(&self, reference: &Value) {
         let named = serde_json::from_value::<PullRequestRef>(reference.clone()).ok();
         self.0.summaries.invalidate(named.as_ref());
-        self.0.listing.forget_detail(reference).await;
+        self.0.listing.forget_named(reference).await;
+    }
+}
+
+#[async_trait]
+impl SyncHost for Shared {
+    fn sweeping(&self) {
+        self.0.summaries.sweeping();
+    }
+
+    async fn summary(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.linked().summary(reference).await
+    }
+
+    async fn stack(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.linked().stack(reference).await
+    }
+
+    async fn invalidate(&self, reference: &Value) {
+        WatchHost::invalidate(self, reference).await;
+    }
+
+    async fn batches(&self, reference: &Value) -> bool {
+        self.linked().batches(reference).await
     }
 }
 
 impl Shared {
+    fn linked(&self) -> ProjectReads<'_> {
+        ProjectReads {
+            summaries: &self.0.summaries,
+            listing: &self.0.listing,
+            github: &self.0.github,
+        }
+    }
+
+    /// The sync reads the pull request `input` names at once.
+    async fn sync(&self, input: &Value) {
+        let host = match input["host"].is_string() {
+            true => None,
+            false => self.0.listing.addressed(input).await.ok(),
+        };
+        let host = host.map(|repository| repository.host);
+        self.0.notices.request_reference(input, host.as_deref());
+    }
+
     /// `{projectId}` of the project that is a checkout of `{host,
     /// repository}`, the `preferred` one first.
     async fn guide_project(&self, input: &Value) -> Value {
@@ -191,14 +273,24 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
                 ))
             });
             let watcher = Arc::clone(watcher);
+            tokio::spawn(check_watched(
+                Arc::clone(&watcher),
+                env.clone(),
+                stopping.clone(),
+            ));
             tokio::spawn(async move {
+                let mut feeds = watch::Feeds::default();
                 loop {
                     let pause = env
                         .clock
                         .sleep(Duration::from_millis(watch::watcher::SWEEP_MS));
+                    let sweep = async {
+                        watcher.sweep().await;
+                        watcher.follow(&mut feeds, &stopping).await;
+                    };
                     tokio::select! {
                         () = stopping.cancelled() => break,
-                        () = watcher.sweep() => {}
+                        () = sweep => {}
                     }
                     tokio::select! {
                         () = stopping.cancelled() => break,
@@ -211,8 +303,67 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// Starts reading linked pull requests: at once, then a minute after each
+/// sweep, until the server stops.
+fn sync_pull_requests(app: &mut Registry, services: &Shared) {
+    let syncer = Arc::new(OnceLock::new());
+    app.reactor(Arc::new(sync::Follow(Arc::clone(&syncer))));
+    let services = services.clone();
+    let store = app.needs::<Store>();
+    let env = app.needs::<Env>();
+    let dispatcher = app.wants::<dyn Dispatcher>();
+    app.on_start(Phase::Background, move |stopping| {
+        let (services, store, env) = (services.clone(), store.clone(), env.clone());
+        let (syncer, dispatcher) = (Arc::clone(&syncer), dispatcher.clone());
+        async move {
+            let Some(dispatcher) = dispatcher.get() else {
+                return Ok(());
+            };
+            let env = Env::clone(env.get());
+            let made = Arc::new(Syncer::new(
+                Arc::new(services.clone()),
+                Arc::new(sync::StoreThreads(store.get().as_ref().clone())),
+                Arc::clone(dispatcher),
+                env.clone(),
+                stopping.clone(),
+            ));
+            let syncer = Arc::clone(syncer.get_or_init(|| made));
+            services.0.notices.tell(&syncer);
+            tokio::spawn(async move {
+                let pause = Duration::from_millis(sync::SWEEP_MS);
+                let sweeps = async {
+                    loop {
+                        syncer.sweep().await;
+                        env.clock.sleep(pause).await;
+                    }
+                };
+                stopping.run_until_cancelled(sweeps).await;
+            });
+            Ok(())
+        }
+    });
+}
+
+/// Reads the checks last seen running, between the sweeps.
+async fn check_watched(watcher: Arc<Watcher>, env: Env, stopping: CancellationToken) {
+    loop {
+        let pause = env
+            .clock
+            .sleep(Duration::from_millis(watch::watcher::CHECKS_MS));
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = pause => {}
+        }
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = watcher.checks() => {}
+        }
+    }
+}
+
 /// What the parts work with, once per server.
 struct Services {
+    agent: AgentLogins,
     github: GitHub,
     branches: Arc<BranchLookup>,
     summaries: Arc<Summaries>,
@@ -221,12 +372,20 @@ struct Services {
     settlement: Settlement,
     repositories: Repositories,
     sign_in: Arc<SignIn>,
-    listing: Listing,
+    listing: Arc<Listing>,
     live: Arc<Live>,
     media: Arc<Fetcher>,
     settings: Arc<dyn SettingsReader>,
     guides: Arc<Guides>,
     shells: Want<dyn ProjectShells>,
+    notices: Arc<Notices>,
+    links: LinkReader,
+}
+
+/// `input` as one that wants no earlier answer.
+fn strict(mut input: Value) -> Value {
+    input["allowStale"] = Value::Bool(false);
+    input
 }
 
 /// Made at its first use: features get their services only after all have
@@ -289,8 +448,11 @@ impl Shared {
         self.changed(&input, "mutation").await;
         let root = done.map_err(RpcError::Fail)?;
         self.0.branches.forget(&root);
-        if method == "runAction" && input["action"] == "merge" {
-            self.0.settlement.confirm_merge(&input).await;
+        if method == "runAction" {
+            if input["action"] == "merge" {
+                self.0.settlement.confirm_merge(&input).await;
+            }
+            self.sync(&input).await;
         }
         // `runAction` may answer with a summary; without one the client reads again.
         Ok(Value::Null)
@@ -324,9 +486,16 @@ impl Shared {
             return Ok(Value::Null);
         }
         self.0.summaries.invalidate(reference.as_ref());
-        self.0.listing.invalidate();
+        match &named {
+            // One pull request's answers, and no other's.
+            Some(named) => self.0.listing.forget_named(named).await,
+            None => self.0.listing.invalidate(),
+        }
         let scope = match named {
-            Some(named) => Some(self.0.listing.scope_of_reference(&named).await),
+            Some(named) => {
+                self.sync(&named).await;
+                Some(self.0.listing.scope_of_reference(&named).await)
+            }
             None => None,
         };
         self.refresh(scope, "invalidate");
@@ -347,6 +516,8 @@ impl Shared {
         let key = ref_key("reported", &repository, number);
         if self.0.live.reported(key, state, input.is_draft.flatten()) {
             self.0.summaries.invalidate(Some(&input.reference));
+            let notices = &self.0.notices;
+            notices.request_reference(&named, Some(&repository.host));
             if state == "merged" {
                 let mut merged = named;
                 merged["repository"] = json!(repository.name);
@@ -431,16 +602,32 @@ impl Reactor for Follow {
 }
 
 /// The settings as the client reads them: the login Settings choose per host.
-struct Hosts(Arc<dyn SettingsReader>);
+struct Hosts(Arc<dyn SettingsReader>, Want<dyn SecretReader>);
 
-impl HostSettings for Hosts {
-    fn github(&self) -> (Value, Value) {
+impl Hosts {
+    /// The saved entry of `host` and the secret providers.
+    fn of(&self, host: &str) -> (Value, Value) {
         let settings = self.0.current();
-        let github = settings.source_control_hosts.get("github");
+        let saved = settings.source_control_hosts.get(host);
         (
-            serde_json::to_value(github).unwrap_or_default(),
+            serde_json::to_value(saved).unwrap_or_default(),
             serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
         )
+    }
+}
+
+impl HostSettings for Hosts {
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        self.1.get().cloned()
+    }
+
+    fn github(&self) -> (Value, Value) {
+        let (saved, providers) = self.of("github");
+        (decoded_settings(&saved), providers)
+    }
+
+    fn bitbucket(&self) -> (Value, Value) {
+        self.of("bitbucket")
     }
 }
 
@@ -450,6 +637,7 @@ struct Needs {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    secrets: Want<dyn SecretReader>,
     projects: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
     sign_ins: Want<dyn SignInStore>,
@@ -465,7 +653,8 @@ impl Needs {
         let env = self.env.get();
         let options = self.options.get();
         let base = options.base_dir.clone();
-        let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
+        let hosts = Hosts(Arc::clone(self.settings.get()), self.secrets);
+        let settings: Arc<dyn HostSettings> = Arc::new(hosts);
         let mut github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
@@ -497,7 +686,7 @@ impl Needs {
         let forge_env = self.environment.clone();
         let discovery = Discovery::new(
             github.clone(),
-            settings,
+            Arc::clone(&settings),
             self.environment.clone(),
             options.cwd.clone(),
             Arc::clone(&env.clock),
@@ -529,17 +718,25 @@ impl Needs {
             default_host,
         )
         .with_clock(Arc::clone(&env.clock))
-        .with_gitlab(variables.clone());
+        .with_gitlab(variables.clone())
+        .with_hosts(variables.clone(), Arc::clone(&settings));
         let sign_in = Arc::new(SignIn::new(github.clone()));
         let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
-        let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
-        let summaries = Arc::new(Summaries::new(
-            git.clone(),
+        let links = LinkReader::new(
             github.clone(),
-            self.projects,
-            clock,
-        ));
+            variables.clone(),
+            git.clone(),
+            Arc::clone(&env.clock),
+        );
+        let notices = Arc::new(Notices::default());
+        let branches = BranchLookup::new(git.clone(), github.clone(), variables);
+        let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
+        // Upstream keeps them in `caches/pull-requests` of the state.
+        let kept = options.base_dir.join("caches").join("pull-requests");
+        let kept = Arc::new(Kept::new(kept, Arc::clone(&env.clock)));
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let summaries = Arc::new(summaries.with_kept(Arc::clone(&kept)));
         let listing = Listing::new(
             github.clone(),
             git.clone(),
@@ -548,9 +745,12 @@ impl Needs {
         )
         .with_forgejo(glab_env.clone())
         .with_gitlab(glab_env)
-        .with_sign_in(Arc::clone(&sign_in));
+        .with_sign_in(Arc::clone(&sign_in))
+        .with_notices(Arc::clone(&notices))
+        .with_kept(kept);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
+        let agent = AgentLogins::new(git.clone(), github.clone());
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -558,6 +758,7 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         Services {
+            agent,
             github,
             branches,
             claims,
@@ -566,12 +767,14 @@ impl Needs {
             settlement,
             repositories,
             sign_in,
-            listing,
+            listing: Arc::new(listing),
             live,
             media,
             settings: Arc::clone(self.settings.get()),
             guides,
             shells: self.shells,
+            notices,
+            links,
         }
     }
 }
@@ -592,6 +795,25 @@ impl HostMedia for Shared {
             request.repository = ours.map(str::to_owned);
         }
         self.0.media.fetch(&request).await
+    }
+}
+
+/// A checkout whose forge is not GitHub, or cannot be told, adds nothing
+/// (`AgentSourceControlEnvironment.forCheckout`).
+#[async_trait]
+impl ForgeEnvironment for Shared {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret> {
+        let Some(shells) = self.0.shells.get() else {
+            return BTreeMap::new();
+        };
+        let identity = shells.identity(cwd).await;
+        let provider = identity.and_then(|identity| identity.provider);
+        if provider.is_none_or(|provider| provider.as_str() != "github") {
+            return BTreeMap::new();
+        }
+        let token = self.0.agent.token_for(Path::new(cwd)).await;
+        let variable = token.map(|token| ("GH_TOKEN".to_owned(), token));
+        variable.into_iter().collect()
     }
 }
 
@@ -787,6 +1009,17 @@ impl PullRequestCheckout for Shared {
 }
 
 #[async_trait]
+impl LinkSubjects for Shared {
+    fn reads(&self, url: &str) -> bool {
+        self.0.links.reads(url)
+    }
+
+    async fn subject(&self, cwd: &str, url: &str) -> Option<LinkSubject> {
+        self.0.links.subject(cwd, url).await
+    }
+}
+
+#[async_trait]
 impl PullRequestActions for Shared {
     async fn pull_requests(&self, method: &str, input: Value) -> Result<Value, Value> {
         let listing = &self.0.listing;
@@ -799,8 +1032,14 @@ impl PullRequestActions for Shared {
                 let host = Arc::new(self.clone());
                 self.0.guides.generate(host, &input).await
             }
+            // For the agents' tools: an agent links again what it wants read.
+            "requestSync" => {
+                self.sync(&input).await;
+                Ok(Value::Null)
+            }
             "list" => listing.list(&input).await,
-            "detail" => listing.detail(&input).await,
+            // The agents' tools decide by it, so never an earlier answer.
+            "detail" => listing.detail(&strict(input)).await,
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
@@ -815,14 +1054,14 @@ impl PullRequestActions for Shared {
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
             "checkLogs" => {
-                let detail = listing.detail(&input).await?;
+                let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
             }
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let detail = listing.detail(&input).await?;
+                let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 let done = listing
                     .rerun_checks(&input, checks.unwrap_or_default())
@@ -861,13 +1100,9 @@ fn operation_failed(operation: &str, detail: &str) -> Value {
     json!({ "_tag": "PullRequestOperationError", "operation": operation, "detail": detail })
 }
 
-/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list.
+/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list; none when the list is invalid.
 fn app_client_id(flags: Option<&str>) -> Option<String> {
-    let entry = flags?.split(',').rev().find_map(|entry| {
-        let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
-        (name.trim() == "github_app_client_id").then(|| value.trim().to_owned())
-    })?;
-    (!entry.is_empty()).then_some(entry)
+    feature_flags::parse(flags).ok()?.github_app_client_id
 }
 
 /// The pull request of each branch a status is shown for.
@@ -937,9 +1172,17 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         },
     );
     let shared = services.clone();
+    let login = app.wants::<dyn LoginPath>();
     app.unary("server.discoverSourceControl", move |_: RpcRequest| {
-        let shared = shared.clone();
-        async move { Ok(shared.0.discovery.discover().await) }
+        let (shared, login) = (shared.clone(), login.clone());
+        async move {
+            // A tool installed since the start resolves here and in every
+            // later spawn (`SourceControlDiscovery.ts`).
+            if let Some(login) = login.get() {
+                login.reread(Rescan::SourceControl).await;
+            }
+            Ok(shared.0.discovery.discover().await)
+        }
     });
     let shared = services.clone();
     app.unary("pullRequests.list", move |request: RpcRequest| {
@@ -1400,6 +1643,42 @@ fn register_talk(app: &mut Registry, services: &Shared) {
     register_choices::<PullRequestReviewerCandidatesInput>(app, services, "reviewerCandidates");
 }
 
+/// Account choices decide who reads which repository, so a change to them
+/// drops everything read as the previous account at once and tells readers to
+/// ask again.
+fn follow_account_choices(app: &mut Registry, services: &Shared) {
+    let settings = app.needs::<dyn SettingsReader>();
+    let services = services.clone();
+    app.on_start(Phase::Background, move |stopping| {
+        let (settings, services) = (settings.clone(), services.clone());
+        async move {
+            let settings = Arc::clone(settings.get());
+            let hosts = move |settings: &dyn SettingsReader| {
+                let current = settings.current();
+                serde_json::to_value(&current.source_control_hosts).unwrap_or_default()
+            };
+            // Subscribed before the first look, so that no change is missed.
+            let mut changes = settings.changes();
+            let mut held = hosts(settings.as_ref());
+            tokio::spawn(async move {
+                let follow = async {
+                    while changes.next().await.is_some() {
+                        let next = hosts(settings.as_ref());
+                        if next != held {
+                            held = next;
+                            services.0.summaries.invalidate(None);
+                            services.0.listing.invalidate();
+                            services.refresh(None, "invalidate");
+                        }
+                    }
+                };
+                stopping.run_until_cancelled(follow).await;
+            });
+            Ok(())
+        }
+    });
+}
+
 /// A stopping server ends the guides being written and waits until their
 /// checkouts are gone.
 fn stop_guides(app: &mut Registry, stopping: CancellationToken, writes: TaskTracker) {
@@ -1426,6 +1705,7 @@ impl Feature for PullRequestsFeature {
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
+            secrets: app.wants::<dyn SecretReader>(),
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ProjectShells>(),
             sign_ins: app.wants::<dyn SignInStore>(),
@@ -1442,10 +1722,12 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
+        app.provides::<dyn LinkSubjects>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         app.provides::<dyn HostMedia>(Arc::new(services.clone()));
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
+        app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.
@@ -1469,5 +1751,7 @@ impl Feature for PullRequestsFeature {
             app.command(kind, commands.clone());
         }
         watch_pull_requests(app, &services);
+        sync_pull_requests(app, &services);
+        follow_account_choices(app, &services);
     }
 }

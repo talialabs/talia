@@ -151,5 +151,10 @@ fn the_card_of_an_issue_says_who_has_it_and_how_much_was_said() {
     let runtime = scene("issue-hover");
     assert!(says(&runtime, "Issue #41"));
     let said: Vec<String> = names(&runtime);
-    assert!(said.iter().filter(|name| name.starts_with("Assignees: ")).count() == 2);
+    assert!(
+        said.iter()
+            .filter(|name| name.starts_with("Assignees: "))
+            .count()
+            == 2
+    );
 }

@@ -50,6 +50,8 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       `(?<folder>(?<=/worktrees/[^/\\s"]{1,100}/[^/\\s"]{1,200}-)[0-9a-f]{16}(?![0-9a-zA-Z]))`,
       // The id a server gives a prompt for OpenCode: the time, then chance.
       "(?<opencode>msg_[0-9a-f]{12}[0-9A-Za-z]{14,})",
+      // The random end of the folder a short text is asked in.
+      "(?<temp>(?<=/t3-[a-z]{1,20}-text-)[A-Za-z0-9]{6}(?![A-Za-z0-9]))",
       `(?<hex>${HEX})`,
     ];
     return (pattern = new RegExp(parts.join("|"), "g"));
@@ -81,6 +83,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       if (groups.origin !== undefined) return match.slice(0, -String(port).length) + "<port>";
       if (groups.signed !== undefined) return hole("signed", match);
       if (groups.ms !== undefined) return "<epoch-ms>";
+      if (groups.temp !== undefined) return "<temp>";
       if (groups.uuid !== undefined) return hole("uuid", match.toLowerCase());
       if (groups.folder !== undefined) return hole("folder", match);
       if (groups.opencode !== undefined) return hole("opencode", match);

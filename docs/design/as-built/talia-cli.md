@@ -21,6 +21,12 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   no server logged it. Data that something else holds: exit 78. A signal while the data is being
   migrated takes effect once that is done.
 - `trace summary`: from the server's trace files, with or without a server.
+- `--completions <shell>`: upstream's four generators (`completions/`), compared with their
+  output for a tree of commands (`tests/oracle/completions.mjs`). The server's own options are
+  listed for them in `commands.rs`; a test of `talia-server` holds the two together.
+- `--wizard`: upstream's questions, in upstream's order, but a line each: no menus drawn on the
+  terminal, and a choice is answered by its number or word. The command it builds runs in the
+  program started again.
 - `theme set, clear, show`: the settings file and the themes folder, with or without a server,
   which picks a saved file up. A theme file is published whole or not at all; upstream's lock file
   against a publish of the server at the same moment is not taken, as talia's server takes none.
@@ -34,6 +40,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   check cannot be made. talia installs
   no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
   only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
+- `feedback` and `feedback list`: the server's `t3_feedback` and the database. Nothing is sent and
+  agents are offered no such tool (`talia-feedback.md`), so unlike upstream's both work whatever the
+  Agent feedback setting says, and `--help` says where a report goes.
 - `environment name`, `link`, `list`, `unlink` (`links.rs`): the links are `talia-peers`', run on
   the database itself as upstream's commands do: beside a running server, else holding the data's
   owner lock. The id and name they sign in with are `talia_web::environment_beside`'s. Unlike
@@ -45,6 +54,16 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
+  `--tailscale` first publishes the server with Tailscale Serve (`src/pair/tailscale.rs`, what
+  it gives is in its head); no code is made when that fails. The data is opened before, so no
+  route is left for a code that cannot be made. Unlike upstream: the route and the command that
+  removes it are named on standard error as soon as it is there; no code is made when something
+  else answers at the address afterwards, or when the server has stopped and the address says
+  nothing; a server with a test session is not published; a route that is on Funnel is said to
+  be public. Not proved: that the server that answers is the one of this data folder
+  (`userdata/environment-id` is not read). Its `origin` answering twice with the same id is
+  what counts, as upstream. No managed policy is read, which upstream asks first. Tried only
+  against a scripted `tailscale`.
   The link, the app link, the QR code and the durations of `--ttl` are compared with
   upstream's own code (`tests/upstream/record.sh`).
 - `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
@@ -64,12 +83,51 @@ process lives. It then writes itself a session into that database with the serve
 
 - Ctrl+C while `environment link` or `unlink` waits for the other machine ends the command without
   a word, and may leave a session there; it can be revoked in that machine's settings.
-- `project`'s other subcommands, `browser setup`, and the other
-  command groups. `--completions` and `--wizard`. WSL's browser.
-- `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
+- `project`'s other subcommands, and the other
+  command groups. WSL's browser.
+- Every command looks for a server in `<base>/userdata`, so one run with `--dev-url` and no
+  `--base-dir` (data in `<base>/dev`) is not found. `pair` gives a found one's development
+  address, and does not publish it with `--tailscale`.
+- `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.
+
+## `browser setup`
+
+Upstream's, on upstream's own made-up machines (`tests/oracle/browser-setup.mjs`), with these
+differences:
+
+- As root it lists what it is about to run (and the profile it would write) and asks; upstream
+  just does it. No answer is a no, so a script says `yes | sudo talia browser setup`; what is
+  typed or piped then does not reach apt or dpkg.
+- Root takes programs from `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin` only, by whole path (not
+  `/usr/local`, which some machines let a user write), and hands them little of its environment.
+- The downloaded browser and `ldd` run with no further groups and in a session of their own
+  (`setsid`), as the user the path names: the first part on the way from `/` that is not root's
+  (`browser_setup/owner.rs`). Not as the file's owner, which whoever holds a folder on the way can
+  change between the question and the start. A folder of root's that others can write is passed
+  only when sticky; a way that is all root's is run as root only where root alone can write.
+  `fc-match` runs the same way, on the server's data. ACLs are not looked at, and a user's own
+  folder that they opened to others counts as theirs.
+- A check that could not be made is said, and the host is then not called ready.
+- A half-written profile of talia's is written anew, and one that would not load is removed.
+- A `t3-chrome-headless-shell` profile T3 Code wrote covers the same files, so it is loaded
+  instead of adding talia's.
+
+Never run for real here: tests make up the machine, without root, so that root's further groups
+are dropped is by the standard library's word only. Not handled: when T3 Code's setup runs after
+talia's, both profiles exist for one program and setup does not say so (remove one of them); and
+where programs live elsewhere (NixOS), root finds none, takes fonts for missing and cannot load
+the profile.
+
+## Hidden commands of upstream that are not built
+
+- `__claude-history`: upstream's server runs itself with it to call the Claude SDK (fork, read
+  messages). talia reads transcripts itself (`talia-claude-cli`); nothing a person sees needs it.
+- `__ssh-helper`: upstream's desktop, over SSH, runs a script that downloads its own `t3`, or
+  takes a `t3` on `PATH` only if `--version` says exactly its version. It never calls talia, and
+  talia's app under `native/` starts no server over SSH.
 
 ## What surprised
 

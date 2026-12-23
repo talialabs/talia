@@ -1,6 +1,7 @@
 //! The issues linked to a thread: their rows in the details card (`ThreadDetailsIssueRows`), the
 //! link button of an issue, and the picker of a thread (`IssueThreadLinks`, `ThreadLinkPicker`).
 
+use crate::app::notices::Notice;
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Placement, TextInput};
 use talia_native_client::issues::{Detail, Link, ago, provider_name};
@@ -86,11 +87,7 @@ fn status(look: &Look, detail: Option<&Detail>) -> Vec<El> {
         );
     }
     if comments > 0 {
-        let words = if comments == 1 {
-            "comment"
-        } else {
-            "comments"
-        };
+        let words = if comments == 1 { "comment" } else { "comments" };
         parts.push(
             row()
                 .role("img")
@@ -210,19 +207,14 @@ pub fn hover_card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .child(small(look, link.scope.clone()).truncate())
         .child(col().grow(1.0))
         .child(small(look, ago(updated, app.now)));
-    let body = row()
-        .px(6.0)
-        .py(4.0)
-        .gap(8.0)
-        .child(glyph)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(first)
-                .child(second),
-        );
+    let body = row().px(6.0).py(4.0).gap(8.0).child(glyph).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(3.0)
+            .child(first)
+            .child(second),
+    );
     let over = at.to_owned();
     HoverCard::new("issue-card")
         .anchor_key(row_of(at))
@@ -251,7 +243,7 @@ fn open(app: &mut App, tx: &mut Tx, link: &Link) {
     if offered != Some(false) {
         main.open_linked_issue(link);
     } else if tx.open_url(&link.url).is_err() {
-        main.notice = Some(format!("This link cannot be opened here: {}", link.url));
+        main.notify(Notice::error("Unable to open link").text(link.url.clone()));
     }
 }
 

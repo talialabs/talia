@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use talia_agent_scope::AgentScopes;
 use talia_provider::{Continuations, McpSessions};
 
 use crate::process::Env;
@@ -18,6 +19,8 @@ pub struct Host {
     pub attachments_dir: PathBuf,
     pub mcp: std::sync::Arc<McpSessions>,
     pub continuations: std::sync::Arc<Continuations>,
+    /// Where servers run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
     /// `backgroundCompactionEnabled`, read each time it matters.
     pub background_compaction: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
 }

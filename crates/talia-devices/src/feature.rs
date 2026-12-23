@@ -20,7 +20,7 @@ use talia_app::{
 use talia_auth::SessionCheck;
 use talia_contracts::SshDeviceHostConfig;
 use talia_kernel::{
-    Cause, DeviceHostFilter, Env, ProjectFolders, SettingsReader, SettingsWriter,
+    Cause, DeviceHostFilter, Env, ProjectFolders, SecretReader, SettingsReader, SettingsWriter,
     ThreadDeviceClaims, ThreadShells,
 };
 use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
@@ -84,6 +84,7 @@ struct Needs {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    secrets: Want<dyn SecretReader>,
     writer: Need<dyn SettingsWriter>,
     auth: Need<dyn SessionCheck>,
 }
@@ -160,10 +161,7 @@ impl Devices {
                         api_url: needs.expo_url.clone(),
                         uuids: needs.env.get().uuids.clone(),
                         clock: needs.env.get().clock.clone(),
-                        settings: {
-                            let reader = needs.settings.get().clone();
-                            Arc::new(move || reader.current())
-                        },
+                        secrets: needs.secrets.get().cloned(),
                     },
                     SimlockContext {
                         env,
@@ -175,6 +173,7 @@ impl Devices {
                             let reader = needs.settings.get().clone();
                             Arc::new(move || reader.current())
                         },
+                        secrets: needs.secrets.get().cloned(),
                         renew_every: RENEW_INTERVAL,
                         clock: needs.env.get().clock.clone(),
                     },
@@ -441,6 +440,7 @@ impl Feature for DeviceFeature {
                 options: app.needs(),
                 env: app.needs(),
                 settings: app.needs(),
+                secrets: app.wants(),
                 writer: app.needs(),
                 auth: app.needs(),
             }),
@@ -469,7 +469,9 @@ impl Feature for DeviceFeature {
                 let input = payload(&request)?;
                 let settings = needs.settings.get().current();
                 let env = needs.host_env();
-                accounts::eas_account(&env, &needs.accounts, &needs.expo_url, &settings, input)
+                let secrets = needs.secrets.get().map(|reader| &**reader);
+                let (http, url) = (&needs.accounts, &needs.expo_url);
+                accounts::eas_account(&env, http, url, &settings, secrets, input)
                     .await
                     .map_err(refused("DeviceEasAccountError"))
             }
@@ -481,7 +483,8 @@ impl Feature for DeviceFeature {
                 let input = payload(&request)?;
                 let settings = needs.settings.get().current();
                 let env = needs.host_env();
-                accounts::simlock_identity(&env, &needs.accounts, &settings, input)
+                let secrets = needs.secrets.get().map(|reader| &**reader);
+                accounts::simlock_identity(&env, &needs.accounts, &settings, secrets, input)
                     .await
                     .map_err(refused("DeviceSimlockIdentityError"))
             }

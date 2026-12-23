@@ -105,8 +105,9 @@ file).
   stop of the helpers is given 30 s in all. Upstream interrupts its reconnect but waits for a
   call's; here an agent's tool call is not ended by the server stopping (`talia-mcp`), so it
   could hold the stop for as long as an install.
-- No secret providers are read yet: a setting that names one is refused with upstream's
-  message for a secret that cannot be read.
+- A token that a setting names in a secret provider is read through `SecretReader`
+  (`talia-secrets`); one that cannot be read is refused with upstream's message and never
+  replaced by another account's.
 - A redirect of a Simlock gateway, Expo or a preview host is not followed; upstream's `fetch`
   follows it.
 - A server that stops gives the sessions at Expo the same 30 s. One not confirmed stopped by

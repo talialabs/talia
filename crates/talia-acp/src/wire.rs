@@ -50,6 +50,41 @@ struct Pending {
     closed: Option<AcpError>,
 }
 
+/// A request that is not written yet.
+pub struct Unsent {
+    wire: Wire,
+    id: i64,
+    message: Option<Value>,
+    answer: oneshot::Receiver<Result<Value, AcpError>>,
+    closed: Option<AcpError>,
+}
+
+impl Unsent {
+    /// Writes the request before this returns; the future is only the answer.
+    pub fn send(mut self) -> impl Future<Output = Result<Value, AcpError>> + Send + use<> {
+        if let Some(message) = self.message.take() {
+            self.wire.send(message);
+        }
+        let closed = self.closed.take();
+        let (_, mut none) = oneshot::channel();
+        std::mem::swap(&mut none, &mut self.answer);
+        async move {
+            match closed {
+                Some(error) => Err(error),
+                None => none.await.unwrap_or(Err(AcpError::Ended)),
+            }
+        }
+    }
+}
+
+impl Drop for Unsent {
+    fn drop(&mut self) {
+        if self.message.is_some() {
+            lock(&self.wire.inner.pending).waiting.remove(&self.id);
+        }
+    }
+}
+
 /// The running agent.
 #[derive(Clone)]
 pub struct Wire {
@@ -260,6 +295,13 @@ impl Wire {
         i64,
         impl Future<Output = Result<Value, AcpError>> + Send + use<>,
     ) {
+        let (id, unsent) = self.reserve(method, params);
+        (id, unsent.send())
+    }
+
+    /// A request that has its number and is waited for, but is written only by
+    /// [`Unsent::send`]. One that is dropped before that never goes out.
+    pub fn reserve(&self, method: &str, params: Value) -> (i64, Unsent) {
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (sender, answer) = oneshot::channel();
         let closed = {
@@ -269,16 +311,17 @@ impl Wire {
             }
             pending.closed.clone()
         };
-        if closed.is_none() {
-            self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
-        }
-        let answer = async move {
-            match closed {
-                Some(error) => Err(error),
-                None => answer.await.unwrap_or(Err(AcpError::Ended)),
-            }
+        let message = closed
+            .is_none()
+            .then(|| json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        let unsent = Unsent {
+            wire: self.clone(),
+            id,
+            message,
+            answer,
+            closed,
         };
-        (id, answer)
+        (id, unsent)
     }
 
     pub fn notify(&self, method: &str, params: Value) {

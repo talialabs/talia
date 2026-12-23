@@ -1,7 +1,8 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
+use std::collections::HashSet;
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -160,10 +161,39 @@ impl Shared {
         })
     }
 
+    /// Stops a turn of an earlier run that is still open here. The runs of a
+    /// thread follow each other, so nobody waits for that turn any more: a Stop
+    /// can end a run before the server has read that its turn began. Upstream
+    /// refuses the new turn then; here the thread goes on.
+    async fn end_orphan(self: &Arc<Self>, input: &StartTurn) {
+        if is_continuation(input) {
+            return;
+        }
+        let process = {
+            let mut state = self.lock();
+            let orphan = state.events.active_turn().filter(|(_, turn)| {
+                turn.input.thread_id == input.thread_id && turn.input.attempt_id != input.attempt_id
+            });
+            let Some(id) = orphan.map(|(id, _)| id.clone()) else {
+                return;
+            };
+            tracing::warn!(turn = %id, "Claude still had the turn of an earlier run; it is stopped");
+            // It is active, so this cannot fail.
+            let _ = state.events.interrupt(&id);
+            state.live.as_ref().map(|live| live.process)
+        };
+        if let Some(process) = process
+            && !matches!(self.stop(process).await, Ok(true))
+        {
+            self.close_live().await;
+        }
+    }
+
     /// `prepared` is set once a failure shows the thread.
     async fn start(self: &Arc<Self>, input: &StartTurn, prepared: &mut bool) -> Result<(), Cause> {
         let known = required_native_id(&input.provider_thread).map_err(cause)?;
         let cwd = input.runtime_policy.cwd.clone();
+        self.end_orphan(input).await;
         let native = {
             let state = self.lock();
             if let Some((active, _)) = state.events.active_turn() {
@@ -255,6 +285,10 @@ impl Shared {
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
             Self::copy_turn(state, &input.attempt_id, may_copy);
+            state.turn_models = state
+                .events
+                .active_turn()
+                .map(|(turn, _)| (turn.clone(), Arc::clone(&catalog)));
             if let (Some(skills), Some((turn, _))) = (skills, state.events.active_turn()) {
                 let thread = input.provider_thread.id.clone();
                 self.adapter.turn_has_skills(thread, turn.clone(), skills);
@@ -490,6 +524,7 @@ impl Shared {
         };
         if reusable
             && !updated
+            && !self.replaces_for_unseen(native, input).await
             && let Some(ready) = self.reuse(native, &policy, &selection).await?
         {
             return Ok(ready);
@@ -623,6 +658,7 @@ impl Shared {
                 opened_mode: mode.as_str().to_owned(),
                 initialized: false,
                 stopping: false,
+                emitted: HashSet::new(),
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
                 copies: compaction::Source::new(copied, servers.to_vec()),
@@ -731,6 +767,37 @@ impl Shared {
         Ok(live
             .filter(|live| live.process == process && !live.stopping)
             .map(Live::ready))
+    }
+
+    /// Whether the live process of this native thread missed what a terminal
+    /// appended to its session, and can be replaced to read it: one that still
+    /// works is kept (`liveProcessMissedTranscriptMessages`).
+    async fn replaces_for_unseen(&self, native: &str, input: &StartTurn) -> bool {
+        let (emitted, keeps_work) = {
+            let state = self.lock();
+            let Some(live) = state.live.as_ref().filter(|live| live.native == native) else {
+                return false;
+            };
+            // Decided before the transcript is read: with no wakeup pending
+            // then, none can fire meanwhile.
+            let events = &state.events;
+            let keeps = events.live_process_keeps_work()
+                || events.thread_has_background_work(native, false);
+            (live.emitted.clone(), keeps)
+        };
+        if emitted.is_empty() {
+            return false;
+        }
+        let cwd = input.runtime_policy.cwd.clone().unwrap_or_default();
+        let Some(file) = self.transcripts.locate(native, Path::new(&cwd)).await else {
+            return false;
+        };
+        let missed = blocking(move || history::missed_messages(&file, &emitted)).await;
+        let missed = missed.unwrap_or(false);
+        if missed && keeps_work {
+            tracing::warn!(thread = %input.thread_id, "Claude's process has missed messages of its session; it is kept for its background work");
+        }
+        missed && !keeps_work
     }
 
     /// Closes the CLI that is there. One of the same native thread still writes

@@ -89,7 +89,8 @@ fn keys_open_and_close_the_panel() {
     let mut runtime = scene("tools");
     let press = |runtime: &mut rune::Runtime<App>, letter: &str| {
         let mut event = KeyEvent::from(Key::Text(letter.to_owned()));
-        event.mods.ctrl = true;
+        // Ctrl, and ⌘ on a Mac.
+        event.mods.cmd = true;
         runtime.key(event);
         settle(runtime);
     };
@@ -147,6 +148,7 @@ fn until_shown(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<Ap
             main_of(runtime).diff_turns(),
         );
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }

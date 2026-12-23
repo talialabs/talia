@@ -15,7 +15,7 @@ use talia_contracts::{
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-use super::{Answers, Providers, Slot, lock};
+use super::{Providers, Slot, lock};
 
 /// `FAILED_CHECK_RECHECK_DELAY`.
 const RECHECK: Duration = Duration::from_secs(30);
@@ -33,7 +33,7 @@ fn preset(profile: Profile) -> f64 {
 
 /// How often the providers are checked; zero for never
 /// (`resolveServerBackgroundActivitySettings`).
-pub(super) fn interval(settings: &ServerSettings) -> Duration {
+pub fn interval(settings: &ServerSettings) -> Duration {
     let activity = &settings.background_activity;
     let overrides = &activity.overrides;
     let untouched = activity.profile == Selection::Balanced
@@ -121,9 +121,17 @@ impl Providers {
         }
     }
 
+    /// `shouldRunBackgroundWork` for this instance's `provider-status`.
+    fn wanted(&self, slot: &Slot) -> bool {
+        match self.policy.get() {
+            Some(policy) => policy.provider_work(Some(slot.instance.id.as_str())),
+            None => self.changes.receiver_count() > 0,
+        }
+    }
+
     async fn on_interval(&self, slot: &Arc<Slot>) {
         let listed = self.slots().iter().any(|kept| Arc::ptr_eq(kept, slot));
-        let Answers::Status(status) = &slot.answers else {
+        let Some(status) = slot.status() else {
             return;
         };
         let shown = lock(&slot.snapshot).clone();
@@ -131,8 +139,7 @@ impl Providers {
             return;
         }
         let limits = status.rereads_limits() && rereads(&shown);
-        // Nobody is there to see it.
-        if !(limits || status.checks_on_interval(&shown)) || self.changes.receiver_count() == 0 {
+        if !(limits || status.checks_on_interval(&shown)) || !self.wanted(slot) {
             return;
         }
         let soon = slot.recheck.swap(false, Ordering::AcqRel);

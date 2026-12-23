@@ -145,7 +145,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
   thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
-  and when the CLI must not repeat the last request by itself.
+  and when the CLI must not repeat the last request by itself. Before a turn
+  goes to a live CLI, the end of the transcript is read (`missed_messages`): a
+  message the CLI never emitted came from a terminal's `claude --resume`, so a
+  new CLI resumes the session, unless background work runs.
 - **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
 - **The models** (`manifest.rs`, `models.rs`, `online.rs`, `catalog.rs`). The list
   comes from upstream's manifest: a copy ships with the build
@@ -157,7 +160,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   strange answer keeps what is there; the last good one is kept in
   `model-manifest.json` of the state folder. `Host.models` is one
   `ClaudeModels` for the whole server, also in `app.provides` for the checks
-  (`talia-providers`) and the title writer (`talia-launch`).
+  (`talia-providers`), Codex, Antigravity and the title writer
+  (`talia-launch`).
+- **The other drivers** (`compatibility.rs`, `provider_catalog.rs`): the same
+  manifest rates every program's version (`providerCompatibility.ts`, asked for
+  upstream 0.1.17) and says which models of Codex and Antigravity are old, new or
+  the default (`ModelCatalog.ts`). `talia-providers` rates the list whenever it
+  is shown, so a download applies without a new check. `tests/it/ratings.rs`
+  compares both with upstream (`oracle/ratings.mjs`).
 - **Cloud model ids** (`Catalog::with_routes`, `models::Routes`,
   `withClaudeCodeModelRoutes`): the ids an instance's `initialize` lists on
   Bedrock, Vertex and the like are sent for the models they name, in folders
@@ -167,6 +177,11 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   upstream (`oracle/manifest.mjs`, `oracle/routes.mjs`).
 - **Agent feedback.** With the setting on and the server's tools there, the
   instructions say when to send `t3_feedback` (`mcp::feedback_line`).
+- **A session that starts** (`onSessionInit`): at the first `init` of each CLI
+  process the provider list is told the turn's folder, and reads it again if it
+  had read it, so that what session-start hooks and plugins bring shows. Nothing
+  waits. A thread without a folder tells nothing. `tests/oracle/session-init.mjs`
+  records when upstream does.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
@@ -176,15 +191,15 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Parts of the manifest.** Its compatibility policies are only read for
-   their shape: what is said about a CLI's version still comes from the
-   `claude-policy.json` of this build. Upstream also reads the manifest again
-   after it updated a CLI; talia updates none yet.
-2. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
-3. **Questions of the server's own tools** (`findApprovalRequest`,
-   `pushHooks`): upstream's MCP server asks a person through an elicitation
-   before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
-   recognise.
+1. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
+
+## Questions of the server's own tools
+
+An elicitation of the `t3-code` server whose message `McpSessions::approvals`
+holds for the thread is talia's own: the card carries `pushHooks` instead of an
+app name, offers no choice for the session, and the person's answer is left with
+the request before the CLI gets one. The MCP request carries no tool name, so it
+is matched by server and message, as upstream does (`it::own_questions`).
 
 ## A CLI that is slow to start
 
@@ -211,6 +226,9 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
 - Stop asks the CLI to interrupt and waits ten seconds. Then it closes the CLI,
   and the turn ends as interrupted. A CLI that goes away while it is being asked
   is a Stop that worked, not a failure.
+- Not as upstream: a turn of an earlier run that is still open when the thread's
+  next turn starts is stopped first (`end_orphan`). Upstream refuses the new one
+  with `previous_turn_active`; a Claude continuation is still refused so.
 - Force stop goes through `SessionRuntime::force_close`: SIGKILL to the group at
   once, then the sweep for marked processes in other groups. A normal close
   waits for the CLI first, up to about seven seconds.

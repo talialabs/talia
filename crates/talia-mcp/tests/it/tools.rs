@@ -304,6 +304,42 @@ impl Server {
     }
 }
 
+/// An agent that reports only a summary is given what its tool answered
+/// (`tests/it/recovery.rs` of talia-antigravity), and no other thread is.
+#[tokio::test]
+async fn what_a_tool_answered_is_kept_for_the_adapter_of_its_thread() {
+    let server = Server::new(false).await;
+    let kept = |thread: &str, input: &Value| {
+        let thread = thread.parse().unwrap();
+        let input = input.as_object().unwrap();
+        let sessions = &server.world.sessions;
+        sessions.take_tool_result(&thread, "send_to_user", input, None)
+    };
+    let message = json!({ "message": "Look" });
+    let (session, _lease) = server.world.sign_in("t-running").await;
+    let params = json!({ "name": "send_to_user", "arguments": message });
+    server.world.ask(&session, "tools/call", params).await;
+    assert_eq!(kept("t-settled", &message), None);
+    assert_eq!(
+        kept("t-running", &message),
+        Some(json!({ "sentMessage": "Look" }))
+    );
+    // A call that fails is kept as failed, one of the tool and one before it.
+    let params = json!({ "name": "send_to_user", "arguments": {} });
+    server.world.ask(&session, "tools/call", params).await;
+    assert_eq!(
+        kept("t-running", &json!({})),
+        Some(json!({ "isError": true }))
+    );
+    let (settled, _other) = server.world.sign_in("t-settled").await;
+    let params = json!({ "name": "send_to_user", "arguments": message });
+    server.world.ask(&settled, "tools/call", params).await;
+    assert_eq!(
+        kept("t-settled", &message),
+        Some(json!({ "isError": true }))
+    );
+}
+
 #[tokio::test]
 async fn a_message_for_the_user_is_only_from_an_agent_that_works() {
     let server = Server::new(false).await;

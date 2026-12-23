@@ -3,6 +3,7 @@
 //! web app's own code says of made-up summaries is in `tests/upstream/expected/usage.json`.
 
 mod format;
+pub mod pools;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -49,6 +50,15 @@ impl Provider {
         Self::Pi,
         Self::Muse,
     ];
+
+    /// The driver that runs it.
+    #[must_use]
+    pub fn driver(self) -> &'static str {
+        match self {
+            Self::Claude => "claudeAgent",
+            other => other.key(),
+        }
+    }
 
     #[must_use]
     pub fn key(self) -> &'static str {
@@ -271,6 +281,7 @@ pub struct Model {
     pub tokens: Tokens,
     pub records: f64,
     pub unpriced_records: f64,
+    pub unpriced_tokens: f64,
     pub cost_share: f64,
     pub token_share: f64,
 }
@@ -280,6 +291,21 @@ impl Model {
     #[must_use]
     pub fn cost_unknown(&self) -> bool {
         self.records > 0.0 && self.unpriced_records >= self.records
+    }
+
+    /// What a million of its priced tokens cost (`costPerMillionTokens`).
+    #[must_use]
+    pub fn cost_per_million(&self) -> Option<f64> {
+        let priced = self.tokens.total() - self.unpriced_tokens;
+        (priced > 0.0 && !self.cost_unknown()).then(|| self.cost / priced * 1_000_000.0)
+    }
+
+    /// The share of its input that was read from the cache (`cacheHitRate`).
+    #[must_use]
+    pub fn cache_hit(&self) -> Option<f64> {
+        let input =
+            self.tokens.uncached_input + self.tokens.cached_input + self.tokens.cache_creation;
+        (input > 0.0).then(|| self.tokens.cached_input / input)
     }
 }
 
@@ -513,8 +539,18 @@ impl Saved {
 
 /// Sums what one server answered, without the hidden providers.
 #[must_use]
-#[expect(clippy::too_many_lines, reason = "one walk over the buckets")]
 pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
+    sums(summary, hidden, None)
+}
+
+/// The sums of one model alone, for its dialog.
+#[must_use]
+pub fn read_model(summary: &Value, provider: Provider, model: &str) -> Usage {
+    sums(summary, &[], Some((provider, model)))
+}
+
+#[expect(clippy::too_many_lines, reason = "one walk over the buckets")]
+fn sums(summary: &Value, hidden: &[Provider], only: Option<(Provider, &str)>) -> Usage {
     let mut usage = Usage::default();
     let version = summary["contractVersion"].as_u64().unwrap_or_default();
     if !(COMPATIBLE..=CONTRACT).contains(&version) {
@@ -564,7 +600,8 @@ pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
             Some(path) => owned_paths.contains(&(provider, path)),
             None => owned.contains(&provider),
         };
-        if !counts || hidden.contains(&provider) {
+        let other = only.is_some_and(|(of, name)| of != provider || bucket["model"] != name);
+        if !counts || hidden.contains(&provider) || other {
             continue;
         }
         let of = |key: &str| number(&bucket["totals"][key]);
@@ -613,6 +650,7 @@ pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
                 tokens: Tokens::default(),
                 records: 0.0,
                 unpriced_records: 0.0,
+                unpriced_tokens: 0.0,
                 cost_share: 0.0,
                 token_share: 0.0,
             });
@@ -623,6 +661,11 @@ pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
             model.tokens.add(&tokens);
             model.records += records;
             model.unpriced_records += unpriced;
+            model.unpriced_tokens += match bucket["unpricedTokens"].as_f64() {
+                Some(count) => count,
+                None if records > 0.0 => tokens.total() * unpriced / records,
+                None => 0.0,
+            };
         }
 
         let period = match bucket["hourStart"].as_str() {
@@ -728,6 +771,33 @@ fn source_messages(sources: &[&Value]) -> Vec<String> {
     messages
 }
 
+/// A moment as the page writes it, in this machine's time.
+#[must_use]
+pub fn date_time_local(at: Millis) -> String {
+    date_time_short(at, &TimeZone::system(), true)
+}
+
+/// Where the server says what this session may do.
+pub const SESSION: &str = "/api/auth/session";
+
+/// Whether this session may say what the agents may read: it needs `providers:manage`
+/// (`sessionGrantsScope`).
+#[must_use]
+pub fn may_answer(session: &Value) -> bool {
+    const SCOPE: &str = "providers:manage";
+    let holds = |key: &str, scope: &str| list(&session[key]).iter().any(|one| one == scope);
+    if session["authenticated"] != true {
+        return false;
+    }
+    if session["permissions"].is_array() {
+        return holds("permissions", SCOPE);
+    }
+    // A server without `permissions` gave it with the right to operate.
+    holds("scopes", SCOPE)
+        || (session["auth"]["serverUpdateScope"].is_null()
+            && holds("scopes", "orchestration:operate"))
+}
+
 /// An agent whose usage files the server has not been allowed to read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
@@ -750,6 +820,72 @@ impl Ask {
     }
 }
 
+/// What turning on usage access lets the server read of a driver's agent, in the words of its card
+/// (`UsageAccessReads`); none for an agent whose usage is not read.
+#[must_use]
+pub fn access_reads(driver: &str) -> Option<&'static str> {
+    if !Provider::ALL.iter().any(|one| one.driver() == driver) {
+        return None;
+    }
+    Some(match driver {
+        "claudeAgent" => {
+            "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits."
+        }
+        "opencode" => {
+            "Reads its usage database, and its Go key to ask OpenCode for your Go limits."
+        }
+        "antigravity" => {
+            "Reads its conversation history, and its sign-in to ask Google for your limits."
+        }
+        "cursor" => "Asks Grok Build for your account's usage, using the API key you gave talia.",
+        _ => "Reads its session history.",
+    })
+}
+
+/// The server may read this login's usage.
+#[must_use]
+pub fn access_allowed(config: &Value, instance: &str) -> bool {
+    config["settings"]["providerInstances"][instance]["usageAccess"] == "allowed"
+}
+
+/// The settings say of this login what was asked: allowed, or not.
+#[must_use]
+pub fn access_is(config: &Value, instance: &str, allowed: bool) -> bool {
+    let word = if allowed { "allowed" } else { "denied" };
+    config["settings"]["providerInstances"][instance]["usageAccess"] == word
+}
+
+/// The settings that came back from a write hold the login without what was said of its access:
+/// a server too old for the setting drops it and says nothing (`providerInstanceFieldsDropped`).
+#[must_use]
+pub fn access_dropped(saved: &Value, instance: &str) -> bool {
+    let entry = &saved["providerInstances"][instance];
+    entry.is_object() && entry["usageAccess"].is_null()
+}
+
+/// The address a signed-in login goes by, where the server says it.
+#[must_use]
+pub fn login_email<'a>(config: &'a Value, instance: &str) -> Option<&'a str> {
+    let provider = list(&config["providers"])
+        .iter()
+        .find(|one| one["instanceId"] == instance)?;
+    let auth = &provider["auth"];
+    (auth["status"] == "authenticated")
+        .then(|| text(&auth["email"]).trim())
+        .filter(|email| !email.is_empty())
+}
+
+/// The login is one of the server's: in the list of providers and, unless it is its driver's first,
+/// with an entry in the settings. A removal reaches the two apart, and a write for a login that
+/// has lost its entry would make a new one.
+#[must_use]
+pub fn has_login(config: &Value, instance: &str) -> bool {
+    let entry = config["settings"]["providerInstances"][instance].is_object();
+    list(&config["providers"])
+        .iter()
+        .any(|one| one["instanceId"] == instance && (entry || one["driver"] == instance))
+}
+
 /// The requests of a summary that the server's configuration says are still open
 /// (`unansweredUsageAccessRequests`): none until the settings are there.
 #[must_use]
@@ -769,15 +905,86 @@ pub fn asks(summary: &Value, config: &Value) -> Vec<Ask> {
                 .iter()
                 .find(|one| one["instanceId"] == instance && one["enabled"] == true)?;
             let driver = text(&request["driver"]).to_owned();
-            let name = match text(&provider["displayName"]).trim() {
-                "" => crate::limits::driver_name(&driver).to_owned(),
-                name => name.to_owned(),
-            };
+            let name = login_name(instance, &driver, text(&provider["displayName"]));
             Some(Ask {
                 instance: instance.to_owned(),
                 driver,
                 name,
             })
+        })
+        .collect()
+}
+
+/// The question about this login still stands: it is there, on, and nothing is said of it.
+#[must_use]
+pub fn still_asked(config: &Value, instance: &str) -> bool {
+    config["settings"]["providerInstances"][instance]["usageAccess"].is_null()
+        && has_login(config, instance)
+        && list(&config["providers"])
+            .iter()
+            .any(|one| one["instanceId"] == instance && one["enabled"] == true)
+}
+
+/// What a login is called (`resolveProviderInstanceDisplayName`): its own name or else, when it is
+/// not its driver's first, its id in words, so that two of one agent never read alike.
+#[must_use]
+pub fn login_name(instance: &str, driver: &str, name: &str) -> String {
+    let name = name.trim();
+    let known = crate::limits::driver_name(driver);
+    let kind = if known != driver || driver == "fx" {
+        known.to_owned()
+    } else {
+        words(driver)
+    };
+    if !name.is_empty() && name != kind {
+        return name.to_owned();
+    }
+    if instance != driver {
+        let words = words(instance);
+        if !words.is_empty() {
+            return words;
+        }
+    }
+    if name.is_empty() {
+        kind
+    } else {
+        name.to_owned()
+    }
+}
+
+/// `claude_workAccount` as `Claude Work Account` (`humanizeSlug`).
+fn words(slug: &str) -> String {
+    let separates = |one: char| matches!(one, '_' | '-');
+    let mut spaced = String::new();
+    let mut last: Option<char> = None;
+    for letter in slug.chars() {
+        if separates(letter) {
+            // A run of them is one space.
+            if !last.is_some_and(separates) {
+                spaced.push(' ');
+            }
+        } else {
+            let hump =
+                letter.is_ascii_uppercase() && last.is_some_and(|one| one.is_ascii_lowercase());
+            if hump {
+                spaced.push(' ');
+            }
+            spaced.push(letter);
+        }
+        last = Some(letter);
+    }
+    let mut within = false;
+    spaced
+        .trim()
+        .chars()
+        .map(|letter| {
+            let first = !within;
+            within = letter.is_ascii_alphanumeric() || letter == '_';
+            if first {
+                letter.to_ascii_uppercase()
+            } else {
+                letter
+            }
         })
         .collect()
 }
@@ -810,6 +1017,36 @@ mod tests {
     fn close(mine: f64, theirs: &Value, what: &str) {
         let theirs = theirs.as_f64().expect("a number");
         assert!((mine - theirs).abs() < 1e-9, "{what}: {mine} {theirs}");
+    }
+
+    #[test]
+    fn a_login_is_called_as_the_web_app_calls_it() {
+        let cases = said()["logins"].as_array().expect("cases").clone();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let (instance, driver) = (text(&case[0]), text(&case[1]));
+            let mine = login_name(instance, driver, text(&case[2]));
+            assert_eq!(mine, text(&case[3]), "{case}");
+        }
+    }
+
+    #[test]
+    fn two_logins_without_a_name_of_their_own_do_not_read_alike() {
+        let summary = json!({"accessRequests": [
+            {"instanceId": "claudeAgent", "driver": "claudeAgent"},
+            {"instanceId": "claude_spare", "driver": "claudeAgent"},
+        ]});
+        let provider = |instance: &str| {
+            json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,
+                "displayName": "Claude"})
+        };
+        let config = json!({"settings": {"providerInstances": {}},
+            "providers": [provider("claudeAgent"), provider("claude_spare")]});
+        let names: Vec<_> = asks(&summary, &config)
+            .into_iter()
+            .map(|one| one.name)
+            .collect();
+        assert_eq!(names, ["Claude", "Claude Spare"]);
     }
 
     #[test]
@@ -950,5 +1187,28 @@ mod tests {
             json!({"driver": "claudeAgent", "usageAccess": "allowed"})
         );
         assert_eq!(asks(&summary, &Value::Null), []);
+    }
+
+    #[test]
+    fn only_a_session_that_manages_providers_may_answer() {
+        let session = |more: Value| {
+            let mut session = json!({"authenticated": true, "auth": {}});
+            for (key, value) in more.as_object().expect("a map") {
+                session[key] = value.clone();
+            }
+            may_answer(&session)
+        };
+        assert!(session(
+            json!({"permissions": ["providers:manage"], "scopes": []})
+        ));
+        assert!(!session(json!({"permissions": ["orchestration:read"],
+            "scopes": ["providers:manage"]})));
+        assert!(session(json!({"scopes": ["orchestration:operate"]})));
+        assert!(!session(json!({"scopes": ["orchestration:operate"],
+            "auth": {"serverUpdateScope": "environment:maintain"}})));
+        assert!(!session(json!({"scopes": ["orchestration:read"]})));
+        assert!(!session(
+            json!({"authenticated": false, "scopes": ["providers:manage"]})
+        ));
     }
 }

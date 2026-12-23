@@ -4,12 +4,23 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        self.chose_thread();
+        // A side chat is shown beside its thread, as a tab of its panel.
+        if let Some(parent) = self.side_parent(id) {
+            self.open_thread(&parent);
+            self.open_side_chat(id);
+            return;
+        }
         self.close_page();
         if self.thread_id() == Some(id) {
+            self.show_tab_of(id);
             return;
         }
         self.actions_open = false;
         self.action_form = None;
+        if self.go_to_other_pane(id) {
+            return;
+        }
         if let Some(left) = &self.selected {
             self.past.push(left.clone());
             self.ahead.clear();
@@ -48,7 +59,9 @@ impl Main {
                 to.push(left);
             }
             self.close_page();
-            self.switch(&id);
+            if !self.go_to_other_pane(&id) {
+                self.switch(&id);
+            }
             return;
         }
     }
@@ -58,27 +71,56 @@ impl Main {
         self.view.shell.thread(id).is_some() || self.threads.row(id).is_some()
     }
 
-    pub(super) fn switch(&mut self, id: &str) {
+    /// Leaves the open thread; what was being written stays with it.
+    pub(super) fn put_away(&mut self) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
+        // A queued message being edited leaves the field with its thread.
+        self.swap_queued_edit();
         self.leave_quotes();
         let draft = self.draft_words();
-        if let Some(old) = self.selected.take()
+        let old = self.selected.take();
+        if let Some(confirm) = &self.rewind.confirm
+            && Some(&confirm.thread) == old.as_ref()
+        {
+            self.rewind.confirm = None;
+        }
+        if let Some(old) = old
             && !draft.is_empty()
         {
             self.drafts.insert(old, draft);
         }
-        let kept = self.drafts.remove(id).unwrap_or_default();
-        self.set_draft_words(&kept);
+        self.set_draft_words("");
         self.notice = None;
         self.open.clear();
         self.cards.clear();
         self.advance_at = None;
+        self.followed.clear();
+        if self.is_front() {
+            self.threads.menu = None;
+            self.forget_runs();
+        }
+    }
+
+    pub(super) fn switch(&mut self, id: &str) {
+        self.put_away();
+        let kept = self.drafts.remove(id).unwrap_or_default();
+        self.set_draft_words(&kept);
+        // What may have arrived is said again for as long as its words are here.
+        if kept.is_empty() && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
+            self.doubts.remove(id);
+        }
+        self.notice = self.doubts.get(id).cloned();
         self.selected = Some(id.to_owned());
+        self.swap_queued_edit();
         self.settle_requests();
         self.refold();
-        self.threads.menu = None;
-        self.act(Action::Open(self.streamed_thread(id)));
+        self.show_tab_of(id);
+        if self.is_front() {
+            self.act(Action::Open(self.streamed_thread(id)));
+            self.disarm_pulls();
+        }
+        self.tell_followed();
         self.watch_setup();
         self.load_shown_pull();
     }
