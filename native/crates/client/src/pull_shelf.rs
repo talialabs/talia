@@ -118,7 +118,7 @@ impl<K: OnPage, T> Shelf<K, T> {
     /// The next to get, if fewer than [`AT_ONCE`] are on their way. Who takes it says [`done`].
     ///
     /// [`done`]: Self::done
-    pub fn next(&mut self) -> Option<K> {
+    pub fn next_key(&mut self) -> Option<K> {
         while self.busy < AT_ONCE {
             let key = self.line.pop_front()?;
             if !matches!(self.slots.get(&key), Some(Slot::Waiting)) {
@@ -252,7 +252,7 @@ mod tests {
     /// Gets all that stand in line, each taking `weight`; how many, and what was let go.
     fn run(books: &mut Books, weight: usize) -> (usize, Vec<usize>) {
         let (mut got, mut gone) = (0, Vec::new());
-        while let Some(key) = books.next() {
+        while let Some(key) = books.next_key() {
             got += 1;
             gone.extend(books.done(&key, Ok((key.1, weight))));
         }
@@ -264,7 +264,7 @@ mod tests {
         let mut books = Books::default();
         let all = names("a", 200);
         books.see("text", &all);
-        let first: Vec<Name> = std::iter::from_fn(|| books.next()).collect();
+        let first: Vec<Name> = std::iter::from_fn(|| books.next_key()).collect();
         assert_eq!(first.len(), AT_ONCE);
         for key in &first {
             books.done(key, Ok((key.1, 10)));
@@ -273,7 +273,7 @@ mod tests {
         // More than 128 on a page: every one once, none again while it is shown.
         assert_eq!((got + AT_ONCE, gone.len()), (200, 0));
         books.see("text", &all);
-        assert_eq!(books.next(), None);
+        assert_eq!(books.next_key(), None);
     }
 
     #[test]
@@ -284,7 +284,7 @@ mod tests {
         let past = Name("a", MOST_PER_PAGE);
         assert_eq!(books.missing(&past), Some(Miss::TooMany));
         books.retry(&past);
-        assert_eq!(books.next(), None);
+        assert_eq!(books.next_key(), None);
     }
 
     #[test]
@@ -309,12 +309,12 @@ mod tests {
     fn pull_shelf_keeps_a_failure_until_it_is_pressed() {
         let mut books = Books::default();
         books.see("text", &names("a", 1));
-        let key = books.next().expect("one");
+        let key = books.next_key().expect("one");
         books.done(&key, Err(Miss::Failed));
         books.see("text", &names("a", 1));
-        assert_eq!(books.next(), None);
+        assert_eq!(books.next_key(), None);
         books.retry(&key);
-        assert_eq!(books.next(), Some(key));
+        assert_eq!(books.next_key(), Some(key));
     }
 
     #[test]
@@ -323,12 +323,12 @@ mod tests {
         books.see("text", &names("a", 3));
         run(&mut books, 5);
         books.see("other", &names("b", 2));
-        let busy = books.next().expect("one");
+        let busy = books.next_key().expect("one");
         assert_eq!(books.keep_pages(&["b".to_owned()]).len(), 3);
         assert_eq!(books.held(), 0);
         // What was on its way for a page that is left is given back.
         assert_eq!(books.keep_pages(&[]), Vec::<usize>::new());
         assert_eq!(books.done(&busy, Ok((9, 5))), [9]);
-        assert_eq!(books.next(), None);
+        assert_eq!(books.next_key(), None);
     }
 }
