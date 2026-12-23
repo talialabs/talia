@@ -297,6 +297,14 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
     let now = app.time();
+    // Under a question about a thread of a server that is not shown, as under one of its own.
+    if app
+        .machines
+        .parked_screens()
+        .any(|main| main.asking_delete().is_some() || main.snooze_form().is_some())
+    {
+        return false;
+    }
     let Some(main) = app.main_mut() else {
         return false;
     };

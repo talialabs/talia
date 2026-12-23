@@ -588,17 +588,26 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 At start every saved server is connected (`App::connect_others`), after the shown
 one, one after another; a vault that refuses one is not asked for the rest. Each
-has a `Main` of its own, kept aside: its list is followed, no thread is opened.
-The sidebar draws the rows of all of them as one list (`client/src/shell/across.rs`,
-held against the web app's own partition and sort). Notifications and the Dock
-number so count every server. A press on a row of a server that is not shown
-shows that server with the thread (`App::open_placed`). With one server nothing
-is different.
+has a `Main` of its own, kept aside (`Main::aside`): its list is followed, no
+thread is opened. The sidebar draws the rows of all of them as one list
+(`client/src/shell/across.rs`, held against the web app's own partition and sort).
+Notifications and the Dock number so count every server.
 
-Not yet: on a row of a server that is not shown there is no menu, snooze, settle,
-unpin or wake; the search, the project filter, the thread keys and the palette are
-the shown server's (the filter narrows each server's rows by what was chosen
-there); projects of one repository are not joined; "Back" stays on one server.
+No state moves between the `Main`s (`app/src/app/one_list.rs`). A press on a row
+shows its server with the thread (`App::open_there`). What a row can do besides
+(its buttons, its menu, the rename field, the questions before a removal and the
+custom snooze) runs on the `Main` of the row's server without showing it; a press
+that cannot be sent fails there at once, and `App::bring_notices` says it on the
+screen. The project filter is over every server's projects, and a pick takes
+away what another server had picked; each server still keeps its own file of it.
+The search ranks titles over all of them and asks each server for its own
+messages. Which shelves are open, the search text and whether the sidebar shows
+stay when another server is shown. With one server nothing is different.
+
+Not yet: the thread keys and the palette are the shown server's; projects of one
+repository are not joined; a new thread is not started on another server because
+its project was picked; "Back" stays on one server. Message matches of several
+servers are taken in turn (the web app's own order across servers is not checked).
 
 ## Tabs and panes
 

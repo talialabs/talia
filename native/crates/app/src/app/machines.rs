@@ -45,6 +45,8 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// The server and the thread last looked at for whether another server's filter hides them.
+    pub(super) revealed: Option<(String, String)>,
 }
 
 struct Unkept {
@@ -183,7 +185,8 @@ impl App {
                     Some(Ok(session))
                         if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
                     {
-                        if let Ok(main) = app.connected(session, true) {
+                        if let Ok(mut main) = app.connected(session, true) {
+                            main.aside = true;
                             app.machines.parked.push((id, main));
                         }
                     }
@@ -222,10 +225,12 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.keep_unsent();
             main.write_all_files();
+            main.close_row_menu();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 main.forget_runs();
+                main.aside = true;
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -245,6 +250,7 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        main.aside = false;
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
@@ -285,6 +291,7 @@ impl App {
             return;
         }
         if self.machines.parked(environment_id).is_some() {
+            self.carry_view(environment_id);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
             // Which one is shown is remembered for the next start.
