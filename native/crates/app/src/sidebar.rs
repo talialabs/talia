@@ -138,7 +138,9 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
-                .children(drafts_view::rows(look, main, &drafts))
+                .children(drafts_view::rows(look, main, &drafts, |thread| {
+                    app.row_hint(app.shown_server(), thread)
+                }))
                 .child(list),
         )
         .children(shelves)
@@ -365,7 +367,8 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                     (false, None)
                 };
                 // Not with groups: the keys then go by the list as it is drawn.
-                let hint = main.jump_hint(&thread.id).filter(|_| !app.lists_groups());
+                let hint = app.row_hint(server, &thread.id);
+                let hint = hint.filter(|_| !app.lists_groups());
                 let version = (
                     (
                         &thread.title,
@@ -374,7 +377,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                         &when,
                         &counted,
                         (&main.environment, main.server_config().machine()),
-                        (&marks, thread.glance.subagents, hint),
+                        (&marks, thread.glance.subagents, &hint),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -409,7 +412,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
-                            hint,
+                            hint: hint.as_deref(),
                             draft,
                         };
                         let line = col()
@@ -423,7 +426,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
-                            hint,
+                            hint: hint.as_deref(),
                             draft,
                         };
                         let card = card(
@@ -1099,7 +1102,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
 
 /// The keys that open the row, over what the slot holds, which keeps its width
 /// (`JumpHintBadge`).
-fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
+pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     el().min_w(20.0).child(slot.opacity(0.0)).child(
         row()
             .absolute(0.0, 0.0)

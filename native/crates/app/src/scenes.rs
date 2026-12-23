@@ -492,6 +492,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),
+    ("jump-keys", |app| rest_scenes::jump_keys(app, false)),
+    ("jump-keys-dark", |app| rest_scenes::jump_keys(app, true)),
     ("sent-comment", |app| rest_scenes::sent(app, false)),
     ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
     ("comment-peek", |app| diff(app, false, rest_scenes::peek)),

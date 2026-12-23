@@ -277,13 +277,10 @@ impl App {
             .collect()
     }
 
-    /// With more than one server, `thread.next`, `thread.previous` and `thread.jump` go by the
-    /// list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
-    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
-        let Screen::Main(main) = &self.screen else {
-            return false;
-        };
-        let all = self.one_list(main);
+    /// Where `thread.next`, `thread.previous` and `thread.jump` stop with more than one server,
+    /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
+    /// shelf left out (`orderedThreadKeys`).
+    fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
         let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let unfolded = |section, asked: Option<bool>| {
             asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
@@ -332,10 +329,36 @@ impl App {
         // The shown server's drafts stand above them, and are not listed while a search is.
         let drafts = (main.thread_query().is_empty()).then(|| main.listed_drafts());
         let shown = Arc::<str>::from(self.shown_server());
-        let stops: Vec<(String, Arc<str>, String)> = { drafts.into_iter().flatten() }
+        { drafts.into_iter().flatten() }
             .map(|draft| (draft.id.clone(), Arc::clone(&shown), draft.id))
             .chain(listed.map(|it| (it.key.clone(), Arc::clone(&it.server), it.row.id.clone())))
-            .collect();
+            .collect()
+    }
+
+    /// The keys that open a row, while their modifiers are held: it is counted as the jump
+    /// counts.
+    #[must_use]
+    pub fn row_hint(&self, server: &str, thread: &str) -> Option<String> {
+        let keys = self.shown_jump_keys()?;
+        let main = self.main()?;
+        let at = if self.several_servers() {
+            (self.stops(main, &self.one_list(main)).iter())
+                .position(|(_, on, id)| **on == *server && id == thread)?
+        } else if server == self.shown_server() {
+            main.listed_order().iter().position(|id| id == thread)?
+        } else {
+            return None;
+        };
+        keys.get(at)?.clone()
+    }
+
+    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
+        let Screen::Main(main) = &self.screen else {
+            return false;
+        };
+        let all = self.one_list(main);
+        let stops = self.stops(main, &all);
+        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let found = match to {
             Go::Number(number) => number.checked_sub(1).and_then(|at| stops.get(at)),
             Go::Next { back } => {
