@@ -117,7 +117,8 @@ impl Main {
         if self.menu() != Some(Menu::Model) {
             return;
         }
-        let ready = self.catalog().list.providers().filter(|one| one.ready);
+        let ready =
+            { self.catalog().list.providers() }.filter(|one| one.ready || one.setup.is_some());
         let tabs: Vec<Option<String>> = std::iter::once(None)
             .chain(ready.map(|one| Some(one.instance.clone())))
             .collect();
