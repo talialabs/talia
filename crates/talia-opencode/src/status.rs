@@ -450,9 +450,19 @@ fn iso(now: i64) -> String {
 pub(crate) struct Status(pub Arc<Instance>);
 
 impl Status {
-    /// `usageLimits` of a check. OpenCode Go's key is read only once the user
-    /// allows it, and a server of somebody else keeps its credentials to itself.
+    /// `usageLimits` of a check: what an OpenCode 2 tells of its Console
+    /// workspace, else what the key of OpenCode Go does.
     async fn usage(&self, now: i64, unprobed: bool) -> Value {
+        let go = self.go_usage(now, unprobed);
+        if !unprobed && self.0.settings.enabled && v2::text::speaks_it(&self.0).await {
+            return v2::usage::limits_of(&self.0, &iso(now), go).await;
+        }
+        go.await
+    }
+
+    /// OpenCode Go's key is read only once the user allows it, and a server of
+    /// somebody else keeps its credentials to itself.
+    async fn go_usage(&self, now: i64, unprobed: bool) -> Value {
         let instance = &self.0;
         let settings = &instance.settings;
         if unprobed || !settings.usage_allowed || !settings.enabled || instance.external() {
@@ -561,7 +571,10 @@ impl ProviderStatus for Status {
     }
 
     fn rereads_limits(&self) -> bool {
-        true
+        // No server of OpenCode 2 is started only to read the limits again.
+        let instance = &self.0;
+        let asked = instance.is_second() && !v2::usage::is_unknown(instance);
+        !asked || instance.v2.is_running()
     }
 
     async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
