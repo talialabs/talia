@@ -34,6 +34,8 @@ pub enum Field {
     Gone,
     /// The description being rewritten.
     Body,
+    /// The comment of an annotation of a live page, which is only dictated into.
+    Mark,
     /// What is written under lines of the review guide, by the number of the draft.
     Guide(u32),
 }
@@ -81,6 +83,7 @@ impl Main {
             Field::Rewrite => self.pull_rewriting().map(|(_, field)| field),
             Field::Gone => self.pull_rewrite_gone().map(|(_, field)| field),
             Field::Body => self.pull_field(Part::Body),
+            Field::Mark => self.mark_field(),
             Field::Guide(id) => self.guide_field(id),
         }
     }
@@ -93,6 +96,7 @@ impl Main {
             Field::Rewrite => self.pull_rewriting_mut(),
             Field::Gone => self.pull_gone_mut(),
             Field::Body => self.pull_field_mut(Part::Body),
+            Field::Mark => self.mark_field_mut(),
             Field::Guide(id) => self.guide_field_mut(id),
         }
     }

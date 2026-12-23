@@ -1,0 +1,1936 @@
+2049 exclamation question mark
+2122 trade mark
+2139 information
+2194 left right arrow
+2195 up down arrow
+2196 up left arrow
+2197 up right arrow
+2198 down right arrow
+2199 down left arrow
+2328 keyboard
+2600 sun
+2601 cloud
+2602 umbrella
+2603 snowman
+2604 comet
+2611 check box with check
+2614 umbrella with rain drops
+2615 hot beverage
+2618 shamrock
+2620 skull and crossbones
+2622 radioactive
+2623 biohazard
+2626 orthodox cross
+2638 wheel of dharma
+2639 frowning face
+2640 female sign
+2642 male sign
+2648 aries
+2649 taurus
+2650 sagittarius
+2651 capricorn
+2652 aquarius
+2653 pisces
+2660 spade suit
+2663 club suit
+2665 heart suit
+2666 diamond suit
+2668 hot springs
+2692 hammer and pick
+2693 anchor
+2694 crossed swords
+2695 medical symbol
+2696 balance scale
+2697 alembic
+2699 gear
+2702 scissors
+2705 check mark button
+2708 airplane
+2709 envelope
+2712 black nib
+2714 check mark
+2716 multiply
+2721 star of david
+2728 sparkles
+2733 eight spoked asterisk
+2734 eight pointed star
+2744 snowflake
+2747 sparkle
+2753 red question mark
+2754 white question mark
+2755 white exclamation mark
+2757 red exclamation mark
+2763 heart exclamation
+2764 red heart
+2795 plus
+2796 minus
+2797 divide
+2934 right arrow curving up
+2935 right arrow curving down
+3030 wavy dash
+3297 japanese congratulations button
+3299 japanese secret button
+00A9 copyright
+00AE registered
+203C double exclamation mark
+21A9 right arrow curving left
+21AA left arrow curving right
+231A watch
+231B hourglass done
+23CF eject button
+23E9 fast forward button
+23EA fast reverse button
+23EB fast up button
+23EC fast down button
+23ED next track button
+23EE last track button
+23EF play or pause button
+23F0 alarm clock
+23F1 stopwatch
+23F2 timer clock
+23F3 hourglass not done
+23F8 pause button
+23F9 stop button
+23FA record button
+24C2 circled m
+25AA black small square
+25AB white small square
+25B6 play button
+25C0 reverse button
+25FB white medium square
+25FC black medium square
+25FD white medium small square
+25FE black medium small square
+260E telephone
+261D index pointing up
+262A star and crescent
+262E peace symbol
+262F yin yang
+263A smiling face
+264A gemini
+264B cancer
+264C leo
+264D virgo
+264E libra
+264F scorpio
+265F chess pawn
+267B recycling symbol
+267E infinity
+267F wheelchair symbol
+269B atom symbol
+269C fleur de lis
+26A0 warning
+26A1 high voltage
+26A7 transgender symbol
+26AA white circle
+26AB black circle
+26B0 coffin
+26B1 funeral urn
+26BD soccer ball
+26BE baseball
+26C4 snowman without snow
+26C5 sun behind cloud
+26C8 cloud with lightning and rain
+26CE ophiuchus
+26CF pick
+26D1 rescue workers helmet
+26D3 chains
+26D4 no entry
+26E9 shinto shrine
+26EA church
+26F0 mountain
+26F1 umbrella on ground
+26F2 fountain
+26F3 flag in hole
+26F4 ferry
+26F5 sailboat
+26F7 skier
+26F8 ice skate
+26F9 person bouncing ball
+26FA tent
+26FD fuel pump
+270A raised fist
+270B raised hand
+270C victory hand
+270D writing hand
+270F pencil
+271D latin cross
+274C cross mark
+274E cross mark button
+27A1 right arrow
+27B0 curly loop
+27BF double curly loop
+2B05 left arrow
+2B06 up arrow
+2B07 down arrow
+2B1B black large square
+2B1C white large square
+2B50 star
+2B55 hollow red circle
+303D part alternation mark
+1F004 mahjong red dragon
+1F0CF joker
+1F170 a button blood type
+1F171 b button blood type
+1F17E o button blood type
+1F17F p button
+1F18E ab button blood type
+1F191 cl button
+1F192 cool button
+1F193 free button
+1F194 id button
+1F195 new button
+1F196 ng button
+1F197 ok button
+1F198 sos button
+1F199 up button
+1F19A vs button
+1F201 japanese here button
+1F202 japanese service charge button
+1F21A japanese free of charge button
+1F22F japanese reserved button
+1F232 japanese prohibited button
+1F233 japanese vacancy button
+1F234 japanese passing grade button
+1F235 japanese no vacancy button
+1F236 japanese not free of charge button
+1F237 japanese monthly amount button
+1F238 japanese application button
+1F239 japanese discount button
+1F23A japanese open for business button
+1F250 japanese bargain button
+1F251 japanese acceptable button
+1F300 cyclone
+1F301 foggy
+1F302 closed umbrella
+1F303 night with stars
+1F304 sunrise over mountains
+1F305 sunrise
+1F306 cityscape at dusk
+1F307 sunset
+1F308 rainbow
+1F309 bridge at night
+1F30A water wave
+1F30B volcano
+1F30C milky way
+1F30D globe showing europe africa
+1F30E globe showing americas
+1F30F globe showing asia australia
+1F310 globe with meridians
+1F311 new moon
+1F312 waxing crescent moon
+1F313 first quarter moon
+1F314 waxing gibbous moon
+1F315 full moon
+1F316 waning gibbous moon
+1F317 last quarter moon
+1F318 waning crescent moon
+1F319 crescent moon
+1F31A new moon face
+1F31B first quarter moon face
+1F31C last quarter moon face
+1F31D full moon face
+1F31E sun with face
+1F31F glowing star
+1F320 shooting star
+1F321 thermometer
+1F324 sun behind small cloud
+1F325 sun behind large cloud
+1F326 sun behind rain cloud
+1F327 cloud with rain
+1F328 cloud with snow
+1F329 cloud with lightning
+1F32A tornado
+1F32B fog
+1F32C wind face
+1F32D hot dog
+1F32E taco
+1F32F burrito
+1F330 chestnut
+1F331 seedling
+1F332 evergreen tree
+1F333 deciduous tree
+1F334 palm tree
+1F335 cactus
+1F336 hot pepper
+1F337 tulip
+1F338 cherry blossom
+1F339 rose
+1F33A hibiscus
+1F33B sunflower
+1F33C blossom
+1F33D ear of corn
+1F33E sheaf of rice
+1F33F herb
+1F340 four leaf clover
+1F341 maple leaf
+1F342 fallen leaf
+1F343 leaf fluttering in wind
+1F344 mushroom
+1F345 tomato
+1F346 eggplant
+1F347 grapes
+1F348 melon
+1F349 watermelon
+1F34A tangerine
+1F34B lemon
+1F34C banana
+1F34D pineapple
+1F34E red apple
+1F34F green apple
+1F350 pear
+1F351 peach
+1F352 cherries
+1F353 strawberry
+1F354 hamburger
+1F355 pizza
+1F356 meat on bone
+1F357 poultry leg
+1F358 rice cracker
+1F359 rice ball
+1F35A cooked rice
+1F35B curry rice
+1F35C steaming bowl
+1F35D spaghetti
+1F35E bread
+1F35F french fries
+1F360 roasted sweet potato
+1F361 dango
+1F362 oden
+1F363 sushi
+1F364 fried shrimp
+1F365 fish cake with swirl
+1F366 soft ice cream
+1F367 shaved ice
+1F368 ice cream
+1F369 doughnut
+1F36A cookie
+1F36B chocolate bar
+1F36C candy
+1F36D lollipop
+1F36E custard
+1F36F honey pot
+1F370 shortcake
+1F371 bento box
+1F372 pot of food
+1F373 cooking
+1F374 fork and knife
+1F375 teacup without handle
+1F376 sake
+1F377 wine glass
+1F378 cocktail glass
+1F379 tropical drink
+1F37A beer mug
+1F37B clinking beer mugs
+1F37C baby bottle
+1F37D fork and knife with plate
+1F37E bottle with popping cork
+1F37F popcorn
+1F380 ribbon
+1F381 wrapped gift
+1F382 birthday cake
+1F383 jack o lantern
+1F384 christmas tree
+1F385 santa claus
+1F386 fireworks
+1F387 sparkler
+1F388 balloon
+1F389 party popper
+1F38A confetti ball
+1F38B tanabata tree
+1F38C crossed flags
+1F38D pine decoration
+1F38E japanese dolls
+1F38F carp streamer
+1F390 wind chime
+1F391 moon viewing ceremony
+1F392 backpack
+1F393 graduation cap
+1F396 military medal
+1F397 reminder ribbon
+1F399 studio microphone
+1F39A level slider
+1F39B control knobs
+1F39E film frames
+1F39F admission tickets
+1F3A0 carousel horse
+1F3A1 ferris wheel
+1F3A2 roller coaster
+1F3A3 fishing pole
+1F3A4 microphone
+1F3A5 movie camera
+1F3A6 cinema
+1F3A7 headphone
+1F3A8 artist palette
+1F3A9 top hat
+1F3AA circus tent
+1F3AB ticket
+1F3AC clapper board
+1F3AD performing arts
+1F3AE video game
+1F3AF bullseye
+1F3B0 slot machine
+1F3B1 pool 8 ball
+1F3B2 game die
+1F3B3 bowling
+1F3B4 flower playing cards
+1F3B5 musical note
+1F3B6 musical notes
+1F3B7 saxophone
+1F3B8 guitar
+1F3B9 musical keyboard
+1F3BA trumpet
+1F3BB violin
+1F3BC musical score
+1F3BD running shirt
+1F3BE tennis
+1F3BF skis
+1F3C0 basketball
+1F3C1 chequered flag
+1F3C2 snowboarder
+1F3C3 person running
+1F3C4 person surfing
+1F3C5 sports medal
+1F3C6 trophy
+1F3C7 horse racing
+1F3C8 american football
+1F3C9 rugby football
+1F3CA person swimming
+1F3CB person lifting weights
+1F3CC person golfing
+1F3CD motorcycle
+1F3CE racing car
+1F3CF cricket game
+1F3D0 volleyball
+1F3D1 field hockey
+1F3D2 ice hockey
+1F3D3 ping pong
+1F3D4 snow capped mountain
+1F3D5 camping
+1F3D6 beach with umbrella
+1F3D7 building construction
+1F3D8 houses
+1F3D9 cityscape
+1F3DA derelict house
+1F3DB classical building
+1F3DC desert
+1F3DD desert island
+1F3DE national park
+1F3DF stadium
+1F3E0 house
+1F3E1 house with garden
+1F3E2 office building
+1F3E3 japanese post office
+1F3E4 post office
+1F3E5 hospital
+1F3E6 bank
+1F3E7 atm sign
+1F3E8 hotel
+1F3E9 love hotel
+1F3EA convenience store
+1F3EB school
+1F3EC department store
+1F3ED factory
+1F3EE red paper lantern
+1F3EF japanese castle
+1F3F0 castle
+1F3F3 white flag
+1F3F4 black flag
+1F3F5 rosette
+1F3F7 label
+1F3F8 badminton
+1F3F9 bow and arrow
+1F3FA amphora
+1F400 rat
+1F401 mouse
+1F402 ox
+1F403 water buffalo
+1F404 cow
+1F405 tiger
+1F406 leopard
+1F407 rabbit
+1F408 cat
+1F409 dragon
+1F40A crocodile
+1F40B whale
+1F40C snail
+1F40D snake
+1F40E horse
+1F40F ram
+1F410 goat
+1F411 ewe
+1F412 monkey
+1F413 rooster
+1F414 chicken
+1F415 dog
+1F416 pig
+1F417 boar
+1F418 elephant
+1F419 octopus
+1F41A spiral shell
+1F41B bug
+1F41C ant
+1F41D honeybee
+1F41E lady beetle
+1F41F fish
+1F420 tropical fish
+1F421 blowfish
+1F422 turtle
+1F423 hatching chick
+1F424 baby chick
+1F425 front facing baby chick
+1F426 bird
+1F427 penguin
+1F428 koala
+1F429 poodle
+1F42A camel
+1F42B two hump camel
+1F42C dolphin
+1F42D mouse face
+1F42E cow face
+1F42F tiger face
+1F430 rabbit face
+1F431 cat face
+1F432 dragon face
+1F433 spouting whale
+1F434 horse face
+1F435 monkey face
+1F436 dog face
+1F437 pig face
+1F438 frog
+1F439 hamster
+1F43A wolf
+1F43B bear
+1F43C panda
+1F43D pig nose
+1F43E paw prints
+1F43F chipmunk
+1F440 eyes
+1F441 eye
+1F442 ear
+1F443 nose
+1F444 mouth
+1F445 tongue
+1F446 backhand index pointing up
+1F447 backhand index pointing down
+1F448 backhand index pointing left
+1F449 backhand index pointing right
+1F44A oncoming fist
+1F44B waving hand
+1F44C ok hand
+1F44D thumbs up
+1F44E thumbs down
+1F44F clapping hands
+1F450 open hands
+1F451 crown
+1F452 womans hat
+1F453 glasses
+1F454 necktie
+1F455 t shirt
+1F456 jeans
+1F457 dress
+1F458 kimono
+1F459 bikini
+1F45A womans clothes
+1F45B purse
+1F45C handbag
+1F45D clutch bag
+1F45E mans shoe
+1F45F running shoe
+1F460 high heeled shoe
+1F461 womans sandal
+1F462 womans boot
+1F463 footprints
+1F464 bust in silhouette
+1F465 busts in silhouette
+1F466 boy
+1F467 girl
+1F468 man
+1F469 woman
+1F46A family
+1F46B woman and man holding hands
+1F469-200D-1F91D-200D-1F468 woman and man holding hands
+1F46C men holding hands
+1F468-200D-1F91D-200D-1F468 men holding hands
+1F46D women holding hands
+1F469-200D-1F91D-200D-1F469 women holding hands
+1F46E police officer
+1F46F people with bunny ears
+1F9D1-200D-1F430-200D-1F9D1 people with bunny ears
+1F470 person with veil
+1F471 person blond hair
+1F472 person with skullcap
+1F473 person wearing turban
+1F474 old man
+1F475 old woman
+1F476 baby
+1F477 construction worker
+1F478 princess
+1F479 ogre
+1F47A goblin
+1F47B ghost
+1F47C baby angel
+1F47D alien
+1F47E alien monster
+1F47F angry face with horns
+1F480 skull
+1F481 person tipping hand
+1F482 guard
+1F483 woman dancing
+1F484 lipstick
+1F485 nail polish
+1F486 person getting massage
+1F487 person getting haircut
+1F488 barber pole
+1F489 syringe
+1F48A pill
+1F48B kiss mark
+1F48C love letter
+1F48D ring
+1F48E gem stone
+1F48F kiss
+1F9D1-200D-2764-200D-1F48B-200D-1F9D1 kiss
+1F490 bouquet
+1F491 couple with heart
+1F9D1-200D-2764-200D-1F9D1 couple with heart
+1F492 wedding
+1F493 beating heart
+1F494 broken heart
+1F495 two hearts
+1F496 sparkling heart
+1F497 growing heart
+1F498 heart with arrow
+1F499 blue heart
+1F49A green heart
+1F49B yellow heart
+1F49C purple heart
+1F49D heart with ribbon
+1F49E revolving hearts
+1F49F heart decoration
+1F4A0 diamond with a dot
+1F4A1 light bulb
+1F4A2 anger symbol
+1F4A3 bomb
+1F4A4 zzz
+1F4A5 collision
+1F4A6 sweat droplets
+1F4A7 droplet
+1F4A8 dashing away
+1F4A9 pile of poo
+1F4AA flexed biceps
+1F4AB dizzy
+1F4AC speech balloon
+1F4AD thought balloon
+1F4AE white flower
+1F4AF hundred points
+1F4B0 money bag
+1F4B1 currency exchange
+1F4B2 heavy dollar sign
+1F4B3 credit card
+1F4B4 yen banknote
+1F4B5 dollar banknote
+1F4B6 euro banknote
+1F4B7 pound banknote
+1F4B8 money with wings
+1F4B9 chart increasing with yen
+1F4BA seat
+1F4BB laptop
+1F4BC briefcase
+1F4BD computer disk
+1F4BE floppy disk
+1F4BF optical disk
+1F4C0 dvd
+1F4C1 file folder
+1F4C2 open file folder
+1F4C3 page with curl
+1F4C4 page facing up
+1F4C5 calendar
+1F4C6 tear off calendar
+1F4C7 card index
+1F4C8 chart increasing
+1F4C9 chart decreasing
+1F4CA bar chart
+1F4CB clipboard
+1F4CC pushpin
+1F4CD round pushpin
+1F4CE paperclip
+1F4CF straight ruler
+1F4D0 triangular ruler
+1F4D1 bookmark tabs
+1F4D2 ledger
+1F4D3 notebook
+1F4D4 notebook with decorative cover
+1F4D5 closed book
+1F4D6 open book
+1F4D7 green book
+1F4D8 blue book
+1F4D9 orange book
+1F4DA books
+1F4DB name badge
+1F4DC scroll
+1F4DD memo
+1F4DE telephone receiver
+1F4DF pager
+1F4E0 fax machine
+1F4E1 satellite antenna
+1F4E2 loudspeaker
+1F4E3 megaphone
+1F4E4 outbox tray
+1F4E5 inbox tray
+1F4E6 package
+1F4E7 email
+1F4E8 incoming envelope
+1F4E9 envelope with arrow
+1F4EA closed mailbox with lowered flag
+1F4EB closed mailbox with raised flag
+1F4EC open mailbox with raised flag
+1F4ED open mailbox with lowered flag
+1F4EE postbox
+1F4EF postal horn
+1F4F0 newspaper
+1F4F1 mobile phone
+1F4F2 mobile phone with arrow
+1F4F3 vibration mode
+1F4F4 mobile phone off
+1F4F5 no mobile phones
+1F4F6 antenna bars
+1F4F7 camera
+1F4F8 camera with flash
+1F4F9 video camera
+1F4FA television
+1F4FB radio
+1F4FC videocassette
+1F4FD film projector
+1F4FF prayer beads
+1F500 shuffle tracks button
+1F501 repeat button
+1F502 repeat single button
+1F503 clockwise vertical arrows
+1F504 counterclockwise arrows button
+1F505 dim button
+1F506 bright button
+1F507 muted speaker
+1F508 speaker low volume
+1F509 speaker medium volume
+1F50A speaker high volume
+1F50B battery
+1F50C electric plug
+1F50D magnifying glass tilted left
+1F50E magnifying glass tilted right
+1F50F locked with pen
+1F510 locked with key
+1F511 key
+1F512 locked
+1F513 unlocked
+1F514 bell
+1F515 bell with slash
+1F516 bookmark
+1F517 link
+1F518 radio button
+1F519 back arrow
+1F51A end arrow
+1F51B on arrow
+1F51C soon arrow
+1F51D top arrow
+1F51E no one under eighteen
+1F51F keycap 10
+1F520 input latin uppercase
+1F521 input latin lowercase
+1F522 input numbers
+1F523 input symbols
+1F524 input latin letters
+1F525 fire
+1F526 flashlight
+1F527 wrench
+1F528 hammer
+1F529 nut and bolt
+1F52A kitchen knife
+1F52B water pistol
+1F52C microscope
+1F52D telescope
+1F52E crystal ball
+1F52F dotted six pointed star
+1F530 japanese symbol for beginner
+1F531 trident emblem
+1F532 black square button
+1F533 white square button
+1F534 red circle
+1F535 blue circle
+1F536 large orange diamond
+1F537 large blue diamond
+1F538 small orange diamond
+1F539 small blue diamond
+1F53A red triangle pointed up
+1F53B red triangle pointed down
+1F53C upwards button
+1F53D downwards button
+1F549 om
+1F54A dove
+1F54B kaaba
+1F54C mosque
+1F54D synagogue
+1F54E menorah
+1F550 one oclock
+1F551 two oclock
+1F552 three oclock
+1F553 four oclock
+1F554 five oclock
+1F555 six oclock
+1F556 seven oclock
+1F557 eight oclock
+1F558 nine oclock
+1F559 ten oclock
+1F55A eleven oclock
+1F55B twelve oclock
+1F55C one thirty
+1F55D two thirty
+1F55E three thirty
+1F55F four thirty
+1F560 five thirty
+1F561 six thirty
+1F562 seven thirty
+1F563 eight thirty
+1F564 nine thirty
+1F565 ten thirty
+1F566 eleven thirty
+1F567 twelve thirty
+1F56F candle
+1F570 mantelpiece clock
+1F573 hole
+1F574 person in suit levitating
+1F575 detective
+1F576 sunglasses
+1F577 spider
+1F578 spider web
+1F579 joystick
+1F57A man dancing
+1F587 linked paperclips
+1F58A pen
+1F58B fountain pen
+1F58C paintbrush
+1F58D crayon
+1F590 hand with fingers splayed
+1F595 middle finger
+1F596 vulcan salute
+1F5A4 black heart
+1F5A5 desktop computer
+1F5A8 printer
+1F5B1 computer mouse
+1F5B2 trackball
+1F5BC framed picture
+1F5C2 card index dividers
+1F5C3 card file box
+1F5C4 file cabinet
+1F5D1 wastebasket
+1F5D2 spiral notepad
+1F5D3 spiral calendar
+1F5DC clamp
+1F5DD old key
+1F5DE rolled up newspaper
+1F5E1 dagger
+1F5E3 speaking head
+1F5E8 left speech bubble
+1F5EF right anger bubble
+1F5F3 ballot box with ballot
+1F5FA world map
+1F5FB mount fuji
+1F5FC tokyo tower
+1F5FD statue of liberty
+1F5FE map of japan
+1F5FF moai
+1F600 grinning face
+1F601 beaming face with smiling eyes
+1F602 face with tears of joy
+1F603 grinning face with big eyes
+1F604 grinning face with smiling eyes
+1F605 grinning face with sweat
+1F606 grinning squinting face
+1F607 smiling face with halo
+1F608 smiling face with horns
+1F609 winking face
+1F60A smiling face with smiling eyes
+1F60B face savoring food
+1F60C relieved face
+1F60D smiling face with heart eyes
+1F60E smiling face with sunglasses
+1F60F smirking face
+1F610 neutral face
+1F611 expressionless face
+1F612 unamused face
+1F613 downcast face with sweat
+1F614 pensive face
+1F615 confused face
+1F616 confounded face
+1F617 kissing face
+1F618 face blowing a kiss
+1F619 kissing face with smiling eyes
+1F61A kissing face with closed eyes
+1F61B face with tongue
+1F61C winking face with tongue
+1F61D squinting face with tongue
+1F61E disappointed face
+1F61F worried face
+1F620 angry face
+1F621 enraged face
+1F622 crying face
+1F623 persevering face
+1F624 face with steam from nose
+1F625 sad but relieved face
+1F626 frowning face with open mouth
+1F627 anguished face
+1F628 fearful face
+1F629 weary face
+1F62A sleepy face
+1F62B tired face
+1F62C grimacing face
+1F62D loudly crying face
+1F62E face with open mouth
+1F62F hushed face
+1F630 anxious face with sweat
+1F631 face screaming in fear
+1F632 astonished face
+1F633 flushed face
+1F634 sleeping face
+1F635 face with crossed out eyes
+1F636 face without mouth
+1F637 face with medical mask
+1F638 grinning cat with smiling eyes
+1F639 cat with tears of joy
+1F63A grinning cat
+1F63B smiling cat with heart eyes
+1F63C cat with wry smile
+1F63D kissing cat
+1F63E pouting cat
+1F63F crying cat
+1F640 weary cat
+1F641 slightly frowning face
+1F642 slightly smiling face
+1F643 upside down face
+1F644 face with rolling eyes
+1F645 person gesturing no
+1F646 person gesturing ok
+1F647 person bowing
+1F648 see no evil monkey
+1F649 hear no evil monkey
+1F64A speak no evil monkey
+1F64B person raising hand
+1F64C raising hands
+1F64D person frowning
+1F64E person pouting
+1F64F folded hands
+1F680 rocket
+1F681 helicopter
+1F682 locomotive
+1F683 railway car
+1F684 high speed train
+1F685 bullet train
+1F686 train
+1F687 metro
+1F688 light rail
+1F689 station
+1F68A tram
+1F68B tram car
+1F68C bus
+1F68D oncoming bus
+1F68E trolleybus
+1F68F bus stop
+1F690 minibus
+1F691 ambulance
+1F692 fire engine
+1F693 police car
+1F694 oncoming police car
+1F695 taxi
+1F696 oncoming taxi
+1F697 automobile
+1F698 oncoming automobile
+1F699 sport utility vehicle
+1F69A delivery truck
+1F69B articulated lorry
+1F69C tractor
+1F69D monorail
+1F69E mountain railway
+1F69F suspension railway
+1F6A0 mountain cableway
+1F6A1 aerial tramway
+1F6A2 ship
+1F6A3 person rowing boat
+1F6A4 speedboat
+1F6A5 horizontal traffic light
+1F6A6 vertical traffic light
+1F6A7 construction
+1F6A8 police car light
+1F6A9 triangular flag
+1F6AA door
+1F6AB prohibited
+1F6AC cigarette
+1F6AD no smoking
+1F6AE litter in bin sign
+1F6AF no littering
+1F6B0 potable water
+1F6B1 non potable water
+1F6B2 bicycle
+1F6B3 no bicycles
+1F6B4 person biking
+1F6B5 person mountain biking
+1F6B6 person walking
+1F6B7 no pedestrians
+1F6B8 children crossing
+1F6B9 mens room
+1F6BA womens room
+1F6BB restroom
+1F6BC baby symbol
+1F6BD toilet
+1F6BE water closet
+1F6BF shower
+1F6C0 person taking bath
+1F6C1 bathtub
+1F6C2 passport control
+1F6C3 customs
+1F6C4 baggage claim
+1F6C5 left luggage
+1F6CB couch and lamp
+1F6CC person in bed
+1F6CD shopping bags
+1F6CE bellhop bell
+1F6CF bed
+1F6D0 place of worship
+1F6D1 stop sign
+1F6D2 shopping cart
+1F6D5 hindu temple
+1F6D6 hut
+1F6D7 elevator
+1F6D8 landslide
+1F6D9 lighthouse
+1F6DC wireless
+1F6DD playground slide
+1F6DE wheel
+1F6DF ring buoy
+1F6E0 hammer and wrench
+1F6E1 shield
+1F6E2 oil drum
+1F6E3 motorway
+1F6E4 railway track
+1F6E5 motor boat
+1F6E9 small airplane
+1F6EB airplane departure
+1F6EC airplane arrival
+1F6F0 satellite
+1F6F3 passenger ship
+1F6F4 kick scooter
+1F6F5 motor scooter
+1F6F6 canoe
+1F6F7 sled
+1F6F8 flying saucer
+1F6F9 skateboard
+1F6FA auto rickshaw
+1F6FB pickup truck
+1F6FC roller skate
+1F7E0 orange circle
+1F7E1 yellow circle
+1F7E2 green circle
+1F7E3 purple circle
+1F7E4 brown circle
+1F7E5 red square
+1F7E6 blue square
+1F7E7 orange square
+1F7E8 yellow square
+1F7E9 green square
+1F7EA purple square
+1F7EB brown square
+1F7F0 heavy equals sign
+1F90C pinched fingers
+1F90D white heart
+1F90E brown heart
+1F90F pinching hand
+1F910 zipper mouth face
+1F911 money mouth face
+1F912 face with thermometer
+1F913 nerd face
+1F914 thinking face
+1F915 face with head bandage
+1F916 robot
+1F917 smiling face with open hands
+1F918 sign of the horns
+1F919 call me hand
+1F91A raised back of hand
+1F91B left facing fist
+1F91C right facing fist
+1F91D handshake
+1FAF1-200D-1FAF2 handshake
+1F91E crossed fingers
+1F91F love you gesture
+1F920 cowboy hat face
+1F921 clown face
+1F922 nauseated face
+1F923 rolling on the floor laughing
+1F924 drooling face
+1F925 lying face
+1F926 person facepalming
+1F927 sneezing face
+1F928 face with raised eyebrow
+1F929 star struck
+1F92A zany face
+1F92B shushing face
+1F92C face with symbols on mouth
+1F92D face with hand over mouth
+1F92E face vomiting
+1F92F exploding head
+1F930 pregnant woman
+1F931 breast feeding
+1F932 palms up together
+1F933 selfie
+1F934 prince
+1F935 person in tuxedo
+1F936 mrs claus
+1F937 person shrugging
+1F938 person cartwheeling
+1F939 person juggling
+1F93A person fencing
+1F93C people wrestling
+1F9D1-200D-1FAEF-200D-1F9D1 people wrestling
+1F93D person playing water polo
+1F93E person playing handball
+1F93F diving mask
+1F940 wilted flower
+1F941 drum
+1F942 clinking glasses
+1F943 tumbler glass
+1F944 spoon
+1F945 goal net
+1F947 1st place medal
+1F948 2nd place medal
+1F949 3rd place medal
+1F94A boxing glove
+1F94B martial arts uniform
+1F94C curling stone
+1F94D lacrosse
+1F94E softball
+1F94F flying disc
+1F950 croissant
+1F951 avocado
+1F952 cucumber
+1F953 bacon
+1F954 potato
+1F955 carrot
+1F956 baguette bread
+1F957 green salad
+1F958 shallow pan of food
+1F959 stuffed flatbread
+1F95A egg
+1F95B glass of milk
+1F95C peanuts
+1F95D kiwi fruit
+1F95E pancakes
+1F95F dumpling
+1F960 fortune cookie
+1F961 takeout box
+1F962 chopsticks
+1F963 bowl with spoon
+1F964 cup with straw
+1F965 coconut
+1F966 broccoli
+1F967 pie
+1F968 pretzel
+1F969 cut of meat
+1F96A sandwich
+1F96B canned food
+1F96C leafy green
+1F96D mango
+1F96E moon cake
+1F96F bagel
+1F970 smiling face with hearts
+1F971 yawning face
+1F972 smiling face with tear
+1F973 partying face
+1F974 woozy face
+1F975 hot face
+1F976 cold face
+1F977 ninja
+1F978 disguised face
+1F979 face holding back tears
+1F97A pleading face
+1F97B sari
+1F97C lab coat
+1F97D goggles
+1F97E hiking boot
+1F97F flat shoe
+1F980 crab
+1F981 lion
+1F982 scorpion
+1F983 turkey
+1F984 unicorn
+1F985 eagle
+1F986 duck
+1F987 bat
+1F988 shark
+1F989 owl
+1F98A fox
+1F98B butterfly
+1F98C deer
+1F98D gorilla
+1F98E lizard
+1F98F rhinoceros
+1F990 shrimp
+1F991 squid
+1F992 giraffe
+1F993 zebra
+1F994 hedgehog
+1F995 sauropod
+1F996 trex
+1F997 cricket
+1F998 kangaroo
+1F999 llama
+1F99A peacock
+1F99B hippopotamus
+1F99C parrot
+1F99D raccoon
+1F99E lobster
+1F99F mosquito
+1F9A0 microbe
+1F9A1 badger
+1F9A2 swan
+1F9A3 mammoth
+1F9A4 dodo
+1F9A5 sloth
+1F9A6 otter
+1F9A7 orangutan
+1F9A8 skunk
+1F9A9 flamingo
+1F9AA oyster
+1F9AB beaver
+1F9AC bison
+1F9AD seal
+1F9AE guide dog
+1F9AF white cane
+1F9B0 red hair
+1F9B1 curly hair
+1F9B2 bald
+1F9B3 white hair
+1F9B4 bone
+1F9B5 leg
+1F9B6 foot
+1F9B7 tooth
+1F9B8 superhero
+1F9B9 supervillain
+1F9BA safety vest
+1F9BB ear with hearing aid
+1F9BC motorized wheelchair
+1F9BD manual wheelchair
+1F9BE mechanical arm
+1F9BF mechanical leg
+1F9C0 cheese wedge
+1F9C1 cupcake
+1F9C2 salt
+1F9C3 beverage box
+1F9C4 garlic
+1F9C5 onion
+1F9C6 falafel
+1F9C7 waffle
+1F9C8 butter
+1F9C9 mate
+1F9CA ice
+1F9CB bubble tea
+1F9CC troll
+1F9CD person standing
+1F9CE person kneeling
+1F9CF deaf person
+1F9D0 face with monocle
+1F9D1 person
+1F9D2 child
+1F9D3 older person
+1F9D4 person beard
+1F9D5 woman with headscarf
+1F9D6 person in steamy room
+1F9D7 person climbing
+1F9D8 person in lotus position
+1F9D9 mage
+1F9DA fairy
+1F9DB vampire
+1F9DC merperson
+1F9DD elf
+1F9DE genie
+1F9DF zombie
+1F9E0 brain
+1F9E1 orange heart
+1F9E2 billed cap
+1F9E3 scarf
+1F9E4 gloves
+1F9E5 coat
+1F9E6 socks
+1F9E7 red envelope
+1F9E8 firecracker
+1F9E9 puzzle piece
+1F9EA test tube
+1F9EB petri dish
+1F9EC dna
+1F9ED compass
+1F9EE abacus
+1F9EF fire extinguisher
+1F9F0 toolbox
+1F9F1 brick
+1F9F2 magnet
+1F9F3 luggage
+1F9F4 lotion bottle
+1F9F5 thread
+1F9F6 yarn
+1F9F7 safety pin
+1F9F8 teddy bear
+1F9F9 broom
+1F9FA basket
+1F9FB roll of paper
+1F9FC soap
+1F9FD sponge
+1F9FE receipt
+1F9FF nazar amulet
+1FA70 ballet shoes
+1FA71 one piece swimsuit
+1FA72 briefs
+1FA73 shorts
+1FA74 thong sandal
+1FA75 light blue heart
+1FA76 grey heart
+1FA77 pink heart
+1FA78 drop of blood
+1FA79 adhesive bandage
+1FA7A stethoscope
+1FA7B x ray
+1FA7C crutch
+1FA80 yo yo
+1FA81 kite
+1FA82 parachute
+1FA83 boomerang
+1FA84 magic wand
+1FA85 pinata
+1FA86 nesting dolls
+1FA87 maracas
+1FA88 flute
+1FA89 harp
+1FA8A trombone
+1FA8B meteor
+1FA8C eraser
+1FA8D net with handle
+1FA8E treasure chest
+1FA8F shovel
+1FA90 ringed planet
+1FA91 chair
+1FA92 razor
+1FA93 axe
+1FA94 diya lamp
+1FA95 banjo
+1FA96 military helmet
+1FA97 accordion
+1FA98 long drum
+1FA99 coin
+1FA9A carpentry saw
+1FA9B screwdriver
+1FA9C ladder
+1FA9D hook
+1FA9E mirror
+1FA9F window
+1FAA0 plunger
+1FAA1 sewing needle
+1FAA2 knot
+1FAA3 bucket
+1FAA4 mouse trap
+1FAA5 toothbrush
+1FAA6 headstone
+1FAA7 placard
+1FAA8 rock
+1FAA9 mirror ball
+1FAAA identification card
+1FAAB low battery
+1FAAC hamsa
+1FAAD folding hand fan
+1FAAE hair pick
+1FAAF khanda
+1FAB0 fly
+1FAB1 worm
+1FAB2 beetle
+1FAB3 cockroach
+1FAB4 potted plant
+1FAB5 wood
+1FAB6 feather
+1FAB7 lotus
+1FAB8 coral
+1FAB9 empty nest
+1FABA nest with eggs
+1FABB hyacinth
+1FABC jellyfish
+1FABD wing
+1FABE leafless tree
+1FABF goose
+1FAC0 anatomical heart
+1FAC1 lungs
+1FAC2 people hugging
+1FAC3 pregnant man
+1FAC4 pregnant person
+1FAC5 person with crown
+1FAC6 fingerprint
+1FAC8 hairy creature
+1FACC monarch butterfly
+1FACD orca
+1FACE moose
+1FACF donkey
+1FAD0 blueberries
+1FAD1 bell pepper
+1FAD2 olive
+1FAD3 flatbread
+1FAD4 tamale
+1FAD5 fondue
+1FAD6 teapot
+1FAD7 pouring liquid
+1FAD8 beans
+1FAD9 jar
+1FADA ginger root
+1FADB pea pod
+1FADC root vegetable
+1FADD pickle
+1FADF splatter
+1FAE0 melting face
+1FAE1 saluting face
+1FAE2 face with open eyes and hand over mouth
+1FAE3 face with peeking eye
+1FAE4 face with diagonal mouth
+1FAE5 dotted line face
+1FAE6 biting lip
+1FAE7 bubbles
+1FAE8 shaking face
+1FAE9 face with bags under eyes
+1FAEA distorted face
+1FAEB cracking face
+1FAEF fight cloud
+1FAF0 hand with index finger and thumb crossed
+1FAF1 rightwards hand
+1FAF2 leftwards hand
+1FAF3 palm down hand
+1FAF4 palm up hand
+1FAF5 index pointing at the viewer
+1FAF6 heart hands
+1FAF7 leftwards pushing hand
+1FAF8 rightwards pushing hand
+1FAF9 leftwards thumb sign
+1FAFA rightwards thumb sign
+0023-20E3 keycap number sign
+002A-20E3 keycap asterisk
+0030-20E3 keycap 0
+0031-20E3 keycap 1
+0032-20E3 keycap 2
+0033-20E3 keycap 3
+0034-20E3 keycap 4
+0035-20E3 keycap 5
+0036-20E3 keycap 6
+0037-20E3 keycap 7
+0038-20E3 keycap 8
+0039-20E3 keycap 9
+1F1E6-1F1E8 flag ascension island
+1F1E6-1F1E9 flag andorra
+1F1E6-1F1EA flag united arab emirates
+1F1E6-1F1EB flag afghanistan
+1F1E6-1F1EC flag antigua barbuda
+1F1E6-1F1EE flag anguilla
+1F1E6-1F1F1 flag albania
+1F1E6-1F1F2 flag armenia
+1F1E6-1F1F4 flag angola
+1F1E6-1F1F6 flag antarctica
+1F1E6-1F1F7 flag argentina
+1F1E6-1F1F8 flag american samoa
+1F1E6-1F1F9 flag austria
+1F1E6-1F1FA flag australia
+1F1E6-1F1FC flag aruba
+1F1E6-1F1FD flag aland islands
+1F1E6-1F1FF flag azerbaijan
+1F1E7-1F1E6 flag bosnia herzegovina
+1F1E7-1F1E7 flag barbados
+1F1E7-1F1E9 flag bangladesh
+1F1E7-1F1EA flag belgium
+1F1E7-1F1EB flag burkina faso
+1F1E7-1F1EC flag bulgaria
+1F1E7-1F1ED flag bahrain
+1F1E7-1F1EE flag burundi
+1F1E7-1F1EF flag benin
+1F1E7-1F1F1 flag st barthelemy
+1F1E7-1F1F2 flag bermuda
+1F1E7-1F1F3 flag brunei
+1F1E7-1F1F4 flag bolivia
+1F1E7-1F1F6 flag caribbean netherlands
+1F1E7-1F1F7 flag brazil
+1F1E7-1F1F8 flag bahamas
+1F1E7-1F1F9 flag bhutan
+1F1E7-1F1FB flag bouvet island
+1F1E7-1F1FC flag botswana
+1F1E7-1F1FE flag belarus
+1F1E7-1F1FF flag belize
+1F1E8-1F1E6 flag canada
+1F1E8-1F1E8 flag cocos keeling islands
+1F1E8-1F1E9 flag congo kinshasa
+1F1E8-1F1EB flag central african republic
+1F1E8-1F1EC flag congo brazzaville
+1F1E8-1F1ED flag switzerland
+1F1E8-1F1EE flag cote divoire
+1F1E8-1F1F0 flag cook islands
+1F1E8-1F1F1 flag chile
+1F1E8-1F1F2 flag cameroon
+1F1E8-1F1F3 flag china
+1F1E8-1F1F4 flag colombia
+1F1E8-1F1F5 flag clipperton island
+1F1E8-1F1F6 flag sark
+1F1E8-1F1F7 flag costa rica
+1F1E8-1F1FA flag cuba
+1F1E8-1F1FB flag cape verde
+1F1E8-1F1FC flag curacao
+1F1E8-1F1FD flag christmas island
+1F1E8-1F1FE flag cyprus
+1F1E8-1F1FF flag czechia
+1F1E9-1F1EA flag germany
+1F1E9-1F1EC flag diego garcia
+1F1E9-1F1EF flag djibouti
+1F1E9-1F1F0 flag denmark
+1F1E9-1F1F2 flag dominica
+1F1E9-1F1F4 flag dominican republic
+1F1E9-1F1FF flag algeria
+1F1EA-1F1E6 flag ceuta melilla
+1F1EA-1F1E8 flag ecuador
+1F1EA-1F1EA flag estonia
+1F1EA-1F1EC flag egypt
+1F1EA-1F1ED flag western sahara
+1F1EA-1F1F7 flag eritrea
+1F1EA-1F1F8 flag spain
+1F1EA-1F1F9 flag ethiopia
+1F1EA-1F1FA flag european union
+1F1EB-1F1EE flag finland
+1F1EB-1F1EF flag fiji
+1F1EB-1F1F0 flag falkland islands
+1F1EB-1F1F2 flag micronesia
+1F1EB-1F1F4 flag faroe islands
+1F1EB-1F1F7 flag france
+1F1EC-1F1E6 flag gabon
+1F1EC-1F1E7 flag united kingdom
+1F1EC-1F1E9 flag grenada
+1F1EC-1F1EA flag georgia
+1F1EC-1F1EB flag french guiana
+1F1EC-1F1EC flag guernsey
+1F1EC-1F1ED flag ghana
+1F1EC-1F1EE flag gibraltar
+1F1EC-1F1F1 flag greenland
+1F1EC-1F1F2 flag gambia
+1F1EC-1F1F3 flag guinea
+1F1EC-1F1F5 flag guadeloupe
+1F1EC-1F1F6 flag equatorial guinea
+1F1EC-1F1F7 flag greece
+1F1EC-1F1F8 flag south georgia south sandwich islands
+1F1EC-1F1F9 flag guatemala
+1F1EC-1F1FA flag guam
+1F1EC-1F1FC flag guinea bissau
+1F1EC-1F1FE flag guyana
+1F1ED-1F1F0 flag hong kong sar china
+1F1ED-1F1F2 flag heard island mcdonald islands
+1F1ED-1F1F3 flag honduras
+1F1ED-1F1F7 flag croatia
+1F1ED-1F1F9 flag haiti
+1F1ED-1F1FA flag hungary
+1F1EE-1F1E8 flag canary islands
+1F1EE-1F1E9 flag indonesia
+1F1EE-1F1EA flag ireland
+1F1EE-1F1F1 flag israel
+1F1EE-1F1F2 flag isle of man
+1F1EE-1F1F3 flag india
+1F1EE-1F1F4 flag british indian ocean territory
+1F1EE-1F1F6 flag iraq
+1F1EE-1F1F7 flag iran
+1F1EE-1F1F8 flag iceland
+1F1EE-1F1F9 flag italy
+1F1EF-1F1EA flag jersey
+1F1EF-1F1F2 flag jamaica
+1F1EF-1F1F4 flag jordan
+1F1EF-1F1F5 flag japan
+1F1F0-1F1EA flag kenya
+1F1F0-1F1EC flag kyrgyzstan
+1F1F0-1F1ED flag cambodia
+1F1F0-1F1EE flag kiribati
+1F1F0-1F1F2 flag comoros
+1F1F0-1F1F3 flag st kitts nevis
+1F1F0-1F1F5 flag north korea
+1F1F0-1F1F7 flag south korea
+1F1F0-1F1FC flag kuwait
+1F1F0-1F1FE flag cayman islands
+1F1F0-1F1FF flag kazakhstan
+1F1F1-1F1E6 flag laos
+1F1F1-1F1E7 flag lebanon
+1F1F1-1F1E8 flag st lucia
+1F1F1-1F1EE flag liechtenstein
+1F1F1-1F1F0 flag sri lanka
+1F1F1-1F1F7 flag liberia
+1F1F1-1F1F8 flag lesotho
+1F1F1-1F1F9 flag lithuania
+1F1F1-1F1FA flag luxembourg
+1F1F1-1F1FB flag latvia
+1F1F1-1F1FE flag libya
+1F1F2-1F1E6 flag morocco
+1F1F2-1F1E8 flag monaco
+1F1F2-1F1E9 flag moldova
+1F1F2-1F1EA flag montenegro
+1F1F2-1F1EB flag st martin
+1F1F2-1F1EC flag madagascar
+1F1F2-1F1ED flag marshall islands
+1F1F2-1F1F0 flag north macedonia
+1F1F2-1F1F1 flag mali
+1F1F2-1F1F2 flag myanmar burma
+1F1F2-1F1F3 flag mongolia
+1F1F2-1F1F4 flag macao sar china
+1F1F2-1F1F5 flag northern mariana islands
+1F1F2-1F1F6 flag martinique
+1F1F2-1F1F7 flag mauritania
+1F1F2-1F1F8 flag montserrat
+1F1F2-1F1F9 flag malta
+1F1F2-1F1FA flag mauritius
+1F1F2-1F1FB flag maldives
+1F1F2-1F1FC flag malawi
+1F1F2-1F1FD flag mexico
+1F1F2-1F1FE flag malaysia
+1F1F2-1F1FF flag mozambique
+1F1F3-1F1E6 flag namibia
+1F1F3-1F1E8 flag new caledonia
+1F1F3-1F1EA flag niger
+1F1F3-1F1EB flag norfolk island
+1F1F3-1F1EC flag nigeria
+1F1F3-1F1EE flag nicaragua
+1F1F3-1F1F1 flag netherlands
+1F1F3-1F1F4 flag norway
+1F1F3-1F1F5 flag nepal
+1F1F3-1F1F7 flag nauru
+1F1F3-1F1FA flag niue
+1F1F3-1F1FF flag new zealand
+1F1F4-1F1F2 flag oman
+1F1F5-1F1E6 flag panama
+1F1F5-1F1EA flag peru
+1F1F5-1F1EB flag french polynesia
+1F1F5-1F1EC flag papua new guinea
+1F1F5-1F1ED flag philippines
+1F1F5-1F1F0 flag pakistan
+1F1F5-1F1F1 flag poland
+1F1F5-1F1F2 flag st pierre miquelon
+1F1F5-1F1F3 flag pitcairn islands
+1F1F5-1F1F7 flag puerto rico
+1F1F5-1F1F8 flag palestinian territories
+1F1F5-1F1F9 flag portugal
+1F1F5-1F1FC flag palau
+1F1F5-1F1FE flag paraguay
+1F1F6-1F1E6 flag qatar
+1F1F7-1F1EA flag reunion
+1F1F7-1F1F4 flag romania
+1F1F7-1F1F8 flag serbia
+1F1F7-1F1FA flag russia
+1F1F7-1F1FC flag rwanda
+1F1F8-1F1E6 flag saudi arabia
+1F1F8-1F1E7 flag solomon islands
+1F1F8-1F1E8 flag seychelles
+1F1F8-1F1E9 flag sudan
+1F1F8-1F1EA flag sweden
+1F1F8-1F1EC flag singapore
+1F1F8-1F1ED flag st helena ascension tristan da cunha
+1F1F8-1F1EE flag slovenia
+1F1F8-1F1EF flag svalbard jan mayen
+1F1F8-1F1F0 flag slovakia
+1F1F8-1F1F1 flag sierra leone
+1F1F8-1F1F2 flag san marino
+1F1F8-1F1F3 flag senegal
+1F1F8-1F1F4 flag somalia
+1F1F8-1F1F7 flag suriname
+1F1F8-1F1F8 flag south sudan
+1F1F8-1F1F9 flag sao tome principe
+1F1F8-1F1FB flag el salvador
+1F1F8-1F1FD flag sint maarten
+1F1F8-1F1FE flag syria
+1F1F8-1F1FF flag eswatini
+1F1F9-1F1E6 flag tristan da cunha
+1F1F9-1F1E8 flag turks caicos islands
+1F1F9-1F1E9 flag chad
+1F1F9-1F1EB flag french southern and antarctic lands
+1F1F9-1F1EC flag togo
+1F1F9-1F1ED flag thailand
+1F1F9-1F1EF flag tajikistan
+1F1F9-1F1F0 flag tokelau
+1F1F9-1F1F1 flag timor leste
+1F1F9-1F1F2 flag turkmenistan
+1F1F9-1F1F3 flag tunisia
+1F1F9-1F1F4 flag tonga
+1F1F9-1F1F7 flag turkiye
+1F1F9-1F1F9 flag trinidad tobago
+1F1F9-1F1FB flag tuvalu
+1F1F9-1F1FC flag taiwan
+1F1F9-1F1FF flag tanzania
+1F1FA-1F1E6 flag ukraine
+1F1FA-1F1EC flag uganda
+1F1FA-1F1F2 flag us outlying islands
+1F1FA-1F1F3 flag united nations
+1F1FA-1F1F8 flag united states
+1F1FA-1F1FE flag uruguay
+1F1FA-1F1FF flag uzbekistan
+1F1FB-1F1E6 flag vatican city
+1F1FB-1F1E8 flag st vincent grenadines
+1F1FB-1F1EA flag venezuela
+1F1FB-1F1EC flag british virgin islands
+1F1FB-1F1EE flag us virgin islands
+1F1FB-1F1F3 flag vietnam
+1F1FB-1F1FA flag vanuatu
+1F1FC-1F1EB flag wallis futuna
+1F1FC-1F1F8 flag samoa
+1F1FD-1F1F0 flag kosovo
+1F1FE-1F1EA flag yemen
+1F1FE-1F1F9 flag mayotte
+1F1FF-1F1E6 flag south africa
+1F1FF-1F1F2 flag zambia
+1F1FF-1F1FC flag zimbabwe
+1F468-200D-2764-200D-1F468 couple with heart man man
+1F468-200D-2764-200D-1F48B-200D-1F468 kiss man man
+1F468-200D-1F466 family man boy
+1F468-200D-1F466-200D-1F466 family man boy boy
+1F468-200D-1F467 family man girl
+1F468-200D-1F467-200D-1F466 family man girl boy
+1F468-200D-1F467-200D-1F467 family man girl girl
+1F468-200D-1F468-200D-1F466 family man man boy
+1F468-200D-1F468-200D-1F466-200D-1F466 family man man boy boy
+1F468-200D-1F468-200D-1F467 family man man girl
+1F468-200D-1F468-200D-1F467-200D-1F466 family man man girl boy
+1F468-200D-1F468-200D-1F467-200D-1F467 family man man girl girl
+1F468-200D-1F469-200D-1F466 family man woman boy
+1F468-200D-1F469-200D-1F466-200D-1F466 family man woman boy boy
+1F468-200D-1F469-200D-1F467 family man woman girl
+1F468-200D-1F469-200D-1F467-200D-1F466 family man woman girl boy
+1F468-200D-1F469-200D-1F467-200D-1F467 family man woman girl girl
+1F469-200D-2764-200D-1F468 couple with heart woman man
+1F469-200D-2764-200D-1F469 couple with heart woman woman
+1F469-200D-2764-200D-1F48B-200D-1F468 kiss woman man
+1F469-200D-2764-200D-1F48B-200D-1F469 kiss woman woman
+1F469-200D-1F466 family woman boy
+1F469-200D-1F466-200D-1F466 family woman boy boy
+1F469-200D-1F467 family woman girl
+1F469-200D-1F467-200D-1F466 family woman girl boy
+1F469-200D-1F467-200D-1F467 family woman girl girl
+1F469-200D-1F469-200D-1F466 family woman woman boy
+1F469-200D-1F469-200D-1F466-200D-1F466 family woman woman boy boy
+1F469-200D-1F469-200D-1F467 family woman woman girl
+1F469-200D-1F469-200D-1F467-200D-1F466 family woman woman girl boy
+1F469-200D-1F469-200D-1F467-200D-1F467 family woman woman girl girl
+1F9D1-200D-1F91D-200D-1F9D1 people holding hands
+1F9D1-200D-1F9D1-200D-1F9D2 family adult adult child
+1F9D1-200D-1F9D1-200D-1F9D2-200D-1F9D2 family adult adult child child
+1F9D1-200D-1F9D2 family adult child
+1F9D1-200D-1F9D2-200D-1F9D2 family adult child child
+1F3C3-200D-27A1 person running facing right
+1F468-200D-2695 man health worker
+1F468-200D-2696 man judge
+1F468-200D-2708 man pilot
+1F468-200D-1F33E man farmer
+1F468-200D-1F373 man cook
+1F468-200D-1F37C man feeding baby
+1F468-200D-1F393 man student
+1F468-200D-1F3A4 man singer
+1F468-200D-1F3A8 man artist
+1F468-200D-1F3EB man teacher
+1F468-200D-1F3ED man factory worker
+1F468-200D-1F4BB man technologist
+1F468-200D-1F4BC man office worker
+1F468-200D-1F527 man mechanic
+1F468-200D-1F52C man scientist
+1F468-200D-1F680 man astronaut
+1F468-200D-1F692 man firefighter
+1F468-200D-1F9AF man with white cane
+1F468-200D-1F9AF-200D-27A1 man with white cane facing right
+1F468-200D-1F9BC man in motorized wheelchair
+1F468-200D-1F9BC-200D-27A1 man in motorized wheelchair facing right
+1F468-200D-1F9BD man in manual wheelchair
+1F468-200D-1F9BD-200D-27A1 man in manual wheelchair facing right
+1F469-200D-2695 woman health worker
+1F469-200D-2696 woman judge
+1F469-200D-2708 woman pilot
+1F469-200D-1F33E woman farmer
+1F469-200D-1F373 woman cook
+1F469-200D-1F37C woman feeding baby
+1F469-200D-1F393 woman student
+1F469-200D-1F3A4 woman singer
+1F469-200D-1F3A8 woman artist
+1F469-200D-1F3EB woman teacher
+1F469-200D-1F3ED woman factory worker
+1F469-200D-1F4BB woman technologist
+1F469-200D-1F4BC woman office worker
+1F469-200D-1F527 woman mechanic
+1F469-200D-1F52C woman scientist
+1F469-200D-1F680 woman astronaut
+1F469-200D-1F692 woman firefighter
+1F469-200D-1F9AF woman with white cane
+1F469-200D-1F9AF-200D-27A1 woman with white cane facing right
+1F469-200D-1F9BC woman in motorized wheelchair
+1F469-200D-1F9BC-200D-27A1 woman in motorized wheelchair facing right
+1F469-200D-1F9BD woman in manual wheelchair
+1F469-200D-1F9BD-200D-27A1 woman in manual wheelchair facing right
+1F6B6-200D-27A1 person walking facing right
+1F9CE-200D-27A1 person kneeling facing right
+1F9D1-200D-2695 health worker
+1F9D1-200D-2696 judge
+1F9D1-200D-2708 pilot
+1F9D1-200D-1F33E farmer
+1F9D1-200D-1F373 cook
+1F9D1-200D-1F37C person feeding baby
+1F9D1-200D-1F384 mx claus
+1F9D1-200D-1F393 student
+1F9D1-200D-1F3A4 singer
+1F9D1-200D-1F3A8 artist
+1F9D1-200D-1F3EB teacher
+1F9D1-200D-1F3ED factory worker
+1F9D1-200D-1F4BB technologist
+1F9D1-200D-1F4BC office worker
+1F9D1-200D-1F527 mechanic
+1F9D1-200D-1F52C scientist
+1F9D1-200D-1F680 astronaut
+1F9D1-200D-1F692 firefighter
+1F9D1-200D-1F9AF person with white cane
+1F9D1-200D-1F9AF-200D-27A1 person with white cane facing right
+1F9D1-200D-1F9BC person in motorized wheelchair
+1F9D1-200D-1F9BC-200D-27A1 person in motorized wheelchair facing right
+1F9D1-200D-1F9BD person in manual wheelchair
+1F9D1-200D-1F9BD-200D-27A1 person in manual wheelchair facing right
+26F9-200D-2640 woman bouncing ball
+26F9-200D-2642 man bouncing ball
+1F3C3-200D-2640 woman running
+1F3C3-200D-2640-200D-27A1 woman running facing right
+1F3C3-200D-2642 man running
+1F3C3-200D-2642-200D-27A1 man running facing right
+1F3C4-200D-2640 woman surfing
+1F3C4-200D-2642 man surfing
+1F3CA-200D-2640 woman swimming
+1F3CA-200D-2642 man swimming
+1F3CB-200D-2640 woman lifting weights
+1F3CB-200D-2642 man lifting weights
+1F3CC-200D-2640 woman golfing
+1F3CC-200D-2642 man golfing
+1F46E-200D-2640 woman police officer
+1F46E-200D-2642 man police officer
+1F46F-200D-2640 women with bunny ears
+1F469-200D-1F430-200D-1F469 women with bunny ears
+1F46F-200D-2642 men with bunny ears
+1F468-200D-1F430-200D-1F468 men with bunny ears
+1F470-200D-2640 woman with veil
+1F470-200D-2642 man with veil
+1F471-200D-2640 woman blond hair
+1F471-200D-2642 man blond hair
+1F473-200D-2640 woman wearing turban
+1F473-200D-2642 man wearing turban
+1F477-200D-2640 woman construction worker
+1F477-200D-2642 man construction worker
+1F481-200D-2640 woman tipping hand
+1F481-200D-2642 man tipping hand
+1F482-200D-2640 woman guard
+1F482-200D-2642 man guard
+1F486-200D-2640 woman getting massage
+1F486-200D-2642 man getting massage
+1F487-200D-2640 woman getting haircut
+1F487-200D-2642 man getting haircut
+1F575-200D-2640 woman detective
+1F575-200D-2642 man detective
+1F645-200D-2640 woman gesturing no
+1F645-200D-2642 man gesturing no
+1F646-200D-2640 woman gesturing ok
+1F646-200D-2642 man gesturing ok
+1F647-200D-2640 woman bowing
+1F647-200D-2642 man bowing
+1F64B-200D-2640 woman raising hand
+1F64B-200D-2642 man raising hand
+1F64D-200D-2640 woman frowning
+1F64D-200D-2642 man frowning
+1F64E-200D-2640 woman pouting
+1F64E-200D-2642 man pouting
+1F6A3-200D-2640 woman rowing boat
+1F6A3-200D-2642 man rowing boat
+1F6B4-200D-2640 woman biking
+1F6B4-200D-2642 man biking
+1F6B5-200D-2640 woman mountain biking
+1F6B5-200D-2642 man mountain biking
+1F6B6-200D-2640 woman walking
+1F6B6-200D-2640-200D-27A1 woman walking facing right
+1F6B6-200D-2642 man walking
+1F6B6-200D-2642-200D-27A1 man walking facing right
+1F926-200D-2640 woman facepalming
+1F926-200D-2642 man facepalming
+1F935-200D-2640 woman in tuxedo
+1F935-200D-2642 man in tuxedo
+1F937-200D-2640 woman shrugging
+1F937-200D-2642 man shrugging
+1F938-200D-2640 woman cartwheeling
+1F938-200D-2642 man cartwheeling
+1F939-200D-2640 woman juggling
+1F939-200D-2642 man juggling
+1F93C-200D-2640 women wrestling
+1F469-200D-1FAEF-200D-1F469 women wrestling
+1F93C-200D-2642 men wrestling
+1F468-200D-1FAEF-200D-1F468 men wrestling
+1F93D-200D-2640 woman playing water polo
+1F93D-200D-2642 man playing water polo
+1F93E-200D-2640 woman playing handball
+1F93E-200D-2642 man playing handball
+1F9B8-200D-2640 woman superhero
+1F9B8-200D-2642 man superhero
+1F9B9-200D-2640 woman supervillain
+1F9B9-200D-2642 man supervillain
+1F9CD-200D-2640 woman standing
+1F9CD-200D-2642 man standing
+1F9CE-200D-2640 woman kneeling
+1F9CE-200D-2640-200D-27A1 woman kneeling facing right
+1F9CE-200D-2642 man kneeling
+1F9CE-200D-2642-200D-27A1 man kneeling facing right
+1F9CF-200D-2640 deaf woman
+1F9CF-200D-2642 deaf man
+1F9D4-200D-2640 woman beard
+1F9D4-200D-2642 man beard
+1F9D6-200D-2640 woman in steamy room
+1F9D6-200D-2642 man in steamy room
+1F9D7-200D-2640 woman climbing
+1F9D7-200D-2642 man climbing
+1F9D8-200D-2640 woman in lotus position
+1F9D8-200D-2642 man in lotus position
+1F9D9-200D-2640 woman mage
+1F9D9-200D-2642 man mage
+1F9DA-200D-2640 woman fairy
+1F9DA-200D-2642 man fairy
+1F9DB-200D-2640 woman vampire
+1F9DB-200D-2642 man vampire
+1F9DC-200D-2640 mermaid
+1F9DC-200D-2642 merman
+1F9DD-200D-2640 woman elf
+1F9DD-200D-2642 man elf
+1F9DE-200D-2640 woman genie
+1F9DE-200D-2642 man genie
+1F9DF-200D-2640 woman zombie
+1F9DF-200D-2642 man zombie
+1F468-200D-1F9B0 man red hair
+1F468-200D-1F9B1 man curly hair
+1F468-200D-1F9B2 man bald
+1F468-200D-1F9B3 man white hair
+1F469-200D-1F9B0 woman red hair
+1F469-200D-1F9B1 woman curly hair
+1F469-200D-1F9B2 woman bald
+1F469-200D-1F9B3 woman white hair
+1F9D1-200D-1F9B0 person red hair
+1F9D1-200D-1F9B1 person curly hair
+1F9D1-200D-1F9B2 person bald
+1F9D1-200D-1F9B3 person white hair
+26D3-200D-1F4A5 broken chain
+2764-200D-1F525 heart on fire
+2764-200D-1FA79 mending heart
+1F344-200D-1F7EB brown mushroom
+1F34B-200D-1F7E9 lime
+1F3F3-200D-26A7 transgender flag
+1F3F3-200D-1F308 rainbow flag
+1F3F4-200D-2620 pirate flag
+1F408-200D-2B1B black cat
+1F415-200D-1F9BA service dog
+1F426-200D-2B1B black bird
+1F426-200D-1F525 phoenix
+1F43B-200D-2744 polar bear
+1F441-200D-1F5E8 eye in speech bubble
+1F62E-200D-1F4A8 face exhaling
+1F635-200D-1F4AB face with spiral eyes
+1F636-200D-1F32B face in clouds
+1F642-200D-2194 head shaking horizontally
+1F642-200D-2195 head shaking vertically
+1F9D1-200D-1FA70 ballet dancer

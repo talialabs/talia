@@ -6,6 +6,8 @@ use crate::time::millis;
 /// What one person concluded last, unless it was dismissed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
+    /// Whose it is: the login, or `ghost:` and the review's id.
+    pub key: String,
     /// None where the host has no account for them any more.
     pub login: Option<String>,
     /// `approved` or `changes-requested`.
@@ -53,6 +55,7 @@ pub(crate) fn latest<'a>(
             continue;
         }
         let entry = Outcome {
+            key: key.clone(),
             login: one.login.map(str::to_owned),
             outcome,
             stale: at.zip(newest).is_some_and(|(at, newest)| at < newest),
@@ -199,6 +202,7 @@ mod tests {
 
     fn one(login: &str, outcome: &'static str, stale: bool) -> Outcome {
         Outcome {
+            key: login.to_owned(),
             login: Some(login.to_owned()),
             outcome,
             stale,
