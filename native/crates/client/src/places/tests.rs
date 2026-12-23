@@ -219,13 +219,22 @@ fn fork_is_offered_only_where_the_last_answer_can_be_forked_from() {
     let abilities = abilities(&json!({"slashCommands": [{"name": "fork"}]}));
     let slash = |text: &str| trigger::detect(text, text.len()).expect("a trigger");
     let mut offered = offer(&abilities, &[], true);
-    assert_eq!(labels(&rows(&slash("/fo"), &offered)), Vec::<String>::new());
+    assert_eq!(
+        labels(&rows(&slash("/fork"), &offered)),
+        Vec::<String>::new()
+    );
     offered.fork = true;
-    let found = rows(&slash("/fo"), &offered);
+    let found = rows(&slash("/fork"), &offered);
     assert_eq!(labels(&found), ["talia:/fork"]);
     assert_eq!(found[0].pick, Pick::Fork);
-    assert_eq!(apply("/fo", &slash("/fo"), &Pick::Fork), (String::new(), 0));
+    assert_eq!(
+        apply("/fork", &slash("/fork"), &Pick::Fork),
+        (String::new(), 0)
+    );
     // A command works only at the start of the message.
     offered.at_start = false;
-    assert_eq!(labels(&rows(&slash("/fo"), &offered)), Vec::<String>::new());
+    assert_eq!(
+        labels(&rows(&slash("/fork"), &offered)),
+        Vec::<String>::new()
+    );
 }

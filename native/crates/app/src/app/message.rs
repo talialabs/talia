@@ -50,6 +50,13 @@ impl Main {
             self.launch(tx);
             return;
         }
+        // `/fork` as the whole message forks instead of being sent, as in the web app.
+        if text.eq_ignore_ascii_case("/fork") && !attached && self.approvals().next().is_none() {
+            if self.fork_latest() {
+                self.draft.replace_text("");
+            }
+            return;
+        }
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
