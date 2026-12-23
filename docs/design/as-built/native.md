@@ -136,6 +136,10 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
+  with its own shell and keyboard focus. The split tabs are kept on the device for
+  each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
+  server no longer has is left out when the app starts again.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -707,8 +711,9 @@ is said of a refusal; held against the web's code by
   the rewriting began with; else it shows the new text and waits for a second
   press. "Close with comment" takes a second press, not sooner than 400 ms and
   within 3 s.
-- Not built: comments on lines of the code from this page, editing a comment,
-  the web's two drafts (comment and review summary), "Close with comment".
+- A comment the host lets the viewer edit is rewritten in place, and saved as a
+  description is.
+- Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -2243,11 +2248,12 @@ In a list with headings, a thread is dragged within its group, into it and out o
 it, and a heading takes its group along, by the web app's rules
 (`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
 lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
-shelf on. The web app also drags to and from Settled and Snoozed, and this app
-does not. An empty Pinned block with no pinned row has no drop target.
+shelf on. Rows are also dragged to and from Settled and Snoozed, with headings and
+without, and where nothing is pinned "Drop to pin" lies over the search field while
+a row is held.
 
-Missing: "Custom…" snooze is offered only when a group's threads are all on one
-server, and its refusals are said thread by thread (a preset's are said once, with
-a count). The Labs warning is not drawn over the blurred rows. "Background
-compaction" is left off: the server obeys it, this app does not read it. No group
-command has been tried against a real server.
+"Custom…" snooze of a group works over several servers, its refusals said once.
+Labs has "Background compaction", which the server obeys. Missing: the Labs warning
+is not drawn over the blurred rows, and a group keeps its old place until the
+server answers. Against a real server, a test covers a group's icon and one drag to
+pin; no other group command has been tried there.
