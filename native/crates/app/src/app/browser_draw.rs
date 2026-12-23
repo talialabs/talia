@@ -315,23 +315,21 @@ impl Main {
         }
     }
 
-    /// When an asking that got no answer is given up.
+    /// When an asking that got no answer is given up. Only the pane that shows the page it was
+    /// asked of says so: the others have no such socket.
     pub(super) fn pick_due(&self) -> Option<Millis> {
-        self.browser_draw.asked.map(|(_, at)| at)
+        let asked = self.browser_draw.asked.filter(|_| self.asked_to_pick());
+        asked.map(|(_, at)| at)
     }
 
     pub(super) fn give_up_pick(&mut self, now: Millis) {
         if self.pick_due().is_none_or(|at| at > now) {
             return;
         }
-        let shown = self.asked_to_pick();
         self.end_element_pick();
-        self.browser_draw.asked = None;
-        if shown {
-            self.notify(Notice::error(
-                "This machine's server cannot pick elements. Update talia there.",
-            ));
-        }
+        self.notify(Notice::error(
+            "This machine's server cannot pick elements. Update talia there.",
+        ));
     }
 
     /// The server says what was picked, or that nothing can be.

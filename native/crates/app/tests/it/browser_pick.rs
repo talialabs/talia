@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Server, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::{Action, Event, Store};
@@ -69,6 +69,14 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
+/// The app's timers, run as a wake runs them.
+fn tick(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
 fn press_button(runtime: &mut Runtime<App>) {
     runtime.click("browser-pick");
     settle(runtime);
@@ -111,13 +119,10 @@ fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
     settle(&mut runtime);
     press_button(&mut runtime);
     CLOCK.fetch_add(4_000, Ordering::SeqCst);
-    runtime.update(|_, _| ());
-    runtime.frame(0.5);
+    tick(&mut runtime);
     assert_eq!(picks(&runtime), [true]);
     CLOCK.fetch_add(2_000, Ordering::SeqCst);
-    runtime.update(|_, _| ());
-    runtime.frame(0.5);
-    settle(&mut runtime);
+    tick(&mut runtime);
     assert_eq!(picks(&runtime), [true, false]);
     assert!(!picking(&runtime));
     assert!(shows(&runtime, "cannot pick elements"));
