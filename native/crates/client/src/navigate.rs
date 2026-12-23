@@ -324,7 +324,27 @@ pub fn user_preview(text: &str) -> Option<String> {
     for (range, name) in chips.into_iter().rev() {
         plain.replace_range(range, &name);
     }
-    preview(&plain)
+    preview(&single_tildes_kept(&plain))
+}
+
+/// A lone `~` is a tilde in what a user writes (`singleTilde: false`), not the start of struck
+/// text.
+fn single_tildes_kept(markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    let mut last = None;
+    let mut letters = markdown.chars().peekable();
+    // In code a backslash would show.
+    let mut code = false;
+    while let Some(letter) = letters.next() {
+        code ^= letter == '`';
+        let alone = last != Some('~') && letters.peek() != Some(&'~') && last != Some('\\');
+        if letter == '~' && alone && !code {
+            out.push('\\');
+        }
+        out.push(letter);
+        last = Some(letter);
+    }
+    out
 }
 
 #[cfg(test)]
