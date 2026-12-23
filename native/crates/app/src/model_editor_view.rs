@@ -199,7 +199,13 @@ fn option(
                 .font(TINY)
                 .color(look.muted),
         )
-        .children(option_id(look, layer, editing, one, presets))
+        .child(
+            row()
+                .key(format!("model-option-named-{key}"))
+                .gap(8.0)
+                .items_center()
+                .children(option_id(look, layer, editing, one, presets)),
+        )
         .child(grown(label))
         .child(col().w(100.0).child(kind.build(&look.kit, layer)))
         .child(cross(
@@ -213,7 +219,7 @@ fn option(
             .pl(64.0)
             .gap(6.0)
             .children(one.choices.iter().map(|one| choice(look, one)))
-            .child(row().child(add(
+            .child(row().key(format!("model-choice-adding-{key}")).child(add(
                 look,
                 format!("model-choice-add-{key}"),
                 "Add choice",
