@@ -208,6 +208,8 @@ fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
             .placeholder("Write a reply")
             .width(None)
             .auto_grow(2, 8)
+            // Return is a new line; with the command key it sends, as in the web app.
+            .return_inserts_newline(true)
             .disabled(busy)
             .on_edit(reply_field)
             .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_pull_reply))
@@ -307,6 +309,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .placeholder(placeholder)
         .width(None)
         .auto_grow(3, 10)
+        .return_inserts_newline(true)
         .disabled(busy)
         .on_edit(draft_field)
         .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_pull_review))

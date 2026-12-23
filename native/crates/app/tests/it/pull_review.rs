@@ -1,6 +1,6 @@
 //! What is done with a pull request: from the list, and written on its page.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::notices::Kind;
@@ -10,7 +10,7 @@ use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::pulls::{asked, press, row};
 use crate::window::main_of;
-use crate::{enter, scene, settle};
+use crate::{scene, settle};
 
 fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
     let main = runtime.state.main_mut().expect("the main screen");
@@ -151,10 +151,31 @@ fn reach(runtime: &mut Runtime<App>, key: &str) {
     press(runtime, key);
 }
 
+/// Types into the field, without Return.
 fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
     reach(runtime, key);
-    enter(runtime, words);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
     settle(runtime);
+}
+
+fn returns(runtime: &mut Runtime<App>, mods: Mods) {
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods,
+    });
+    settle(runtime);
+}
+
+/// ⌘ on macOS, Control elsewhere.
+fn command() -> Mods {
+    Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    }
 }
 
 /// Answers the reads that follow a write.
@@ -260,4 +281,22 @@ fn a_reaction_shows_at_once_and_is_taken_back_when_refused() {
     assert_eq!(rocket(&runtime), 2);
     let last = told(&runtime).pop().expect("a notice");
     assert_eq!(last.1, "The reaction could not be saved");
+}
+
+#[test]
+fn return_is_a_new_line_and_only_with_the_command_key_sends() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "One");
+    returns(&mut runtime, Mods::default());
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    returns(&mut runtime, command());
+    let sent = asked(&runtime, "pullRequests.comment");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "One");
+    reach(&mut runtime, "pull-reply:t1");
+    typed(&mut runtime, "pull-reply", "Two");
+    returns(&mut runtime, Mods::default());
+    assert!(asked(&runtime, "pullRequests.replyToThread").is_empty());
+    returns(&mut runtime, command());
+    assert_eq!(asked(&runtime, "pullRequests.replyToThread").len(), 1);
 }

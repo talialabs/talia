@@ -289,7 +289,7 @@ impl Main {
             return;
         };
         let mut payload = write.shown.payload.clone();
-        payload["body"] = body.clone().into();
+        payload["body"] = body.trim().into();
         let method = if plain {
             COMMENT
         } else {
@@ -330,7 +330,7 @@ impl Main {
         };
         let mut payload = write.shown.payload.clone();
         payload["threadId"] = thread.clone().into();
-        payload["body"] = body.clone().into();
+        payload["body"] = body.trim().into();
         let key = write.shown.key.clone();
         self.talk_send(write, REPLY, payload, move |main| {
             let at = (key.clone(), thread.clone());
