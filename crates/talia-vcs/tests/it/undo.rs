@@ -1161,6 +1161,38 @@ async fn a_lock_goes_unless_a_person_made_it() -> Result<()> {
     Ok(())
 }
 
+/// Which docs/running.md tells people to do. Nothing says then what the lock is for.
+#[tokio::test]
+async fn a_lock_goes_when_a_person_deleted_what_was_set_aside() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    // The ref for the commit cannot be made beside this one.
+    server.sh(&format!(
+        "git -C repo update-ref refs/talia/undo one
+         cd {TREE}; git checkout -q --detach; echo work > a.txt"
+    ))?;
+    drop(replaced);
+    assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+    let folder = aside(&server)?[0].clone();
+    let folder = folder.display();
+    let lock = "repo/.git/worktrees/one/locked";
+    let thread = thread(&server)?;
+    let has_worked = async || server.restores.restore(&thread).await.is_ok();
+
+    // Not while something may still need it.
+    server.sh(&format!("rm -r {TREE}; rm {folder}/thread"))?;
+    assert!(!has_worked().await);
+    server.sh(&format!("[ -f {lock} ]; rm -r {folder}"))?;
+    // Nor is it ours if it says something else.
+    server.sh(&format!("cp {lock} ours; echo mine > {lock}"))?;
+    assert!(!has_worked().await);
+    server.sh(&format!("[ $(cat {lock}) = mine ]; mv ours {lock}"))?;
+    assert!(has_worked().await);
+    server.sh(&format!("[ ! -e {lock} ]; [ -f {TREE}/a.txt ]"))?;
+    Ok(())
+}
+
 /// A worktree made since at the same place has the same record.
 #[tokio::test]
 async fn the_submodules_of_a_later_worktree_stay_where_they_are() -> Result<()> {

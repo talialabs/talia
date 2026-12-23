@@ -119,7 +119,9 @@ A removal that a person asked for writes no note. If the server is killed during
   folder that is not merged yet becomes `kept` before the next merge, so nothing of it
   moves into the worktree, where the undo could delete it. It also becomes `kept` when a
   file is left that differs and is not in `superseded`, or has a ctime that is not older
-  than that list: something that still runs in the folder wrote it after the merge. A folder in which `told` cannot be
+  than that list: something that still runs in the folder wrote it after the merge. When a
+  merge that was cut off goes on, its new list would hide that, so such a file, or one that
+  the old list lacks, gives `unsure` first. A folder in which `told` cannot be
   written is not named while it still has a `folder`.
 - A folder that cannot be read, on either side, is left out by itself; the rest arrives.
   A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
@@ -134,6 +136,8 @@ A removal that a person asked for writes no note. If the server is killed during
 - Until that is done the record has git's `locked` file, so that no prune drops it, not
   even one for another thread's worktree or by a person. The file says that talia made it;
   one that a person made stays, and then git makes no worktree there until they unlock it.
+  If a person deleted the aside with `record` in it, the next undo or start of a turn there
+  finds the lock through git's records and removes it; what only that record has goes then.
 - Not saved: what else only the record names, which is the reflog, what was staged and then
   changed again, and the autostash and state of a rebase. The objects stay in the
   repository until git's gc removes them, by default after two weeks: `git fsck

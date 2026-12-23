@@ -53,6 +53,23 @@ fn what_must_not_come_back_is_on_disk_before_anything_moves() {
     assert_eq!(fs::read(it.worktree.join("b.txt")).unwrap(), b"mine");
 }
 
+/// The first merge was cut off, and the list of the next one is newer than the write.
+#[test]
+fn what_is_written_between_two_merges_is_kept() {
+    for written in ["a.txt", "new"] {
+        let it = beside(&[("a.txt", "mine"), ("new", "new")]);
+        let folder = it.aside.0.join("folder");
+        write(&it.worktree, "a.txt", "theirs");
+        it.aside.note_superseded(&it.worktree).unwrap();
+        assert!(!it.aside.has(UNSURE));
+        fs::rename(folder.join("new"), it.worktree.join("new")).unwrap();
+        write(&folder, written, "since");
+        it.aside.merge(&it.worktree).unwrap();
+        assert!(it.aside.is_spared(), "{written}");
+        assert_eq!(fs::read(folder.join(written)).unwrap(), b"since");
+    }
+}
+
 /// The mark that keeps the rest comes no later than the list that leaves it out.
 #[test]
 fn a_folder_left_out_is_marked_with_the_list() {

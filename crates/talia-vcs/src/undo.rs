@@ -218,13 +218,10 @@ impl Aside {
 
     fn unlock(&self) -> io::Result<()> {
         let link = self.0.join(RECORD);
-        if let Ok(record) = fs::read_link(&link) {
-            let lock = record.join("locked");
-            let is_ours = fs::read(&lock).map(|by| by == LOCK.as_bytes());
-            unless_gone(is_ours.and_then(|is_ours| match is_ours {
-                true => fs::remove_file(lock),
-                false => Ok(()),
-            }))?;
+        if let Ok(record) = fs::read_link(&link)
+            && has_our_lock(&record)?
+        {
+            unless_gone(fs::remove_file(record.join("locked")))?;
         }
         unless_gone(fs::remove_file(link))
     }
@@ -332,8 +329,17 @@ impl Aside {
             files: self.superseded()?,
             is_unsure: false,
         };
+        let known = self.has(SUPERSEDED).then(|| superseded.files.clone());
         superseded.find(&self.0.join(FOLDER), worktree, Path::new(""))?;
-        if superseded.is_unsure {
+        // Written after a merge that was cut off: the new list is newer than that.
+        let is_since = known.is_some_and(|known| {
+            let is_since = |path: &PathBuf| match self.is_as_noted(path, &known) {
+                Err(error) => error.kind() != ErrorKind::NotFound,
+                is_as_noted => is_as_noted.is_ok_and(|it| !it),
+            };
+            superseded.files.iter().any(is_since)
+        });
+        if superseded.is_unsure || is_since {
             write_synced(&self.0.join(UNSURE), b"")?;
         }
         let mut paths = Vec::new();
@@ -569,6 +575,56 @@ fn is_record_of(record: &Path, was_at: &Path) -> bool {
     let names = fs::read_to_string(record.join("gitdir"));
     let names = names.map(|names| resolve_path(record, names.trim_end_matches('\n')));
     names.is_ok_and(|names| names == was_at.join(".git"))
+}
+
+fn has_our_lock(record: &Path) -> io::Result<bool> {
+    match fs::read(record.join("locked")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        lock => Ok(lock? == LOCK.as_bytes()),
+    }
+}
+
+/// Removes each [`LOCK`] on what the git folder `common` has of the worktree, if a
+/// person deleted the [`Aside`] that it was for. Nothing else would ever find it.
+fn remove_stray_locks(common: &Path, worktree: &Path) -> io::Result<()> {
+    let records = match fs::read_dir(common.join("worktrees")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        records => records?,
+    };
+    let was_at = as_git_writes(worktree);
+    for record in records {
+        let record = record?.path();
+        if !is_record_of(&record, &was_at) || !has_our_lock(&record)? {
+            continue;
+        }
+        let beside = worktree.parent().unwrap_or(worktree);
+        // A disk that is away has no parent to make, and can have the aside.
+        fs::create_dir_all(beside)?;
+        if !is_linked_beside(beside, &record)? {
+            unless_gone(fs::remove_file(record.join("locked")))?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether an [`Aside`], also one that has lost its [`THREAD`], has this [`RECORD`].
+fn is_linked_beside(beside: &Path, record: &Path) -> io::Result<bool> {
+    for entry in all_in(beside)? {
+        if !entry.file_name().as_bytes().starts_with(PREFIX.as_bytes()) {
+            continue;
+        }
+        match fs::read_link(entry.path().join(RECORD)) {
+            Ok(link) if is_same_folder(&link, record) => return Ok(true),
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(false)
+}
+
+fn is_same_folder(one: &Path, other: &Path) -> bool {
+    let (one, other) = (fs::canonicalize(one), fs::canonicalize(other));
+    matches!((one, other), (Ok(one), Ok(other)) if one == other)
 }
 
 /// See [`Aside::attached`].
@@ -1154,7 +1210,17 @@ impl Services {
                 ))
             })?;
         }
-        Ok(())
+        let args = ["rev-parse", "--git-common-dir"];
+        let common = Invoke::new("CheckpointRollback.commonDir", repository, args);
+        // Without it the prune fails too, and says why.
+        let Ok(common) = self.workflow.git.run(common).await else {
+            return Ok(());
+        };
+        let common = resolve_path(repository, common.stdout.trim_end_matches('\n'));
+        let worktree = worktree.to_owned();
+        let remove = move || remove_stray_locks(&common, &worktree);
+        let removed = tokio::task::spawn_blocking(remove).await.map_err(cause)?;
+        removed.map_err(|error| cause(format!("a lock of an earlier undo is left: {error}")))
     }
 
     async fn check_out_for_undo(
