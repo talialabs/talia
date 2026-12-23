@@ -48,6 +48,10 @@ impl ProcessControl for Swept {
         self.process.wait().await
     }
 
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        self.process.gone()
+    }
+
     async fn stderr_tail(&self) -> String {
         self.process.stderr_tail().await
     }

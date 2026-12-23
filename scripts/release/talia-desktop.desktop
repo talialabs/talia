@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=talia
+Comment=A window onto a talia server
+Exec=talia-desktop
+Icon=talia-desktop
+Terminal=false
+Categories=Development;
+StartupWMClass=Rune

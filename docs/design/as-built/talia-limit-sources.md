@@ -6,9 +6,10 @@ answers with the accounts itself (`own.rs`). Ported by T96, finished here.
 
 ## What it does
 
-`lib.rs` reads the sources at start, when their settings change, every
-`providerHealthRefreshInterval` while somebody watches (a hub at most every
-five minutes) and on `server.refreshProviders`; sends
+`lib.rs` reads the sources at start, when their settings change, at the
+interval of the background activity profile when the background policy asks
+for provider work (`talia_kernel::BackgroundWork`; a hub at most every five
+minutes) and on `server.refreshProviders`; sends
 `usageLimitSourcesUpdated` (and `checkStampsUpdated` to who asked for that);
 redeems a hub account's banked reset; and says which drivers have limits, for
 the usage limits command (`talia_app::LimitSources`). An account that is
@@ -21,18 +22,23 @@ reset among the accounts it gives the model to is returned (`reset.rs`).
 
 ## The key
 
-A source's key reaches the crate in the settings the secret store filled in.
+A source's key reaches the crate in the settings the secret store filled in,
+or is read through `SecretReader` when the settings name a secret provider for
+it: at each read and redemption, from what the reader holds. A secret that
+cannot be read, or reads empty, is said as upstream says it, and nothing is
+sent.
 It goes to the source's own address as a bearer token (`fetch.rs`), with no
-redirect followed. Errors are talia's own words, at most with a status or the
+redirect followed, with the headers upstream's Node sends; a packed answer is
+unpacked and may not grow past the limit on an answer. Errors are talia's own
+words, at most with a status or the
 name of a failure; nothing an answer held is logged. The hub puts the
 accounts' tokens into the calls passed on: talia never sees one.
 
 ## Differences and what is missing
 
-- A key held by a secret provider cannot be read (talia reads none).
-- The timer asks whether anybody watches rather than upstream's background
-  policy, and takes the interval from `providerHealthRefreshInterval` itself,
-  not from the background activity profile.
+- Over https Node also offers `br`; talia offers `gzip` and `deflate`. The
+  trace headers upstream's HTTP client adds are not sent.
+- Neither talia nor upstream caps how many accounts a hub may name.
 - A certificate that is not trusted is told in words that do not name
   `NODE_EXTRA_CA_CERTS`, which talia does not read.
 

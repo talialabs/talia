@@ -250,6 +250,22 @@ fn picked_labels_and_people_are_written_when_the_picker_closes() {
 }
 
 #[test]
+fn a_refusal_that_comes_after_the_issue_was_closed_is_said_on_the_page() {
+    let mut runtime = scene("issue-labels");
+    press(&mut runtime, "label:harbour");
+    press(&mut runtime, "issue-close");
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Not yours."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "#41: Could not change labels: Not yours."));
+    press(&mut runtime, "issues-notice-close");
+    assert!(runtime.find("issues-notice").is_none());
+}
+
+#[test]
 fn a_view_is_saved_applied_renamed_and_deleted() {
     let mut runtime = scene("issues");
     press(&mut runtime, "saved-views");
@@ -318,12 +334,15 @@ fn picks_are_written_when_the_person_leaves_with_the_picker_open() {
 }
 
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
-struct GitHub {
+pub(crate) struct GitHub {
     asked: Arc<Mutex<Vec<(String, Value)>>>,
 }
 
+/// What the invented GitHub answers to the request of this name, after those asked before.
+pub(crate) type Says = fn(&str, &[(String, Value)]) -> Option<Value>;
+
 impl GitHub {
-    fn start(socket: &Path) -> Self {
+    fn start(socket: &Path, says: Says) -> Self {
         let listener = UnixListener::bind(socket).expect("a socket");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let record = Arc::clone(&asked);
@@ -331,13 +350,13 @@ impl GitHub {
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let record = Arc::clone(&record);
-                std::thread::spawn(move || serve(&stream, &record));
+                std::thread::spawn(move || serve(&stream, &record, says));
             }
         });
         Self { asked }
     }
 
-    fn sent(&self, name: &str) -> Option<Value> {
+    pub(crate) fn sent(&self, name: &str) -> Option<Value> {
         let asked = self.asked.lock().expect("no test panicked holding it");
         let mut asked = asked.iter().rev();
         asked.find(|one| one.0 == name).map(|one| one.1.clone())
@@ -345,7 +364,7 @@ impl GitHub {
 }
 
 /// One request and its answer; the connection ends with it.
-fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>) -> Option<()> {
+fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>, says: Says) -> Option<()> {
     let mut from = BufReader::new(stream);
     let mut first = String::new();
     from.read_line(&mut first).ok()?;
@@ -372,7 +391,7 @@ fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>) -> Option<()
     let answer = {
         let mut asked = record.lock().ok()?;
         asked.push((name.clone(), body));
-        github_says(&name, &asked)
+        says(&name, &asked)
     };
     let (status, answer) = match answer {
         Some(answer) => ("200 OK", answer),
@@ -438,7 +457,7 @@ fn script(path: &Path, words: &str) {
 
 /// A `gh` that is signed in as `octo` and talks to the socket, an `ssh` that reaches nothing, and
 /// the project as a clone of the invented `Acme/App`.
-fn scripted_gh(home: &Home) -> GitHub {
+pub(crate) fn scripted_gh(home: &Home, says: Says) -> GitHub {
     let bin = home.path().join("bin");
     std::fs::create_dir_all(&bin).expect("a folder");
     let socket = home.path().join("gh.sock");
@@ -468,14 +487,14 @@ fn scripted_gh(home: &Home) -> GitHub {
             .status();
         assert!(done.is_ok_and(|status| status.success()), "git {args:?}");
     }
-    GitHub::start(&socket)
+    GitHub::start(&socket, says)
 }
 
 #[test]
 fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
-    let github = scripted_gh(&home);
+    let github = scripted_gh(&home, github_says);
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;

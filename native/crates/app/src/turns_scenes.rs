@@ -1,6 +1,6 @@
 //! Made-up threads for what is done with a turn (`scenes.rs`).
 
-use talia_native_client::thread::{Kind, RunStatus, Status};
+use talia_native_client::thread::{Kind, Queued, RunStatus, Status};
 
 use crate::app::App;
 use crate::scenes::{answer, item, show, thread_of, user};
@@ -102,4 +102,40 @@ pub(crate) fn compact(app: &mut App, dark: bool) {
         ("r4", RunStatus::Running),
     ];
     show(app, dark, thread_of(items, &runs));
+}
+
+fn waiting(app: &mut App, dark: bool, texts: &[&str]) {
+    let items = vec![
+        user("ask", "r1", "Make the fog signal start at once."),
+        answer("first-words", "r1", "Reading how it decides when to start."),
+    ];
+    let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
+    let queued = texts.iter().enumerate().map(|(at, text)| Queued {
+        run: format!("r{}", at + 2),
+        text: (*text).into(),
+        attachments: 0,
+        editable: true,
+    });
+    thread.queued = queued.collect::<Vec<_>>().into();
+    show(app, dark, thread);
+}
+
+const NEXT: [&str; 4] = [
+    "Then update the notes for the keeper.",
+    "Run the tests for a clear night too.",
+    "Say what changed in the manual.",
+    "Open a pull request.",
+];
+
+/// More messages wait than are shown at once.
+pub(crate) fn queue(app: &mut App, dark: bool) {
+    waiting(app, dark, &NEXT);
+}
+
+/// One of them is being written anew in the message field.
+pub(crate) fn queue_edit(app: &mut App) {
+    waiting(app, false, &NEXT[..3]);
+    if let Some(main) = app.main_mut() {
+        main.edit_queued("r3");
+    }
 }

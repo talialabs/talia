@@ -21,6 +21,7 @@ mod private_network;
 mod run;
 mod runtime_state;
 pub mod service;
+pub mod service_env;
 mod serving;
 pub mod shell;
 mod test_session;

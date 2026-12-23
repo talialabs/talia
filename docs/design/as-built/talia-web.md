@@ -44,6 +44,13 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The intake: uploads on messages, queued edits and question answers (with the
   paths written into answers), guest messages' files, `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
+- `prepared-run.retry` starts the preparation again (`RunPreparations`), after
+  the folder of a stopped run is free. A Stop calls off a retry that still
+  waits, whoever sends it (a client, an agent's tool, a delegation's cancel):
+  the intake is the engine's `StopListener`, and the retry looks under the
+  thread's lock. The engine refuses it then (`DispatchOptions::called_off`), so
+  it is recorded as refused. A stop that is a `run.interrupt` (a workflow's cancel) does not,
+  as upstream's does not.
 - The effect `attachment.cleanup` (`cleanup.rs`): removes the named files and
   the extracted text beside them, only directly inside the attachments folder (a
   link goes, not its target). What a deleted thread names is decided when it is
@@ -74,10 +81,7 @@ lets its pages send their cookie.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
-  (`ensureCommandTranscripts`). `prepared-run.retry` is dispatched and starts
-  the preparation (`RunPreparations`), after waiting for the folder of a stopped
-  run to be free. A client's Stop calls off a retry that still waits; a Stop
-  that another part of the server sends does not.
+  (`ensureCommandTranscripts`).
 - Compression of files over 16 MiB.
 - The advertised capabilities are `attachmentUploads`, `fileAttachments` and
   `wsAckWindow`; each feature adds its own through `EnvironmentCapabilities`.
