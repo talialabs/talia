@@ -4,9 +4,11 @@
 //! A picture the portal hands over is read from the address it gave and from nowhere else, with a
 //! limit; it is the portal's file and is never deleted, as upstream's.
 
+use std::fs::Permissions;
 use std::io::Read as _;
 use std::os::fd::BorrowedFd;
 use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,9 +60,77 @@ fn failed(error: Error) -> Failure {
     Failure::Failed(format!("the portal: {error}"))
 }
 
+/// The desktop entry that names this app to the portal. Its marker says that this app wrote it.
+fn own_entry(program: &str) -> String {
+    [
+        "[Desktop Entry]".to_owned(),
+        "Type=Application".to_owned(),
+        "Name=talia".to_owned(),
+        format!("Exec={}", super::kde::exec_argument(program)),
+        "NoDisplay=true".to_owned(),
+        "Terminal=false".to_owned(),
+        "StartupNotify=false".to_owned(),
+        "X-Talia-Portal-Entry=true".to_owned(),
+        String::new(),
+    ]
+    .join("\n")
+}
+
+/// Whether `text` is what this app writes, but for the program, which moves with an update.
+fn ours(text: &str, entry: &str) -> bool {
+    fn plain(text: &str) -> impl Iterator<Item = &str> {
+        text.split('\n')
+            .map(|line| if line.starts_with("Exec=") { "" } else { line })
+    }
+    plain(text).eq(plain(entry))
+}
+
+/// The portal takes an id only with a desktop entry of that name (the web app writes its own at
+/// start). One of the person's own, or a link, is left as it is; nothing here removes it.
+fn keep_entry(env: &Env) -> std::io::Result<()> {
+    let program = match &env.tools {
+        Some(tools) => tools.join("talia-native"),
+        None => std::env::current_exe()?,
+    };
+    let entry = own_entry(&program.to_string_lossy());
+    let folder = env.data_home().join("applications");
+    let path = folder.join(format!("{APP_ID}.desktop"));
+    let there = match std::fs::symlink_metadata(&path) {
+        Ok(data) if !data.is_file() || data.len() > 64 * 1024 => return Ok(()),
+        Ok(_) => Some(std::fs::read(&path)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if let Some(there) = &there {
+        let there = String::from_utf8_lossy(there);
+        if there == entry || !ours(&there, &entry) {
+            return Ok(());
+        }
+    }
+    std::fs::create_dir_all(&folder)?;
+    let staging = super::act::fresh(&folder, ".talia-entry-")?;
+    // Not named `.desktop`: nothing reads it before it is whole.
+    let staged = staging.join("entry");
+    let done = std::fs::write(&staged, &entry)
+        .and_then(|()| std::fs::set_permissions(&staged, Permissions::from_mode(0o644)))
+        .and_then(|()| {
+            if there.is_some() {
+                std::fs::rename(&staged, &path)
+            } else {
+                // Unlike a rename, this never takes the place of a file that came meanwhile.
+                std::fs::hard_link(&staged, &path)
+            }
+        });
+    std::fs::remove_dir_all(&staging).ok();
+    done
+}
+
 /// Tells the portal who calls (`org.freedesktop.host.portal.Registry`); one that has no registry
 /// is not an error.
-pub fn register(bus: &Connection) -> Result<(), Failure> {
+pub fn register(env: &Env, bus: &Connection) -> Result<(), Failure> {
+    if let Err(error) = keep_entry(env) {
+        eprintln!("talia: the desktop entry for the portal was not written: {error}");
+    }
     let said = bus.call::<_, ()>(
         Some(PORTAL),
         PATH,
@@ -154,8 +224,10 @@ fn close(bus: &Connection, to: &str, path: &str, interface: &str) {
 
 fn screenshot(env: &Env, ask: &Ask, interactive: bool) -> Result<Vec<u8>, Failure> {
     let bus = connect(env)?;
-    if !env.sandboxed {
-        register(&bus)?;
+    if !env.sandboxed
+        && let Err(refused) = register(env, &bus)
+    {
+        eprintln!("talia: registering with {refused}");
     }
     let owner = owner(&bus).map_err(failed)?;
     let namespace = namespace(&bus, "request")?;
@@ -475,7 +547,7 @@ impl Listening {
     fn session(&self) -> Result<(), End> {
         let bus = connect(&self.env).map_err(|error| End::Failed(error.to_string()))?;
         if !self.env.sandboxed {
-            register(&bus).map_err(|error| End::Failed(error.to_string()))?;
+            register(&self.env, &bus).map_err(|error| End::Failed(error.to_string()))?;
         }
         let owner = owner(&bus)?;
         let version: Value = bus.call(

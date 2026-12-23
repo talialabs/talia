@@ -304,7 +304,8 @@ impl Interface for Screenshot {
     }
 }
 
-struct Registry(Asked);
+/// As the portal's host registry: an id with no desktop entry of that name is refused.
+struct Registry(Asked, PathBuf);
 
 impl Interface for Registry {
     fn name(&self) -> &'static str {
@@ -319,6 +320,12 @@ impl Interface for Registry {
     ) -> Result<EncodedBody, MethodError> {
         let app: String = decode(args)?;
         let _: VarDict = decode(args)?;
+        if !self.1.join(format!("{app}.desktop")).is_file() {
+            return Err(MethodError::custom(
+                "org.freedesktop.portal.Error.Failed",
+                format!("App info not found for '{app}'"),
+            ));
+        }
         note(&self.0, format!("register {app}"));
         reply(&())
     }
@@ -413,7 +420,13 @@ fn portal_stand_in(env: &Env, portal: &Portal) -> (StandIn, BoundShortcut) {
         env,
         &["org.freedesktop.portal.Desktop"],
         vec![
-            serve(DESKTOP_PATH, Registry(Arc::clone(&portal.asked))),
+            serve(
+                DESKTOP_PATH,
+                Registry(
+                    Arc::clone(&portal.asked),
+                    env.data_home().join("applications"),
+                ),
+            ),
             serve(DESKTOP_PATH, Screenshot(portal.clone())),
             serve(
                 DESKTOP_PATH,
@@ -596,6 +609,75 @@ fn the_shortcut_is_bound_pressed_and_let_go() {
     assert_eq!(
         events.recv_timeout(PATIENCE),
         Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+}
+
+#[test]
+fn the_portal_is_given_an_entry_of_talia_s_own_before_it_is_asked() {
+    let Some(place) = Place::new("sway") else {
+        return;
+    };
+    let (_stand_in, _) = portal_stand_in(&place.env, &answers(String::new()));
+    let folder = place.path("home/.local/share/applications");
+    let entry = folder.join("dev.talialabs.talia.native.desktop");
+    let read = || std::fs::read_to_string(&entry).expect("an entry");
+    let ask = || {
+        assert_eq!(
+            backend(&place.env).expect("asked"),
+            Backend::ScreenshotPortal
+        )
+    };
+    ask();
+    let text = read();
+    let program = place.path("bin/talia-native");
+    assert!(
+        text.contains(&format!("\nExec=\"{}\"\n", program.display())),
+        "{text}"
+    );
+    assert!(text.ends_with("X-Talia-Portal-Entry=true\n"), "{text}");
+    // Ours from before the program moved.
+    let moved = text.replace(&program.display().to_string(), "/old/talia-native");
+    std::fs::write(&entry, &moved).expect("write");
+    ask();
+    assert_eq!(read(), text);
+    // The person's own is left as it is.
+    std::fs::write(&entry, "[Desktop Entry]\nName=mine\n").expect("write");
+    ask();
+    assert_eq!(read(), "[Desktop Entry]\nName=mine\n");
+    // So is a link, and what it leads to.
+    let theirs = place.path("theirs.desktop");
+    std::fs::write(&theirs, &moved).expect("write");
+    std::fs::remove_file(&entry).expect("remove");
+    std::os::unix::fs::symlink(&theirs, &entry).expect("a link");
+    ask();
+    assert!(
+        std::fs::symlink_metadata(&entry)
+            .expect("there")
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read_to_string(&theirs).expect("theirs"), moved);
+    // Nothing of the writing is left beside it.
+    assert_eq!(std::fs::read_dir(&folder).expect("a folder").count(), 1);
+}
+
+#[test]
+fn a_refused_registration_does_not_end_the_look_at_the_desktop() {
+    let Some(place) = Place::new("sway") else {
+        return;
+    };
+    // A file where the folder of entries goes: no entry can be written.
+    std::fs::create_dir_all(place.path("home/.local/share")).expect("folders");
+    std::fs::write(place.path("home/.local/share/applications"), "").expect("write");
+    let portal = answers(String::new());
+    let (_stand_in, _) = portal_stand_in(&place.env, &portal);
+    assert_eq!(
+        backend(&place.env).expect("asked"),
+        Backend::ScreenshotPortal
+    );
+    assert!(
+        !said(&portal.asked)
+            .iter()
+            .any(|one| one.starts_with("register"))
     );
 }
 

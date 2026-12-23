@@ -90,7 +90,7 @@ fn source(env: &Env) -> Option<PathBuf> {
 }
 
 /// `escapeDesktopEntryExecArgument`: a value of `Exec` is unescaped twice.
-fn exec_argument(value: &str) -> String {
+pub(super) fn exec_argument(value: &str) -> String {
     let quoted = value
         .replace('\\', "\\\\")
         .replace('`', "\\`")

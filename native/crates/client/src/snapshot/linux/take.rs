@@ -39,8 +39,11 @@ pub fn backend(env: &Env) -> Result<Backend, Failure> {
     if env.is_kde() && kde::version(&bus)?.is_some_and(|version| version >= 2) {
         return Ok(Backend::Kde);
     }
-    if !env.sandboxed {
-        portal::register(&bus)?;
+    // A portal that refuses the name may still take pictures.
+    if !env.sandboxed
+        && let Err(refused) = portal::register(env, &bus)
+    {
+        eprintln!("talia: registering with {refused}");
     }
     if portal::takes_the_active_window(&bus)? {
         return Ok(Backend::ScreenshotPortal);
