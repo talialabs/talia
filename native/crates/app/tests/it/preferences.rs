@@ -509,6 +509,11 @@ fn the_switches_of_the_server_are_on_their_pages() {
             json!({"workflowsEnabled": true}),
         ),
         (
+            Page::Labs,
+            "background-compaction-beta",
+            json!({"backgroundCompactionEnabled": true}),
+        ),
+        (
             Page::Browser,
             "agent-browser-access",
             json!({"enableAgentBrowserAccess": false}),
