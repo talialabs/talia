@@ -5,7 +5,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
+use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view};
 
@@ -92,7 +92,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(COLUMN + 2.0 * COLUMN_PAD)
+        .max_w(look.column + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
         .pb(16.0)
         // One selection across messages, as on a page.
@@ -188,7 +188,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, dark, now, tight, drawn);
+    let deps = (entry.version, (dark, shown.look.math), now, tight, drawn);
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
@@ -207,27 +207,31 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         found,
         words.map(str::to_owned),
         at,
+        // Moves when an equation the row drew as words has been typeset.
+        rune_kit::math::version(entry.row.key()),
     );
     memo(entry.row.key(), deps, || {
-        let row = rows::view(&entry.row, &shown);
-        let row = if found {
-            find_view::mark(shown.look, row)
-        } else {
-            row
-        };
-        // An answer and a plan are marked where their Markdown is made (`rows::said`).
-        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
-            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
-        let row = match words {
-            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
-            _ => row,
-        };
-        // With and without the card: its coming must not move the message's buttons.
-        let card =
-            card.map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
-        let row = col().child(row).children(card);
-        // It is built when it is scrolled to, so the walk over the pane misses it.
-        pane_view::own(main.pane(), row)
+        rune_kit::math::collect(entry.row.key(), || {
+            let row = rows::view(&entry.row, &shown);
+            let row = if found {
+                find_view::mark(shown.look, row)
+            } else {
+                row
+            };
+            // An answer and a plan are marked where their Markdown is made (`rows::said`).
+            let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
+                if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
+            let row = match words {
+                Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
+                _ => row,
+            };
+            // With and without the card: its coming must not move the message's buttons.
+            let card = card
+                .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
+            let row = col().child(row).children(card);
+            // It is built when it is scrolled to, so the walk over the pane misses it.
+            pane_view::own(main.pane(), row)
+        })
     })
 }
 

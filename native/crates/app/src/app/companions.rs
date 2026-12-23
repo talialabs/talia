@@ -1,19 +1,22 @@
-//! What a thread opens beside its conversation, as tabs of their own: its terminals. The other
-//! surfaces are still tabs of the panel ([`super::right`]).
+//! What a thread opens beside its conversation, as tabs of their own: its terminals below it, and
+//! everything else, such as a diff or a file, right of it.
 //!
-//! - The tab is of the layout, the shell behind it is of [`super::terminal`]. A tab can go away and
-//!   its shell go on: ⌘J puts the tabs behind the conversation, and when another thread takes the
-//!   conversation's place they are put away with it ([`follow`]) and come back with it.
+//! - The tab is of the layout, what it shows is of the module it is about ([`super::changes`],
+//!   [`super::file_tools`], [`super::terminal`] …), by its thread or its own id and not by the pane.
+//!   So a tab can go to another pane, or away and come back, and nothing in it is lost.
+//! - When another thread takes the conversation's place they are put away with it
+//!   ([`State::follow`]) and come back with it. What the user has put away himself stays away
+//!   ([`PutAway::folded`]).
 //! - A pane that shows one has no conversation. [`Held`] says of which thread it is, and
-//!   [`Main::thread_id`] is that thread there.
+//!   [`Main::thread_id`] is that thread there. [`Main::follow_turned`] asks for what it needs.
 
 use talia_native_client::tabs::{
-    At, Companion, Content, Destination, Direction, Ids, Layout, NoRoom, Placement, PutAway, Tab,
-    Target, ThreadRef, companion_share,
+    At, Companion, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Placement,
+    PutAway, Tab, Target, ThreadRef, companion_share,
 };
 
-use super::Main;
 use super::right::Surface;
+use super::{Main, PaneId};
 
 /// What a pane shows instead of a conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,105 +33,314 @@ fn terminal_of(surface: &str) -> Option<&str> {
     surface.strip_prefix("terminal:")
 }
 
-/// What a tab of the layout shows of a thread. None for what this version does not know.
-pub(super) fn held_by(tab: &Tab) -> Option<Held> {
-    let Content::Surface { thread, surface } = &tab.content else {
-        return None;
-    };
-    Some(Held {
-        thread: thread.thread.clone(),
-        surface: Surface::Terminal(terminal_of(surface)?.to_owned()),
-    })
+/// The terminals of a thread stand together, and the rest does.
+fn kind_of(surface: &str) -> Companion {
+    match terminal_of(surface) {
+        Some(_) => Companion::Terminal,
+        None => Companion::Panel,
+    }
+}
+
+fn side(kind: Companion) -> Direction {
+    match kind {
+        Companion::Terminal => Direction::Down,
+        Companion::Panel => Direction::Right,
+    }
+}
+
+fn surface_of(tab: &Tab) -> Option<&str> {
+    match &tab.content {
+        Content::Surface { surface, .. } => Some(surface),
+        _ => None,
+    }
+}
+
+/// The tabs of a thread that stand together.
+fn tabs_of(layout: &Layout, thread: &ThreadRef, kind: Companion) -> Vec<At> {
+    let mut tabs = layout.surfaces_of(thread);
+    tabs.retain(|at| surface_of(layout.tab_at(*at)).map(kind_of) == Some(kind));
+    tabs
+}
+
+fn is_shown(layout: &Layout, at: At) -> bool {
+    layout.pane_at(at).active.as_ref() == Some(&layout.tab_at(at).id)
 }
 
 /// The one of these tabs that is shown, or the last.
 fn front(layout: &Layout, tabs: &[At]) -> Option<At> {
-    let shown = |at: &&At| layout.pane_at(**at).active.as_ref() == Some(&layout.tab_at(**at).id);
+    let shown = |at: &&At| is_shown(layout, **at);
     tabs.iter().find(shown).or(tabs.last()).copied()
 }
 
-/// Opens tabs of a thread below its conversation, or beside those that are there already.
-fn put(
-    layout: &mut Layout,
-    thread: &ThreadRef,
-    surfaces: Vec<String>,
-    share: Option<f64>,
-    focus: bool,
-    ids: Ids,
-) {
-    let chat = layout.chat_of(thread, None);
-    let there = front(layout, &layout.surfaces_of(thread));
-    let below = |at| Destination::split(&layout.pane_at(at).id, Direction::Down);
-    let placement = match (there, chat) {
-        (Some(at), _) => Placement::After(layout.tab_at(at).id.clone()),
-        (None, Some(at)) => Placement::At(below(at)),
-        (None, None) => match layout.pane() {
-            Some(pane) => Placement::At(Destination::end_of(&pane.id)),
-            None => return,
-        },
-    };
-    let tab = |surface| {
-        let thread = thread.clone();
-        Tab::new(Content::Surface { thread, surface }, ids)
-    };
-    let tabs: Vec<Tab> = surfaces.into_iter().map(tab).collect();
-    let Some(last) = tabs.last().map(|tab| tab.id.clone()) else {
-        return;
-    };
-    let chat = chat.map(|at| layout.tab_at(at).id.clone());
-    layout.place_tabs(tabs, &placement, Some(&last), focus, ids);
-    if let (None, Some(chat)) = (there, chat) {
-        size(layout, &last, &chat, share);
+fn content(thread: &ThreadRef, surface: &str) -> Content {
+    Content::Surface {
+        thread: thread.clone(),
+        surface: surface.to_owned(),
     }
 }
 
-fn size(layout: &mut Layout, tab: &str, chat: &str, share: Option<f64>) {
-    let kind = Companion::Terminal;
-    let share = share.unwrap_or_else(|| companion_share(kind));
-    layout.share(tab, chat, kind, share, NoRoom::Shrink, 0.0);
+fn find(layout: &Layout, thread: &ThreadRef, surface: &str) -> Option<String> {
+    let at = layout.find_content(&content(thread, surface))?;
+    Some(layout.tab_at(at).id.clone())
+}
+
+/// Whether the tab is right of the conversation, or below it.
+fn is_beside(tab: At, chat: At, kind: Companion) -> bool {
+    match kind {
+        Companion::Terminal => tab.is_same_column(chat) && tab.pane == chat.pane + 1,
+        Companion::Panel => tab.workspace == chat.workspace && tab.column == chat.column + 1,
+    }
 }
 
 impl State {
-    fn measure(&mut self, layout: &Layout, thread: &ThreadRef) {
+    /// What a tab of the layout shows of a thread. None for what this version does not know.
+    pub(super) fn held_by(&self, tab: &Tab) -> Option<Held> {
+        self.held_in(&tab.content)
+    }
+
+    pub(super) fn held_in(&self, content: &Content) -> Option<Held> {
+        let Content::Surface { thread, surface } = content else {
+            return None;
+        };
+        Some(Held {
+            thread: thread.thread.clone(),
+            surface: self.read(surface)?,
+        })
+    }
+
+    fn read(&self, surface: &str) -> Option<Surface> {
+        Surface::read(surface, self.0.names.get(surface))
+    }
+
+    /// The file is not replaced by the next one opened.
+    pub(super) fn keep(&mut self, held: &Held) {
+        if self.0.previews.get(&held.thread) == Some(&held.surface.id()) {
+            self.0.previews.remove(&held.thread);
+        }
+    }
+
+    /// Keeps what the id of a surface does not say.
+    fn note(&mut self, surface: &Surface) {
+        if let Some(more) = surface.more() {
+            self.0.names.insert(surface.id(), more);
+        }
+    }
+
+    fn share(&self, kind: Companion) -> Option<f64> {
+        match kind {
+            Companion::Terminal => self.0.share,
+            Companion::Panel => self.0.panel_share,
+        }
+    }
+
+    /// Opens tabs of a thread beside its conversation, or after those that are there already.
+    /// Without `active` a pane that is there keeps showing what it shows.
+    fn put(
+        &self,
+        layout: &mut Layout,
+        thread: &ThreadRef,
+        surfaces: &[String],
+        active: Option<&str>,
+        focus: bool,
+        ids: Ids,
+    ) {
+        let Some(kind) = surfaces.first().map(|one| kind_of(one)) else {
+            return;
+        };
         let chat = layout.chat_of(thread, None);
-        let tab = front(layout, &layout.surfaces_of(thread));
+        let there = front(layout, &tabs_of(layout, thread, kind));
+        let beside = |at| Destination::split(&layout.pane_at(at).id, side(kind));
+        let placement = match (there, chat) {
+            (Some(at), _) => Placement::After(layout.tab_at(at).id.clone()),
+            (None, Some(at)) => Placement::At(beside(at)),
+            (None, None) => match layout.pane() {
+                Some(pane) => Placement::At(Destination::end_of(&pane.id)),
+                None => return,
+            },
+        };
+        let tabs = surfaces.iter();
+        let tabs: Vec<Tab> = tabs
+            .map(|one| Tab::new(content(thread, one), &mut *ids))
+            .collect();
+        let active = active.and_then(|active| surfaces.iter().position(|one| one == active));
+        let active = active.and_then(|index| Some(tabs.get(index)?.id.clone()));
+        let first = tabs.first().map(|tab| tab.id.clone());
+        let chat = chat.map(|at| layout.tab_at(at).id.clone());
+        layout.place_tabs(tabs, &placement, active.as_deref(), focus, ids);
+        if let (None, Some(chat), Some(first)) = (there, chat, first) {
+            self.size(layout, &first, &chat, kind);
+        }
+    }
+
+    fn size(&self, layout: &mut Layout, tab: &str, chat: &str, kind: Companion) {
+        let share = self.share(kind).unwrap_or_else(|| companion_share(kind));
+        layout.share(tab, chat, kind, share, NoRoom::Shrink, 0.0);
+    }
+
+    /// Remembers how large the tabs are beside their conversation.
+    fn measure(&mut self, layout: &Layout, thread: &ThreadRef, kind: Companion) {
+        let chat = layout.chat_of(thread, None);
+        let tab = front(layout, &tabs_of(layout, thread, kind));
         if let (Some(chat), Some(tab)) = (chat, tab) {
             let (tab, chat) = (&layout.tab_at(tab).id, &layout.tab_at(chat).id);
-            let share = layout.share_of(tab, chat, Companion::Terminal, NoRoom::Shrink);
-            self.0.share = share.or(self.0.share);
+            let share = layout.share_of(tab, chat, kind, NoRoom::Shrink);
+            let kept = match kind {
+                Companion::Terminal => &mut self.0.share,
+                Companion::Panel => &mut self.0.panel_share,
+            };
+            *kept = share.or(*kept);
         }
     }
 
     /// Takes a thread's tabs away, to come back with its conversation.
-    fn hide(&mut self, layout: &mut Layout, thread: &ThreadRef, ids: Ids) {
-        let tabs = layout.surfaces_of(thread);
-        let (mut closed, mut surfaces) = (Vec::new(), Vec::new());
-        for at in tabs {
-            let tab = layout.tab_at(at);
-            if let Content::Surface { surface, .. } = &tab.content {
-                closed.push(tab.id.clone());
-                surfaces.push(surface.clone());
-            }
-        }
-        if !closed.is_empty() {
-            layout.close_all(&closed, ids);
-            self.0.hidden.insert(thread.thread.clone(), surfaces);
-        }
+    fn hide(&mut self, layout: &mut Layout, thread: &ThreadRef, kind: Companion, ids: Ids) {
+        let tabs = tabs_of(layout, thread, kind);
+        let Some(shown) = front(layout, &tabs) else {
+            return;
+        };
+        let surface = |at: At| surface_of(layout.tab_at(at)).map(str::to_owned);
+        let closed: Vec<_> = { tabs.iter() }
+            .map(|at| layout.tab_at(*at).id.clone())
+            .collect();
+        let surfaces: Vec<_> = tabs.iter().filter_map(|at| surface(*at)).collect();
+        let fronts = self.0.fronts.entry(thread.thread.clone()).or_default();
+        fronts.retain(|one| kind_of(one) != kind);
+        fronts.extend(surface(shown));
+        let hidden = self.0.hidden.entry(thread.thread.clone()).or_default();
+        // The agent may have added some meanwhile, which are not on the screen yet.
+        hidden.retain(|one| !surfaces.contains(one));
+        hidden.splice(0..0, surfaces);
+        let gone = |tab: &Tab| closed.contains(&tab.id);
+        layout.close_where(gone, ids);
     }
 
-    fn show(&mut self, layout: &mut Layout, thread: &ThreadRef, focus: bool, ids: Ids) {
-        if let Some(surfaces) = self.0.hidden.remove(&thread.thread) {
-            put(layout, thread, surfaces, self.0.share, focus, ids);
-        }
+    fn hidden(&self, thread: &str, kind: Companion) -> Vec<String> {
+        let hidden = self.0.hidden.get(thread).into_iter().flatten();
+        hidden.filter(|one| kind_of(one) == kind).cloned().collect()
     }
 
+    /// Brings back what was put away, with `active` in front, or what was there before.
+    fn show(
+        &mut self,
+        layout: &mut Layout,
+        thread: &ThreadRef,
+        kind: Companion,
+        active: Option<&str>,
+        focus: bool,
+        ids: Ids,
+    ) {
+        let surfaces = self.hidden(&thread.thread, kind);
+        let mut fronts = self.0.fronts.get(&thread.thread).into_iter().flatten();
+        let was = fronts.find(|one| surfaces.contains(one)).cloned();
+        for surface in &surfaces {
+            self.forget(&thread.thread, surface);
+        }
+        if kind == Companion::Panel {
+            self.0.folded.remove(&thread.thread);
+        }
+        let active = active.map(str::to_owned).or(was);
+        let active = active.or_else(|| surfaces.last().cloned());
+        self.put(layout, thread, &surfaces, active.as_deref(), focus, ids);
+    }
+
+    /// It is no longer among what is put away.
     fn forget(&mut self, thread: &str, surface: &str) {
-        if let Some(surfaces) = self.0.hidden.get_mut(thread) {
-            surfaces.retain(|one| one != surface);
-            if surfaces.is_empty() {
-                self.0.hidden.remove(thread);
+        for of in [&mut self.0.hidden, &mut self.0.fronts] {
+            if let Some(surfaces) = of.get_mut(thread) {
+                surfaces.retain(|one| one != surface);
+                if surfaces.is_empty() {
+                    of.remove(thread);
+                }
             }
         }
+        if self.hidden(thread, Companion::Panel).is_empty() {
+            self.0.folded.remove(thread);
+        }
+    }
+
+    /// The user opens a surface: its tab gets the keyboard, or it gets one. What was put away
+    /// comes back with it. `launcher`: the new tab it was chosen in, whose place it takes.
+    fn open(
+        &mut self,
+        layout: &mut Layout,
+        thread: &ThreadRef,
+        surface: &str,
+        launcher: Option<&str>,
+        ids: Ids,
+    ) {
+        let launcher = launcher.filter(|tab| {
+            let at = layout.find_tab(tab);
+            at.is_some_and(|at| layout.tab_at(at).content.is_launcher())
+        });
+        if let Some(tab) = find(layout, thread, surface) {
+            layout.focus_tab(&tab, ids);
+            if let Some(launcher) = launcher {
+                layout.close(launcher, ids);
+            }
+            return;
+        }
+        if let Some(launcher) = launcher {
+            self.forget(&thread.thread, surface);
+            layout.replace(launcher, content(thread, surface), false, ids);
+            layout.focus_tab(launcher, ids);
+            return;
+        }
+        let hidden = self.0.hidden.entry(thread.thread.clone()).or_default();
+        if !hidden.iter().any(|one| one == surface) {
+            hidden.push(surface.to_owned());
+        }
+        self.show(layout, thread, kind_of(surface), Some(surface), true, ids);
+    }
+
+    /// The agent, or the server, has opened a surface: it stands behind what is shown of the
+    /// thread, and is put away with the rest where nothing is.
+    fn add(&mut self, layout: &mut Layout, thread: &ThreadRef, surface: &str, ids: Ids) {
+        let kind = kind_of(surface);
+        let hidden = self.hidden(&thread.thread, kind);
+        if hidden.iter().any(|one| one == surface) || find(layout, thread, surface).is_some() {
+            return;
+        }
+        if !tabs_of(layout, thread, kind).is_empty() {
+            self.put(layout, thread, &[surface.to_owned()], None, false, ids);
+            return;
+        }
+        if hidden.is_empty() && kind == Companion::Panel {
+            self.0.folded.insert(thread.thread.clone());
+        }
+        let hidden = self.0.hidden.entry(thread.thread.clone()).or_default();
+        hidden.push(surface.to_owned());
+    }
+
+    /// Takes the place of the first of `instead` that has a tab; the others of them go. False when
+    /// none has one.
+    fn take_place(
+        &mut self,
+        layout: &mut Layout,
+        thread: &ThreadRef,
+        surface: &str,
+        instead: &[String],
+        ids: Ids,
+    ) -> bool {
+        let tabs = instead.iter().filter(|one| *one != surface);
+        let mut tabs = tabs.filter_map(|one| find(layout, thread, one));
+        let (first, others): (_, Vec<_>) = (tabs.next(), tabs.collect());
+        for one in instead.iter().filter(|one| *one != surface) {
+            self.forget(&thread.thread, one);
+        }
+        let there = find(layout, thread, surface).is_some();
+        let Some(first) = first else {
+            return false;
+        };
+        if there {
+            layout.close(&first, ids);
+        } else {
+            self.forget(&thread.thread, surface);
+            layout.replace(&first, content(thread, surface), false, ids);
+        }
+        for other in others {
+            layout.close(&other, ids);
+        }
+        true
     }
 
     /// Another thread's conversation has taken the place of one: what stood beside that goes with
@@ -137,17 +349,55 @@ impl State {
         let focused = layout.tab().map(|tab| tab.id.clone());
         let swaps = before.swaps(layout);
         for swap in &swaps {
-            if let Target::Thread(from) = &swap.from {
-                self.measure(before, from);
-                self.hide(layout, from, ids);
-            }
-            if let Target::Thread(to) = &swap.to {
-                self.show(layout, to, false, ids);
+            for kind in [Companion::Panel, Companion::Terminal] {
+                if let Target::Thread(from) = &swap.from {
+                    self.measure(before, from, kind);
+                    self.hide(layout, from, kind, ids);
+                }
+                if let Target::Thread(to) = &swap.to {
+                    let folded = self.0.folded.contains(&to.thread);
+                    if kind == Companion::Terminal || !folded {
+                        self.show(layout, to, kind, None, false, ids);
+                    }
+                }
             }
         }
         if let Some(focused) = focused.filter(|_| !swaps.is_empty()) {
             layout.focus_tab(&focused, ids);
         }
+    }
+
+    /// Puts all of these beside the conversation, as they are, with the shown one in front.
+    fn gather(
+        &mut self,
+        layout: &mut Layout,
+        thread: &ThreadRef,
+        kind: Companion,
+        chat: At,
+        ids: Ids,
+    ) {
+        let tabs = tabs_of(layout, thread, kind);
+        let Some(shown) = front(layout, &tabs) else {
+            return;
+        };
+        let shown = layout.tab_at(shown).id.clone();
+        let talk = layout.tab_at(chat).id.clone();
+        let mut to = Destination::split(&layout.pane_at(chat).id, side(kind));
+        // Those of one pane go together.
+        let mut left: Vec<String> = { tabs.iter() }
+            .map(|at| layout.tab_at(*at).id.clone())
+            .collect();
+        while let Some(at) = left.first().and_then(|first| layout.find_tab(first)) {
+            let here = |tab: &String| layout.pane_at(at).tabs.iter().any(|one| one.id == *tab);
+            let (group, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(here);
+            layout.move_tabs(&group, &to, ids);
+            if let Some(at) = group.first().and_then(|first| layout.find_tab(first)) {
+                to = Destination::end_of(&layout.pane_at(at).id);
+            }
+            left = rest;
+        }
+        self.size(layout, &shown, &talk, kind);
+        layout.focus_tab(&shown, ids);
     }
 }
 
@@ -167,56 +417,156 @@ impl Main {
         }
     }
 
-    /// The terminals of a thread that have a tab, or had one that was put away.
-    pub(super) fn terminals_of(&self, thread: &str) -> Vec<String> {
+    /// The surfaces of a thread that have a tab, or had one that was put away.
+    pub(super) fn surfaces_of(&self, thread: &str) -> Vec<Surface> {
         let of = self.thread_ref(thread);
         let layout = self.layout();
-        let shown = layout.into_iter().flat_map(|layout| {
+        let tabs = layout.into_iter().flat_map(|layout| {
             let tabs = layout.surfaces_of(&of).into_iter();
-            tabs.filter_map(|at| match &layout.tab_at(at).content {
-                Content::Surface { surface, .. } => Some(surface),
-                _ => None,
-            })
+            tabs.filter_map(|at| surface_of(layout.tab_at(at)))
         });
         let hidden = self.companions().0.hidden.get(thread);
-        { shown.chain(hidden.into_iter().flatten()) }
-            .filter_map(|surface| Some(terminal_of(surface)?.to_owned()))
+        let hidden = hidden.into_iter().flatten().map(String::as_str);
+        { tabs.chain(hidden) }
+            .filter_map(|surface| self.companions().read(surface))
             .collect()
     }
 
-    /// Shows a terminal of the open thread in its tab, which it gets if it has none.
-    pub(super) fn open_terminal_tab(&mut self, terminal: &str) {
-        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
-            return;
-        };
-        let surface = Surface::Terminal(terminal.to_owned()).id();
-        let content = Content::Surface {
-            thread: thread.clone(),
-            surface: surface.clone(),
-        };
-        self.arrange_companions(|companions, layout, ids| {
-            if let Some(at) = layout.find_content(&content) {
-                let tab = layout.tab_at(at).id.clone();
-                layout.focus_tab(&tab, ids);
-                return;
-            }
-            companions.forget(&thread.thread, &surface);
-            // Those that went away with the conversation come back too.
-            companions.show(layout, &thread, false, ids);
-            put(
-                layout,
-                &thread,
-                vec![surface],
-                companions.0.share,
-                true,
-                ids,
-            );
+    /// The surfaces of all threads that `which` picks: the thread and the surface's id.
+    pub(super) fn surfaces_where(&self, which: impl Fn(&Surface) -> bool) -> Vec<(String, String)> {
+        let tabs = self.layout().into_iter().flat_map(Layout::tabs);
+        let tabs = tabs.filter_map(|tab| self.companions().held_by(tab));
+        let hidden = self.companions().0.hidden.iter();
+        let hidden = hidden.flat_map(|(thread, all)| {
+            let read = |one: &String| {
+                Some(Held {
+                    thread: thread.clone(),
+                    surface: self.companions().read(one)?,
+                })
+            };
+            all.iter().filter_map(read)
         });
+        { tabs.chain(hidden) }
+            .filter(|held| which(&held.surface))
+            .map(|held| (held.thread, held.surface.id()))
+            .collect()
+    }
+
+    /// The terminals of a thread that have a tab, or had one that was put away.
+    pub(super) fn terminals_of(&self, thread: &str) -> Vec<String> {
+        let all = self.surfaces_of(thread).into_iter();
+        all.filter_map(|surface| match surface {
+            Surface::Terminal(terminal) => Some(terminal),
+            _ => None,
+        })
+        .collect()
+    }
+
+    /// The pane that shows this surface of a thread. There is never more than one.
+    pub(super) fn pane_showing(&self, thread: &str, surface: &str) -> Option<PaneId> {
+        let shows = |main: &Self| {
+            let held = main.held()?;
+            (held.thread == thread && held.surface.id() == surface).then(|| main.pane())
+        };
+        self.of_all_panes(shows).into_iter().flatten().next()
+    }
+
+    /// Something of the open thread that `which` picks is on the screen.
+    #[must_use]
+    pub fn shows_beside(&self, which: impl Fn(&Surface) -> bool) -> bool {
+        let thread = self.thread_id();
+        let shows = |main: &Self| {
+            { main.held() }
+                .is_some_and(|held| Some(&*held.thread) == thread && which(&held.surface))
+        };
+        self.of_all_panes(shows).contains(&true)
+    }
+
+    /// Opens a surface of a thread, in the place of the new tab it was chosen in if it was.
+    pub(super) fn open_tab_of(&mut self, thread: &str, surface: &Surface, launcher: Option<&str>) {
+        let thread = self.thread_ref(thread);
+        self.arrange_companions(|companions, layout, ids| {
+            let id = surface.id();
+            companions.note(surface);
+            // What is opened by itself is kept.
+            if companions.0.previews.get(&thread.thread) == Some(&id) {
+                companions.0.previews.remove(&thread.thread);
+            }
+            companions.open(layout, &thread, &id, launcher, ids);
+        });
+    }
+
+    /// Gives a thread a surface without showing it.
+    pub(super) fn add_tab_of(&mut self, thread: &str, surface: &Surface) {
+        let thread = self.thread_ref(thread);
+        self.arrange_companions(|companions, layout, ids| {
+            companions.note(surface);
+            companions.add(layout, &thread, &surface.id(), ids);
+        });
+    }
+
+    /// Shows a surface of a thread, without giving it the keyboard.
+    pub(super) fn reveal_tab_of(&mut self, thread: &str, surface: &Surface) {
+        let thread = self.thread_ref(thread);
+        self.arrange_companions(|companions, layout, ids| {
+            let focused = layout.tab().map(|tab| tab.id.clone());
+            companions.note(surface);
+            companions.open(layout, &thread, &surface.id(), None, ids);
+            if let Some(focused) = focused {
+                layout.focus_tab(&focused, ids);
+            }
+        });
+    }
+
+    /// Opens a surface in the place of the first of `instead` that has a tab. The keyboard goes
+    /// there with `focus`. `preview`: the next file opened that way takes its place.
+    pub(super) fn open_tab_instead(
+        &mut self,
+        thread: &str,
+        surface: &Surface,
+        instead: &[String],
+        preview: Option<bool>,
+        focus: bool,
+    ) {
+        let of = self.thread_ref(thread);
+        let id = surface.id();
+        self.arrange_companions(|companions, layout, ids| {
+            companions.note(surface);
+            let known = find(layout, &of, &id).is_some();
+            let previews = &mut companions.0.previews;
+            match preview {
+                // One that is kept stays kept.
+                Some(true) if !known => {
+                    previews.insert(of.thread.clone(), id.clone());
+                }
+                Some(false) if previews.get(&of.thread) == Some(&id) => {
+                    previews.remove(&of.thread);
+                }
+                _ => {}
+            }
+            let placed = companions.take_place(layout, &of, &id, instead, ids);
+            if focus {
+                companions.open(layout, &of, &id, None, ids);
+            } else if !placed {
+                companions.add(layout, &of, &id, ids);
+            }
+        });
+    }
+
+    /// The file tab of a thread that the next file takes the place of.
+    pub(super) fn preview_of(&self, thread: &str) -> Option<&String> {
+        self.companions().0.previews.get(thread)
+    }
+
+    #[must_use]
+    pub fn is_preview(&self, held: &Held) -> bool {
+        self.preview_of(&held.thread) == Some(&held.surface.id())
     }
 
     /// ⌘J: the terminals go below their conversation, or behind it when they are there
     /// (`toggleThreadTerminalPane`). False when the thread has none.
     pub(super) fn toggle_terminal_tabs(&mut self) -> bool {
+        const KIND: Companion = Companion::Terminal;
         let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
             return false;
         };
@@ -224,9 +574,9 @@ impl Main {
             return false;
         }
         self.arrange_companions(|companions, layout, ids| {
-            let tabs = layout.surfaces_of(&thread);
+            let tabs = tabs_of(layout, &thread, KIND);
             let Some(shown) = front(layout, &tabs) else {
-                companions.show(layout, &thread, true, ids);
+                companions.show(layout, &thread, KIND, None, true, ids);
                 return;
             };
             let tab = layout.tab_at(shown).id.clone();
@@ -234,56 +584,156 @@ impl Main {
             let Some(chat) = layout.chat_of(&thread, None) else {
                 // Without its conversation there is no place to put it behind.
                 if on_screen {
-                    companions.hide(layout, &thread, ids);
+                    companions.hide(layout, &thread, KIND, ids);
                 } else {
                     layout.focus_tab(&tab, ids);
                 }
                 return;
             };
-            let below = shown.is_same_column(chat) && shown.pane == chat.pane + 1;
-            let tabs = tabs.iter().map(|at| layout.tab_at(*at).id.clone());
-            let tabs: Vec<_> = tabs.collect();
-            let talk = layout.tab_at(chat).id.clone();
-            let pane = layout.pane_at(chat).id.clone();
-            if below && on_screen {
-                companions.measure(layout, &thread);
+            if !is_beside(shown, chat, KIND) {
+                companions.gather(layout, &thread, KIND, chat, ids);
+            } else if on_screen {
+                companions.measure(layout, &thread, KIND);
+                let tabs = tabs.iter().map(|at| layout.tab_at(*at).id.clone());
+                let tabs: Vec<_> = tabs.collect();
+                let talk = layout.tab_at(chat).id.clone();
+                let pane = layout.pane_at(chat).id.clone();
                 let index = Some(chat.tab + 1);
                 layout.move_tabs(&tabs, &Destination::Pane { pane, index }, ids);
                 layout.focus_tab(&talk, ids);
             } else {
-                if !below {
-                    let to = Destination::split(&pane, Direction::Down);
-                    layout.move_tabs(&tabs, &to, ids);
-                    size(layout, &tab, &talk, companions.0.share);
-                }
                 layout.focus_tab(&tab, ids);
             }
         });
         true
     }
 
-    /// The tab of a terminal goes; what is behind it is not touched.
-    pub(super) fn drop_terminal_tab(&mut self, thread: &str, surface: &str) {
-        let content = Content::Surface {
-            thread: self.thread_ref(thread),
-            surface: surface.to_owned(),
+    /// ⌥⌘B: what stands beside the conversation goes away, or comes back as it was left
+    /// (`toggleThreadSidePane`). False when the thread has nothing to show there.
+    pub(crate) fn toggle_side_tabs(&mut self) -> bool {
+        const KIND: Companion = Companion::Panel;
+        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
+            return true;
         };
-        let thread = thread.to_owned();
+        let mut done = true;
         self.arrange_companions(|companions, layout, ids| {
-            companions.forget(&thread, surface);
-            if let Some(at) = layout.find_content(&content) {
-                let tab = layout.tab_at(at).id.clone();
-                layout.close(&tab, ids);
+            let tabs = tabs_of(layout, &thread, KIND);
+            let chat = layout.chat_of(&thread, None);
+            if let Some(shown) = front(layout, &tabs) {
+                // Without its conversation there is nothing to put it beside.
+                let Some(chat) = chat else { return };
+                if is_beside(shown, chat, KIND) && is_shown(layout, shown) {
+                    let talk = layout.tab_at(chat).id.clone();
+                    companions.fold(layout, &thread, ids);
+                    layout.focus_tab(&talk, ids);
+                } else {
+                    companions.gather(layout, &thread, KIND, chat, ids);
+                }
+                return;
+            }
+            let opened = layout.launcher_of(&Target::Thread(thread.clone()));
+            if let (Some(launcher), Some(chat)) = (opened, chat) {
+                let (launcher, talk) = (layout.tab_at(launcher).id.clone(), layout.tab_at(chat));
+                let talk = talk.id.clone();
+                layout.close(&launcher, ids);
+                layout.focus_tab(&talk, ids);
+                return;
+            }
+            if companions.hidden(&thread.thread, KIND).is_empty() {
+                done = false;
+            } else {
+                companions.show(layout, &thread, KIND, None, true, ids);
+            }
+        });
+        done
+    }
+
+    /// The key of one surface: goes to its tab where that is hidden behind another; where it is
+    /// on the screen, all that stands beside the conversation goes away
+    /// (`toggleThreadSurfaceTab`). False when it has no tab.
+    pub(crate) fn toggle_tab_of(&mut self, surface: &Surface) -> bool {
+        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
+            return true;
+        };
+        let id = surface.id();
+        let mut done = true;
+        self.arrange_companions(|companions, layout, ids| {
+            let Some(at) = layout.find_content(&content(&thread, &id)) else {
+                done = false;
+                return;
+            };
+            let tab = layout.tab_at(at).id.clone();
+            if !layout.visible().any(|one| one.id == tab) {
+                layout.focus_tab(&tab, ids);
+                return;
+            }
+            let chat = layout.chat_of(&thread, None);
+            let talk = chat.map(|at| layout.tab_at(at).id.clone());
+            companions.fold(layout, &thread, ids);
+            if let Some(talk) = talk {
+                layout.focus_tab(&talk, ids);
+            }
+        });
+        done
+    }
+
+    /// A new tab beside the conversation, which offers what can be opened there.
+    pub(crate) fn open_launcher_beside(&mut self) {
+        let Some(thread) = self.thread_id().map(|id| self.thread_ref(id)) else {
+            return;
+        };
+        self.arrange_companions(|companions, layout, ids| {
+            let Some(chat) = layout.chat_of(&thread, None) else {
+                return;
+            };
+            let talk = layout.tab_at(chat).id.clone();
+            layout.focus_tab(&talk, ids);
+            let launcher = Content::launcher(Some(Target::Thread(thread.clone())), ids);
+            layout.open(launcher, Open::NewColumn, NewTabAt::AfterCurrent, ids);
+            if let Some(tab) = layout.tab().map(|tab| tab.id.clone()) {
+                companions.size(layout, &tab, &talk, Companion::Panel);
             }
         });
     }
 
-    /// The thread is put away: its terminals go with it, and come back when it is opened again.
+    /// The tab of a surface goes; what is behind it is not touched. What it was, if it was there.
+    pub(super) fn drop_tab_of(&mut self, thread: &str, surface: &str) -> Option<Surface> {
+        let mut open = self.surfaces_of(thread).into_iter();
+        let was = open.find(|one| one.id() == surface)?;
+        let of = self.thread_ref(thread);
+        self.arrange_companions(|companions, layout, ids| {
+            companions.forget(&of.thread, surface);
+            let previews = &mut companions.0.previews;
+            if previews.get(&of.thread).is_some_and(|one| one == surface) {
+                previews.remove(&of.thread);
+            }
+            if let Some(tab) = find(layout, &of, surface) {
+                layout.close(&tab, ids);
+            }
+        });
+        Some(was)
+    }
+
+    /// The thread is put away: what is open of it goes with it, and comes back when it is opened
+    /// again.
     pub(super) fn hide_companions(&mut self, thread: &str) {
         let of = self.thread_ref(thread);
         let there = { self.layout() }.is_some_and(|layout| !layout.surfaces_of(&of).is_empty());
         if there {
-            self.arrange_companions(|companions, layout, ids| companions.hide(layout, &of, ids));
+            self.arrange_companions(|companions, layout, ids| {
+                for kind in [Companion::Panel, Companion::Terminal] {
+                    companions.hide(layout, &of, kind, ids);
+                }
+            });
         }
+    }
+}
+
+impl State {
+    /// The user puts away what stands beside a conversation.
+    fn fold(&mut self, layout: &mut Layout, thread: &ThreadRef, ids: Ids) {
+        self.measure(layout, thread, Companion::Panel);
+        self.hide(layout, thread, Companion::Panel, ids);
+        self.0.folded.insert(thread.thread.clone());
     }
 }

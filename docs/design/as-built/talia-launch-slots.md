@@ -54,6 +54,9 @@ first reading, and then starts one task at a time until something is known.
 
 - `state.rs`: all of the above as plain functions of the time. No locks, no async.
 - `usage.rs`: what a reading of the limits says (`shared/usageLimits.ts`).
+  An OpenCode workspace's own reading can come beside one that shows the windows
+  of a Go key (`InstanceUsage::workspace`, `workspaceUsage`): every pool but
+  `opencode-go/` is judged by it.
 - `service.rs`: the lock, the dispatcher task, the waiting.
 - `limited.rs`: the limits that still hold when the server starts. The statement is
   upstream's own.
@@ -69,7 +72,7 @@ first reading, and then starts one task at a time until something is known.
 
 - `tests/upstream/launches.mjs` plays scripts into upstream's `DelegateLaunches`
   with a fake clock and writes down every grant, refusal and block; the Rust
-  plays the same ones. Committed: 52 (14 written, the others drawn from a seed).
+  plays the same ones. Committed: 53 (15 written, the others drawn from a seed).
   Once run and not committed: 1114, of them 300 with many tasks at once. More:
   `TALIA_SEEDS` and `TALIA_BURSTS` for the script, `TALIA_RECORDED` for the test.
 - `tests/upstream/limited.mjs`: upstream's query for the start of the server.

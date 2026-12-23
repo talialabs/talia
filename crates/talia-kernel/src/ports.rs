@@ -1243,6 +1243,13 @@ pub trait WorktreeLaunches: Send + Sync {
         branch: &str,
         wanted: &str,
     ) -> Result<String, Cause>;
+
+    /// The other checkouts whose branch [`Self::rename_branch`] renames with
+    /// this worktree's: the repositories of the task folder it is the folder
+    /// of. Threads work in them too.
+    async fn checkouts_renamed_with(&self, _worktree_path: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -2231,6 +2238,12 @@ pub trait ProviderStatus: Send + Sync {
     /// again. `None`: this driver has none. `auth` beside them names what the
     /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
+        None
+    }
+    /// A second reading that goes with `whole`, limits this driver returned:
+    /// those of the workspace, where `whole` are those of a key of its own
+    /// (`workspaceUsage`). It is not published.
+    fn workspace_usage(&self, _whole: &serde_json::Value) -> Option<serde_json::Value> {
         None
     }
     /// [`Self::limits`] where no person asked for a new reading (`fresh` is

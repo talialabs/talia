@@ -5,11 +5,10 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde_json::Value;
-use talia_native_client::attached::Source;
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::{Entry, Provider};
-use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review, usage};
+use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
 
 use super::Main;
 use super::notices::Notice;
@@ -257,18 +256,11 @@ impl Main {
         if std::mem::replace(&mut self.pull_review.session_asked, true) {
             return;
         }
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                let session = file.ok();
-                match session.and_then(|file| serde_json::from_slice(&file.bytes).ok()) {
-                    Some(session) => main.note_pull_session(&session),
-                    // Asked again with the next page.
-                    None => main.pull_review.session_asked = false,
-                }
-            },
-        );
+        self.with_session(|main, session| match session {
+            Some(session) => main.note_pull_session(&session),
+            // Asked again with the next page.
+            None => main.pull_review.session_asked = false,
+        });
     }
 
     /// What `/api/auth/session` said.

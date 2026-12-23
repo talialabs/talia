@@ -128,15 +128,16 @@ impl Main {
     /// Keeps which action of the project was run last, so that it stands for the list also after
     /// a restart.
     fn remember_run(&mut self, project: &str, id: &str) {
-        let mut last = self.device().value(LAST_RUN);
-        if last[project] == id {
+        if self.device().value(LAST_RUN)[project] == id {
             return;
         }
-        if !last.is_object() {
-            last = json!({});
-        }
-        last[project] = id.into();
-        self.keep_preference(LAST_RUN, last);
+        self.change_preference(LAST_RUN, |mut last| {
+            if !last.is_object() {
+                last = json!({});
+            }
+            last[project] = id.into();
+            last
+        });
     }
 
     /// The port of the server that the action on the card starts.
@@ -790,7 +791,7 @@ fn stop_button(
 }
 
 /// Why a server was not stopped.
-fn not_stopped(refusal: &Refusal) -> String {
+pub(crate) fn not_stopped(refusal: &Refusal) -> String {
     if refusal.tag == NOT_REACHED && refusal.text != NOT_CONNECTED {
         return "No answer from the server; it may have been stopped.".to_owned();
     }

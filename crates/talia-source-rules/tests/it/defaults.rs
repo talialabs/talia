@@ -36,6 +36,9 @@ const KNOWN: &[&str] = &[
     // Only Codex's login is watched for, as upstream (talia-codex): no other
     // driver of it looks for a sign-in in a terminal.
     "ProviderStatus::outside_changes",
+    // Only OpenCode shows the windows of a key of its own beside a workspace's
+    // reading (talia-opencode).
+    "ProviderStatus::workspace_usage",
     // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
     // Only an instance whose entry changes between checks has one
