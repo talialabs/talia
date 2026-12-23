@@ -1467,6 +1467,49 @@ app does not update itself).
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
 
+## Two servers on the window
+
+`app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
+a thread's row puts it in a pane beside the one with the keyboard. When it is of another
+server, that server's panes come to the window: `[all panes of A][all panes of B]`.
+
+- Every server keeps its own `Main`, with its connection, tabs, fields and files. One is
+  `App::screen`, the one with the keyboard; the others are parked with `aside == false`.
+  `aside == true` is a server that is not on the window. `beside.behind` says that another
+  server has the keyboard, `beside.shares` that it is not alone.
+- What a handler of a pane does is done on the pane's server: `pane_view::own` gives every
+  handler its pane, and `App::enter_pane` lends that pane's server the place of
+  `App::main()` until the handler is done. A press in a pane, or the keyboard coming into
+  it, gives its server the keyboard for good (`pressed_in`, `keyboard_in`, `front_server`).
+  Pane ids are unique in the process, so a pane says its server. **An answer that is heard
+  later must carry the pane or the server**, never ask `app.main()` who asked.
+- A field hands out its text, so it cannot be lent anything. It must find the text by its
+  pane: `app.text_in(pane, ..)` for what a pane has, `app.field_of(pane, ..)` for what a
+  server has once, `app.diff_of(pane, ..)`. A field that asks `app.screen` instead takes
+  nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
+  write into the other server.
+- What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later.
+  `App::front_main()` is the one with the keyboard also then. `composer::focus`,
+  `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
+  the keyboard by itself.
+- Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
+  A server that loses it closes what was only up (`leave_front`). Its messages (toasts)
+  stand left of the others', and their buttons run on it (`notices_view::all`).
+- `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
+- `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
+  when no pane is worked for.
+- Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
+  `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
+  field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
+- Off the window: the cross at its name, or closing its last tab (which is there again the
+  next time). Showing a server that is not on the window puts it in the place of the one with
+  the keyboard; the others stay.
+- Other than in the web app: tabs of two servers are not in one strip, a tab is not dragged
+  between servers, another server opens to the side only, "Fill the window" fills the part of
+  the tab's own server, and a card under the pointer over a link shows only for the server with the
+  keyboard.
+
 ## Without a server
 
 `client/src/offline.rs` and `offline/` (the copy and why there is no connection),
