@@ -171,8 +171,7 @@ pub struct Found {
 
 #[must_use]
 pub fn search(cwd: &str, query: &str) -> (&'static str, Value) {
-    // The server takes 256 characters.
-    let query: String = query.trim().chars().take(256).collect();
+    let query = crate::browse::cut(query.trim());
     let payload = json!({"cwd": cwd, "query": query, "limit": MOST_ENTRIES});
     ("projects.searchEntries", payload)
 }

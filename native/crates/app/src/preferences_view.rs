@@ -92,10 +92,9 @@ fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &s
         one.page == web
             && one.section == name
             && browser_settings::offered(one.id)
-            && one
-                .with
-                .and_then(holds)
-                .is_none_or(|other| !main.setting_value(other).is_null())
+            && one.with.and_then(holds).is_none_or(|other| {
+                !matches!(main.setting_value(other), Value::Null | Value::Bool(false))
+            })
     };
     let mut rows: Vec<El> = TABLE
         .iter()
