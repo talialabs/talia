@@ -118,12 +118,13 @@ fn can_clone(directory: &Path) -> bool {
 }
 
 /// Refuses when the folder has no room for a copy of `database`.
-fn check_room(database: &Path, directory: &Path) -> Result<()> {
+fn check_room(database: &Path, directory: &Path, first: u64) -> Result<()> {
     let bytes = bytes_of(database);
     let free = free_space(directory).map_err(Error::io(format!(
         "Could not see the free space of {}",
         directory.display()
     )))?;
+    let free = free.saturating_sub(first);
     if check_space_for_clone(bytes, free) && can_clone(directory) {
         return Ok(());
     }
@@ -300,7 +301,7 @@ pub(crate) fn before_migration(
     let name = name.to_string_lossy().into_owned();
     remove_partial(directory, &name).map_err(|error| failed(&error))?;
 
-    check_room(database, directory)?;
+    check_room(database, directory, 0)?;
     let bytes = bytes_of(database);
 
     let mut run = copies_of_run(database);
@@ -438,10 +439,10 @@ pub fn database_bytes(state: &StateDir) -> u64 {
 }
 
 /// Refuses when there is no room for the copy that a server makes before it
-/// migrates this database.
-pub fn check_room_for_copy(state: &StateDir) -> Result<()> {
+/// migrates this database, once `first` bytes more are written there.
+pub fn check_room_for_copy(state: &StateDir, first: u64) -> Result<()> {
     let database = resolved(&state.database());
-    check_room(&database, database.parent().unwrap_or(state.path()))
+    check_room(&database, database.parent().unwrap_or(state.path()), first)
 }
 
 /// Puts everything into the one file of the database, which fails while
