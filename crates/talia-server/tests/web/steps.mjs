@@ -137,6 +137,11 @@ const LOOKS = {
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
+    closeIssue: async (page) => {
+      await page.getByRole("button", { name: /^Issue state, Open/ }).first().click();
+      await page.getByRole("menuitem", { name: "Closed" }).click();
+      await page.getByRole("button", { name: /^Issue state, Closed/ }).first().waitFor();
+    },
     /** The terminal is below the conversation, so both are in sight. */
     conversationTab: async () => {},
     showConversation: async () => {},
@@ -211,6 +216,11 @@ const LOOKS = {
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    closeIssue: async (page) => {
+      await page.getByRole("button", { name: "Actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Closed" }).click();
+      await page.getByText("Closed", { exact: true }).first().waitFor();
+    },
     /** In the headline, which only a screen reader hears. */
     draftOf: (page, project) => page.getByRole("heading", { name: `What should we build in ${project}?`, exact: true }),
     /** The process id is part of the name's cell. */
@@ -4544,9 +4554,7 @@ async function hostedIssues(walk) {
         await page.getByPlaceholder("Leave a comment").fill(TANSTACK.said);
         await page.getByRole("button", { name: "Comment", exact: true }).last().click();
         await page.getByText(TANSTACK.said, { exact: true }).first().waitFor();
-        await page.getByRole("button", { name: /^Issue state, Open/ }).first().click();
-        await page.getByRole("menuitem", { name: "Closed" }).click();
-        await page.getByRole("button", { name: /^Issue state, Closed/ }).first().waitFor();
+        await LOOKS[walk.look].closeIssue(page);
         await settle();
         await shoot("tanstack-source-issue-closed");
         const sent = hosted.asked.filter((line) => !line.startsWith("GET "));
