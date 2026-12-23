@@ -42,8 +42,8 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   `[Formula left out]`.
 - Wired at upload, claim and the answer to a question (`talia-web`), at the
   claim of a launch's first message (`talia-launch`) and of an agent's message
-  with files (`talia-mcp`), before a turn starts or is steered
-  (`talia-sessions` asks `AttachmentTexts`, which `talia-web` provides), and in
+  with files (`talia-mcp`), when a guest's message is stored (`talia-guest`),
+  before a turn starts or is steered (`talia-sessions` asks `AttachmentTexts`, which `talia-web` provides), and in
   the `text extracted to:` of the prompt line (`talia-claude`, which the ACP
   and Codex prompts share).
 - `tests/it/cases/<kind>.zip`: the inputs of upstream's test and of our
@@ -74,7 +74,11 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 - `Reader` names the program. A test program that is not `talia` gives its own
   (`tests/it/child.rs`, `talia-web`'s `tests/it/support.rs`).
 
-## What is missing
+## Files of guests
 
-- Upstream also extracts for the files of a guest share as it stores them.
-  talia has no guest shares yet.
+What a guest sends with a link goes the same way: `talia-guest` stores the files
+and asks `AttachmentTexts` (`service.rs`, `submit`), as upstream extracts when it
+stores them. Nothing else in the server parses them; of an image only the first
+bytes are compared. A guest's documents share the two places with everybody's, so
+while hostile ones run out their 15 seconds, a user's document can stay without
+text until its turn starts.
