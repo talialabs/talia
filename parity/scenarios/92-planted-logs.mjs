@@ -115,7 +115,7 @@ export default {
     await ask("models", "server.listTextGeneratorModels", { id: "g" });
     await ask("traces", "server.getTraceDiagnostics", {});
     // The settings kept the host's addresses, whose port differs from side to side.
-    await ask("forget the addresses", "server.updateSettings", { patch: { mcpServers: {}, textGenerators: {}, usageLimitSources: {}, providerInstances: {}, observability: { otlpTracesUrl: "" } } });
+    await ask("forget the addresses", "server.updateSettings", { patch: { mcpServers: { kept: null }, textGenerators: { g: null }, usageLimitSources: { u: null }, observability: { otlpTracesUrl: "" } } });
     await t.settle(6000);
     host.close();
     const kept = {};
