@@ -49,6 +49,7 @@ impl IssueActions for Forged {
         });
         Ok(match method {
             "list" => json!({ "entries": [found], "errors": [] }),
+            "detail" if input["key"] == "404" => return Err(json!({ "no": true })),
             "detail" => json!({ "title": "Broken" }),
             "resolveUrl" => found,
             "projectScope" => json!({
@@ -71,6 +72,10 @@ impl PullRequestActions for Forged {
                 "url": "https://github.com/acme/app/pull/7",
                 "checks": [{ "name": "ci", "status": *self.checks.lock().unwrap() }],
             }),
+            "list" => json!({
+                "entries": [{ "number": 7 }], "errors": [], "nextCursors": {},
+            }),
+            "runAction" if input["number"] == 13 => return Err(json!({ "no": true })),
             _ => json!({}),
         })
     }
@@ -187,4 +192,36 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
             "action": "ready",
         })
     );
+}
+
+/// Upstream's `WorkflowForge` over services that answer as these do
+/// (`tests/upstream/TaliaForge.test.ts`): what each call asks of the tracker or
+/// host, and what it says when refused.
+#[tokio::test]
+async fn each_call_asks_what_upstream_asks() {
+    let recorded = include_str!("../../tests/fixtures/forge-calls.json");
+    let cases: Vec<Value> = serde_json::from_str(recorded).unwrap();
+    for case in cases {
+        let forged = Arc::new(Forged::default());
+        *forged.checks.lock().unwrap() = "success";
+        let forge = Forge {
+            issues: forged.clone(),
+            pull_requests: forged.clone(),
+            projects: forged.clone(),
+        };
+        let name = case["name"].as_str().unwrap();
+        let done = forge.call(name, &case["args"]).await;
+        let calls = forged.calls.lock().unwrap().clone();
+        let calls: Vec<Value> = calls
+            .into_iter()
+            .map(|(method, input)| json!([method, input]))
+            .collect();
+        assert_eq!(json!(calls), case["calls"], "{name} {}", case["args"]);
+        assert_eq!(
+            done.err().map(Value::from),
+            case.get("problem").cloned(),
+            "{name} {}",
+            case["args"]
+        );
+    }
 }

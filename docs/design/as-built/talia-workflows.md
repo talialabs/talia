@@ -34,6 +34,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/forge.rs`: `issues.create`, `issues.comment`, `issues.setState`, `pullRequests.comment` and
   `pullRequests.act` change things on a forge with the server's sign-ins. Only a definition file
   reaches them, from a step, and a step is not tried again unless it asks to (`retry`).
+- `src/linked.rs`: agent steps on another machine, over the user's link: it registers a project
+  there, starts, reads and stops threads, with full access up to what the link allows.
 - `src/turns.rs`: starts and continues agents' threads and interrupts their turns. It reaches
   nothing a definition could not already: the file runs as the server's user.
 
@@ -81,6 +83,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   again after a restart, following the run the server went on with. A cancel stops the turns the
   run started, and no later one in the thread; one that was still starting is stopped once it is
   recorded, and the sweep repeats a stop that did not get through.
+- `agent` with `environment` (`src/linked.rs`): the same step on a linked machine by that machine's
+  `t3_thread_*` tools, tried again through a dropped route, one thread across a restart
+  (`clientRequestId`), stopped by a cancel. Not tried against a second real server.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
@@ -118,7 +123,7 @@ Agent steps have no events of their own: they are ordinary threads and turns.
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
 - In a definition: subjects other than a URL; the Issue and PullRequest payload schemas.
-- An agent step in a linked `environment` (the step fails and says so); its `issue` is not
+- An agent step's `issue` is not
   linked to the thread; what the agent touched (pull requests it linked) is not noted on the
   run; a continued thread whose worktree was removed is not given it back.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is

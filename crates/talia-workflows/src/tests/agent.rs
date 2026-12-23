@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::FakeReads;
 use talia_kernel::{
-    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, ReadError, Reads, RecordFilter,
+    AgentCaller, AgentToolFailure, Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher,
+    LinkedCall, LinkedEnvironment, LinkedEnvironments, ReadError, Reads, RecordFilter,
     ServerLaunch, ServerLaunches, SettingsReader, ThreadGuard, WorkflowLaunch,
 };
 use talia_model::{Command, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
@@ -186,6 +187,7 @@ impl Fake {
             reads: self.clone(),
             providers: None,
             projects: self.clone(),
+            linked: None,
             environment: "here".to_owned(),
         }
     }
@@ -526,7 +528,7 @@ async fn a_turn_without_its_result_is_asked_again_and_then_pauses_the_run() {
 }
 
 #[tokio::test]
-async fn an_agent_past_its_time_is_stopped_and_a_linked_one_fails_in_words() {
+async fn an_agent_past_its_time_is_stopped() {
     let source = r#"import { appendFileSync } from "node:fs";
 const { workflow, agent } = T3;
 export default workflow(
@@ -534,8 +536,7 @@ export default workflow(
   { version: 1, payload: Schema.Struct({ dir: Schema.String }) },
   Effect.fn(function* ({ dir }) {
     const slow = yield* agent.try("slow", { project: "project:one", brief: "Look", timeout: "90 seconds" });
-    const far = yield* agent.try("far", { project: "project:one", brief: "Look", environment: "laptop" });
-    appendFileSync(dir + "/log", slow.reason + "\n" + far.reason);
+    appendFileSync(dir + "/log", slow.reason);
     return null;
   }),
 );
@@ -551,8 +552,156 @@ export default workflow(
     assert_eq!(fake.statuses(&fake.made()), ["interrupted"]);
     assert_eq!(
         world.log(),
-        "the agent's turn was stopped: it was not done after 1m 30s\n\
-         the agent could not be started: Agent steps in a linked environment are not built in \
-         this server. Drop `environment`."
+        "the agent's turn was stopped: it was not done after 1m 30s"
+    );
+}
+
+/// The tools of a linked environment: its one turn ends when `over` says.
+struct Far {
+    calls: Mutex<Vec<(String, Value)>>,
+    over: watch::Sender<bool>,
+}
+
+impl Far {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            calls: Mutex::default(),
+            over: watch::Sender::new(false),
+        })
+    }
+
+    fn calls(&self, tool: &str) -> Vec<Value> {
+        let calls = self.calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|(name, _)| name == tool)
+            .map(|(_, arguments)| arguments.clone())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl LinkedEnvironments for Far {
+    async fn call(&self, call: LinkedCall) -> Result<Value, AgentToolFailure> {
+        assert_eq!(call.environment_id, "laptop");
+        let arguments = Value::Object(call.arguments);
+        self.calls
+            .lock()
+            .unwrap()
+            .push((call.tool.clone(), arguments.clone()));
+        Ok(match call.tool.as_str() {
+            "t3_project_list" => json!({ "projects": [], "nextCursor": null }),
+            "t3_project_create" => json!({ "id": "p9" }),
+            "t3_thread_launch" => json!({ "threadId": "far:1", "runId": "r1" }),
+            "t3_thread_wait" => {
+                let mut over = self.over.subscribe();
+                over.wait_for(|over| *over).await.unwrap();
+                json!({ "timedOut": false, "runId": "r1", "status": "completed" })
+            }
+            "t3_thread_read" if arguments["view"] == "messages" => json!({
+                "items": [{
+                    "type": "assistant_message", "runId": "r1", "itemId": "i", "text": "Done there",
+                }],
+                "hasMore": false, "nextPosition": null, "earlierPosition": null,
+            }),
+            "t3_thread_read" => {
+                json!({ "items": [], "recentRuns": [{ "runId": "r1", "status": "completed" }] })
+            }
+            "t3_thread_interrupt" => json!({ "status": "interrupt_requested" }),
+            other => panic!("{other} was not expected"),
+        })
+    }
+
+    async fn list(&self) -> Result<Vec<Value>, AgentToolFailure> {
+        Ok(Vec::new())
+    }
+
+    async fn find(&self, _: &str) -> Result<Option<LinkedEnvironment>, AgentToolFailure> {
+        Ok(None)
+    }
+
+    async fn waits_by_run(&self, _: &str) -> Result<bool, AgentToolFailure> {
+        Ok(true)
+    }
+
+    async fn unlink(&self, _: &str) -> Result<Value, AgentToolFailure> {
+        Ok(Value::Null)
+    }
+
+    async fn ask_for_link(
+        &self,
+        _: &AgentCaller,
+        _: serde_json::Map<String, Value>,
+    ) -> Result<Value, AgentToolFailure> {
+        Ok(Value::Null)
+    }
+}
+
+const FAR: &str = r#"import { appendFileSync } from "node:fs";
+const { workflow, agent } = T3;
+export default workflow(
+  "t",
+  { version: 1, payload: Schema.Struct({ dir: Schema.String }) },
+  Effect.fn(function* ({ dir }) {
+    const far = yield* agent("far", { project: "/there/app", brief: "Look", environment: "laptop" });
+    appendFileSync(dir + "/log", far.value + " on " + far.thread.environment);
+  }),
+);
+"#;
+
+async fn with_far(fake: &Arc<Fake>, far: &Arc<Far>) -> Option<World> {
+    let mut world = with_agents(FAR, fake).await?;
+    world.outside.agents = Some(Agents {
+        linked: Some(far.clone()),
+        ..fake.agents()
+    });
+    world.restart().await;
+    Some(world)
+}
+
+#[tokio::test]
+async fn an_agent_in_a_linked_environment_is_started_once_and_seen_out_after_a_restart() {
+    let (fake, far) = (Fake::new(), Far::new());
+    let Some(mut world) = with_far(&fake, &far).await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    world.restart().await;
+    world.engine.sweep().await.unwrap();
+    far.over.send_replace(true);
+    world.ends(&run, "completed").await;
+    assert_eq!(world.log(), "Done there on laptop");
+
+    let launched = far.calls("t3_thread_launch");
+    assert_eq!(launched.len(), 1, "{launched:?}");
+    assert_eq!(launched[0]["projectId"], "p9");
+    assert_eq!(launched[0]["message"], "Look");
+    assert_eq!(
+        launched[0]["workflowRun"],
+        json!({ "environmentId": "here", "runId": run, "workflow": "t", "step": "far" })
+    );
+    assert_eq!(
+        far.calls("t3_project_create"),
+        [json!({ "title": "app", "workspaceRoot": "/there/app" })]
+    );
+    assert!(fake.launches.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn cancelling_a_run_stops_its_turn_in_the_linked_environment() {
+    let (fake, far) = (Fake::new(), Far::new());
+    let Some(world) = with_far(&fake, &far).await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    world.engine.cancel(&run, None).await.unwrap();
+    world
+        .watched("the stop", || !far.calls("t3_thread_interrupt").is_empty())
+        .await;
+    assert_eq!(
+        far.calls("t3_thread_interrupt")[0],
+        json!({ "threadId": "far:1", "runId": "r1", "reason": "Its workflow run was cancelled" })
     );
 }

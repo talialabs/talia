@@ -19,6 +19,7 @@ use talia_kernel::{
     DispatchOptions, Dispatched, Dispatcher, ProviderSnapshots, Reads, RecordFilter,
     ServerLaunches, WorkflowLaunch,
 };
+use talia_kernel::{Env, LinkedEnvironments};
 use talia_model::{ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem};
 use talia_shell::ProjectShells;
 use tokio::task::AbortHandle;
@@ -26,6 +27,7 @@ use tokio::task::AbortHandle;
 use crate::definitions::END_STEP;
 use crate::engine::{Engine, RunError, locked};
 use crate::host::Answer;
+use crate::linked::There;
 use crate::runs::Open;
 use crate::store;
 use crate::waits::token;
@@ -38,6 +40,8 @@ pub(crate) struct Agents {
     pub(crate) reads: Arc<dyn Reads>,
     pub(crate) providers: Option<Arc<dyn ProviderSnapshots>>,
     pub(crate) projects: Arc<dyn ProjectShells>,
+    /// The user's other environments, for a step that names one.
+    pub(crate) linked: Option<Arc<dyn LinkedEnvironments>>,
     /// This server's environment id.
     pub(crate) environment: String,
 }
@@ -124,6 +128,8 @@ struct Watch {
     step: String,
     thread: ThreadId,
     turn: String,
+    /// The linked environment the turn is in; `None` for this one.
+    environment: Option<String>,
     started_at: Option<i64>,
     timeout_ms: Option<i64>,
     quiet_ms: Option<i64>,
@@ -147,6 +153,7 @@ impl Watch {
             step: watch["step"].as_str()?.to_owned(),
             thread: ThreadId::new(turn["threadId"].as_str()?).ok()?,
             turn: turn["turnId"].as_str()?.to_owned(),
+            environment: turn["environment"].as_str().map(str::to_owned),
             started_at: millis(&watch["startedAt"]),
             timeout_ms: millis(&watch["timeoutMs"]),
             quiet_ms: millis(&watch["quietMs"]),
@@ -317,6 +324,82 @@ impl Agents {
             .map_err(|error| format!("Could not send to the thread: {error}"))?;
         let turn = self.turn_of(&thread, id).await?;
         Ok((thread.to_string(), turn))
+    }
+
+    fn there<'a>(&'a self, env: &'a Env, environment: &'a str) -> Result<There<'a>, String> {
+        let links = self.linked.as_ref();
+        let links = links.ok_or("This server has no linked environments.")?;
+        Ok(There {
+            links,
+            env,
+            environment,
+        })
+    }
+
+    /// A step's turn in a linked environment: a thread of its own there, or one
+    /// continued.
+    async fn start_there(
+        &self,
+        env: &Env,
+        environment: &str,
+        id: &str,
+        asked: &Asked,
+    ) -> Result<(String, String), String> {
+        let there = self.there(env, environment)?;
+        let fields = &asked.fields;
+        if let Some(thread) = fields["thread"].as_str() {
+            if ["workspace", "runtimeMode", "interactionMode"]
+                .iter()
+                .any(|key| !fields[*key].is_null())
+            {
+                return Err(LAUNCH_ON_CONTINUE.to_owned());
+            }
+            return there
+                .send(thread, &fields["prompt"], &fields["outputSchema"], id)
+                .await;
+        }
+        let origin = json!({
+            "environmentId": self.environment,
+            "runId": asked.run_id,
+            "workflow": fields["workflow"],
+            "step": asked.step,
+        });
+        there.launch(fields, origin, id).await
+    }
+
+    async fn look_there(
+        &self,
+        env: &Env,
+        environment: &str,
+        watch: &Watch,
+        quiet_ms: Option<i64>,
+    ) -> Result<Ended, String> {
+        let there = self.there(env, environment)?;
+        let thread = watch.thread.as_str();
+        let ended = there.result(thread, &watch.turn, quiet_ms).await?;
+        Ok(Ended {
+            ending: ended.ending,
+            detail: ended.detail,
+            reply: ended.reply,
+            output: ended.output,
+        })
+    }
+
+    /// Stops the turn a step started, wherever it is.
+    async fn interrupt_at(
+        &self,
+        env: &Env,
+        environment: Option<&str>,
+        thread: &ThreadId,
+        turn: &str,
+    ) -> Result<bool, String> {
+        match environment {
+            None => self.interrupt(thread, turn, env.clock.now_millis()).await,
+            Some(environment) => {
+                let there = self.there(env, environment)?;
+                there.interrupt(thread.as_str(), turn).await
+            }
+        }
     }
 
     /// Starts a thread of the step's own.
@@ -733,32 +816,35 @@ impl Engine {
             return Err("The run has ended.".to_owned());
         }
         let id = id_of(&format!("{run_id}/{step}/{key}"));
+        let mut elsewhere = None;
         let started = match &self.agents {
             None => Err("This server has no agents to start.".to_owned()),
             Some(agents) => {
                 let environment = text(&asked.fields["environment"]);
                 if !environment.is_empty() && environment != agents.environment {
-                    Err(
-                        "Agent steps in a linked environment are not built in this server. \
-                         Drop `environment`."
-                            .to_owned(),
-                    )
-                } else if asked.fields["thread"].is_null() {
-                    agents.launch(self, &id, &asked).await
-                } else {
-                    agents.send(&id, &asked).await
+                    elsewhere = Some(environment);
+                }
+                match &elsewhere {
+                    Some(there) => agents.start_there(&self.env, there, &id, &asked).await,
+                    None if asked.fields["thread"].is_null() => {
+                        agents.launch(self, &id, &asked).await
+                    }
+                    None => agents.send(&id, &asked).await,
                 }
             }
         };
         let (turn, thread) = match started {
-            Ok((thread, turn)) => (
-                json!({
+            Ok((thread, turn)) => {
+                let mut started = json!({
                     "threadId": thread,
                     "turnId": turn,
                     "startedAt": self.env.clock.now_millis(),
-                }),
-                Some((thread, turn)),
-            ),
+                });
+                if let Some(environment) = &elsewhere {
+                    started["environment"] = environment.as_str().into();
+                }
+                (started, Some((thread, turn)))
+            }
             // For a step that takes failure as an answer, this is one.
             Err(reason) if asked.fields["onFailure"] == "return" => (
                 json!({ "threadId": "", "turnId": "", "failed": reason }),
@@ -769,7 +855,7 @@ impl Engine {
         let journaled = turn.clone();
         self.write(run_id, move |run| {
             if let Some((thread, turn)) = &thread {
-                run.step_thread(&step, thread, turn)?;
+                run.step_thread(&step, thread, elsewhere.as_deref(), turn)?;
             }
             // A run that ended meanwhile has no replay.
             if run.unfinished()? {
@@ -871,11 +957,14 @@ impl Engine {
         let turn = text(&take(fields, "turnId"));
         let returns = take(fields, "onFailure") == "return";
         let thread = ThreadId::new(text(&take(fields, "threadId"))).ok();
+        let environment = take(fields, "environment");
+        let environment = environment.as_str();
         let mut stopped = Ok(false);
         if let (Some(agents), Some(thread)) = (&self.agents, thread) {
             for _ in 0..3 {
-                let now = self.env.clock.now_millis();
-                stopped = agents.interrupt(&thread, &turn, now).await;
+                stopped = agents
+                    .interrupt_at(&self.env, environment, &thread, &turn)
+                    .await;
                 if stopped.is_ok() {
                     break;
                 }
@@ -968,7 +1057,29 @@ impl Engine {
             .filter(|(started, limit)| now >= started.saturating_add(*limit));
         let looked = match late {
             Some((_, limit)) => self.stop_late(agents, watch, limit).await.map(Some),
-            None => agents.look(watch, watch.quiet_ms, quiet, now).await,
+            None => match &watch.environment {
+                None => agents.look(watch, watch.quiet_ms, quiet, now).await,
+                Some(environment) => {
+                    // One long wait, left when the step's time is up so that
+                    // the next look finds it late.
+                    let left = watch
+                        .started_at
+                        .zip(watch.timeout_ms)
+                        .map(|(started, limit)| started.saturating_add(limit) - now);
+                    let time_up = async {
+                        match left.and_then(|left| u64::try_from(left).ok()) {
+                            Some(left) => self.env.clock.sleep(Duration::from_millis(left)).await,
+                            None => std::future::pending().await,
+                        }
+                    };
+                    tokio::select! {
+                        ended = agents.look_there(&self.env, environment, watch, watch.quiet_ms) => {
+                            ended.map(Some)
+                        }
+                        () = time_up => Ok(None),
+                    }
+                }
+            },
         };
         match looked {
             Ok(ended) => ended.map(|ended| json!({ "result": ended.json() })),
@@ -982,8 +1093,10 @@ impl Engine {
     async fn stop_late(&self, agents: &Agents, watch: &Watch, limit: i64) -> Result<Ended, String> {
         let mut stopped = Ok(false);
         for _ in 0..3 {
-            let now = self.env.clock.now_millis();
-            stopped = agents.interrupt(&watch.thread, &watch.turn, now).await;
+            let environment = watch.environment.as_deref();
+            stopped = agents
+                .interrupt_at(&self.env, environment, &watch.thread, &watch.turn)
+                .await;
             if stopped.is_ok() {
                 break;
             }
@@ -999,8 +1112,17 @@ impl Engine {
         if stopped == Some(false) {
             let mut quiet = Quiet::default();
             let now = self.env.clock.now_millis();
+            let look = async {
+                match &watch.environment {
+                    None => agents.look(watch, None, &mut quiet, now).await,
+                    Some(environment) => agents
+                        .look_there(&self.env, environment, watch, None)
+                        .await
+                        .map(Some),
+                }
+            };
             let read = tokio::select! {
-                read = agents.look(watch, None, &mut quiet, now) => Some(read),
+                read = look => Some(read),
                 () = self.env.clock.sleep(ENDED_READ) => None,
             };
             if let Some(Some(ended)) = read.transpose()? {
@@ -1042,14 +1164,14 @@ impl Engine {
             .read(move |conn| store::running_threads(conn, &id))
             .await?;
         let mut stopped = Vec::new();
-        for (step, thread, turn) in running {
+        for (step, thread, turn, environment) in running {
             let Some(agents) = &self.agents else { break };
             let done = match ThreadId::new(thread.as_str()) {
                 Ok(id) => {
-                    let now = self.env.clock.now_millis();
                     let turn = turn.as_deref().unwrap_or_default();
+                    let stop = agents.interrupt_at(&self.env, environment.as_deref(), &id, turn);
                     tokio::select! {
-                        done = agents.interrupt(&id, turn, now) => done.is_ok(),
+                        done = stop => done.is_ok(),
                         () = self.env.clock.sleep(STOP_TIMEOUT) => false,
                     }
                 }

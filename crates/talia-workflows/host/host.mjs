@@ -1312,6 +1312,7 @@ const agentAttempt = (name, options, onFailure) => {
             onFailure,
             threadId: turn.threadId,
             turnId: turn.turnId,
+            environment: turn.environment,
           }).pipe(
             Effect.flatMap((reply) =>
               reply.failed === undefined

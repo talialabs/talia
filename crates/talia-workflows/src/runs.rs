@@ -582,12 +582,18 @@ impl Writer<'_, '_> {
     }
 
     /// Records the thread and the turn an agent step works in.
-    pub(crate) fn step_thread(&mut self, name: &str, thread: &str, turn: &str) -> Result<()> {
+    pub(crate) fn step_thread(
+        &mut self,
+        name: &str,
+        thread: &str,
+        environment: Option<&str>,
+        turn: &str,
+    ) -> Result<()> {
         let run_id = self.run_id;
         self.run(
-            "UPDATE workflow_steps SET thread_id = ?1, environment_id = NULL, turn_id = ?2 \
-             WHERE run_id = ?3 AND name = ?4",
-            params![thread, turn, run_id, name],
+            "UPDATE workflow_steps SET thread_id = ?1, environment_id = ?2, turn_id = ?3 \
+             WHERE run_id = ?4 AND name = ?5",
+            params![thread, environment, turn, run_id, name],
         )?;
         Ok(())
     }

@@ -212,20 +212,19 @@ pub(crate) fn watched(conn: &Connection) -> Result<Vec<(String, String)>> {
     Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
 }
 
-/// The agent steps of a run that are still running: the step, its thread and
-/// its turn.
-pub(crate) fn running_threads(
-    conn: &Connection,
-    run_id: &str,
-) -> Result<Vec<(String, String, Option<String>)>> {
+/// A step, its thread, its turn and the linked environment they are in.
+pub(crate) type RunningThread = (String, String, Option<String>, Option<String>);
+
+/// The agent steps of a run that are still running.
+pub(crate) fn running_threads(conn: &Connection, run_id: &str) -> Result<Vec<RunningThread>> {
     let found: Vec<Turn> = conn.all(
-        "SELECT name, thread_id, turn_id FROM workflow_steps
+        "SELECT name, thread_id, turn_id, environment_id FROM workflow_steps
          WHERE run_id = ?1 AND status = 'running' AND thread_id IS NOT NULL",
         params![run_id],
     )?;
     Ok(found
         .into_iter()
-        .map(|turn| (turn.0, turn.1, turn.2))
+        .map(|turn| (turn.0, turn.1, turn.2, turn.3))
         .collect())
 }
 
@@ -242,11 +241,11 @@ pub(crate) fn cancels_cut_short(conn: &Connection, except: &str) -> Result<Vec<S
     Ok(found.into_iter().map(|one| one.0).collect())
 }
 
-struct Turn(String, String, Option<String>);
+struct Turn(String, String, Option<String>, Option<String>);
 
 impl FromRow for Turn {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self(row.get(0)?, row.get(1)?, row.get(2)?))
+        Ok(Self(row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
     }
 }
 

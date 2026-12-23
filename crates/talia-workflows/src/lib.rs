@@ -9,6 +9,7 @@ mod exec;
 mod forge;
 mod hooks;
 mod host;
+mod linked;
 mod opened;
 mod pools;
 mod prune;
@@ -32,6 +33,7 @@ use std::sync::Arc;
 use futures_util::StreamExt as _;
 use talia_app::{Feature, Phase, Registry, ServerOptions};
 use talia_auth::LinkSessions;
+use talia_kernel::LinkedEnvironments;
 use talia_kernel::{
     Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
     SettingsReader, WorkflowRuns,
@@ -66,6 +68,7 @@ impl Feature for WorkflowsFeature {
             reads: app.wants::<dyn Reads>(),
             providers: app.wants::<dyn ProviderSnapshots>(),
             projects: app.wants::<dyn ProjectShells>(),
+            linked: app.wants::<dyn LinkedEnvironments>(),
             issues: app.wants::<dyn IssueActions>(),
             pull_requests: app.wants::<dyn PullRequestActions>(),
         }));
