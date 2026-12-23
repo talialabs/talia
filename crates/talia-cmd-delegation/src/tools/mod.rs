@@ -13,6 +13,7 @@ use talia_prims::ids;
 use talia_rules as rules;
 
 use crate::Delegation;
+use crate::stop::Stop;
 
 mod arguments;
 mod cancel;
@@ -51,6 +52,29 @@ fn internal(error: impl std::fmt::Display) -> AgentToolFailure {
 /// The operation needs something this server should have and has not.
 fn missing() -> AgentToolFailure {
     internal("The operation could not be completed.")
+}
+
+/// Which helper an agent's Stop may not reach (`OrchestratorMcpService.ts:4452-4460`).
+fn left_running(error: &DispatchError) -> Option<AgentToolFailure> {
+    let DispatchError::AboveModeLimit {
+        thread_id,
+        mode,
+        runtime_mode,
+        interaction_mode,
+        ..
+    } = error
+    else {
+        return None;
+    };
+    let code = match *mode {
+        "runtime" => "runtime_mode_escalation_denied",
+        _ => "interaction_mode_escalation_denied",
+    };
+    let (runtime, interaction) = (runtime_mode.as_str(), interaction_mode.as_str());
+    let why = format!(
+        "Thread {thread_id} now runs in {runtime}/{interaction} mode, above this caller's."
+    );
+    Some(refusal(code, why))
 }
 
 fn may_orchestrate(caller: &AgentCaller) -> Result<(), AgentToolFailure> {
@@ -103,6 +127,35 @@ impl DelegatedTasks for Delegation {
     ) -> Result<DelegatedWork, Cause> {
         let result = self.work_result_of(thread_id, run, anchor).await;
         result.map_err(talia_kernel::cause)
+    }
+
+    async fn stop_delegated_tasks(
+        &self,
+        thread_id: &ThreadId,
+        command_id: CommandId,
+        reason: String,
+        limit: (RuntimeMode, ProviderInteractionMode),
+    ) -> Result<(), AgentToolFailure> {
+        // The caller may be one of those helpers: its own end must not leave the
+        // others running.
+        let (this, thread) = (self.clone(), thread_id.clone());
+        let done = tokio::spawn(async move {
+            let stop = Stop {
+                command_id,
+                reason: Some(reason),
+                mode_limit: Some(limit),
+            };
+            this.stop_tasks(&thread, &stop, None).await
+        });
+        let stopped = done.await.map_err(internal)?;
+        stopped.map_err(|error| {
+            left_running(&error).unwrap_or_else(|| {
+                refusal(
+                    "orchestration_error",
+                    format!("Unable to stop thread {thread_id}."),
+                )
+            })
+        })
     }
 
     async fn capabilities(
