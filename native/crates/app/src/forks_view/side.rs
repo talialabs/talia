@@ -465,7 +465,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.send_side(&sent);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     row()

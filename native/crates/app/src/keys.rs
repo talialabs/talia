@@ -3,7 +3,7 @@
 
 use rune::{Key, KeyEvent, Tx};
 
-use crate::app::{App, shortcuts};
+use crate::app::{App, Main, shortcuts};
 use crate::{ask, composer, dictation_view, git_actions, right_panel, tabs_view, workflows_view};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
@@ -29,6 +29,15 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    // A question about an update has the keyboard to itself; the window keeps its zoom.
+    if app.main().is_some_and(Main::asks_about_update) {
+        return crate::app::window_frame::key(app, event);
+    }
+    // Behind the welcome nothing is seen, so only the window's own keys do something there.
+    if app.main().is_some_and(Main::welcome_shown) {
+        let left = event.key == Key::Escape && !event.mods.cmd && app.leave_welcome();
+        return left || crate::app::window_frame::key(app, event);
+    }
     // The command palette has the keyboard to itself.
     if app.main().is_some_and(|main| main.palette().is_some()) {
         return shortcuts::press(app, event, tx, false);
@@ -40,5 +49,6 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
+        || crate::tidy_view::key(app, event)
         || shortcuts::press(app, event, tx, false)
 }

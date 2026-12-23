@@ -36,6 +36,7 @@ pub mod first_run;
 mod fold;
 pub mod forges;
 pub mod forks;
+pub mod forwards;
 pub mod glance;
 mod going;
 pub mod handoff;
@@ -73,6 +74,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub mod recent;
 pub mod releases;
 pub mod review;
 pub mod rewind;
@@ -148,6 +150,8 @@ const VISIT: WakeKey = WakeKey::new(2);
 const MARKS: WakeKey = WakeKey::new(90);
 /// When a rewind has taken too long.
 const REWIND: WakeKey = WakeKey::new(91);
+/// The load of the server's machine is asked again.
+const LOAD: WakeKey = WakeKey::new(94);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -172,6 +176,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// The threads that were on screen, and their switcher.
+    pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
     /// What reading aloud is heard with. Tests give their own, or none.
@@ -189,6 +195,8 @@ pub struct App {
     pub here: first_run::Here,
     /// What a start from outside asked for.
     pub(crate) outside: outside::Waiting,
+    /// The selection of the thread list, which every server's screen shares.
+    tidy: tidy::Shared,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window about a group of threads.
@@ -486,6 +494,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
+            recent: recent::Recent::default(),
             microphone: None,
             speaker: None,
             looks: Look::both(&store.device()),
@@ -505,6 +514,7 @@ impl App {
             notices: alerts::Device::default(),
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
+            tidy: tidy::Shared::default(),
             away: false,
             dragging: drag::State::default(),
         }
@@ -647,6 +657,7 @@ impl App {
         main.sign_in = sign_in::State::at(&origin);
         main.quotes.environment.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
+        main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
         main.load_tabs(self.store.clone(), environment_id.clone());
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
@@ -669,6 +680,10 @@ impl App {
 
     /// The window got the user's eyes, or lost them.
     pub(crate) fn window_focus(&mut self, focused: bool) {
+        // Ctrl may be let go where the window does not hear it.
+        if !focused {
+            self.recent.drop_list();
+        }
         self.away = !focused;
         let now = self.time();
         if let Some(main) = self.main_mut() {
@@ -906,6 +921,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    app.sync_forwards();
     changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
@@ -917,7 +933,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    changed |= app.tend_welcome();
     app.follow_menu_keys();
+    app.note_visit();
+    changed |= app.recent_tick(app.time(), tx);
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);
@@ -999,6 +1018,16 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if let Some(due) = due {
             tx.wake_at_unix_key(starts::pull::WAKE, due);
         }
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.load_tick(now)
+    {
+        tx.wake_at_unix_key(LOAD, due);
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.diagnostics_tick(now)
+    {
+        tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
     }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
@@ -1184,6 +1213,11 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        for url in self.take_forwarded_urls() {
+            if tx.open_url(&url).is_err() {
+                self.notify(Notice::error("Unable to open in browser").text(url));
+            }
+        }
         // Once a thread is open: opening the first one clears what was said.
         let back = self.selected.is_some() && self.hear_closing() | self.hear_behind();
         if let Some(line) = self.take_jump() {
@@ -1296,6 +1330,7 @@ impl Main {
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
+        self.sync_details_card();
         self.sync_devices();
         self.each_pane(Self::follow_links);
         self.follow_action_form();
@@ -1343,6 +1378,9 @@ impl Main {
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= details_card::WATCHES => {
+                self.forward_seen(number, &seen);
+            }
             // What watches is found by its number, so that every pane can look for its own.
             Event::Seen { number, seen } if number >= devices_tools::HUB => {
                 self.each_pane(|main| main.device_hub_seen(number, &seen));

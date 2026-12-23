@@ -305,6 +305,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         // The arrows move over the lines, and ⌘C copies the selected ones.
         .focusable(true)
         .header_height(ROW)
+        .code_font(app.look(dark).code_font)
         .file_header(move |app: &App, index, _| {
             let look = app.look(dark);
             let file = app.main().and_then(|main| main.diff_files().get(index));

@@ -15,7 +15,7 @@ use talia_native_client::requests::Reply;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
@@ -93,7 +93,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 main.send(tx);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -165,7 +165,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             col()
                 .key("composer")
                 .w_full()
-                .max_w(COLUMN)
+                .max_w(look.column)
                 .radius(18.0)
                 .fill(look.strip)
                 .box_shadow(look.raised_shadow)

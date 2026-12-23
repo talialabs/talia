@@ -246,6 +246,18 @@ impl Main {
         }
     }
 
+    /// The user says that the thread was seen up to `at` (`markThreadVisited`).
+    pub(super) fn mark_visited(&mut self, thread: &str, at: &str) {
+        let command = self.new_id("command");
+        let payload = actions::visit(&command, thread, at, false);
+        self.call(Call::command(payload).repeatable(), |main, answer| {
+            if let Err(refusal) = answer {
+                let notice = Notice::error("Failed to mark thread read");
+                main.notify(notice.text(refusal.text));
+            }
+        });
+    }
+
     /// The new thread that is open, while the server's list does not have it.
     #[must_use]
     pub fn new_draft(&self) -> Option<&Draft> {

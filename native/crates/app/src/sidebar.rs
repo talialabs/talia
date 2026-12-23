@@ -11,14 +11,16 @@ use rune::{
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
-use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
+use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
+use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::drafts_view;
@@ -31,9 +33,9 @@ use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TIT
 use crate::pages_view;
 use crate::palette_view::keycap;
 use crate::release_view;
+use crate::tidy_view;
 use crate::updates_view;
 
-pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
@@ -51,13 +53,17 @@ const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 
-/// What it takes of the window's width now.
+/// What it takes of the width of a window this wide.
 #[must_use]
-pub fn width(main: &Main) -> f32 {
-    if main.sidebar_hidden { RAIL } else { WIDTH }
+pub fn width(main: &Main, window: f32) -> f32 {
+    if main.sidebar_hidden {
+        RAIL
+    } else {
+        tidy::list_width(main.list_wanted(), window)
+    }
 }
 
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
         return rail(main, look);
@@ -67,14 +73,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         all.iter().filter(|it| keep(&it.row)).cloned().collect()
     };
     let searching = !main.thread_query().is_empty();
-    let shelved = main.device().on("sidebarWorkingShelfEnabled");
-    let listed = if shelved {
-        these(&|row| row.section == Section::Active)
-    } else {
-        let mut both = these(&|row| row.section == Section::Active).to_vec();
-        both.extend_from_slice(&these(&|row| row.section == Section::Working));
-        shell::without_shelf(both).into()
-    };
+    let shelved = app_tidy::working_shelf(main);
+    let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     // What is written and not sent stands above the threads, and is not searched.
     let drafts = if searching {
         Vec::new()
@@ -91,7 +91,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     } else if none {
         find_view::no_threads(app, look, main)
     } else {
-        cards("threads", listed, dark)
+        cards("threads", listed, 0, dark)
     };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
@@ -109,9 +109,10 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .flatten(),
         )
     });
+    let wide = width(main, window);
     col()
         .key("sidebar")
-        .w(WIDTH)
+        .w(wide)
         .h_full()
         .role("navigation")
         .label("Threads")
@@ -138,6 +139,10 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .key("footer")
                 .children(release_view::sign(app, main, look)),
         )
+        .on_drop_files(tidy_view::dropped)
+        .on_drop_hover(tidy_view::held_over)
+        .children(tidy_view::drop_cover(look, main, wide))
+        .child(tidy_view::handle(wide, window))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -281,7 +286,8 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .child(new)
 }
 
-fn cards(key: &str, threads: Threads, dark: bool) -> El {
+/// `hidden`: how many the list leaves out, which a last row offers to show.
+fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
@@ -292,15 +298,16 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         .role("list")
         .growth(GrowthSpec::default())
         .virtual_rows(
-            threads.len(),
+            threads.len() + usize::from(hidden > 0),
             if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
                 let key = keys.get(index).map(|it| it.key.clone());
-                key.unwrap_or_default().into()
+                key.unwrap_or_else(|| "more".into()).into()
             },
             move |app: &App, index| {
                 let Some(it) = threads.get(index) else {
-                    return el();
+                    let more = tidy_view::show_more(app.look(dark), hidden);
+                    return more.unwrap_or_else(el);
                 };
                 let Some(main) = app.server_screen(&it.server) else {
                     return el();
@@ -356,6 +363,10 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         ),
                         it.server.as_ref(),
                         (one_line, draft),
+                        (
+                            main.is_picked(&it.server, &thread.id),
+                            main.files_over_row() == Some(&thread.id),
+                        ),
                         chosen,
                         dark,
                     ),
@@ -368,6 +379,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
+                    let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
                     if one_line {
                         let row = Row {
                             thread,
@@ -377,10 +389,8 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             hint,
                             draft,
                         };
-                        col()
-                            .h(SLIM_PITCH)
-                            .py(2.0)
-                            .child(slim(look, row, &when, &marks, title))
+                        let slim = slim(look, row, &when, &marks, title);
+                        col().h(SLIM_PITCH).py(2.0).child(marked(slim))
                     } else {
                         let row = Row {
                             thread,
@@ -400,6 +410,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             title,
                             Buttons { snoozable, held },
                         );
+                        let card = marked(card);
                         // The card being dragged is fainter where it was.
                         let card = if lifted { card.opacity(0.5) } else { card };
                         let place = col()
@@ -497,11 +508,14 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
         Shelf::Snoozed => ("Snoozed", main.snoozed_open),
         Shelf::Settled => ("Settled", main.settled_open),
     };
-    let chosen = threads
-        .iter()
-        .any(|it| !it.there && main.thread_id() == Some(it.row.id.as_str()));
-    let open = asked.unwrap_or(chosen);
+    let open = app_tidy::shelf_open(main, &threads, asked);
     let count = threads.len();
+    // The settled ones come a page at a time.
+    let threads = match which {
+        Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
+        Shelf::Working | Shelf::Snoozed => threads,
+    };
+    let hidden = count - threads.len();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
@@ -535,14 +549,15 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let height = (count as f32 * pitch).min(SHELF);
+        let height = threads.len() as f32 * pitch + if hidden > 0 { SLIM_PITCH } else { 0.0 };
+        let height = height.min(SHELF);
         col()
             .key(format!("{name}-threads"))
             .h(height)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(cards(name, threads, dark))
+            .child(cards(name, threads, hidden, dark))
     } else {
         el()
     };
@@ -646,6 +661,9 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
+        if tidy_view::pressed(app, &of, &id, tx.mods()) {
+            return;
+        }
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
     })
@@ -817,10 +835,7 @@ fn card(
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(
-                    el().key(format!("machine-{}", machine.wire()))
-                        .child(icon(machine_sign(machine), 14.0).color(look.muted)),
-                )
+                .child(glance_view::machine(look, machine))
                 .child(
                     text(environment)
                         .font(TINY)
@@ -837,19 +852,6 @@ fn card(
                 .child(agent),
         );
     surface(look, body, it)
-}
-
-/// The icon of a kind of machine (`EnvironmentMachineIcon`).
-pub(crate) const fn machine_sign(machine: Machine) -> &'static Icon {
-    match machine {
-        Machine::Server => &icons::SERVER,
-        Machine::Cloud => &icons::CLOUD,
-        Machine::Linux => &icons::LINUX,
-        Machine::Desktop => &icons::MONITOR,
-        Machine::Laptop => &icons::LAPTOP,
-        Machine::MacMini => &icons::MAC_MINI,
-        Machine::MacStudio => &icons::MAC_STUDIO,
-    }
 }
 
 /// The pen of a thread that something is written in.
