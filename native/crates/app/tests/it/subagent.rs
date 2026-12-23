@@ -1,4 +1,5 @@
-//! A subagent's row under the turn that started it, and its own thread, against the real server.
+//! A subagent's row under the turn that started it, its tab beside that thread, and its own thread,
+//! against the real server.
 
 use rune::{Env, Runtime};
 use talia_native::app::App;
@@ -6,6 +7,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{Agent, State};
+use talia_native_client::timeline::Row;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -46,7 +48,7 @@ fn open_thread(runtime: &Runtime<App>) -> Option<&str> {
 }
 
 #[test]
-fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
+fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (server, link) = tokio.block_on(async {
@@ -80,21 +82,32 @@ fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
     let title = agent(&runtime).expect("the subagent").title;
     let open = format!("Open {title}");
 
+    let child = agent(&runtime).and_then(|agent| agent.thread);
+    let child = child.expect("the thread of the subagent");
     press(&mut runtime, &open);
-    until(&mut runtime, "its thread", |runtime| {
-        let child = open_thread(runtime).is_some_and(|id| id != "one");
-        let main = runtime.state.main();
-        let asked = main.and_then(|main| main.thread()).is_some_and(|thread| {
-            thread.items.iter().any(|item| {
-                matches!(&item.kind, Kind::User { text, .. } if text.contains("wait for the tide"))
+    until(&mut runtime, "it beside its parent", |runtime| {
+        let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
+        let asked = chat.is_some_and(|chat| {
+            chat.rows.iter().any(|row| {
+                matches!(row, Row::Item(item) if matches!(
+                    &item.kind,
+                    Kind::User { text, .. } if text.contains("wait for the tide")
+                ))
             })
         });
-        child && asked && runtime.find("stop").is_some()
+        asked && labelled(runtime, "Stop subagent").is_some()
     });
+    assert_eq!(open_thread(&runtime), Some("one"));
     // A subagent the server itself started takes messages, unlike one of the agent's program.
-    assert!(runtime.find("message").is_some());
-    runtime.click("stop");
-    runtime.frame(FRAME);
+    assert!(labelled(&runtime, "Subagent message").is_some());
+    press(&mut runtime, "Stop subagent");
+    until(&mut runtime, "the subagent stopped", |runtime| {
+        agent(runtime).is_some_and(|agent| agent.state == State::Stopped)
+    });
+    press(&mut runtime, "Open in main view");
+    until(&mut runtime, "its thread in the main view", |runtime| {
+        open_thread(runtime) == Some(child.as_str()) && runtime.find("message").is_some()
+    });
 
     press(&mut runtime, "Back");
     until(
@@ -129,7 +142,7 @@ fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
 }
 
 #[test]
-fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
+fn a_subagent_that_waits_marks_its_parent_and_its_row_leads_to_the_answer() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (server, link) = tokio.block_on(async {
@@ -165,6 +178,7 @@ fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
     assert!(labelled(&runtime, &open).is_some());
 
     press(&mut runtime, &open);
+    press(&mut runtime, "Open in main view");
     until(&mut runtime, "its thread", |runtime| {
         open_thread(runtime).is_some_and(|id| id != "one")
     });

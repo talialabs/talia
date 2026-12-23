@@ -239,6 +239,15 @@ task).
   asked, as in the web app, so only a question stands in the line over the
   message field. Missing: tasks delegated to a linked machine, and
   the web app's "Subagent approval waiting" pill (there is no scroll pill).
+- A subagent or side chat opened from the conversation (its row, card or wake
+  line, the lineage card, the background tray) comes up beside the thread, as
+  a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
+  press on the subagent's row, or by "Open in main view" in the tab, in its
+  place. A subagent's tab (`forks_view/side/agent.rs`) has its state, elapsed
+  time, "Stop subagent" and message field, or for one of the agent's own
+  program the read-only bar. Missing: the setting "Open subagents and side chats
+  in" (the panel is its default), "Back to subagents" (there is no subagents
+  panel), and stopping a provider's own subagent or a whole workflow there.
 
 ## Threads in the list
 

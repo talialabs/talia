@@ -124,6 +124,35 @@ pub(crate) fn approvals(app: &mut App, dark: bool) {
     heard(main, "aside", &change);
 }
 
+/// The subagent's tab beside its parent: what it was asked, and the approval it waits for.
+pub(crate) fn beside(app: &mut App, dark: bool) {
+    approvals(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "oil-thread") {
+        let kin = &mut Arc::make_mut(row).kin;
+        kin.parent = Some("t1".into());
+        kin.agent = true;
+    }
+    main.open_related("oil-thread");
+    let mut told = approval("oil-ask", "cat /tank/gauge");
+    let task = json!({"id": "task", "type": "user_message", "runId": "run", "ordinal": 0,
+        "status": "completed", "messageId": "message-task",
+        "text": "Measure the oil in the tank and say how many nights it lasts."});
+    let listed = json!({"position": 0, "visibility": "local", "sourceThreadId": "t",
+        "sourceItemId": "task", "item": task.clone()});
+    let projection = &mut told["projection"];
+    projection["visibleTurnItems"][0]["position"] = json!(1);
+    for (key, first) in [("turnItems", task), ("visibleTurnItems", listed)] {
+        if let Some(all) = projection[key].as_array_mut() {
+            all.insert(0, first);
+        }
+    }
+    heard(main, "oil-thread", &told);
+}
+
 fn approval(id: &str, command: &str) -> Value {
     let item = json!({"id": id, "type": "approval_request", "runId": "run", "nodeId": "node",
         "ordinal": 1, "status": "running", "requestId": format!("request-{id}"),

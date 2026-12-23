@@ -54,7 +54,7 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(app.look(dark), model, &row.provider, parent)
+    subagent::bar(app.look(dark), model, &row.provider, Some(parent))
 }
 
 fn conversation(app: &App, main: &Main, dark: bool) -> El {
