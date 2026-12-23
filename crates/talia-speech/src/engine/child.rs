@@ -21,8 +21,16 @@ use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc;
 
 /// The host's files, built into the server.
-const HOST: [(&str, &str); 4] = [
+const HOST: [(&str, &str); 6] = [
     ("host.mjs", include_str!("../../host/host.mjs")),
+    (
+        "upstream-cleanup.mjs",
+        include_str!("../../host/upstream-cleanup.mjs"),
+    ),
+    (
+        "upstream-math.mjs",
+        include_str!("../../host/upstream-math.mjs"),
+    ),
     (
         "upstream-dictation.mjs",
         include_str!("../../host/upstream-dictation.mjs"),

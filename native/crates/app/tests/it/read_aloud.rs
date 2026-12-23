@@ -1,1 +1,220 @@
-//! Reading an answer aloud.
+//! Reading an answer aloud. The speaker here is made up: nothing makes a sound.
+
+use std::rc::Rc;
+
+use rune::{Env, Runtime};
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::read_aloud_scenes::{self, Told, asked, recorded};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
+use talia_native_client::read_aloud::{Ask, Provider};
+
+use crate::settle;
+use crate::window::{main_of, toasted};
+
+const ANSWER: &str = "It **works** now. See `src/lamp.rs:12`.";
+
+fn ready(provider: Provider, answer: &str, name: &str) -> (Runtime<App>, Rc<Told>) {
+    let folder = std::env::temp_dir().join(format!("talia-read-{name}-{}", std::process::id()));
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let told = Rc::default();
+    read_aloud_scenes::ready(&mut runtime.state, false, &told, provider, answer);
+    settle(&mut runtime);
+    (runtime, told)
+}
+
+fn woken(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+    woken(runtime);
+}
+
+fn came(runtime: &mut Runtime<App>, answer: Result<&str, &str>) {
+    recorded(runtime.state.main_mut().expect("the main screen"), answer);
+    settle(runtime);
+    woken(runtime);
+}
+
+fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    let elements = runtime.elements();
+    let element = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))?;
+    Some(element.label.clone().unwrap_or_default())
+}
+
+fn button(runtime: &Runtime<App>) -> Option<String> {
+    label(runtime, "read-answer")
+}
+
+fn log(told: &Told) -> Vec<String> {
+    std::mem::take(&mut told.log.borrow_mut())
+}
+
+/// The texts that speech was asked for.
+fn made(runtime: &Runtime<App>) -> Vec<String> {
+    asked(main_of(runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Make { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn cancelled(runtime: &Runtime<App>) -> usize {
+    let asked = asked(main_of(runtime));
+    let asked = asked.iter();
+    asked
+        .filter(|ask| matches!(ask, Ask::Cancel { .. }))
+        .count()
+}
+
+#[test]
+fn there_is_no_button_until_a_voice_is_chosen() {
+    let (runtime, _) = ready(Provider::Off, ANSWER, "off");
+    assert_eq!(button(&runtime), None);
+}
+
+#[test]
+fn an_answer_is_read_paused_resumed_and_stopped() {
+    let (mut runtime, told) = ready(Provider::Xai, ANSWER, "play");
+    assert_eq!(button(&runtime).as_deref(), Some("Read aloud"));
+    assert_eq!(label(&runtime, "read-bar"), None);
+    click(&mut runtime, "read-answer");
+    assert_eq!(made(&runtime), ["It works now. See lamp.rs line 12."]);
+    assert_eq!(button(&runtime).as_deref(), Some("Stop reading"));
+    assert_eq!(log(&told), Vec::<String>::new());
+    came(&mut runtime, Ok("one"));
+    assert_eq!(log(&told), ["recording one at 1", "play"]);
+    click(&mut runtime, "read-pause");
+    assert_eq!(log(&told), ["pause"]);
+    assert_eq!(button(&runtime).as_deref(), Some("Resume reading"));
+    click(&mut runtime, "read-answer");
+    assert_eq!(log(&told), ["play"]);
+    click(&mut runtime, "speed-1.5");
+    assert_eq!(log(&told), ["rate 1.5"]);
+    click(&mut runtime, "read-stop");
+    assert_eq!(log(&told), ["silent"]);
+    assert_eq!(button(&runtime).as_deref(), Some("Read aloud"));
+    assert_eq!(label(&runtime, "read-bar"), None);
+}
+
+#[test]
+fn a_long_answer_is_fetched_a_piece_ahead() {
+    let sentence = "The lamp turns every ten seconds. ".repeat(100);
+    let (mut runtime, told) = ready(Provider::Xai, &sentence, "long");
+    click(&mut runtime, "read-answer");
+    assert_eq!(made(&runtime).len(), 1);
+    came(&mut runtime, Ok("one"));
+    assert_eq!(made(&runtime).len(), 2);
+    came(&mut runtime, Ok("two"));
+    assert_eq!(log(&told), ["recording one at 1", "play"]);
+    told.done.replace(Some(Ok(())));
+    woken(&mut runtime);
+    assert_eq!(log(&told), ["silent", "recording two at 1", "play"]);
+    told.done.replace(Some(Ok(())));
+    woken(&mut runtime);
+    assert_eq!(button(&runtime).as_deref(), Some("Read aloud"));
+    assert_eq!(made(&runtime).len(), 2);
+}
+
+#[test]
+fn a_refusal_is_said_and_a_late_answer_is_not_heard() {
+    let (mut runtime, told) = ready(Provider::Xai, ANSWER, "refused");
+    click(&mut runtime, "read-answer");
+    click(&mut runtime, "read-answer");
+    assert_eq!(cancelled(&runtime), 1);
+    came(&mut runtime, Ok("late"));
+    assert_eq!(log(&told), Vec::<String>::new());
+    click(&mut runtime, "read-answer");
+    came(
+        &mut runtime,
+        Err("Add your Grok TTS API key in Settings → Voice."),
+    );
+    let (words, _) = toasted(&runtime).expect("a notice");
+    assert!(words.contains("Add your Grok TTS API key"), "{words}");
+    assert_eq!(button(&runtime).as_deref(), Some("Read aloud"));
+}
+
+#[test]
+fn reading_ends_when_its_thread_is_not_shown() {
+    let (mut runtime, told) = ready(Provider::Xai, ANSWER, "leave");
+    click(&mut runtime, "read-answer");
+    came(&mut runtime, Ok("one"));
+    log(&told);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(log(&told), ["silent"]);
+}
+
+#[test]
+fn a_system_voice_starts_again_from_its_word_at_another_speed() {
+    let (mut runtime, told) = ready(Provider::System, ANSWER, "system");
+    click(&mut runtime, "read-answer");
+    assert!(made(&runtime).is_empty());
+    assert_eq!(
+        log(&told),
+        ["say It works now. See lamp.rs line 12. at 1", "play"]
+    );
+    told.word.set(Some(3));
+    click(&mut runtime, "speed-1.25");
+    assert_eq!(
+        log(&told),
+        [
+            "silent",
+            "say works now. See lamp.rs line 12. at 1.25",
+            "play"
+        ]
+    );
+}
+
+#[test]
+fn the_choice_is_kept_and_another_voice_ends_the_reading() {
+    let (mut runtime, told) = ready(Provider::System, ANSWER, "choice");
+    click(&mut runtime, "read-answer");
+    log(&told);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    log(&told);
+    click(&mut runtime, "voice-bo");
+    let settings = main_of(&runtime).read_aloud_settings();
+    assert_eq!(settings.voice, "bo");
+    click(&mut runtime, "reader-off");
+    let settings = main_of(&runtime).read_aloud_settings();
+    assert_eq!((settings.provider, &*settings.voice), (Provider::Off, ""));
+}
+
+#[test]
+fn a_hosted_voice_is_chosen_only_after_the_user_has_read_where_answers_go() {
+    let (mut runtime, _) = ready(Provider::Off, ANSWER, "consent");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    click(&mut runtime, "reader-xai");
+    assert_eq!(
+        main_of(&runtime).read_aloud_settings().provider,
+        Provider::Off
+    );
+    click(&mut runtime, "reader-cancel");
+    assert!(runtime.find("reader-use").is_none());
+    click(&mut runtime, "reader-xai");
+    click(&mut runtime, "reader-use");
+    assert_eq!(
+        main_of(&runtime).read_aloud_settings().provider,
+        Provider::Xai
+    );
+}

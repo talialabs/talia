@@ -1,6 +1,6 @@
 //! The coarse changes worth telling somebody about (`apps/server/src/milestones`):
-//! a turn ended, an agent or a workflow run waits for a person, a run started
-//! or ended. `docs/design/as-built/talia-milestones.md`.
+//! a turn ended, an agent or a workflow run waits for a person, a guest asked
+//! something, a watched pull request woke its thread, a run started or ended. `docs/design/as-built/talia-milestones.md`.
 
 mod event;
 mod filter;
@@ -13,8 +13,8 @@ use talia_app::{Feature, Phase, Registry};
 use talia_kernel::{Env, OrchestrationRegistry as _, Reads};
 
 pub use crate::event::{
-    Actor, ActorKind, InputKind, Milestone, Subject, ThreadNews, ThreadRef, WorkflowNews,
-    WorkflowRun,
+    Actor, ActorKind, InputKind, Milestone, PullRequest, Subject, ThreadNews, ThreadRef,
+    WorkflowNews, WorkflowRun,
 };
 pub use crate::filter::Filter;
 pub use crate::hub::{Followed, From, Hub, Item, KEPT, Page, Positioned, SUBSCRIBER_BACKLOG};

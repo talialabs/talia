@@ -130,7 +130,7 @@
  ],
  "events": [
   {
-   "id": "event:1",
+   "id": "event:23",
    "threadId": "thread:parent",
    "runId": "run:completed",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -157,7 +157,7 @@
    }
   },
   {
-   "id": "event:2",
+   "id": "event:24",
    "threadId": "thread:parent",
    "runId": "run:completed",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -184,7 +184,7 @@
    }
   },
   {
-   "id": "event:3",
+   "id": "event:25",
    "threadId": "thread:child",
    "runId": "run:failed",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -211,7 +211,7 @@
    }
   },
   {
-   "id": "event:4",
+   "id": "event:26",
    "threadId": "thread:fork",
    "runId": "run:interrupted",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -238,7 +238,7 @@
    }
   },
   {
-   "id": "event:5",
+   "id": "event:27",
    "threadId": "thread:step",
    "runId": "run:cancelled",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -265,7 +265,7 @@
    }
   },
   {
-   "id": "event:6",
+   "id": "event:28",
    "threadId": "thread:parent",
    "runId": "run:waiting",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -292,7 +292,7 @@
    }
   },
   {
-   "id": "event:7",
+   "id": "event:29",
    "threadId": "thread:parent",
    "runId": "run:rolled-back",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -319,7 +319,7 @@
    }
   },
   {
-   "id": "event:8",
+   "id": "event:30",
    "threadId": "thread:parent",
    "runId": "run:never-started",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -346,7 +346,7 @@
    }
   },
   {
-   "id": "event:9",
+   "id": "event:31",
    "threadId": "thread:parent",
    "runId": "run:unfinished",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -373,7 +373,7 @@
    }
   },
   {
-   "id": "event:10",
+   "id": "event:32",
    "threadId": "thread:parent",
    "runId": "run:old",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -400,7 +400,7 @@
    }
   },
   {
-   "id": "event:11",
+   "id": "event:33",
    "threadId": "thread:parent",
    "runId": "run:just-now",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -427,7 +427,7 @@
    }
   },
   {
-   "id": "event:12",
+   "id": "event:34",
    "threadId": "thread:nobody",
    "runId": "run:orphan",
    "occurredAt": "2026-01-01T00:00:00.500Z",
@@ -454,7 +454,7 @@
    }
   },
   {
-   "id": "event:13",
+   "id": "event:35",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -473,7 +473,7 @@
    }
   },
   {
-   "id": "event:14",
+   "id": "event:36",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -492,7 +492,7 @@
    }
   },
   {
-   "id": "event:15",
+   "id": "event:37",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -511,7 +511,7 @@
    }
   },
   {
-   "id": "event:16",
+   "id": "event:38",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -530,7 +530,7 @@
    }
   },
   {
-   "id": "event:17",
+   "id": "event:39",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -549,7 +549,7 @@
    }
   },
   {
-   "id": "event:18",
+   "id": "event:40",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -568,7 +568,7 @@
    }
   },
   {
-   "id": "event:19",
+   "id": "event:41",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -587,7 +587,7 @@
    }
   },
   {
-   "id": "event:20",
+   "id": "event:42",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -606,7 +606,7 @@
    }
   },
   {
-   "id": "event:21",
+   "id": "event:43",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -625,7 +625,7 @@
    }
   },
   {
-   "id": "event:22",
+   "id": "event:44",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -644,7 +644,7 @@
    }
   },
   {
-   "id": "event:23",
+   "id": "event:45",
    "threadId": "thread:child",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -663,7 +663,7 @@
    }
   },
   {
-   "id": "event:24",
+   "id": "event:46",
    "threadId": "thread:step",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -682,7 +682,7 @@
    }
   },
   {
-   "id": "event:25",
+   "id": "event:47",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -701,7 +701,7 @@
    }
   },
   {
-   "id": "event:26",
+   "id": "event:48",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -720,7 +720,7 @@
    }
   },
   {
-   "id": "event:27",
+   "id": "event:49",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -739,7 +739,7 @@
    }
   },
   {
-   "id": "event:28",
+   "id": "event:50",
    "threadId": "thread:parent",
    "occurredAt": "2026-01-01T00:00:00.700Z",
    "type": "runtime-request.updated",
@@ -755,6 +755,986 @@
     },
     "createdAt": "2026-01-01T00:00:00.050Z",
     "resolvedAt": "2026-01-01T00:00:00.063Z"
+   }
+  },
+  {
+   "id": "event:1",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:parent",
+    "projectId": "project:one",
+    "title": "thread:parent",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:one",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:2",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:parent",
+    "projectId": "project:one",
+    "title": "thread:parent",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:one",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:3",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:parent",
+    "projectId": "project:one",
+    "title": "thread:parent",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:one",
+       "text": "Can you also check the docs?",
+       "status": "sent",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:4",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:parent",
+    "projectId": "project:one",
+    "title": "thread:parent",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:one",
+       "text": "Can you also check the docs?",
+       "status": "sent",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      },
+      {
+       "id": "guest:two",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:5",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:parent",
+    "projectId": "project:one",
+    "title": "thread:parent",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:two",
+       "text": "Can you also check the docs?",
+       "status": "dismissed",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      },
+      {
+       "id": "guest:old",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2025-12-31T23:59:59.990Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:6",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:parent",
+    "projectId": "project:one",
+    "title": "thread:parent",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:old",
+       "text": "Can you also check the docs?",
+       "status": "sent",
+       "submittedAt": "2025-12-31T23:59:59.990Z"
+      },
+      {
+       "id": "guest:never-waited",
+       "text": "Can you also check the docs?",
+       "status": "sent",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:7",
+   "threadId": "thread:fork",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:fork",
+    "projectId": "project:two",
+    "title": "thread:fork",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread:parent",
+     "relationshipToParent": "fork",
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": null,
+     "messages": [
+      {
+       "id": "guest:nameless",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.000Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:8",
+   "threadId": "thread:fork",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:fork",
+    "projectId": "project:two",
+    "title": "thread:fork",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread:parent",
+     "relationshipToParent": "fork",
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:two",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:new-link",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:9",
+   "threadId": "thread:fork",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:fork",
+    "projectId": "project:two",
+    "title": "thread:fork",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread:parent",
+     "relationshipToParent": "fork",
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:10",
+   "threadId": "thread:child",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:child",
+    "projectId": "project:one",
+    "title": "thread:child",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread:parent",
+     "relationshipToParent": "subagent",
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:child-b",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      },
+      {
+       "id": "guest:child-a",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:11",
+   "threadId": "thread:child",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.archived",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:child",
+    "projectId": "project:one",
+    "title": "thread:child",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread:parent",
+     "relationshipToParent": "subagent",
+     "rootThreadId": "thread:parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:12",
+   "threadId": "thread:step",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.guest-share-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:step",
+    "projectId": "project:one",
+    "title": "thread:step",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "workflowRun": {
+     "environmentId": "environment:one",
+     "runId": "workflow-run:review",
+     "workflow": "review",
+     "step": "triage"
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:step"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:step",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:13",
+   "threadId": "thread:step",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.deleted",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:step",
+    "projectId": "project:one",
+    "title": "thread:step",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "workflowRun": {
+     "environmentId": "environment:one",
+     "runId": "workflow-run:review",
+     "workflow": "review",
+     "step": "triage"
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:step"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": {
+     "id": "share:one",
+     "host": "tunnel.example",
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "expiresAt": "2026-01-01T00:01:40.000Z",
+     "guestName": "Sam",
+     "messages": [
+      {
+       "id": "guest:step",
+       "text": "Can you also check the docs?",
+       "status": "pending",
+       "submittedAt": "2026-01-01T00:00:00.050Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:14",
+   "threadId": "thread:step",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "type": "thread.deleted",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:step",
+    "projectId": "project:one",
+    "title": "thread:step",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.1-codex"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "workflowRun": {
+     "environmentId": "environment:one",
+     "runId": "workflow-run:review",
+     "workflow": "review",
+     "step": "triage"
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:step"
+    },
+    "forkedFrom": null,
+    "createdAt": "2025-12-31T23:59:59.000Z",
+    "updatedAt": "2025-12-31T23:59:59.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "guestShare": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "event:15",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "monitor",
+      "pullRequest": {
+       "host": "github.com",
+       "repository": "me/app",
+       "number": 7,
+       "watchStartedAt": "2026-01-01T00:00:00.000Z",
+       "headSha": "abc",
+       "watchEnded": true
+      }
+     },
+     "outcome": "completed",
+     "summary": "#7: checks passed"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:one",
+    "threadId": "thread:parent",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:16",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "monitor",
+      "pullRequest": {
+       "host": "github.com",
+       "repository": "me/app",
+       "number": 7,
+       "watchStartedAt": "2026-01-01T00:00:00.000Z",
+       "headSha": "abc",
+       "watchEnded": true
+      }
+     },
+     "outcome": "completed",
+     "summary": "#7: checks passed"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:one",
+    "threadId": "thread:parent",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:17",
+   "threadId": "thread:child",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "monitor",
+      "pullRequest": {
+       "host": "github.com",
+       "repository": "me/app",
+       "number": 7,
+       "watchStartedAt": "2026-01-01T00:00:00.000Z",
+       "headSha": "abc"
+      },
+      "otherPullRequests": [
+       {
+        "host": "github.com",
+        "repository": "me/app",
+        "number": 8,
+        "watchStartedAt": "2026-01-01T00:00:00.000Z",
+        "headSha": "abc",
+        "watchEnded": false
+       }
+      ]
+     },
+     "outcome": "updated",
+     "summary": "#7, #8: new comments"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:two",
+    "threadId": "thread:child",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:18",
+   "threadId": "thread:step",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "monitor",
+      "pullRequest": {
+       "host": "github.com",
+       "repository": "me/app",
+       "number": 7,
+       "watchStartedAt": "2026-01-01T00:00:00.000Z",
+       "headSha": "abc"
+      },
+      "otherPullRequests": [
+       {
+        "host": "github.com",
+        "repository": "me/app",
+        "number": 9,
+        "watchStartedAt": "2026-01-01T00:00:00.000Z",
+        "headSha": "abc",
+        "watchEnded": true
+       }
+      ]
+     },
+     "outcome": "unknown",
+     "summary": "#9 closed"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:three",
+    "threadId": "thread:step",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:19",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "monitor",
+      "pullRequest": {
+       "host": "github.com",
+       "repository": "me/app",
+       "number": 7,
+       "watchStartedAt": "2026-01-01T00:00:00.000Z",
+       "headSha": "abc"
+      }
+     },
+     "outcome": "completed",
+     "summary": "#7: checks passed"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:old",
+    "threadId": "thread:parent",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2025-12-31T23:59:59.999Z",
+    "updatedAt": "2025-12-31T23:59:59.999Z"
+   }
+  },
+  {
+   "id": "event:20",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "monitor"
+     },
+     "outcome": "completed",
+     "summary": "#7: checks passed"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:no-pull-request",
+    "threadId": "thread:parent",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:21",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "notification": {
+     "source": {
+      "kind": "background_task"
+     },
+     "outcome": "completed",
+     "summary": "#7: checks passed"
+    },
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:background",
+    "threadId": "thread:parent",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
+   }
+  },
+  {
+   "id": "event:22",
+   "threadId": "thread:parent",
+   "occurredAt": "2026-01-01T00:00:00.900Z",
+   "type": "message.updated",
+   "payload": {
+    "createdBy": "system",
+    "creationSource": "server",
+    "id": "message:plain",
+    "threadId": "thread:parent",
+    "runId": null,
+    "nodeId": null,
+    "role": "user",
+    "text": "Checks finished on #7.",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-01T00:00:00.060Z",
+    "updatedAt": "2026-01-01T00:00:00.060Z"
    }
   }
  ],
@@ -979,6 +1959,319 @@
    "requestId": "request:late-answer",
    "kind": "approval",
    "resolution": "resolved"
+  },
+  {
+   "id": "thread.guest_request:guest:one",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "guest",
+    "id": "share:one",
+    "label": "Sam"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request",
+   "shareId": "share:one",
+   "guestMessageId": "guest:one"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:one",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:one",
+   "resolution": "sent"
+  },
+  {
+   "id": "thread.guest_request:guest:two",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "guest",
+    "id": "share:one",
+    "label": "Sam"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request",
+   "shareId": "share:one",
+   "guestMessageId": "guest:two"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:two",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:two",
+   "resolution": "dismissed"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:old",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:old",
+   "resolution": "sent"
+  },
+  {
+   "id": "thread.guest_request:guest:nameless",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:two",
+   "threadId": "thread:fork",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "guest",
+    "id": "share:one"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request",
+   "shareId": "share:one",
+   "guestMessageId": "guest:nameless"
+  },
+  {
+   "id": "thread.guest_request:guest:new-link",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:two",
+   "threadId": "thread:fork",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "guest",
+    "id": "share:two",
+    "label": "Sam"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request",
+   "shareId": "share:two",
+   "guestMessageId": "guest:new-link"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:nameless",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:two",
+   "threadId": "thread:fork",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:nameless",
+   "resolution": "closed"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:new-link",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:two",
+   "threadId": "thread:fork",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:two",
+   "guestMessageId": "guest:new-link",
+   "resolution": "closed"
+  },
+  {
+   "id": "thread.guest_request:guest:child-b",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "guest",
+    "id": "share:one",
+    "label": "Sam"
+   },
+   "isSubagentChild": true,
+   "type": "thread.guest_request",
+   "shareId": "share:one",
+   "guestMessageId": "guest:child-b"
+  },
+  {
+   "id": "thread.guest_request:guest:child-a",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "guest",
+    "id": "share:one",
+    "label": "Sam"
+   },
+   "isSubagentChild": true,
+   "type": "thread.guest_request",
+   "shareId": "share:one",
+   "guestMessageId": "guest:child-a"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:child-b",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": true,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:child-b",
+   "resolution": "closed"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:child-a",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": true,
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:child-a",
+   "resolution": "closed"
+  },
+  {
+   "id": "thread.guest_request:guest:step",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:step",
+   "parentThreadId": null,
+   "actor": {
+    "type": "guest",
+    "id": "share:one",
+    "label": "Sam"
+   },
+   "isSubagentChild": false,
+   "workflowRunId": "workflow-run:review",
+   "type": "thread.guest_request",
+   "shareId": "share:one",
+   "guestMessageId": "guest:step"
+  },
+  {
+   "id": "thread.guest_request_resolved:guest:step",
+   "occurredAt": "2026-01-01T00:00:00.800Z",
+   "projectId": "project:one",
+   "threadId": "thread:step",
+   "parentThreadId": null,
+   "actor": {
+    "type": "user"
+   },
+   "isSubagentChild": false,
+   "workflowRunId": "workflow-run:review",
+   "type": "thread.guest_request_resolved",
+   "shareId": "share:one",
+   "guestMessageId": "guest:step",
+   "resolution": "closed"
+  },
+  {
+   "id": "pr.watch_wake:message:one",
+   "occurredAt": "2026-01-01T00:00:00.060Z",
+   "projectId": "project:one",
+   "threadId": "thread:parent",
+   "parentThreadId": null,
+   "actor": {
+    "type": "system",
+    "label": "pull request watch"
+   },
+   "isSubagentChild": false,
+   "type": "pr.watch_wake",
+   "pullRequests": [
+    {
+     "host": "github.com",
+     "repository": "me/app",
+     "number": 7
+    }
+   ],
+   "outcome": "completed",
+   "summary": "#7: checks passed",
+   "watchEnded": true
+  },
+  {
+   "id": "pr.watch_wake:message:two",
+   "occurredAt": "2026-01-01T00:00:00.060Z",
+   "projectId": "project:one",
+   "threadId": "thread:child",
+   "parentThreadId": "thread:parent",
+   "actor": {
+    "type": "system",
+    "label": "pull request watch"
+   },
+   "isSubagentChild": true,
+   "type": "pr.watch_wake",
+   "pullRequests": [
+    {
+     "host": "github.com",
+     "repository": "me/app",
+     "number": 7
+    },
+    {
+     "host": "github.com",
+     "repository": "me/app",
+     "number": 8
+    }
+   ],
+   "outcome": "updated",
+   "summary": "#7, #8: new comments",
+   "watchEnded": false
+  },
+  {
+   "id": "pr.watch_wake:message:three",
+   "occurredAt": "2026-01-01T00:00:00.060Z",
+   "projectId": "project:one",
+   "threadId": "thread:step",
+   "parentThreadId": null,
+   "actor": {
+    "type": "system",
+    "label": "pull request watch"
+   },
+   "isSubagentChild": false,
+   "workflowRunId": "workflow-run:review",
+   "type": "pr.watch_wake",
+   "pullRequests": [
+    {
+     "host": "github.com",
+     "repository": "me/app",
+     "number": 7
+    },
+    {
+     "host": "github.com",
+     "repository": "me/app",
+     "number": 9
+    }
+   ],
+   "outcome": "unknown",
+   "summary": "#9 closed",
+   "watchEnded": true
   }
  ]
 }

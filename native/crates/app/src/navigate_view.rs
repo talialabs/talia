@@ -5,7 +5,8 @@
 use rune::{
     Align, El, Key, KeyEvent, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
 };
-use rune_kit::TextInput;
+use rune_kit::markdown::Highlight;
+use rune_kit::{Case, Markdown, TextInput};
 use talia_native_client::navigate::{self, TARGET_OFFSET};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
@@ -13,7 +14,7 @@ use talia_native_client::timeline::Row;
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons};
+use crate::{composer, icons, panel};
 
 pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
@@ -130,8 +131,32 @@ pub fn mark(look: &Look, row: El, words: &str, shown: Option<u64>) -> El {
     })
 }
 
-/// Everything that lies over the conversation.
-pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
+/// The same for a part of an answer or a plan, which is Markdown: the walk over a row does not get
+/// into it. `seen` counts the hits from the row's first part on.
+pub fn marked(
+    look: &Look,
+    markdown: Markdown,
+    source: &str,
+    words: &str,
+    shown: Option<u64>,
+    seen: &mut u64,
+) -> Markdown {
+    let (soft, strong) = (look.waiting.alpha(0.22), look.waiting.alpha(0.6));
+    let found = rune_kit::markdown::find(source, words, Case::Insensitive);
+    markdown.highlights(found.into_iter().map(|ranges| {
+        let hot = shown == Some(*seen);
+        *seen += 1;
+        let mark = if hot {
+            Highlight::current().bg(strong).key(HIT)
+        } else {
+            Highlight::new().bg(soft)
+        };
+        (ranges, mark)
+    }))
+}
+
+/// Everything that lies over the conversation. `card`: the details card covers its right edge.
+pub fn overlays(app: &App, main: &Main, dark: bool, card: bool) -> Vec<El> {
     let look = app.look(dark);
     let mut over = Vec::new();
     if main.thread().is_none() || main.rows.is_empty() {
@@ -139,7 +164,8 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
     }
     over.extend(overview(look, main));
     if let Some(find) = &main.navigate.find {
-        over.push(find_bar(look, main, find));
+        let room = if card { panel::COVER + 4.0 } else { 0.0 };
+        over.push(find_bar(look, main, find, room));
     } else if main.navigate.away {
         over.push(to_end(look, main));
     }
@@ -449,7 +475,7 @@ fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
+fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
     let pane = main.pane();
     let field = TextInput::new(&find.query)
         .label("Find in thread")
@@ -488,7 +514,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
     };
     let none = !find.words.is_empty() && !find.searching && !find.failed && !find.steps();
     let label = find.label();
-    row()
+    let bar = row()
         .key("thread-find")
         .role("search")
         .label("Find in thread")
@@ -502,7 +528,6 @@ fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
-        .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
         .child(col().grow(1.0).min_w(0.0).child(field))
         .child(
             text(label)
@@ -546,5 +571,9 @@ fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
             button("thread-find-close", "Close find", &icons::CLOSE)
                 .hover_fill(look.hover)
                 .on_press(close),
-        )
+        );
+    col()
+        .pr(room)
+        .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
+        .child(bar)
 }

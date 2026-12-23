@@ -8,7 +8,7 @@ use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
 use crate::sidebar::{CARD, PITCH};
-use crate::{composer, glance_view, icons, sidebar};
+use crate::{composer, icons, sidebar};
 
 pub const KEY: &str = "draft-menu";
 
@@ -121,7 +121,11 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(glance_view::machine(look, main.machine()))
+                .child({
+                    let machine = main.server_config().machine();
+                    el().key(format!("machine-{}", machine.wire()))
+                        .child(icon(sidebar::machine_sign(machine), 14.0).color(look.muted))
+                })
                 .child(
                     text(main.environment.as_str())
                         .font(TINY)

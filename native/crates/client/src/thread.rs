@@ -411,6 +411,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             turn: item.provider_turn_id.clone(),
             state: agent::State::read(&item.status),
             interrupted: item.status == "interrupted",
+            stop: None,
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
