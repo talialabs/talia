@@ -45,7 +45,8 @@ pub fn name(now: i64) -> String {
 pub fn is_recording(name: &str) -> bool {
     let number = name.strip_prefix("recording-");
     let number = number.and_then(|rest| rest.strip_suffix(".wav"));
-    number.is_some_and(|number| !number.is_empty() && number.bytes().all(|one| one.is_ascii_digit()))
+    number
+        .is_some_and(|number| !number.is_empty() && number.bytes().all(|one| one.is_ascii_digit()))
 }
 
 /// The server's configuration says that this model of this provider hears a recording.

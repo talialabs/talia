@@ -112,7 +112,11 @@ impl Main {
 
     /// The recording has as much sound as a file may have: it ends here.
     pub(super) fn end_a_long_recording(&mut self) -> bool {
-        let audio = self.dictation.run.as_ref().and_then(|run| run.audio.as_ref());
+        let audio = self
+            .dictation
+            .run
+            .as_ref()
+            .and_then(|run| run.audio.as_ref());
         if audio.is_none_or(|audio| audio.len() < MOST_SAMPLES) {
             return false;
         }

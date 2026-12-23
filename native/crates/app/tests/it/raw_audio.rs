@@ -88,11 +88,10 @@ fn ready() -> (Runtime<App>, Mic) {
     dictation_scenes::ready(&mut runtime.state, false);
     let mic = Mic::default();
     let main = runtime.state.main_mut().expect("the main screen");
-    let openai = talia_native_client::dictation::Chosen::Way(
-        talia_native_client::dictation::Way::Cloud(
+    let openai =
+        talia_native_client::dictation::Chosen::Way(talia_native_client::dictation::Way::Cloud(
             talia_native_client::dictation::Provider::Openai,
-        ),
-    );
+        ));
     main.dictation.set_up(Some(mic.microphone()), false, openai);
     settle(&mut runtime);
     model_that(&mut runtime, true);
@@ -269,9 +268,11 @@ fn a_model_that_does_not_hear_gets_words_with_the_switch_on() {
     model_that(&mut runtime, false);
     assert_eq!(label(&runtime).as_deref(), Some("Start voice input"));
     click(&mut runtime, "dictate");
-    assert!(asked(main_of(&runtime))
-        .iter()
-        .any(|ask| matches!(ask, Ask::Start { .. })));
+    assert!(
+        asked(main_of(&runtime))
+            .iter()
+            .any(|ask| matches!(ask, Ask::Start { .. }))
+    );
     assert!(files(&runtime).is_empty());
 }
 

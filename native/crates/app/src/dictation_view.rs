@@ -48,11 +48,9 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
             (name, message.as_str(), usable)
         }
         Some(Phase::Silent { .. }) => (start, "No speech heard", usable),
-        None if main.dictating_elsewhere() => (
-            start,
-            "Another voice recording is already active.",
-            false,
-        ),
+        None if main.dictating_elsewhere() => {
+            (start, "Another voice recording is already active.", false)
+        }
         None => (start, "", usable),
     };
     let sign = sign(look, shown.as_ref());
@@ -348,7 +346,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         .children(waiting.then(|| note("Loading…".to_owned())))
         .children(speech_models_view::section(look, main, layers))
         .children(voice_device_view::section(look, main, layers))
-        .children(voice_words_view::section(look, main))
+        .children(voice_words_view::section(look, main, layers))
         .children(raw_audio_view::section(look, main))
         .children(main.voice_problem().map(|words| {
             text(words.to_owned())

@@ -31,6 +31,8 @@ pub struct State {
 /// What one server's screen knows for this.
 #[derive(Default)]
 pub struct Machine {
+    /// The pins as they were when the list of machines was opened.
+    held_pins: Vec<String>,
     /// The setting is on, so a send waits to be looked at.
     pub(super) on: bool,
     load: Load,
@@ -642,6 +644,11 @@ impl App {
 }
 
 impl Main {
+    /// The pins the open list of machines is ordered by.
+    pub(crate) fn run_on_pins(&self) -> &[String] {
+        &self.spread.held_pins
+    }
+
     /// Something only this machine has goes with the new thread.
     fn holds_the_draft_here(&self) -> bool {
         let Some(draft) = self.new_draft() else {
@@ -696,6 +703,8 @@ impl Main {
     }
 
     pub fn open_machine_menu(&mut self) {
+        // Its rows are held in the order they have now: a pin does not move one while it is open.
+        self.spread.held_pins = self.pinned_machines();
         self.open_draft_menu(Menu::Machine);
     }
 }
