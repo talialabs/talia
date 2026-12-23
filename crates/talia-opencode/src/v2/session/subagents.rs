@@ -12,6 +12,7 @@ use talia_provider::AdapterEvent;
 use talia_rules::subagent_thread_title;
 
 use super::place::Place;
+use super::turn::Since;
 use super::with_model;
 use super::{End, Shared, State, Thread, Turn};
 use crate::session::{Out, child_thread, record};
@@ -55,6 +56,9 @@ pub(super) struct Child {
     turns: i64,
     /// What it was told, until a turn shows it.
     pub prompt: Option<String>,
+    /// The first that came into its inbox while it rested: its next turn
+    /// begins after it.
+    pub queued: Option<String>,
 }
 
 /// The calls that a report answers.
@@ -70,6 +74,10 @@ pub(super) struct Answered {
 impl Call {
     pub fn runs(&self) -> bool {
         self.status == "running"
+    }
+
+    pub fn child(&self) -> Option<&str> {
+        self.child.as_deref()
     }
 
     pub fn native(&self) -> &str {
@@ -497,6 +505,7 @@ impl State {
             app_thread: Box::new(app_thread.clone()),
             turns,
             prompt,
+            queued: None,
         };
         let thread = self.threads.entry(session.to_owned()).or_insert_with(|| {
             Thread::new(provider_thread.clone(), directory.clone(), policy.clone())
@@ -771,6 +780,7 @@ impl Shared {
         if let Some(top) = top {
             turn.tools_thread = top;
         }
+        turn.began = child.queued.take().map(Since::After);
         out.node(turn.root_turn(&asked, "running", None));
         turn.send(out, record);
         thread.session_scoped = false;

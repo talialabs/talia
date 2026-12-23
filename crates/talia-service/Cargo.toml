@@ -11,13 +11,17 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+async-trait.workspace = true
 flate2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 rustix.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
+talia-app = { path = "../talia-app" }
 talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
 talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-store = { path = "../talia-store" }
@@ -26,7 +30,6 @@ tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
 url.workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

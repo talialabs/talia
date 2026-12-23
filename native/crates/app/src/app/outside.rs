@@ -755,6 +755,7 @@ impl Main {
         self.close_settings();
         self.close_page();
         if let Some(project) = self.project_at(path) {
+            self.bring_project_back(&project);
             self.new_thread_for(&project, asker);
             return;
         }

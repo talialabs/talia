@@ -2,7 +2,9 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod about;
 pub mod access;
+mod access_extras;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
@@ -16,9 +18,11 @@ pub mod browse;
 pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
+pub mod browser_float;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
 mod calls;
+pub mod carry;
 pub mod changes;
 mod children;
 mod chimes;
@@ -56,10 +60,13 @@ pub mod link;
 pub mod link_menu;
 pub mod linking;
 pub mod links;
+pub mod live_html;
 pub mod machines;
 pub mod many;
+pub mod mcp_frame;
 pub mod mcp_sign_in;
 mod message;
+pub mod model_editor;
 pub mod model_picker;
 pub mod navigate;
 pub mod notices;
@@ -199,6 +206,8 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// The About page's own state.
+    pub about: about::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
@@ -356,6 +365,7 @@ pub struct Main {
     pub pages: pages::State,
     /// The pictures of the pages an agent showed.
     pub html: html::State,
+    pub mcp_frame: mcp_frame::State,
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
@@ -377,6 +387,8 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
+    /// Each thread's floating browser.
+    pub floats: HashMap<String, browser_float::Float>,
     pub devices: devices::State,
     pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
@@ -399,6 +411,7 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    drag: carry::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
     pub notices: notices::State,
@@ -425,6 +438,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
+    access_extras: access_extras::State,
 }
 
 /// What was done on an approval card.
@@ -581,6 +595,7 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            about: about::State::default(),
             math: rune_kit::math::Client::default(),
             store,
             choices_seen: 0,
@@ -1046,6 +1061,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_time(heard);
         main.note_ways_time(heard);
         main.note_access_time(heard);
+        main.page_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
@@ -1159,6 +1175,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
     }
+    changed |= app.about_tick();
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
@@ -1195,6 +1212,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.close_loose_file_pages();
     }
     changed |= app.files_tick_all(now, tx);
+    changed |= live_html::tick(app, now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
@@ -1278,6 +1296,7 @@ impl Main {
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
             html: html::State::default(),
+            mcp_frame: mcp_frame::State::default(),
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
@@ -1298,6 +1317,7 @@ impl Main {
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
+            floats: HashMap::new(),
             devices: devices::State::default(),
             devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
@@ -1320,6 +1340,7 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            drag: carry::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),
             notices: notices::State::default(),
@@ -1346,6 +1367,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
+            access_extras: access_extras::State::default(),
         }
     }
 
@@ -1361,6 +1383,21 @@ impl Main {
         match &mut self.server {
             Server::Live(client) => client.act(action),
             Server::Scripted(actions) => actions.push(action),
+        }
+    }
+
+    /// What the pages that run ask of the window.
+    fn apply_pages(&mut self, tx: &mut Tx) {
+        if let Some(copied) = self.take_page_copy() {
+            tx.copy(copied);
+        }
+        for (key, by) in self.take_page_scrolls() {
+            tx.scroll_by_f64(key, None, Some(by));
+        }
+        for url in self.open_page_links() {
+            if tx.open_url(&url).is_err() {
+                self.notify(notices::Notice::error("Unable to open link").text(url));
+            }
         }
     }
 
@@ -1384,6 +1421,7 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        self.apply_pages(tx);
         for url in self.take_forwarded_urls() {
             if tx.open_url(&url).is_err() {
                 self.notify(Notice::error("Unable to open in browser").text(url));
@@ -1467,6 +1505,7 @@ impl Main {
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.access_extras_lost();
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
@@ -1485,6 +1524,7 @@ impl Main {
             main.ask_pages();
             if !was {
                 main.voice_reconnected();
+                main.project_page_reconnected();
             }
             main.refold();
             main.follow_background();
@@ -1518,6 +1558,8 @@ impl Main {
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
+        // An approval or a question of the thread comes with the view.
+        self.sync_full();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -1535,8 +1577,10 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.sending_ended(&thread, &message);
-                self.message_answered(&thread, Some(sequence));
+                if !self.app_message_ended(&thread, &message, Ok(sequence)) {
+                    self.sending_ended(&thread, &message);
+                    self.message_answered(&thread, Some(sequence));
+                }
             }
             Event::NotSent {
                 thread,
@@ -1544,6 +1588,11 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
+                let failed = Err((reason.as_str(), maybe_arrived));
+                if self.app_message_ended(&thread, &message, failed) {
+                    self.sync_full();
+                    return;
+                }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
@@ -1572,7 +1621,9 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
-                self.every_pane(|main| main.browser_seen(number, &seen));
+                if !self.page_socket(number, &seen) {
+                    self.every_pane(|main| main.browser_seen(number, &seen));
+                }
             }
             Event::NotAnswered {
                 thread,
@@ -1599,6 +1650,8 @@ impl Main {
                 self.each_pane(Self::refold);
             }
         }
+        // What it said may wait for the person, under a full screen.
+        self.sync_full();
     }
 
     #[must_use]

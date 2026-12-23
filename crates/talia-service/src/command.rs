@@ -194,6 +194,9 @@ fn is_version(folder: &Path) -> bool {
     if name == crate::staging::NAME {
         return other_than(&crate::staging::PARTS, folder).is_none();
     }
+    if name == crate::waiting::NAME {
+        return other_than(&crate::waiting::PARTS, folder).is_none();
+    }
     let is_half = name.starts_with('.') && name.ends_with(".installing");
     let version = std::fs::read_to_string(folder.join("VERSION"));
     let says_so = version.is_ok_and(|text| text.starts_with("talia "));
@@ -661,6 +664,9 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         Some(service) => service.installed()?,
         None => None,
     };
+    if let (Some(service), Some(options)) = (&service, &options) {
+        service.check_update(options).await?;
+    }
     if options.is_none()
         && let Some(service) = &service
         && service.manager.is_without_file().await
