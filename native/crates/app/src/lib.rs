@@ -485,6 +485,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    thread_groups_view::menus(app, main, dark, &mut menus);
     // The menus of the browser in the panel, whose presses are of the pane it belongs to.
     let mut browser = Vec::new();
     browser_extras_more::menus(app, main, dark, &mut browser);

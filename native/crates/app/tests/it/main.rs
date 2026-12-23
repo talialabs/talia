@@ -110,6 +110,11 @@ fn scene(name: &str) -> Runtime<App> {
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    scene_in(folder, name, clock)
+}
+
+/// A scene that keeps its files in `folder`.
+fn scene_in(folder: std::path::PathBuf, name: &str, clock: fn() -> i64) -> Runtime<App> {
     let host = host_with(Store::new(folder), clock);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

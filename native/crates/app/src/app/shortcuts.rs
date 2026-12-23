@@ -489,7 +489,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     {
         return false;
     }
-    let several = app.several_servers();
+    let by_list = app.several_servers() || app.lists_groups();
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -529,8 +529,9 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         ("thread.jump", Some(number)) => Some(Go::Number(number)),
         _ => None,
     };
-    // With more than one server the list these go by is not one screen's.
-    let Some(to) = to.filter(|_| several) else {
+    // With more than one server, or with groups, the list these go by is not the screen's rows as
+    // they come.
+    let Some(to) = to.filter(|_| by_list) else {
         return main.run_command(&command, now, tx);
     };
     if !main.reaches(name, Reach::List) {

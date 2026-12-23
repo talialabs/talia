@@ -1,18 +1,199 @@
-//! Groups of threads: their entries in a row's menu, and the window that adds a thread to one,
-//! renames it or takes its threads out.
+//! Groups of threads: their headings in the list, their entries in a row's menu, and the window
+//! that adds a thread to one, renames it or takes its threads out.
 
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
+use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread_groups;
+use talia_native_client::thread_groups::{self, Group, Part};
+use talia_native_client::threads::snooze::wake_label;
 
-use crate::app::thread_groups::Asks;
+use crate::app::one_list::Listed;
+use crate::app::thread_groups::{Asks, Head};
 use crate::app::threads::menu::Submenu;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TITLE};
-use crate::{composer, icons};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::{composer, glance_view, icons};
+
+/// The height of a group's heading in the list.
+pub(crate) const HEADING: f32 = 36.0;
+/// How far the threads of a group stand in from its heading.
+const INDENT: f32 = 20.0;
+
+/// The key of a heading: a group has one in each part of the list that shows it.
+pub(crate) fn key(part: Part, group: &str) -> String {
+    format!("group-{}-{group}", part.name())
+}
+
+/// A line of the list, set in under its group's heading where it is in one.
+pub(crate) fn member(look: &Look, line: El, member: bool) -> El {
+    if !member {
+        return line;
+    }
+    let rail = el().absolute(8.0, 0.0).w(1.0).h_full().fill(look.line);
+    line.pl(INDENT).child(rail)
+}
+
+/// Lower is more urgent; a status left out leaves the heading its count (`HEADING_STATUS_RANK`).
+fn rank(mark: Mark) -> Option<u8> {
+    match mark {
+        Mark::Input => Some(0),
+        Mark::Approval | Mark::NeedsYou => Some(1),
+        Mark::Request | Mark::Limited => Some(2),
+        Mark::Failed => Some(3),
+        Mark::SettingUp | Mark::Goal | Mark::Working => Some(4),
+        Mark::Waiting => Some(5),
+        Mark::Done => Some(6),
+        Mark::Connecting | Mark::Reconnecting | Mark::Offline | Mark::Woke => None,
+    }
+}
+
+/// A group's heading: its name, what its threads say together, and its menu.
+pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: bool) -> El {
+    let look = &app.look(dark);
+    let name = &head.group.name;
+    let members = || head.rows.iter().filter_map(|&at| threads.get(at));
+    let count = members().count();
+    let pulls = thread_groups::pull_requests(members().map(|it| &*it.row));
+    // Closed, the heading says what its most urgent thread does.
+    let status = head.closed.then(|| {
+        let marks = members().filter_map(|it| {
+            let main = app.server_screen(&it.server)?;
+            let mark = glance::shown(&it.row, Link::of(&main.view.connection)).mark?;
+            Some((rank(mark)?, mark))
+        });
+        marks.min_by_key(|(rank, _)| *rank).map(|(_, mark)| mark)
+    });
+    let status = status.flatten();
+    // Snoozed, when all of them wake at once.
+    let wakes = {
+        let mut until = members().map(|it| it.row.snooze.as_ref().map(|snooze| snooze.until));
+        let first = until.next().flatten();
+        first.filter(|first| head.part == Part::Snoozed && until.all(|one| one == Some(*first)))
+    };
+    let said = match status {
+        Some(mark) => format!("{name}, {count}, {}", mark.words()),
+        None => format!("{name}, {count}"),
+    };
+    let chevron = if head.closed {
+        &icons::CHEVRON
+    } else {
+        &icons::CHEVRON_DOWN
+    };
+    let (part, id) = (head.part, head.group.id.clone());
+    let group = head.group.clone();
+    let toggle = row()
+        .key(key(head.part, &head.group.id))
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .px(8.0)
+        .gap(8.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .expanded(!head.closed)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.toggle_group(part, &id))
+        .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
+            app.set_group_menu(Some((part, group.clone())));
+        })
+        .child(icon(chevron, 12.0).color(look.muted))
+        .child(
+            text(name.clone())
+                .font(SMALL_MEDIUM)
+                .color(if head.open_here {
+                    look.text
+                } else {
+                    look.muted
+                })
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .children(wakes.map(|until| {
+            row()
+                .gap(4.0)
+                .items_center()
+                .child(icon(&icons::ALARM, 12.0).color(look.working))
+                .child(
+                    text(wake_label(until, app.now))
+                        .font(TINY)
+                        .color(look.working),
+                )
+        }))
+        .children((pulls > 0).then(|| {
+            row()
+                .gap(2.0)
+                .items_center()
+                .label(format!("Pull requests: {pulls}"))
+                .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
+                .child(text(pulls.to_string()).font(TINY).color(look.muted))
+        }))
+        .child(match status {
+            Some(mark) => glance_view::sign_of(look, mark),
+            None => text(count.to_string()).font(TINY).color(look.muted),
+        });
+    row()
+        .h(HEADING)
+        .pt(4.0)
+        .gap(2.0)
+        .items_center()
+        .child(toggle)
+        .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
+}
+
+fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
+    let label = format!("Group actions for {}", group.name);
+    let trigger = el()
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label.clone())
+        .hover_fill(look.hover)
+        .child(icon(&icons::DOTS, 14.0).color(look.muted));
+    let id = group.id.clone();
+    let (edited, dissolved, shown) = (group.clone(), group.clone(), group.clone());
+    Menu::new(format!("{}-menu", key(part, &group.id)))
+        .label(label)
+        .trigger(trigger)
+        .open(app.group_menu_open(part, &id))
+        .item(
+            MenuItem::new("Edit group")
+                .key("group-edit")
+                .on_select(move |app: &mut App| {
+                    app.set_group_menu(None);
+                    app.ask_group(Asks::Rename(edited.clone()));
+                }),
+        )
+        .item(
+            MenuItem::new("Ungroup threads")
+                .key("group-dissolve")
+                .on_select(move |app: &mut App| {
+                    app.set_group_menu(None);
+                    app.ask_group(Asks::Dissolve(dissolved.clone()));
+                }),
+        )
+        .on_toggle(move |app: &mut App| {
+            let open = app.group_menu_open(part, &id);
+            app.set_group_menu((!open).then(|| (part, shown.clone())));
+        })
+        .on_close(|app: &mut App| app.set_group_menu(None))
+}
+
+/// The open menu of a heading, over the window.
+pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    if let Some((part, group)) = app.group_menu(main) {
+        let look = app.look(dark);
+        menu(app, look, part, group).build_overlay(&look.kit, layer);
+    }
+}
 
 /// What the row's menu has under "Organize": nothing where the server has groups off. With one
 /// entry it stands by itself, as the web app's menu has it.

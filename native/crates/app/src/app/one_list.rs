@@ -9,11 +9,11 @@ use std::sync::Arc;
 use rune::{TextEdit, Tx};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::keyboard;
-use talia_native_client::shell::across::merged;
 use talia_native_client::shell::groups::{Group, groups};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
 
+use super::thread_groups::Entry;
 use super::{App, Main, Screen};
 use crate::composer;
 
@@ -34,6 +34,10 @@ pub(crate) struct Listed {
     pub row: Arc<ThreadRow>,
     /// The thread's id; with its server where two servers have one of that id.
     pub key: String,
+    /// Its group, where its server has thread groups on.
+    pub group: Option<Arc<str>>,
+    /// Listed among the pinned: pinned itself, or in the group of one that is.
+    pub pinned: bool,
 }
 
 /// What rows call their projects where that is not the project's own title, by server and project.
@@ -234,28 +238,27 @@ impl App {
     pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
         let current = self.shown_server();
         let narrowed = self.narrowed(main);
-        let lists = self
-            .every_screen(main)
-            .map(|(server, main)| (server, &main.view.shell.threads[..]));
-        let placed = merged(lists, |server, row| {
+        let shown = |server: &str, row: &ThreadRow| {
             let screen = if server == current {
                 Some(main)
             } else {
                 self.machines.parked(server)
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
-        });
+        };
+        let listed = self.grouped_list(main, shown, |listed| self.dragging.arrange(listed));
         let names = self.project_names(main);
         let mut ids: HashMap<&str, usize> = HashMap::new();
-        for it in &placed {
-            *ids.entry(&it.row.id).or_default() += 1;
+        for (_, row, ..) in &listed {
+            *ids.entry(&row.id).or_default() += 1;
         }
-        let mut listed: Vec<(Arc<str>, Arc<ThreadRow>)> = { placed.iter() }
-            .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
+        let ids: HashMap<String, usize> = { ids.into_iter() }
+            .map(|(id, count)| (id.to_owned(), count))
             .collect();
-        self.dragging.arrange(&mut listed);
         { listed.into_iter() }
-            .map(|(server, row)| Listed {
+            .map(|(server, row, group, pinned)| Listed {
+                group,
+                pinned,
                 there: *server != *current,
                 key: if ids[row.id.as_str()] > 1 {
                     format!("{server}:{}", row.id)
@@ -282,7 +285,28 @@ impl App {
         let working = unfolded(Section::Working, main.working_open);
         let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
         let settled = unfolded(Section::Settled, main.settled_open);
+        // Nor those a closed group hides.
+        let mut hidden: HashSet<String> = HashSet::new();
+        for section in [Section::Active, Section::Snoozed, Section::Settled] {
+            let of: Vec<Listed> = { all.iter() }
+                .filter(|it| it.row.section == section)
+                .cloned()
+                .collect();
+            let Some(lines) = self.group_lines(main, &of, section) else {
+                continue;
+            };
+            let drawn: HashSet<usize> = { lines.iter() }
+                .filter_map(|line| match line {
+                    Entry::Row(at) => Some(*at),
+                    Entry::Head(_) => None,
+                })
+                .collect();
+            let folded = of.into_iter().enumerate();
+            let folded = folded.filter(|(at, _)| !drawn.contains(at));
+            hidden.extend(folded.map(|(_, it)| it.key));
+        }
         let listed: Vec<&Listed> = { all.iter() }
+            .filter(|it| !hidden.contains(&it.key))
             .filter(|it| match it.row.section {
                 Section::Active => true,
                 Section::Working => working,
