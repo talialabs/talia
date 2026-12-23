@@ -57,6 +57,45 @@ impl Clock for Hours {
     }
 }
 
+/// Of the program outside: a wait of this length is over when the test says so.
+struct Held {
+    clock: Arc<dyn Clock>,
+    wait: Duration,
+    go_on: CancellationToken,
+}
+
+impl Clock for Held {
+    fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.clock.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if duration != self.wait {
+            return self.clock.sleep(duration);
+        }
+        let go_on = self.go_on.clone();
+        Box::pin(async move { go_on.cancelled().await })
+    }
+}
+
+fn held(machine: &Machine, wait: Duration) -> (Around, CancellationToken) {
+    let go_on = CancellationToken::new();
+    let clock = Arc::new(Held {
+        clock: Arc::clone(&machine.around.clock),
+        wait,
+        go_on: go_on.clone(),
+    });
+    let around = Around {
+        clock,
+        ..machine.around.clone()
+    };
+    (around, go_on)
+}
+
 /// What the rest of a server has for the feature.
 struct Rest {
     options: ServerOptions,
@@ -199,8 +238,14 @@ impl Server {
 
     /// The same, while the program outside does its part.
     async fn update(&self, machine: &Machine) -> (Vec<Value>, Result<(), String>) {
-        let (pressed, _) = tokio::join!(self.press(), outside(machine));
-        pressed
+        // The two seconds in which the servers tell that they restart.
+        let (around, told) = held(machine, Duration::from_secs(2));
+        let pressing = async {
+            let pressed = self.press().await;
+            told.cancel();
+            pressed
+        };
+        tokio::join!(pressing, outside(machine, &around)).0
     }
 }
 
@@ -235,21 +280,23 @@ async fn handed(machine: &Machine) -> String {
 }
 
 async fn finish(machine: &Machine, id: &str) -> Result<String, String> {
-    let done = machine.run(Command::Finish(id.to_owned())).await;
+    finish_with(&machine.around, id).await
+}
+
+async fn finish_with(around: &Around, id: &str) -> Result<String, String> {
+    let done = talia_service::run(Command::Finish(id.to_owned()), around).await;
     done.map_err(|why| why.to_string())
 }
 
 /// As systemd runs it: again after an error, five times in all.
-async fn outside(machine: &Machine) -> Result<String, String> {
+async fn outside(machine: &Machine, around: &Around) {
     let id = handed(machine).await;
-    let mut done = finish(machine, &id).await;
-    for _ in 1..5 {
-        if done.is_err() {
-            done = finish(machine, &id).await;
+    for _ in 0..5 {
+        if finish_with(around, &id).await.is_ok() {
+            break;
         }
     }
     is_over(machine);
-    done
 }
 
 /// Systemd has the program outside no more, and launchd neither.
@@ -805,14 +852,21 @@ async fn a_second_program_outside_leaves_the_journal_of_the_first_alone() {
         finish(&machine, &id).await.unwrap_err();
         assert_eq!(journal(&machine)["status"], status);
     }
+
+    // The first is done while the second waits for its turn.
+    let (around, go_on) = held(&machine, Duration::from_millis(500));
+    let mut second = std::pin::pin!(finish_with(&around, &id));
+    tokio::select! {
+        biased;
+        done = &mut second => panic!("{done:?}"),
+        () = async { for _ in 0..1000 { tokio::task::yield_now().await } } => {}
+    }
+    leave(&machine, "committed", None);
+    let calls = machine.calls().len();
     drop(lock);
-    leave(&machine, "begun", None);
-    let (first, second) = tokio::join!(finish(&machine, &id), finish(&machine, &id));
-    first.unwrap();
-    // It had no turn, or came after the first.
-    assert!(second.is_err() || second == Ok(NOTHING.to_owned()));
-    assert_eq!(journal(&machine)["status"], "committed");
-    assert_eq!(count(&machine, "restart talia.service"), 1);
+    go_on.cancel();
+    assert_eq!(second.await.unwrap(), NOTHING);
+    assert_eq!(machine.calls().len(), calls);
 }
 
 /// 0.1.0 runs, and somebody has installed 0.3.0 without a restart.

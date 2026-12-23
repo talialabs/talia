@@ -12,7 +12,7 @@ the unit's `ExecStart` and starts what ends again as the unit says. No systemd
 of this machine is asked anything.
 
 A server looks for a release one minute after its start, so this takes ten
-minutes, and `--never-ready` more than half an hour.
+minutes, and `--never-ready` more than half an hour in all.
 """
 import argparse, hashlib, http.client, io, json, os, re, shlex, shutil, signal, socket, sqlite3, ssl, subprocess, sys, tarfile, tempfile, threading, time
 
@@ -373,7 +373,7 @@ def walk():
         waits(owner, "0.2.0")
         done = client(owner, "press")(45 * 60)
         check("one that never gets ready makes room", installed() == "1111111", done)
-        check("and the client reads why", "It was not ready in half an hour." in done.get("client", ""), done)
+        check("and the client reads why", "It was not ready in 27 minutes." in done.get("client", ""), done)
         return
 
     github.release("2222222", "0.2.0")
