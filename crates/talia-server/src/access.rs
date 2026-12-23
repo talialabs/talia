@@ -158,6 +158,17 @@ pub async fn print_details(
     Ok(())
 }
 
+/// Prints a way in from the internet, with a code of its own.
+pub async fn print_public(pairing: &dyn StartupPairing, host: &str) -> Result<(), HookError> {
+    let url = pairing.pairing_url(&format!("https://{host}")).await?;
+    print(&format!(
+        "Through your tunnel, once it is connected:\n\
+         Public pairing URL: {url}\n\
+         Whoever opens it first controls this machine. It works once, for five minutes."
+    ));
+    Ok(())
+}
+
 /// Prints the way in and opens a browser, without the token: other accounts of
 /// this machine can read a command line.
 pub async fn open(

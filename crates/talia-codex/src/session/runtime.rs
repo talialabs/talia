@@ -81,6 +81,11 @@ impl SessionRuntime for CodexSession {
         }
     }
 
+    /// `codexViewedIdlePolicy`
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        Some(8 * 60 * 1000)
+    }
+
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         let thread = self.0.new_thread(&input).await;
         thread.map_err(|error| AdapterError::EnsureThread {

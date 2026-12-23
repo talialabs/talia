@@ -15,6 +15,7 @@ mod message;
 pub mod places;
 pub mod project;
 pub mod right;
+pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
@@ -33,7 +34,7 @@ use talia_native_client::http::pair_blocking;
 use talia_native_client::output::Detail;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
-use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::{Row, rows};
@@ -514,7 +515,8 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
-            && let Some(first) = self.view.shell.threads.first()
+            && let Some(first) =
+                (self.view.shell.threads.iter()).find(|row| row.section != Section::Unlisted)
         {
             let first = first.id.clone();
             self.open_thread(&first);

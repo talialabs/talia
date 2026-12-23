@@ -494,11 +494,10 @@ impl Codex {
     }
 
     /// Looks up OpenAI's newest release, at most hourly, and offers it when it
-    /// is newer than the installed one. A lookup that runs covers others.
+    /// is newer than the installed one. A lookup that runs covers others, which
+    /// wait for it: what they say of an update is what it found.
     pub async fn check_for_update(&self) {
-        let Ok(_checking) = self.checking.try_lock() else {
-            return;
-        };
+        let _checking = self.checking.lock().await;
         let now = self.setup.clock.monotonic();
         let due = {
             let mut known = locked(&self.known);
@@ -560,8 +559,10 @@ impl Codex {
     pub async fn lease(&self) -> Option<Program> {
         let _gate = self.gate.lock().await;
         let found = self.resolve().await?;
+        let downloaded = found.release.is_some();
         let key = found.release.unwrap_or_else(|| found.program.clone());
         Some(Program {
+            downloaded,
             held: Arc::new(self.leases.take(key)),
             path: found.program,
             version: found.version,
@@ -1038,21 +1039,6 @@ impl Codex {
         self.reuse_local().await;
         Ok(self.state())
     }
-
-    /// The release that is offered for the server's own install of `program`,
-    /// after it has asked for a newer one. `None` for another program, or when
-    /// updates are not looked for.
-    pub fn offered_for(self: &Arc<Self>, program: &Program) -> Option<String> {
-        if !program.path.starts_with(&self.setup.managed) || !self.checks_for_updates() {
-            return None;
-        }
-        let this = Arc::clone(self);
-        tokio::spawn(async move { this.check_for_update().await });
-        let state = self.state();
-        (state.installed_version.as_deref() == Some(&program.version))
-            .then_some(state.version)
-            .flatten()
-    }
 }
 
 /// The version that a managed install has; a local Codex is used as it is.
@@ -1071,9 +1057,5 @@ pub struct Kept(pub Arc<dyn Fn() -> Arc<Codex> + Send + Sync>);
 impl Programs for Kept {
     async fn acquire(&self) -> Option<Program> {
         (self.0)().lease().await
-    }
-
-    fn offered(&self, program: &Program) -> Option<String> {
-        (self.0)().offered_for(program)
     }
 }
