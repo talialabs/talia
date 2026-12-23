@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use talia_contracts_rpc::{ScheduledTask, ScheduledTaskSchedule};
 use talia_kernel::HookRequest;
 use talia_prims::js;
+use talia_prims::meter;
 use talia_store::rusqlite::Connection;
 use talia_store::{FromRow, Query as _};
 
@@ -489,11 +490,14 @@ impl Schedules {
         // A run that was skipped or failed to start has been counted, or was
         // none; only one that broke off before its record is counted here.
         let mut uncounted = false;
-        let (failure, started) = match ran {
+        let (failure, started, outcome) = match ran {
             Ok(ran) => match ran.skipped {
-                Some(why) => (Some(why), false),
-                None if ran.dispatch_failed => (Some("The run failed to start.".to_owned()), false),
-                None => (None, true),
+                Some(why) => (Some(why), false, "skipped"),
+                None if ran.dispatch_failed => {
+                    let why = "The run failed to start.".to_owned();
+                    (Some(why), false, "failed")
+                }
+                None => (None, true, "started"),
             },
             Err(error) => {
                 uncounted = true;
@@ -504,9 +508,11 @@ impl Schedules {
                 } else {
                     "The run failed to start."
                 };
-                (Some(why.to_owned()), started)
+                let outcome = if started { "started" } else { "failed" };
+                (Some(why.to_owned()), started, outcome)
             }
         };
+        meter::count(&meter::WEBHOOK_RUNS, &[("outcome", outcome)]);
         let Some(why) = failure else {
             return true;
         };

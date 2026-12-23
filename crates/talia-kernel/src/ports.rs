@@ -3,7 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -1014,6 +1014,16 @@ impl std::fmt::Debug for FolderLease {
             .field(&self.0.type_id())
             .finish()
     }
+}
+
+/// Who has something to do with a folder that the server made for itself and
+/// wants to delete. Always `wants`: without it the folder stays. `talia-vcs`.
+#[async_trait]
+pub trait FolderInUse: Send + Sync {
+    /// Why the folder stays: a project or a thread has it or one inside it, a
+    /// program works in it, it has a repository of its own or another disk in
+    /// it, or one of these cannot be told. `None` only when all was looked at.
+    async fn reason_to_keep(&self, folder: &Path) -> Option<String>;
 }
 
 /// Removes worktrees that nobody needs any more (the git part of
@@ -2160,6 +2170,12 @@ pub trait AgentDownloads: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// For a driver that sees by itself that what a check would find has
+    /// changed, such as a sign-in in a terminal: each message asks for one.
+    /// Asked before each check; the first answer is the only one.
+    fn outside_changes(&self) -> Option<tokio::sync::mpsc::Receiver<()>> {
+        None
+    }
     /// The program that ran the last check, where the settings do not name it
     /// and only the driver knows which one is taken.
     fn program(&self) -> Option<RunningProgram> {
@@ -2409,6 +2425,24 @@ pub trait AgentServers: Send + Sync {
 /// Always `wants`: without it nobody does. `talia-thread-stream`.
 pub trait ThreadViewers: Send + Sync {
     fn is_viewed(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// How the server exports one signal (`traces`, `metrics` or `logs`), for the
+/// check of a collector's address. Not `Debug`: the address and the headers can
+/// hold secrets.
+pub struct SignalExport {
+    /// Where it goes now; `None` when it is not exported.
+    pub url: Option<String>,
+    /// Sent with each export to `url`, and nowhere else.
+    pub headers: Vec<(String, String)>,
+    /// `http/protobuf` instead of `http/json`.
+    pub protobuf: bool,
+}
+
+/// What the server exports of itself (`config.otlp*Export`). Always `wants`:
+/// without it nothing is exported. `talia-host`.
+pub trait Exporting: Send + Sync {
+    fn signal(&self, signal: &str) -> SignalExport;
 }
 
 /// Told of an agent command that a person stops from outside its turn
