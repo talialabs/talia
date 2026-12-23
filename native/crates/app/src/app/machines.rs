@@ -574,6 +574,7 @@ impl Main {
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
         self.workflows.take_over(old.workflows);
+        self.browser_extras.take_over(old.browser_extras);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
