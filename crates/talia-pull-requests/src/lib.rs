@@ -39,6 +39,7 @@ mod media;
 mod merge_message;
 mod options;
 mod publish;
+mod rebase;
 mod remote;
 mod repository;
 mod routing;

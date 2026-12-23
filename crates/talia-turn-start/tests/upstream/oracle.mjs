@@ -321,6 +321,20 @@ export async function run(scenario) {
     ...(agent.compacts ? { compactThread: (input) => compact(input) } : {}),
     // What the adapter knows of a model's window before the agent reports it.
     ...(agent.window ? { getModelContextWindow: () => agent.window } : {}),
+    ...(agent.reads ? { prefersMessageReferences: true } : {}),
+    ...(agent.receipts ? { supportsRestartSteerReceipts: () => true } : {}),
+    // Whether it puts earlier messages into its history, or the failure.
+    ...(agent.injects
+      ? {
+          injectHistory: ({ providerThread, messages, context }) => {
+            call("injectHistory", { providerThread: asThread(providerThread), messages, context });
+            return agent.injects === "yes" || agent.injects === "no"
+              ? Effect.succeed(agent.injects === "yes")
+              : Effect.fail(failure(agent.injects, ids));
+          },
+        }
+      : {}),
+    ...(agent.busy ? { hasPendingBackgroundWork: Effect.succeed(true) } : {}),
     ...(agent.reuses ? { canReuseContextUsage: () => true } : {}),
     // A copy compacted in the background, as the scenario describes it.
     ...(scenario.copy
@@ -485,6 +499,12 @@ export async function run(scenario) {
       getThread: () => Effect.sync(() => records.thread),
       getTurnItem: ({ itemId }) =>
         Effect.sync(() => records.turnItems.find((item) => item.id === itemId) ?? null),
+      getNodeErrorItems: (_, runId, nodeId) =>
+        Effect.sync(() =>
+          records.turnItems.filter(
+            (item) => item.type === "error" && item.runId === runId && item.nodeId === nodeId,
+          ),
+        ),
       getInheritedBackgroundTurnItems: () => Effect.succeed([]),
       getTurnStartHistory: (_, runIds) => Effect.sync(() => historyOf(runIds)),
       sumTurnStartHistory: (_, cost) =>
