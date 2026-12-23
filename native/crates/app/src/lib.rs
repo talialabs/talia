@@ -137,6 +137,7 @@ mod project_setup_view;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
+mod pull_edit_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;

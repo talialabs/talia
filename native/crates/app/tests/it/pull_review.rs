@@ -477,3 +477,73 @@ fn what_was_written_is_there_after_a_quit() {
     load(&mut runtime);
     assert_eq!(main_of(&runtime).pull_draft().text, "Half a thought");
 }
+
+#[test]
+fn labels_go_when_the_list_closes_and_only_what_differs() {
+    let mut runtime = scene("pull-labels");
+    reach(&mut runtime, "pick-label:lamp");
+    reach(&mut runtime, "pick-label:bug");
+    assert!(asked(&runtime, "pullRequests.setLabels").is_empty());
+    reach(&mut runtime, "pull-labels");
+    assert!(runtime.find("pick-menu").is_none());
+    // Adding goes first, and taking off once it is done.
+    let sent = asked(&runtime, "pullRequests.setLabels");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (&sent[0]["labels"], &sent[0]["applied"]),
+        (&json!(["lamp"]), &json!(true))
+    );
+    answered(&mut runtime, "pullRequests.setLabels", Ok(Value::Null));
+    let sent = asked(&runtime, "pullRequests.setLabels");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(
+        (&sent[1]["labels"], &sent[1]["applied"]),
+        (&json!(["bug"]), &json!(false))
+    );
+    answered(&mut runtime, "pullRequests.setLabels", Err(lost()));
+    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
+}
+
+#[test]
+fn reviewers_are_asked_and_taken_back_and_searched_on_the_host() {
+    let mut runtime = scene("pull-reviewers");
+    reach(&mut runtime, "pick-person:user:U1");
+    reach(&mut runtime, "pick-person:user:U2");
+    typed(&mut runtime, "pick-search", "ju");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.pull_picker().is_some());
+    reach(&mut runtime, "pull-reviewers");
+    let sent = asked(&runtime, "pullRequests.requestReviewers");
+    assert_eq!(sent[0]["reviewers"], json!([{"id": "U2", "kind": "user"}]));
+    assert_eq!(sent[0]["requested"], false);
+    answered(
+        &mut runtime,
+        "pullRequests.requestReviewers",
+        Ok(Value::Null),
+    );
+    let sent = asked(&runtime, "pullRequests.requestReviewers");
+    assert_eq!(sent[1]["reviewers"], json!([{"id": "U1", "kind": "user"}]));
+    assert_eq!(sent[1]["requested"], true);
+}
+
+#[test]
+fn a_title_and_a_description_stay_open_until_the_host_has_them() {
+    let mut runtime = scene("pull-talk");
+    assert!(runtime.find("pull-title-edit").is_none());
+    let mut runtime = scene("pull-rewrite");
+    typed(&mut runtime, "pull-title-field", " again");
+    reach(&mut runtime, "pull-title-save");
+    let sent = asked(&runtime, "pullRequests.update");
+    assert_eq!(sent.len(), 1);
+    assert!(
+        sent[0]["title"]
+            .as_str()
+            .expect("a title")
+            .contains(" again")
+    );
+    assert!(sent[0].get("body").is_none());
+    answered(&mut runtime, "pullRequests.update", Err(lost()));
+    assert!(runtime.find("pull-title-field").is_some());
+    reach(&mut runtime, "pull-body-cancel");
+    assert!(runtime.find("pull-body-field").is_none());
+}

@@ -191,6 +191,29 @@ pub struct Abilities {
     pub reactions: Option<bool>,
     /// The person's approval is kept and not counted.
     pub approval_advisory: Option<bool>,
+    /// The host has labels; of the person, that they may change them.
+    pub labels: Option<bool>,
+    /// Who the host can be asked to have review it.
+    pub reviewers: ReviewerAbilities,
+    /// The person may ask for a review.
+    pub request_reviewers: bool,
+    /// What the host lets be rewritten.
+    pub edit: Option<EditAbilities>,
+    pub edit_change_request: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReviewerAbilities {
+    pub request: bool,
+    pub list_candidates: bool,
+    pub search_candidates: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EditAbilities {
+    pub change_request: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -250,6 +273,10 @@ pub struct Detail {
     pub base_comparison: Option<String>,
     pub behind_by: Option<u64>,
     pub workflow_approvals_required: Option<u64>,
+    /// Who is signed in on the host.
+    pub viewer: Option<String>,
+    pub labels: Vec<crate::issues::Label>,
+    pub reviewers: Vec<Actor>,
 }
 
 impl Detail {

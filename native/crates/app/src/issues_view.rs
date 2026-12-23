@@ -709,7 +709,14 @@ pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
 }
 
 /// A line of a list of labels or people: a sign, a name with more words, and a tick.
-fn choice(look: &Look, key: String, sign: El, name: &str, more: Option<&str>, on: bool) -> El {
+pub(crate) fn choice(
+    look: &Look,
+    key: String,
+    sign: El,
+    name: &str,
+    more: Option<&str>,
+    on: bool,
+) -> El {
     let words = more.map_or_else(|| name.to_owned(), |more| format!("{name} {more}"));
     row()
         .key(key)

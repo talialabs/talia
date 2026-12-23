@@ -8,7 +8,7 @@ use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The colour a pull request's state is drawn in.
 fn colour(look: &Look, state: Option<&str>) -> rune::Color {
@@ -200,12 +200,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
                         .key("pull-browser"),
                 ),
         )
-        .child(
-            text(detail.title.clone())
-                .font(TITLE)
-                .color(look.title)
-                .wrap(),
-        )
+        .child(crate::pull_edit_view::title(look, main, detail))
         .child(quiet(
             look,
             format!("{author} · {} → {}", detail.head_branch, detail.base_branch),
@@ -216,12 +211,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         ));
 
     let description = card(look)
-        .child(heading(look, "Description"))
-        .child(if detail.body.trim().is_empty() {
-            quiet(look, "No description provided.".to_owned())
-        } else {
-            markdown(look, "pull-body".to_owned(), &detail.body)
-        })
+        .children(crate::pull_edit_view::description(look, main, detail))
         .children(page.talk.as_ref().and_then(|talk| {
             let can = detail.capabilities.reactions == Some(true) && main.pull_may_write();
             crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
@@ -245,6 +235,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .child(checks(look, &detail.checks).key("pull-checks"))
+        .children(crate::pull_edit_view::people(look, main, detail))
         .child(description.key("pull-description"))
         .child(crate::pull_talk_view::conversation(
             look, main, page, detail,
