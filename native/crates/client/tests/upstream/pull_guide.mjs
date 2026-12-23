@@ -65,7 +65,10 @@ const rows = [
   [10, 10, 0], [11, null, 0], [12, null, 0], [null, 11, 0], [null, 12, 0], [null, 13, 0],
   [13, 14, 0], [14, null, 0], [null, 15, 0], [15, 16, 0],
   [40, 41, 1], [null, 42, 1], [41, 43, 1], [42, null, 1],
-].map(([oldLine, newLine, hunk]) => ({ oldLine, newLine, hunk }));
+].map(([oldLine, newLine, hunk]) => {
+  const kind = oldLine === null ? "addition" : newLine === null ? "deletion" : "context";
+  return { oldLine, newLine, hunk, kind };
+});
 const excerpts = [];
 for (const side of ["old", "new"]) {
   for (const [start, end] of [[10, 10], [11, 11], [11, 13], [12, 12], [14, 15], [13, 42], [42, 42], [90, 99], [1, 200]]) {
