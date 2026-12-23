@@ -115,12 +115,12 @@ esac
     )
 }
 
-fn listing(fake: &Fake) -> anyhow::Result<Listing> {
+fn listing(fake: &Fake) -> anyhow::Result<Arc<Listing>> {
     listing_of(fake, &format!("https://{HOST}/acme/app.git"))
 }
 
 /// The listing of one project, whose remote is `remote_url`.
-fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Listing> {
+fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Arc<Listing>> {
     let home = fake.dir.path();
     let project = serde_json::from_value(json!({
         "id": "app",
@@ -152,7 +152,7 @@ fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Listing> {
         Want::ready(shells),
         Arc::new(SystemClock::new()),
     );
-    Ok(listing.with_forgejo(env))
+    Ok(Arc::new(listing.with_forgejo(env)))
 }
 
 /// What differs from one run to the next, and what talia does not build yet.

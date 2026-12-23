@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
+use crate::answers::About;
 use crate::detail::ref_key;
 use crate::github::GitHubError;
 use crate::list::{Listing, Repository};
@@ -186,7 +187,7 @@ impl Listing {
             }
             error
         })?;
-        self.hold(key, breakdown.clone());
+        self.hold_about(key, About::of(&repository, number), breakdown.clone());
         Ok(breakdown)
     }
 
