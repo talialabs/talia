@@ -465,6 +465,13 @@ fn code_has_the_colours_the_theme_brings_and_the_apps_own_without_it() {
     );
     // What the theme does not name is its plain colour.
     assert_eq!(of(&runtime, true, Syntax::Function), is("#e0e1dd"));
+    // The editor's preview has the edited theme's, and a new theme the app's own.
+    runtime.state.edit_theme(Some("harbour"));
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#9a3412"));
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ffb703"));
+    runtime.state.edit_theme(None);
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ff678d"));
+    runtime.state.close_theme_editor();
     runtime.state.choose_theme("");
     assert_eq!(of(&runtime, false, Syntax::Keyword), is("#b12251"));
     assert_eq!(of(&runtime, true, Syntax::Function), is("#9d6afb"));

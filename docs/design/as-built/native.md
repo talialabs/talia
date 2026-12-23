@@ -2865,7 +2865,7 @@ the web app does it).
   the look). Rune tells 17 kinds of token apart, so a theme's finer names fall
   to their kind; it has no italics, a Markdown code block no bold, and code no
   kind names is the theme's `foreground` only in such a block. The theme editor's
-  preview shows the app's own code colours.
+  preview shows the code colours of the theme that is edited.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.

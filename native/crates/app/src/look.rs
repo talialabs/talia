@@ -313,11 +313,16 @@ impl Look {
     /// The looks while a theme is edited: its colours for the light and the dark screen, or those
     /// of `only` for both.
     #[must_use]
-    pub fn preview(device: &Device, colors: &[Colors; 2], only: Option<Mode>) -> [Self; 2] {
+    pub fn preview(
+        device: &Device,
+        colors: &[Colors; 2],
+        only: Option<Mode>,
+        syntax: Option<&serde_json::Value>,
+    ) -> [Self; 2] {
         let of = |mode: Mode| {
             let mode = only.unwrap_or(mode);
             let dark = mode == Mode::Dark;
-            (dark, Some(&colors[usize::from(dark)]), None)
+            (dark, Some(&colors[usize::from(dark)]), syntax)
         };
         Self::wearing(device, Mode::BOTH.map(of))
     }
