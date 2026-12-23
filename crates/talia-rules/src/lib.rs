@@ -39,6 +39,7 @@ mod tool_names;
 mod turn_items;
 mod usage;
 mod usage_windows;
+mod voice;
 
 pub use assistant_citations::*;
 pub use background::*;
@@ -71,3 +72,4 @@ pub use tool_names::is_server_tool;
 pub use turn_items::*;
 pub use usage::*;
 pub use usage_windows::exhausted_usage_window;
+pub use voice::*;

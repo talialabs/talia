@@ -29,6 +29,7 @@ use talia_kernel::{
 };
 use talia_model::*;
 use talia_prims::js;
+use talia_rules::is_attachment_only_bootstrap_prompt;
 use talia_shell::ProjectShells;
 use tokio_util::sync::CancellationToken;
 
@@ -295,7 +296,7 @@ impl Titles {
             TitleKind::Initial { message_id } => {
                 let mut found = settled.filter(|m| m.id == *message_id);
                 match found.next() {
-                    Some(m) if context::is_attachment_only(&m.text) => {
+                    Some(m) if is_attachment_only_bootstrap_prompt(&m.text) => {
                         (String::new(), stored(&m.attachments))
                     }
                     Some(m) => (m.text.clone(), stored(&m.attachments)),
