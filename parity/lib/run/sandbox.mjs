@@ -82,6 +82,22 @@ function addInhibitor({ bin, dir }) {
 }
 
 /**
+ * For a trial of agent scopes on a machine of its own: with TALIA_WALK_SCOPES=1
+ * the environment of a talia under test says `1`, and where the user's manager
+ * is. That server then makes real units of the machine's systemd, so never set
+ * it where talia or T3 Code is in use. Never give it to upstream's server, whose
+ * units have T3 Code's own names. Without the variable nothing changes.
+ */
+export function withScopes(env) {
+  if (process.env.TALIA_WALK_SCOPES !== "1") return;
+  env.TALIA_AGENT_SCOPES = "1";
+  for (const name of ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]) {
+    if (process.env[name]) env[name] = process.env[name];
+  }
+  console.log("TALIA_WALK_SCOPES=1: this talia makes real units of this machine's systemd");
+}
+
+/**
  * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
  * length. A scenario may add to the first `settings`, and have a scripted
  * `codex` or another `agent` beside the `claude`.
