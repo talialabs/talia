@@ -204,6 +204,11 @@ impl BranchLookup {
         forge.is_some_and(|forge| forge.kind == "bitbucket")
     }
 
+    async fn on_tanstack(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
+        let forge = self.forge(cwd, repo, remote).await;
+        forge.is_some_and(|forge| forge.kind == "tanstack-source")
+    }
+
     /// The remote's address, when requests about the folder go to Forgejo.
     pub(super) async fn on_forgejo(
         &self,
@@ -301,12 +306,27 @@ impl PullRequestCreation for BranchLookup {
         let azure = self
             .azure_forge(cwd, &repo, head.remote_name.as_deref())
             .await;
+        let tanstack = self
+            .on_tanstack(cwd, &repo, head.remote_name.as_deref())
+            .await;
         for selector in super::selectors(&context, None) {
             if bitbucket {
                 let listed = self
                     .bitbucket_list(&repo, &selector, Wanted::Open, PAGE)
                     .await
                     .map_err(|error| super::bitbucket::not_listed(&selector, &error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
+            if tanstack {
+                let listed = self
+                    .tanstack_list(&repo, &selector, Wanted::Open, PAGE)
+                    .await?;
                 let found = listed.into_iter().find(|pr| {
                     head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
                 });
@@ -392,6 +412,9 @@ impl PullRequestCreation for BranchLookup {
         if self.on_bitbucket(cwd, &repo, None).await {
             return self.bitbucket_default_branch(cwd, &repo).await;
         }
+        if self.on_tanstack(cwd, &repo, None).await {
+            return self.tanstack_default_branch(cwd, &repo).await;
+        }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
             let found = self.gt.default_branch(cwd, &remote).await;
             return found.map_err(|error| of_forgejo(OPERATION, None, &error));
@@ -474,6 +497,12 @@ impl BranchLookup {
         if self.on_bitbucket(cwd, &repo, None).await {
             return self
                 .bitbucket_create(cwd, &repo, &selector, base, title, body)
+                .await;
+        }
+        if self.on_tanstack(cwd, &repo, None).await {
+            let from = head.repository.as_deref().filter(|_| head.cross_repository);
+            return self
+                .tanstack_create(cwd, &repo, &selector, from, base, title, body, draft)
                 .await;
         }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {

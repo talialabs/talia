@@ -8,6 +8,7 @@ mod creation;
 mod head;
 mod ids;
 mod repo;
+mod tanstack;
 mod words;
 
 use std::collections::HashMap;
@@ -31,6 +32,7 @@ use crate::bitbucket::Bitbucket;
 use crate::forgejo::ForgejoCli;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, HostSettings, State, Wanted};
 use crate::gitlab::Glab;
+use crate::hosted::Api;
 use crate::sync::Notices;
 
 /// An open pull request is read again after this.
@@ -113,6 +115,8 @@ pub struct BranchLookup {
     gt: ForgejoCli,
     bitbucket: Option<Bitbucket>,
     az: Option<Az>,
+    /// TanStack Source's API.
+    hosted: Option<Arc<Api>>,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -159,6 +163,7 @@ impl BranchLookup {
             git,
             bitbucket: None,
             az: None,
+            hosted: None,
             ids: RepositoryIds::new(github.clone()),
             github,
             environment,
@@ -184,6 +189,13 @@ impl BranchLookup {
     pub fn with_azure(mut self, environment: HashMap<String, String>) -> Self {
         let clock = Arc::clone(self.github.clock());
         self.az = Some(Az::new(environment, self.git.clone(), clock));
+        self
+    }
+
+    /// Reads TanStack Source too.
+    #[must_use]
+    pub(crate) fn with_hosted(mut self, api: Arc<Api>) -> Self {
+        self.hosted = Some(api);
         self
     }
 
@@ -273,6 +285,17 @@ impl BranchLookup {
                     host: "bitbucket".to_owned(),
                     operation: "listPullRequests".to_owned(),
                     cause: error.to_string(),
+                }),
+            });
+        }
+        if forge.kind == "tanstack-source" {
+            let listed = self.tanstack_list(repo, selector, wanted, PAGE);
+            return listed.await.map_err(|error| Unlisted {
+                said: None,
+                error: Box::new(GitHubError::Request {
+                    host: "tanstack-source".to_owned(),
+                    operation: "listPullRequests".to_owned(),
+                    cause: error.detail,
                 }),
             });
         }
@@ -411,7 +434,10 @@ impl BranchLookup {
             .await;
         // Other forges have no login here, so they have nothing to say.
         let spoken = ["github", "gitlab", "forgejo", "bitbucket", "azure-devops"];
-        let Some(forge) = forge.filter(|forge| spoken.contains(&forge.kind.as_str())) else {
+        let hosted = |kind: &str| self.hosted.is_some() && kind == "tanstack-source";
+        let Some(forge) =
+            forge.filter(|forge| spoken.contains(&forge.kind.as_str()) || hosted(&forge.kind))
+        else {
             return Ok(none(context));
         };
         let latest = self

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::act::Refused;
 use crate::hosted::Api;
 use crate::list::{Listing, Repository};
-use crate::tanstack::{Client, unavailable};
+use crate::tanstack::{Client, unavailable, unclear};
 use crate::tanstack_json::Pull;
 
 /// What TanStack Source can be told to do with a pull request.
@@ -71,7 +71,12 @@ struct Written<'a> {
 impl Written<'_> {
     async fn send(&self, method: &'static str, path: String, body: Value) -> Result<(), Refused> {
         let sent = self.client.send(method, &path, &body).await;
-        sent.map_err(|error| Refused(unavailable(&error, self.operation)))
+        sent.map_err(|mut error| {
+            if let Some(said) = unclear(&error) {
+                said.clone_into(&mut error.detail);
+            }
+            Refused(unavailable(&error, self.operation))
+        })
     }
 
     fn thread(&self, input: &Value) -> Result<u64, Refused> {

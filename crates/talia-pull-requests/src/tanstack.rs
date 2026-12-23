@@ -59,6 +59,56 @@ pub(crate) fn public_repository(repository: &str) -> &str {
     }
 }
 
+/// The repository an http or https address on TanStack Source names, a
+/// private companion as it is named (`parseTanStackSourceRemote`).
+pub(crate) fn of_remote(remote: &str) -> Option<String> {
+    let url = url::Url::parse(talia_prims::js::trim(remote)).ok()?;
+    let web = matches!(url.scheme(), "http" | "https");
+    let host = url.host_str()?.eq_ignore_ascii_case(HOST);
+    (web && host).then(|| served(url.path()))?
+}
+
+/// `owner/name` of a repository given by name or by address.
+pub(crate) fn named(repository: &str) -> Option<String> {
+    of_remote(repository).or_else(|| served(repository))
+}
+
+/// The repository and number of a pull request's page
+/// (`parsePullRequestUrl`).
+pub(crate) fn of_pull_url(reference: &str) -> Option<(String, u64)> {
+    let url = url::Url::parse(talia_prims::js::trim(reference)).ok()?;
+    let web = matches!(url.scheme(), "http" | "https");
+    if !web || !url.host_str()?.eq_ignore_ascii_case(HOST) {
+        return None;
+    }
+    let mut parts = url.path().strip_prefix('/')?.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+    let (kind, number) = (parts.next()?, parts.next()?);
+    let number = pull_number(number).filter(|_| kind == "pull")?;
+    let repository = served(&format!("{owner}/{name}"))?;
+    Some((public_repository(&repository).to_owned(), number))
+}
+
+/// A pull request's number as text: no sign, no leading nought.
+pub(crate) fn pull_number(digits: &str) -> Option<u64> {
+    let plain = !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit());
+    let number: u64 = plain.then(|| digits.parse().ok())??;
+    // Beyond this upstream's numbers are not whole.
+    (number <= (1 << 53) - 1).then_some(number)
+}
+
+/// What is said of a write that got no answer to go by: the request may have
+/// arrived and been done. `None` when TanStack Source did answer.
+pub(crate) fn unclear(error: &ApiError) -> Option<&'static str> {
+    let none = error.reason == HostReason::Failed
+        && (error.detail == "Could not reach TanStack Source."
+            || error.detail.starts_with("TanStack Source answered HTTP 5"));
+    none.then_some(
+        "TanStack Source gave no clear answer. It may have been done; look there before trying \
+         again.",
+    )
+}
+
 /// The API's path of `repository` as it is named, a private companion
 /// included.
 pub(crate) fn contents_path(host: &str, repository: &str) -> Result<String, ApiError> {
@@ -285,6 +335,19 @@ mod tests {
             ("acme/a?b", None),
         ] {
             assert_eq!(served(given).as_deref(), path, "{given}");
+        }
+        for (given, of) in [
+            ("https://source.tanstack.com/@acme/app/pull/5/files", Some(5)),
+            ("https://Source.TanStack.com/acme/app.private/pull/5", Some(5)),
+            ("https://source.tanstack.com/%40acme/app/pull/5", Some(5)),
+            ("https://source.tanstack.com/@acme/app/pull/05", None),
+            ("https://source.tanstack.com/@acme/app/issues/5", None),
+            ("https://source.tanstack.com/@acme/pull/5", None),
+            ("https://source.tanstack.com.example.com/a/b/pull/5", None),
+            ("git@source.tanstack.com:acme/app/pull/5", None),
+        ] {
+            let found = of_pull_url(given);
+            assert_eq!(found, of.map(|n| ("acme/app".to_owned(), n)), "{given}");
         }
         assert_eq!(public_repository("acme/app.Private"), "acme/app");
         assert_eq!(public_repository("acme/app"), "acme/app");

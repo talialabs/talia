@@ -457,6 +457,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
+        if self.of_a_tanstack(cwd, &repo, reference).await {
+            return self.tanstack_pull_request(cwd, &repo, reference).await;
+        }
         if self.of_an_azure(cwd, &repo, reference).await {
             return self.azure_pull_request(cwd, &repo, reference).await;
         }
@@ -492,6 +495,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if self.of_a_tanstack(cwd, &repo, reference).await {
+            return self.tanstack_check_out(cwd, &repo, reference).await;
+        }
         if self.of_an_azure(cwd, &repo, reference).await {
             return self.azure_check_out(cwd, &repo, reference).await;
         }
@@ -584,6 +590,9 @@ impl PullRequestCheckout for BranchLookup {
         {
             let found = self.glab.clone_urls(cwd, repository).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
+        }
+        if host.eq_ignore_ascii_case(crate::tanstack::HOST) && self.hosted.is_some() {
+            return self.tanstack_clone_urls(repository).await;
         }
         // Likewise for a repository on bitbucket.org, or one the checkout's
         // Bitbucket has.
