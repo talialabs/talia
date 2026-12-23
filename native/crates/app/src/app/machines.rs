@@ -848,6 +848,8 @@ impl Main {
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        // A recording that still runs ends here, so that its words come with the rest.
+        old.close_microphones();
         old.hear_closing();
         old.hear_behind();
         old.hear_pictures();
