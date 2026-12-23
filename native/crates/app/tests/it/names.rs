@@ -167,7 +167,7 @@ fn a_list_of_every_scene_has_rows_a_reader_can_count() {
             .filter(|node| matches!(node.role(), Role::List | Role::ListBox | Role::Menu));
         for list in lists {
             let mut within = list.children().to_vec();
-            let (mut rows, mut words, mut said) = (false, None, 0);
+            let (mut rows, mut words, mut said, mut status) = (false, None, 0, false);
             while let Some(id) = within.pop() {
                 let Some(node) = nodes.get(&id) else {
                     continue;
@@ -181,16 +181,16 @@ fn a_list_of_every_scene_has_rows_a_reader_can_count() {
                         | Role::MenuItemRadio
                         | Role::MenuListOption
                 );
+                status |= node.role() == Role::Status;
                 let here = node.label().or_else(|| node.value());
                 said += u32::from(here.is_some());
                 words = words.or(here);
                 within.extend_from_slice(node.children());
             }
-            // One line alone says that there is nothing, as does the model picker of a provider
-            // that is not ready; the lines of a diff are the kit's.
+            // One line alone says that there is nothing, or a status without any row, as in the model
+            // picker of a provider that is not ready; the lines of a diff are the kit's.
             let lines = list.label() == Some("Diff");
-            let note =
-                said == 1 || words.is_some_and(|words| words.ends_with("to use its models."));
+            let note = said == 1 || status;
             if let Some(words) = words.filter(|_| !rows && !lines && !note) {
                 let key = format!("{:?} {:?} with {words:?}", list.role(), list.label());
                 faults.entry(key).or_insert(*name);

@@ -449,7 +449,9 @@ fn a_subagent_on_a_linked_machine_has_its_rows_and_opens_there() {
     let other = "subagent-open:remote:env-tide:tide-thread";
     runtime.click(other);
     runtime.frame(FRAME);
+    // It is read in a tab beside the thread, which stays.
     assert_eq!(open_thread(&runtime), Some("t1"));
+    press(&mut runtime, "Back to subagents");
     runtime.click(paired);
     runtime.frame(FRAME);
     assert_eq!(open_thread(&runtime), Some("reef-thread"));

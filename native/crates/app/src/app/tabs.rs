@@ -620,6 +620,10 @@ impl Main {
                         Some(row) => row.title.clone(),
                         None => held.surface.title(),
                     },
+                    Surface::Linked {
+                        machine, thread, ..
+                    } => (self.linked(machine, thread))
+                        .map_or_else(|| held.surface.title(), |read| read.title()),
                     other => other.title(),
                 }
                 .into(),

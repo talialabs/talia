@@ -764,6 +764,8 @@ impl App {
         self.removed_here(environment_id);
         self.start_here();
         self.sync_forwards();
+        // A redemption sent from there is not waited for any more.
+        self.credit_bind();
         for notice in lost {
             match &mut self.screen {
                 Screen::Main(main) => {
@@ -869,6 +871,7 @@ impl Main {
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
         self.many.take_over(old.many);
+        self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);
