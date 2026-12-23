@@ -34,9 +34,16 @@ pub struct State {
     waker: Option<Waker>,
     settings: Settings,
     /// Asked for the settings page: the question's number, and its answer.
-    catalog: Option<(u64, Provider, Option<Result<Catalog, String>>)>,
+    catalog: Option<Question>,
     reading: Option<Reading>,
     next: u64,
+}
+
+/// What the settings page asked a provider.
+struct Question {
+    number: u64,
+    provider: Provider,
+    answer: Option<Result<Catalog, String>>,
 }
 
 struct Reading {
@@ -159,9 +166,9 @@ impl Main {
     /// What the chosen provider offers, once it has said.
     #[must_use]
     pub fn read_aloud_catalog(&self) -> Option<&Result<Catalog, String>> {
-        let (_, provider, answer) = self.read_aloud.catalog.as_ref()?;
-        (*provider == self.read_aloud.settings.provider)
-            .then_some(answer.as_ref())
+        let asked = self.read_aloud.catalog.as_ref()?;
+        (asked.provider == self.read_aloud.settings.provider)
+            .then_some(asked.answer.as_ref())
             .flatten()
     }
 
@@ -193,7 +200,11 @@ impl Main {
             return;
         }
         let number = self.read_aloud.number();
-        self.read_aloud.catalog = Some((number, provider, None));
+        self.read_aloud.catalog = Some(Question {
+            number,
+            provider,
+            answer: None,
+        });
         self.act(Action::ReadAloud(Ask::Catalog { number, provider }));
     }
 
@@ -371,10 +382,10 @@ impl Main {
     pub(super) fn read_aloud_heard(&mut self, number: u64, heard: Heard) {
         match heard {
             Heard::Catalog(answer) => {
-                if let Some((asked, _, kept)) = &mut self.read_aloud.catalog
-                    && *asked == number
+                if let Some(asked) = &mut self.read_aloud.catalog
+                    && asked.number == number
                 {
-                    *kept = Some(answer);
+                    asked.answer = Some(answer);
                 }
             }
             Heard::Recording(answer) => {
