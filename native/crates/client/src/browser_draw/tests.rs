@@ -22,6 +22,7 @@ fn a_drawing_is_said_as_the_web_app_says_an_annotation() {
             comment: text("comment").expect("a comment"),
             regions: count("regions"),
             strokes: count("strokes"),
+            element: None,
         };
         let made = record(&annotation);
         assert_eq!(made, case["record"], "{}", case["comment"]);
@@ -38,6 +39,7 @@ fn the_pictures_record_is_named_once_the_server_has_it() {
         comment: "Higher".into(),
         regions: 1,
         strokes: 0,
+        element: None,
     });
     let mut taken = json!({"version": 1, "records": [drawing]});
     let picture = Picture::new(&picture_name("a1"), vec![0x89, b'P', b'N', b'G']).expect("a png");
