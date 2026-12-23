@@ -311,18 +311,20 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 pages_view::beside_width(wide),
             )),
     });
-    let beside = pull.or_else(|| main.issues.selected().and_then(|id| {
-        let opened = main.issues.opened(id)?;
-        let detail = opened.detail.as_ref().map(|detail| &detail.entry);
-        let entry = detail.or(opened.seed.as_ref());
-        Some(Beside {
-            key: "issues-beside",
-            title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
-            close: ("issue-close", "Back to issues", "Close issue"),
-            on_close: Main::close_issue,
-            shown: issue(app, main, dark, id, false),
+    let beside = pull.or_else(|| {
+        main.issues.selected().and_then(|id| {
+            let opened = main.issues.opened(id)?;
+            let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+            let entry = detail.or(opened.seed.as_ref());
+            Some(Beside {
+                key: "issues-beside",
+                title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
+                close: ("issue-close", "Back to issues", "Close issue"),
+                on_close: Main::close_issue,
+                shown: issue(app, main, dark, id, false),
+            })
         })
-    }));
+    });
     let mut page = pages_view::with_beside(
         app,
         main,
@@ -2046,7 +2048,7 @@ fn pulls(look: &Look, main: &Main, opened: &Opened, detail: &Detail) -> Option<E
             .items_center()
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| match &here {
-                Some(pull) => act(app, |main| main.show_pull_page(pull.clone())),
+                Some(pull) => act(app, |main| main.show_pull_of_page(pull.clone())),
                 None if tx.open_url(&url).is_ok() => {}
                 None => act(app, |main| {
                     main.notify(Notice::error("Unable to open link").text(url.clone()));

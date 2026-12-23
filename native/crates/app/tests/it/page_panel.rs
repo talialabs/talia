@@ -11,7 +11,9 @@ use crate::{scene, settle};
 /// What the tabs say, from the left; the shown one with a star.
 fn tabs(runtime: &Runtime<App>) -> Vec<String> {
     let elements = runtime.elements();
-    let shown = elements.iter().find(|one| one.key.as_deref() == Some("panel-shown"));
+    let shown = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("panel-shown"));
     let tabs = elements.iter().filter(|one| one.role == "tab");
     let tabs = tabs.filter(|one| one.path.contains("panel-tabs"));
     tabs.filter_map(|one| {

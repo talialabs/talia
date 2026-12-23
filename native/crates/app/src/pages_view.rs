@@ -124,11 +124,12 @@ pub fn with_beside(
         Some(one) if narrow => {
             let (key, back, _) = one.close;
             let on_close = one.on_close;
-            let back = tool(look, key, &icons::CHEVRON_LEFT, back).on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    on_close(main);
-                }
-            });
+            let back =
+                tool(look, key, &icons::CHEVRON_LEFT, back).on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        on_close(main);
+                    }
+                });
             let bar = row()
                 .h(40.0)
                 .px(8.0)

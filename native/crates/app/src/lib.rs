@@ -825,7 +825,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let expanded = if inline { details } else { floating.is_some() };
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
-    pages_view::panel_menu(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
     folders_view::menus(app, main, dark, &mut menus);
     // The menus of the pages, whose presses are of the pane each belongs to.
@@ -833,6 +832,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pages_view::panel_menu(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

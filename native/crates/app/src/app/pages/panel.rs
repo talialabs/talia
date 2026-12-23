@@ -111,7 +111,22 @@ impl Main {
         }
     }
 
-    /// The pull request that something on the issues page names, beside its list.
+    /// A pull request that something on a page names: it opens beside the list of issues from the
+    /// issues page, as the web app gives that page's links its own panel, else on the page of pull
+    /// requests.
+    pub fn show_pull_of_page(&mut self, one: Pull) {
+        if self.page() != Some(Page::Issues) {
+            return self.show_pull_page(one);
+        }
+        self.open_pull_in_panel(Chosen {
+            project: one.project,
+            host: one.host.unwrap_or_default(),
+            repository: one.repository,
+            number: one.number,
+        });
+    }
+
+    /// Puts a pull request beside the list of issues.
     pub fn open_pull_in_panel(&mut self, one: Chosen) {
         self.show_in_panel(Page::Issues, Item::Pull(one));
     }

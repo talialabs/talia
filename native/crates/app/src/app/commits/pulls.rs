@@ -1,7 +1,7 @@
 //! The pages of the pull requests open in the panel: what was read, and merging.
 
-use crate::app::pulls::Chosen;
 use crate::app::notices::Notice;
+use crate::app::pulls::Chosen;
 use std::collections::HashMap;
 use std::time::Duration;
 

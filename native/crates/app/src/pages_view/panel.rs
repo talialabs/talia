@@ -70,7 +70,15 @@ pub(super) fn tabs(
             Some((key, _, words)) if is_shown => (key.to_owned(), words.to_owned()),
             _ => (format!("panel-close:{id}"), format!("Close {words}")),
         };
-        let drawn = tab(look, main, page, item, &words, is_shown, (cross_key, cross_words));
+        let drawn = tab(
+            look,
+            main,
+            page,
+            item,
+            &words,
+            is_shown,
+            (cross_key, cross_words),
+        );
         dragged(drawn, page, at, id)
     });
     row()
@@ -197,7 +205,8 @@ pub(crate) fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     let tabs = main.panel_tabs(open.page);
     let found = tabs.iter().position(|one| one.id() == open.id);
-    let Some(at) = found.filter(|_| main.shows_page(open.page)) else {
+    // One pane of this server shows the page: the menu is drawn once, as that one's.
+    let Some(at) = found.filter(|_| main.tab_page() == Some(open.page)) else {
         return;
     };
     let page = open.page;
@@ -225,12 +234,22 @@ pub(crate) fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .item(entry("close", "Close", true, |main, page, id, _| {
             main.close_panel_tab_of(page, id);
         }))
-        .item(entry("others", "Close others", tabs.len() > 1, |main, page, id, _| {
-            main.close_other_panel_tabs(page, id);
-        }))
-        .item(entry("right", "Close to the right", at + 1 < tabs.len(), |main, page, _, at| {
-            main.close_panel_tabs(page, |index, _| index > at);
-        }))
+        .item(entry(
+            "others",
+            "Close others",
+            tabs.len() > 1,
+            |main, page, id, _| {
+                main.close_other_panel_tabs(page, id);
+            },
+        ))
+        .item(entry(
+            "right",
+            "Close to the right",
+            at + 1 < tabs.len(),
+            |main, page, _, at| {
+                main.close_panel_tabs(page, |index, _| index > at);
+            },
+        ))
         .item(entry("all", "Close all", true, |main, page, _, _| {
             main.close_panel_tabs(page, |_, _| true);
         }))
