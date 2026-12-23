@@ -1,16 +1,18 @@
 //! Reading the transcripts (`usage/usageTranscriptReader.ts`). A file is read
 //! again only when it has changed.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use crate::antigravity;
 use crate::opencode;
-use crate::records::{Format, Names, Provider, Record};
+use crate::records::{Format, Names, Provider, Record, Speed};
+use crate::speeds::Turn;
 use crate::store::Known;
 
 pub(crate) struct Saved {
@@ -34,13 +36,16 @@ pub(crate) struct Library {
     pub sources: BTreeMap<(Provider, PathBuf), Known>,
     /// The start of the earliest window that all of a source was read for.
     pub covered: BTreeMap<String, i64>,
-    databases: opencode::Databases,
+    pub databases: opencode::Databases,
     pub conversations: antigravity::Databases,
     pub names: Names,
     /// Whether the earlier runs' files were read.
     pub loaded: bool,
     /// Whether there is something to save.
     pub changed: bool,
+    /// Counts the changes: an answer made before the last one is not given
+    /// again. Read without the library held.
+    pub generation: Arc<AtomicU64>,
 }
 
 /// What one folder of transcripts holds.
@@ -174,7 +179,89 @@ fn merged_within(records: Vec<Record>) -> Vec<Record> {
     kept
 }
 
+/// Keeps the speeds looked up for what a changed transcript still holds: the
+/// history that told them may be gone by now. Equal requests in order.
+fn keep_speeds(before: &Transcript, read: &mut Transcript) {
+    if read
+        .records
+        .iter()
+        .all(|record| record.unresolved.is_none())
+    {
+        return;
+    }
+    let same = |record: &Record| {
+        let totals = &record.totals;
+        format!(
+            "{}\0{}\0{}\0{}:{}:{}:{}:{}\0{}",
+            record.at,
+            record.model,
+            record.session,
+            totals.input,
+            totals.cached,
+            totals.created,
+            totals.output,
+            totals.reasoning,
+            record.key.as_deref().unwrap_or_default(),
+        )
+    };
+    let mut told: HashMap<String, VecDeque<Option<Speed>>> = HashMap::new();
+    for record in &before.records {
+        let speed = record.unresolved.is_none().then_some(record.speed);
+        told.entry(same(record)).or_default().push_back(speed);
+    }
+    for record in &mut read.records {
+        let speed = told.get_mut(&same(record)).and_then(VecDeque::pop_front);
+        if let (Some(_), Some(Some(speed))) = (&record.unresolved, speed) {
+            record.speed = speed;
+            record.unresolved = None;
+        }
+    }
+}
+
 impl Library {
+    /// What was read is not what it was.
+    pub(crate) fn touch(&mut self) {
+        self.changed = true;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Gives Codex's requests the speeds their turns were found to have, and
+    /// says which transcripts took the place of which.
+    pub(crate) fn resolve(
+        &mut self,
+        speeds: &HashMap<Turn, Speed>,
+    ) -> Vec<(Arc<Transcript>, Arc<Transcript>)> {
+        let mut replaced = Vec::new();
+        let told = |record: &Record| Turn::of(record).and_then(|turn| speeds.get(&turn).copied());
+        let files = self.files.iter_mut();
+        for (_, saved) in files.filter(|((provider, _), _)| *provider == Provider::Codex) {
+            if !saved
+                .read
+                .records
+                .iter()
+                .any(|record| told(record).is_some())
+            {
+                continue;
+            }
+            let mut records = saved.read.records.clone();
+            for record in &mut records {
+                if let Some(speed) = told(record) {
+                    record.speed = speed;
+                    record.unresolved = None;
+                }
+            }
+            let read = Arc::new(Transcript {
+                records,
+                malformed: saved.read.malformed.clone(),
+            });
+            replaced.push((std::mem::replace(&mut saved.read, Arc::clone(&read)), read));
+        }
+        if !replaced.is_empty() {
+            self.touch();
+        }
+        replaced
+    }
+
     /// Antigravity's conversation folders, read together. Blocks.
     pub(crate) fn conversations(
         &mut self,
@@ -258,7 +345,10 @@ impl Library {
                 continue;
             }
             match read(&key.1, provider, &mut self.names) {
-                Ok(transcript) => {
+                Ok(mut transcript) => {
+                    if let Some(saved) = self.files.get(&key) {
+                        keep_speeds(&saved.read, &mut transcript);
+                    }
                     let transcript = Arc::new(transcript);
                     found.files.push(Arc::clone(&transcript));
                     let saved = Saved {
@@ -268,7 +358,7 @@ impl Library {
                     };
                     archived.extend(original(&key.1));
                     self.files.insert(key, saved);
-                    self.changed = true;
+                    self.touch();
                 }
                 // What was read of it before was used all the same.
                 Err(_) => {
@@ -284,7 +374,7 @@ impl Library {
         // which would else count a second time as a deleted transcript.
         for path in archived {
             if !listed.contains(&path) && self.files.remove(&(provider, path)).is_some() {
-                self.changed = true;
+                self.touch();
             }
         }
         for root in roots {
@@ -328,7 +418,7 @@ impl Library {
         if self.files.len() == before {
             return;
         }
-        self.changed = true;
+        self.touch();
         for since in self.covered.values_mut() {
             *since = (*since).max(cutoff);
         }

@@ -188,7 +188,9 @@ async fn every_tool_is_as_closed_to_a_link_as_upstreams() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    let every: BTreeSet<&str> = DEFINITIONS.iter().map(|it| it.name.as_str()).collect();
+    // The widget tools are behind a flag; `widgets.rs` asks them as links.
+    let every = DEFINITIONS.iter().map(|it| it.name.as_str());
+    let every: BTreeSet<&str> = every.filter(|it| !it.starts_with("t3_widget_")).collect();
     assert_eq!(called, every);
     assert!(refused > 70, "only {refused} refusals were compared");
     // Those the server does not have yet are compared once they are built.

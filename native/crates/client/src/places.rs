@@ -4,6 +4,7 @@
 pub mod files;
 pub mod link;
 pub mod projects;
+pub mod removal;
 mod search;
 pub mod trigger;
 

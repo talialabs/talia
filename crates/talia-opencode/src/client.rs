@@ -80,7 +80,7 @@ pub struct ClientError {
 }
 
 impl ClientError {
-    fn without_answer(message: &str) -> Self {
+    pub(crate) fn without_answer(message: &str) -> Self {
         Self {
             message: message.to_owned(),
             status: None,

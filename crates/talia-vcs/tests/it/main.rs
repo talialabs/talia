@@ -9,6 +9,7 @@ mod guard;
 mod handoff;
 mod losses;
 mod neighbours;
+mod repositories;
 mod rescan;
 mod restore;
 mod scan;

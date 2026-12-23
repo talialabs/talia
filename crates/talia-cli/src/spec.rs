@@ -221,6 +221,9 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
     format!("\n\n  Did you mean this?\n{}", near.concat().trim_end())
 }
 
+/// The flags that may be given more than once. Upstream takes each other once.
+const REPEATED: &[&str] = &["scope", "option", "track"];
+
 /// Effect's words for booleans.
 fn boolean(value: &str) -> Option<&'static str> {
     match value {
@@ -389,6 +392,15 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
         }
     }
     let spec = path.last().copied().unwrap_or(root);
+    for flag in spec.flags {
+        let given = line.all(flag.name).count();
+        if given > 1 && !REPEATED.contains(&flag.name) {
+            errors.push(format!(
+                "Invalid value for flag --{}: \"{given} occurrences\". Expected: at most 1 value",
+                flag.name
+            ));
+        }
+    }
     let text = help(program, &path);
     if wants_help {
         return Read::Help(text);
@@ -468,6 +480,21 @@ mod tests {
             };
             assert_eq!(line.switch("json"), json, "{words}");
             assert_eq!(line.argument(0), "a", "{words}");
+        }
+    }
+
+    #[test]
+    fn a_flag_is_taken_once_as_upstream_takes_it() {
+        for (words, flag) in [
+            ("show a --messages 5 --messages 30", "messages"),
+            ("show a --json --no-json", "json"),
+        ] {
+            assert_eq!(
+                error(words),
+                format!(
+                    "Invalid value for flag --{flag}: \"2 occurrences\". Expected: at most 1 value"
+                )
+            );
         }
     }
 
