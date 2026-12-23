@@ -2,6 +2,7 @@
 //! of them and its changes, asked of `glab` (`GitLabPullRequestProvider`).
 //! Its conversation is in `gitlab_talk`, what is done to it in `gitlab_act`.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use futures_util::future::{join, join_all, join4};
@@ -11,14 +12,16 @@ use crate::answers::About;
 use crate::detail::ref_key;
 use crate::diff::quoted;
 use crate::gitlab::{Glab, GlabError, encoded};
-use crate::gitlab_act::{Call, LABELS_QUERY, capabilities, failed};
-use crate::list::{Listing, Repository, author_filter};
+use crate::gitlab_act::{ACTIONS, Call, LABELS_QUERY, capabilities, failed};
+use crate::list::{Cursor, Listing, Repository, author_filter, cursor_at, parse_cursor};
 use crate::summary::{ReadFailure, Reason};
 
 /// GitLab's largest page.
 const PAGE: usize = 100;
 /// The files of one page of changes; larger ones fail on older GitLabs.
 const DIFF_PAGE: usize = 30;
+/// How often a list that filters thin out is read on.
+const FILTERED_READS: usize = 5;
 const TTL_MS: i64 = 30_000;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
 const SETTINGS_TTL_MS: i64 = 15 * 60_000;
@@ -34,13 +37,21 @@ const STATES_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
     }
   }
 }";
-const STATS_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
+pub(crate) const STATS_QUERY: &str = "query($fullPath: ID!, $iids: [String!]) {
   project(fullPath: $fullPath) {
     mergeRequests(iids: $iids, first: 100) {
       nodes { iid diffStatsSummary { additions deletions } }
     }
   }
 }";
+
+/// One slice of a project's list.
+struct Slice {
+    rows: Vec<Value>,
+    more: bool,
+    next: Option<String>,
+}
+
 /// What the projects on another forge add to the list.
 #[derive(Default)]
 pub(crate) struct Listed {
@@ -192,7 +203,13 @@ pub(crate) fn colored_labels(raw: &Value, named: &Value) -> Vec<Value> {
 }
 
 /// The query string of the list (`listPage`).
-fn listed_path(repository: &Repository, input: &Value, viewer: &str, size: usize) -> String {
+fn listed_path(
+    repository: &Repository,
+    input: &Value,
+    viewer: &str,
+    size: usize,
+    page: usize,
+) -> String {
     let mut params: Vec<(&str, String)> = Vec::new();
     let wanted = input["state"].as_str().unwrap_or("open");
     let wanted = if wanted == "open" { "opened" } else { wanted };
@@ -250,7 +267,7 @@ fn listed_path(repository: &Repository, input: &Value, viewer: &str, size: usize
     params.push(("sort", "desc".to_owned()));
     params.push(("with_labels_details", "true".to_owned()));
     params.push(("per_page", size.to_string()));
-    params.push(("page", "1".to_owned()));
+    params.push(("page", page.to_string()));
     let mut path = format!("projects/{}/merge_requests", encoded(&repository.name));
     for (at, (name, value)) in params.iter().enumerate() {
         let joint = if at == 0 { '?' } else { '&' };
@@ -390,7 +407,7 @@ pub(crate) fn patch(files: &[Value]) -> (String, bool) {
 }
 
 impl Listing {
-    async fn gitlab_viewer(
+    pub(crate) async fn gitlab_viewer(
         &self,
         glab: &Glab,
         repository: &Repository,
@@ -405,7 +422,102 @@ impl Listing {
         Ok(login.to_owned())
     }
 
-    /// One project's merge requests, and whether there are more.
+    /// One project's merge requests from `cursor` on (`listPage`). Pages are
+    /// counted from the newest: GitLab's filter by time can repeat a page of
+    /// equal times for ever.
+    async fn gitlab_slice(
+        &self,
+        glab: &Glab,
+        repository: &Repository,
+        viewer: &str,
+        input: &Value,
+        limit: usize,
+        cursor: Option<&Cursor>,
+    ) -> Result<Slice, GlabError> {
+        let delivered = cursor.map_or(0, |c| usize::try_from(c.delivered).unwrap_or(usize::MAX));
+        let size = (limit + 1).min(PAGE);
+        let first = delivered / size + 1;
+        // The pages of a list with nothing but unreadable rows end here.
+        let last = delivered.saturating_add(limit) / size + 1;
+        let mut rows: Vec<Value> = Vec::new();
+        let (mut advance, mut more) = (0, false);
+        for page in first.. {
+            let path = listed_path(repository, input, viewer, size, page);
+            let listed = glab.api(&repository.root, &repository.host, &path).await?;
+            let listed = listed.as_array().ok_or(GlabError::Unreadable)?;
+            let skip = if page == first { delivered % size } else { 0 };
+            let observed = self.clock.now_millis();
+            let mut found = listed
+                .iter()
+                .enumerate()
+                .skip(skip)
+                .filter_map(|(at, raw)| Some((at, entry(repository, raw, viewer, observed)?)));
+            let mut at_last = None;
+            while rows.len() < limit {
+                let Some((at, row)) = found.next() else {
+                    break;
+                };
+                rows.push(row);
+                at_last = Some(at);
+            }
+            if let Some(at) = at_last.filter(|_| rows.len() >= limit) {
+                advance += at + 1 - skip;
+                more = at + 1 < listed.len() || listed.len() == size;
+                break;
+            }
+            advance += listed.len().saturating_sub(skip);
+            if listed.len() < size {
+                break;
+            }
+            if page >= last {
+                more = true;
+                break;
+            }
+        }
+        let fetched: Vec<(u64, String)> = rows
+            .iter()
+            .filter_map(|row| {
+                let at = row["updatedAt"].as_str()?;
+                Some((row["number"].as_u64()?, at.to_owned()))
+            })
+            .collect();
+        let next = fetched
+            .iter()
+            .map(|(_, at)| at.as_str())
+            .min()
+            .filter(|_| more)
+            .map(|oldest| {
+                let fetched: Vec<(u64, &str)> =
+                    fetched.iter().map(|(n, at)| (*n, at.as_str())).collect();
+                cursor_at(cursor, oldest, &fetched, advance)
+            });
+        // What was sent at the cursor's instant comes again.
+        rows.retain(|row| {
+            cursor.is_none_or(|cursor| {
+                row["updatedAt"] != cursor.updated_before.as_str()
+                    || !row["number"]
+                        .as_u64()
+                        .is_some_and(|number| cursor.seen_at.contains(&number))
+            })
+        });
+        let numbers: Vec<u64> = rows
+            .iter()
+            .filter_map(|row| row["number"].as_u64())
+            .collect();
+        if !numbers.is_empty() {
+            self.add_standing(glab, repository, &numbers, &mut rows, false)
+                .await;
+        }
+        let filters = &input["filters"];
+        rows.retain(|row| labelled(row, &filters["labels"]));
+        if let Some(review @ ("changes-requested" | "review-required")) = filters["review"].as_str()
+        {
+            rows.retain(|row| row["reviewDecision"] == review);
+        }
+        Ok(Slice { rows, more, next })
+    }
+
+    /// Reads a project until it has a page of rows that pass the filters.
     async fn gitlab_rows(
         &self,
         glab: &Glab,
@@ -413,34 +525,29 @@ impl Listing {
         viewer: &str,
         input: &Value,
         limit: usize,
-    ) -> Result<(Vec<Value>, bool), GlabError> {
-        let size = (limit + 1).min(PAGE);
-        let path = listed_path(repository, input, viewer, size);
-        let listed = glab.api(&repository.root, &repository.host, &path).await?;
-        let listed = listed.as_array().ok_or(GlabError::Unreadable)?;
-        let observed = self.clock.now_millis();
-        let rows = listed
-            .iter()
-            .filter_map(|raw| entry(repository, raw, viewer, observed));
-        let mut rows: Vec<Value> = rows.collect();
-        let more = rows.len() > limit || listed.len() >= size;
-        rows.truncate(limit);
-        if rows.is_empty() {
-            return Ok((rows, more));
+        cursor: Option<&Cursor>,
+    ) -> Result<Slice, GlabError> {
+        let mut read = self
+            .gitlab_slice(glab, repository, viewer, input, limit, cursor)
+            .await?;
+        let mut reads = 1;
+        while !input["filters"].is_null() && read.rows.len() < limit && reads < FILTERED_READS {
+            let Some(at) = read.next.as_deref().and_then(parse_cursor) else {
+                break;
+            };
+            // A slice that failed keeps the cursor before it.
+            let Ok(next) = self
+                .gitlab_slice(glab, repository, viewer, input, limit, Some(&at))
+                .await
+            else {
+                break;
+            };
+            let mut rows = std::mem::take(&mut read.rows);
+            rows.extend(next.rows);
+            read = Slice { rows, ..next };
+            reads += 1;
         }
-        let numbers: Vec<u64> = rows
-            .iter()
-            .filter_map(|row| row["number"].as_u64())
-            .collect();
-        self.add_standing(glab, repository, &numbers, &mut rows, false)
-            .await;
-        let filters = &input["filters"];
-        rows.retain(|row| labelled(row, &filters["labels"]));
-        if let Some(review @ ("changes-requested" | "review-required")) = filters["review"].as_str()
-        {
-            rows.retain(|row| row["reviewDecision"] == review);
-        }
-        Ok((rows, more))
+        Ok(read)
     }
 
     /// Adds what the reviewers and the pipelines say to rows with these
@@ -540,14 +647,15 @@ impl Listing {
         Ok(row)
     }
 
-    /// The GitLab projects' part of `pullRequests.list`. A list is not carried
-    /// on: the first page is all of a project's.
+    /// The GitLab projects' part of `pullRequests.list`. `cursors` are those of
+    /// a list that is carried on, which reads only what they name.
     pub(crate) async fn gitlab_list(
         &self,
         glab: &Glab,
         repositories: &[Repository],
         input: &Value,
         limit: usize,
+        cursors: Option<&HashMap<String, Cursor>>,
     ) -> Listed {
         let mut listed = Listed::default();
         let mut hosts: Vec<&Repository> = Vec::new();
@@ -573,28 +681,46 @@ impl Listing {
                 "host": one.host,
                 "kind": "gitlab",
                 "searchesOnHost": true,
-                "actions": [],
+                "actions": ACTIONS,
                 "projectCount": on_host.clone().count(),
                 "configured": viewer.is_ok(),
                 "detail": detail,
             }));
-            for repository in on_host {
+            let selected =
+                on_host.filter(|r| cursors.is_none_or(|cursors| cursors.contains_key(&r.key())));
+            for repository in selected {
                 match viewer {
                     Ok(login) => readable.push((repository, login)),
-                    Err(_) => listed.errors.push(unread(repository)),
+                    Err(_) => {
+                        listed.errors.push(unread(repository));
+                        if let Some(given) = input["cursors"].get(repository.key()) {
+                            listed.next.insert(repository.key(), given.clone());
+                        }
+                    }
                 }
             }
         }
-        let reads = readable
-            .iter()
-            .map(|(repository, viewer)| self.gitlab_rows(glab, repository, viewer, input, limit));
-        for ((repository, _), rows) in readable.iter().zip(join_all(reads).await) {
-            match rows {
-                Ok((rows, more)) => {
-                    listed.truncated |= more;
-                    listed.entries.extend(rows);
+        let reads = readable.iter().map(|(repository, viewer)| {
+            let cursor = cursors.and_then(|cursors| cursors.get(&repository.key()));
+            self.gitlab_rows(glab, repository, viewer, input, limit, cursor)
+        });
+        for ((repository, _), read) in readable.iter().zip(join_all(reads).await) {
+            match read {
+                Ok(read) => {
+                    listed.truncated |= read.more;
+                    listed.entries.extend(read.rows);
+                    if let Some(next) = read.next {
+                        listed.next.insert(repository.key(), json!(next));
+                    }
                 }
-                Err(_) => listed.errors.push(unread(repository)),
+                Err(_) => {
+                    listed.errors.push(unread(repository));
+                    // The same slice is tried again with the next load.
+                    if let Some(given) = input["cursors"].get(repository.key()) {
+                        listed.next.insert(repository.key(), given.clone());
+                        listed.truncated = true;
+                    }
+                }
             }
         }
         listed

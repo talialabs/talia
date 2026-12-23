@@ -1,7 +1,7 @@
 # talia-pull-requests
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
-GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
+GitLab there are a checkout's merge requests and pages that read and act; on Forgejo and Gitea a
 checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
 nothing is written.
 
@@ -54,10 +54,22 @@ nothing is written.
   is opened as a thread (its head is `refs/merge-requests/<n>/head`), a gitlab.com one from a
   checkout on another forge too. `GITLAB_TOKEN` is withheld when the checkout, the call or a
   pasted URL names another host or port.
-- The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
-  merge request, its conversation and its changes. Held against `record.sh gitlab`.
-  Another repository of a GitLab is read through any checkout on that host; with none on
-  gitlab.com the answer is that a project is missing.
+- The pull request pages of a GitLab project (`gitlab_page.rs`): the list (carried on past one
+  page), line counts, a merge request with what its reader may do, its conversation
+  (`gitlab_talk.rs`: threads, reactions, commits) and its changes. Held against
+  `record.sh gitlab` and `gitlab_act`. Another repository of a GitLab is read and acted on
+  through any checkout on that host; with none on gitlab.com the answer is that a project is
+  missing.
+- What is done on a GitLab merge request (`gitlab_act.rs`): comment, reply, resolve, react,
+  rewrite, review with line comments, merge and the other actions, labels and reviewers. Every
+  write reads the permissions afresh, sends its body over standard input and is sent once. An
+  id that goes into a path, and a repository `glab --repo` could read as an address, are
+  refused. A job's log and running it again are `gitlab_jobs.rs`: the job is the check's
+  `nativeId`, or its page's address on the project's own host.
+- Files ticked as viewed on GitLab and Forgejo (`viewed_kept.rs`): upstream's table
+  `pull_request_files_viewed`, under the host's login; a file is `dismissed` when the head's
+  blob (GitLab's GraphQL, Forgejo's `.diff`) is not the one that was ticked. Upstream holds
+  those blobs for a minute; they are asked again here.
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
@@ -235,9 +247,9 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
-- GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
-  pipeline jobs, review threads or reactions, list one page of each project without line
-  counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
+- GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`, and
+  a merge request has no checks here (they are being built apart), so no log is offered yet.
+  None of it has run against a GitLab: a script plays `glab`.
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
   of fifty; publishing to Forgejo is not built, nor is its pull request template read.
@@ -245,7 +257,7 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
 - Bitbucket is only read: the git menu opens no pull request, and there is no comment, review,
-  merge, decline or reviewer. Files are not ticked as viewed, there is no hover preview, line
+  merge, decline or reviewer. Files are not ticked as viewed (nor on Azure DevOps), there is no hover preview, line
   counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
   its pull requests is not tested. Never run against Bitbucket itself: a local server and a
   script for `ssh` play its part.

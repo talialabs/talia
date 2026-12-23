@@ -1,5 +1,6 @@
-//! Which files of a pull request its reader has ticked off, which GitHub
-//! keeps: `pullRequests.filesViewed` and `setFilesViewed`.
+//! Which files of a pull request its reader has ticked off:
+//! `pullRequests.filesViewed` and `setFilesViewed`. GitHub keeps them; for
+//! GitLab and Forgejo they are kept here (`viewed_kept`).
 
 use std::fmt::Write;
 
@@ -8,7 +9,8 @@ use serde_json::{Map, Value, json};
 use crate::act::{Refused, Target};
 use crate::answers::About;
 use crate::detail::{nodes, trimmed};
-use crate::list::{Listing, lock};
+use crate::list::{Listing, Repository, lock};
+use crate::viewed_kept::Forge;
 
 const HELD_MS: i64 = 15_000;
 const MAX_PAGES: usize = 5;
@@ -44,6 +46,17 @@ impl Listing {
     }
 
     pub async fn files_viewed(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((forge, repository)) = self.keeps_none(input).await {
+            let key = format!("{} kept", key(input));
+            if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
+                return Ok(held);
+            }
+            let about = About::of(&repository, input["number"].as_u64().unwrap_or_default());
+            let read = self.kept_viewed(forge, &repository, input).await;
+            let answer = read.map_err(|refused| refused.0)?;
+            self.hold_about(key, about, answer.clone());
+            return Ok(answer);
+        }
         let repository = self.addressed(input).await?;
         // The ticks are one account's.
         let key = format!("{} {}", key(input), repository.login);
@@ -61,6 +74,11 @@ impl Listing {
     }
 
     pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {
+        if let Some((forge, repository)) = self.keeps_none(input).await {
+            let done = self.keep_viewed(forge, &repository, input).await;
+            self.forget_viewed(Some(input));
+            return done.map_err(|refused| refused.0);
+        }
         let repository = self.addressed(input).await?;
         let done = match Target::new("setFilesViewed", repository, input) {
             Ok(target) => self.tick(&target, input).await,
@@ -68,8 +86,17 @@ impl Listing {
         };
         // Ticking a file says nothing about the pull request: only the ticks
         // are read again, also after a write that got part of the way.
-        self.release(&key(input));
+        self.forget_viewed(Some(input));
         done.map_err(|refused| refused.0)
+    }
+
+    /// The forge of a pull request whose host keeps no ticks.
+    async fn keeps_none(&self, input: &Value) -> Option<(Forge<'_>, Repository)> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return Some((Forge::GitLab(glab), repository));
+        }
+        let (gt, repository) = self.on_forgejo(input).await?;
+        Some((Forge::Forgejo(gt), repository))
     }
 
     async fn read_viewed(&self, target: &Target<'_>) -> Result<Value, Refused> {

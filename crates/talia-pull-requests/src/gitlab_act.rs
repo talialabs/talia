@@ -11,7 +11,7 @@ use crate::list::{Listing, Repository};
 use crate::merge_message::without_agent_credits;
 
 /// What GitLab can do, as `definition.changeRequestActions` lists it.
-const ACTIONS: [&str; 10] = [
+pub(crate) const ACTIONS: [&str; 10] = [
     "merge",
     "ready",
     "draft",
@@ -104,11 +104,7 @@ pub(crate) fn failed(error: GlabError, operation: &str) -> Refused {
             format!("GitLab CLI returned an unreadable {operation} response."),
         ),
         GlabError::NotFound | GlabError::Failed => {
-            let mut refused = Refused::say(operation, "GitLab CLI command failed.");
-            if error == GlabError::NotFound {
-                refused.0["reason"] = json!("not-found");
-            }
-            refused
+            Refused::say(operation, "GitLab CLI command failed.")
         }
     }
 }
@@ -233,7 +229,7 @@ impl Call<'_> {
     }
 
     /// The head and the two bases a line is placed against.
-    async fn diff_refs(&self) -> Result<[String; 3], Refused> {
+    pub(crate) async fn diff_refs(&self) -> Result<[String; 3], Refused> {
         let raw = self.get(&self.one("")).await?;
         let refs = &raw["diff_refs"];
         let sha = |name: &str| trimmed(&refs[name]).map(str::to_owned);
@@ -745,11 +741,18 @@ impl Call<'_> {
                 let name = talia_prims::js::encode_uri_component(label)
                     .map_err(|_| failed(GlabError::Failed, self.operation))?;
                 let path = self.project(&format!("labels/{name}?include_ancestor_groups=true"));
-                let found = match self.get(&path).await {
+                let (root, host) = (&self.repository.root, &self.repository.host);
+                let args = ["api", &path];
+                let asked = self.glab.command(root, host, &args, None);
+                let found = match asked.await {
                     // The lookup also matches a numeric id.
-                    Ok(found) => trimmed(&found["name"]) == Some(*label),
-                    Err(refused) if refused.0["reason"] == "not-found" => false,
-                    Err(refused) => return Err(refused),
+                    Ok(printed) => {
+                        let found: Value = serde_json::from_str(&printed)
+                            .map_err(|_| failed(GlabError::Unreadable, self.operation))?;
+                        trimmed(&found["name"]) == Some(*label)
+                    }
+                    Err(GlabError::NotFound) => false,
+                    Err(error) => return Err(failed(error, self.operation)),
                 };
                 if !found {
                     unknown.push(format!("\"{label}\""));
