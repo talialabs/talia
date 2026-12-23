@@ -274,6 +274,8 @@ fn a_draft_is_first_in_both_forms_of_the_list() {
         let mut runtime = scene("drafts");
         let main = runtime.state.main_mut().expect("main");
         main.keep_preference("sidebarWorkingShelfEnabled", json!(shelved));
+        // Not one that runs: its section would be open for it.
+        main.open_thread("t3");
         settle(&mut runtime);
         let order = main_of(&runtime).listed_order();
         let drafts: Vec<String> = { main_of(&runtime).listed_drafts().into_iter() }
