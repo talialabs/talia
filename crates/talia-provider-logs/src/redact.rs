@@ -10,7 +10,7 @@ use talia_prims::js;
 use crate::record::bound;
 
 pub(crate) const REMOVED: &str = "[REDACTED]";
-const HIDDEN: &str = "<redacted>";
+pub(crate) const HIDDEN: &str = "<redacted>";
 /// Where any value may be a secret, whatever its name: upstream's `env` and
 /// `http_headers`, and what the other agents' protocols call the same.
 const VARIABLES: &[&str] = &["env", "environment", "headers", "http_headers"];
@@ -137,8 +137,10 @@ fn found(value: &str, into: &mut Vec<String>) {
         matches!(scheme.as_str(), "bearer" | "basic" | "token").then(|| token.trim())
     });
     for value in [Some(value), token].into_iter().flatten() {
-        let plain =
-            value.chars().all(|one| one.is_ascii_digit()) || [REMOVED, HIDDEN].contains(&value);
+        // `TOKEN_TYPE=bearer` is none; without the word its token is not seen.
+        let plain = value.chars().all(|one| one.is_ascii_digit())
+            || [REMOVED, HIDDEN].contains(&value)
+            || value.eq_ignore_ascii_case("bearer");
         if value.len() >= SHORTEST && !plain {
             into.push(value.to_owned());
         }
@@ -181,6 +183,14 @@ fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
             for (index, item) in items.iter().enumerate() {
                 if let Some((secret, _)) = flagged(items, index) {
                     found(secret, into);
+                }
+                // `docker run -e API_KEY=…`, and what `docker inspect` lists.
+                if let Some((name, value)) = item.as_str().and_then(|it| it.split_once('='))
+                    && !name.starts_with('-')
+                    && !name.contains(|one: char| !one.is_ascii_alphanumeric() && one != '_')
+                    && secret_name(name)
+                {
+                    found(value, into);
                 }
                 walk(item, depth + 1, into);
             }
@@ -371,19 +381,27 @@ const SECRETS: &[(&str, &str)] = &[
         r#"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s"'\\<>]+@"#,
         "${1}<redacted>@",
     ),
-    // `SOME_API_KEY=…`, `password="…"`, `secret_access_key = …`.
+    // `SOME_API_KEY=…`, `password="…"`. A `_key` only as variables have it, or
+    // when it says what it opens: `foreign_key=…` is none.
     (
-        r#"(?i)([\w-]*(?:token|secret|password|passwd|passphrase|api_?key|api-key|_key|_pass|_pwd|_dsn|_pat|cookie|credential)[ \t]*=[ \t]*\\?["']?)[^\s"'\\&,;<=>][^\s"'\\&,;<]*"#,
+        r#"(?i)([\w-]*(?:token|secret|password|passwd|passphrase|api_?key|api-key|(?-i:_KEY)|(?:access|private|signing|encryption|master|account)_key|_pass|_pwd|_dsn|_pat|cookie|credential)=\\?["']?)[^\s"'\\&,;<=>][^\s"'\\&,;<]*"#,
         "${1}<redacted>",
     ),
-    // `password: …`, as YAML has it.
+    // `password: …` as YAML has it, `secret_access_key = …`. Unless it is in
+    // quotes, only what is no word: `password: string` and `reading the
+    // credentials: permission denied` stay.
     (
-        r#"(?i)((?:password|passwd|passphrase|secret|api_?key|api-key|_key|_pass|_pwd|credential)s?:[ \t]+["']?)[^\s"'\\<>{\[(|][^\s"'\\<,;]*"#,
+        r#"(?i)((?:token|password|passwd|passphrase|secret|api_?key|api-key|(?-i:_KEY)|(?:access|private|signing|encryption|master|account)_key|_pass|_pwd|_dsn|_pat|cookie|credential)s?(?::[ \t]+|[ \t]+=[ \t]*|=[ \t]+))(?:"[^\s"\\<>]+"?|'[^\s'\\<>]+'?|[a-z_-]*(?:[0-9]+[a-z_@#$%^&*+=~/-]|[@#$%^&*+~])[^\s"'\\<,;]*|[0-9]{6,}[^\s"'\\<,;]*|[a-z_-]{20,}[^\s"'\\<,;]*)"#,
+        "${1}<redacted>",
+    ),
+    // `mcp-server --token …`, in one string.
+    (
+        r#"(?i)(\s--?[\w-]*(?:token|secret|password|passwd|passphrase|api-?key)[ \t]+["']?)[^\s"'\\<>\[{(|-][^\s"'\\<>]{7,}"#,
         "${1}<redacted>",
     ),
     // `"apiKey":"…"`, also inside a string that holds JSON.
     (
-        r#"(?i)((?:token|secret|password|passwd|api_?key|api-key|cookie|credential|authorization)\\*"\s*:\s*\\*")[^"\\<]+"#,
+        r#"(?i)((?:token|secret|password|passwd|passphrase|api_?key|api-key|(?-i:_KEY)|(?:access|private|signing|encryption|master|account)_key|cookie|credential|authorization)\\*"\s*:\s*\\*")[^"\\<]+"#,
         "${1}<redacted>",
     ),
     // Headers.

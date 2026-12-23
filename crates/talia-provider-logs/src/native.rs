@@ -39,12 +39,13 @@ impl Sink {
         }
     }
 
-    /// Whether `heard` was kept for a store that is not there yet.
-    fn keep_early(&self, heard: impl FnOnce() -> Heard) -> bool {
+    /// Whether there is no store yet, and `keep` therefore ran on what is kept
+    /// for it.
+    fn keep_early(&self, keep: impl FnOnce(&mut Known)) -> bool {
         let mut early = self.early.lock().unwrap_or_else(PoisonError::into_inner);
         let early_still = self.slot.get().is_none();
         if early_still {
-            early.add(heard());
+            keep(&mut early);
         }
         early_still
     }
@@ -67,7 +68,7 @@ impl NativeSink for Sink {
     }
 
     fn hide(&self, settings: &Value) {
-        if !self.keep_early(|| Heard::given(settings))
+        if !self.keep_early(|known| known.add(Heard::given(settings)))
             && let Some(store) = self.store()
         {
             store.hide(settings);
@@ -91,7 +92,12 @@ impl SessionLog for Session {
                 self.sink.hide(&keys.into());
             }
         }
-        if self.sink.keep_early(|| Heard::record(&payload)) {
+        let learn = |known: &mut Known| {
+            known.add(Heard::record(&payload));
+            let answers = known.answered(&payload);
+            known.keep(answers);
+        };
+        if self.sink.keep_early(learn) {
             return;
         }
         let Some(store) = self.sink.store() else {

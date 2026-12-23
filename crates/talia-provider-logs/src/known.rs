@@ -20,6 +20,11 @@ const MAX_PER_RECORD: usize = 64;
 /// twice in a string. Each with how it looks in the record that is written out.
 type Forms = Vec<(String, String)>;
 
+/// Stands for a known value while the patterns run. It looks like one, so that
+/// a pattern takes what is around it too: the password in `user:password@`,
+/// when the user's name is known.
+pub(crate) const MARK: &str = "known0value0taken0out";
+
 fn escaped(text: &str) -> String {
     let quoted = talia_json::stringify(&Value::String(text.to_owned()));
     quoted[1..quoted.len() - 1].to_owned()
@@ -54,6 +59,8 @@ pub(crate) struct Heard {
     given: Vec<String>,
     learnt: Vec<String>,
     questions: Vec<String>,
+    /// Those that are marked as not secret: an id may come again.
+    open_questions: Vec<String>,
 }
 
 impl Heard {
@@ -69,43 +76,46 @@ impl Heard {
     pub(crate) fn record(record: &Value) -> Self {
         let mut learnt = secrets(record);
         learnt.retain(|secret| distinct(secret));
-        let mut questions = Vec::new();
-        secret_questions(record, &mut questions);
-        Self {
-            given: Vec::new(),
+        let mut heard = Self {
             learnt,
-            questions,
-        }
+            ..Self::default()
+        };
+        heard.marked_questions(record);
+        heard
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.given.is_empty() && self.learnt.is_empty() && self.questions.is_empty()
+        self.given.is_empty()
+            && self.learnt.is_empty()
+            && self.questions.is_empty()
+            && self.open_questions.is_empty()
     }
-}
 
-/// The ids of the questions that Codex marks `isSecret`.
-fn secret_questions(value: &Value, into: &mut Vec<String>) {
-    match value {
-        Value::Array(items) => items.iter().for_each(|item| secret_questions(item, into)),
-        Value::Object(map) => {
-            for (key, nested) in map {
-                if let Some(questions) = nested.as_array().filter(|_| key == "questions") {
-                    for (index, question) in questions.iter().enumerate() {
-                        if question["isSecret"] == true {
+    /// The ids of the questions that Codex marks `isSecret`, true or false.
+    fn marked_questions(&mut self, value: &Value) {
+        match value {
+            Value::Array(items) => items.iter().for_each(|item| self.marked_questions(item)),
+            Value::Object(map) => {
+                for (key, nested) in map {
+                    if let Some(questions) = nested.as_array().filter(|_| key == "questions") {
+                        for (index, question) in questions.iter().enumerate() {
+                            let into = match question["isSecret"].as_bool() {
+                                Some(true) => &mut self.questions,
+                                Some(false) => &mut self.open_questions,
+                                None => continue,
+                            };
                             match question["id"].as_str() {
-                                Some(id) => {
-                                    into.extend([id.to_owned(), id.trim().to_owned()]);
-                                }
+                                Some(id) => into.extend([id.to_owned(), id.trim().to_owned()]),
                                 // As the server names one that has no name.
                                 None => into.push(format!("question-{}", index + 1)),
                             }
                         }
                     }
+                    self.marked_questions(nested);
                 }
-                secret_questions(nested, into);
             }
+            _ => {}
         }
-        _ => {}
     }
 }
 
@@ -118,22 +128,25 @@ fn strings(value: &Value, into: &mut Vec<String>) {
     }
 }
 
-fn without(value: &Value, found: &[&str]) -> Value {
+fn without(value: &Value, found: &[&str], mark: &str) -> Value {
     match value {
         Value::String(text) => {
             let mut text = text.clone();
             for secret in found {
                 if text.contains(secret) {
-                    text = text.replace(secret, "<redacted>");
+                    text = text.replace(secret, mark);
                 }
             }
             text.into()
         }
-        Value::Array(items) => items.iter().map(|item| without(item, found)).collect(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| without(item, found, mark))
+            .collect(),
         Value::Object(map) => {
             let cleaned = map
                 .iter()
-                .map(|(key, nested)| (key.clone(), without(nested, found)));
+                .map(|(key, nested)| (key.clone(), without(nested, found, mark)));
             Value::Object(cleaned.collect())
         }
         _ => value.clone(),
@@ -142,15 +155,21 @@ fn without(value: &Value, found: &[&str]) -> Value {
 
 impl Known {
     pub(crate) fn add(&mut self, heard: Heard) {
+        for question in heard.open_questions {
+            self.questions.remove(&question);
+        }
         self.questions.extend(heard.questions);
         for secret in heard.given {
             self.give(secret);
         }
-        let new: Vec<String> = heard
-            .learnt
+        self.learn(heard.learnt, MAX_PER_RECORD);
+    }
+
+    fn learn(&mut self, secrets: Vec<String>, most: usize) {
+        let new: Vec<String> = secrets
             .into_iter()
             .filter(|it| !self.given.contains_key(it) && !self.learnt.contains_key(it))
-            .take(MAX_PER_RECORD)
+            .take(most)
             .collect();
         for secret in new {
             let forms = forms(&secret);
@@ -173,10 +192,7 @@ impl Known {
         for secret in other.given.into_keys() {
             self.give(secret);
         }
-        self.add(Heard {
-            learnt: other.learnt.into_keys().collect(),
-            ..Heard::default()
-        });
+        self.learn(other.learnt.into_keys().collect(), MAX_LEARNT);
     }
 
     /// What answers a secret question in `record`.
@@ -231,8 +247,8 @@ impl Known {
         }
     }
 
-    /// `record` without what is known.
-    pub(crate) fn remove<'a>(&self, record: &'a Value) -> Cow<'a, Value> {
+    /// `record` with `mark` in the place of what is known.
+    pub(crate) fn remove<'a>(&self, record: &'a Value, mark: &str) -> Cow<'a, Value> {
         let written = talia_json::stringify(record);
         let mut found: Vec<&str> = self
             .given
@@ -247,6 +263,6 @@ impl Known {
         }
         // One that holds another goes first.
         found.sort_by_key(|secret| Reverse(secret.len()));
-        Cow::Owned(without(record, &found))
+        Cow::Owned(without(record, &found, mark))
     }
 }

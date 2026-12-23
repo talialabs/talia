@@ -116,6 +116,9 @@ fn more_shapes_are_cut_out_of_text() {
         "db:\n  password: abc123def\n".to_owned(),
         "client_secret: \"abc123def\"".to_owned(),
         "PROXY_PASS=abc123def".to_owned(),
+        "password: 'abc123def'".to_owned(),
+        "started mcp-server --token abc123def --port 80".to_owned(),
+        r#"Output: {"AWS_SECRET_ACCESS_KEY":"abc123def"}"#.to_owned(),
         pem,
         open,
         ["sk_", "live_", "abc123defghijklmnop"].concat(),
@@ -132,6 +135,16 @@ fn more_shapes_are_cut_out_of_text() {
         "PWD=/kept OLDPWD=/kept",
         "if token == other { keyboard: us }",
         "npm_config_registry=https://registry.local",
+        // What says why something failed, and code.
+        "failed to read credentials: permission denied",
+        "could not read the secret: No such file or directory",
+        "invalid password: must be longer",
+        "refused these credentials: 401 Unauthorized",
+        "type Login = { password: string }",
+        "const secret = await read(name)",
+        "foreign_key: users.id",
+        "idempotency_key=run-12 subject_key = 5",
+        "app --max-tokens 40960000 --token <TOKEN>",
     ] {
         assert_eq!(redactor.clean(line), line);
     }
@@ -279,4 +292,75 @@ async fn older_files_are_the_owners_alone_too() {
     logs.open(limits).await.close().await;
     let mode = fs::metadata(&older).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
+}
+
+/// A user's name is known and the password beside it is not: a pattern still
+/// has to take both.
+#[tokio::test]
+async fn a_known_value_does_not_hide_the_secret_beside_it() {
+    let logs = Logs::new();
+    let (sink, _) = attached(&logs).await;
+    sink.hide(&environment(&[
+        ("BASIC_AUTH_USER", "deployer"),
+        ("TOKEN_TYPE", "bearer"),
+    ]));
+    echo(&sink, "https://deployer:unknown2x@git.local/a");
+    echo(&sink, "authorization: bearer unknown2xghij1234567");
+    echo(&sink, "sent bearer unknown2xghij1234567 there");
+    echo(&sink, "deployer is known");
+    let content = written(&logs, &sink).await;
+    assert!(!content.contains("unknown2x"), "{content}");
+    assert!(!content.contains("deployer"), "{content}");
+    assert!(content.contains("<redacted> is known"), "{content}");
+}
+
+#[tokio::test]
+async fn a_variable_in_a_list_is_learnt() {
+    let logs = Logs::new();
+    let (sink, log) = attached(&logs).await;
+    let command = ["docker", "run", "-e", "API_KEY=listed-value-1", "image"];
+    log.sent("acp.json-rpc", &json!({ "command": command }));
+    echo(&sink, "said listed-value-1");
+    let content = written(&logs, &sink).await;
+    assert!(!content.contains("listed-value-1"), "{content}");
+}
+
+/// Before the store is open: many secrets, and an answer that is one.
+#[tokio::test]
+async fn all_that_was_named_before_the_store_is_there_is_kept() {
+    let logs = Logs::new();
+    let sink = Sink::default();
+    let log = NativeLog::new(sink.session("agent", "session-1", "one"));
+    for number in 0..200 {
+        let password = format!("early-value-{number}");
+        log.sent("acp.json-rpc", &json!({ "password": password }));
+    }
+    let question = json!({"questions": [{"id": "code", "isSecret": true}]});
+    log.received("acp.json-rpc", &question);
+    log.sent(
+        "acp.json-rpc",
+        &json!({"answers": {"code": "early-answer"}}),
+    );
+    sink.attach(logs.open(Limits::default()).await);
+    echo(&sink, "early-value-0 early-value-99 early-value-199");
+    echo(&sink, "early-answer");
+    let content = written(&logs, &sink).await;
+    assert!(!content.contains("early-"), "{content}");
+}
+
+/// The id of a question may come again for one that is not secret.
+#[tokio::test]
+async fn an_id_that_was_secret_once_is_not_for_ever() {
+    let logs = Logs::new();
+    let (sink, log) = attached(&logs).await;
+    let ask = |secret: bool| json!({"questions": [{"id": "where", "isSecret": secret}]});
+    let answer = |text: &str| json!({"answers": {"where": text}});
+    log.received("acp.json-rpc", &ask(true));
+    log.sent("acp.json-rpc", &answer("hidden-place"));
+    log.received("acp.json-rpc", &ask(false));
+    log.sent("acp.json-rpc", &answer("production"));
+    echo(&sink, "from hidden-place to production");
+    let content = written(&logs, &sink).await;
+    assert!(!content.contains("hidden-place"), "{content}");
+    assert_eq!(content.matches("production").count(), 2, "{content}");
 }

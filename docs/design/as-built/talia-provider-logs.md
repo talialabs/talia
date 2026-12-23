@@ -40,7 +40,13 @@ and ten older files each, 512 MB and 14 days in all.
 ## Missing
 
 - A secret that no name ever marked and that has no shape of one is written, as any other text.
-- One that an agent splits, encodes or cuts short is not recognised.
+- One that an agent splits, encodes (`\u0026` for `&` in text that is not all JSON) or cuts short is not recognised.
+- One that no record or setting made known, in the middle of a text, is cut at `&`, `;`, `,`, a quote or a `\`: of
+  `DB_PASSWORD=p&word` the `&word` is written. What a text names (a printed `.env`) is taken out there and not learnt.
+- After `password: ` a plain word stays, so that reasons and code can be read: a password of letters alone, shorter than
+  20 and without quotes, is written there.
+- The flag of a program takes a secret only when that does not begin with `-`.
+- Known values live in memory. After a restart those of old records and answers are not known until they are named again.
 - History imports, the probes of the provider list and Pi's runs that write a title or another text are not recorded.
 - A secret from a record that the rule above does not take (a short word, a passphrase with spaces) is taken out where
   it is named, and not where it is only repeated.

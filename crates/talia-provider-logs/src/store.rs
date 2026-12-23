@@ -17,9 +17,9 @@ use talia_prims::{Clock, DateTimeUtc};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::known::{Heard, Known};
+use crate::known::{Heard, Known, MARK};
 use crate::record::{self, MAX_RECORD, Stream};
-use crate::redact::{Redactor, redact};
+use crate::redact::{HIDDEN, Redactor, redact};
 use crate::retention::{self, Rules};
 use crate::sink::{Sink, create_folder};
 
@@ -232,8 +232,11 @@ impl Store {
             let known = self.known();
             let mut value = value.clone();
             known.remove_answers(&mut value);
-            let cleaned = self.shared.redactor.scrub(&redact(&known.remove(&value)));
-            talia_json::stringify(&known.remove(&cleaned))
+            let cleaned = self
+                .shared
+                .redactor
+                .scrub(&redact(&known.remove(&value, MARK)));
+            talia_json::stringify(&known.remove(&cleaned, HIDDEN)).replace(MARK, HIDDEN)
         };
         let mut payload = written(&record::bound(event));
         // Escaping can make a string longer than it was.
