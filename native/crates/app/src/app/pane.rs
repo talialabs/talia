@@ -86,6 +86,8 @@ pub struct Pane {
     pub navigate: navigate::State,
     /// Where the table of the file it shows is scrolled to.
     pub(super) table: file_tools::table::State,
+    /// The PDF it shows.
+    pub(super) doc: Option<pdf::Doc>,
     /// The browser tab it shows, or the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
@@ -154,6 +156,7 @@ impl Pane {
             writing: writing::State::default(),
             navigate: navigate::State::default(),
             table: file_tools::table::State::default(),
+            doc: None,
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),

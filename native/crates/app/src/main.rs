@@ -2,6 +2,11 @@
 //! without a server: see `docs/design/native.md`.
 
 fn main() -> std::process::ExitCode {
+    // The process that reads a PDF for the running app: only as the whole command line.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|first| first == "--pdf-worker") && args.next().is_none() {
+        return talia_native::pdf::worker::run();
+    }
     // A second start hands over to the running app before anything of a window is made.
     let start = match talia_native::app::outside::claim() {
         Ok(start) => start,
