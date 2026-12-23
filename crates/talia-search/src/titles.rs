@@ -3,17 +3,18 @@
 //! `searchThreads`, `searchOlderSettled` and `rankTitles`).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use talia_store::rusqlite::Connection;
 
 use crate::SearchError;
+use crate::kept::Older;
 use crate::messages::{self, MessageHit};
 use crate::palette::fold::fold_search_query;
 use crate::palette::thread::{Subject, ThreadQuery, rank, score};
 use crate::read::{Cancelled, Reader};
 use crate::subjects::{
-    Candidate, OlderSettled, latest_user_messages, older_settled_candidates, older_settled_ids,
-    title_candidates,
+    Candidate, OlderSettled, latest_user_messages, older_settled_ids, title_candidates,
 };
 
 /// An agent's search returns this many without a limit of its own, and looks at
@@ -26,7 +27,7 @@ const OLDER_SETTLED_TITLE_ROWS: usize = 15;
 /// The candidates that match, best first, as their positions.
 fn rank_titles(
     conn: &Connection,
-    candidates: &[Candidate],
+    candidates: &[Arc<Candidate>],
     normalized: &str,
     now: f64,
     picks: bool,
@@ -34,7 +35,14 @@ fn rank_titles(
 ) -> Result<Vec<usize>, SearchError> {
     let query = ThreadQuery::new(normalized);
     let matched = rank(candidates, |candidate, typos| {
-        score(&query, &candidate.subject, now, typos, picks)
+        score(
+            &query,
+            &candidate.subject,
+            candidate.fields(),
+            now,
+            typos,
+            picks,
+        )
     });
     let first: Vec<usize> = matched.into_iter().map(|(at, _)| at).collect();
     cancelled.check()?;
@@ -65,8 +73,8 @@ fn rank_titles(
         })
         .collect();
     cancelled.check()?;
-    Ok(rank(&subjects, |(_, subject), typos| {
-        score(&query, subject, now, typos, picks)
+    Ok(rank(&subjects, |(at, subject), typos| {
+        score(&query, subject, candidates[*at].fields(), now, typos, picks)
     })
     .into_iter()
     .map(|(position, _)| subjects[position].0)
@@ -127,8 +135,8 @@ pub(crate) async fn search_threads(
                 .map(|&at| candidates[at].thread_id.clone())
                 .collect();
             let all = candidates
-                .into_iter()
-                .map(|candidate| (candidate.thread_id, candidate.title))
+                .iter()
+                .map(|candidate| (candidate.thread_id.clone(), candidate.title.clone()))
                 .collect();
             Ok(Titles { hits, matched, all })
         })
@@ -179,16 +187,20 @@ pub(crate) struct OlderSearch {
 /// among the message matches.
 pub(crate) async fn older_settled(
     reader: &Reader,
+    kept: &Older,
     cancelled: &Cancelled,
     now: i64,
     search: OlderSearch,
 ) -> Result<Vec<String>, SearchError> {
     let token = cancelled.clone();
+    let kept = kept.clone();
+    // Taken before the snapshot: a write in between only reads again.
+    let version = reader.version();
     reader
         .read(cancelled, move |conn| {
             let normalized = fold_search_query(&search.query);
             let label = search.environment_label.as_deref();
-            let candidates = older_settled_candidates(conn, &search.older, label)?;
+            let candidates = kept.candidates(conn, version, &search.older, label)?;
             let ranked = rank_titles(conn, &candidates, &normalized, now as f64, true, &token)?;
             let mut ids: Vec<String> = ranked
                 .iter()

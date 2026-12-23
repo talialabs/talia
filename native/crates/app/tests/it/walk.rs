@@ -273,7 +273,7 @@ fn walk(
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 3] = [
+const EXPECTED: [(&str, &str); 4] = [
     (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
@@ -285,6 +285,11 @@ const EXPECTED: [(&str, &str); 3] = [
     (
         "button \"Delete now\" after button \"Delete now\"",
         "the question ignores a press for half a second, so that a double click does not answer it",
+    ),
+    (
+        "menuitem \"Snooze\"",
+        "its times stand beside it already in the scene of them, and a press leaves them open, as in \
+         the web app",
     ),
 ];
 

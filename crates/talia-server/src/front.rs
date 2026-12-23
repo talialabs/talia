@@ -194,7 +194,9 @@ async fn who_asks(
     if !asked.is_some_and(BodyDeadline::crowded) {
         return next.run(request).await;
     }
-    let (parts, body) = request.into_parts();
+    let (mut parts, body) = request.into_parts();
+    // The route asks again, and a bound token's proof counts once.
+    talia_auth::checked_twice(&mut parts.extensions);
     // It vouches for a good one. The route says what it has to say to another.
     let _ = sessions.authenticate(&parts).await;
     next.run(Request::from_parts(parts, body)).await

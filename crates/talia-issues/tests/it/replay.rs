@@ -74,6 +74,19 @@ async fn call(service: &IssueService, method: &str, value: &Value) -> Result<Val
                 .project_scope(project, select["scope"].as_str(), select["key"].as_str())
                 .await
         }
+        "linkMetadata" => {
+            let of = &value[0];
+            let text = |name: &str| of[name].as_str().unwrap();
+            service
+                .link_metadata(
+                    text("projectId"),
+                    text("tracker"),
+                    text("host"),
+                    text("scope"),
+                    text("key"),
+                )
+                .await
+        }
         "resolveUrl" => {
             let url = value[0].as_str().unwrap();
             service.resolve_url(url, value[1].as_str()).await

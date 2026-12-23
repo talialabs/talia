@@ -20,6 +20,7 @@ use crate::guard::assert_checkout_idle;
 use crate::rpc::encode;
 use crate::settings;
 use crate::tasks;
+use crate::worktree_base;
 
 impl Services {
     /// The status of a folder that changed, for its followers. Nobody waits.
@@ -143,10 +144,8 @@ impl Services {
             path: None,
         };
         let settings = self.worktree_settings(cwd).await;
-        let made = self
-            .workflow
-            .git
-            .create_worktree(&request, &settings, None)
+        let git = &self.workflow.git;
+        let made = worktree_base::create_worktree(git, &request, &settings, None)
             .await
             .map_err(VcsError::from)?;
         self.refresh_in_background(cwd);
