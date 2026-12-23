@@ -369,18 +369,18 @@ task).
   "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
-  (closed shelves' rows are not asked about). The worktree is not on the row
+  (closed shelves' rows are not asked about). An issue whose question got no
+  answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
-- A card names its server with the icon of its kind of machine: what the user
-  chose for it, else what it found (`Config::machine`). Until its configuration
-  is heard it is a server.
-  An issue whose question got no answer is asked again on a new connection.
-  Missing: another server's drafts (only the shown server's are listed), the hover
-  lists of the badges and the hover card (a press shows the whole list), a configured row
-  layout, the earlier providers of a handed-over thread, "Waiting to sync",
-  `issues.summaries` for
-  GitLab, issue states read again.
+- A card, of a thread or a draft, names its server with the icon of its kind of
+  machine: what the user chose for it, else what it found (`Config::machine`).
+  Until its configuration is heard it is a server.
+  Missing: another server's drafts (only the shown server's are listed), the
+  hover lists of the badges and the hover card (a press shows the whole list), a
+  configured row layout, the earlier providers of a handed-over thread, "Waiting
+  to sync", `issues.summaries` for GitLab, issue states read again from time to
+  time.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
