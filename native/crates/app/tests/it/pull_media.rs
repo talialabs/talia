@@ -4,7 +4,6 @@ use std::collections::HashSet;
 
 use rune::Runtime;
 use serde_json::{Value, json};
-use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Server};
 use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN, key};
 use talia_native::scenes::NOW;
@@ -269,15 +268,12 @@ fn talked(comments: &[String]) -> Vec<String> {
         })
         .collect();
     runtime.update(|app, _| {
-        talia_native::pull_timeline_scenes::open(app, false);
-        let Some(main) = app.main_mut() else { return };
-        let mut activity = talia_native::pull_timeline_scenes::activity();
+        let mut activity = talia_native::pull_media_scenes::activity();
         activity["comments"] = json!(comments);
         activity["reviewThreads"] = json!([]);
-        let mut detail = talia_native::pull_timeline_scenes::detail();
+        let mut detail = talia_native::pull_media_scenes::detail();
         detail["body"] = "Short.".into();
-        talia_native::scenes::answer_pull(main, &detail, &activity);
-        main.choose_pull_tab(Tab::Summary);
+        talia_native::pull_media_scenes::said(app, false, &detail, &activity);
     });
     settle(&mut runtime);
     let mut answered = HashSet::new();
