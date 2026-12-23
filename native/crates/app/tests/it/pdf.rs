@@ -212,9 +212,12 @@ fn kill(process: u32) {
         .expect("kill runs");
     assert!(killed.success());
     let start = Instant::now();
-    // A dead child waits to be asked after.
-    while std::fs::read_to_string(format!("/proc/{process}/stat"))
-        .is_ok_and(|stat| !stat.contains(") Z "))
+    // A dead child waits to be asked after. Its other threads can end after the first, and until
+    // then its pipes are open.
+    let threads = || std::fs::read_dir(format!("/proc/{process}/task")).map_or(0, Iterator::count);
+    while threads() > 1
+        || std::fs::read_to_string(format!("/proc/{process}/stat"))
+            .is_ok_and(|stat| !stat.contains(") Z "))
     {
         assert!(start.elapsed() < Duration::from_secs(60));
         std::thread::yield_now();
