@@ -437,6 +437,7 @@ impl Services {
                 branch,
                 base_branch: None,
                 repositories: &repositories,
+                checkouts: &[],
                 cancel: &self.stopping,
             },
         );
@@ -721,6 +722,7 @@ impl Services {
                 branch: "",
                 base_branch: None,
                 repositories: &repositories,
+                checkouts: &[],
                 cancel: &never,
             },
         );
@@ -732,7 +734,7 @@ impl Services {
 
     /// Whether nothing that is nowhere else would go with the whole folder:
     /// every checkout by itself, and beside them only links.
-    async fn all_saved(&self, folder: &Folder) -> bool {
+    pub(super) async fn all_saved(&self, folder: &Folder) -> bool {
         let git = &self.workflow.git;
         let all = checkouts(folder);
         let mut real = Vec::new();

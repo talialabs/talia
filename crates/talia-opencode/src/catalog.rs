@@ -48,35 +48,42 @@ fn default_variant<'a>(provider: &str, variants: &[&'a str]) -> Option<&'a str> 
     None
 }
 
+/// `openCodeVariantDescriptors`: the reasoning choice of a model with variants.
+pub(crate) fn variant_descriptor(provider: &str, variants: &[&str]) -> Option<Value> {
+    if variants.is_empty() {
+        return None;
+    }
+    let inferred = default_variant(provider, variants);
+    let mut options = vec![json!({ "id": DEFAULT_VARIANT, "label": "Default" })];
+    options.extend(variants.iter().map(|id| {
+        let label = match *id {
+            "xhigh" => "Extra High".to_owned(),
+            id => title_case(id),
+        };
+        let mut option = json!({ "id": id, "label": label });
+        if inferred == Some(*id) {
+            option["isDefault"] = true.into();
+        }
+        option
+    }));
+    Some(json!({
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": options,
+        "currentValue": DEFAULT_VARIANT,
+    }))
+}
+
 /// `openCodeCapabilitiesForModel`.
 fn capabilities(provider: &str, model: &Value, agents: &Value) -> Value {
-    let mut descriptors = Vec::new();
     let variants: Vec<&str> = model["variants"]
         .as_object()
         .map(|variants| variants.keys().map(String::as_str).collect())
         .unwrap_or_default();
-    if !variants.is_empty() {
-        let inferred = default_variant(provider, &variants);
-        let mut options = vec![json!({ "id": DEFAULT_VARIANT, "label": "Default" })];
-        options.extend(variants.iter().map(|id| {
-            let label = match *id {
-                "xhigh" => "Extra High".to_owned(),
-                id => title_case(id),
-            };
-            let mut option = json!({ "id": id, "label": label });
-            if inferred == Some(*id) {
-                option["isDefault"] = true.into();
-            }
-            option
-        }));
-        descriptors.push(json!({
-            "id": "variant",
-            "label": "Reasoning",
-            "type": "select",
-            "options": options,
-            "currentValue": DEFAULT_VARIANT,
-        }));
-    }
+    let mut descriptors: Vec<Value> = variant_descriptor(provider, &variants)
+        .into_iter()
+        .collect();
     let primary: Vec<&str> = list(agents)
         .iter()
         .filter(|agent| {
@@ -143,7 +150,7 @@ fn default_capabilities() -> Value {
 }
 
 /// `releaseLine`: an id without its version numbers, sizes such as `70b` kept.
-fn release_line(id: &str) -> String {
+pub(crate) fn release_line(id: &str) -> String {
     regex!(SIZE, r"^[0-9]+(\.[0-9]+)?[bm]$");
     regex!(NUMBER, r"[0-9.]+");
     let lower = js::to_lower_case(id);
@@ -158,21 +165,21 @@ fn release_line(id: &str) -> String {
 }
 
 /// Input and output price.
-type Price = Option<(f64, f64)>;
+pub(crate) type Price = Option<(f64, f64)>;
 
-struct Release {
-    model: Value,
+pub(crate) struct Release {
+    pub model: Value,
     /// Provider and family.
-    family: Option<String>,
-    released: Option<i64>,
-    deprecated: bool,
-    line: String,
-    price: Price,
+    pub family: Option<String>,
+    pub released: Option<i64>,
+    pub deprecated: bool,
+    pub line: String,
+    pub price: Price,
 }
 
 /// `markOpenCodeLegacy`: deprecated, or replaced by a newer release of its
 /// line or price.
-fn mark_legacy(entries: Vec<Release>) -> Vec<Value> {
+pub(crate) fn mark_legacy(entries: Vec<Release>) -> Vec<Value> {
     let mut active: HashMap<String, Vec<(i64, String, Price)>> = HashMap::new();
     for entry in &entries {
         if let (Some(family), Some(released), false) =
@@ -244,7 +251,11 @@ pub(crate) fn models(providers: &Value, agents: &Value) -> Vec<Value> {
             });
         }
     }
-    let mut models = mark_legacy(entries);
+    by_name(mark_legacy(entries))
+}
+
+/// The list's order.
+pub(crate) fn by_name(mut models: Vec<Value>) -> Vec<Value> {
     models.sort_by(|left, right| {
         let name = |model: &Value| model["name"].as_str().unwrap_or_default().to_owned();
         locale_compare(&name(left), &name(right))

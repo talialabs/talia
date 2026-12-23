@@ -203,6 +203,11 @@ impl GitDriver {
         driver
     }
 
+    /// What stops the commands of this handle, for other work that stops with them.
+    pub fn cancel(&self) -> &CancellationToken {
+        &self.vcs.cancel
+    }
+
     /// The driver for work that may not run the repository's own code: git
     /// starts none of its hooks (upstream `RepositoryHooks` `none`).
     pub fn without_hooks(&self) -> Self {

@@ -539,6 +539,14 @@ impl Connection {
         }
     }
 
+    /// Completes once Muse has ended, also after this is dropped.
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut exit = self.exit.clone();
+        async move {
+            let _ = exit.wait_for(|exited| *exited).await;
+        }
+    }
+
     /// Ends Muse and what it started, and waits until it is reaped.
     pub async fn close(&self) {
         self.shared.closing.store(true, Ordering::SeqCst);

@@ -283,6 +283,15 @@ pub(crate) fn spawn(program: &str, args: &[String], env: &Env) -> Result<Startin
 }
 
 impl Starting {
+    /// Completes when the server has ended and what it left in its group is
+    /// killed.
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + use<> {
+        let exit = wait_for(self.exit.clone());
+        async move {
+            exit.await;
+        }
+    }
+
     /// Waits until it says where it listens.
     pub async fn listening(
         mut self,
