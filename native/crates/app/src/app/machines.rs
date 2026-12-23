@@ -281,6 +281,14 @@ impl App {
         }
     }
 
+    /// An event of a server that is not shown, for a test.
+    #[doc(hidden)]
+    pub fn parked_hears(&mut self, environment_id: &str, event: Event) {
+        if let Some(main) = self.machines.parked_main(environment_id) {
+            main.heard(event);
+        }
+    }
+
     /// Shows the server of this session, as it was left or connecting anew.
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
