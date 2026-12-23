@@ -317,7 +317,7 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        main.close_project();
+        main.hide_project();
         main.close_move_question();
         main.handoff.add = Some(form);
         if !listing {
