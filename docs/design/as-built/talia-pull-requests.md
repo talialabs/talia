@@ -2,7 +2,7 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that read and act; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels; on Bitbucket a checkout's pull
+checkout's pull requests and pages that read and act; on Bitbucket a checkout's pull
 requests and pages that read and write; on Azure DevOps the reads, opening one and acting on it.
 
 ## What exists
@@ -37,9 +37,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   cancel, with its output limited while it is read.
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
-- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
-  added as a remote and pushed to, HTTPS tried after a refused SSH key; for another forge it says
-  that this is not built), `publishHost`, `star` and `starred`
+- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, GitLab,
+  Forgejo or Bitbucket, added as a remote and pushed to, HTTPS tried after a refused SSH key; for
+  Azure DevOps and Cursor Origin it says that this is not built), `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
 - `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
@@ -77,7 +77,22 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
-  its changes, and its labels, which are changed. Held against `record.sh forgejo`.
+  its changes and its labels. Held against `record.sh forgejo`.
+  What a person does there (`forgejo_act.rs`): comment and rewrite one, review with line
+  comments, merge now or once checks pass, draft and ready (a WIP title), close, reopen, update
+  the branch, title and body, reviewers, reactions, labels. Held against `record.sh forgejo_act`.
+  Unlike upstream: a write the server did not clearly turn down (no answer, 5xx) says it may
+  have been done, a merge is looked up then and counts only at the head the person saw, and a
+  comment id that is not a number is refused. A `runAction` answers no summary, so the client
+  reads again. Not seen against a real Forgejo, `gt` or `fj`.
+  Kept as upstream has it: without `expectedHeadSha` a merge sends no head. Whether Forgejo checks
+  `head_commit_id` for a scheduled merge, or drops the schedule at a later push, is not known.
+  Starting a thread in a checkout with no `origin` and a first remote on an unknown host can fetch
+  another repository's head (local only). The test of `prepare.rs` covers
+  `git.resolvePullRequest` only. A hover is answered as the others are (`preview`). A branch's
+  pull request is looked for through the whole list: where the server ignores `head` it is read
+  once and then only what is newer, for an hour, as upstream does (tested against a server of our
+  own, not recorded from upstream).
 - On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
@@ -310,9 +325,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   errors name why (more than one pull request with the head, a list too long).
 - GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
   Nothing done on one has run against a GitLab: a script plays `glab`.
-- Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
-  is asked who is signed in before each read. A branch's pull request is looked for in ten pages
-  of fifty; publishing to Forgejo is not built, nor is its pull request template read.
+- Forgejo rows have no counts from `listStats` (upstream reads none either), and `gt` is asked who
+  is signed in before each read.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
@@ -334,6 +348,21 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   request to make the project that got no clear answer says it may be there. The address pushed
   to is the one GitLab answers with, as upstream. `tests/upstream/publish_gitlab.mjs` records
   upstream's host and calls. Not seen against a GitLab or a real `glab`.
+- Publishing to Forgejo and Bitbucket asks what upstream asks (`publish_forgejo.mjs`,
+  `publish_bitbucket.mjs`). Which Forgejo server discovery shows and publishing asks is chosen
+  as upstream chooses it, from one piece of code (`discovery/forgejo.rs`, `choose_forgejo.mjs`):
+  `fj`'s default login before `gt`, and gt's `default_host` between several `gt` servers. The
+  client shows discovery's host when there is one. Unlike upstream: a name alone is not sent to a
+  server other than the one shown, and with none shown only where there is no other it could be
+  (upstream sends it to gt's default when `gt` is too slow to verify several); a write without a
+  clear answer (no answer, a 5xx or 408, a reply that cannot be read) says the repository may have
+  been made. Never run against a Forgejo, a Gitea or Bitbucket. `fj`'s server is asked over
+  HTTPS when publishing, which no test here speaks, so a publish through `fj` is not tested past
+  the choice of server.
+- Discovery names a Bitbucket token after the account `/user` answers with
+  (`probe_bitbucket.mjs`), so the publish dialog does not offer an email address as a workspace.
+- When the repository was made and the remote cannot be added, the answer says so and where, for
+  every forge. Upstream says only that the operation could not be completed.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 
@@ -413,6 +442,5 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Forgejo and Gitea writes, hover preview, line counts, a branch's pull request past ten pages and its template: upstream is `ForgejoPullRequestProvider.ts`, `ForgejoSourceControlProvider.ts` and `forgejoChangeRequestTemplate.ts`; record them as `record.sh forgejo` and `gitlab_act` do.
-- A thread from a Forgejo pull request is probably refused (not tried): `Checkouts::provider` in `talia-git-actions/src/prepare.rs` takes GitHub, GitLab and Bitbucket only.
-- Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`).
+- Publishing: Azure DevOps (`az repos create`, which needs a say on which organisation and
+  project it goes to) and Cursor Origin (`OriginSourceControlProvider.ts`).

@@ -40,6 +40,22 @@ pub struct Failure {
     pub session: Option<Session>,
 }
 
+impl Failure {
+    /// The setting its removal writes.
+    #[must_use]
+    pub fn setting(&self) -> String {
+        let name = &self.name;
+        match self.defined_by {
+            DefinedBy::Agent => "disabledAgentMcpServers".to_owned(),
+            DefinedBy::Settings => format!("mcpServers.{name}"),
+            DefinedBy::Project => {
+                let project = self.project.as_deref().unwrap_or_default();
+                format!("projectSettingsOverrides.{project}.mcpServers.{name}")
+            }
+        }
+    }
+}
+
 /// Those of the enabled providers of this configuration, without the agents' own servers that are
 /// turned off for the agents here.
 #[must_use]

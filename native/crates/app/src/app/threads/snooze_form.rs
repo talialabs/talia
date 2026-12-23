@@ -127,11 +127,12 @@ impl Main {
         let thread = form.thread.clone();
         let several = form.several;
         self.threads.snooze_form = None;
+        let preset = Preset::at(until);
         if several {
             // Their servers' screens are reached from the app: `tidy::snooze_asked`.
-            self.snooze_several_at(Preset::at(until));
+            self.snooze_several_at(preset);
         } else {
-            self.snooze(&thread, &Preset::at(until), now);
+            self.on_leaving(&[thread], |main, id| main.snooze(id, &preset, now));
         }
         true
     }

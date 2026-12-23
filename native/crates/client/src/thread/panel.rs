@@ -1,7 +1,7 @@
 //! The rows of the panel "Subagents": every one the thread has started, the working ones first,
 //! as the web app's `deriveThreadSubagentsOverview` and `resolvePanelSubagentStopTarget` have it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use super::agent::{self, Record, State, Stop};
@@ -20,8 +20,20 @@ pub struct Child<'a> {
     pub updated: Option<Millis>,
     /// When the running turn began.
     pub since: Option<Millis>,
+    /// Its latest run.
+    pub run: LatestRun,
+    /// What the agent last wrote in it.
+    pub said: Option<&'a str>,
     /// The agent's own program runs it, so there is no thread of the server's to stop.
     pub provider: bool,
+}
+
+/// When a thread's latest run was asked for, began and ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LatestRun {
+    pub requested: Option<Millis>,
+    pub started: Option<Millis>,
+    pub completed: Option<Millis>,
 }
 
 /// What a row's Stop stops.
@@ -39,6 +51,10 @@ pub enum Target {
 pub struct Line {
     pub key: String,
     pub depth: usize,
+    /// The server's record of it, where there is one.
+    pub record: Option<String>,
+    /// Its thread worked again after what that record says.
+    pub reran: bool,
     /// Its own thread, where it has one.
     pub thread: Option<String>,
     pub title: String,
@@ -52,8 +68,25 @@ pub struct Line {
     pub stop: Option<Target>,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// When it last changed, which a row that is not at work says.
+    pub updated: Option<Millis>,
     /// One line of what came of it, or of what it is doing.
     pub preview: Option<String>,
+    /// What the footer counts it as: a workflow that is over counts as its agent's thread that
+    /// works again.
+    pub counted: State,
+    /// The phases and agents of a workflow's row.
+    pub plan: Option<Box<Plan>>,
+}
+
+/// What a workflow's row has under it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub workflow: Arc<Workflow>,
+    /// The subagent threads under an agent's thread, by that thread, in order; depth from 1.
+    pub under: BTreeMap<String, Vec<Line>>,
+    /// Something in it is at work: the row starts open then.
+    pub busy: bool,
 }
 
 impl Line {
@@ -75,6 +108,9 @@ struct Node {
     under: Vec<Node>,
 }
 
+/// What the threads of workflows' agents have started, by thread: the rows, and whether any is busy.
+type Built = HashMap<String, (Vec<Line>, bool)>;
+
 /// One that the thread itself owns.
 struct Own<'a> {
     key: String,
@@ -90,6 +126,15 @@ struct Known<'a> {
     /// Native subagents by the subagent that launched them.
     launched: HashMap<&'a str, Vec<usize>>,
     own: Vec<Own<'a>>,
+}
+
+/// A status in a row's words (`threadRelationshipStatusLabel`).
+#[must_use]
+pub fn status_label(state: State) -> &'static str {
+    match state {
+        State::Completed => "Done",
+        _ => state.label(),
+    }
 }
 
 /// `normalizeSubagentStatus`, and with it what a thread's status says of a subagent.
@@ -130,8 +175,9 @@ fn prompt_title(prompt: &str) -> String {
 }
 
 /// `subagentDetailPreview`, then the panel's own `formatCompactPreview`. The row cuts the line to
-/// its width, so the 280 the web cuts at is not repeated here.
-fn preview(record: &Record, state: State) -> Option<String> {
+/// its width, so the 280 the web cuts at is not repeated here. The outer `None` is a record that
+/// says nothing; one that says only what is not shown keeps the thread's words away too.
+fn preview(record: &Record, state: State) -> Option<Option<String>> {
     let (result, progress) = (record.result.as_deref(), record.progress.as_deref());
     let (first, then) = if state.is_over() {
         (result, progress)
@@ -139,12 +185,12 @@ fn preview(record: &Record, state: State) -> Option<String> {
         (progress, result)
     };
     let detail = named(first).or_else(|| named(then))?;
-    compact(
+    Some(compact(
         &agent::head(detail)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" "),
-    )
+    ))
 }
 
 /// `formatCompactPreview`: without the note on the model, links as their words, no signs of weight.
@@ -223,11 +269,14 @@ impl<'a> Known<'a> {
             let mut all = self.workflows.iter();
             all.find(|one| one.id == record.id)
         });
-        // A thread that went to work again speaks for a record that is over.
+        // A thread that went to work again, or ran again since, speaks for a record that is over.
         let again = record.zip(child).filter(|(record, child)| {
+            let since = [&record.completed_at, &record.updated_at, &record.started_at];
+            let since = since.into_iter().find_map(|time| at(time.as_ref()));
+            let ran = child.run.requested.max(child.run.started);
             record.workflow.is_none()
                 && !status(&record.status).is_live()
-                && (status(child.status).is_live())
+                && (status(child.status).is_live() || (ran.is_some() && ran > since))
         });
         let state = if let Some((_, child)) = again {
             status(child.status)
@@ -237,14 +286,19 @@ impl<'a> Known<'a> {
             child.map_or(State::Idle, |child| status(child.status))
         };
         let active = state.is_live();
-        let started = match record {
-            Some(record) if again.is_none() => at(record.started_at.as_ref()),
-            _ if active => child.and_then(|child| child.since),
-            _ => child.and_then(|child| child.created),
+        // The record's own times, unless its thread's are the newer.
+        let kept = record.filter(|_| again.is_none());
+        let started = match kept {
+            Some(record) => at(record.started_at.as_ref()),
+            None if active => child.and_then(|child| child.since),
+            None if record.is_some() => child.and_then(|child| child.run.started),
+            None => child.and_then(|child| child.run.started.or(child.created)),
         };
-        let completed = record
-            .filter(|_| !active)
-            .and_then(|record| at(record.completed_at.as_ref()));
+        let completed = match kept {
+            _ if active => None,
+            Some(record) => at(record.completed_at.as_ref()),
+            None => child.and_then(|child| child.run.completed),
+        };
         let updated = record
             .filter(|_| again.is_none())
             .and_then(|record| at(record.updated_at.as_ref()));
@@ -293,6 +347,8 @@ impl<'a> Known<'a> {
             line: Line {
                 key: own.key.clone(),
                 depth,
+                record: record.map(|record| record.id.clone()),
+                reran: again.is_some(),
                 thread: own.thread.map(str::to_owned),
                 title: agent::title(&title),
                 status: state,
@@ -302,19 +358,92 @@ impl<'a> Known<'a> {
                 stop: self.stop(record, own.thread, active),
                 started,
                 completed,
+                updated: (child.and_then(|child| child.updated).or(completed))
+                    .or_else(|| record.and_then(|record| at(record.updated_at.as_ref())))
+                    .or_else(|| record.and_then(|record| at(record.started_at.as_ref()))),
                 preview: record
                     .filter(|_| again.is_none())
-                    .and_then(|record| preview(record, state)),
+                    .and_then(|record| preview(record, state))
+                    .unwrap_or_else(|| child.and_then(|child| compact(child.said?))),
+                counted: state,
+                plan: workflow.map(|workflow| {
+                    Box::new(Plan {
+                        workflow: Arc::clone(workflow),
+                        under: BTreeMap::new(),
+                        busy: false,
+                    })
+                }),
             },
             under,
         }
     }
 
+    /// The threads under each agent of the workflows' rows (`workflowMemberDescendants`), and
+    /// what a row's own agents make of it.
+    fn fill(&self, node: &mut Node, root: bool, seen: &mut HashSet<&'a str>, built: &mut Built) {
+        for under in &mut node.under {
+            self.fill(under, false, seen, built);
+        }
+        let Some(plan) = node.line.plan.as_mut() else {
+            return;
+        };
+        let mut at_work: Option<State> = None;
+        let mut under_busy = false;
+        for member in plan.workflow.members() {
+            let Some(thread) = member.child_thread.as_deref() else {
+                continue;
+            };
+            let own = (self.children.get(thread))
+                .map(|child| status(child.status))
+                .filter(|state| state.is_live());
+            // One that only waits to start says less than one at work.
+            if own.is_some() && (at_work.is_none() || at_work == Some(State::Queued)) {
+                at_work = own;
+            }
+            // Two workflows that name one thread both show what it has started.
+            let (lines, busy) = built.entry(thread.to_owned()).or_insert_with(|| {
+                let mut nodes = Vec::new();
+                for &below in self.below.get(thread).into_iter().flatten() {
+                    if !seen.contains(below) {
+                        let shell_only = Own {
+                            key: format!("thread:{below}"),
+                            thread: Some(below),
+                            record: None,
+                        };
+                        nodes.push(self.node(&shell_only, 1, seen));
+                    }
+                }
+                sort(&mut nodes);
+                let busy = nodes.iter().any(|node| node.busy);
+                let mut lines = Vec::new();
+                for node in nodes {
+                    flatten(node, &mut lines);
+                }
+                (lines, busy)
+            });
+            under_busy |= *busy;
+            if !lines.is_empty() {
+                plan.under.insert(thread.to_owned(), lines.clone());
+            }
+        }
+        if !node.line.active {
+            node.line.counted = at_work.unwrap_or(node.line.status);
+        }
+        if root {
+            node.busy |= at_work.is_some() || under_busy;
+        }
+        plan.busy = node.busy;
+    }
+
     fn stop(&self, record: Option<&Record>, thread: Option<&str>, active: bool) -> Option<Target> {
         if let Some(record) = record {
             if record.workflow.is_some() {
+                let task = record.native_task_ref.as_ref();
+                let named = task.is_some_and(|task| {
+                    { task["nativeId"].as_str() }.is_some_and(|id| !id.is_empty())
+                });
                 let mut all = self.workflows.iter();
-                if all.any(|one| one.id == record.id && one.stoppable()) {
+                if named && all.any(|one| one.id == record.id && one.stoppable()) {
                     let id = record.id.clone();
                     return Some(Target::Workflow { id });
                 }
@@ -428,8 +557,17 @@ pub fn overview(
         }
     }
 
-    // A workflow's agents are under its own row, which does not list them here.
-    let members = (workflows.iter())
+    // A workflow's agents are under its own row, which does not list them here. A record that a
+    // later one of its thread speaks for has no row, so its agents have their own.
+    let has_row = |workflow: &&Arc<Workflow>| {
+        let spoken = by_thread
+            .iter()
+            .filter(|(thread, _)| !gone.contains(*thread));
+        let threadless = { kept.iter() }.filter(|record| record.child_thread_id.is_none());
+        let mut records = spoken.map(|(_, record)| *record).chain(threadless.copied());
+        records.any(|record| record.id == workflow.id)
+    };
+    let members = (workflows.iter().filter(has_row))
         .flat_map(|workflow| workflow.members())
         .filter_map(|member| member.child_thread.as_deref());
     let mut seen: HashSet<&str> = members.chain([current]).collect();
@@ -492,6 +630,10 @@ pub fn overview(
             roots.push(known.node(one, 0, &mut seen));
         }
     }
+    let mut built = Built::new();
+    for root in &mut roots {
+        known.fill(root, true, &mut seen, &mut built);
+    }
     sort(&mut roots);
     let mut lines = Vec::new();
     for root in roots {
@@ -500,12 +642,31 @@ pub fn overview(
     lines
 }
 
+/// The rows, and those under the agents of their workflows.
+#[must_use]
+pub fn every(lines: &[Line]) -> Vec<&Line> {
+    fn add<'a>(lines: &'a [Line], all: &mut Vec<&'a Line>) {
+        for line in lines {
+            all.push(line);
+            for under in line.plan.iter().flat_map(|plan| plan.under.values()) {
+                add(under, all);
+            }
+        }
+    }
+    let mut all = Vec::new();
+    add(lines, &mut all);
+    all
+}
+
 /// `summarizeSubagentStatuses`, and how many there are.
 #[must_use]
 pub fn summary(lines: &[Line]) -> (String, String) {
+    let mut all = every(lines);
+    let mut keys = HashSet::new();
+    all.retain(|line| keys.insert(&line.key));
     let count = |states: &[State]| {
-        let all = lines.iter();
-        all.filter(|line| states.contains(&line.status)).count()
+        let all = all.iter();
+        all.filter(|line| states.contains(&line.counted)).count()
     };
     let counts = [
         (
@@ -521,13 +682,14 @@ pub fn summary(lines: &[Line]) -> (String, String) {
         .filter(|(count, _)| *count > 0)
         .map(|(count, word)| format!("{count} {word}"))
         .collect();
-    let s = if lines.len() == 1 { "" } else { "s" };
-    (said.join(" · "), format!("{} subagent{s}", lines.len()))
+    let s = if all.len() == 1 { "" } else { "s" };
+    (said.join(" · "), format!("{} subagent{s}", all.len()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workflows::tool::Member;
     use serde::Deserialize;
 
     #[derive(Deserialize)]
@@ -539,6 +701,10 @@ mod tests {
         created: Option<Millis>,
         updated: Option<Millis>,
         since: Option<Millis>,
+        requested: Option<Millis>,
+        ran: Option<Millis>,
+        completed: Option<Millis>,
+        said: Option<String>,
         provider: bool,
     }
 
@@ -554,13 +720,46 @@ mod tests {
         stop: Option<String>,
         started: Option<Millis>,
         completed: Option<Millis>,
+        updated: Option<Millis>,
         preview: Option<String>,
+        #[serde(default)]
+        plan: Option<PlanRow>,
+    }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct PlanRow {
+        busy: bool,
+        phases: Vec<PhaseRow>,
+        unphased: Vec<MemberRow>,
+        under: BTreeMap<String, Vec<Row>>,
+    }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct PhaseRow {
+        title: String,
+        settled: usize,
+        running: bool,
+        word: String,
+        took: Option<String>,
+        long: Option<String>,
+        members: Vec<MemberRow>,
+    }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct MemberRow {
+        label: String,
+        said: String,
+        cached: bool,
+        thread: Option<String>,
+        took: Option<String>,
+        long: Option<String>,
+        detail: Option<String>,
     }
 
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Case {
-        records: Vec<Record>,
+        records: Vec<serde_json::Value>,
         rolled_back: Vec<String>,
         threads: Vec<Thread>,
         rows: Vec<Row>,
@@ -584,18 +783,68 @@ mod tests {
             }),
             started: line.started,
             completed: line.completed,
+            updated: line.updated,
             preview: line.preview.clone(),
+            plan: line.plan.as_deref().map(plan_row),
+        }
+    }
+
+    fn plan_row(plan: &Plan) -> PlanRow {
+        // The moment the expected rows were made for.
+        let now = millis("2026-12-01T10:06:40.000Z").expect("a time");
+        let took = |time: Option<Millis>| time.map(agent::elapsed_compact);
+        let long = |time: Option<Millis>| time.map(agent::elapsed);
+        let member = |one: &Member| MemberRow {
+            label: one.label.clone(),
+            said: status_label(one.state.shown()).to_owned(),
+            cached: one.cached,
+            thread: one.child_thread.clone(),
+            took: took(one.elapsed(now)),
+            long: long(one.elapsed(now)),
+            detail: one.card(),
+        };
+        PlanRow {
+            busy: plan.busy,
+            phases: (plan.workflow.phases.iter())
+                .map(|phase| PhaseRow {
+                    title: phase.title.clone(),
+                    settled: phase.settled(),
+                    running: phase.running(),
+                    word: phase.word().to_owned(),
+                    took: took(phase.elapsed(now)),
+                    long: long(phase.elapsed(now)),
+                    members: phase.members.iter().map(member).collect(),
+                })
+                .collect(),
+            unphased: plan.workflow.unphased.iter().map(member).collect(),
+            under: (plan.under.iter())
+                .map(|(thread, lines)| (thread.clone(), lines.iter().map(row).collect()))
+                .collect(),
+        }
+    }
+
+    /// The web app's rows say each status as it is on the wire.
+    fn stated(rows: &mut [Row]) {
+        for row in rows {
+            row.status = format!("{:?}", State::read(&row.status));
+            for under in row.plan.iter_mut().flat_map(|plan| plan.under.values_mut()) {
+                stated(under);
+            }
         }
     }
 
     /// The web app's own rows of made-up records and threads (`tests/upstream/subagents_panel.mjs`).
-    #[test]
-    fn rows_as_the_web_app_makes_them() {
-        let expected = include_str!("../../tests/upstream/expected/subagents-panel.json");
+    fn as_the_web_app(expected: &str, least: usize) {
         let cases: Vec<Case> = serde_json::from_str(expected).expect("the expected rows");
-        assert!(cases.len() > 300);
+        assert!(cases.len() >= least);
         for (index, case) in cases.into_iter().enumerate() {
-            let records: Vec<Arc<Record>> = case.records.into_iter().map(Arc::new).collect();
+            let workflows: Vec<Arc<Workflow>> = (case.records.iter())
+                .filter_map(Workflow::read)
+                .map(Arc::new)
+                .collect();
+            let records: Vec<Arc<Record>> = (case.records.into_iter())
+                .map(|one| Arc::new(serde_json::from_value(one).expect("a record")))
+                .collect();
             let rolled_back = case.rolled_back.iter().map(String::as_str).collect();
             let children: Vec<Child> = (case.threads.iter())
                 .map(|one| Child {
@@ -606,20 +855,38 @@ mod tests {
                     created: one.created,
                     updated: one.updated,
                     since: one.since,
+                    run: LatestRun {
+                        requested: one.requested,
+                        started: one.ran,
+                        completed: one.completed,
+                    },
+                    said: one.said.as_deref(),
                     provider: one.provider,
                 })
                 .collect();
-            let lines = overview("t0", &records, &rolled_back, &[], &children);
+            let lines = overview("t0", &records, &rolled_back, &workflows, &children);
             let mut rows = case.rows;
-            for row in &mut rows {
-                row.status = format!("{:?}", State::read(&row.status));
-            }
+            stated(&mut rows);
             let made: Vec<Row> = lines.iter().map(row).collect();
             assert_eq!(made, rows, "case {index}");
+            let (counts, total) = summary(&lines);
+            let s = if case.total == 1 { "" } else { "s" };
+            assert_eq!(total, format!("{} subagent{s}", case.total), "case {index}");
             if case.total > 0 {
-                assert_eq!(summary(&lines).0, case.summary, "case {index}");
+                assert_eq!(counts, case.summary, "case {index}");
             }
-            assert_eq!(lines.len(), case.total, "case {index}");
         }
+    }
+
+    #[test]
+    fn rows_as_the_web_app_makes_them() {
+        let expected = include_str!("../../tests/upstream/expected/subagents-panel.json");
+        as_the_web_app(expected, 400);
+    }
+
+    #[test]
+    fn workflows_rows_as_the_web_app_makes_them() {
+        let expected = include_str!("../../tests/upstream/expected/subagents-workflows.json");
+        as_the_web_app(expected, 200);
     }
 }

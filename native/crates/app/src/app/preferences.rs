@@ -148,6 +148,7 @@ impl Main {
         self.preferences.scope = None;
         self.preferences.fields.clear();
         self.leave_profile_question();
+        self.snooze_options.leave();
     }
 
     /// The server's settings, with the projects' entries that are on their way.
@@ -233,20 +234,36 @@ impl Main {
             return;
         }
         let payload = preferences::project_patch(&self.held_settings(), &project, key, value);
-        let entry = payload["patch"]["projectSettingsOverrides"][&project].clone();
-        self.preferences.sends += 1;
-        let number = self.preferences.sends;
-        self.preferences
-            .sent
-            .insert(project.clone(), (number, entry));
+        self.send_project_entry(&project, payload);
+    }
+
+    /// Sends a project's entry, which the server takes as a whole.
+    pub(super) fn send_project_entry(&mut self, project: &str, payload: Value) {
+        let number = self.hold_project_entry(project, &payload);
+        let project = project.to_owned();
         self.change_settings_then(payload, move |main| {
-            // Taken or refused: what was sent after it still counts.
-            let sent = &mut main.preferences.sent;
-            if sent.get(&project).is_some_and(|(last, _)| *last == number) {
-                sent.remove(&project);
-            }
+            main.release_project_entry(&project, number);
         });
         self.sync_fields();
+    }
+
+    /// Holds the entry of a patch until the server has answered, so that every page builds its
+    /// next change of the project on it.
+    pub(crate) fn hold_project_entry(&mut self, project: &str, payload: &Value) -> u64 {
+        let entry = payload["patch"]["projectSettingsOverrides"][project].clone();
+        self.preferences.sends += 1;
+        let number = self.preferences.sends;
+        let sent = &mut self.preferences.sent;
+        sent.insert(project.to_owned(), (number, entry));
+        number
+    }
+
+    /// Taken or refused: what was sent after it still counts.
+    pub(crate) fn release_project_entry(&mut self, project: &str, number: u64) {
+        let sent = &mut self.preferences.sent;
+        if sent.get(project).is_some_and(|(last, _)| *last == number) {
+            sent.remove(project);
+        }
     }
 
     /// The arrow of a setting of the table: back to the default, or in a project to what it takes
@@ -279,6 +296,7 @@ impl Main {
 
     /// Gives every field what holds now, but for one that is being typed in.
     pub(super) fn sync_fields(&mut self) {
+        self.sync_snooze_options();
         let typed =
             |one: &&Setting| matches!(one.control, Control::Number { .. } | Control::Text { .. });
         for one in TABLE.iter().filter(typed) {
@@ -301,6 +319,8 @@ impl Main {
             self.commit_setting(one);
         }
         self.commit_browser_fields();
+        self.commit_snooze_rows();
+        self.commit_health_interval();
     }
 
     /// Sends what was typed; what cannot be a value goes back.

@@ -4,12 +4,15 @@ mod dictation;
 mod first_run;
 mod forward;
 mod glance;
+mod group_drag;
+mod group_icon;
 mod groups;
 mod keys;
 mod merged;
 mod order;
 mod returns;
 mod spread;
+mod ssh;
 mod thread_groups;
 mod tls;
 

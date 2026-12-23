@@ -92,6 +92,12 @@ impl Main {
         true
     }
 
+    /// The new thread is being sent for what was answered about its project's commands.
+    pub(crate) fn commands_cleared(&self, thread: &str) -> bool {
+        let cleared = self.starts.approval.cleared.as_ref();
+        cleared.is_some_and(|one| one.0 == thread)
+    }
+
     /// The question `number` names, if it is still the one.
     fn asking(&mut self, number: u64) -> Option<&mut Asking> {
         let mut asking = self.starts.approval.asking.iter_mut();

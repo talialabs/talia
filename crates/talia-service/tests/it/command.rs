@@ -167,14 +167,19 @@ async fn what_talia_did_not_install_stays() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "talia 3\n").unwrap();
     };
-    // A folder of somebody, half a version, one with a note in it, and one
-    // whose web app somebody took for a data folder.
+    // A folder of somebody, half a version, one with a note in it, one with a
+    // script of somebody beside the installer, and one whose web app somebody
+    // took for a data folder.
     put("mine/file");
     put(".3333333.installing/web/file");
     for version in ["4444444", "5555555"] {
         put(&format!("{version}/VERSION"));
     }
     put("4444444/notes");
+    put("1111111/scripts/install");
+    put("7777777/VERSION");
+    put("7777777/scripts/install");
+    put("7777777/scripts/mine.sh");
     put("5555555/web/userdata/statev2.sqlite");
     // Where a version leads to is never followed.
     let elsewhere = machine.home().join("elsewhere");
@@ -199,13 +204,16 @@ async fn what_talia_did_not_install_stays() {
     .unwrap();
     let refused = machine.run(REMOVE).await.unwrap_err();
     assert!(refused.to_string().contains("Process 77 uses"), "{refused}");
-    assert_eq!(left().len(), 8);
+    assert_eq!(left().len(), 9);
     std::fs::remove_dir_all(process).unwrap();
 
     machine.run(REMOVE).await.unwrap();
     let told = told();
     assert!(told.contains("talia-apps/4444444 stays too"), "{told}");
-    assert_eq!(left(), [".lock", "4444444", "5555555", "6666666", "mine"]);
+    assert_eq!(
+        left(),
+        [".lock", "4444444", "5555555", "6666666", "7777777", "mine"]
+    );
     assert!(elsewhere.join("file").exists());
     assert!(!share.join("talia-app").exists());
 

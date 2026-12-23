@@ -16,12 +16,14 @@ use std::time::Duration;
 use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
+use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_kernel::{
-    DispatchOptions, Dispatched, Dispatcher, ProviderSnapshots, Reads, RecordFilter,
+    DispatchOptions, Dispatched, Dispatcher, ProviderSnapshots, ReadError, Reads, RecordFilter,
     ServerLaunches, WorkflowLaunch, WorktreeRestore,
 };
 use talia_kernel::{Env, LinkedEnvironments};
 use talia_model::{ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem};
+use talia_rules::TurnItemFields;
 use talia_shell::ProjectShells;
 use tokio::task::AbortHandle;
 
@@ -575,7 +577,7 @@ impl Agents {
             let active = runs.iter().filter(|run| talia_rules::is_active_run(run));
             if active.max_by_key(|run| run.ordinal).map(|run| &run.id) != Some(&current.id) {
                 // It is over, or a restart cut it and has yet to go on with it.
-                if self.goes_on(current).await? {
+                if self.goes_on(current, now).await? {
                     return Err("The turn is being restarted.".to_owned());
                 }
                 return Ok(false);
@@ -594,16 +596,54 @@ impl Agents {
         Ok(true)
     }
 
-    /// Whether a restart cut the run and the server has yet to go on with it.
-    async fn goes_on(&self, run: &Run) -> Result<bool, String> {
+    /// Whether a restart cut the run and the server has yet to go on with it,
+    /// also by a try that failed and will be made again.
+    async fn goes_on(&self, run: &Run, now: i64) -> Result<bool, String> {
         if !is_over(run.status) {
             return Ok(false);
         }
+        let unread = |error: ReadError| format!("Could not read the thread: {error}");
         let effect = format!("effect:restart-continuation:{}", run.id);
-        self.reads
+        if self
+            .reads
             .effect_is_unsettled(&effect)
             .await
-            .map_err(|error| format!("Could not read the thread: {error}"))
+            .map_err(unread)?
+        {
+            return Ok(true);
+        }
+        // The next try is stored a moment after its run failed
+        // (`Orchestrator.ts:19915-19925`). Nothing is owed for one that has been
+        // failed for long (`restartBlocksAutoSettlement`).
+        let recent = run.completed_at.is_some_and(|ended| {
+            (now - ended.epoch_millis()).abs() < talia_rules::QUEUED_TURN_START_GRACE_MS
+        });
+        let failed_try =
+            run.status == RunStatus::Failed && talia_rules::continued_run(run).is_some();
+        if !failed_try || !recent {
+            return Ok(false);
+        }
+        let stored = self.reads.stored_effect(&effect).await.map_err(unread)?;
+        if stored.is_some() {
+            return Ok(false);
+        }
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["error", "run_interrupt_request"]),
+            turn_item_run_ids: Some(vec![Some(run.id.clone())]),
+            ..RecordFilter::default()
+        };
+        let fields = [
+            RecordField::Runs,
+            RecordField::ProviderTurns,
+            RecordField::TurnItems,
+        ];
+        let read = self.reads.thread_records(&run.thread_id, &fields, filter);
+        let records = read.await.map_err(unread)?;
+        let stopped = records.turn_items.iter().any(|item| {
+            matches!(item, TurnItem::RunInterruptRequest(_))
+                && item.status() != TurnItemStatus::Cancelled
+        });
+        Ok(!stopped && talia_rules::continuation_start_retry(&records, run).is_some())
     }
 
     /// How the turn ended, or `None` while there is still something to wait
@@ -638,7 +678,7 @@ impl Agents {
                 )
             })?;
         let run = continuation(&runs, run);
-        if !is_over(run.status) || self.goes_on(run).await? {
+        if !is_over(run.status) || self.goes_on(run, now).await? {
             return Ok(None);
         }
         let stored = talia_contracts::stored::to_value(run).unwrap_or_default();

@@ -4,8 +4,71 @@
   "scopes": [],
   "marks": [],
   "threadCwd": "/work/app",
+  "pinned": [],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
   "visible": [],
-  "hidden": []
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/a",
+    "name": "a"
+   },
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   },
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
  },
  {
   "name": "the folder's own scope is no repository",
@@ -17,8 +80,71 @@
   ],
   "marks": [],
   "threadCwd": "/work/app",
+  "pinned": [],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
   "visible": [],
-  "hidden": []
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/a",
+    "name": "a"
+   },
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   },
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
  },
  {
   "name": "by name, then by path",
@@ -75,48 +201,119 @@
   ],
   "marks": [],
   "threadCwd": "/work/app",
+  "pinned": [],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
   "visible": [
    {
     "path": "/x/_tools",
     "name": "_tools",
-    "cwd": "/x/_tools"
+    "cwd": "/x/_tools",
+    "origin": "changed"
    },
    {
     "path": "/x/a-b",
     "name": "a-b",
-    "cwd": "/x/a-b"
+    "cwd": "/x/a-b",
+    "origin": "changed"
    },
    {
     "path": "/x/ab",
     "name": "ab",
-    "cwd": "/x/ab"
+    "cwd": "/x/ab",
+    "origin": "changed"
    },
    {
     "path": "/y/alpha",
     "name": "alpha",
-    "cwd": "/y/alpha"
+    "cwd": "/y/alpha",
+    "origin": "changed"
    }
   ],
   "hidden": [
    {
     "path": "/z/alpha",
     "name": "alpha",
-    "cwd": "/z/alpha"
+    "cwd": "/z/alpha",
+    "origin": "changed"
    },
    {
     "path": "/x/zulu",
     "name": "Alpha two",
-    "cwd": "/x/zulu"
+    "cwd": "/x/zulu",
+    "origin": "changed"
    },
    {
     "path": "/x/beta",
     "name": "beta",
-    "cwd": "/x/beta"
+    "cwd": "/x/beta",
+    "origin": "changed"
    },
    {
     "path": "/x/Beta",
     "name": "Beta",
-    "cwd": "/x/Beta"
+    "cwd": "/x/Beta",
+    "origin": "changed"
+   }
+  ],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/a",
+    "name": "a"
+   },
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   },
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
    }
   ]
  },
@@ -176,24 +373,78 @@
    }
   ],
   "threadCwd": "/r/d",
+  "pinned": [],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
   "visible": [
    {
     "path": "/r/c",
     "name": "c",
-    "cwd": "/r/c"
+    "cwd": "/r/c",
+    "origin": "changed"
    },
    {
     "path": "/r/b",
     "name": "b",
-    "cwd": "/r/b"
+    "cwd": "/r/b",
+    "origin": "changed"
    },
    {
     "path": "/r/a",
     "name": "a",
-    "cwd": "/r/a"
+    "cwd": "/r/a",
+    "origin": "changed"
    }
   ],
-  "hidden": []
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
  },
  {
   "name": "more than are shown",
@@ -243,38 +494,95 @@
    }
   ],
   "threadCwd": null,
+  "pinned": [],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
   "visible": [
    {
     "path": "/r/f",
     "name": "f",
-    "cwd": "/r/f"
+    "cwd": "/r/f",
+    "origin": "changed"
    },
    {
     "path": "/r/a",
     "name": "a",
-    "cwd": "/r/a"
+    "cwd": "/r/a",
+    "origin": "changed"
    },
    {
     "path": "/r/b",
     "name": "b",
-    "cwd": "/r/b"
+    "cwd": "/r/b",
+    "origin": "changed"
    },
    {
     "path": "/r/c",
     "name": "c",
-    "cwd": "/r/c"
+    "cwd": "/r/c",
+    "origin": "changed"
    }
   ],
   "hidden": [
    {
     "path": "/r/d",
     "name": "d",
-    "cwd": "/r/d"
+    "cwd": "/r/d",
+    "origin": "changed"
    },
    {
     "path": "/r/e",
     "name": "e",
-    "cwd": "/r/e"
+    "cwd": "/r/e",
+    "origin": "changed"
+   }
+  ],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
    }
   ]
  },
@@ -290,13 +598,467 @@
   ],
   "marks": [],
   "threadCwd": null,
+  "pinned": [],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
   "visible": [
    {
     "path": "/r/a/",
     "name": "a",
-    "cwd": "/r/a/"
+    "cwd": "/r/a/",
+    "origin": "changed"
    }
   ],
-  "hidden": []
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/a",
+    "name": "a"
+   },
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   },
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
+ },
+ {
+  "name": "pins first, in the order they were added, none twice",
+  "scopes": [
+   {
+    "id": "a",
+    "cwd": "/r/a",
+    "repositoryPath": "/r/a",
+    "parentScopeId": null
+   },
+   {
+    "id": "b",
+    "cwd": "/r/b",
+    "repositoryPath": "/r/b",
+    "parentScopeId": null
+   }
+  ],
+  "marks": [
+   {
+    "scopeId": "b",
+    "ordinalWithinScope": 1,
+    "runId": "run"
+   }
+  ],
+  "threadCwd": "/r/app",
+  "pinned": [
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   },
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/app",
+    "name": "app"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
+  "visible": [
+   {
+    "path": "/r/z",
+    "name": "z",
+    "cwd": "/r/z",
+    "origin": "pinned"
+   },
+   {
+    "path": "/r/b",
+    "name": "b",
+    "cwd": "/r/b",
+    "origin": "pinned"
+   },
+   {
+    "path": "/r/a",
+    "name": "a",
+    "cwd": "/r/a",
+    "origin": "changed"
+   }
+  ],
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   }
+  ]
+ },
+ {
+  "name": "only pins",
+  "scopes": [],
+  "marks": [],
+  "threadCwd": "/r/app",
+  "pinned": [
+   {
+    "repositoryPath": "/r/a",
+    "name": "a"
+   },
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   }
+  ],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
+  "visible": [
+   {
+    "path": "/r/a",
+    "name": "a",
+    "cwd": "/r/a",
+    "origin": "pinned"
+   },
+   {
+    "path": "/r/c",
+    "name": "c",
+    "cwd": "/r/c",
+    "origin": "pinned"
+   }
+  ],
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
+ },
+ {
+  "name": "a thread that reaches none lists no pin",
+  "scopes": [
+   {
+    "id": "a",
+    "cwd": "/r/a",
+    "repositoryPath": "/r/a",
+    "parentScopeId": null
+   }
+  ],
+  "marks": [],
+  "threadCwd": "/r/app",
+  "pinned": [
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   }
+  ],
+  "reachesTracked": false,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
+  "visible": [
+   {
+    "path": "/r/a",
+    "name": "a",
+    "cwd": "/r/a",
+    "origin": "changed"
+   }
+  ],
+  "hidden": [],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/b",
+    "name": "b"
+   },
+   {
+    "repositoryPath": "/r/c",
+    "name": "c"
+   },
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
+ },
+ {
+  "name": "pins beyond those shown",
+  "scopes": [
+   {
+    "id": "a",
+    "cwd": "/r/a",
+    "repositoryPath": "/r/a",
+    "parentScopeId": null
+   },
+   {
+    "id": "b",
+    "cwd": "/r/b",
+    "repositoryPath": "/r/b",
+    "parentScopeId": null
+   },
+   {
+    "id": "c",
+    "cwd": "/r/c",
+    "repositoryPath": "/r/c",
+    "parentScopeId": null
+   },
+   {
+    "id": "d",
+    "cwd": "/r/d",
+    "repositoryPath": "/r/d",
+    "parentScopeId": null
+   }
+  ],
+  "marks": [],
+  "threadCwd": "/r/app",
+  "pinned": [
+   {
+    "repositoryPath": "/r/x",
+    "name": "x"
+   }
+  ],
+  "reachesTracked": true,
+  "folders": {
+   "folders": [
+    {
+     "name": "a",
+     "path": "/r/a",
+     "state": "git"
+    },
+    {
+     "name": "b",
+     "path": "/r/b",
+     "state": "git"
+    },
+    {
+     "name": "c",
+     "path": "/r/c",
+     "state": "git"
+    },
+    {
+     "name": "app",
+     "path": "/r/app",
+     "state": "git"
+    },
+    {
+     "name": "plain",
+     "path": "/r/plain",
+     "state": "plain"
+    },
+    {
+     "name": "gone",
+     "path": "/r/gone",
+     "state": "missing"
+    },
+    {
+     "name": "z",
+     "path": "/r/z",
+     "state": "git"
+    }
+   ]
+  },
+  "visible": [
+   {
+    "path": "/r/x",
+    "name": "x",
+    "cwd": "/r/x",
+    "origin": "pinned"
+   },
+   {
+    "path": "/r/a",
+    "name": "a",
+    "cwd": "/r/a",
+    "origin": "changed"
+   },
+   {
+    "path": "/r/b",
+    "name": "b",
+    "cwd": "/r/b",
+    "origin": "changed"
+   },
+   {
+    "path": "/r/c",
+    "name": "c",
+    "cwd": "/r/c",
+    "origin": "changed"
+   }
+  ],
+  "hidden": [
+   {
+    "path": "/r/d",
+    "name": "d",
+    "cwd": "/r/d",
+    "origin": "changed"
+   }
+  ],
+  "pinnable": [
+   {
+    "repositoryPath": "/r/z",
+    "name": "z"
+   }
+  ]
  }
 ]
