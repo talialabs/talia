@@ -1298,9 +1298,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   never counted as zero; while a newly chosen period is read, the old sums stay,
   marked stale. A machine
   is pinned from its row (kept among this computer's preferences as
-  `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
-  once the list is opened again. Missing: the web app's pin shortcut on the
-  highlighted row, and its pins' effect on its other pickers of machines.
+  `pinnedEnvironmentIds`; removing the machine drops it). One pin counts in
+  every list of machines (`app/pins.rs`, `pin_view.rs`): here, "Run on" of a new
+  thread, the list at the foot of the sidebar (under "Pinned" and "Other
+  environments", as the web's Settings lists saved machines) and load balancing.
+  An open list keeps its order until it is opened again. The pin shortcut
+  (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
+  The sidebar's filter by machine lists them first too. The web's settings scope
+  picker has no counterpart here.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
