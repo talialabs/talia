@@ -14,7 +14,7 @@ use crate::{enter, scene, settle};
 
 const LINE: &str = "const LIMIT: u32 = 900;";
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
     let found = |one: &&rune::ElementInfo| {
         one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words)

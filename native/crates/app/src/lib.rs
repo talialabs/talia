@@ -85,6 +85,7 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
@@ -146,6 +147,7 @@ pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
 pub mod printed;
+mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
@@ -154,9 +156,14 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_code_scenes;
+mod pull_code_view;
+mod pull_edit_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;
+pub mod pull_timeline_scenes;
+mod pull_timeline_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -194,6 +201,8 @@ mod sign_in_view;
 mod snooze_dialog;
 pub mod speaker;
 mod speech_models_view;
+mod spread_scenes;
+mod spread_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -233,6 +242,7 @@ pub mod usage_scenes;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
+mod voice_device_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -313,6 +323,7 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app
@@ -614,6 +625,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))

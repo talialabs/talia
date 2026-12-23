@@ -6,11 +6,13 @@ use serde_json::Value;
 
 const PCM16: u32 = 0x8000_0000;
 
-/// How a recording is to be written down (`SpeechTranscriptionOptions`). The rest of the web app's
-/// preferences are kept in the browser, and this app has their defaults.
+/// How a recording is to be written down (`SpeechTranscriptionOptions`). This app has the
+/// language of the web app's preferences; the rest have their defaults.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(into = "Wire")]
 pub struct Options {
+    /// The language spoken; empty for [`AUTO`](super::AUTO).
+    pub language: String,
     /// The project's dictionary.
     pub words: Vec<Value>,
     pub hints: Vec<String>,
@@ -19,7 +21,7 @@ pub struct Options {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Wire {
-    speech_language: &'static str,
+    speech_language: String,
     speech_translate_to_english: bool,
     speech_custom_words: Vec<Value>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -31,7 +33,11 @@ struct Wire {
 impl From<Options> for Wire {
     fn from(options: Options) -> Self {
         Self {
-            speech_language: "auto",
+            speech_language: if options.language.is_empty() {
+                super::AUTO.to_owned()
+            } else {
+                options.language
+            },
             speech_translate_to_english: false,
             speech_custom_words: options.words,
             speech_hints: options.hints,
