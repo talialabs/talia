@@ -4302,6 +4302,18 @@ async function bitbucketPullRequest(walk) {
     await waitUntil(() => fake.writes.includes("POST /approve"), "the approval reaches Bitbucket");
     await settle();
     await shoot("bitbucket-approved");
+    // Bitbucket keeps no ticks: this server does, and nothing is sent there.
+    await page.getByRole("tab", { name: "Code" }).or(page.getByRole("button", { name: "Code", exact: true })).first().click();
+    await page.getByText("0 / 1", { exact: true }).waitFor();
+    await page.getByRole("checkbox").first().click();
+    await page.getByText("1 / 1", { exact: true }).waitFor();
+    await waitUntil(
+      () => walk.calls.list.slice(from).some(({ method, status }) => method === "pullRequests.setFilesViewed" && status === "ok"),
+      "the tick is kept",
+    );
+    await settle();
+    await shoot("bitbucket-file-viewed");
+    await page.getByRole("tab", { name: "Summary" }).or(page.getByRole("button", { name: "Summary", exact: true })).first().click();
     // A merge is asked about before it is done.
     await page.getByRole("button", { name: /^(Merge|Squash and merge)$/ }).first().click();
     await page.getByRole("button", { name: "Confirm merge?" }).first().click();
