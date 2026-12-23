@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::send::Outgoing;
+use talia_native_client::client::News;
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::window::{actions, main_of, toast, toasted};
@@ -287,4 +288,63 @@ fn return_with_command_sends_and_goes_on() {
         });
     reply(&mut runtime, launch.expect("the launch"), Ok(json!({})));
     assert_eq!(toasted(&runtime), toast("Started in background", ""));
+}
+
+const SUGGEST: &str = "orchestration.subscribePromptSuggestion";
+
+/// The open thread of "tools" with the suggestion setting on, and the number its stream speaks to.
+fn suggesting() -> (Runtime<App>, u64) {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut settings = main.server_config().settings().clone();
+        settings["promptSuggestionsEnabled"] = json!(true);
+        main.configured(&json!({"type": "settingsUpdated",
+            "payload": {"settings": settings}}));
+    });
+    settle(&mut runtime);
+    let mut followed = actions(&runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == SUGGEST => Some(*number),
+            _ => None,
+        });
+    let number = followed.next().expect("the suggestion is asked for");
+    assert_eq!(followed.next(), None);
+    (runtime, number)
+}
+
+fn suggest(runtime: &mut Runtime<App>, number: u64, words: &str) {
+    let thread = main_of(runtime).thread().expect("a loaded thread");
+    let run = thread.runs.last().expect("a run").id.clone();
+    let news = News::Values(vec![json!({"runId": run, "text": words})]);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Streamed { number, news });
+        }
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_suggested_prompt_is_written_with_tab_and_put_away_with_escape() {
+    let (mut runtime, number) = suggesting();
+    suggest(&mut runtime, number, "Run the tests");
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(runtime.find("use-suggestion").is_some());
+    key(&mut runtime, Key::Tab);
+    assert_eq!(draft(&runtime), "Run the tests");
+    assert!(runtime.find("use-suggestion").is_none());
+    assert!(sent(&runtime).is_empty());
+
+    // Emptied, the field offers it again until Escape.
+    press(&mut runtime, Key::Command('a'), command());
+    key(&mut runtime, Key::Backspace);
+    assert_eq!(draft(&runtime), "");
+    assert!(runtime.find("use-suggestion").is_some());
+    key(&mut runtime, Key::Escape);
+    assert!(runtime.find("use-suggestion").is_none());
+    key(&mut runtime, Key::Tab);
+    assert_eq!(draft(&runtime), "");
 }

@@ -1,8 +1,11 @@
 //! The other ways a message leaves the field: once its files are up, on to a new thread or to the
 //! next one, and aside to be taken up again.
 
+use serde_json::Value;
+
 use crate::places::files::{File, Upload};
 use crate::quotes;
+use crate::thread::{RunStatus, RunTimes};
 
 /// How far the files of a message are on their way to the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,8 +63,29 @@ pub fn snippet(text: &str, pictures: usize, attached: usize) -> String {
     }
 }
 
+/// What `orchestration.subscribePromptSuggestion` says: the run and the words the provider thinks
+/// a person writes next, or nothing.
+#[must_use]
+pub fn suggested(value: &Value) -> Option<(String, String)> {
+    let run = value["runId"].as_str()?;
+    let text = value["text"].as_str()?;
+    Some((run.to_owned(), text.to_owned()))
+}
+
+/// The suggested words, while their run is the last one that ran and it was completed
+/// (`offeredPromptSuggestion`). A run that never started and one that was reverted do not count.
+#[must_use]
+pub fn offered<'a>(suggestion: &'a (String, String), runs: &[RunTimes]) -> Option<&'a str> {
+    let kept = |run: &&RunTimes| !matches!(run.status, RunStatus::Held | RunStatus::RolledBack);
+    let last = runs.iter().rev().find(kept)?;
+    let (run, text) = suggestion;
+    (last.id == *run && last.status == RunStatus::Completed).then_some(text)
+}
+
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -95,5 +119,25 @@ mod tests {
         assert_eq!(snippet("", 0, 0), "(empty)");
         let long = "é".repeat(100);
         assert_eq!(snippet(&long, 0, 0), format!("{}…", "é".repeat(90)));
+    }
+
+    #[test]
+    fn a_suggestion_is_offered_after_its_own_run_only() {
+        let run = |id: &str, status| RunTimes {
+            id: id.to_owned(),
+            status,
+            started: None,
+            completed: None,
+        };
+        let next = suggested(&json!({"runId": "two", "text": "Run the tests"})).unwrap();
+        let mut runs = vec![run("one", RunStatus::Completed), run("two", RunStatus::Completed)];
+        assert_eq!(offered(&next, &runs), Some("Run the tests"));
+        runs.push(run("never", RunStatus::Held));
+        runs.push(run("gone", RunStatus::RolledBack));
+        assert_eq!(offered(&next, &runs), Some("Run the tests"));
+        runs.push(run("three", RunStatus::Failed));
+        assert_eq!(offered(&next, &runs), None);
+        assert_eq!(offered(&next, &[run("two", RunStatus::Running)]), None);
+        assert_eq!(suggested(&Value::Null), None);
     }
 }

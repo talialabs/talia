@@ -67,6 +67,28 @@ pub fn badge(look: &Look, main: &Main) -> Option<El> {
     })
 }
 
+/// The key that writes the suggested prompt the field shows.
+pub fn suggestion(look: &Look, main: &Main) -> Option<El> {
+    main.prompt_suggestion().map(|_| {
+        el()
+            .key("use-suggestion")
+            .role("button")
+            .label("Use suggested prompt")
+            .focusable(true)
+            .h(32.0)
+            .px(8.0)
+            .radius(10.0)
+            .center()
+            .child(text("⇥ Tab").font(TINY_MEDIUM).color(look.muted))
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.accept_suggestion();
+                    composer::focus(tx);
+                }
+            })
+    })
+}
+
 /// The list of what was put aside, the newest first.
 pub fn menu(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let at = main.stash_menu()?;
@@ -192,5 +214,11 @@ pub fn key(main: &mut Main, event: &KeyEvent) -> bool {
         main.cancel_held_send();
         return true;
     }
-    false
+    let mods = event.mods;
+    let plain = !(mods.cmd || mods.alt || mods.ctrl || mods.shift);
+    match event.key {
+        Key::Tab | Key::Right if plain => main.accept_suggestion(),
+        Key::Escape => main.dismiss_suggestion(),
+        _ => false,
+    }
 }

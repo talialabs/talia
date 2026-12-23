@@ -4,7 +4,8 @@
 use std::collections::HashSet;
 
 use rune::Tx;
-use talia_native_client::client::Action;
+use serde_json::json;
+use talia_native_client::client::{Action, Follow, News};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::Upload;
 use talia_native_client::send::Outgoing;
@@ -32,8 +33,19 @@ pub struct State {
     /// New threads started in background, until the server answers.
     background: HashSet<String>,
     menu: Option<Menu>,
+    suggestion: Option<Suggestion>,
+    /// Runs whose suggestion Escape put away.
+    dismissed: HashSet<String>,
     /// The time of the last wake-up, for what is put aside.
     now: Millis,
+}
+
+/// What is heard about one thread's next prompt.
+struct Suggestion {
+    thread: String,
+    /// Of the stream.
+    number: u64,
+    value: Option<(String, String)>,
 }
 
 /// The open list of what was put aside.
@@ -231,6 +243,88 @@ impl Main {
                 .text(reason)
                 .action("Open draft", move |main| main.open_thread(&thread)),
         );
+        true
+    }
+
+    /// Listens for the open thread's suggested prompt, where the settings have it on and a run can
+    /// have left one. True when what is listened to changed.
+    pub(crate) fn follow_suggestion(&mut self) -> bool {
+        let enabled = self.server_config().settings()["promptSuggestionsEnabled"] == true;
+        let thread = self.thread().filter(|one| enabled && !one.runs.is_empty());
+        let wanted = thread.map(|one| one.id.clone());
+        let followed = self.ways.suggestion.as_ref().map(|one| &one.thread);
+        if followed == wanted.as_ref() {
+            return false;
+        }
+        if let Some(old) = self.ways.suggestion.take() {
+            self.unfollow(old.number);
+        }
+        if let Some(thread) = wanted {
+            let payload = json!({ "threadId": thread });
+            let follow = Follow::always("orchestration.subscribePromptSuggestion", payload);
+            let of = thread.clone();
+            let number = self.follow(follow, move |main, news| main.heard_suggestion(&of, news));
+            self.ways.suggestion = Some(Suggestion {
+                thread,
+                number,
+                value: None,
+            });
+        }
+        true
+    }
+
+    fn heard_suggestion(&mut self, thread: &str, news: News) {
+        let followed = self.ways.suggestion.as_mut();
+        let Some(followed) = followed.filter(|one| one.thread == thread) else {
+            return;
+        };
+        match news {
+            News::Values(values) => {
+                if let Some(last) = values.last() {
+                    followed.value = ways::suggested(last);
+                }
+            }
+            News::Again | News::Ended(_) => followed.value = None,
+        }
+    }
+
+    /// The next prompt the field offers: only where it would say nothing else.
+    #[must_use]
+    pub fn prompt_suggestion(&self) -> Option<&str> {
+        let followed = self.ways.suggestion.as_ref()?;
+        let value = followed.value.as_ref()?;
+        let thread = self.thread().filter(|one| one.id == followed.thread)?;
+        let free = !self.ways.dismissed.contains(&value.0)
+            && thread.queued.is_empty()
+            && self.draft.text.is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+            && self.asking.is_none()
+            && self.editing_queued().is_none()
+            && self.new_draft().is_none()
+            && self.approvals().next().is_none()
+            && !self.is_running();
+        ways::offered(value, &thread.runs).filter(|_| free)
+    }
+
+    /// Tab: the suggested prompt is written. False when none is offered.
+    pub fn accept_suggestion(&mut self) -> bool {
+        let Some(words) = self.prompt_suggestion().map(str::to_owned) else {
+            return false;
+        };
+        self.set_draft_words(&words);
+        true
+    }
+
+    /// Escape: that run's suggestion is offered no more.
+    pub fn dismiss_suggestion(&mut self) -> bool {
+        if self.prompt_suggestion().is_none() {
+            return false;
+        }
+        let value = self.ways.suggestion.as_ref().and_then(|one| one.value.as_ref());
+        if let Some((run, _)) = value {
+            self.ways.dismissed.insert(run.clone());
+        }
         true
     }
 
