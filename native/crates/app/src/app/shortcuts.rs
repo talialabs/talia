@@ -695,7 +695,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.release_undo_keys();
         }
     }
-    let by_list = several || app.lists_groups();
+    let by_list = several || app.lists_groups() || app.lists_folders();
     // Behind the welcome no command runs: nothing of what it would change is seen.
     let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
@@ -756,6 +756,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
+    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+        return true;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
     if matches!(name, "composer.host" | "composer.cycleHost") {
         return host_key(app, name, tx);
     }

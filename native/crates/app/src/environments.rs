@@ -6,8 +6,9 @@ use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, pins};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::pin_view::pin;
 use crate::{icons, sidebar};
 
 /// On the rail: which server this is, and whether it is reached. A press shows the list.
@@ -80,7 +81,7 @@ pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
             .key("environment-list")
             .role("list")
             .gap(2.0)
-            .children({ app.machines.known.iter() }.map(|machine| entry(app, main, look, machine)))
+            .children(entries(app, main, look))
             .children(app.machines.unsaved().then(|| {
                 sidebar::button(look, "save-again", "Save again", |app, _: &mut Tx| {
                     app.save_again();
@@ -100,6 +101,34 @@ pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
         .child(el().h(1.0).fill(look.line))
         .child(head)
         .children(list)
+}
+
+/// The saved servers, the pinned ones first and each part under its heading (`ConnectionsSettings`).
+fn entries(app: &App, main: &Main, look: &Look) -> Vec<El> {
+    let mut known: Vec<&Machine> = app.machines.known.iter().collect();
+    known.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
+    let pinned: Vec<bool> = { known.iter() }
+        .map(|one| main.machine_pinned(&one.environment_id))
+        .collect();
+    let any = pinned.contains(&true);
+    let heading = |key: &str, words: &str| {
+        row()
+            .key(key.to_owned())
+            .px(8.0)
+            .pt(2.0)
+            .child(text(words.to_owned()).font(TINY).color(look.muted))
+    };
+    let mut entries = Vec::new();
+    for (at, machine) in known.into_iter().enumerate() {
+        if any && at == 0 {
+            entries.push(heading("environments-pinned", "Pinned"));
+        }
+        if pins::boundary(pinned.iter().copied(), at) {
+            entries.push(heading("environments-other", "Other environments"));
+        }
+        entries.push(entry(app, main, look, machine, pinned[at]));
+    }
+    entries
 }
 
 /// What the list says under a server's name: its address, and that it is not reached when that is
@@ -126,7 +155,7 @@ fn said(app: &App, main: &Main, machine: &Machine) -> String {
     }
 }
 
-fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
+fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -> El {
     let id = machine.environment_id.as_str();
     let shown = app.machines.current.as_deref() == Some(id);
     let (switch, ask) = (id.to_owned(), id.to_owned());
@@ -197,7 +226,20 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
     col()
         .key(format!("environment-item:{id}"))
         .role("listitem")
-        .child(row().items_center().gap(2.0).child(choice).child(remove))
+        .child(
+            row()
+                .items_center()
+                .gap(2.0)
+                .child(choice)
+                .child(pin(
+                    look,
+                    format!("environment-pin:{id}"),
+                    id,
+                    &machine.label,
+                    pinned,
+                ))
+                .child(remove),
+        )
         .children(connect)
         .children(asked)
 }
