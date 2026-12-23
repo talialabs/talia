@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use talia_model::{ProviderApprovalDecision, ProviderInteractionMode};
+use talia_model::{ProviderApprovalDecision, ProviderInteractionMode, RuntimeMode};
 use talia_provider::{RuntimePolicy, Workspace};
 
 use crate::{approvals, elicitation, params};
