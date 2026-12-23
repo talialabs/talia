@@ -236,6 +236,7 @@ impl Main {
 
     /// Asks for and follows what the panel shows now. Cheap when nothing changed.
     pub fn sync_browser(&mut self) {
+        self.follow_local_servers();
         if !self.browser_supported() {
             return;
         }
@@ -247,7 +248,6 @@ impl Main {
         }
         self.list_browser_tabs();
         self.watch_shown_tab();
-        self.follow_local_servers();
         self.show_address();
     }
 
@@ -362,13 +362,21 @@ impl Main {
 
     /// Opens a new tab of the open thread's browser, on an address or blank, and shows it.
     pub fn new_browser_tab(&mut self, url: Option<String>) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.new_browser_tab_in(thread, url);
-        }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_in(thread, url, said);
     }
 
-    /// A new tab of a thread's browser, which need not be the thread that is open.
-    pub(super) fn new_browser_tab_in(&mut self, thread: String, url: Option<String>) {
+    /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where
+    /// it cannot be done.
+    pub(crate) fn new_browser_tab_in(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        failed: fn(&Refusal) -> Notice,
+    ) {
         self.browser.opening += 1;
         let call = browser::open(&thread, url.as_deref());
         self.call(call, move |main, answer| {
@@ -376,7 +384,7 @@ impl Main {
             match answer {
                 Ok(snapshot) => main.browser_opened(&thread, &snapshot),
                 Err(refusal) => {
-                    main.notify(Notice::error(refused(&refusal)));
+                    main.notify(failed(&refusal));
                 }
             }
         });
@@ -488,23 +496,32 @@ impl Main {
         self.sync_browser();
     }
 
+    /// The list of servers is followed while a blank tab offers them, and while the action on the
+    /// card serves at an address that one of them can be listening on.
     fn follow_local_servers(&mut self) {
-        let blank = self
-            .shown_browser_tab()
-            .is_some_and(|tab| self.browser_tab(tab).is_some_and(|tab| tab.url.is_empty()));
-        match (blank, self.browser.servers_stream) {
+        let blank = self.browser_supported()
+            && self
+                .shown_browser_tab()
+                .is_some_and(|tab| self.browser_tab(tab).is_some_and(|tab| tab.url.is_empty()));
+        let wanted = blank || self.action_port().is_some();
+        match (wanted, self.browser.servers_stream) {
             (true, None) => {
                 let number = self.follow(browser::follow_local_servers(), |main, news| {
-                    if let News::Values(items) = news
-                        && let Some(last) = items.last()
-                    {
-                        main.browser.servers = browser::local_servers(last);
+                    match news {
+                        News::Values(items) => {
+                            if let Some(last) = items.last() {
+                                main.browser.servers = browser::local_servers(last);
+                            }
+                        }
+                        // What was listed may be gone by now.
+                        News::Again | News::Ended(_) => main.browser.servers.clear(),
                     }
                 });
                 self.browser.servers_stream = Some(number);
             }
             (false, Some(number)) => {
                 self.browser.servers_stream = None;
+                self.browser.servers.clear();
                 self.unfollow(number);
             }
             _ => {}

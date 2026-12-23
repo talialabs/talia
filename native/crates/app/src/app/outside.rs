@@ -97,12 +97,12 @@ impl App {
 
     fn open_target(&mut self, mut pending: Pending, tx: &mut Tx) {
         let machines = self.store.machines();
+        let current = self.machines.current.clone();
         let Some(main) = self.main_mut() else { return };
-        let current = main.address.as_ref().map(|(_, id)| id.clone());
         let mut origins: Vec<String> = { machines.iter() }
             .map(|machine| machine.origin.clone())
             .collect();
-        origins.extend(main.address.as_ref().map(|(origin, _)| origin.clone()));
+        origins.extend((!main.origin.is_empty()).then(|| main.origin.clone()));
         let title = could_not(&pending.target);
         let target = match outside::target(&pending.target, &origins) {
             Ok(target) => target,
@@ -171,7 +171,7 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         }
     };
     let shown = app.main().map(|main| {
-        let current = main.address.as_ref().map(|(_, id)| id.clone());
+        let current = app.machines.current.clone();
         (main.ready_for_outside(), main.busy_from_outside(), current)
     });
     let Some(pending) = app.outside.queue.front_mut() else {
@@ -368,14 +368,14 @@ impl Main {
         self.outside.calling = true;
         self.call(call, move |main, answer| {
             main.outside.calling = false;
-            let origin = main.address.as_ref().map(|(origin, _)| origin.as_str());
             let address = answer.map_err(|refusal| refusal.text).and_then(|answer| {
-                origin
-                    .and_then(|origin| outside::page_address(origin, &answer))
+                outside::page_address(&main.origin, &answer)
                     .ok_or_else(|| "The server gave no address for it.".to_owned())
             });
             match address {
-                Ok(address) => main.new_browser_tab_in(thread, Some(address)),
+                Ok(address) => main.new_browser_tab_in(thread, Some(address), |refusal| {
+                    Notice::error("Could not open the file").text(refusal.text.clone())
+                }),
                 Err(why) => {
                     main.notify(Notice::error("Could not open the file").text(why));
                 }

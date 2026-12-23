@@ -8,29 +8,19 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper::{Method, Request, Response};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client as Pool;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use serde_json::Value;
 use talia_prims::js;
 
-type Connector = HttpsConnector<HttpConnector>;
-
 /// The connections of every server talia speaks to.
 #[derive(Clone)]
-pub struct Http(Pool<Connector, Full<Bytes>>);
+pub struct Http(talia_net::Client<Full<Bytes>>);
 
 impl Default for Http {
     fn default() -> Self {
         // Without any certificate only plain HTTP works, which is all a server
         // talia starts itself needs.
-        let connector = HttpsConnectorBuilder::new()
-            .with_tls_config(talia_tls::client_config_or_none())
-            .https_or_http()
-            .enable_http1()
-            .build();
-        Self(Pool::builder(TokioExecutor::new()).build(connector))
+        let connector = talia_net::connector(talia_tls::client_config_or_none());
+        Self(talia_net::client(connector))
     }
 }
 

@@ -1,6 +1,8 @@
 //! Upstream's server trusts the certificates of `NODE_EXTRA_CA_CERTS` on every
-//! connection it makes. talia has no one socket layer, so every client has to
-//! take its trust from `talia-tls`: this finds one that does not.
+//! connection it makes, and sends them through the proxy of
+//! `NODE_USE_ENV_PROXY`. talia has no one socket layer, so every client has to
+//! take its trust from `talia-tls` and its connections from `talia-net`: this
+//! finds one that does not.
 
 use std::path::Path;
 
@@ -46,13 +48,58 @@ fn clients(code: &str) -> impl Iterator<Item = bool> {
     code.split("HttpsConnectorBuilder::new")
         .skip(1)
         .map(|after| {
-            let chain = after.split(".build()").next().unwrap_or_default();
+            let chain = after.split(".enable_http1()").next().unwrap_or_default();
             chain.contains(".with_tls_config(")
         })
 }
 
+/// What opens a connection without asking about the environment's proxy.
+const AROUND_THE_PROXY: &[&str] = &[
+    "HttpsConnectorBuilder::new",
+    "HttpConnector::new",
+    "build_http",
+];
+
+/// Those that may: the way out itself, the tailnet probe, which stays on the
+/// tailnet, and an agent's bridge, which talks to this machine only.
+const DIRECT: &[&str] = &[
+    "talia-net/",
+    "talia-tailscale/src/probe.rs",
+    "talia-acp-bridge/",
+];
+
+/// Opens a connection by hand, which asks about no proxy either.
+const BY_HAND: &[&str] = &["TcpStream::connect", "connect_async", "hyper::client::conn"];
+
+/// The files that do, each for what a proxy has no part in.
+const BY_HAND_HERE: &[&str] = &[
+    // This machine, this server's own included.
+    "talia-antigravity/src/profile_mcp.rs",
+    "talia-cli/src/http.rs",
+    "talia-cli/src/rpc.rs",
+    "talia-codex/src/session/sign_in.rs",
+    "talia-preview/src/tunnel.rs",
+    "talia-service/src/server.rs",
+    "talia-sign-ins/src/antigravity/link.rs",
+    // A local socket.
+    "talia-pull-requests/src/github/transport.rs",
+    // The tailnet.
+    "talia-tailscale/src/lib.rs",
+    // Direct in upstream too: the renderer's own public proxy, and the ports
+    // and cloud that discovery asks about.
+    "talia-preview/src/render/proxy.rs",
+    "talia-config/src/discovery/machine.rs",
+];
+
+/// What makes a client's connections, which takes a configuration.
+const WAYS_OUT: &[&str] = &[
+    "talia_net::connector",
+    "talia_net::dial",
+    "proxies.connector(",
+];
+
 #[test]
-fn every_client_takes_its_trust_from_talia_tls() {
+fn every_client_takes_its_trust_from_talia_tls_and_its_way_from_talia_net() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found = Vec::new();
     crate::defaults::sources(&crates, &mut found);
@@ -70,19 +117,37 @@ fn every_client_takes_its_trust_from_talia_tls() {
                 wrong.push(format!("{shown}: {word}"));
             }
         }
-        for given in clients(&code) {
-            built += 1;
-            if !given {
-                wrong.push(format!("{shown}: a client with certificates of its own"));
-            } else if !code.contains("talia_tls::") {
-                wrong.push(format!("{shown}: a client without talia_tls"));
+        if clients(&code).any(|given| !given) {
+            wrong.push(format!("{shown}: a client with certificates of its own"));
+        }
+        if shown.starts_with("talia-net/") {
+            continue;
+        }
+        if !DIRECT.iter().any(|direct| shown.starts_with(direct)) {
+            for word in AROUND_THE_PROXY {
+                if code.contains(word) {
+                    wrong.push(format!("{shown}: {word} goes around the proxy"));
+                }
             }
+        }
+        if !BY_HAND_HERE.contains(&shown.as_ref()) {
+            for word in BY_HAND {
+                if code.contains(word) {
+                    wrong.push(format!("{shown}: {word} goes around the proxy"));
+                }
+            }
+        }
+        let ways = WAYS_OUT.iter().chain(&["HttpsConnectorBuilder::new"]);
+        let made: usize = ways.map(|way| code.matches(way).count()).sum();
+        built += made;
+        if made > 0 && !code.contains("talia_tls::") {
+            wrong.push(format!("{shown}: a client without talia_tls"));
         }
     }
     assert!(built > 10, "the clients were not found: {built}");
     assert!(
         wrong.is_empty(),
-        "take the certificates from talia_tls::client_config(): {wrong:#?}"
+        "take the certificates from talia_tls and the connections from talia_net: {wrong:#?}"
     );
 }
 
@@ -111,6 +176,6 @@ fn no_client_with_a_trust_of_its_own_is_built_in() {
 fn only_a_test_module_is_left_out() {
     let text = "a\n#[cfg(test)]\nmod tests {\n    RootCertStore\n}\nb\n#[cfg(test)]\nuse x;\nc\n";
     assert_eq!(without_tests(text), "a\nb\n#[cfg(test)]\nuse x;\nc\n");
-    let chains = "HttpsConnectorBuilder::new().with_tls_config(a).build() HttpsConnectorBuilder::new().x().build()";
+    let chains = "HttpsConnectorBuilder::new().with_tls_config(a).enable_http1() HttpsConnectorBuilder::new().x().enable_http1()";
     assert_eq!(clients(chains).collect::<Vec<_>>(), [true, false]);
 }

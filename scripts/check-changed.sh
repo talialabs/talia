@@ -122,6 +122,8 @@ talia-pull-requests talia-mcp
 talia-issues talia-mcp
 talia-git-actions talia-mcp
 talia-fold talia-timeline talia-reads
+talia-timeline talia-thread-stream talia-reads talia-peers
+talia-run talia-thread-stream
 READERS
 fi
 "$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"

@@ -41,6 +41,8 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .fill(look.panel)
                 .pr(RIGHT)
                 .pt(12.0)
+                // With an action's form open it is taller than a low window.
+                .scroll(crate::issues_view::scrolls())
                 .child(card(look, main, app.now)),
         )
 }
@@ -84,21 +86,34 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                 ))
                 .children(git_actions::editors(look, main))
                 .child(line(look, &icons::FOLDER, checkout))
-                .children(
-                    branch
-                        .map(|branch| git_actions::beside(look, main, switch(look, main, branch))),
-                )
+                // Keys from here on: what is above a part comes and goes, and it must not move.
+                .children(branch.map(|branch| {
+                    let row = git_actions::beside(look, main, switch(look, main, branch));
+                    col().key("on-branch").child(row)
+                }))
                 // Its list opens under it.
                 .children(choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)))
-                .children(git_actions::under(look, main, now))
+                .child(
+                    col()
+                        .key("git")
+                        .children(git_actions::under(look, main, now)),
+                )
                 .children(
                     main.view
                         .changes
                         .as_ref()
                         .map(|changes| changed(look, changes)),
                 )
-                .children(actions::rows(look, main))
-                .children(crate::issue_links_view::card(look, main)),
+                .child(
+                    col()
+                        .key("thread-actions")
+                        .children(actions::rows(look, main)),
+                )
+                .child(
+                    col()
+                        .key("linked-issues")
+                        .children(crate::issue_links_view::card(look, main)),
+                ),
         )
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, main, context)))

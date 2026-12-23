@@ -86,6 +86,7 @@ fn the_form_builds_the_action_upstream_builds() {
             wait: flag("waitForSetup"),
             on_settle: flag("runOnSettle"),
             stop_on_settle: flag("stopOnSettle"),
+            ..Draft::default()
         };
         // An edit of an action that had everything on: what is off now is taken out again.
         let before = json!({"id": "i", "name": "o", "command": "o", "icon": "play",
@@ -94,6 +95,53 @@ fn the_form_builds_the_action_upstream_builds() {
         let built = listed(&json!([case["script"]])).expect("a list");
         let again = Draft::of(&built[0]);
         assert_eq!(again.over(&case["script"]), case["script"], "{input}");
+    }
+}
+
+#[test]
+fn the_icon_and_the_address_are_saved_as_upstream_saves_them() {
+    let cases = &expected()["served"];
+    for case in cases.as_array().expect("cases") {
+        let input = &case["input"];
+        let draft = Draft {
+            name: "n".to_owned(),
+            command: "c".to_owned(),
+            icon: input["icon"].as_str().expect("an icon").to_owned(),
+            preview_url: input["previewUrl"].as_str().unwrap_or_default().to_owned(),
+            open_preview: input["autoOpenPreview"] == true,
+            ..Draft::default()
+        };
+        // An edit of an action that had another address: what is gone is taken out.
+        let before = json!({"id": "i", "name": "o", "command": "o", "icon": "play",
+            "runOnWorktreeCreate": false, "previewUrl": "http://old", "autoOpenPreview": true});
+        assert_eq!(draft.over(&before), case["script"], "{input}");
+        let built = listed(&json!([case["script"]])).expect("a list");
+        assert_eq!(Draft::of(&built[0]), draft);
+    }
+}
+
+#[test]
+fn an_address_is_opened_where_upstream_opens_it() {
+    let cases = &expected()["addresses"];
+    for case in cases.as_array().expect("cases") {
+        let written = case["written"].as_str().expect("a text");
+        let (opened, refused) = match address::normalize(written) {
+            Ok(url) => (Some(url), None),
+            Err(address::Refused::Empty) => (None, Some("empty")),
+            Err(address::Refused::Parse) => (None, Some("parse")),
+            Err(address::Refused::Scheme) => (None, Some("unsupported-protocol")),
+        };
+        assert_eq!(json!(opened), case["opened"], "{written:?}");
+        assert_eq!(json!(refused), case["refused"], "{written:?}");
+    }
+}
+
+#[test]
+fn a_host_is_on_the_private_network_where_upstream_says_so() {
+    let cases = &expected()["hosts"];
+    for case in cases.as_array().expect("cases") {
+        let host = case["host"].as_str().expect("a host");
+        assert_eq!(json!(address::is_private(host)), case["private"], "{host}");
     }
 }
 
@@ -109,6 +157,7 @@ fn an_edit_keeps_what_the_form_does_not_show() {
     draft.name = "C".to_owned();
     let changed = draft.over(&actions[0].raw);
     assert_eq!(changed["previewUrl"], "http://localhost:1");
+    assert_eq!(changed["autoOpenPreview"], false);
     assert_eq!(changed["icon"], "build");
     assert_eq!(with(&raws(&actions), &changed)[0], changed);
     assert_eq!(without(&raws(&actions), "a"), [actions[1].raw.clone()]);

@@ -1,6 +1,6 @@
 //! What the user does, on an open socket.
 
-use super::calls::not_reached;
+use super::calls::{Call, not_reached};
 use super::*;
 
 impl Worker {
@@ -59,7 +59,7 @@ impl Worker {
             Action::Branches { cwd } => {
                 let payload = json!({"cwd": cwd, "limit": 200});
                 let origin = Origin::Branches { cwd };
-                self.call(link, "vcs.listRefs", payload, origin).await
+                self.call_again(link, "vcs.listRefs", payload, origin).await
             }
             Action::Switch {
                 thread,
@@ -182,18 +182,8 @@ impl Worker {
                 Ok(())
             }
             Action::Call { number, call } => {
-                let call = call.ready();
-                let mut command = Command {
-                    method: call.method,
-                    payload: call.payload,
-                    request: None,
-                    deadline: Instant::now() + call.timeout,
-                    origin: Origin::Called { number },
-                    again: call.again,
-                };
-                let sent = command.send(link).await;
-                self.commands.push(command);
-                sent
+                let origin = Origin::Called { number };
+                self.start(link, call.ready(), origin).await
             }
             Action::Follow { number, follow } => self.follow(link, number, follow).await,
             Action::Unfollow { number } => match self.unfollow(number) {
@@ -205,8 +195,7 @@ impl Worker {
 
     /// Messages and answers that the server did not confirm, back to whoever wrote them.
     pub(super) fn give_up(&mut self) {
-        const WHY: &str =
-            "The server had not confirmed it. Look at the thread before you send it again.";
+        const WHY: &str = "The server had not confirmed it.";
         for command in std::mem::take(&mut self.commands) {
             if matches!(command.origin, Origin::Message(_) | Origin::Request { .. }) {
                 self.unsent(command.origin, not_reached(WHY));
@@ -221,9 +210,12 @@ impl Worker {
     ) -> Result<(), Ended> {
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
-        self.call(link, method, payload, origin).await
+        // Every step of a message may arrive twice: the server takes each once, by its id.
+        let call = Call::change(method, payload).repeatable();
+        self.start(link, call, origin).await
     }
 
+    /// A command of `orchestration.dispatchCommand`, sent once.
     pub(super) async fn command(
         &mut self,
         link: &mut Link,
@@ -234,6 +226,7 @@ impl Worker {
         self.call(link, method, payload, origin).await
     }
 
+    /// Sent once: if the connection ends first, it has failed.
     pub(super) async fn call(
         &mut self,
         link: &mut Link,
@@ -241,13 +234,38 @@ impl Worker {
         payload: Value,
         origin: Origin,
     ) -> Result<(), Ended> {
-        let mut command = Command {
+        let timeout = COMMAND_TIMEOUT;
+        let call = Call {
             method,
             payload,
+            again: false,
+            changes: true,
+            timeout,
+        };
+        self.start(link, call, origin).await
+    }
+
+    /// [`Worker::call`] for a read.
+    pub(super) async fn call_again(
+        &mut self,
+        link: &mut Link,
+        method: &'static str,
+        payload: Value,
+        origin: Origin,
+    ) -> Result<(), Ended> {
+        let call = Call::read(method, payload);
+        self.start(link, call, origin).await
+    }
+
+    async fn start(&mut self, link: &mut Link, call: Call, origin: Origin) -> Result<(), Ended> {
+        let mut command = Command {
+            method: call.method,
+            payload: call.payload,
             request: None,
-            deadline: Instant::now() + COMMAND_TIMEOUT,
+            deadline: Instant::now() + call.timeout,
+            until: (call.again && call.changes).then(|| SystemTime::now() + call.timeout),
             origin,
-            again: true,
+            again: call.again,
         };
         let sent = command.send(link).await;
         self.commands.push(command);
@@ -286,10 +304,12 @@ impl Worker {
     }
 
     pub(super) fn expire(&mut self) {
-        let now = Instant::now();
+        let (now, on_the_wall) = (Instant::now(), SystemTime::now());
         let (late, rest) = std::mem::take(&mut self.commands)
             .into_iter()
-            .partition(|command| command.deadline <= now);
+            .partition(|command| {
+                command.deadline <= now || command.until.is_some_and(|until| until <= on_the_wall)
+            });
         self.commands = rest;
         let late: Vec<Command> = late;
         for command in late {
@@ -300,11 +320,18 @@ impl Worker {
         }
     }
 
-    pub(super) fn not_sent(&self, thread: String, message: Outgoing, reason: &str) {
+    pub(super) fn not_sent(
+        &self,
+        thread: String,
+        message: Outgoing,
+        reason: &str,
+        maybe_arrived: bool,
+    ) {
         self.tell(Event::NotSent {
             thread,
             message,
             reason: reason.to_owned(),
+            maybe_arrived,
         });
     }
 
