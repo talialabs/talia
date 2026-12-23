@@ -1,0 +1,898 @@
+{
+ "now": 1767225600000,
+ "cases": [
+  {
+   "name": "no such route",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 404,
+     "type": "text/plain",
+     "body": "no"
+    },
+    "providers": null
+   },
+   "read": null
+  },
+  {
+   "name": "no such method",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 405,
+     "type": "text/plain",
+     "body": ""
+    },
+    "providers": null
+   },
+   "read": null
+  },
+  {
+   "name": "the web app's page",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "text/html ; charset=utf-8",
+     "body": "<html>"
+    },
+    "providers": null
+   },
+   "read": null
+  },
+  {
+   "name": "another kind of page",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "Text/HTML",
+     "body": "<html>"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a refusal that says why",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 500,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"message\":\"  Console login expired  \"}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Console login expired"
+    }
+   }
+  },
+  {
+   "name": "a refusal that says nothing",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 503,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"message\":\"   \"}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a refusal that is no json",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 502,
+     "type": "text/html",
+     "body": "<html>"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a wrong password",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 401,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"_tag\":\"UnauthorizedError\",\"message\":\"Unauthorized\"}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Unauthorized"
+    }
+   }
+  },
+  {
+   "name": "no workspace",
+   "directory": "/work/a b/é",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork%2Fa+b%2F%C3%A9"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":null}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported"
+    }
+   }
+  },
+  {
+   "name": "of a server somebody else runs",
+   "directory": null,
+   "requests": [
+    "/api/experimental/usage/limits"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":null}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported"
+    }
+   }
+  },
+  {
+   "name": "a workspace with nothing to spend",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[]}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported"
+    },
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "nothing to spend, no usable address",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"ftp://x/y\"},\"budgets\":[]}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported"
+    },
+    "credentialFingerprint": "workspace:wrk_1"
+   }
+  },
+  {
+   "name": "an address that is none",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"usage\"},\"budgets\":[],\"go\":{\"rolling\":{\"percent\":12.5,\"limited\":false,\"resetsAt\":1767229200000},\"weekly\":{\"percent\":140,\"limited\":false,\"resetsAt\":1767585600000.75},\"monthly\":{\"percent\":3,\"limited\":true,\"resetsAt\":1769025600000}}}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "go_rolling",
+      "kind": "session",
+      "label": "Go session",
+      "usedPercent": 12.5,
+      "resetsAt": "2026-01-01T01:00:00.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "go_weekly",
+      "kind": "weekly",
+      "label": "Go weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-05T04:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "go_monthly",
+      "kind": "monthly",
+      "label": "Go monthly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-21T20:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1"
+   }
+  },
+  {
+   "name": "a workspace without a name",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"   \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[],\"go\":{\"rolling\":{\"percent\":12.5,\"limited\":false,\"resetsAt\":1767229200000},\"weekly\":{\"percent\":140,\"limited\":false,\"resetsAt\":1767585600000.75},\"monthly\":{\"percent\":3,\"limited\":true,\"resetsAt\":1769025600000}}}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "go_rolling",
+      "kind": "session",
+      "label": "Go session",
+      "usedPercent": 12.5,
+      "resetsAt": "2026-01-01T01:00:00.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "go_weekly",
+      "kind": "weekly",
+      "label": "Go weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-05T04:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "go_monthly",
+      "kind": "monthly",
+      "label": "Go monthly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-21T20:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "wrk_1",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "the Go plan",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[],\"go\":{\"rolling\":{\"percent\":12.5,\"limited\":false,\"resetsAt\":1767229200000},\"weekly\":{\"percent\":140,\"limited\":false,\"resetsAt\":1767585600000.75},\"monthly\":{\"percent\":3,\"limited\":true,\"resetsAt\":1769025600000}}}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "go_rolling",
+      "kind": "session",
+      "label": "Go session",
+      "usedPercent": 12.5,
+      "resetsAt": "2026-01-01T01:00:00.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "go_weekly",
+      "kind": "weekly",
+      "label": "Go weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-05T04:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "go_monthly",
+      "kind": "monthly",
+      "label": "Go monthly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-21T20:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "a budget for all spend",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork",
+    "/api/provider?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"b\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000}]}}"
+    },
+    "providers": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"data\":[{\"id\":\"anthropic\",\"integrationID\":\"opencode\"},{\"id\":\"opencode-go\",\"integrationID\":\"opencode\"},{\"id\":\"local\"},{\"id\":\"openai\",\"integrationID\":\"openai\"},{\"id\":\"opencode\",\"integrationID\":\"opencode\"}]}"
+    }
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "budget_b",
+      "kind": "other",
+      "label": "Individual Console budget for all spend",
+      "providerIds": [
+       "anthropic",
+       "opencode"
+      ],
+      "usedPercent": 25,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "providers that cannot be listed",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork",
+    "/api/provider?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"b\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000}]}}"
+    },
+    "providers": {
+     "status": 500,
+     "type": "application/json; charset=utf-8",
+     "body": "{}"
+    }
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "budget_b",
+      "kind": "other",
+      "label": "Individual Console budget for all spend",
+      "providerIds": [],
+      "usedPercent": 25,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "providers that do not read",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork",
+    "/api/provider?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"b\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000}]}}"
+    },
+    "providers": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"data\":[{}]}"
+    }
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "budget_b",
+      "kind": "other",
+      "label": "Individual Console budget for all spend",
+      "providerIds": [],
+      "usedPercent": 25,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "budgets of every kind",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork",
+    "/api/provider?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"z-shared\",\"limit\":100,\"spent\":250,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":true,\"resetsAt\":1767312000000},{\"id\":\"b-combined\",\"limit\":100,\"spent\":-3,\"scope\":\"combined\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"a-none\",\"limit\":0,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"models\",\"models\":[{\"providerID\":\"anthropic\",\"modelID\":\"claude-parity\",\"name\":\"Claude Parity\"},{\"providerID\":\"openai\",\"modelID\":\"gpt\",\"name\":\"GPT\"}],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"c-empty\",\"limit\":-1,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"models\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"d-each\",\"limit\":300,\"spent\":101,\"scope\":\"each\",\"per\":\"model\",\"coverage\":\"models\",\"models\":[{\"providerID\":\"anthropic\",\"modelID\":\"claude-parity\",\"name\":\"Claude Parity\",\"spent\":100},{\"providerID\":\"openai\",\"modelID\":\"gpt\",\"name\":\"GPT\",\"spent\":1}],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"e-some\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"model\",\"coverage\":\"models\",\"models\":[{\"providerID\":\"anthropic\",\"modelID\":\"claude-parity\",\"name\":\"Claude Parity\",\"spent\":100},{\"providerID\":\"openai\",\"modelID\":\"gpt\",\"name\":\"GPT\"}],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"f-most\",\"limit\":100,\"spent\":50,\"scope\":\"each\",\"per\":\"model\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"g-named\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"model\",\"coverage\":\"models\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000},{\"id\":\"H-case\",\"limit\":100,\"spent\":33.333,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"models\",\"models\":[{\"providerID\":\"anthropic\",\"modelID\":\"claude-parity\",\"name\":\"Claude Parity\"}],\"shared\":false,\"resetsAt\":1767312000000}],\"go\":{\"rolling\":{\"percent\":12.5,\"limited\":false,\"resetsAt\":1767229200000},\"weekly\":{\"percent\":140,\"limited\":false,\"resetsAt\":1767585600000.75},\"monthly\":{\"percent\":3,\"limited\":true,\"resetsAt\":1769025600000}}}}"
+    },
+    "providers": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"data\":[{\"id\":\"anthropic\",\"integrationID\":\"opencode\"},{\"id\":\"opencode-go\",\"integrationID\":\"opencode\"},{\"id\":\"local\"},{\"id\":\"openai\",\"integrationID\":\"openai\"},{\"id\":\"opencode\",\"integrationID\":\"opencode\"}]}"
+    }
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "go_rolling",
+      "kind": "session",
+      "label": "Go session",
+      "usedPercent": 12.5,
+      "resetsAt": "2026-01-01T01:00:00.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "go_weekly",
+      "kind": "weekly",
+      "label": "Go weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-05T04:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "go_monthly",
+      "kind": "monthly",
+      "label": "Go monthly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-21T20:00:00.000Z"
+     },
+     {
+      "id": "budget_a-none",
+      "kind": "other",
+      "label": "Claude Parity, GPT on the individual Console budget",
+      "modelIds": [
+       "anthropic/claude-parity",
+       "openai/gpt"
+      ],
+      "usedPercent": 100,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_b-combined",
+      "kind": "other",
+      "label": "Shared Console budget for all spend",
+      "providerIds": [
+       "anthropic",
+       "opencode"
+      ],
+      "usedPercent": 0,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_c-empty",
+      "kind": "other",
+      "label": "selected models on the individual Console budget",
+      "modelIds": [],
+      "usedPercent": 100,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_d-each_anthropic_claude-parity",
+      "kind": "other",
+      "label": "Claude Parity on the individual Console budget",
+      "modelIds": [
+       "anthropic/claude-parity"
+      ],
+      "usedPercent": 33.33333333333333,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_d-each_openai_gpt",
+      "kind": "other",
+      "label": "GPT on the individual Console budget",
+      "modelIds": [
+       "openai/gpt"
+      ],
+      "usedPercent": 0.33333333333333337,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_e-some",
+      "kind": "other",
+      "label": "Most used model across Claude Parity, GPT on the individual Console budget",
+      "modelIds": [],
+      "usedPercent": 25,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_f-most",
+      "kind": "other",
+      "label": "Most used model across all spend on the individual Console budget",
+      "modelIds": [],
+      "usedPercent": 50,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_g-named",
+      "kind": "other",
+      "label": "Most used model across selected models on the individual Console budget",
+      "modelIds": [],
+      "usedPercent": 25,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_H-case",
+      "kind": "other",
+      "label": "Claude Parity on the individual Console budget",
+      "modelIds": [
+       "anthropic/claude-parity"
+      ],
+      "usedPercent": 33.333,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     },
+     {
+      "id": "budget_z-shared",
+      "kind": "other",
+      "label": "Shared Console budget for all spend",
+      "providerIds": [
+       "anthropic",
+       "opencode"
+      ],
+      "usedPercent": 100,
+      "resetsAt": "2026-01-02T00:00:00.000Z"
+     }
+    ],
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "no location",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"data\":null}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "no data",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a name that is null",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":null,\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[]}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a plan that is null",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[],\"go\":null}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a time out of range",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"b\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":9000000000000000}]}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "a scope nobody knows",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"b\",\"limit\":100,\"spent\":25,\"scope\":\"all\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000}]}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "what is not known is left alone",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[],\"extra\":true},\"more\":1}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported"
+    },
+    "credentialFingerprint": "workspace:wrk_1",
+    "externalUsage": {
+     "label": "Team",
+     "url": "https://opencode.example/usage"
+    }
+   }
+  },
+  {
+   "name": "not json",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json",
+     "body": "{"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "no answer in time",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": null,
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  },
+  {
+   "name": "no providers in time",
+   "directory": "/work",
+   "requests": [
+    "/api/experimental/usage/limits?location%5Bdirectory%5D=%2Fwork",
+    "/api/provider?location%5Bdirectory%5D=%2Fwork"
+   ],
+   "answers": {
+    "limits": {
+     "status": 200,
+     "type": "application/json; charset=utf-8",
+     "body": "{\"location\":{\"directory\":\"/work\"},\"data\":{\"workspace\":{\"id\":\"wrk_1\",\"name\":\"  Team  \",\"usageURL\":\"HTTPS://Opencode.Example:443/w/../usage\"},\"budgets\":[{\"id\":\"b\",\"limit\":100,\"spent\":25,\"scope\":\"each\",\"per\":\"set\",\"coverage\":\"all\",\"models\":[],\"shared\":false,\"resetsAt\":1767312000000}]}}"
+    },
+    "providers": null
+   },
+   "read": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "OpenCode could not read workspace usage."
+    }
+   }
+  }
+ ]
+}

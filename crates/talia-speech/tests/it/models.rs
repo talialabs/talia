@@ -346,32 +346,30 @@ async fn a_local_voice_is_downloaded_linked_and_removed() -> anyhow::Result<()> 
     Ok(())
 }
 
-/// Until something here reads a text aloud, no model for it is offered.
+/// The local voices are offered to be installed; without Node.js the page
+/// says why none can read.
 #[tokio::test]
-async fn no_local_voice_is_offered_until_one_can_read() -> anyhow::Result<()> {
+async fn local_voices_are_offered_and_say_when_they_cannot_read() -> anyhow::Result<()> {
     let (_, origin) = serve().await?;
-    let server = Server::of(
-        SpeechFeature::with_providers_at(origin),
-        talia_kernel::testing::env(),
-    )?;
+    let speech = SpeechFeature::with_providers_at(origin).with_node("/nonexistent/node");
+    let server = Server::of(speech, talia_kernel::testing::env())?;
     let path = "/api/voice/synthesis/local/models";
     let (status, body) = call(&server, "GET", path, "full", None).await?;
     assert_eq!(status, 200, "{body}");
     let models = body["models"].as_array().context("no models")?;
-    assert!(models.iter().all(|model| model.get("install").is_none()));
-    assert_eq!(body.get("wordTimingModel"), None);
-    assert!(body["error"].is_string(), "{body}");
+    let downloadable = |model: &Value| model["install"]["state"] == "downloadable";
+    assert!(models.len() == 37 && models.iter().all(downloadable));
+    assert_eq!(body["wordTimingModel"]["state"], "downloadable");
+    let said = body["error"].as_str().context("no reason")?;
+    assert!(said.contains("Node.js"), "{said}");
 
-    let folder = server.home.path().to_string_lossy().into_owned();
-    let changes = [
-        ("download", json!({ "modelId": "kokoro-82m" })),
-        ("link", json!({ "path": folder })),
-    ];
-    for (route, body) in changes {
-        let path = format!("{path}/{route}");
-        let (status, body) = call(&server, "POST", &path, "full", Some(body)).await?;
-        assert_eq!(status, 400, "{route}: {body}");
-        assert_eq!(body["reason"], "speech_unavailable", "{route}: {body}");
-    }
+    let download = format!("{path}/download");
+    let body = Some(json!({ "modelId": "kokoro-82m" }));
+    let (status, body) = call(&server, "POST", &download, "full", body).await?;
+    assert_eq!(
+        (status, &body["reason"]),
+        (400, &json!("speech_unavailable"))
+    );
+    assert!(!server.home.path().join("userdata/speech/engine").exists());
     Ok(())
 }

@@ -16,6 +16,7 @@ mod settings;
 mod shared;
 mod sign_ins;
 mod source;
+mod space;
 mod unreadable;
 
 use std::ffi::OsString;
@@ -30,10 +31,11 @@ use talia_store::{HEAD, OwnerLock, StateDir, Store};
 pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
-pub use park::{Stopped, SwitchedOff};
+pub use park::{MovedThread, Stopped, SwitchedOff};
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use sign_ins::SignIn;
+pub use space::Shortage;
 pub use unreadable::Unreadable;
 
 use error::file;
@@ -88,6 +90,8 @@ fn joined<T>(result: Result<T, tokio::task::JoinError>) -> T {
 }
 
 struct Plan {
+    /// The lock of [`lock_target`], until the plan is dropped.
+    _importing: fs::File,
     source: Source,
     target: PathBuf,
     state: PathBuf,
@@ -149,15 +153,49 @@ fn megabytes(bytes: u64) -> String {
     format!("{} MB", bytes.div_ceil(1024 * 1024))
 }
 
-/// A copy of a first-generation database gets no free space back by itself,
-/// and what the upgrade dropped, old pairing codes among it, is still in the
-/// file. Upstream writes the copy anew too.
-async fn give_back(store: &Store, progress: &Progress) -> Result<()> {
-    if store.size().await?.needs_rewrite() {
-        progress("Rewriting the copy to leave its free space out");
-        store.rewrite().await?;
+/// A database that gets no free space back by itself (that of a first
+/// generation, or an old one) keeps what the upgrade dropped, old pairing codes
+/// among it, in its file. So the copy is written anew, as upstream writes it,
+/// into `into`; says whether it was.
+async fn write_anew(store: &Store, into: &Path, progress: &Progress) -> Result<bool> {
+    if !store.size().await?.needs_rewrite() {
+        return Ok(false);
     }
-    Ok(())
+    progress("Rewriting the copy to leave its free space out");
+    store.rewrite_into(into.to_owned()).await?;
+    Ok(true)
+}
+
+/// Held while an import works on a target: another one would take its half
+/// made folder for one that a killed import left, and remove it. The lock is
+/// the folder's own, so it leaves no file, and the system lets it go when the
+/// process ends.
+fn lock_target(target: &Path) -> Result<fs::File> {
+    let folder = fs::File::open(target).map_err(file("open", target))?;
+    match folder.try_lock() {
+        Ok(()) => Ok(folder),
+        Err(fs::TryLockError::WouldBlock) => Err(Error::Importing(target.to_owned())),
+        Err(fs::TryLockError::Error(error)) => Err(file("lock", target)(error)),
+    }
+}
+
+/// Puts the new file where the database is, which is closed.
+fn take_place(new: &Path, database: &Path) -> Result<()> {
+    // The log and its index belong to the old file: the new one has all of it.
+    for suffix in ["-wal", "-shm"] {
+        let mut beside = database.as_os_str().to_owned();
+        beside.push(suffix);
+        let beside = PathBuf::from(beside);
+        match fs::remove_file(&beside) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(file("remove", &beside)(error));
+            }
+            _ => {}
+        }
+    }
+    let written = fs::File::open(new).and_then(|new| new.sync_all());
+    written.map_err(file("write", new))?;
+    fs::rename(new, database).map_err(file("replace", database))
 }
 
 impl Plan {
@@ -169,8 +207,10 @@ impl Plan {
         if target.starts_with(source.home()) || source.home().starts_with(&target) {
             return Err(Error::Overlap(target));
         }
-        source.migration()?;
+        let before = source.before()?;
         let state = target.join("userdata");
+        fs::create_dir_all(&target).map_err(file("create", &target))?;
+        let importing = lock_target(&target)?;
         let found = found_in(&target)?;
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
@@ -184,32 +224,16 @@ impl Plan {
             },
             false => None,
         };
-        fs::create_dir_all(&target).map_err(file("create", &target))?;
-        // Migrating and stopping work rewrites part of the copy, and keeps the
-        // old pages in the log until the end.
-        let database = source.database_bytes();
-        // The rewrite of a first-generation copy holds it twice more.
-        let rewrite = if source.is_first_generation() {
-            database * 2
-        } else {
-            0
-        };
-        let needed = database
-            + database / 2
-            + rewrite
-            + files::bytes_in(&source.state().join("attachments"))
+        let files = files::bytes_in(&source.state().join("attachments"))
             + antigravity::bytes(source.state())?;
-        let space = rustix::fs::statvfs(&target).map_err(|error| {
-            file("read the free space at", &target)(std::io::Error::from(error))
-        })?;
-        let free = space.f_bavail.saturating_mul(space.f_frsize);
-        if free < needed {
-            return Err(Error::NoSpace {
-                at: target,
-                needed: megabytes(needed),
-                free: megabytes(free),
-            });
-        }
+        let written = space::Written {
+            database: source.database_bytes(),
+            live: before.live_bytes,
+            is_upgraded: before.migration < HEAD,
+            is_written_anew: before.keeps_free_pages,
+            files,
+        };
+        space::check(&target, written)?;
         let stamp: String = { now.chars() }
             .filter(|c| c.is_ascii_digit() || *c == 'T')
             .take("20261222T010203".len())
@@ -221,6 +245,7 @@ impl Plan {
             .is_ok()
             .then(|| target.join(format!("userdata.backup-{stamp}")));
         let plan = Self {
+            _importing: importing,
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,
@@ -262,14 +287,17 @@ impl Plan {
         let parked = self.park(&store, env, now).await;
         let sign_ins = sign_ins::read(&store, self.source.state()).await;
         let older = self.only_older(&store).await;
+        let anew = self.staging.join("rewritten.sqlite");
         let rewritten = match parked {
-            Ok(_) => give_back(&store, progress).await,
-            Err(_) => Ok(()),
+            Ok(_) => write_anew(&store, &anew, progress).await,
+            Err(_) => Ok(false),
         };
         store.close().await;
         let (shared, parked, (threads, old)) = parked?;
         let sign_ins = sign_ins?;
-        rewritten?;
+        if rewritten? {
+            take_place(&anew, &state.database())?;
+        }
         shared.write(&self.staging)?;
         self.remove_lock()?;
 
@@ -283,6 +311,7 @@ impl Plan {
             stopped,
             mut switched_off,
             projects,
+            moves,
             unreadable,
         } = parked;
         let pull = &copied.settings.pull;
@@ -301,6 +330,8 @@ impl Plan {
             old_threads: old.listed,
             unreadable_old_threads: old.left_out,
             unreadable,
+            moves_stopped: moves.under_way,
+            moved_away: moves.done,
             only_older: older.as_ref().map_or(0, |count| *count),
             older_unread: older.is_err(),
             sign_ins,

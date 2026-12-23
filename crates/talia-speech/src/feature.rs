@@ -73,7 +73,7 @@ impl SpeechFeature {
     #[must_use]
     pub fn reading_engine_folder() -> Option<String> {
         let library = install::library(platform::os(), platform::arch())?;
-        Some(http::reading_folder(&[library.archive]))
+        Some(http::reading_folder(&library.archives))
     }
 
     /// For tests: an engine installed in `root`, whose packages may be made
@@ -146,6 +146,7 @@ impl Feature for SpeechFeature {
             engine_root: self.engine_root.clone(),
             packages: self.packages.as_deref().map(install::made_up),
             recognizer: Arc::default(),
+            readers: Arc::default(),
             silence_retry: AtomicI64::new(i64::MIN),
             cleanup: app.wants::<dyn TranscriptCleanup>(),
             streams: Streams::default(),
@@ -172,10 +173,12 @@ impl Feature for SpeechFeature {
         });
         let closing = [&speech.dictation, &speech.synthesis].map(Arc::clone);
         let recognizer = Arc::clone(&speech.recognizer);
+        let readers = Arc::clone(&speech.readers);
         app.on_stop(move || {
             closing.iter().for_each(|slot| slot.close());
-            let recognizer = Arc::clone(&recognizer);
+            let (recognizer, readers) = (Arc::clone(&recognizer), Arc::clone(&readers));
             async move {
+                readers.close().await;
                 recognizer.close().await;
                 Ok(())
             }

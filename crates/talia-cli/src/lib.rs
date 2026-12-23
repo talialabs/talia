@@ -3,6 +3,7 @@
 //! user who owns its data, and no more; [`server`] says how it gets in.
 
 mod access_text;
+mod app;
 mod auth;
 mod browser;
 mod browser_setup;
@@ -27,6 +28,7 @@ mod spec;
 mod theme;
 mod thread;
 mod trace;
+mod triage;
 mod usage;
 mod wizard;
 mod workflow;
@@ -156,6 +158,7 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
+        Some("app") => app::run(line, around).await,
         Some("auth") => auth::run(line, around).await,
         Some("pair") => pair::run(line, around).await,
         Some("thread") => thread::run(line, around).await,
@@ -166,6 +169,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         }
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("triage") => triage::run(line, around).await,
         Some("feedback") => feedback::run(line, around).await,
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,

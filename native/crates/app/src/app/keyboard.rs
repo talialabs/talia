@@ -7,8 +7,8 @@ use super::Main;
 
 #[derive(Default)]
 pub struct State {
-    /// The result of the search that Return opens, with the words it was chosen for: other words
-    /// start at the top again.
+    /// The result of the search that Return opens, by its row's key, with the words it was
+    /// chosen for: other words start at the top again.
     highlight: Option<(String, String)>,
 }
 
@@ -69,45 +69,13 @@ impl Main {
         to.map(|id| self.open_thread(&id)).is_some()
     }
 
-    /// The thread of the search's results that Return opens.
-    #[must_use]
-    pub fn found_thread(&self) -> Option<String> {
-        let words = self.thread_query();
-        if words.is_empty() {
-            return None;
-        }
-        let results = self.found();
-        match &self.keyboard.highlight {
-            Some((of, id)) if *of == words && results.contains(id) => Some(id.clone()),
-            _ => results.into_iter().next(),
-        }
+    /// The result the arrows chose, with the words it was chosen for.
+    pub(super) fn highlight(&self) -> Option<(String, String)> {
+        self.keyboard.highlight.clone()
     }
 
-    /// The threads of the search's results, from the top.
-    fn found(&self) -> Vec<String> {
-        let rows = self.search_results().rows.into_iter();
-        rows.map(|row| row.thread.id.clone()).collect()
-    }
-
-    /// The arrows in the search field: the next result, or the one before, going round. Returns it.
-    pub fn move_found(&mut self, back: bool) -> Option<String> {
-        let words = self.thread_query();
-        let results = self.found();
-        let at = self.found_thread()?;
-        let at = results.iter().position(|id| *id == at)?;
-        let step = if back { results.len() - 1 } else { 1 };
-        let to = results.get((at + step) % results.len())?.clone();
-        self.keyboard.highlight = Some((words, to.clone()));
-        Some(to)
-    }
-
-    /// Return in the search field: the result is opened, and the search stays, as in the web app.
-    pub fn open_found(&mut self) -> bool {
-        let Some(id) = self.found_thread() else {
-            return false;
-        };
-        self.open_result(&id);
-        true
+    pub(super) fn set_highlight(&mut self, highlight: Option<(String, String)>) {
+        self.keyboard.highlight = highlight;
     }
 
     pub fn end_search(&mut self) {

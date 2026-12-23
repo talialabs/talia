@@ -16,6 +16,8 @@ use talia_agent_scope::AgentScopes;
 use talia_app::{ClientSession, ConfigPart, Need, ServerOptions, Want};
 use talia_kernel::Env;
 
+use crate::limits::Under;
+
 pub(crate) use monitor::Monitor;
 
 /// Where `/proc` and `/sys` are read from instead of `/`, for tests of a whole
@@ -32,7 +34,7 @@ pub(crate) fn monitor(
 ) -> Monitor {
     let root = root.filter(|root| !root.is_empty()).map(PathBuf::from);
     let sampler = sampler::Sampler::new(
-        Arc::new(sampler::Under(root.unwrap_or_else(|| PathBuf::from("/")))),
+        Arc::new(Under(root.unwrap_or_else(|| PathBuf::from("/")))),
         Arc::new(sampler::Volumes),
         Arc::new(agents::Here {
             processes: agents::Processes::below(std::process::id()),

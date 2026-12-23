@@ -224,6 +224,14 @@ pub struct Shown {
     pub recedes: bool,
 }
 
+/// Whether a snooze of it is over and the user has not seen that, whatever else the row says.
+#[must_use]
+pub fn woke(row: &ThreadRow) -> bool {
+    row.glance.woke
+        || row.state == ThreadState::Woke
+        || row.asking.is_some() && row.glance.raise_unseen
+}
+
 /// What the row says while the server is reached as `link` says.
 #[must_use]
 pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
@@ -250,13 +258,9 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
         Some(_) => glance.unseen,
         None => row.state == ThreadState::Completed,
     };
-    // A snooze that is over says so until the thread is seen.
-    let woke = glance.woke
-        || row.state == ThreadState::Woke
-        || row.asking.is_some() && glance.raise_unseen;
     let rest = || {
         let done = || unseen.then_some(Mark::Done);
-        woke.then_some(Mark::Woke).or_else(done)
+        woke(row).then_some(Mark::Woke).or_else(done)
     };
     let mark = match status {
         Status::Approval => Some(Mark::Approval),
@@ -284,7 +288,7 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
         Some(Mark::Waiting) => glance.waiting_since,
         _ => None,
     };
-    let quiet = !unseen && !woke;
+    let quiet = !unseen && !woke(row);
     let recedes = match status {
         _ if matches!(
             mark,

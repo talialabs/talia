@@ -11,7 +11,7 @@
 //!
 //! - `error`, `warning`, `success`, `info`, `loading(title)`; `.text(words)` below the title.
 //! - `.action(label, |main|)` or `.action_tx(label, |main, tx|)`: a button, which also closes the
-//!   message.
+//!   message. `.keeping(label, |main, number|)`: a button that leaves it, any number of them.
 //! - A message goes after five seconds (`loading` stays). `.lasting(millis)` and `.stays()` say
 //!   otherwise. Its time does not run while the pointer or the keyboard is on the messages or the
 //!   window is left.
@@ -30,6 +30,8 @@ mod undo;
 
 pub(crate) use undo::Undoable;
 
+use std::rc::Rc;
+
 use rune::{Tx, WakeKey};
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
@@ -45,6 +47,8 @@ const WAKE: WakeKey = WakeKey::new(40);
 const COPIED: Millis = 2_000;
 
 type Run = Box<dyn FnOnce(&mut Main, &mut Tx)>;
+/// A button that leaves its message where it is; it hears the message's number.
+type Kept = Rc<dyn Fn(&mut Main, u64)>;
 
 /// A message to show.
 pub struct Notice {
@@ -54,6 +58,7 @@ pub struct Notice {
     pub(crate) button: Option<(String, Option<Run>)>,
     /// A second button, before the first.
     pub(crate) other: Option<(String, Option<Run>)>,
+    pub(crate) kept: Vec<(String, Kept)>,
     pub(crate) thread: Option<String>,
     lasting: Option<Millis>,
     pub(crate) copy: bool,
@@ -71,6 +76,7 @@ impl Notice {
             text: None,
             button: None,
             other: None,
+            kept: Vec::new(),
             thread: None,
             lasting: kind.lasting(),
             copy: kind == Kind::Error,
@@ -133,6 +139,13 @@ impl Notice {
         self
     }
 
+    /// Another button, which does not close the message. `run` hears the message's number.
+    #[must_use]
+    pub fn keeping(mut self, label: &str, run: impl Fn(&mut Main, u64) + 'static) -> Self {
+        self.kept.push((label.to_owned(), Rc::new(run)));
+        self
+    }
+
     #[must_use]
     pub fn in_thread(mut self, thread: impl Into<String>) -> Self {
         self.thread = Some(thread.into());
@@ -154,6 +167,15 @@ impl Notice {
     #[must_use]
     pub fn no_copy(mut self) -> Self {
         self.copy = false;
+        self
+    }
+
+    /// Says which server it is of, for one that is shown on another one's screen.
+    pub(super) fn said_of(mut self, server: &str) -> Self {
+        self.text = Some(match self.text {
+            Some(text) => format!("{server}: {text}"),
+            None => server.to_owned(),
+        });
         self
     }
 
@@ -250,6 +272,22 @@ impl Main {
         self.notices.stack.get_mut(id).is_some()
     }
 
+    /// Takes the messages that are only words, the oldest first: not one with a button, which
+    /// acts on this screen, nor one of a thread, nor one that is still to be replaced.
+    pub(super) fn take_plain_notices(&mut self) -> Vec<Notice> {
+        let plain: Vec<u64> = { self.notices.stack.entries().iter().rev() }
+            .filter(|entry| {
+                let notice = &entry.item;
+                let waits = notice.kind == Kind::Loading;
+                notice.button.is_none() && notice.thread.is_none() && !waits
+            })
+            .map(|entry| entry.id)
+            .collect();
+        { plain.into_iter() }
+            .filter_map(|id| self.notices.stack.remove(id))
+            .collect()
+    }
+
     pub fn dismiss_notice(&mut self, id: u64) {
         self.notices.stack.remove(id);
     }
@@ -269,6 +307,22 @@ impl Main {
         }
     }
 
+    /// A button that keeps its message was pressed.
+    pub(crate) fn press_kept(&mut self, id: u64, at: usize) {
+        let notice = self.notices.stack.get_mut(id);
+        let run = notice.and_then(|notice| notice.kept.get(at));
+        if let Some(run) = run.map(|(_, run)| Rc::clone(run)) {
+            run(self, id);
+        }
+    }
+
+    /// Other words below the title of a message that is shown.
+    pub(crate) fn say_notice(&mut self, id: u64, words: &str) {
+        if let Some(notice) = self.notices.stack.get_mut(id) {
+            notice.text = Some(words.to_owned());
+        }
+    }
+
     /// The errors of the screen this one takes the place of, which nobody may have read. Their
     /// buttons stay with it: what they would act on is not here.
     pub(super) fn take_over_errors(&mut self, old: &mut State) {
@@ -278,6 +332,7 @@ impl Main {
         for id in errors {
             if let Some(mut notice) = old.stack.remove(id) {
                 notice.button = None;
+                notice.kept.clear();
                 self.notify(notice);
             }
         }
@@ -379,13 +434,21 @@ impl Main {
 /// draw.
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
+    app.bring_notices();
     let Some(main) = app.main_mut() else {
         return false;
     };
     main.notices.undos.speak(tx);
     let mut changed = main.tick_notices(now);
     changed |= main.expire_undos(now);
-    if let Some(due) = main.notices_due() {
+    let mut due = main.notices_due();
+    // What was done to a row of another server is offered back in the same place.
+    for there in app.machines.every_parked() {
+        there.notices.undos.speak(tx);
+        changed |= there.expire_undos(now);
+        due = due.into_iter().chain(there.notices.undos.due()).min();
+    }
+    if let Some(due) = due {
         tx.wake_at_unix_key(WAKE, due);
     }
     changed

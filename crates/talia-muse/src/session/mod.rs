@@ -22,7 +22,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use talia_claude_events::shared::Report;
 use talia_model::*;
-use talia_provider::{AdapterError, AdapterEvent};
+use talia_provider::{AdapterError, AdapterEvent, NativeLog};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -388,6 +388,8 @@ struct Shared {
     shown: Arc<StdMutex<ProviderSession>>,
     wake: HeldWake,
     ended: CancellationToken,
+    /// Where what passes to and from the host is recorded.
+    native: NativeLog,
 }
 
 impl Shared {

@@ -291,13 +291,31 @@ impl Scopes {
     async fn connect(&self) -> Option<Systemd> {
         let connected = timeout(&*self.host.clock, CONNECT_LIMIT, self.try_connect()).await;
         match connected.unwrap_or_else(|| Err("systemd did not answer in time".to_owned())) {
-            Ok(systemd) => Some(systemd),
+            Ok(systemd) => {
+                self.raise_others();
+                Some(systemd)
+            }
             Err(why) => {
                 tracing::warn!("Agent scopes are off: {why}");
                 owner::take_usual_score(&self.host.proc, self.host.pid);
                 None
             }
         }
+    }
+
+    /// While a server that `service protect` spares runs.
+    fn raise_others(&self) {
+        let host = self.host.clone();
+        if owner::score(&host.proc, host.pid).is_none_or(|score| score >= 0) {
+            return;
+        }
+        let (groups, stopping) = (ControlGroups(host.cgroups), self.stopping.clone());
+        tokio::spawn(stopping.run_until_cancelled_owned(async move {
+            loop {
+                owner::give_others_their_score(&host.proc, &groups, host.pid);
+                host.clock.sleep(owner::OTHERS_INTERVAL).await;
+            }
+        }));
     }
 
     async fn try_connect(&self) -> Result<Systemd, String> {

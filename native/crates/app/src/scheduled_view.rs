@@ -65,6 +65,14 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
             (main.scheduled().and(main.scheduled_lost()))
                 .map(|reason| alert(look, &format!("Could not load scheduled tasks: {reason}"))),
         )
+        .children(main.linked_task_is_gone().then(|| {
+            notice(
+                look,
+                "Task unavailable",
+                "This task was deleted or belongs to a different project.",
+            )
+            .role("status")
+        }))
         .child(content)
 }
 

@@ -1,0 +1,1879 @@
+{
+ "addresses": [
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tmp",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/var/tmp/",
+   "userId": 1000,
+   "address": "/var/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/var/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "relative",
+   "userId": 1000,
+   "address": "relative/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "relative/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "//twice//",
+   "userId": 1000,
+   "address": "/twice/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/twice/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tmp",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/var/tmp/",
+   "userId": 1000,
+   "address": "/var/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/var/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "relative",
+   "userId": 1000,
+   "address": "relative/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "relative/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "//twice//",
+   "userId": 1000,
+   "address": "/twice/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/twice/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tmp",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/var/tmp/",
+   "userId": 1000,
+   "address": "/var/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/var/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "relative",
+   "userId": 1000,
+   "address": "relative/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "relative/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "//twice//",
+   "userId": 1000,
+   "address": "/twice/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/twice/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "linux",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tmp",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/var/tmp/",
+   "userId": 1000,
+   "address": "/var/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/var/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "relative",
+   "userId": 1000,
+   "address": "relative/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "relative/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "//twice//",
+   "userId": 1000,
+   "address": "/twice/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/twice/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/6fda6e2617f3377351c895ed.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tmp",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/var/tmp/",
+   "userId": 1000,
+   "address": "/var/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/var/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "relative",
+   "userId": 1000,
+   "address": "relative/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "relative/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "//twice//",
+   "userId": 1000,
+   "address": "/twice/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/twice/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/home/u/.t3/dev",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/526a1ffbc0a5baad330af8e8.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tmp",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/var/tmp/",
+   "userId": 1000,
+   "address": "/var/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/var/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "relative",
+   "userId": 1000,
+   "address": "relative/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "relative/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "//twice//",
+   "userId": 1000,
+   "address": "/twice/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/twice/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  },
+  {
+   "platform": "darwin",
+   "stateDir": "/srv/ünïcode 🙂/userdata",
+   "tempDir": "/ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+   "userId": 1000,
+   "address": "/tmp/t3code-1000/d40eb3420ad366c82fd3dc04.sock",
+   "directory": "/tmp/t3code-1000"
+  }
+ ],
+ "runs": [
+  {
+   "name": "success",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "more fields",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\",\"more\":1}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "two lines",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\nnonsense\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "kept open",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n",
+    "open"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "version one point zero",
+   "reply": [
+    "{\"version\":1.0,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "no thread",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "empty project",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "padded thread",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\" t \"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "version two",
+   "reply": [
+    "{\"version\":2,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "version a string",
+   "reply": [
+    "{\"version\":\"1\",\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "ok a string",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":\"true\",\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "no ok",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "a list",
+   "reply": [
+    "[1]\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "null",
+   "reply": [
+    "null\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "not JSON",
+   "reply": [
+    "{\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is not valid JSON.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "an empty line",
+   "reply": [
+    "\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is not valid JSON.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "another request",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"other\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response did not match this request.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "padded request",
+   "reply": [
+    "{\"version\":1,\"requestId\":\" $ID \",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response did not match this request.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "blank thread",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"  \"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "blank request",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"  \",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "failed",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":false,\"code\":\"project-create-failed\",\"message\":\"The project could not be created.\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "T3 Code could not open <TOP>/project (project-create-failed).\n  [cause]: Error: The project could not be created.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "failed for every code",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":false,\"code\":\"request-timeout\",\"message\":\"The project could not be created.\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "T3 Code could not open <TOP>/project (request-timeout).\n  [cause]: Error: The project could not be created.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "unknown code",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":false,\"code\":\"nope\",\"message\":\"The project could not be created.\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "empty message",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":false,\"code\":\"project-create-failed\",\"message\":\"\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "padded message",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":false,\"code\":\"project-create-failed\",\"message\":\" no \"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "T3 Code could not open <TOP>/project (project-create-failed).\n  [cause]: Error:  no \n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "blank message",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":false,\"code\":\"project-create-failed\",\"message\":\"  \"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "success and failure",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"code\":\"project-create-failed\",\"message\":\"The project could not be created.\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is invalid.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "too large",
+   "reply": [
+    "$x66560$"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is too large.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "too large with its end",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\",\"more\":\"$x66560$\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app response is too large.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "nearly too large",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\",\"more\":\"$x61440$\"}\n"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "closed",
+   "reply": [
+    ""
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app closed the connection.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "closed before the end of the line",
+   "reply": [
+    "{\"version\":1,\"requestId\":\"$ID\",\"ok\":true,\"projectId\":\"p\",\"threadId\":\"t\"}"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app closed the connection.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "silent",
+   "reply": [
+    "",
+    "open"
+   ],
+   "listen": [
+    "userdata"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app did not respond in time.\n}\n",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "nothing there",
+   "listen": [],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: ENOENT: no such file or directory, lstat '<TOP>/tmp/t3code-1000'\n}\n",
+   "received": []
+  },
+  {
+   "name": "no socket",
+   "listen": [],
+   "directory": "empty",
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: connect ENOENT <TOP>/tmp/t3code-1000/96e1111640c00bbbeade4928.sock\n}\n",
+   "received": []
+  },
+  {
+   "name": "a socket nobody listens on",
+   "listen": [],
+   "directory": "stale",
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: connect ECONNREFUSED <TOP>/tmp/t3code-1000/1469364c909ed7a3ecf749e6.sock\n}\n",
+   "received": []
+  },
+  {
+   "name": "open to others",
+   "listen": [
+    "userdata"
+   ],
+   "directory": "open",
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app socket directory is not private or owned by this user.\n}\n",
+   "received": []
+  },
+  {
+   "name": "a link",
+   "listen": [
+    "userdata"
+   ],
+   "directory": "link",
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: The desktop app socket directory is not private or owned by this user.\n}\n",
+   "received": []
+  },
+  {
+   "name": "not a socket",
+   "listen": [],
+   "directory": "file",
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: connect ECONNREFUSED <TOP>/tmp/t3code-1000/b98b5461dc9505f48dbd69ce.sock\n}\n",
+   "received": []
+  },
+  {
+   "name": "development app",
+   "listen": [
+    "dev"
+   ],
+   "named": false,
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "dev",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "both apps",
+   "listen": [
+    "userdata",
+    "dev"
+   ],
+   "named": false,
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "a dead app and a development app",
+   "listen": [
+    "dev"
+   ],
+   "directory": "stale",
+   "named": false,
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "dev",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "development app and a named folder",
+   "listen": [
+    "dev"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Could not reach the T3 Code desktop app. Start or update the desktop app on this machine, then run `t3 app` again. A running T3 Code server is not enough.\n  [cause]: Error: connect ENOENT <TOP>/tmp/t3code-1000/96f429d7ad69138e934e0957.sock\n}\n",
+   "received": []
+  },
+  {
+   "name": "over ssh",
+   "listen": [
+    "userdata"
+   ],
+   "env": {
+    "SSH_CONNECTION": "1 2 3 4"
+   },
+   "code": 1,
+   "stdout": "",
+   "stderr": "`t3 app` only controls a desktop app on the same machine. It cannot run over SSH.\n",
+   "received": []
+  },
+  {
+   "name": "with an ssh terminal",
+   "listen": [
+    "userdata"
+   ],
+   "env": {
+    "SSH_TTY": "/dev/pts/1"
+   },
+   "code": 1,
+   "stdout": "",
+   "stderr": "`t3 app` only controls a desktop app on the same machine. It cannot run over SSH.\n",
+   "received": []
+  },
+  {
+   "name": "with an empty ssh variable",
+   "listen": [
+    "userdata"
+   ],
+   "env": {
+    "SSH_TTY": ""
+   },
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "a folder below",
+   "listen": [
+    "userdata"
+   ],
+   "args": [
+    "sub/../sub/./deeper/"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project/sub/deeper in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project/sub/deeper\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "the home",
+   "listen": [
+    "userdata"
+   ],
+   "args": [
+    "~"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/home in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/home\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "below the home",
+   "listen": [
+    "userdata"
+   ],
+   "args": [
+    "~/code"
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/home/code in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/home/code\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "another folder",
+   "listen": [
+    "userdata"
+   ],
+   "args": [
+    "/srv/some where"
+   ],
+   "code": 0,
+   "stdout": "Opened /srv/some where in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"/srv/some where\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "an empty path",
+   "listen": [
+    "userdata"
+   ],
+   "args": [
+    ""
+   ],
+   "code": 0,
+   "stdout": "Opened <TOP>/project in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"<TOP>/project\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  },
+  {
+   "name": "not ASCII",
+   "listen": [
+    "userdata"
+   ],
+   "args": [
+    "/tmp/ünï \"quoted\""
+   ],
+   "code": 0,
+   "stdout": "Opened /tmp/ünï \"quoted\" in T3 Code.\n",
+   "stderr": "",
+   "received": [
+    {
+     "name": "userdata",
+     "request": "{\"version\":1,\"requestId\":\"$ID\",\"type\":\"open-workspace\",\"workspaceRoot\":\"/tmp/ünï \\\"quoted\\\"\",\"platform\":\"linux\"}\n"
+    }
+   ]
+  }
+ ]
+}

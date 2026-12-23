@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rune::{PointerPress, TextEdit};
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::notices::undo::{Claim, Done};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
@@ -172,12 +173,30 @@ impl Main {
         self.send_row_action(&row, RowAction::Snooze, payload);
     }
 
+    /// The user has read that it woke: it is told as seen, which is all the word goes by.
+    pub fn dismiss_woke(&mut self, thread: &str) {
+        self.threads.row_menu = None;
+        let Some(row) = self.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        let command = self.new_id("command");
+        let payload = actions::visit(&command, thread, &row.marks.updated, false);
+        self.call(Call::command(payload).repeatable(), |main, answer| {
+            if let Err(refusal) = answer {
+                let why = refusal_words(&refusal);
+                main.notify(Notice::error("Could not dismiss Woke").text(why));
+            }
+        });
+    }
+
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
-        // Where the user goes if the open thread leaves the list (`settleAndAdvance`).
+        // Where the user goes if the open thread leaves the list (`settleAndAdvance`). One of a
+        // server that is not shown is not open in the window.
         let leaves = matches!(
             action,
             RowAction::Settle | RowAction::Snooze | RowAction::Archive
-        ) && self.thread_id() == Some(row.id.as_str());
+        ) && !self.aside
+            && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let undo = self.before_row_action(row, action, leaves);

@@ -72,6 +72,9 @@ pub const BUILT: &[&str] = &[
     "storage-worktrees",
     "storage-worktree-keep-when",
     "storage-delete-now",
+    // Secrets
+    "secret-providers",
+    "secret-providers-add",
 ];
 
 /// A setting as the search knows it.

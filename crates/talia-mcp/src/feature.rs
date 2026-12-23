@@ -16,6 +16,7 @@ use talia_kernel::{
     AgentFeedback, Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders,
     ProviderSnapshots, Reads, SecretReader, SecretRefs, SettingsReader,
 };
+use talia_milestones::Hub;
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
 use tokio::sync::broadcast;
@@ -119,6 +120,7 @@ impl Feature for McpFeature {
             loaded: Loaded::default(),
             list_changed: broadcast::Sender::new(16),
             server_version: SERVER_VERSION,
+            hub: app.wants::<Hub>(),
             stop: stop.clone(),
         });
         // Any method: the endpoint answers the ones it does not have itself.
