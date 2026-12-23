@@ -118,7 +118,11 @@ impl State {
     pub(super) fn list_at_end(&self, turn: &Turn, completed: bool) -> Option<Value> {
         let pending: Vec<Value> = if completed && !self.background.stopped {
             let tasks = self.awaited_tasks(&turn.session, Some(turn));
-            tasks.into_iter().map(|(_, task)| task).collect()
+            let mut tasks: Vec<Value> = tasks.into_iter().map(|(_, task)| task).collect();
+            if self.active.as_deref() == Some(&turn.session) {
+                tasks.extend(self.pending_terminals(&turn.session));
+            }
+            tasks
         } else {
             Vec::new()
         };
@@ -161,20 +165,46 @@ impl State {
         }
     }
 
+    /// Between turns the list follows what the agent says it runs
+    /// (`refreshSettledBackgroundRoster`).
+    pub(super) fn refresh_roster(
+        &mut self,
+        session: &str,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        if self.turn.is_some() || self.active.as_deref() != Some(session) {
+            return;
+        }
+        let Some(known) = self.threads.get(session) else {
+            return;
+        };
+        let known = listed(known).unwrap_or_default();
+        let awaited = known.iter().filter(|task| task["awaited"] == true);
+        let mut tasks: Vec<Value> = awaited.cloned().collect();
+        tasks.extend(self.pending_terminals(session));
+        // It goes to the run that settled the turn, which keeps reading
+        // while its list holds work: a session-scoped write would not be
+        // ordered with that run's own.
+        if tasks != known {
+            self.list(session, tasks, true, false, out, now);
+        }
+    }
+
     /// Writes the list of a thread between its turns.
     fn list(
         &mut self,
         session: &str,
         tasks: Vec<Value>,
         idle: bool,
+        session_scoped: bool,
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
     ) {
         let Some(known) = self.threads.get(session) else {
             return;
         };
-        let running = self.turn.is_some();
-        let least = known.updated_at.epoch_millis() + i64::from(!running);
+        let least = known.updated_at.epoch_millis() + i64::from(self.turn.is_none());
         let at = Timestamp::from_epoch_millis(now.epoch_millis().max(least)).unwrap_or(now);
         let mut changes = json!({LIST: tasks, "updatedAt": at});
         if idle && known.status == ProviderThreadStatus::Active {
@@ -187,7 +217,7 @@ impl State {
             now,
             out,
         }
-        .thread(thread, !running);
+        .thread(thread, session_scoped);
     }
 
     /// Takes `ids` off a thread that no turn runs on, but for those still running.
@@ -217,7 +247,7 @@ impl State {
             task["awaited"] != true || !ids.iter().any(|it| it == id) || running.contains(id)
         });
         if known.len() < before {
-            self.list(session, known, true, out, now);
+            self.list(session, known, true, true, out, now);
         }
     }
 
@@ -266,7 +296,8 @@ impl State {
             .map(|(session, _)| session.clone())
             .collect();
         for session in sessions {
-            self.list(&session, Vec::new(), false, out, now);
+            let scoped = self.turn.is_none();
+            self.list(&session, Vec::new(), false, scoped, out, now);
         }
     }
 

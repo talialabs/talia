@@ -29,7 +29,9 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AcpError;
-use crate::flavor::{Flavor, Outliving, Rewrite, Start, SubagentReport, SubagentStatus};
+use crate::flavor::{
+    Flavor, Outliving, Rewrite, SessionNotice, Start, SubagentReport, SubagentStatus,
+};
 use crate::js::Object;
 use crate::model::{CallStatus, ToolCall};
 use crate::session::{AcpAdapter, Host, Instance};
@@ -428,6 +430,9 @@ pub struct Plain {
     pub steers_with_prompt: bool,
     pub cancels_resumed_work: bool,
     pub follows_work_state: bool,
+    /// Speaks after a turn, and says in `_plain/notice` whether it works.
+    pub wakes_after_turn: bool,
+    pub subagents_outlive_turns: bool,
     /// What the agent's records say of its subagents.
     pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
@@ -467,6 +472,25 @@ impl Flavor for Plain {
 
     fn compacts_by_command(&self) -> bool {
         self.compacts_by_command
+    }
+
+    fn wakes_after_turn(&self) -> bool {
+        self.wakes_after_turn
+    }
+
+    fn subagents_outlive_turns(&self) -> bool {
+        self.subagents_outlive_turns
+    }
+
+    fn session_notice(&self, method: &str, params: &Value) -> Option<(String, SessionNotice)> {
+        let notice = match params["notice"].as_str()? {
+            "compacted" => SessionNotice::Compacted,
+            "working" => SessionNotice::Working,
+            "idle" => SessionNotice::Idle,
+            _ => return None,
+        };
+        let session = params["sessionId"].as_str()?.to_owned();
+        (method == "_plain/notice").then_some((session, notice))
     }
 
     fn mcp_over_http(&self) -> bool {

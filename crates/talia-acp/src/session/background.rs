@@ -54,6 +54,11 @@ pub(crate) struct Held {
     pub heard: i64,
     /// The silence of the commands is counted from here.
     quiet_since: i64,
+    /// The agent said during the turn that it works, so that its saying it is
+    /// idle ends the turn (`workAccepted`).
+    pub work_accepted: bool,
+    /// A turn the agent asked for, with no prompt, which only that can end.
+    pub awaits_idle: bool,
     /// The commands that are no longer waited for; they run on.
     pub given_up: HashSet<String>,
     /// The watch over a silent prompt.
@@ -124,6 +129,16 @@ impl Background {
         })
     }
 
+    /// Keeps what was said with no turn for the one that is asked for.
+    pub(super) fn keep(&mut self, params: &Object) {
+        self.wake.push(params.clone());
+    }
+
+    /// Whether requests of the agent wait for a turn.
+    pub(super) fn has_waiting(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
     pub(super) fn idle_subagent(&mut self, session: &str, task: &str) -> Option<&mut Subagent> {
         self.idle.get_mut(session)?.get_mut(task)
     }
@@ -140,6 +155,8 @@ pub(super) enum Follow {
         updates: Vec<Update>,
     },
     Wake,
+    /// An agent that says its work is idle with a turn open.
+    Settle,
 }
 
 /// A subagent as it was when its records were asked about.
@@ -354,7 +371,7 @@ impl State {
         request: (&Value, &str, &Object),
     ) -> bool {
         let open = self.active.as_deref();
-        if !flavor.works_after_prompt()
+        if !(flavor.works_after_prompt() || self.work.follows)
             || self.turn.is_some()
             || self.restart
             || self.background.stopped
@@ -384,6 +401,7 @@ impl State {
         self.background.asked = None;
         self.background.generation += 1;
         self.background.parked_at = None;
+        self.work.forget();
         self.end_released(out, now, "interrupted");
         self.end_carried(out, now);
         self.drop_lists(out, now);
@@ -579,7 +597,9 @@ impl State {
         turn.is_some_and(|turn| !self.requests.is_empty() || turn.has_working_subagents())
             || !self.background.wake.is_empty()
             || self.background.asked.is_some()
+            || !self.carried.is_empty()
             || self.runs_left()
+            || self.works_on_its_own()
     }
 
     /// Whether this turn is one the agent asked for, and what it had said.
@@ -1177,7 +1197,15 @@ impl Shared {
     /// The process is gone with the turn's prompt answered: nothing else would
     /// fail it (`handleRuntimeTerminationAtGeneration`).
     pub(super) fn fails_held(state: &mut State, flavor: &SharedFlavor) -> bool {
+        // Such a turn may have no prompt that would fail with the process.
+        if state.work.follows && state.turn.is_some() {
+            return true;
+        }
         let holds = state.holds(flavor);
+        let waits = |turn: &Turn| turn.held.awaits_idle && !turn.interrupted;
+        if state.turn.as_ref().is_some_and(waits) {
+            return true;
+        }
         flavor.works_after_prompt()
             && state.turn.as_ref().is_some_and(|turn| {
                 let cancelled = turn.held.settled == Some(Ending::Cancelled) && !turn.interrupted;
