@@ -165,11 +165,13 @@ impl Intake {
         let retry = tokio::spawn(async move {
             // A Stop is told of under this lock ([`StopListener`]).
             let lock = engine.lock_thread(&thread_id).await;
-            if called_off.is_cancelled() {
-                let why = cause("Workspace preparation retry was stopped.");
-                return Err(DispatchError::failed(&command.into(), why));
-            }
-            let sent = engine.dispatch_held(&lock, command.into()).await?;
+            let why = "Workspace preparation retry was stopped.";
+            let options = DispatchOptions {
+                called_off: called_off.is_cancelled().then_some(why),
+                ..DispatchOptions::default()
+            };
+            let command = command.into();
+            let sent = engine.dispatch_held_with(&lock, command, options).await?;
             drop(lock);
             if let Some(preparations) = preparations {
                 preparations

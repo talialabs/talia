@@ -48,7 +48,8 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   the folder of a stopped run is free. A Stop calls off a retry that still
   waits, whoever sends it (a client, an agent's tool, a delegation's cancel):
   the intake is the engine's `StopListener`, and the retry looks under the
-  thread's lock. A stop that is a `run.interrupt` (a workflow's cancel) does not,
+  thread's lock. The engine refuses it then (`DispatchOptions::called_off`), so
+  it is recorded as refused. A stop that is a `run.interrupt` (a workflow's cancel) does not,
   as upstream's does not.
 - The effect `attachment.cleanup` (`cleanup.rs`): removes the named files and
   the extracted text beside them, only directly inside the attachments folder (a

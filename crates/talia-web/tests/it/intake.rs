@@ -186,12 +186,16 @@ impl Dispatcher for Engine {
         }
     }
 
-    async fn dispatch_held(
+    async fn dispatch_held_with(
         &self,
         _lock: &ThreadGuard,
         command: Command,
+        options: DispatchOptions,
     ) -> Result<Dispatched, DispatchError> {
-        self.dispatch(command, DispatchOptions::default()).await
+        if let Some(why) = options.called_off {
+            return Err(DispatchError::failed(&command, talia_kernel::cause(why)));
+        }
+        self.dispatch(command, options).await
     }
 
     async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {

@@ -196,6 +196,10 @@ impl Inner {
         }
         let options = self.under_ceiling(options);
         self.check_modes(command, &options).await?;
+        if let Some(why) = options.called_off {
+            let error = DispatchError::failed(command, cause(why));
+            return Err(self.refuse(command, error).await);
+        }
         if policy::starts_the_queue_first(command) {
             let after = StartNext {
                 latest_run_ended: true,

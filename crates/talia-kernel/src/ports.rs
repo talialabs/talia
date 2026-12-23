@@ -85,6 +85,9 @@ pub struct DispatchOptions {
     /// `CanRememberProjectApproval`: the caller may change settings, so an
     /// answer of theirs may allow a tool for the whole project.
     pub can_remember_project_approval: bool,
+    /// What the caller waited to send was called off meanwhile: refuse it with
+    /// this as the cause, and record it as refused (`WorkspaceRetryStopped`).
+    pub called_off: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
