@@ -2,6 +2,7 @@
 
 use rune::{Color, El, Key, KeyEvent, Tx, col, el, row, text};
 use serde_json::Value;
+use talia_native_client::approval_text;
 use talia_native_client::html;
 use talia_native_client::mcp_frame::{self, Shown};
 
@@ -84,9 +85,9 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
         .py(6.0)
         .gap(6.0)
         .role("group")
-        .label(asked.words.clone())
+        .label(approval_text::named(&asked.words))
         .child(
-            text(asked.words.clone())
+            text(approval_text::named(&asked.words))
                 .font(SMALL)
                 .color(look.text)
                 .wrap(),
@@ -101,10 +102,9 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
             .radius(6.0)
             .fill(look.code)
             .child(
-                text(asked.detail.clone())
+                crate::approval::exact(look, &asked.detail)
                     .font(SMALL)
-                    .color(look.muted)
-                    .wrap(),
+                    .color(look.muted),
             );
         if cut {
             detail = detail.max_h(120.0).scroll(rune::ScrollSpec::default());

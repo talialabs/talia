@@ -105,10 +105,12 @@ pub mod providers;
 pub mod publish;
 pub mod pull_ask;
 pub mod pull_branch;
+pub mod pull_checks;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
+pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
@@ -467,6 +469,8 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_head: pull_head::State,
+    pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
@@ -1288,10 +1292,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
-    changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
-    app.each_on_window(|app| {
+    changed |= app.each_on_window(|app| {
         app.follow_pull_media();
-        false
+        app.follow_pull_timeline(now)
     });
     changed |= app.machines.wake_parked(now);
     app.follow_agent_rows();
@@ -1555,6 +1558,8 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_head: pull_head::State::default(),
+            pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),

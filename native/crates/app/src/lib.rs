@@ -201,12 +201,16 @@ mod publish_view;
 mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
+pub mod pull_checks_scenes;
+mod pull_checks_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
+pub mod pull_head_scenes;
+mod pull_head_view;
 mod pull_lines_view;
 pub mod pull_list_rest_scenes;
 mod pull_list_rest_view;
@@ -342,6 +346,8 @@ mod ways_view;
 mod webhook_view;
 mod window_frame_scenes;
 mod window_frame_view;
+#[cfg(debug_assertions)]
+mod wire_contract;
 #[cfg(debug_assertions)]
 mod wire_guard;
 pub mod workflows_scenes;
@@ -835,6 +841,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pull_head_view::menus(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }
@@ -899,6 +906,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
+        .children(pull_checks_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))

@@ -591,6 +591,12 @@ task).
   from the list's width; arrow keys step 16, pressed twice it goes back; not
   kept), and the card being arranged follows. Unlike the web app, Escape during
   the drag gives the earlier width back, as with the app's other edges.
+- A row's provider (`agent_sign::row_signs`, `SidebarProviderStack`): the sign
+  of the instance's driver, faint under it what the thread was handed off from,
+  and the tab of initials where another instance has the same sign or the account
+  has a colour (the model picker's rule, `shouldShowInstanceBadge`). The hover
+  card has the dot of the colour. The palette has no badge, as upstream's. The
+  faint signs lie over one another without the web app's cut-out.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -1053,6 +1059,13 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
   left open inside a line is seen. A record's words are cut to 16,000 UTF-16
   units.
+- A host's raw HTML in descriptions, remarks, reviews, the guide's words and
+  issue bodies is written as Markdown before it is drawn (`client/pull_html.rs`),
+  and a chip is made of the same: scripts, styles, comments and tags go from
+  both, and a fold is drawn open. Of that Markdown a chip sends only what is
+  drawn: what no drawn part covers is dropped (link definitions, uncited
+  footnotes, extra cells, words after a fence's language, a link's title, a
+  picture's words), and the invisible, bidi and tag letters.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1102,6 +1115,13 @@ timeline and body previews are held against the web's code by
   app), and the pictures a text names, fetched by the server where the host asks
   for a sign-in. Videos stay links, and a picture's authored width is not kept.
   The web app has no upload into a comment, and no edit of a held one.
+  The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
+  pictures are got when it is on the screen (a whole text at once, where the web
+  app loads each picture), six at a time, at most 300 a page; 192 MiB of pixels
+  and files are kept, the oldest not on screen go first, and all of a pull
+  request's when its page is left. Each is scaled to 1600 points and refused
+  over 32 MB or 32 million pixels. A failed one stays failed until pressed.
+  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -3474,7 +3494,11 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
 on the device. A heading's menu is the web app's: new thread in the group, pin,
 settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
-numbers count the list as it is drawn. The switch is on the Labs page
+numbers count the list as it is drawn. A thread under a heading has the web
+app's short row (`outline`; `folders_view::thread` with the project's icon): the
+title and the status's sign without its word, and under them the card's other
+lines, the pull request and the provider at the end. Missing: the tree's ticks
+(the line beside the group is straight). The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
@@ -3714,7 +3738,8 @@ beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
 lines opens a field, for a comment of the review or a question to an agent with the lines quoted
 (`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
-and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same. Each of these
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same.
+Unchanged lines around them are read and shown (`pullRequests.diffFileContents`). Each of these
 diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
 alone, so two diffs of one stop would otherwise share entries.
 
@@ -3726,8 +3751,7 @@ Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Unchanged lines around an excerpt cannot be expanded, and long lines scroll sideways.
-- A wide tab's content is not centred.
+- What differs line by line is in `native-pulls-guide.md`.
 
 ## A sign-in that asks in a terminal
 
@@ -3792,7 +3816,14 @@ the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whos
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
 
+## A long refusal stays on its dialog (226)
+
+Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
+carries words is a column; where a button or an icon stands beside them, the words take
+`.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
+
 The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
+
 ## A usage limit is said once
 
 While a thread stands at a usage limit the strip over the field is the one place that says so, as in

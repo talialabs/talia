@@ -198,6 +198,16 @@ fn diffs(
     })
     // The head stands above, so that it stays while a long line is scrolled to.
     .header_height(0.0);
+    let view = if drawn.expands {
+        let of = of.clone();
+        view.on_fetch_text(move |app: &mut App, _, _| {
+            pane_view::act_in(app, pane, |app| {
+                act(app, |main| main.read_guide_context(&of));
+            });
+        })
+    } else {
+        view
+    };
     let list = apart(key, || view.build(app, &look.kit));
     let columns = f32::from(u16::try_from(drawn.columns).unwrap_or(u16::MAX));
     let wide = GUTTER + columns * ADVANCE * look.code_font.size;
@@ -430,9 +440,14 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             out
         })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.guide_draft_mut(&edit)));
-    // With the list after "@", "#" and "!", as the other fields of the page.
-    let help = Field::Guide(draft.id);
-    let area = comment_help_view::field(look, main, help, &field_key(at), area);
+    // With the list after "@", "#" and "!" where a comment is written, as in the web app; not
+    // where the words are only for an agent.
+    let area = if comments {
+        let help = Field::Guide(draft.id);
+        comment_help_view::field(look, main, help, &field_key(at), area)
+    } else {
+        area.build(&look.kit).key(field_key(at))
+    };
     let ask = if comments {
         ButtonVariant::Neutral
     } else {

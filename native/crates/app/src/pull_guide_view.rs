@@ -66,6 +66,8 @@ fn write(look: &Look, main: &Main, running: bool, words: &str) -> Option<El> {
 const NARROW: f32 = 896.0;
 const NOTES_BESIDE: f32 = 1440.0;
 const TINY_WIDE: f32 = 480.0;
+/// Rail and stop together are this wide at most, in the middle (100rem).
+const WIDEST: f32 = 1600.0;
 /// Title and summary of a stop are this wide at most (60rem).
 const READABLE: f32 = 960.0;
 
@@ -190,9 +192,17 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
     } else {
         "Try again"
     };
+    // In the middle, as in the web app.
     body()
+        .items_center()
+        .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
-        .child(said(words, look.muted).key("pull-guide-said"))
+        .child(
+            col()
+                .key("pull-guide-said")
+                .max_w(448.0)
+                .child(said(words, look.muted)),
+        )
         .children(write(look, main, running, asked))
         .children(
             failure
@@ -281,7 +291,21 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
             .radius(7.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, index))
-            .child(col().w(16.0).items_center().child(number))
+            .child(
+                col()
+                    .size(20.0, 20.0)
+                    .radius(10.0)
+                    .center()
+                    .border(
+                        1.0,
+                        if seen {
+                            look.done.alpha(0.4)
+                        } else {
+                            look.line
+                        },
+                    )
+                    .child(number),
+            )
             .child(words);
         if on { line.fill(look.hover) } else { line }
     });
@@ -290,8 +314,8 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
 
 /// "J" and "K" walk the tour, as in the web app.
 fn walked(what: El, at: usize, count: usize) -> El {
-    what.focusable(true)
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+    what.focusable(true).label("Review guide").on_key(
+        move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let Key::Text(typed) = &event.key else {
                 return false;
             };
@@ -306,7 +330,8 @@ fn walked(what: El, at: usize, count: usize) -> El {
             }
             go(app, tx, pull_guide::step(at, forward, count));
             true
-        })
+        },
+    )
 }
 
 fn tour(
@@ -371,6 +396,7 @@ fn tour(
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
+        .px(((wide - WIDEST) / 2.0).max(0.0))
         .items_stretch()
         .children(rail)
         .child(column.min_w(0.0));
@@ -422,12 +448,8 @@ pub(crate) fn letter(look: &Look, marker: &str) -> El {
         .size(18.0, 18.0)
         .radius(9.0)
         .center()
-        .fill(look.waiting.alpha(0.16))
-        .child(
-            text(marker.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.waiting),
-        )
+        .fill(look.link.alpha(0.16))
+        .child(text(marker.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 
 /// "Notes on this stop", each under its letter (`GuideNotes`).
@@ -700,26 +722,35 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         Some(after) => Some(
             Button::new(format!("Next: {}", after.title))
                 .variant(ButtonVariant::Contrast)
+                .trailing_with(|ink| icon(&icons::ARROW_RIGHT, 14.0).color(ink))
                 .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
                 .build(&look.kit)
                 .key("pull-stop-on"),
         ),
         None => may_review(main, detail).then(|| {
-            button(
-                look,
-                "pull-stop-finish",
-                "Finish review",
-                ButtonVariant::Contrast,
-                false,
-                Main::finish_pull_guide,
-            )
+            Button::new("Finish review")
+                .variant(ButtonVariant::Contrast)
+                .leading_with(|ink| icon(&icons::MESSAGE_SQUARE, 14.0).color(ink))
+                .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
+                .build(&look.kit)
+                .key("pull-stop-finish")
         }),
     };
-    let view = view.children(foot.map(|foot| row().key("pull-stop-foot").child(foot)));
+    // Under a line, at the right.
+    let view = view.child(
+        row()
+            .key("pull-stop-foot")
+            .pt(12.0)
+            .justify_end()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(foot),
+    );
     let noted = beside.then(|| {
         col()
             .key("pull-notes-beside")
             .w(320.0)
+            // In sight while the stop is scrolled (`sticky top-4`).
+            .sticky_top(16.0)
             .children(notes(look, stop, at, &words))
     });
     // The same with and without the column of notes, as above.
