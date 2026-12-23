@@ -475,19 +475,21 @@ async fn files_aside_are_named_as_that() -> Result<()> {
     sh(
         &server,
         "rm -r wt; cd ..; mkdir -p repo/one.removing-0a1b2c repo/two.removing-3d4e5f \
-         three.removing-0a1b2c/d repo/four.removing-it; echo x > three.removing-0a1b2c/d/x; \
+         three.removing-0a1b2c/d repo/four.removing-it .replaced-five-1/folder/d; \
+         echo x > three.removing-0a1b2c/d/x; printf thread > .replaced-five-1/thread; \
          echo 'gitdir: /elsewhere' > repo/two.removing-3d4e5f/.git; \
          find . -type d -exec touch -d '2 days ago' {} +",
     )?;
     let found = server.cleanup.unused().await;
     let found = found.map_err(|error| anyhow!("{error}"))?.into_iter();
-    let is_aside = |reason: &str| reason.starts_with("A removal that was interrupted moved these");
+    let is_aside = |reason: &str| reason.contains("moved these files ");
     let top = format!("{}/worktrees/", server.base);
     let mut found: Vec<_> = found
         .map(|it| (it.path.replace(&top, ""), is_aside(&it.reason)))
         .collect();
     found.sort();
     let expected = [
+        (".replaced-five-1", true),
         ("repo/four.removing-it", false),
         ("repo/one.removing-0a1b2c", true),
         ("repo/two.removing-3d4e5f", true),
@@ -627,4 +629,59 @@ async fn it_waits_for_who_has_the_folder() -> Result<()> {
     let finished = finishing.await?.map_err(|error| anyhow!("{error}"))?;
     assert_eq!(finished, 1);
     sh(&server, "test -e wt/a")
+}
+
+/// Beside any worktree a thread has or had, in every folder for worktrees. What
+/// only looks like one is a folder as any other.
+#[tokio::test]
+async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
+    let server = Server::new(json!({
+        "worktreesDirectory": "~/now", "previousWorktreesDirectories": ["~/before"],
+    }))
+    .await?;
+    server.sh("git init -q repo; cd repo; echo a > a; git add .; git commit -q -m one")?;
+    server.project("project", "repo", &json!([])).await?;
+    let home = server.home.display();
+    let base = &server.base;
+    let roots = [
+        format!("{base}/worktrees"),
+        format!("{home}/now"),
+        format!("{home}/before"),
+    ];
+    let mut expected = Vec::new();
+    for (index, root) in roots.iter().enumerate() {
+        let used = format!("{root}/deep/er/one-two");
+        server.sh(&format!(
+            "git -C repo worktree add -q --detach {used}; cd {root}; mkdir -p repo; \
+             for it in repo/.replaced-one-two-0a1b2c3d deep/er/.replaced-one-two-9; do \
+             mkdir -p $it/folder; echo x > $it/folder/x; printf thread > $it/thread; done; \
+             mkdir deep/er/.replaced-by-hand-1 repo/.replaced-by-hand-1 \
+             deep/er/one-two.removing-0a1b2c; \
+             find . -type d -exec touch -d '2 days ago' {{}} +"
+        ))?;
+        let thread = format!("thread-{index}");
+        server
+            .thread(&thread, "project", Some(&used), "completed")
+            .await?;
+        expected.push((format!("{root}/deep/er/.replaced-one-two-9"), true));
+        expected.push((format!("{root}/deep/er/one-two.removing-0a1b2c"), true));
+        expected.push((format!("{root}/repo/.replaced-by-hand-1"), false));
+        expected.push((format!("{root}/repo/.replaced-one-two-0a1b2c3d"), true));
+    }
+    let found = server.cleanup.unused().await;
+    let found = found.map_err(|error| anyhow!("{error}"))?.into_iter();
+    let is_kept = |reason: &str| reason.contains(" moved these files ");
+    let mut found: Vec<_> = found
+        .map(|it| {
+            assert_eq!(
+                is_kept(&it.reason) && !it.path.contains(".removing-"),
+                it.reason.starts_with("An undo ")
+            );
+            (it.path, is_kept(&it.reason))
+        })
+        .collect();
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+    Ok(())
 }

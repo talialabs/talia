@@ -6,14 +6,16 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
-use talia_app::{Route, RpcRequest};
+use talia_app::{Feature, Registry, Route, RpcRequest, ServedAddress};
 use talia_config::discovery::direct::{Bound, bound_endpoints, isolated_bridges};
 use talia_config::discovery::machine::{Machine, ThisMachine};
 use talia_config::discovery::{Interface, remote_open};
 use talia_config::{ConfigFeature, Host};
+use tokio::sync::watch;
 
-use super::{Server, server_on};
+use super::{Server, server_on, server_publishing};
 
 #[derive(Clone, Default)]
 struct Made {
@@ -305,6 +307,62 @@ async fn a_cloud_machine_that_was_not_asked_to_listen_offers_no_lan_address() {
         .call("server.getConfig")
         .await;
     assert_eq!(config["directEndpoints"], lan());
+}
+
+/// A made-up publication, as `--tailscale-serve` has one.
+#[derive(Clone)]
+struct Published(Arc<watch::Sender<Option<String>>>);
+
+impl ServedAddress for Published {
+    fn current(&self) -> Option<String> {
+        self.0.borrow().clone()
+    }
+    fn changes(&self) -> BoxStream<'static, Option<String>> {
+        Box::pin(stream::unfold(
+            (self.0.subscribe(), true),
+            |(mut address, first)| async move {
+                if !first {
+                    address.changed().await.ok()?;
+                }
+                let now = address.borrow_and_update().clone();
+                Some((now, (address, false)))
+            },
+        ))
+    }
+}
+
+impl Feature for Published {
+    fn name(&self) -> &'static str {
+        "test publication"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn ServedAddress>(Arc::new(self.clone()));
+    }
+}
+
+#[tokio::test]
+async fn the_published_address_is_one_more_of_the_direct_ones() {
+    let url = "https://box.tail.ts.net/";
+    let tailnet = json!({ "kind": "tailnet", "httpBaseUrl": url });
+    let both = json!([lan()[0], tailnet]);
+    let published = Published(Arc::new(watch::Sender::new(Some(url.to_owned()))));
+    let config = ConfigFeature::with_machine(Host::default(), Arc::new(network()));
+    let server_ = server_publishing(config, &published);
+    let config = server_.call("server.getConfig").await;
+    assert_eq!(config["directEndpoints"], both);
+
+    // The stream sends the whole list again when the address goes and comes.
+    let mut deltas =
+        server_.subscribe_with("subscribeServerConfig", json!({ "discoveryDeltas": true }));
+    assert_eq!(deltas.next().await["config"]["directEndpoints"], both);
+    let update = |endpoints: Value| {
+        json!({ "version": 1, "type": "discoveryUpdated",
+            "payload": { "directEndpoints": endpoints } })
+    };
+    published.0.send_replace(None);
+    assert_eq!(deltas.next().await, update(lan()));
+    published.0.send_replace(Some(url.to_owned()));
+    assert_eq!(deltas.next().await, update(both));
 }
 
 #[tokio::test]

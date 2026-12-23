@@ -15,11 +15,14 @@ mod diff;
 mod isolation;
 mod records;
 mod refresh;
+mod repositories;
+mod repository_diffs;
 mod request;
 mod restore;
 mod rewind;
 mod rollback;
 mod service;
+mod undo;
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -30,11 +33,12 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink, FileIndex,
     FolderLeases, ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads,
-    RootScopeInput, Sessions, ThreadShells, VcsStatusRefresh,
+    RootScopeInput, Sessions, ThreadRepositories, ThreadShells, VcsStatusRefresh, WorktreeRestore,
 };
 use talia_model::CheckpointScope;
 use talia_prims::{Clock, timeout};
 use talia_provider::AdapterCatalog;
+use tokio::sync::Mutex;
 use tokio_util::task::TaskTracker;
 
 pub use capture::{CaptureEffect, CaptureError};
@@ -44,9 +48,12 @@ pub use request::RollbackCommands;
 pub use restore::{RestoreError, RestoreFailure};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
+pub use undo::Folders;
 
 /// How long a stopping server waits for folders that are being put back.
 const RESTORES_LIMIT: Duration = Duration::from_secs(10);
+/// How long a checkpoint may take to be made ready (`CheckpointStore.ts`).
+const PREPARATION_LIMIT: Duration = Duration::from_secs(3);
 
 /// What the effects call.
 #[derive(Clone)]
@@ -67,6 +74,10 @@ pub struct SharedCheckpoints {
     /// The folders that are being put back. Each is a task of its own, which goes
     /// on when the effect that started it is dropped.
     pub(crate) restores: TaskTracker,
+    /// Which folders are a project's: only those are prepared.
+    projects: Option<Want<dyn ProjectFolders>>,
+    /// Held while one checkpoint is made ready; another is not waited for.
+    preparing: Mutex<()>,
 }
 
 impl SharedCheckpoints {
@@ -74,6 +85,7 @@ impl SharedCheckpoints {
         options: Need<ServerOptions>,
         env: Need<Env>,
         imported: Want<dyn ImportedWork>,
+        repositories: Want<dyn ThreadRepositories>,
     ) -> Self {
         Self::from_fn(move || {
             let env = env.get();
@@ -84,6 +96,7 @@ impl SharedCheckpoints {
             let git = GitDriver::new(settings, Arc::clone(&env.uuids));
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
                 .with_imported(imported.get().cloned())
+                .with_repositories(repositories.get().cloned())
         })
     }
 
@@ -91,7 +104,17 @@ impl SharedCheckpoints {
         Self {
             made: LazyLock::new(Box::new(make)),
             restores: TaskTracker::new(),
+            projects: None,
+            preparing: Mutex::new(()),
         }
+    }
+
+    /// With the folders of the projects, for
+    /// [`CheckpointScopes::prepare_project_checkpoint`].
+    #[must_use]
+    pub fn with_projects(mut self, projects: Want<dyn ProjectFolders>) -> Self {
+        self.projects = Some(projects);
+        self
     }
 
     pub fn get(&self) -> &Checkpoints {
@@ -129,6 +152,22 @@ impl CheckpointScopes for SharedCheckpoints {
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause> {
         self.get().capture_baseline(input).await
     }
+
+    async fn prepare_project_checkpoint(&self, cwd: &str) {
+        let Ok(_one) = self.preparing.try_lock() else {
+            return;
+        };
+        let Some(projects) = self.projects.as_ref().and_then(Want::get) else {
+            return;
+        };
+        let checkpoints = self.get();
+        let prepared = async {
+            if matches!(projects.is_active_root(cwd).await, Ok(true)) {
+                checkpoints.prepare(cwd).await;
+            }
+        };
+        timeout(checkpoints.clock(), PREPARATION_LIMIT, prepared).await;
+    }
 }
 
 /// Provides `dyn CheckpointScopes`, handles `checkpoint.capture`, answers the
@@ -155,11 +194,13 @@ impl Feature for CheckpointsFeature {
             }),
         };
         let options = app.needs::<ServerOptions>();
-        let checkpoints = Arc::new(SharedCheckpoints::new(
+        let checkpoints = SharedCheckpoints::new(
             options,
             services.env.clone(),
             app.wants::<dyn ImportedWork>(),
-        ));
+            app.wants::<dyn ThreadRepositories>(),
+        );
+        let checkpoints = Arc::new(checkpoints.with_projects(app.wants::<dyn ProjectFolders>()));
         let stopped = (services.refreshes.clone(), checkpoints.clone());
         let env = services.env.clone();
         app.on_stop(move || {
@@ -179,7 +220,9 @@ impl Feature for CheckpointsFeature {
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ThreadShells>(),
             imported: app.wants::<dyn ImportedWork>(),
+            repositories: app.wants::<dyn ThreadRepositories>(),
             leases: app.wants::<dyn FolderLeases>(),
+            worktrees: app.wants::<dyn WorktreeRestore>(),
         };
         let commands = Arc::new(RollbackCommands::new(rollback.clone()));
         app.command("checkpoint.rollback", commands.clone());

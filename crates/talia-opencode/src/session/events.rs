@@ -1,6 +1,7 @@
 //! What the server says happens (`GET /event`, `routeEvent` of `adapter.ts`).
 //! One task reads the events and handles them one at a time.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use super::open::Server;
 use super::records::{self, Ending};
 use super::requests::Asked;
 use super::wake::Held;
-use super::{Action, CatalogModel, Out, Shared, Signal, State, record};
+use super::{Action, CatalogModel, Out, Shared, Signal, State, Turn, parse_model, record};
 use crate::client::{Broken, ClientError, Events};
 use crate::usage::{Ownership, Step};
 
@@ -178,6 +179,26 @@ fn session_failure(error: &Value) -> ProviderFailure {
     records::failure(&message, class, name, None, reset.as_deref())
 }
 
+/// After a step of a thread's own turn, while a background compaction may
+/// start from it. The window is what was read already.
+fn report_usage(
+    reports: bool,
+    catalog: &HashMap<String, Option<CatalogModel>>,
+    turn: &Turn,
+    out: &mut Out,
+) {
+    if !reports || !turn.is_root {
+        return;
+    }
+    let model = turn.selection.model.to_string();
+    let entry =
+        parse_model(&model).and_then(|(provider, name)| catalog.get(&format!("{provider}/{name}")));
+    let window = entry
+        .and_then(Option::as_ref)
+        .and_then(|entry| entry.window);
+    records::running_usage(turn, out, window);
+}
+
 /// Which held text must be sent before an event: `None` for events that send
 /// nothing, one session's for its own records, else all.
 fn flushes(kind: &str, properties: &Value) -> Option<Option<String>> {
@@ -256,7 +277,11 @@ impl Shared {
             _ => None,
         };
         let uuids = &*self.instance.host.env.uuids;
-        let reconcile = self.update(|state, out| state.route(event, inherited, window, uuids, out));
+        let reports = self.compacts_beside();
+        let reconcile = self.update(|state, out| {
+            state.reports_usage = reports;
+            state.route(event, inherited, window, uuids, out)
+        });
         if let Some(reconcile) = reconcile {
             tokio::spawn(Arc::clone(self).reconcile(reconcile));
         }
@@ -623,6 +648,7 @@ impl State {
                     for step in steps.values() {
                         usage.count(step);
                     }
+                    report_usage(self.reports_usage, &self.catalog, turn, out);
                 }
             }
         } else {
@@ -697,7 +723,11 @@ impl State {
             let usage = &mut turn.usage;
             let step = Step::of(part);
             match usage.replies.get(message).copied() {
-                Some(Ownership::Owned) => usage.count(&step),
+                Some(Ownership::Owned) => {
+                    if usage.count(&step) {
+                        report_usage(self.reports_usage, &self.catalog, turn, out);
+                    }
+                }
                 Some(Ownership::Unknown) => {
                     let waiting = usage.waiting.entry(message.to_owned()).or_default();
                     waiting.insert(id.to_owned(), step);

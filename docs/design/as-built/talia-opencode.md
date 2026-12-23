@@ -52,11 +52,35 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 ## Missing
 
 - OpenCode 2 (another protocol): refused with a sentence that says so.
-- Background compaction: talia has no scheduler for it (nothing reads a
-  compaction threshold), so there is nothing to plug into. A fork does not
-  look for the copy such a compaction would have left.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed. The usage of a Console workspace is OpenCode 2's.
+
+## Background compaction
+
+Labs, `backgroundCompactionEnabled`, off unless set (`session/compaction.rs`;
+upstream's `provider-opencode/src/server/adapter.ts`). The server decides when
+(`talia-settlement/background.rs`, `talia-turn-start/compacted.rs`).
+
+- With the switch on, a running root turn reports its context after each step,
+  and the point where OpenCode compacts by itself, from `GET /config` and the
+  model's limits. Without those reports no copy is ever started. Off, nothing
+  is asked and nothing is published differently.
+- A copy is a fork before the message after the last completed reply, checked
+  against the source and compacted with `summarize` (`auto: false`, 20
+  minutes). A failed or abandoned preparation aborts only its own summary and
+  deletes only a copy nothing else wrote to.
+- Taking it: only while the source is idle and unchanged. What came after the
+  cut goes into the copy as one synthetic `noReply` message that names the old
+  session (`metadata.t3CompactedFrom`, upstream's key, kept so both read each
+  other's sessions). Rewind and fork to a turn before the switch follow it back.
+- Closing the session stops preparations and deletes the unused copies.
+- The switch reaches the crate through `Host::background_compaction`
+  (`feature.rs` reads the settings).
+
+Proof: the cases of upstream's `adapter.test.ts` against a fake server in the
+test binary (`tests/it/compaction.rs`, `tests/it/fake.rs`) and
+`parity/scenarios/62-opencode-compaction.mjs`. Never run against a real
+OpenCode.
 
 ## What surprised
 

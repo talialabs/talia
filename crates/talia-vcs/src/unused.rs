@@ -2,7 +2,7 @@
 //! (`reportOrphanWorktrees` in `storageCleanup.ts`). They are told to the user
 //! and never removed: nothing here says whose they are.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,12 +13,22 @@ use crate::broadcaster::real_folder;
 use crate::feature::Services;
 use crate::measure::measure;
 use crate::records;
+use crate::undo::set_aside;
 
 /// A worktree is made before its thread has it.
 const GRACE: Duration = Duration::from_secs(60 * 60);
 
+const PLAIN: &str = "No thread uses this folder, and it isn't a git worktree";
 /// Of what [`is_aside`]: nothing deletes it if git cannot say that all of it is known.
 const ASIDE: &str = "A removal that was interrupted moved these files here. Some may exist nowhere else, so look before you delete them";
+const SET_ASIDE: &str = "An undo moved these files out of its way. Some may exist nowhere else, so look before you delete them";
+
+/// What to say of files of the user that the server moved out of the way.
+fn moved_by_server(folder: &Path) -> Option<&'static str> {
+    let is_of_undo = || set_aside(folder).is_some();
+    let of_removal = is_aside(folder).then_some(ASIDE);
+    of_removal.or_else(|| is_of_undo().then_some(SET_ASIDE))
+}
 
 /// Folders straight below, links left out, in the order of their names.
 fn folders_in(parent: &Path) -> Vec<PathBuf> {
@@ -38,7 +48,7 @@ fn candidates(root: &Path, is_theirs: impl Fn(&Path) -> bool) -> Vec<(PathBuf, b
         if is_theirs(&folder) {
             continue;
         }
-        if is_aside(&folder) {
+        if moved_by_server(&folder).is_some() {
             found.push((folder, true));
             continue;
         }
@@ -58,6 +68,15 @@ fn candidates(root: &Path, is_theirs: impl Fn(&Path) -> bool) -> Vec<(PathBuf, b
     found
 }
 
+/// Such folders beside these worktrees, however deep in one of the roots they lie.
+fn moved_beside(worktrees: &[PathBuf], roots: &[PathBuf]) -> Vec<PathBuf> {
+    let parents: BTreeSet<&Path> = { worktrees.iter().filter_map(|it| it.parent()) }
+        .filter(|parent| roots.iter().any(|root| parent.starts_with(root)))
+        .collect();
+    let beside = parents.into_iter().flat_map(folders_in);
+    beside.filter(|it| moved_by_server(it).is_some()).collect()
+}
+
 impl Services {
     pub(crate) async fn unused_folders(&self) -> Result<Vec<UnusedFolder>, Cause> {
         let mut used = Vec::new();
@@ -73,12 +92,13 @@ impl Services {
         {
             projects.push(real_folder(&project.workspace_root).await.into());
         }
+        let worktrees = used.clone();
         used.extend(projects.iter().cloned());
 
         let mut roots = self.own_worktree_roots().await;
         roots.extend(self.named_worktree_roots().await);
         let mut listed: Vec<(PathBuf, bool)> = Vec::new();
-        for root in roots {
+        for root in roots.clone() {
             let projects = projects.clone();
             let below = tokio::task::spawn_blocking(move || {
                 let is_theirs = |folder: &Path| {
@@ -91,6 +111,9 @@ impl Services {
             listed.extend(below.await.map_err(cause)?);
         }
         let mut folders = self.with_nested(listed, &projects).await;
+        let beside = tokio::task::spawn_blocking(move || moved_beside(&worktrees, &roots));
+        let beside = beside.await.map_err(cause)?.into_iter();
+        folders.extend(beside.map(|folder| (folder, PLAIN)));
         if let Some(scratch) = self.scratch_root().await {
             let below = tokio::task::spawn_blocking(move || folders_in(&scratch));
             let below = below.await.map_err(cause)?.into_iter();
@@ -114,12 +137,12 @@ impl Services {
                 continue;
             }
             let measured = measure(&folder).await;
-            let is_linked = tokio::fs::metadata(folder.join(".git")).await;
-            let reason = match is_linked.is_ok_and(|git| git.is_file()) {
-                _ if is_aside(&folder) => ASIDE,
-                true => "No thread uses this worktree",
-                false => reason,
+            let kind = move || {
+                let is_linked = folder.join(".git").is_file();
+                moved_by_server(&folder).or(is_linked.then_some("No thread uses this worktree"))
             };
+            let kind = tokio::task::spawn_blocking(kind).await.map_err(cause)?;
+            let reason = kind.unwrap_or(reason);
             unused.push(UnusedFolder {
                 path,
                 reason: reason.to_owned(),
@@ -137,7 +160,6 @@ impl Services {
         listed: Vec<(PathBuf, bool)>,
         projects: &[PathBuf],
     ) -> Vec<(PathBuf, &'static str)> {
-        const PLAIN: &str = "No thread uses this folder, and it isn't a git worktree";
         let mut registered = Vec::new();
         if listed.iter().any(|(_, is_repository)| !is_repository) {
             let mut asked = HashSet::new();

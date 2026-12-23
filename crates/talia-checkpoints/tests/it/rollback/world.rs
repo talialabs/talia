@@ -13,7 +13,8 @@ use talia_kernel::testing::{Call, FakeReads, FakeSession};
 use talia_kernel::{
     Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, FolderUser, KeyedLocks,
     PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError, Reads, RecordFilter,
-    ReleaseReason, SessionError, Sessions, ThreadGuard, ThreadShells, TurnHold,
+    ReleaseReason, SessionError, Sessions, ThreadGuard, ThreadRepositories, ThreadRepository,
+    ThreadShells, ThreadTaskFolder, TurnHold,
 };
 use talia_model::*;
 use talia_prims::UuidSource;
@@ -191,6 +192,31 @@ struct Projects(String);
 impl ProjectFolders for Projects {
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause> {
         Ok((project_id.as_str() == "project:p").then(|| self.0.clone()))
+    }
+}
+
+/// A row of `task_folders`.
+struct TaskFolder(Value);
+
+#[async_trait]
+impl ThreadRepositories for TaskFolder {
+    async fn of_thread(
+        &self,
+        _: &ProjectId,
+        _: Option<&str>,
+    ) -> Result<Vec<ThreadRepository>, Cause> {
+        panic!("a decision reads only what is recorded")
+    }
+
+    async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause> {
+        assert_eq!(self.0["project_path"], worktree_path);
+        let repositories = self.0["repositories_json"].as_str().unwrap();
+        let repositories: Vec<Value> = serde_json::from_str(repositories).unwrap();
+        let worktrees = repositories.iter().map(|it| parse(&it["worktreePath"]));
+        Ok(Some(ThreadTaskFolder {
+            project_is_worktree: self.0["project_is_worktree"] == 1,
+            worktrees: worktrees.collect(),
+        }))
     }
 }
 
@@ -453,6 +479,11 @@ pub fn services(
         projects: Want::ready(Arc::new(Projects(workspace.to_owned())) as _),
         shells: Want::ready(Arc::new(Shells(peers.unwrap_or_default())) as _),
         imported: Want::absent(),
+        repositories: match answer["before"]["tables"]["task_folders"].as_array() {
+            Some(rows) => Want::ready(Arc::new(TaskFolder(rows[0].clone())) as _),
+            None => Want::absent(),
+        },
         leases: Want::absent(),
+        worktrees: Want::absent(),
     }
 }

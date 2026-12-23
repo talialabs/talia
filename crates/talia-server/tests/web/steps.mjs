@@ -71,6 +71,8 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** A page opened for the thread shows at once, in a window of its own. */
+    showOpenedPage: async () => {},
     /** The panel beside the conversation offers a browser. */
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
@@ -249,6 +251,8 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
     },
+    /** A page opened for the thread waits in a tab. */
+    showOpenedPage: (page, title) => page.getByText(title, { exact: true }).filter({ visible: true }).click(),
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
@@ -464,6 +468,27 @@ async function sendToUser({ page, settle, shoot }) {
   await shown.waitFor();
   await settle();
   await shoot("sent-to-user");
+}
+
+/**
+ * The agent writes a widget for the phone's Home Screen with the server's own tool: the thread
+ * says what was saved, and the server keeps it. The web app has no place that shows widgets.
+ */
+async function homeWidget({ page, sandbox, settle, shoot }) {
+  const input = { title: "Walk", elements: [{ type: "text", text: "The walk was here", style: "metric" }] };
+  await send(page, `PARITY CALL t3_widget_set ${JSON.stringify(input)}`);
+  await said(page, /Saved\. On their phone/).waitFor({ timeout: 90_000 });
+  const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+  try {
+    const kept = database.prepare("SELECT title, thread_id AS thread FROM home_widgets").all();
+    assert.equal(kept.length, 1, "one widget");
+    assert.equal(kept[0].title, "Walk");
+    assert.ok(kept[0].thread, "it is of the thread that wrote it");
+  } finally {
+    database.close();
+  }
+  await settle();
+  await shoot("home-widget");
 }
 
 /** Only an agent that resumed the conversation can answer this. */
@@ -755,6 +780,29 @@ async function changes(walk) {
   await LOOKS[walk.look].closePanel(page);
 }
 
+/**
+ * The app asks about the folder while a message is typed, and the server makes the turn's first
+ * checkpoint ready then. What changes after that and before the message is sent is not the turn's.
+ */
+async function changedWhileTyping(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const [written, byHand] = ["parity.txt", "by-hand.txt"].map((name) => join(sandbox.project, name));
+  rmSync(written, { force: true });
+  await newThread(walk);
+  await composer(page).click();
+  await composer(page).pressSequentially("PARITY ");
+  await delay(1_000);
+  writeFileSync(byHand, "by hand\n");
+  await composer(page).pressSequentially("WRITE a file");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await shoot("its-own-change");
+  rmSync(byHand);
+}
+
 async function openSettings(walk, name) {
   const { page } = walk;
   const settings = page.getByRole("button", { name: "Settings", exact: true });
@@ -800,6 +848,36 @@ async function settings(walk) {
   await openSettings(walk, "Threads");
   await set(walk, setting, "Full access");
   await closeSettings(walk);
+}
+
+/**
+ * The Usage page asks which agents it may read, and then adds up what their
+ * transcripts hold. The transcript is made up: the scripted agent writes none.
+ */
+async function usagePage(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const folder = join(sandbox.home, ".claude", "projects", "usage-walk");
+  mkdirSync(folder, { recursive: true });
+  const line = {
+    type: "assistant",
+    timestamp: new Date().toISOString(),
+    sessionId: "usage-walk",
+    requestId: "usage-walk",
+    message: { id: "usage-walk", model: "claude-usage-walk", usage: { input_tokens: 4_000_000, output_tokens: 1_000 } },
+  };
+  writeFileSync(join(folder, "a.jsonl"), `${JSON.stringify(line)}\n`);
+  await home(walk);
+  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  await page.getByRole("heading", { name: "Show agent usage?" }).waitFor();
+  await shoot("usage-asked");
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  // The page opens on the limits; the transcripts are under the tokens.
+  await page.getByRole("button", { name: "Tokens", exact: true }).click();
+  await page.getByText(/claude-usage-walk/i).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("usage");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await composer(page).waitFor();
 }
 
 /** One thread answers while another one works, and each keeps its own. */
@@ -892,18 +970,20 @@ async function remember({ page, kept }, name) {
 }
 
 /** Takes the last message back, and the files of its turn too if `button` says so. */
-async function takeBack(walk, button, picture) {
+async function takeBack(walk, button, picture, { prompt = /PARITY WRITE a file to take back/, notice } = {}) {
   const { page, settle, shoot } = walk;
   await page.getByRole("button", { name: "Edit from here" }).last().click();
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.waitFor();
   await shoot(`${picture}-question`);
   await dialog.getByRole("button", { name: button }).click();
+  // It is gone again after a few seconds.
+  if (notice) await page.getByText(notice).first().waitFor();
   await dialog.waitFor({ state: "hidden" });
   await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
   await settle();
   await shoot(picture);
-  assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
+  assert.match(await composer(page).innerText(), prompt, "the prompt is back in the composer");
   await empty(page);
 }
 
@@ -955,7 +1035,7 @@ async function retriedWorktree(walk) {
 /**
  * A message is taken back, once with what the agent did to a file and once
  * without it, and the thread goes on from there. The app offers the first only
- * to a thread with a worktree of its own.
+ * to a thread with a worktree of its own, and makes that again if it is missing.
  */
 async function undo(walk) {
   const { page, settle } = walk;
@@ -985,9 +1065,32 @@ async function undo(walk) {
   assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and so does the other");
   assert.deepEqual(await conversation(page), before, "the conversation is as it was, again");
 
+  // What this turn leaves is what the undos below bring back.
+  writeFileSync(file, "of the turn before\n");
   await send(page, "PARITY TOOL after the undo");
   await approveIfAsked(page, "The command ran.");
   await settle();
+
+  const ignored = join(folder, "ignored.local");
+  appendFileSync(join(walk.sandbox.project, ".git/info/exclude"), "ignored.local\n");
+  const backAgain = async (picture) => {
+    await takeBack(walk, "Revert files too", picture);
+    assert.ok(existsSync(join(folder, ".git")), "the worktree is a checkout again");
+    assert.equal(readFileSync(file, "utf8"), "of the turn before\n", "with the file of the turn before");
+    assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and with the edit of that time");
+    const aside = readdirSync(dirname(folder)).filter((name) => name.includes("replaced-"));
+    assert.deepEqual(aside, [], "nothing is left set aside");
+  };
+  await write();
+  rmSync(folder, { recursive: true });
+  await backAgain("undone-without-worktree");
+
+  // As a removal leaves it that could not delete everything.
+  await write();
+  writeFileSync(ignored, "mine\n");
+  rmSync(join(folder, ".git"));
+  await backAgain("undone-without-checkout");
+  assert.equal(readFileSync(ignored, "utf8"), "mine\n", "the ignored file is still there");
   await remember(walk, "undo");
 }
 
@@ -2166,8 +2269,9 @@ async function codexLogin(walk) {
 /**
  * A ChatGPT account whose login the server keeps, on a machine that has no
  * `codex`: it is added, the server downloads a Codex of its own, the person
- * signs in, and a thread is answered. The release and OpenAI are servers on
- * this machine.
+ * signs in, and a thread is answered. A newer release comes out, and the
+ * account's page updates to it. The releases and OpenAI are servers on this
+ * machine.
  */
 async function keptChatGptAccount(walk) {
   const releases = await codexReleases();
@@ -2181,7 +2285,11 @@ async function keptChatGptAccount(walk) {
         TALIA_CODEX_RELEASES: releases.base,
         TALIA_CODEX_PIN: releases.pin,
         TALIA_CHATGPT_SIGN_IN: openai.base,
+        // With update checks on, neither Claude's model list nor npm is asked.
+        TALIA_MODEL_MANIFEST_URL: "",
       },
+      settings: { enableProviderUpdateChecks: true },
+      prepare: ({ bin }) => writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 }),
     });
     const page = await walk.open(undefined, its.origin);
     const mine = { ...walk, page, origin: its.origin, token: its.token, sandbox: its.sandbox };
@@ -2218,6 +2326,22 @@ async function keptChatGptAccount(walk) {
     await said(page, "Parity says hello.").waitFor({ timeout: 60_000 });
     await settle();
     await shoot("kept-account-answer");
+
+    // A newer release is out: the account says so, and its button installs it.
+    releases.publish("0.167.0");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "ChatGPT - Personal");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("kept-account-update-offered");
+    await offered.click();
+    await page.getByText(/v?0\.167\.0/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    const next = join(its.sandbox.base, "tools", "codex", "0.167.0", "bin", "codex");
+    assert.ok(existsSync(next), "the server downloaded the newer Codex");
+    await settle();
+    await shoot("kept-account-updated");
   } finally {
     releases.close();
     openai.close();
@@ -3902,6 +4026,25 @@ async function pullRequest(walk) {
     await composer(page).waitFor();
     await linked();
     await shoot("pull-request-after-reload");
+
+    // An agent proposes another branch with the server's own tool.
+    git("switch", "-q", "-c", "walk-agent-pull-request");
+    git("commit", "-q", "--allow-empty", "-m", "By the agent");
+    await newThread(walk);
+    await send(page, `PARITY CALL pull_request_create ${JSON.stringify({ title: "The agent's", body: "Why.", base: "main" })}`);
+    await page.getByRole("button", { name: "Pull request #11" }).waitFor();
+    await settle();
+    await shoot("pull-request-of-the-agent");
+    const { pulls: both } = JSON.parse(readFileSync(join(github, "github.json"), "utf8"));
+    assert.deepEqual(
+      both.slice(1).map(({ repo, head, base, title }) => ({ repo, head, base, title })),
+      [{ repo: "acme/walk", head: "walk-agent-pull-request", base: "main", title: "The agent's" }],
+      "the agent's pull request at GitHub",
+    );
+    assert.equal(git("rev-parse", "origin/walk-agent-pull-request"), git("rev-parse", "HEAD"), "pushed");
+    // The checkout is free again.
+    await send(page, "And now?");
+    await said(page, HELLO).waitFor();
   } finally {
     close();
   }
@@ -5637,11 +5780,94 @@ async function taskFolder(walk) {
   const branch = git(join(folder, "api"), "branch", "--show-current");
   assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
 
+  await repositoryChanges(walk, folder);
+  await repositoryFromTheMiddle(walk, shop, folder);
+
   await deleteThread(walk);
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   await waitUntil(() => !existsSync(folder), "the worktrees are gone");
   for (const name of ["api", "web"]) {
     assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
+  }
+}
+
+/**
+ * What a turn changed in the repositories of the thread's folder, each by its
+ * name. When the turn is taken back they keep it (upstream takes it back there
+ * too), and the app names them.
+ */
+async function repositoryChanges(walk, folder) {
+  const { page, settle, shoot } = walk;
+  // Work of one's own since the last turn counts with the next, as in one repository.
+  writeFileSync(join(folder, "web", "mine.txt"), "my own words\n");
+  await send(page, "PARITY WRITE in api a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  assert.equal(readFileSync(join(folder, "api", "parity.txt"), "utf8"), "parity\n", "the agent wrote in the repository");
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await page.getByRole("button", { name: "Open diff" }).click();
+  const panel = page.getByRole("region", { name: "Workspace panel" });
+  await panel.getByText("Tool call").click();
+  await page.getByRole("menuitemradio", { name: "Latest turn" }).click();
+  await panel.getByRole("button", { name: /^Repository: / }).click();
+  await page.getByRole("menuitemradio", { name: /^web\b/ }).waitFor();
+  await page.getByRole("menuitemradio", { name: /^api\b/ }).click();
+  await panel.getByText("mine.txt").waitFor({ state: "hidden" });
+  await panel.getByRole("button", { name: /^Expand (api\/)?parity\.txt$/ }).click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await settle(800);
+  await shoot("task-folder-changes");
+  await LOOKS[walk.look].closePanel(page);
+
+  writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
+    prompt: /PARITY WRITE in api a file/,
+    notice: /\bapi\b.* had no snapshot from before these turns/,
+  });
+  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
+  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
+  // The next turn has something to change again.
+  rmSync(join(folder, "api", "parity.txt"));
+}
+
+/**
+ * A repository that was checked out in the folder while the agent worked is named
+ * too, though nobody knows it from before.
+ */
+async function repositoryFromTheMiddle(walk, shop, folder) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env });
+  await send(page, "PARITY WRITE in api a file, then PARITY HOLD");
+  await said(page, "Holding until interrupted.").waitFor();
+  const [tools, late] = [join(shop, "tools"), join(folder, "tools")];
+  mkdirSync(tools);
+  git(tools, "init", "--quiet");
+  git(tools, "commit", "--quiet", "--allow-empty", "-m", "One");
+  git(tools, "worktree", "add", "--quiet", "-b", "late", late);
+  writeFileSync(join(late, "work.txt"), "of the turn\n");
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.getByRole("button", { name: "Revert repositories too" }).click();
+  await page.getByText("Some repositories were not rewound").first().waitFor();
+  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  // Until it has slid in.
+  await settle(500);
+  await shoot("task-folder-not-rewound");
+  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the other repository keeps its file");
+  assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
+  await settle();
+  await empty(page);
+  git(tools, "worktree", "remove", "--force", late);
+  // Their worktrees do not go with the thread while they hold work.
+  for (const name of ["api", "web"]) {
+    git(join(folder, name), "checkout", "--quiet", ".");
+    git(join(folder, name), "clean", "--quiet", "--force");
   }
 }
 
@@ -5655,15 +5881,52 @@ const PREVIEWED = `<!doctype html><title>a page to preview</title>
  * A page of a local server in the panel beside the conversation: the server's
  * own browser draws it, and what is done in the panel happens on the page.
  */
-async function preview(walk) {
-  const { page, sandbox, shoot } = walk;
-  // The server looks for its browser in its home, at the version it pins
-  // (`talia-preview/src/chrome`).
+/** Puts a browser where the server looks for its own, at the version it pins (`talia-preview/src/chrome`). */
+function installServerBrowser({ sandbox, headlessShell }) {
   const system = process.arch === "arm64" ? "linux-arm64" : "linux64";
   const installed = join(sandbox.base, "tools", "chrome-headless-shell", system, "159.0.8154.112");
   mkdirSync(installed, { recursive: true });
   const link = join(installed, "chrome-headless-shell");
-  if (!existsSync(link)) symlinkSync(walk.headlessShell, link);
+  if (!existsSync(link)) symlinkSync(headlessShell, link);
+}
+
+/**
+ * A link that a program in the terminal hands to `BROWSER`, as `gh auth login`
+ * does on a server, shows in the thread's browser.
+ */
+async function terminalLink(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
+  const heard = [];
+  const site = createHttpServer((request, response) => {
+    heard.push(request.url);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(PREVIEWED);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  try {
+    await newThread(walk);
+    await send(page, "A thread that opens a link");
+    await said(page, HELLO).waitFor();
+    await LOOKS[walk.look].openTerminal(page);
+    await prompt(page);
+    await page.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.type(`"$BROWSER" http://127.0.0.1:${site.address().port}/sign-in`);
+    await page.keyboard.press("Enter");
+    await waitUntil(() => heard.includes("/sign-in"), "the server's browser asks for the page", 30_000);
+    await LOOKS[walk.look].showOpenedPage(page, "a page to preview");
+    await page.getByLabel("Browser page").locator("..").locator("canvas").waitFor();
+    await delay(500);
+    await shoot("link-from-terminal");
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
+async function preview(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
 
   const heard = [];
   const site = createHttpServer((request, response) => {
@@ -6163,6 +6426,7 @@ const STEPS = [
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
+  { name: "a widget for the phone's Home Screen", run: homeWidget, needs: ["add a project"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
@@ -6171,11 +6435,13 @@ const STEPS = [
   { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
+  { name: "a file changed while a message is typed", run: changedWhileTyping, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "the usage page", run: usagePage, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },
@@ -6191,6 +6457,7 @@ const STEPS = [
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
+  { name: "a link from a terminal", run: terminalLink, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "device hosts saved in the settings", run: savedHosts, needs: ["sign in"] },

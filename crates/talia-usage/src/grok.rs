@@ -93,6 +93,7 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         cost,
         speed: Speed::Standard,
         calls: if calls > 1 { calls } else { 0 },
+        unresolved: None,
         key: prompt.map(|prompt| format!("{session}:{prompt}:{at}:{part}").into()),
     };
     let models: Vec<(&String, Usage)> = update["usage"]["modelUsage"]

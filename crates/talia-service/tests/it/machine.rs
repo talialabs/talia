@@ -1,5 +1,6 @@
 //! A home with an installed talia, and a systemd that is a script.
 
+use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use std::time::Duration;
 
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
-use talia_service::{Around, Command, Install, Refused};
+use talia_service::{Answer, Around, Command, Install, Refused};
 use tempfile::TempDir;
 
 /// Notes what it is asked. `state` is what it says of the unit; a start makes
@@ -17,6 +18,7 @@ const SYSTEMCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 if [ -e "$here/no-bus" ]; then echo "Failed to connect to bus: No medium found" >&2; exit 1; fi
+if [ -e "$here/fail-$2" ]; then echo "it is too busy" >&2; exit 1; fi
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
@@ -25,7 +27,14 @@ case "$2 $3" in
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
-    if [ -s "$here/record" ]; then cp "$here/record" "$(cat "$here/record-at")"; fi ;;
+    if [ -s "$here/record" ]; then
+      unit="$here/systemd/user/talia.service"
+      host=$(sed -n 's/.*"--host" "\([^"]*\)".*/\1/p' "$unit")
+      lan=false
+      if grep -q -e '"--lan=true"' "$unit"; then lan=true; host=0.0.0.0; fi
+      sed "s/\"host\":\"[^\"]*\",\"privateNetworkOnly\":false/\"host\":\"$host\",\"privateNetworkOnly\":$lan/" \
+        "$here/record" > "$(cat "$here/record-at")"
+    fi ;;
   "stop talia.service" | "disable --now") echo "ActiveState=inactive" > "$here/state" ;;
 esac
 "#;
@@ -61,6 +70,16 @@ impl Clock for Impatient {
             Box::pin(std::future::pending())
         }
     }
+}
+
+thread_local! {
+    /// Each test has a thread of its own.
+    static TOLD: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// What was said while it was done, since the last look.
+pub fn told() -> String {
+    TOLD.take()
 }
 
 pub struct Machine {
@@ -101,7 +120,7 @@ impl Machine {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "grep"] {
+        for name in ["dirname", "cat", "cp", "grep", "sed"] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()
@@ -127,7 +146,8 @@ impl Machine {
                     host => format!("http://{host}:{port}"),
                 },
                 exposure: |host, _| (host != "127.0.0.1").then(|| "Warning: open\n".to_owned()),
-                progress: |_| {},
+                progress: |what| TOLD.with_borrow_mut(|told| told.push_str(&format!("{what}\n"))),
+                ask: |_, _| Answer::Nobody,
             },
             port: free_port(),
             dir,
@@ -175,13 +195,21 @@ impl Machine {
     fn record(&self, pid: u32) -> String {
         let port = self.port;
         format!(
-            r#"{{"version":1,"pid":{pid},"port":{port},"origin":"http://127.0.0.1:{port}","startedAt":"2026-12-22T19:00:00.000Z","ownerId":"x"}}"#
+            r#"{{"version":1,"pid":{pid},"port":{port},"host":"127.0.0.1","privateNetworkOnly":false,"origin":"http://127.0.0.1:{port}","startedAt":"2026-12-22T19:00:00.000Z","ownerId":"x"}}"#
         )
     }
 
     pub fn leave_record(&self, pid: u32) {
+        self.leave_record_on(pid, "127.0.0.1", false);
+    }
+
+    pub fn leave_record_on(&self, pid: u32, host: &str, lan: bool) {
+        let record = self.record(pid).replace(
+            r#""host":"127.0.0.1","privateNetworkOnly":false"#,
+            &format!(r#""host":"{host}","privateNetworkOnly":{lan}"#),
+        );
         let path = self.base_dir().join("userdata/server-runtime.json");
-        std::fs::write(path, self.record(pid)).unwrap();
+        std::fs::write(path, record).unwrap();
     }
 
     pub fn log(&self, lines: &[&str]) {
