@@ -138,8 +138,10 @@ pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
                 .mr(4.0),
         );
     // Where not even the icon has room, the whole offer goes to the line that is cut away.
+    // It has a key, because the buttons before it in the foot are not the same on every page.
     Some(
         row()
+            .key("undo")
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
