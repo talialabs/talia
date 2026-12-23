@@ -318,6 +318,25 @@ mod tests {
         assert!(READ.iter().all(|tag| tags.contains(tag)));
     }
 
+    /// Two that testers met as JSON. What is shown is the text itself: `client/receive.rs` for a
+    /// branch, `app/tools.rs` for a sign-in.
+    #[test]
+    fn a_refused_vcs_switch_ref_says_gits_detail() {
+        let refusal = refused(&serde_json::json!({"_tag": "GitCommandError",
+            "operation": "GitVcsDriver.switchRef", "command": "git checkout", "cwd": "/code/lamps",
+            "detail": "git checkout failed"}));
+        assert_eq!(refusal.tag, "GitCommandError");
+        assert_eq!(refusal.text, "git checkout failed");
+    }
+
+    #[test]
+    fn a_wrong_address_in_the_mcp_sign_in_is_refused_in_one_sentence() {
+        let refusal = refused(&serde_json::json!({"_tag": "ProviderMcpSignInError",
+            "server": "lamps", "detail": "That address isn't from this sign-in."}));
+        assert_eq!(refusal.tag, "ProviderMcpSignInError");
+        assert_eq!(refusal.text, "That address isn't from this sign-in.");
+    }
+
     #[test]
     fn an_error_of_a_later_server_says_its_detail_its_reason_or_its_name() {
         let said = |error: Value| refused(&error).text;
