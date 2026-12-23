@@ -1409,7 +1409,8 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   that is there records. "Test microphone" records ten seconds and plays them
   back, on this device only (`app/dictation/mic_test.rs`,
   `voice_mic_view.rs`); the microphone is closed when the page is left or
-  another one is preferred. Rows move with buttons, not by dragging. No real
+  another one is preferred. Rows move with their
+  buttons or by their handle (Escape puts a dragged one back). No real
   microphone or speaker was used by a test.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
