@@ -207,7 +207,8 @@ itself: a minute after it starts, then every hour. It downloads and checks it, a
 on the web app shows that the server can be updated, when you load it the next time, and so does talia's own app. The web app
 names the version of T3 Code that talia is a server for (`0.1.17`) on its button; the server's version beside
 it says what you get: `talia 0.4.0 (0.5.0 is ready)`. A press restarts talia with the new version, and when that
-does not start, the one before runs again and you read why. Only somebody who may maintain the server can press.
+does not start, the one before runs again and you read why. That can take half an hour, and `service stop`,
+`restart` and `uninstall` refuse meanwhile. Only somebody who may maintain the server can press.
 `talia update` in a terminal does the same at any time.
 
 When a press fails, nothing has to be repaired: talia runs, and the update can be pressed for again. If the

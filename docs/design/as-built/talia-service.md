@@ -140,43 +140,71 @@ program that they run once.
 1. **Looking ahead** (`ahead.rs`, `feature.rs`): a server with `--service`, of a version that `scripts/install`
    put into `talia-apps` from a release, asks GitHub a minute after its start and then every hour, without a
    token. It takes the steps of `talia update` (the same functions of `fetch.rs`, and `check_database`) and keeps
-   the package in `talia-apps/.waiting` (`waiting.rs`). One that failed its checks is not fetched again until the
-   next start. Never for a preview, a build from source, a server by hand, below the Mac app, with `--dev-url`,
-   where `talia-app` is still a folder, or where upstream's managed policy (`/etc/t3code/policy.json`, a Mac's
-   profile) forbids it; one that cannot be read forbids it.
+   the package in `talia-apps/.waiting` (`waiting.rs`), synced, with the digest of every file in `release.json`.
+   One that failed its checks is not fetched again until the next start; a full disk or a database that could not
+   be read does not count. Never for a preview, a build from source, a server by hand, below the Mac app, with
+   `--dev-url`, where `talia-app` is still a folder, or where upstream's managed policy (`/etc/t3code/policy.json`,
+   a Mac's profile) forbids it or names a `feedUrl`; one that cannot be read forbids it.
+   Each look takes the offer back and removes the package when GitHub's newest of the channel is older than it, or
+   there is none (withdrawn), when a digest is another, and when it is not newer than both the version that runs
+   and the installed one. When GitHub cannot be asked, the offer stays.
 2. **Offering**: only while a newer checked release waits, `environment.serverVersion` is
    `talia 0.4.0 (0.5.0 is ready)` and the capabilities `serverSelfUpdate: "boot-service"`,
    `serverSelfUpdateProgress`, `serverUpdateStaging` and `serverUpdateThreadContinuation` are there. At all
-   other times it is upstream's version, and the capabilities are absent. What every reader of upstream makes of
-   the sentence is in `tests/upstream/offer.json`.
+   other times it is upstream's version, and the capabilities are absent. What upstream's readers make of the
+   sentence is in `tests/upstream/offer.json`. Read, and not run there: `scopedSettings.ts:805`,
+   `environmentShells.ts:196-231` (loads the thread list once more when the sentence comes or goes),
+   `connection/layer.ts:59`, `outdatedHostUpdate.ts:106,246`, the web's `connection/platform.ts:333`, several
+   screens of the phone apps, the server's `cli/pair.ts:562`, and the text of a new triage draft ("v talia …").
+   None of them breaks; the words look odd.
 3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
    can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
    version itself. Everything else is refused; no address and no file can be named. The answer's `targetVersion`
-   is what the next server will say (`talia service server-version` of the package).
+   is what the next server will say (`talia service server-version` of the package). GitHub is asked once more
+   whether the release was withdrawn, for ten seconds at most; no answer does not stop the press. The events
+   `downloading` and `installing` carry `updateId` and `targetVersion`, which upstream sends only at the end:
+   its clients pass over them, and talia's own app knows its update by them when the connection breaks before that.
 4. **Outside the service** (`press.rs`): `talia service finish-update <id>` from the version that runs, as the
    transient unit `talia-update.service` (`systemd-run --user`, no shell) or the job
    `dev.talialabs.talia.update` (`<data>/userdata/logs/update.plist`). It is told only the id, takes the lock and does what
-   `talia update` does after the download (`Service::update_under`). It goes back in one case more: when the new
-   version is not ready in half an hour.
+   `talia update` does after the download (`Service::update_under`). Before the first change it compares the
+   digests again, and the release with the installed version. It goes back in two cases more: when the new version
+   is not ready in 27 minutes (upstream's clients give up after 32, and the way back has to fit in), and when the
+   manager cannot start it. While it is at work, `service stop`, `restart`, `uninstall`, `install` and `talia
+   uninstall` refuse. It ends well when the service is gone.
 5. **Telling** (`journal.rs`): `<data>/userdata/self-update.json` says how far it is. The old server reads it for
    the stages; whichever server runs afterwards puts the outcome into its `ready` event.
 
-**Who restarts what when the program outside is killed.** systemd starts it again after 2 s, five times, then
-starts `talia.service` (`OnFailure`); launchd starts it again until it ends well. It goes on from the journal:
+**Who restarts what when the program outside is killed, or cannot do a step.** systemd starts it again after 2 s,
+five times in all, then starts `talia.service` (`OnFailure`); launchd starts it again until it ends well. The
+journal is read under the lock, and the program goes on from it:
 
-| killed | what runs meanwhile | what the next one does |
+| status | killed there: what runs meanwhile | what the next one does |
 |---|---|---|
-| before the first change | the old version | begins again |
-| the version is switched, no restart yet | the old version | restarts, looks after it, goes back if needed |
-| after the restart | the new version, or the manager trying it | the same |
-| on the way back | nothing, or the old version | walks the way back again, database first |
+| `pending` | the old version | begins again |
+| `begun` | the old version | installs, or restarts if that is done |
+| `installed` | the new version, or the manager trying it | looks after it, goes back if needed |
+| `going-back` | nothing, or the old version | walks the way back again, database first |
+| `committed`, `rolled-back`, `failed` | | nothing |
+
+It goes on only while the installed version is the record's release or the one from before; otherwise somebody has
+installed another one, which stays. The journal counts the tries, because launchd does not. A way back that fails
+five times ends as `failed`, and the service is started with what is installed then. python3 is looked for before
+the first change and once more before the new version is stopped.
+
+A server says `rolled-back` only when it is the version from before. Another one that finds that journal, such as
+the new version after a power cut on the way back, says `failed`, and which version runs.
 
 The way back passes `--back` to `scripts/install`: without it a version with a part that the old one does not
 know (`PARTS`) could not be left, and talia stayed stopped. `tests/trial/run-press` found that; it held for `talia update` too.
 
-**The gap:** when the machine goes down between the switch and the new version's `ready`, the service starts with the
-machine, in the new version, and nobody goes back by itself. The old version is on the disk, and
-`talia service update <its folder>` goes back.
+**The gaps**, where nobody goes back by itself:
+- The machine goes down between the switch and the new version's `ready`, or on the way back before the switch: the
+  service starts with the machine, in the new version. Nothing of a program outside is left after a start.
+- The program outside is killed five times after the switch, or cannot look after the service five times (the
+  manager does not answer, python3 is gone): systemd starts the service with the new version.
+
+The old version is on the disk, and `talia service update <its folder>` goes back.
 
 **Wrinkles of the sentence**, all from upstream's clients as they are:
 - An open tab sees the offer after its next load or reconnect: a version that changes within one connection
