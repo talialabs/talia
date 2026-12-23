@@ -43,6 +43,9 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 - `tests/it/with_log.rs` runs the engine over the real `talia-log`; everything
   else in its tests uses fakes.
 - The engine never calls `reconcile_after_process_loss`; recovery does.
+- `StopListener` (wanted): told of every `thread.stop` that was accepted and
+  not replayed, whoever sent it, while the thread's lock is still held. It must
+  not dispatch from there.
 - `EffectHandler`: end soon after `cancelled`. After 5 s, and at the server's
   stop, the call is dropped, so what must not leak needs a drop guard.
 - `EffectError.retry = false` is upstream's `cannotSettleRun`: no more attempts.

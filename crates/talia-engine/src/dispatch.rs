@@ -14,7 +14,7 @@ use talia_kernel::{
     CommandCommit, CommandReceipt, CommandTable, Committed, Decide, DelegationHooks, DispatchError,
     DispatchOptions, Dispatched, Dispatcher, Env, EventSink, LegacyTranscripts, ManagedCeiling,
     Overlay, Plan, QueueControl, Reads, ReceiptStatus, RejectedCommand, SinkError, StartNext,
-    ThreadGuard, cause,
+    StopListener, ThreadGuard, cause,
 };
 use talia_model::*;
 
@@ -38,6 +38,8 @@ pub struct Services {
     pub delegation: Want<dyn DelegationHooks>,
     pub ceiling: Want<dyn ManagedCeiling>,
     pub transcripts: Want<dyn LegacyTranscripts>,
+    /// Told of every `thread.stop` that was accepted.
+    pub stops: Want<dyn StopListener>,
     pub tasks: Arc<Tasks>,
 }
 
@@ -214,6 +216,13 @@ impl Inner {
         }
         let committed = self.commit(command, plan).await?;
         self.check_receipt(command, &committed.receipt)?;
+        // Before the thread's lock is let go, and for whoever sent it.
+        if committed.committed
+            && matches!(policy::client(command), Some(ClientCommand::ThreadStop(_)))
+            && let Some(listener) = self.services.stops.get()
+        {
+            listener.stopped(command.thread_id());
+        }
         self.after_commit(held, command, &committed).await?;
         Ok(Dispatched {
             sequence: committed.receipt.result_sequence,

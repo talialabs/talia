@@ -187,6 +187,51 @@ impl ParseId for str {
     }
 }
 
+struct Stops(Log);
+
+impl StopListener for Stops {
+    fn stopped(&self, thread_id: &ThreadId) {
+        self.0.add(format!("stopped {thread_id}"));
+    }
+}
+
+/// Whoever sends a Stop, what gives up on one hears of it where it is decided.
+#[tokio::test]
+async fn a_stop_listener_hears_every_accepted_stop_and_nothing_else() {
+    let (log, told) = (Log::default(), Log::default());
+    let stops = handler(|cx, command| {
+        let refused = (command.command_id().as_str() == "refused").then(|| cx.reject(command, "no"));
+        if refused.is_none() {
+            emit(cx, command);
+        }
+        Box::pin(async { refused.map_or(Ok(()), Err) })
+    });
+    let server = Build::default().threads([thread("t", json!({}))]).with({
+        let told = told.clone();
+        move |app| {
+            app.command("thread.stop", stops.clone());
+            app.command("thread.archive", emits(&log));
+            app.provides::<dyn StopListener>(Arc::new(Stops(told.clone())));
+        }
+    });
+    let stop = |id: &str| simple("thread.stop", id, "t");
+    server.dispatch(stop("a")).await.expect("accepted");
+    assert_eq!(told.all(), ["stopped t"]);
+    let again = server.dispatch(stop("a")).await.expect("replayed");
+    assert!(again.replayed);
+    server.dispatch(stop("refused")).await.expect_err("refused");
+    let other = server.dispatch(archive("b", "t")).await;
+    other.expect("accepted");
+    assert_eq!(told.all().len(), 1);
+
+    // A caller that holds the thread's lock already, as a delegation's cancel.
+    let dispatcher = server.dispatcher();
+    let lock = dispatcher.lock_thread(&"t".parse_id()).await;
+    let held = dispatcher.dispatch_held(&lock, stop("c")).await;
+    held.expect("accepted");
+    assert_eq!(told.all().len(), 2);
+}
+
 #[tokio::test]
 async fn one_thread_decides_in_order_and_threads_do_not_wait_for_each_other() {
     let (log, permits) = (Log::default(), Arc::new(Semaphore::new(0)));

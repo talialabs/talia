@@ -809,6 +809,15 @@ pub trait RunPreparations: Send + Sync {
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
 }
 
+/// What waits to act on a thread and gives up when the thread is stopped
+/// (`stopWorkspaceRetries`). The engine tells it of every `thread.stop` it
+/// accepts, whoever sent it, while it still holds the thread's lock: so what
+/// takes that lock and then looks cannot miss a Stop. Always `wants`.
+/// `talia-web`, for the retries of a preparation.
+pub trait StopListener: Send + Sync {
+    fn stopped(&self, thread_id: &ThreadId);
+}
+
 /// Brings back the worktree of a thread whose folder is gone, say after a cleanup
 /// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
 /// go on. `talia-vcs`.
