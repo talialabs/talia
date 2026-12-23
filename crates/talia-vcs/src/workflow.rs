@@ -101,24 +101,21 @@ impl Workflow {
         }
     }
 
-    /// Whether the branch's pull request was merged, and if so, with exactly the
-    /// commit that is checked out. An error when the forge could not be asked,
-    /// whatever was seen before.
-    pub(crate) async fn merged_pull_request(
+    /// The pull request of a branch, whichever is checked out. `None` when
+    /// nothing looks pull requests up, an error when the forge could not be
+    /// asked, whatever was seen before.
+    pub(crate) async fn pull_request_of_branch(
         &self,
-        cwd: &str,
-        details: &RemoteStatusDetails,
-    ) -> std::result::Result<Option<bool>, &'static str> {
+        head: BranchHead<'_>,
+    ) -> std::result::Result<Option<BranchPullRequest>, &'static str> {
         let Some(lookup) = self.pull_requests.get() else {
             return Ok(None);
         };
-        let found = pull_request_of(lookup.as_ref(), cwd, details, true).await;
-        if found.failed {
-            return Err("the pull request of the branch could not be read");
+        let found = lookup.branch_pull_request(head, true).await;
+        match found.failed {
+            true => Err("the pull request of the branch could not be read"),
+            false => Ok(Some(found)),
         }
-        let state = found.pr.as_ref().map(|pr| &pr["state"]);
-        let merged = found.shipped || state.is_some_and(|state| state == "merged");
-        Ok(merged.then_some(found.shipped))
     }
 
     pub(crate) async fn is_repository(&self, operation: &str, cwd: &str) -> Result<bool> {
@@ -315,10 +312,30 @@ impl Workflow {
         {
             return Ok(AutoPull::CheckoutChanged);
         }
-        if !local.is_default_branch || local.has_working_tree_changes {
-            return Ok(AutoPull::Refused);
+        let cwd = Path::new(cwd);
+        if !local.is_default_branch {
+            return Ok(AutoPull::Refused("not on the default branch"));
         }
-        self.git.pull_current_branch(Path::new(cwd)).await?;
+        if local.has_working_tree_changes {
+            return Ok(AutoPull::Refused("changes in the working tree"));
+        }
+        if self.git.half_done(cwd).await? {
+            return Ok(AutoPull::Refused("a merge or a rebase is not finished"));
+        }
+        if self.git.status_fetch_failed(cwd).await? {
+            tracing::info!(cwd = %cwd.display(), "not pulled: the last fetch failed");
+            return Ok(AutoPull::Refused("the last fetch failed"));
+        }
+        if let Err(error) = self.git.fast_forward_to_upstream(cwd).await {
+            let after = self.git.status_details_local(cwd, options).await;
+            if after.is_ok_and(|after| after.has_working_tree_changes) {
+                tracing::warn!(
+                    cwd = %cwd.display(),
+                    "the checkout is not clean after a failed automatic pull"
+                );
+            }
+            return Err(error.into());
+        }
         Ok(AutoPull::Pulled)
     }
 }
@@ -326,7 +343,7 @@ impl Workflow {
 pub(crate) enum AutoPull {
     /// The status that asked for it is out of date.
     CheckoutChanged,
-    /// Not the default branch, or there are changes.
-    Refused,
+    /// Not now, for the reason given.
+    Refused(&'static str),
     Pulled,
 }

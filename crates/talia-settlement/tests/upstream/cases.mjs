@@ -122,6 +122,13 @@ export default [
   }),
   limitCase("limit-own-thread", [...limited, arm]),
   { name: "idle", prepare: finished, command: auto() },
+  // A settled delegate's session ends, but not one that a background compaction is being made of.
+  { name: "delegate", prepare: [...finished, delegated], command: auto() },
+  {
+    name: "delegate-with-a-copy",
+    prepare: [...finished, delegated, { holdCompaction: "thread:example" }],
+    command: auto(),
+  },
   { name: "idle-without-time", prepare: finished, command: untimed() },
   {
     name: "changed",

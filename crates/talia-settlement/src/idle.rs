@@ -1,7 +1,8 @@
 //! `/compact` sent to an idle Claude thread shortly before its prompt cache
 //! expires, or right away when its scheduled task fires again after that
 //! (`IdleCompactionService.ts`). The timers live in memory, so a restart skips
-//! the compactions still waiting.
+//! the compactions still waiting. A copy that is being compacted in the
+//! background is waited for, and answers this `/compact`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -18,6 +19,7 @@ use talia_kernel::{
     Cause, Dispatcher, Env, Reactor, Reads, RecordFilter, SettingsReader, ThreadTasks, cause,
 };
 use talia_model::*;
+use talia_provider::BackgroundCompactions;
 use talia_rules as rules;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -33,6 +35,7 @@ pub struct IdleServices {
     pub settings: Need<dyn SettingsReader>,
     /// Without it no scheduled task brings a compaction forward.
     pub tasks: Want<dyn ThreadTasks>,
+    pub compactions: Want<BackgroundCompactions>,
 }
 
 /// The run whose end started a timer.
@@ -200,6 +203,25 @@ impl IdleCompaction {
                     .map_err(cause)?
             {
                 return Ok(());
+            }
+            // A copy still being prepared answers this /compact once ready; a
+            // second compaction now would discard it. If it is dropped
+            // instead, the next pass sends a plain /compact. The window closes
+            // when the cache expires, so a copy that never settles sends
+            // nothing.
+            if let Some(active) = &records.thread.active_provider_thread_id
+                && let Some(compactions) = services.compactions.get()
+            {
+                let left = u64::try_from(window.end_ms - now).unwrap_or(0);
+                let waited = tokio::select! {
+                    biased;
+                    () = replaced.cancelled() => return Ok(()),
+                    waited = compactions.settled(active) => waited,
+                    () = env.clock.sleep(Duration::from_millis(left)) => true,
+                };
+                if waited {
+                    continue;
+                }
             }
             if replaced.is_cancelled() {
                 return Ok(());

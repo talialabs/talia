@@ -2,7 +2,7 @@
 //! hour, when a rule changes, when a thread was deleted, when a session ends
 //! that a deleted thread's worktree may have waited for, and when asked.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -116,6 +116,7 @@ impl StorageCleanup {
                 holds: services.holds.get().cloned(),
                 snapshots: services.snapshots(),
                 dry_run: services.dry_run,
+                sweeps: AtomicU64::new(0),
             })
         })
     }

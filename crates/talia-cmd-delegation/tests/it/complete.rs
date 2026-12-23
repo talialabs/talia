@@ -16,6 +16,7 @@ reactions! {
     always: "complete-always" after 2,
     parent_ended: "complete-parent-ended" after 2,
     silent: "complete-silent" after 2,
+    with_a_copy: "complete-with-a-copy" after 2,
     failed: "complete-failed" after 2,
     second: "complete-second" after 2,
     behind_run: "complete-behind-run" after 2,

@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::changes::{self, Checkpoint};
+use crate::forks;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Said, Scope, ThreadRecord};
@@ -37,6 +38,8 @@ pub struct ThreadView {
     pub turns: Arc<[changes::Turn]>,
     /// What editing an earlier message looks at.
     pub rewind: Arc<Facts>,
+    /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
+    pub origins: Arc<forks::Origins>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +93,8 @@ pub struct Item {
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
     pub kind: Kind,
+    /// Of a user's or the agent's message.
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -125,6 +130,11 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Where a fork was made: the other thread, and whether this one comes from it.
+    Fork {
+        thread: String,
+        from: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -347,6 +357,21 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 .map_or_else(String::new, |it| it.message),
         )),
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
+        // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
+        // the thread a fork of the agent's conversation went to.
+        "fork" => {
+            let source = item.source.take()?;
+            let from = source.kind == "run";
+            let other = if from {
+                Some(source.thread_id)
+            } else {
+                item.target_thread_id.take()
+            };
+            Some(Kind::Fork {
+                thread: other?,
+                from,
+            })
+        }
         "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
@@ -378,6 +403,8 @@ struct Entry {
     ordinal: i64,
     /// False for a row that a fork has from its source.
     local: bool,
+    /// The thread such a row is of.
+    source: Option<String>,
     wire: Wire,
     item: Option<Arc<Item>>,
 }
@@ -393,6 +420,8 @@ struct Wire {
     queued: bool,
     /// The message began its turn.
     starts: bool,
+    /// The agent's thread that wrote it.
+    agent: Option<String>,
     /// The provider's own item, which an approval and its file changes share.
     native: Option<Native>,
     /// What a file change changes.
@@ -450,6 +479,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let kind = kind(&mut item);
+        let message = item.message_id.take();
         let wire = Wire {
             id: item.id.clone(),
             kind: item.kind,
@@ -461,12 +491,14 @@ impl Entry {
                 item.input_intent.as_deref(),
                 Some("turn_start" | "queued_turn")
             ),
+            agent: item.provider_thread_id,
             native,
             files,
         };
         Self {
             ordinal: item.ordinal,
             local,
+            source: None,
             item: kind.map(|kind| {
                 Arc::new(Item {
                     id: item.id,
@@ -475,6 +507,7 @@ impl Entry {
                     started: optional(item.started_at.as_ref()),
                     completed: optional(item.completed_at.as_ref()),
                     kind,
+                    message,
                 })
             }),
             wire,
@@ -503,6 +536,8 @@ pub struct ThreadFold {
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
+    /// Whether the agent of a session can be forked from, by session.
+    sessions: HashMap<String, bool>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
     record: ThreadRecord,
@@ -528,6 +563,7 @@ impl ThreadFold {
             said: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
+            sessions: HashMap::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
             record: ThreadRecord::default(),
@@ -630,6 +666,10 @@ impl ThreadFold {
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
+        self.sessions.clear();
+        for session in projection.provider_sessions {
+            self.learn(session);
+        }
         self.turns = projection.provider_turns;
         self.checkpoints = projection.checkpoints;
         self.record = projection.thread.unwrap_or_default();
@@ -826,6 +866,14 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
+            "provider-session.attached" | "provider-session.updated" => {
+                self.learn(read::<forks::Session>(payload)?);
+                Ok(true)
+            }
+            "provider-session.detached" => {
+                let id = payload["providerSessionId"].as_str().unwrap_or_default();
+                Ok(self.sessions.remove(id).is_some())
+            }
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
                 match self.turns.iter().rposition(|old| old.id == turn.id) {
@@ -1007,6 +1055,38 @@ impl ThreadFold {
         listed.collect()
     }
 
+    fn learn(&mut self, session: forks::Session) {
+        if let Some(capabilities) = &session.capabilities {
+            self.sessions.insert(session.id, capabilities.can_fork());
+        }
+    }
+
+    /// Of an answer whose session is not known, the server decides.
+    fn origins(&self) -> forks::Origins {
+        let mut origins = forks::Origins::default();
+        for entry in &self.entries {
+            if entry.wire.kind != "assistant_message" {
+                continue;
+            }
+            if !entry.local {
+                if let Some(source) = &entry.source {
+                    origins
+                        .inherited
+                        .insert(entry.wire.id.clone(), source.clone());
+                }
+                continue;
+            }
+            let session = entry.wire.agent.as_ref().and_then(|agent| {
+                let agent = self.agents.iter().find(|known| known.id == *agent)?;
+                agent.provider_session_id.as_ref()
+            });
+            if session.and_then(|session| self.sessions.get(session)) == Some(&false) {
+                origins.unforkable.insert(entry.wire.id.clone());
+            }
+        }
+        origins
+    }
+
     fn hear(&mut self, message: Sent) {
         if message.role == "user" {
             let said = (message.text, message.attachments.len());
@@ -1032,6 +1112,7 @@ impl ThreadFold {
             context: self.context(),
             turns: changes::turns(&self.checkpoints).into(),
             rewind: Arc::clone(self.facts.get_or_init(|| Arc::new(self.rewind_facts()))),
+            origins: Arc::new(self.origins()),
         }
     }
 
@@ -1086,7 +1167,9 @@ impl ThreadFold {
 
 fn visible(row: VisibleItem) -> Entry {
     let local = row.visibility == "local";
-    Entry::new(row.item, local)
+    let mut entry = Entry::new(row.item, local);
+    entry.source = row.source_thread_id.filter(|_| !local);
+    entry
 }
 
 fn run_status(run: &Run) -> RunStatus {
