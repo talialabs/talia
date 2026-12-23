@@ -248,7 +248,7 @@ impl GitDriver {
                 continue;
             }
             if !is_read_through_all(&store).await {
-                return reason("submodule's branches or logs cannot be read");
+                return reason("submodule's branches, logs or objects cannot be read");
             }
             for file in HALF_DONE {
                 if present(store.join(file)).await {
@@ -315,11 +315,16 @@ impl GitDriver {
     }
 
     /// Whether the main checkout's repository of the submodule at `store`, a
-    /// real path, has every one of `commits` under a ref or its `HEAD`. Any
-    /// doubt is a no.
+    /// real path, has every one of `commits` under a ref that stays or its
+    /// `HEAD`. Any doubt is a no.
     async fn main_has(&self, worktree: &Path, store: &Path, commits: &str) -> bool {
         let commits: Vec<&str> = commits.lines().collect();
         if commits.len() > MOST_ASKED_FOR {
+            return false;
+        }
+        // A fetch brings only the pointers of Git LFS: the content of such a
+        // commit may be here alone.
+        if holds_a_file(&store.join("lfs/objects")).await {
             return false;
         }
         let Ok(admin) = self.admin_of(worktree).await else {
@@ -351,7 +356,18 @@ impl GitDriver {
         }
         let mut args = vec!["rev-list", "--max-count=1"];
         args.extend(commits);
-        args.extend(["--not", "HEAD", "--exclude=refs/t3/*", "--all"]);
+        args.extend([
+            "--not",
+            // A detached one counts too: a shallow main checkout has the
+            // recorded commit under nothing else.
+            "HEAD",
+            // Those that pass, as `commits_left_behind` has them.
+            "--exclude=refs/t3/*",
+            "--exclude=refs/bisect/*",
+            "--exclude=refs/worktree/*",
+            "--exclude=refs/rewritten/*",
+            "--all",
+        ]);
         let env = Env::from([
             ("GIT_DIR".into(), main.into_os_string()),
             ("GIT_WORK_TREE".into(), worktree.into()),
@@ -379,14 +395,50 @@ fn is_kept_by_undo(name: &str) -> bool {
     !marks.iter().any(|mark| rest.starts_with(mark))
 }
 
-/// Git takes a log or a ref that it cannot read for none, without a word.
+/// Git takes a log, a ref or an object that it cannot read for none: it says
+/// nothing, or only warns and leaves out the commits that a log names. Every
+/// pack is opened and every folder of objects listed; to open every loose
+/// object too would cost too much.
 async fn is_read_through_all(store: &Path) -> bool {
     let store = store.to_owned();
     let look = move || {
-        let all = ["logs", "refs", "packed-refs"];
+        let all = ["logs", "refs", "packed-refs", "reftable", "objects/pack"];
         all.iter().all(|name| is_read_through(&store.join(name)))
+            && are_listed(&store.join("objects"))
     };
     tokio::task::spawn_blocking(look).await.unwrap_or(false)
+}
+
+/// Whether the folder and each folder in it can be listed.
+fn are_listed(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|mut entries| {
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| match entry.file_type() {
+                Ok(kind) if kind.is_dir() => std::fs::read_dir(entry.path())
+                    .is_ok_and(|mut inside| inside.all(|one| one.is_ok())),
+                Ok(_) => true,
+                Err(_) => false,
+            })
+        })
+    })
+}
+
+/// Whether there is a file below `folder`. One that cannot be listed may have.
+async fn holds_a_file(folder: &Path) -> bool {
+    fn look(folder: &Path) -> bool {
+        match std::fs::read_dir(folder) {
+            Ok(mut entries) => entries.any(|entry| {
+                entry.map_or(true, |entry| match entry.file_type() {
+                    Ok(kind) if kind.is_dir() => look(&entry.path()),
+                    _ => true,
+                })
+            }),
+            Err(error) => error.kind() != ErrorKind::NotFound,
+        }
+    }
+    let folder = folder.to_owned();
+    let found = tokio::task::spawn_blocking(move || look(&folder)).await;
+    found.unwrap_or(true)
 }
 
 /// Whether the file, or all in the folder, can be read. What is not there can.
