@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use talia_native_client::shell::Section;
 use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
 
@@ -101,5 +102,6 @@ pub(crate) fn child(app: &mut App, dark: bool) {
         row.title = "Measure the oil".into();
         row.runs_under = Some("t2".into());
         row.listed = false;
+        row.section = Section::Unlisted;
     }
 }

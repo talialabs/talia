@@ -91,18 +91,21 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .children(took.map(|(from, to)| small(elapsed(to - from))))
         .child(state_mark(look, agent.state));
     let Some(thread) = agent.thread.clone() else {
-        return line;
+        return col().child(line);
     };
-    line.role("button")
-        .focusable(true)
-        .label(format!("Open {}", agent.title))
-        .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            tx.release_stick_bottom(crate::thread::SCROLL);
-            if let Some(main) = app.main_mut() {
-                main.open_thread(&thread);
-            }
-        })
+    // The list gives a row its room below, which must not squeeze the line's fixed height.
+    col().child(
+        line.role("button")
+            .focusable(true)
+            .label(format!("Open {}", agent.title))
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                tx.release_stick_bottom(crate::thread::SCROLL);
+                if let Some(main) = app.main_mut() {
+                    main.open_thread(&thread);
+                }
+            }),
+    )
 }
 
 /// "Show 4 more" under the first few subagents of a turn.
