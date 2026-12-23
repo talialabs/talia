@@ -5,7 +5,7 @@ use talia_native_client::places::projects;
 use talia_native_client::places::removal::{Removal, removal};
 use talia_native_client::time::Millis;
 use talia_native_client::wire;
-use talia_native_client::{Action, NOT_REACHED};
+use talia_native_client::{Action, NOT_CONNECTED, NOT_REACHED};
 
 use super::Main;
 
@@ -133,6 +133,11 @@ impl Main {
         }
     }
 
+    /// Closes the dialog of a removal that is under way. What comes of it is said in a notice.
+    pub fn hide_project(&mut self) {
+        self.places.editing = None;
+    }
+
     /// The user agreed to the question.
     pub fn remove_project(&mut self, now: Millis) {
         let Some(editing) = &mut self.places.editing else {
@@ -150,10 +155,12 @@ impl Main {
         self.call(removal.call(&command), move |main, answer| match answer {
             Ok(_) => main.project_removed(&removal),
             Err(refusal) => {
-                let why = if refusal.tag == NOT_REACHED {
-                    "No answer; the project may have been removed".to_owned()
-                } else {
+                let why = if refusal.tag != NOT_REACHED {
                     format!("Failed to remove \"{}\": {}", removal.title, refusal.text)
+                } else if refusal.text == NOT_CONNECTED {
+                    "Not connected; the project was not removed".to_owned()
+                } else {
+                    "No answer; the project may have been removed".to_owned()
                 };
                 match &mut main.places.editing {
                     Some(editing) if editing.project == removal.project => {

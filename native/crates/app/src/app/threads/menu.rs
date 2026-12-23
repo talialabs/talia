@@ -18,7 +18,7 @@ pub struct Rename {
 }
 
 impl Main {
-    fn listed(&self, id: &str) -> Option<&Arc<ThreadRow>> {
+    pub(super) fn listed(&self, id: &str) -> Option<&Arc<ThreadRow>> {
         self.view.shell.threads.iter().find(|row| row.id == id)
     }
 
@@ -47,6 +47,10 @@ impl Main {
         };
         if action == RowAction::Rename {
             self.start_rename(&row);
+            return;
+        }
+        if action == RowAction::Delete {
+            self.ask_delete(&row);
             return;
         }
         let command = self.new_id("command");
