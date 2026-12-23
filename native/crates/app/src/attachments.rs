@@ -131,7 +131,7 @@ fn details(source: &Value, icon: Option<Pixels>) -> El {
     let mark = match icon {
         Some(pixels) => mark
             .key("snap-shot-icon")
-            .pixels_fit(pixels, SurfaceFit::Fill),
+            .pixels_fit(&pixels, SurfaceFit::Fill),
         None => mark
             .fill(Color::WHITE.alpha(0.2))
             .child(text(letter).font(TINY).color(Color::WHITE)),

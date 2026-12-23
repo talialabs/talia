@@ -667,7 +667,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let width = cx.window_size().0;
     main.drawn_in(width);
-    main.drawn_still(cx.system_reduced_motion || cx.reduced_motion);
+    main.drawn_still(cx.is_reduced_motion());
     // The card stands beside its conversation, above a terminal that is under it. Side by side,
     // or in a narrow window, it opens over them and the message field has the branch.
     let talk = main.card_pane();
