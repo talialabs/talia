@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::appearance as look_settings;
 use talia_native_client::limits::{self, Account, Card, Low, Reading};
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
@@ -216,12 +217,29 @@ impl App {
 
     /// Light, dark or as the system is, from now on and at the next start.
     pub fn set_appearance(&mut self, appearance: Appearance) {
+        self.choose_appearance(appearance, false);
+    }
+
+    /// The light appearance with a black window and sidebar.
+    pub fn set_black_chrome(&mut self) {
+        self.choose_appearance(Appearance::Light, true);
+    }
+
+    /// Every choice says both, so that black chrome does not linger behind "System" or "Dark".
+    fn choose_appearance(&mut self, appearance: Appearance, black: bool) {
         self.dark = appearance.dark();
         if let Err(error) = self.store.keep_appearance(appearance)
             && let Some(main) = self.main_mut()
         {
             main.settings.problem = Some(format!("Appearance not saved: {error}"));
         }
+        let Some(main) = self.main_mut() else { return };
+        if look_settings::black_chrome(main.device()) != black {
+            let value = if black { true.into() } else { Value::Null };
+            main.keep_preference(look_settings::BLACK_CHROME, value);
+        }
+        let device = main.device().clone();
+        self.restyle(&device);
     }
 }
 
