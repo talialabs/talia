@@ -1234,7 +1234,8 @@ mod tests {
             })
             .collect();
         let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
-            "runs": case["runs"], "turnItems": items, "visibleTurnItems": visible}});
+            "runs": case["runs"], "attempts": case["attempts"], "turnItems": items,
+            "visibleTurnItems": visible}});
         let mut fold = ThreadFold::new("t");
         fold.apply(serde_json::from_value(snapshot).unwrap())
             .unwrap();
@@ -1246,6 +1247,17 @@ mod tests {
         rows.iter()
             .filter_map(|row| match row {
                 Row::Item(item) | Row::Answer(item) | Row::Member(item) => Some(json!(item.id)),
+                Row::Fold {
+                    key,
+                    label,
+                    open,
+                    turn: None,
+                    ..
+                } if key.starts_with(attempts::KEY) => Some(json!({
+                    "attempt": key.trim_start_matches(attempts::KEY),
+                    "label": label,
+                    "open": open,
+                })),
                 Row::Fold {
                     key,
                     label,
@@ -1274,6 +1286,27 @@ mod tests {
                 .unwrap();
         for case in &cases {
             let view = thread(case);
+            if case["running"] == true {
+                let rows = rows_folded(
+                    &view,
+                    &HashSet::new(),
+                    false,
+                    &HashSet::new(),
+                    Calls::All,
+                    true,
+                );
+                let trouble = rows.iter().find_map(|row| match row {
+                    Row::Working { history, .. } => history.as_ref()?.trouble,
+                    _ => None,
+                });
+                assert_eq!(
+                    json!(trouble.map(Trouble::words)),
+                    case["trouble"],
+                    "{}",
+                    case["name"]
+                );
+                continue;
+            }
             // Every group of steps is open, so that each step has a row.
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let mut open: HashSet<String> = groups.collect();
@@ -1281,6 +1314,11 @@ mod tests {
                 if pressed {
                     let runs = view.runs.iter().map(|run| key_of(&run.id));
                     open.extend(runs);
+                    let attempts = case["attempts"].as_array().into_iter().flatten();
+                    open.extend(
+                        attempts
+                            .map(|one| format!("{}{}", attempts::KEY, one["id"].as_str().unwrap())),
+                    );
                 }
                 let rows = rows_folded(&view, &open, false, &HashSet::new(), Calls::All, true);
                 assert_eq!(
