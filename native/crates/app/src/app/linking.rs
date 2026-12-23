@@ -153,7 +153,7 @@ impl Main {
         });
     }
 
-    pub fn ask_forget(&mut self, environment_id: &str) {
+    pub fn ask_forget_machine(&mut self, environment_id: &str) {
         let Some(Ok(listed)) = &self.handoff.links else {
             return;
         };

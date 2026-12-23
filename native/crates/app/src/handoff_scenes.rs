@@ -124,5 +124,5 @@ pub(crate) fn linking(app: &mut App, dark: bool) {
 pub(crate) fn forgetting(app: &mut App, dark: bool) {
     linked(app, dark);
     let Some(main) = app.main_mut() else { return };
-    main.ask_forget("env-tower");
+    main.ask_forget_machine("env-tower");
 }
