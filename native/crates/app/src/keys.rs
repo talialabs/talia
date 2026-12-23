@@ -29,6 +29,10 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    // A question about an update has the keyboard to itself; the window keeps its zoom.
+    if app.main().is_some_and(crate::app::Main::asks_about_update) {
+        return crate::app::window_frame::key(app, event);
+    }
     // The command palette has the keyboard to itself.
     if app.main().is_some_and(|main| main.palette().is_some()) {
         return shortcuts::press(app, event, tx, false);
