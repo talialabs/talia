@@ -720,6 +720,7 @@ impl Main {
         self.forget_started();
         self.launch_again();
         self.watch_setup();
+        self.watch_queued_edit();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();

@@ -44,6 +44,7 @@ mod thread_pulls;
 mod threads;
 mod turns;
 mod usage;
+mod waits;
 mod walk;
 mod window;
 mod workflows;
