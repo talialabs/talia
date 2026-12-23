@@ -142,6 +142,20 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    // What a row of the list says (`glance.rs`).
+    pub goal: Option<Goal>,
+    pub has_actionable_proposed_plan: bool,
+    pub running_subagent_count: Option<u64>,
+    /// When the work that goes on began; absent from a server that does not say.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_started_at: Option<Option<String>>,
+}
+
+/// The goal a thread's agent works on.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Goal {
+    pub status: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -316,6 +330,11 @@ pub struct Sent {
     pub role: String,
     pub text: String,
     pub attachments: Vec<serde::de::IgnoredAny>,
+    /// Quoted text, comments and the like, and who of a guest wrote it.
+    pub context: Value,
+    /// Set for what a finished task or a watch sends by itself.
+    pub delegated_completion: Value,
+    pub notification: Value,
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
@@ -451,6 +470,8 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
+    /// Its place among the runs that wait, once one was moved.
+    pub queue_position: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -554,7 +575,8 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
-    pub failure: Option<Failure>,
+    /// An object on an `error` item, words on a card that failed.
+    pub failure: Value,
     pub steps: Option<Vec<Step>>,
 }
 

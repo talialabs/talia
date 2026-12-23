@@ -1,5 +1,6 @@
 //! The pages of the pull requests open in the panel: what was read, and merging.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::super::Main;
+use super::super::pages::Page as Open;
 use super::super::right::Surface;
 
 /// A merge is the host's work and can take a while.
@@ -126,6 +128,20 @@ struct Shown {
     payload: Value,
 }
 
+impl Shown {
+    fn new(project: &str, host: Option<&str>, repository: &str, number: u64) -> Self {
+        Self {
+            key: format!(
+                "{project}:{}/{repository}#{number}",
+                host.unwrap_or_default()
+            ),
+            payload: pulls::reference(project, repository, number, host),
+            number,
+            project: project.to_owned(),
+        }
+    }
+}
+
 /// A merge that was confirmed: what was on the screen when it was, and when that was.
 struct Asked {
     method: String,
@@ -209,7 +225,18 @@ impl Main {
         });
     }
 
+    /// The one beside the list of all pull requests while that page is open, else the one of the
+    /// thread's tab.
     fn shown_pull(&self) -> Option<Shown> {
+        if self.page() == Some(Open::Pulls) {
+            let one = self.pulls.chosen()?;
+            return Some(Shown::new(
+                &one.project,
+                Some(&one.host),
+                &one.repository,
+                one.number,
+            ));
+        }
         let Some(Surface::PullRequest {
             host,
             repository,
@@ -218,17 +245,8 @@ impl Main {
         else {
             return None;
         };
-        let project = self.thread_row()?.project_id.clone();
-        let host = host.as_deref();
-        Some(Shown {
-            key: format!(
-                "{project}:{}/{repository}#{number}",
-                host.unwrap_or_default()
-            ),
-            payload: pulls::reference(&project, repository, *number, host),
-            number: *number,
-            project,
-        })
+        let project = &self.thread_row()?.project_id;
+        Some(Shown::new(project, host.as_deref(), repository, *number))
     }
 
     /// The page of the tab that is shown.
@@ -334,7 +352,7 @@ impl Main {
 
     /// A confirmed merge that is not sent.
     fn drop_merge(&mut self, shown: &Shown, why: String) {
-        self.notice = Some(why);
+        self.notify(Notice::error(why));
         let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
             return;
         };
@@ -405,10 +423,10 @@ impl Main {
                 page.fresh = false;
                 page.error = Some(words.clone());
                 if std::mem::take(&mut page.report) {
-                    self.notice = Some(format!(
+                    self.notify(Notice::warning(format!(
                         "Pull request #{} may not be merged yet; it could not be read to check.",
                         shown.number
-                    ));
+                    )));
                 }
                 if matches!(then, Then::Merge(_)) {
                     let why = not_merged(shown.number, &words);
@@ -433,13 +451,13 @@ impl Main {
         page.fresh = true;
         if report && open {
             let number = shown.number;
-            self.notice = Some(if queued {
+            self.notify(Notice::warning(if queued {
                 format!("Not merged yet: pull request #{number} is queued.")
             } else if armed {
                 format!("Not merged yet: auto-merge is on for pull request #{number}.")
             } else {
                 format!("Not merged yet: pull request #{number} is still open.")
-            });
+            }));
         }
         let merge = match then {
             Then::Merge(asked) if holds => Some(asked),
@@ -573,6 +591,10 @@ impl Main {
                 // Whatever was answered, what is on the page is from before it.
                 page.fresh = false;
             }
+            // The list beside it is of before the merge.
+            if main.page() == Some(Open::Pulls) {
+                main.refresh_pulls();
+            }
             let refusal = match answer {
                 // "Merge" may have queued it or switched on auto-merge, also after the user left.
                 Ok(_) => {
@@ -587,7 +609,7 @@ impl Main {
             // Of the server's words for a host that did not answer in time: the merge may have
             // arrived there all the same.
             let unanswered = words.starts_with("Could not reach GitHub");
-            main.notice = Some(if refusal.never_sent() {
+            main.notify(Notice::error(if refusal.never_sent() {
                 not_merged(number, &words)
             } else if refusal.tag == NOT_REACHED {
                 format!("No answer came; pull request #{number} may have been merged")
@@ -596,7 +618,7 @@ impl Main {
             } else {
                 let words = if words.is_empty() { REFUSED } else { &words };
                 not_merged(number, words)
-            });
+            }));
             // Merged or not, the host may have something new to say.
             if main.shown_pull().is_some_and(|one| one.key == shown.key) {
                 main.refresh_pull();
