@@ -918,13 +918,23 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     let drawn = if matches!(thread.section, Section::Snoozed | Section::Settled) {
         slim(look, sign, row, &when, &marks, None, &layout)
     } else {
+        let agent = agent_sign::of(look, main, &thread.provider, 12.0, look.muted);
         let machine = (&*main.environment, main.server_config().machine());
         let buttons = Buttons {
             snoozable: false,
             held: false,
         };
         card(
-            look, machine, sign, row, &when, &marks, app.now, None, &layout, buttons,
+            look,
+            machine,
+            (sign, agent),
+            row,
+            &when,
+            &marks,
+            app.now,
+            None,
+            &layout,
+            buttons,
         )
     };
     let out = app.main().is_some_and(Main::has_thread_out);
