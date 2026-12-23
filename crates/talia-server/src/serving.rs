@@ -766,6 +766,22 @@ mod tests {
             assert!(ask_for(&mut client, path).await.contains("200 OK"));
             host.hosts(0).await;
         }
+
+        // Also when there is no place for a stranger.
+        let asked = BodyDeadline::default();
+        host.vouch(asked.clone());
+        let standing = Standing {
+            places: Places::new(Capacity {
+                strangers: 0,
+                kept: 1,
+                bodies: 1,
+            }),
+            place: Mutex::new(None),
+            pauses: AtomicBool::new(false),
+        };
+        assert!(standing.settle(&asked) && standing.guest_ended().is_some());
+        assert!(!standing.enter() && standing.guest_ended().is_none());
+        host.hosts(0).await;
     }
 
     #[tokio::test]
