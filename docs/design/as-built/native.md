@@ -3314,10 +3314,16 @@ picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
 is text of an untrusted page: it is cut to upstream's limits, file-opening
 tokens are cut out of its addresses, and the app only quotes it.
 
-Missing: component names and source lines (upstream's react-grab), styles,
-marks, several elements, keys. Selector and styles are computed more simply
-than upstream's, and the record was not compared with upstream's code under
-Node.
+The component's name and file and line come from react-grab
+(`data/react_grab.js`), which every preview tab runs before its page's scripts,
+as upstream's preload does; React 19 gives no location to a hook that came
+later. It also gives none for a component that calls no hook, and the location
+is of the file as the browser loaded it. The first frame with a file is taken
+(upstream takes the first frame, which may name none). Seen once with a
+development build of React; no test holds the file and line.
+
+Missing: styles, marks, several elements, keys. Selector and styles are computed
+more simply than upstream's.
 
 ## The review guide of a pull request
 

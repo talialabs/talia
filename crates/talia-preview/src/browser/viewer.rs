@@ -952,6 +952,9 @@ impl Viewer {
     async fn react_context(&self, tab: &Tab, node: i64) -> Option<Value> {
         let resolve = json!({ "backendNodeId": node });
         let object = self.call(tab, "DOM.resolveNode", resolve).await.ok()?;
+        // A document older than the tab's setting up has not got it yet.
+        let hook = json!({ "expression": REACT_GRAB });
+        self.call(tab, "Runtime.evaluate", hook).await.ok()?;
         let params = json!({
             "objectId": object["object"]["objectId"].as_str()?,
             "functionDeclaration": REACT_CONTEXT,
@@ -1100,6 +1103,7 @@ const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
 const PICK_WORLD: &str = "talia-pick";
+pub(crate) const REACT_GRAB: &str = include_str!("../../data/react_grab.js");
 const REACT_CONTEXT: &str = include_str!("../../data/react_context.js");
 /// How long the page has to say what React component an element is of.
 const REACT_ANSWER: Duration = Duration::from_secs(2);

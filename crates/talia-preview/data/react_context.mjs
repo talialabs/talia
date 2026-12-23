@@ -25,17 +25,29 @@ const built = await build({
   legalComments: "inline",
   write: false,
 });
+const made = `// Made by react_context.mjs from react-grab ${version} (MIT, react_context.LICENSE). Do not edit.`;
+// Run at the start of every document, before React: react-grab's hook has to be there when React
+// loads, as it is in upstream's webview (its preload), or nothing says where a component is from.
+writeFileSync(
+  new URL("react_grab.js", import.meta.url),
+  `${made}
+(() => {
+if (window.__taliaReactGrab) return;
+${built.outputFiles[0].text}
+Object.defineProperty(window, "__taliaReactGrab", { value: reactGrab });
+})();
+`,
+);
 writeFileSync(
   new URL("react_context.js", import.meta.url),
-  `// Made by react_context.mjs from react-grab ${version} (MIT, react_context.LICENSE). Do not edit.
+  `${made}
 async function () {
-${built.outputFiles[0].text}
-const context = await reactGrab.getElementContext(this);
+const context = (await window.__taliaReactGrab?.getElementContext(this)) ?? {};
 const text = (value, most) => (typeof value === "string" ? value.slice(0, most) : null);
 const number = (value) => (Number.isSafeInteger(value) ? value : null);
-const frame = context.stack?.[0];
-// react-grab names a component only where its hook was there before React was, as in the
-// desktop app's webview. Here the hook comes at the pick, so the fibers are walked as well.
+// The first frame that names a file: the element's own often names none.
+const frame = context.stack?.find((one) => one.fileName) ?? context.stack?.[0];
+// A page that loaded before the hook came has its fibers walked for the name.
 const named = () => {
   const key = Object.keys(this).find((name) => name.startsWith("__reactFiber$"));
   let fiber = key ? this[key] : null;
