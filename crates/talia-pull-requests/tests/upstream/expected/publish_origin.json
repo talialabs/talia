@@ -1,0 +1,1173 @@
+{
+ "publish": [
+  {
+   "name": "the account's own",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "a name alone goes to the account's namespace",
+   "repository": "made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "namespaces": [
+       {
+        "namespace": {
+         "slug": "acme",
+         "type": "team"
+        }
+       },
+       {
+        "namespace": {
+         "slug": "octo",
+         "type": "user"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "a team's, with letters to escape",
+   "repository": "acme co/made+1",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme%20co",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made+1"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme%20co/made%2B1",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "no addresses in the answer",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "an owner and no full name",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "owner": {
+       "slug": "Octo"
+      },
+      "fullName": null,
+      "cloneUrl": null
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "Octo/made",
+     "url": "https://origin.cursor.com/Octo/made.git",
+     "sshUrl": "https://origin.cursor.com/Octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "public",
+   "repository": "octo/made",
+   "visibility": "public",
+   "tokens": [
+    "one"
+   ],
+   "answers": [],
+   "published": {
+    "refused": null,
+    "detail": "Cursor Origin repositories are private. Choose private visibility."
+   },
+   "asked": [],
+   "programs": []
+  },
+  {
+   "name": "too many parts",
+   "repository": "https://origin.cursor.com/octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [],
+   "published": {
+    "refused": null,
+    "detail": "Specify an Origin repository as owner/name or name."
+   },
+   "asked": [],
+   "programs": []
+  },
+  {
+   "name": "a blank part",
+   "repository": "octo/ ",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [],
+   "published": {
+    "refused": null,
+    "detail": "Specify an Origin repository as owner/name or name."
+   },
+   "asked": [],
+   "programs": []
+  },
+  {
+   "name": "no namespace",
+   "repository": "made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "namespaces": [
+       {
+        "namespace": {
+         "slug": "acme",
+         "type": "team"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "This Cursor account has no Origin namespace. Claim one at cursor.com/codebase."
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "a list that is none",
+   "repository": "made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "namespaces": null
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "This Cursor account has no Origin namespace. Claim one at cursor.com/codebase."
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the namespaces are refused",
+   "repository": "made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 403,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "no"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "signed out",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    null
+   ],
+   "answers": [],
+   "published": {
+    "refused": null,
+    "detail": "Cursor Origin CLI is not signed in. Run `origin auth login` and retry."
+   },
+   "asked": [],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "an empty token",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    ""
+   ],
+   "answers": [],
+   "published": {
+    "refused": null,
+    "detail": "Cursor Origin CLI is not signed in. Run `origin auth login` and retry."
+   },
+   "asked": [],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the token was replaced",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one",
+    "two"
+   ],
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer two",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer two",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token",
+    "auth token"
+   ]
+  },
+  {
+   "name": "the token is refused twice",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one",
+    "two"
+   ],
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Cursor Origin CLI is not signed in. Run `origin auth login` and retry."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer two",
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "programs": [
+    "auth token",
+    "auth token"
+   ]
+  },
+  {
+   "name": "the name is taken",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 409,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "no"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "too many requests",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 429,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Cursor Origin API rate limit exceeded."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the server fails",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "no"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the connection is lost",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 0
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Could not reach Cursor Origin."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "an answer that cannot be read",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "text": "<html>"
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Cursor Origin returned a response this version cannot read."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "private at the third try",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "status": 404,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "published": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "never private",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Created octo/made, but could not make it private, so your Cursor team can still see it. Set it to private on cursor.com."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "too many requests before it is private",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "status": 429,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Created octo/made, but could not make it private, so your Cursor team can still see it. Set it to private on cursor.com."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "signed out before it is private",
+   "repository": "octo/made",
+   "visibility": "private",
+   "tokens": [
+    "one",
+    "two"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    },
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "published": {
+    "refused": null,
+    "detail": "Created octo/made, but could not make it private, so your Cursor team can still see it. Set it to private on cursor.com."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/octo",
+     "authorization": "Bearer one",
+     "body": {
+      "name": "made"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one",
+     "body": {
+      "visibility": "private"
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer two",
+     "body": {
+      "visibility": "private"
+     }
+    }
+   ],
+   "programs": [
+    "auth token",
+    "auth token"
+   ]
+  }
+ ],
+ "accounts": [
+  {
+   "name": "signed in",
+   "status": "{\"authenticated\":true,\"tokenValid\":true,\"account\":{\"email\":\"octo@example.test\"}}",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "namespaces": [
+       {
+        "namespace": {
+         "slug": "acme",
+         "type": "team"
+        }
+       },
+       {
+        "namespace": {
+         "slug": "octo",
+         "type": "user"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "auth": {
+    "status": "authenticated",
+    "account": "octo",
+    "host": "origin.cursor.com",
+    "detail": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "--version",
+    "auth status --json",
+    "auth token"
+   ]
+  },
+  {
+   "name": "signed in without a namespace",
+   "status": "{\"authenticated\":true,\"tokenValid\":true,\"account\":{\"email\":\"octo@example.test\"}}",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {}
+    }
+   ],
+   "auth": {
+    "status": "authenticated",
+    "account": null,
+    "host": "origin.cursor.com",
+    "detail": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "--version",
+    "auth status --json",
+    "auth token"
+   ]
+  },
+  {
+   "name": "signed in and the API fails",
+   "status": "{\"authenticated\":true,\"tokenValid\":true,\"account\":{\"email\":\"octo@example.test\"}}",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "auth": {
+    "status": "authenticated",
+    "account": null,
+    "host": "origin.cursor.com",
+    "detail": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/namespaces",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "--version",
+    "auth status --json",
+    "auth token"
+   ]
+  },
+  {
+   "name": "a session that ended",
+   "status": "{\"authenticated\":true,\"tokenValid\":false,\"account\":{\"email\":\"octo@example.test\"}}",
+   "tokens": [],
+   "answers": [],
+   "auth": {
+    "status": "unauthenticated",
+    "account": null,
+    "host": null,
+    "detail": "Run `origin auth login` to sign in to Cursor Origin."
+   },
+   "asked": [],
+   "programs": [
+    "--version",
+    "auth status --json"
+   ]
+  }
+ ]
+}

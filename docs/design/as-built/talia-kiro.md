@@ -13,6 +13,19 @@ Upstream: `packages/provider-kiro/src/server/`.
   full-access thread; permission cards and answers as Kiro's (no grant that
   outlives a thread is given by policy); reviews of a turn's files; subagents;
   the cloud-settings call Kiro makes of its own is left out.
+- A message into a running turn is queued with `_session/steer` once Kiro runs
+  the prompt. The call ends when Kiro says it read the message (at most 2 s);
+  a turn that ends first makes it fail, and the message is then sent after it.
+  A message with files restarts the turn, as upstream. The `[STEERING …]` note
+  Kiro's model adds is cut out of the reply (as upstream: from then on also in
+  later turns, and a `[` that ends a turn's last piece is lost).
+- `/compact` is Kiro's `_kiro/session/compact`, listed as a command; refused
+  where the greeting does not list that request.
+- A fork at an earlier turn sends the `userMessageId` Kiro gave that turn's
+  prompt as `_meta` of `session/fork`, where the greeting says it can; a turn
+  Kiro named none for cannot be forked at.
+- A Stop sent before Kiro shows that it runs the prompt waits for that, at most
+  2 s: Kiro 2.27.1 can drop it.
 - Errors: only a prompt's error shows Kiro's own text, as upstream; a session it refuses to open gets the
   general words, or the request to sign in for -32000.
 - `tests/oracle/kiro.mjs` records what upstream's own code does with the same
@@ -20,19 +33,14 @@ Upstream: `packages/provider-kiro/src/server/`.
 
 ## Missing
 
-Each is said to the app as not possible, so none is offered and then fails:
-
-- Steering a running turn (`_session/steer`): a message into a turn restarts it.
-- `/compact` (`_kiro/session/compact`): the command is not listed.
-- Forking at a turn (a whole thread can be forked).
-- The wait before a cancel sent right after a prompt, which Kiro 2.27.1 can drop.
-- Removing the steering note from the reply (nothing is steered).
 - Text generation: upstream's Kiro has none either.
 
 ## Elsewhere
 
-`talia-acp` got four hooks for Kiro (`session_config`, `owns_option`,
-`model_option_arrives_late`, `Runtime::set_unlisted_option`), and
+`talia-acp` got hooks for Kiro (`session_config`, `owns_option`,
+`model_option_arrives_late`, `Runtime::set_unlisted_option`; `native.rs` with
+`steering`, `compaction`, `turn_fork` and `prompt_start`, used by
+`session/native.rs`), and
 `talia-acp-registry` gives out its bounded command runner, its environment and
 custom-model helpers and its listener that grants nothing.
 
