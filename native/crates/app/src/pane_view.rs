@@ -56,8 +56,39 @@ pub fn later(app: &App, pane: PaneId, draw: impl FnOnce(&Main) -> El) -> El {
 }
 
 /// Gives something in the pane that is worked for the keyboard, once it is there.
+///
+/// Every pane has the same keys for the same things: a key without its pane is the leftmost
+/// pane's, and what is typed next goes to that one's agent or shell. `tests/it/focus.rs` refuses
+/// such a key.
 pub fn focus(main: &Main, tx: &mut Tx, key: &str) {
-    tx.focus_when_shown_in(main.pane_key(), key, false);
+    if alone(main) {
+        tx.focus_when_shown(key, false);
+    } else {
+        tx.focus_when_shown_in(main.pane_key(), key, false);
+    }
+}
+
+/// The same for what is there already, or comes with this change, and otherwise not at all.
+/// `ring` is whether the keyboard asked.
+pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
+    if alone(main) {
+        tx.focus(key, ring);
+    } else {
+        tx.focus_in(main.pane_key(), key, ring);
+    }
+}
+
+/// Whether nothing else in the window has the same keys: beside the only pane is its card, which
+/// is not in it, and a page is drawn instead of the panes.
+fn alone(main: &Main) -> bool {
+    main.panes().len() == 1 || main.page().is_some()
+}
+
+/// The key of the box round something of the pane that is worked for. The pane is in it, because a
+/// menu that gives the keyboard back (`focus_return`) can name nothing but a key.
+#[must_use]
+pub fn way_back(main: &Main, key: &str) -> String {
+    format!("{key}:{}", main.pane_key())
 }
 
 /// A handler that runs in a pane.

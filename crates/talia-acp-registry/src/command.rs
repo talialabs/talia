@@ -51,7 +51,7 @@ fn failed(message: String) -> Refusal {
 /// The first `most` bytes, and whether there was more.
 async fn head(mut from: impl AsyncRead + Unpin, most: usize) -> std::io::Result<(Vec<u8>, bool)> {
     let (mut kept, mut more) = (Vec::new(), false);
-    let mut chunk = [0_u8; 8192];
+    let mut chunk = vec![0_u8; 8192];
     loop {
         let read = from.read(&mut chunk).await?;
         if read == 0 {
@@ -66,7 +66,7 @@ async fn head(mut from: impl AsyncRead + Unpin, most: usize) -> std::io::Result<
 /// The last [`COMPLAINT`] characters, trimmed.
 async fn tail(mut from: impl AsyncRead + Unpin) -> std::io::Result<String> {
     let mut kept = Vec::new();
-    let mut chunk = [0_u8; 8192];
+    let mut chunk = vec![0_u8; 8192];
     loop {
         let read = from.read(&mut chunk).await?;
         if read == 0 {

@@ -21,12 +21,12 @@ use crate::tabs::answer_last;
 use crate::window::{actions, main_of, stops_of, toasted};
 use crate::{FRAME, scene, settle};
 
-fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
+pub(crate) fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
     runtime.state.main_mut().expect("the main screen")
 }
 
 /// The pane with t1, which has the keyboard, and the one with t3.
-fn both(runtime: &Runtime<App>) -> (PaneId, PaneId) {
+pub(crate) fn both(runtime: &Runtime<App>) -> (PaneId, PaneId) {
     let main = main_of(runtime);
     let pane = |thread| main.pane_of(thread).expect("a pane");
     assert_eq!(main.thread_id(), Some("t1"));
@@ -34,13 +34,13 @@ fn both(runtime: &Runtime<App>) -> (PaneId, PaneId) {
 }
 
 /// Presses what has this path in a pane, which gets the keyboard with it.
-fn press(runtime: &mut Runtime<App>, pane: PaneId, path: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, pane: PaneId, path: &str) {
     let path = path_in(runtime, pane, path).unwrap_or_else(|| panic!("there is no {path}"));
     runtime.click(&path);
     settle(runtime);
 }
 
-fn path_in(runtime: &Runtime<App>, pane: PaneId, path: &str) -> Option<String> {
+pub(crate) fn path_in(runtime: &Runtime<App>, pane: PaneId, path: &str) -> Option<String> {
     let place = main_of(runtime).pane_ref(pane)?.place();
     let (inside, end) = (format!("pane:{place}/"), format!("/{path}"));
     // As the window looks for a path: what has no name is left out.

@@ -6,7 +6,6 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
@@ -36,6 +35,7 @@ mod words;
 use comment::{Note, Then};
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
+pub use words::{Book, SHARED as SHARED_WORDS};
 
 /// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
 /// and nothing else records.
@@ -79,9 +79,11 @@ pub struct State {
     picking: Option<Pick>,
     /// The microphone being dragged in the settings' order and the place it would be dropped at.
     dragged: Option<(String, usize)>,
-    /// What stands in the dictionary's field, and the word another spelling is being typed for.
-    word: TextEdit,
-    alias: Option<(String, TextEdit)>,
+    /// What is typed for the dictionaries, by [`Book`].
+    typed: [words::Typed; 2],
+    /// The server's shared words as they were last sent, until it has answered, and the sends.
+    shared_held: Option<(u64, Vec<Word>)>,
+    shared_sends: u64,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
     test: Option<MicTest>,
