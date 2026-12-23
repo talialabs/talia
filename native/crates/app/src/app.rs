@@ -12,6 +12,7 @@ pub mod background;
 pub mod banners;
 pub mod browse;
 pub mod browser;
+pub mod browser_extras;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
@@ -71,12 +72,14 @@ pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod tools;
+pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod ways;
 pub mod window_frame;
 pub mod workflows;
 
@@ -107,7 +110,6 @@ use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::subagent;
-use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
@@ -152,6 +154,10 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The server on this computer.
+    pub here: first_run::Here,
+    /// What a start from outside asked for.
+    pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
@@ -263,6 +269,7 @@ pub struct Main {
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
+    pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
@@ -276,6 +283,7 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub unsent: unsent::State,
+    pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub thread_menu: thread_menu::State,
@@ -299,6 +307,7 @@ pub struct Main {
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
+    pub trackers: trackers::State,
     pub upkeep: upkeep::State,
 }
 
@@ -424,6 +433,8 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            here: first_run::Here::default(),
+            outside: outside::Waiting::default(),
             away: false,
         }
     }
@@ -472,6 +483,7 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         self.read_machines();
+        self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
             && let Screen::Pairing(pairing) = &mut self.screen
@@ -770,14 +782,17 @@ impl App {
     }
 }
 
-/// Before the app is gone: what was typed last is written, and each server's copy.
+/// Before the app is gone: what was typed last is written, and each server's copy; the server the
+/// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
+    app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }
     app.flush_parked();
     app.keep_before_quit();
+    app.stop_here();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -796,10 +811,14 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.take_pairing();
     changed |= app.hear_parked();
+    changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
+        main.note_ways_time(heard);
         changed |= main.take_news(tx);
+        changed |= main.send_held(tx);
+        changed |= main.follow_suggestion();
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
@@ -888,6 +907,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
@@ -965,6 +985,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
+            browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
@@ -978,6 +999,7 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             unsent: unsent::State::default(),
+            ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             thread_menu: thread_menu::State::default(),
@@ -1001,6 +1023,7 @@ impl Main {
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),
+            trackers: trackers::State::default(),
             upkeep: upkeep::State::default(),
         }
     }
@@ -1032,7 +1055,7 @@ impl Main {
             changed |= !std::mem::take(&mut self.activity.answered);
         }
         if self.take_rewind_focus() {
-            crate::composer::focus(tx);
+            crate::composer::focus(self, tx);
         }
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
@@ -1064,13 +1087,13 @@ impl Main {
         self.show_at_once(view);
         let chosen = self.selected.is_some();
         if self.view.shell.loaded && self.resume_tabs() && !chosen {
-            crate::composer::focus(tx);
+            crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();
-            tx.scroll_to_bottom_instant(SCROLL);
+            tx.scroll_to_bottom_instant(self.scroll_key());
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
@@ -1079,7 +1102,7 @@ impl Main {
             self.notice = said.or(self.notice.take());
             // Not out of the hands of somebody who types elsewhere by now.
             if !self.covered() && tx.focused().is_none() {
-                crate::composer::focus(tx);
+                crate::composer::focus(self, tx);
             }
         }
         self.tell_trial(was_loaded, was_there);
@@ -1101,11 +1124,14 @@ impl Main {
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
+        let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.forget_runs();
+        } else if !was {
+            self.trackers_reconnected();
         }
         self.forget_started();
         self.bring_back_waiting();

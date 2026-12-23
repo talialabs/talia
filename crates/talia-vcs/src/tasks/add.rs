@@ -11,6 +11,7 @@ use super::repositories::{is_repository, is_submodule, occupied, project_folders
 use super::{Folder, Operation, Repository, TaskError, absolute, create, detail_of, failed, store};
 use crate::feature::Services;
 use crate::records;
+use crate::worktree_base;
 
 fn refuse(detail: impl Into<String>) -> TaskError {
     TaskError::new(Operation::AddRepository, detail)
@@ -250,7 +251,7 @@ impl Services {
             }
         };
         let settings = self.worktree_settings(repository).await;
-        git.create_worktree(&request, &settings, None)
+        worktree_base::create_worktree(git, &request, &settings, None)
             .await
             .map(drop)
     }

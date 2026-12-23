@@ -38,6 +38,10 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
         Regex::new(r"^/([^/]+(?:/[^/]+)+)/-/(?:issues(?:/incident)?|work_items)/([0-9]+)(?:/|$)")
             .ok()
     });
+    static GITCAFE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/([^/]+/[^/]+)/issues/([0-9]+)(?:/|$)").ok());
+    static TANSTACK: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/(?:@|%40)?([^/@%]+/[^/]+)/issues/([0-9]+)(?:/|$)").ok());
     static FORGEJO: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"^/([^/]+(?:/[^/]+)+)/issues/([0-9]+)(?:/|$)").ok());
     // Work items belong to the project; a legacy host is the organization.
@@ -52,6 +56,8 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
         "github" => GITHUB.as_ref()?,
         "gitlab" if !url.path().starts_with("/groups/") => GITLAB.as_ref()?,
         "forgejo" => FORGEJO.as_ref()?,
+        "gitcafe" => GITCAFE.as_ref()?,
+        "tanstack-source" => TANSTACK.as_ref()?,
         "azure-devops" => {
             let host = url.host_str().unwrap_or_default().to_lowercase();
             let cloud = AZURE.as_ref()?;
@@ -101,16 +107,43 @@ fn on_azure(url: &Url) -> Option<Link> {
     Some(link)
 }
 
+/// An issue on GitCafe or TanStack Source, which only their own hosts have.
+fn on_hosted(url: &Url, host: &str) -> Option<Link> {
+    if matches!(host, "git.cafe" | "staging.git.cafe") {
+        let mut link = on_path(url, "gitcafe")?;
+        // Spelt as a remote is: no part may hide a space or another part.
+        let mut scope = Vec::new();
+        for part in link.scope.split('/') {
+            let part = decode_uri_component(part).ok()?;
+            if part.contains(|c: char| c == '/' || js_space(c)) {
+                return None;
+            }
+            scope.push(part);
+        }
+        link.scope = scope.join("/").to_lowercase();
+        return Some(link);
+    }
+    (host == "source.tanstack.com")
+        .then(|| on_path(url, "tanstack-source"))
+        .flatten()
+}
+
+/// What `\s` of a JavaScript pattern takes.
+fn js_space(c: char) -> bool {
+    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+}
+
 /// A git host's issue whose host says which forge it is.
 fn on_known_host(url: &Url) -> Option<Link> {
     let host = url.host_str()?.to_lowercase();
     let github = host == "github.com"
         || host.ends_with(".ghe.com")
         || host.split('.').any(|label| label == "github");
-    let link = github.then(|| on_path(url, "github")).flatten();
-    let link = link.or_else(|| on_azure(url));
+    // Those whose routes others take on any host are asked first.
+    let link = on_hosted(url, &host).or_else(|| on_azure(url));
     // GitLab's path is its own, on any host.
     let link = link.or_else(|| on_path(url, "gitlab"));
+    let link = link.or_else(|| github.then(|| on_path(url, "github")).flatten());
     // `/issues/` is too generic to believe from a host not named for Forgejo.
     let forgejo = host == "codeberg.org"
         || host
@@ -444,7 +477,11 @@ impl IssueService {
     }
 
     /// The title, URL and name a link keeps.
-    pub(crate) async fn link_metadata(
+    ///
+    /// # Errors
+    ///
+    /// When the project has no such tracker or the issue cannot be read.
+    pub async fn link_metadata(
         &self,
         project_id: &str,
         tracker: &str,
@@ -453,6 +490,9 @@ impl IssueService {
         key: &str,
     ) -> Result<Value, IssueError> {
         let (served, writable) = self.require(project_id, tracker, Some(host), scope).await?;
+        if let Some(link) = served.api.link(served.at(key)).await {
+            return link.map_err(|error| served.error("detail", &error));
+        }
         let issue = self.detail_of(&served, key, writable, "detail").await?;
         Ok(json!({
             "title": issue["title"],

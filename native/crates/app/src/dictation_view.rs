@@ -72,7 +72,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         button.on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.press_dictation();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
     } else {

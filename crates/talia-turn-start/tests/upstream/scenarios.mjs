@@ -402,6 +402,49 @@ export function scenarios(capabilities) {
     turn(2, patch),
     items(userItem(1), userItem(2)),
   ];
+  const fromThread = {
+    createdBy: "agent",
+    creationSource: "mcp",
+    senderThreadId: "thread:2",
+    text: "What I found out. ".repeat(40),
+  };
+  const steer = (name, patch) => ({
+    ...userItem(1),
+    id: `turn-item:user:${name}`,
+    messageId: `message:${name}`,
+    status: "pending",
+    inputIntent: "steer",
+    text: `Steer ${name}`,
+    ...patch,
+  });
+  const steered = (message = {}, attempt = {}) => [
+    threads(loaded()),
+    {
+      attempts: turn(1, {
+        attempt: { status: "interrupted", nativeThreadId: "native-1", completedAt: at(1) },
+      }).attempts,
+      providerTurns: [providerTurn(1, { status: "interrupted" })],
+    },
+    turn(1, {
+      run: { startedAt: at(1), activeAttemptId: "run-attempt:1:2" },
+      attempt: { id: "run-attempt:1:2", attemptOrdinal: 2, reason: "steering_restart", ...attempt },
+      message: { text: "Use pnpm.", ...message },
+    }),
+    items(
+      userItem(1, { status: "pending", inputIntent: "steer" }),
+      steer("last", {
+        ordinal: 15,
+        inputIntent: "promoted_queued_to_steer",
+        attachments: [image("last")],
+      }),
+      steer("agent", { ...fromThread, ordinal: 12 }),
+      steer("after-agent", { ordinal: 13 }),
+      steer("read", { ordinal: 11, status: "completed" }),
+      steer("start", { ordinal: 11, inputIntent: "turn_start" }),
+      steer("command", { ordinal: 14, text: "/compact" }),
+      steer("elsewhere", { ordinal: 14, providerThreadId: "provider-thread:other" }),
+    ),
+  ];
   const cancelled = [
     { kind: "shell", id: "work-1", label: "pnpm test" },
     { kind: "subagent", label: "Look for the bug" },
@@ -450,6 +493,26 @@ export function scenarios(capabilities) {
             }),
           ]
         : []),
+    ],
+  });
+  const codexRef = (nativeId) => ({ ...ref(nativeId), driver: "codex" });
+  const codex = (patch = {}) =>
+    loaded({ driver: "codex", nativeThreadRef: codexRef("native-1"), ...patch });
+  // A turn that the agent took and that failed.
+  const rejected = (ordinal, code = "invalid_encrypted_content", message = "Not verified.") => ({
+    ...turn(ordinal, {
+      run: { status: "failed" },
+      attempt: { nativeThreadId: "native-1", status: "failed" },
+    }),
+    providerTurns: [providerTurn(ordinal, { status: "failed" })],
+    turnItems: [
+      userItem(ordinal),
+      itemOf(ordinal, "error", 1, {
+        type: "error",
+        status: "failed",
+        title: "Provider turn failed",
+        failure: { class: "provider_error", message, code, retryable: null },
+      }),
     ],
   });
   const last = (ordinal, patch) => [turn(ordinal, patch), items(userItem(ordinal))];
@@ -781,6 +844,33 @@ export function scenarios(capabilities) {
         ],
       },
     ]),
+    // A steer cut the turn off, and the turn left other steers unread.
+    ...[
+      ["restart-steers", { receipts: true }],
+      ["restart-steers-referenced", { receipts: true, reads: true }],
+      ["restart-steers-unsupported", {}],
+    ].map(([name, agent]) => scenario(name, 1, steered(), { live: true, agent })),
+    scenario("restart-steers-command", 1, steered({ text: "/review it" }), {
+      live: true,
+      agent: { receipts: true },
+    }),
+    scenario("restart-steers-other-attempt", 1, steered({}, { attemptOrdinal: 3 }), {
+      live: true,
+      agent: { receipts: true },
+    }),
+    // Codex reads a long message of another thread itself.
+    scenario("message-reference", 2, second({ message: fromThread }), { live: true, agent: { reads: true } }),
+    scenario("message-reference-short", 2, second({ message: { ...fromThread, text: "Done." } }), {
+      live: true,
+      agent: { reads: true },
+    }),
+    scenario("message-reference-opens-thread", 1, first({ message: fromThread }), {
+      agent: { reads: true },
+    }),
+    scenario("message-reference-opened-before", 1, steered(fromThread), {
+      live: true,
+      agent: { reads: true },
+    }),
     scenario("abandoned-turn", 2, abandoned(), { live: true }),
     scenario("abandoned-turn-not-live", 2, abandoned()),
     scenario("abandoned-turn-stuck", 2, abandoned(), {
@@ -1026,6 +1116,95 @@ export function scenarios(capabilities) {
       turn(2, { run: { status: "rolled_back" } }),
       handoff(2),
       ...last(3),
+    ]),
+
+    // The agent takes missed messages into its history, or it cannot and gets
+    // them in the prompt.
+    ...["yes", "no", "turn-start"].map((injects) =>
+      scenario(`injected-${injects}`, 3, [threads(loaded()), answered(1), missed(2), ...last(3)], {
+        agent: { injects },
+      }),
+    ),
+    ...["yes", "no"].map((injects) =>
+      scenario(`injected-compact-${injects}`, 3, [
+        threads(loaded()),
+        answered(1),
+        missed(2),
+        ...last(3, { message: { text: "/compact" } }),
+      ], { agent: { compacts: true, injects }, hasConversation: true }),
+    ),
+    scenario("injected-command", 3, [
+      threads(loaded()),
+      answered(1),
+      missed(2),
+      ...last(3, { message: { text: "/review it" } }),
+    ], { agent: { injects: "yes" } }),
+    scenario("injected-switched-compact", 2, [
+      threads(beforeThread(), providerThread()),
+      elsewhere(1),
+      ...last(2, { message: { text: "/compact" } }),
+      switched(2, 1, 1),
+    ], { agent: { compacts: true, injects: "yes" }, hasConversation: true }),
+    // Stop arrives between the injection and the prompt: no prompt goes out.
+    scenario("injected-stopped", 3, [threads(loaded()), answered(1), missed(2), ...last(3)], {
+      agent: { injects: "stopped" },
+    }),
+    scenario("injected-before", 3, [
+      threads(loaded()),
+      missed(1),
+      answered(2),
+      handoff(2, told("native-1", "injected", ["turn-item:user:1"], ["turn-item:error:1"])),
+      ...last(3),
+    ], { agent: { injects: "yes" } }),
+    // The start after the injection failed: only what came since goes in.
+    scenario("injected-then-missed", 4, [
+      threads(loaded()),
+      answered(1),
+      missed(2),
+      missed(3),
+      handoff(3, told("native-1", "injected", ["turn-item:user:2", "turn-item:error:2"], [])),
+      ...last(4),
+    ], { agent: { injects: "yes" } }),
+    // Nobody knows whether the injection arrived: a new session is told it all.
+    scenario("injected-uncertain", 4, [
+      threads(loaded()),
+      answered(1),
+      missed(2),
+      missed(3),
+      handoff(3, told("native-1", "pending", ["turn-item:user:2", "turn-item:error:2"], [])),
+      ...last(4),
+    ], { agent: { injects: "yes" } }),
+    scenario("injected-start-refused", 3, [threads(loaded()), answered(1), missed(2), ...last(3)], {
+      agent: { injects: "yes", start: ["refused"] },
+    }),
+
+    // Codex refuses every turn in a session whose history it cannot read.
+    ...[
+      ["code", "invalid_encrypted_content", "The history could not be verified."],
+      ["answer", null, '{"error":{"code":"invalid_encrypted_content","message":"No."},"status":400}'],
+      ["detail", null, '{"message":"{\\"error\\":{\\"code\\":\\"invalid_encrypted_content\\"}}"}'],
+      ["audio", "badRequest", "The audio input is too long."],
+      ["audio-url", "other", "Invalid 'input[3].audio_url': string too long."],
+      ["other", "badRequest", "The request was refused."],
+    ].map(([name, code, message]) =>
+      scenario(`rejected-${name}`, 3, [threads(codex()), answered(1), rejected(2, code, message), ...last(3)]),
+    ),
+    scenario("rejected-busy", 3, [threads(codex()), answered(1), rejected(2), ...last(3)], {
+      agent: { busy: true },
+    }),
+    scenario("rejected-elsewhere", 3, [
+      threads(codex({ nativeThreadRef: codexRef("native-2") })),
+      answered(1),
+      rejected(2),
+      ...last(3),
+    ]),
+    scenario("rejected-by-another-agent", 3, [threads(loaded()), answered(1), rejected(2), ...last(3)]),
+    scenario("rejected-then-answered", 4, [
+      threads(codex()),
+      answered(1),
+      rejected(2),
+      answered(3),
+      ...last(4),
     ]),
 
     // The agent lost its session: a new one is told the conversation.

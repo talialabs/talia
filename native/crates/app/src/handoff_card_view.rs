@@ -166,7 +166,7 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked) -> El {
     let button = Button::new(words).variant(ButtonVariant::Submit);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let go = match ready.filter(|_| !still) {
-        None => button.build(&look.kit).key("move-ask-go").disabled(true),
+        None => button.disabled(true).build(&look.kit).key("move-ask-go"),
         Some((target, project)) => {
             let environment = target.environment_id.clone();
             let project = project.map(str::to_owned);

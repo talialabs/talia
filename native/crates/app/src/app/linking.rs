@@ -4,9 +4,9 @@
 use std::collections::HashSet;
 
 use rune::TextEdit;
+use talia_native_client::NOT_REACHED;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::linking;
-use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
@@ -159,7 +159,7 @@ impl Main {
         });
     }
 
-    pub fn ask_forget(&mut self, environment_id: &str) {
+    pub fn ask_forget_machine(&mut self, environment_id: &str) {
         let Some(Ok(listed)) = &self.handoff.links else {
             return;
         };
@@ -258,7 +258,11 @@ impl Main {
         let sent = self.handoff.link.sent.iter();
         let mut said: Vec<_> = sent.map(|(_, to)| self.link_unanswered(to)).collect();
         for environment in &self.handoff.link.forgetting {
-            let listed = self.handoff.links.as_ref().and_then(|list| list.as_ref().ok());
+            let listed = self
+                .handoff
+                .links
+                .as_ref()
+                .and_then(|list| list.as_ref().ok());
             let label = listed
                 .and_then(|list| list.iter().find(|one| one.environment_id == *environment))
                 .map_or("the machine", |one| one.label.as_str());

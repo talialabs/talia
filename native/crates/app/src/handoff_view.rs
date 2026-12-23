@@ -161,7 +161,7 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
     let button = Button::new(&words).variant(ButtonVariant::Submit);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let Some((target, project)) = dialog.ready() else {
-        return button.build(&look.kit).key("handoff-move").disabled(true);
+        return button.disabled(true).build(&look.kit).key("handoff-move");
     };
     let thread = dialog.thread.clone();
     let environment = target.environment_id.clone();
@@ -320,9 +320,10 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
     }
     let failed = handoff.state == "failed";
     let mut buttons = Vec::new();
-    let button = |words: &str, key: String, press: Pressed| {
+    let button = |words: &str, key: String, off: bool, press: Pressed| {
         Button::new(words)
             .variant(ButtonVariant::Ghost)
+            .disabled(off)
             .on_press(move |app: &mut App, tx: &mut Tx| press(app, tx))
             .build(&look.kit)
             .key(key)
@@ -332,14 +333,12 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
         "pending" => {
             let (thread, id) = (thread.clone(), id.clone());
             let busy = main.cancelling_move(&id);
-            buttons.push(
-                button(
-                    "Keep it here",
-                    format!("handoff-keep:{id}"),
-                    Box::new(move |app, _| act(app, |main| main.keep_here(&thread, &id))),
-                )
-                .disabled(busy),
-            );
+            buttons.push(button(
+                "Keep it here",
+                format!("handoff-keep:{id}"),
+                busy,
+                Box::new(move |app, _| act(app, |main| main.keep_here(&thread, &id))),
+            ));
         }
         "departed" => {
             let there = handoff.thread_id.clone();
@@ -348,6 +347,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 buttons.push(button(
                     &format!("Open on {machine}"),
                     format!("handoff-open:{id}"),
+                    false,
                     Box::new(move |app, tx| app.open_moved(&environment, &there, tx)),
                 ));
             }
@@ -361,6 +361,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 buttons.push(button(
                     "Try again",
                     format!("handoff-retry:{id}"),
+                    false,
                     Box::new(move |app, _| act(app, |main| main.ask_move(&thread))),
                 ));
             }
@@ -368,9 +369,12 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
             buttons.push(button(
                 "Dismiss",
                 format!("handoff-dismiss:{id}"),
+                false,
                 Box::new(move |app, tx| {
                     act(app, |main| main.dismiss_failed_move(&thread, &gone));
-                    composer::focus(tx);
+                    if let Some(main) = app.main() {
+                        composer::focus(main, tx);
+                    }
                 }),
             ));
         }

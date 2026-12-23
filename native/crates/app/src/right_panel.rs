@@ -18,12 +18,7 @@ const READABLE: f32 = 420.0;
 
 /// The two columns together, in a window of this width.
 fn both(main: &Main, window: f32) -> f32 {
-    let side = if main.sidebar_hidden {
-        sidebar::RAIL
-    } else {
-        sidebar::WIDTH
-    };
-    (window - side - 2.0 * GAP).max(0.0)
+    (window - sidebar::width(main) - 2.0 * GAP).max(0.0)
 }
 
 /// The panel's width, in a window of this width.
@@ -254,7 +249,9 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
-        Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
+        Surface::Browser(tab) => {
+            crate::browser_view::view(look, main, tab, app.downloads.is_some())
+        }
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),

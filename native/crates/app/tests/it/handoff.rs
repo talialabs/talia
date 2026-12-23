@@ -449,9 +449,11 @@ fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
     answer(&mut runtime, *number, refused(NOT_REACHED, "Broke."));
     let said = notices(&runtime);
     assert!(
-        said.iter().any(|one| one.contains("No answer about linking https://anchor.example.testx")
-            && one.contains("It may have been done.")
-            && one.contains("may still be alive")),
+        said.iter().any(
+            |one| one.contains("No answer about linking https://anchor.example.testx")
+                && one.contains("It may have been done.")
+                && one.contains("may still be alive")
+        ),
         "{said:?}"
     );
     // The dialog stays for another try, without the used code.
