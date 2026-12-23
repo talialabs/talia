@@ -228,19 +228,16 @@ impl Main {
                 return;
             }
             list.loading = false;
-            match answer {
-                Ok(answer) => {
-                    let mut page = Refs::read(&answer);
-                    if cursor.is_some()
-                        && let Some(mut before) = list.refs.take()
-                    {
-                        before.refs.append(&mut page.refs);
-                        page.refs = before.refs;
-                    }
-                    list.refs = Some(page);
+            // Of a refusal the web app's list says nothing more than that there are none.
+            if let Ok(answer) = answer {
+                let mut page = Refs::read(&answer);
+                if cursor.is_some()
+                    && let Some(mut before) = list.refs.take()
+                {
+                    before.refs.append(&mut page.refs);
+                    page.refs = before.refs;
                 }
-                // The web app's list says nothing more than that there are none.
-                Err(_) => {}
+                list.refs = Some(page);
             }
         });
     }
