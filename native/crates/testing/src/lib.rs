@@ -46,7 +46,21 @@ impl Default for Home {
 impl Home {
     #[must_use]
     pub fn new() -> Self {
-        let home = Self(tempfile::tempdir().expect("a temporary folder"));
+        Self::of(tempfile::tempdir())
+    }
+
+    /// For an app that is to take its socket: below a Mac's temporary folder the socket's path is
+    /// longer than the system takes.
+    #[must_use]
+    pub fn short() -> Self {
+        match cfg!(target_os = "macos") {
+            true => Self::of(tempfile::tempdir_in("/tmp")),
+            false => Self::new(),
+        }
+    }
+
+    fn of(folder: std::io::Result<TempDir>) -> Self {
+        let home = Self(folder.expect("a temporary folder"));
         for name in ["home", "project", "base/userdata"] {
             std::fs::create_dir_all(home.path().join(name)).expect("a folder");
         }
@@ -231,12 +245,16 @@ pub fn server_path(home: &Home) -> OsString {
             _ => {}
         }
     }
-    let folders = [
+    let mut folders: Vec<std::path::PathBuf> = vec![
         home.path().join("bin"),
         absent,
         "/usr/bin".into(),
         "/bin".into(),
     ];
+    // A Mac's `lsof`, which the server lists listening programs with.
+    if cfg!(target_os = "macos") {
+        folders.push("/usr/sbin".into());
+    }
     std::env::join_paths(folders).expect("folders without a colon")
 }
 

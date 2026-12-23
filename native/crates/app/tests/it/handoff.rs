@@ -821,7 +821,9 @@ fn add_and_move(below: &str) {
         let theirs = to.pair().await;
         from.create_project(&here, &mine).await;
         if !below.is_empty() {
+            // As git names it, which the subfolder is told by: a Mac's temporary folder is a link.
             let root = here.path().join("project").join(below);
+            let root = std::fs::canonicalize(root).expect("the folder");
             let update = json!({"type": "project.update", "commandId": "command-below",
                 "projectId": talia_native_testing::PROJECT, "workspaceRoot": root.display().to_string()});
             call(&mine, "projects.mutate", &update).await;
