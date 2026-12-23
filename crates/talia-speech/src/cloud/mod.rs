@@ -13,8 +13,6 @@ use talia_contracts::{
 };
 use talia_prims::js;
 
-use crate::local;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Provider {
     Openai,
@@ -111,6 +109,7 @@ pub(crate) fn is_model_id(text: &str) -> bool {
 pub(crate) fn synthesis_catalog(
     provider: Provider,
     models: Result<&[Value], &'static str>,
+    word_timing: impl FnOnce() -> Option<Value>,
 ) -> Value {
     let elevenlabs = provider == Provider::Elevenlabs;
     let mut default = match provider {
@@ -137,7 +136,7 @@ pub(crate) fn synthesis_catalog(
     });
     if elevenlabs {
         catalog["wordTimings"] = "provider".into();
-    } else if let Some(timing) = local::word_timing() {
+    } else if let Some(timing) = word_timing() {
         catalog["wordTimingModel"] = timing;
     }
     match models {

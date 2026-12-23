@@ -2,11 +2,13 @@
 //! the scope, as upstream refuses them.
 
 mod cloud;
-mod dictation;
+pub(crate) mod dictation;
 mod sign_in;
 mod synthesis;
 
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicI64;
 
 use axum::body::{self, Body};
 use axum::extract::{RawPathParams, Request};
@@ -23,11 +25,18 @@ use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
 use talia_prims::Random;
 
+use crate::catalog::Catalog;
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::cloud::sign_in::SignIns;
+use crate::engine::install::{self, Engine, Installer};
+use crate::engine::node::Node;
+use crate::fetch::Fetcher;
+use crate::local::{self, LocalModels, Runtime};
 use crate::platform;
-use crate::store::Store;
+use crate::recognizer::Recognizer;
+use crate::slot::Slot;
+use crate::store::{Corrupt, Store};
 use crate::streams::Streams;
 
 /// The most a request that is JSON may be.
@@ -42,8 +51,23 @@ pub(crate) struct Speech {
     pub writer: Want<dyn SettingsWriter>,
     pub net: Net,
     pub catalogs: Catalogs,
-    /// Whether an engine here writes speech down. None does yet.
+    /// Whether a test says that the engine is here.
     pub engine: bool,
+    /// The folder a test gave as the installed engine.
+    pub engine_root: Option<PathBuf>,
+    pub recognizer: Arc<Recognizer>,
+    /// When the model that finds silence may be asked for again.
+    pub silence_retry: AtomicI64,
+    pub node: Node,
+    pub catalog: Catalog,
+    /// Where other programs keep models.
+    pub home: PathBuf,
+    pub dictation: Arc<Slot>,
+    pub synthesis: Arc<Slot>,
+    pub local: LocalModels,
+    pub installer: Arc<Installer>,
+    pub corrupt: Corrupt,
+    pub fetcher: Arc<Fetcher>,
     pub cleanup: Want<dyn TranscriptCleanup>,
     pub streams: Streams,
     pub sign_ins: SignIns,
@@ -68,8 +92,9 @@ pub(crate) enum Refusal {
     Synthesis(&'static str, &'static str),
     /// Something of this server's own failed. It goes to the log, not the wire.
     Internal(String),
-    /// A model that could not write, with what it says for the user.
-    Generation(String),
+    /// Something that failed with words for the user: a model that could not
+    /// write, or a download.
+    Detailed(String),
     /// `OpenRouterSignInError`, by its reason.
     SignIn(&'static str),
 }
@@ -152,7 +177,31 @@ pub(crate) fn require(session: &ClientSession, scope: Scope) -> Result<(), Refus
 
 impl Speech {
     pub(crate) fn store(&self) -> Store {
-        Store::new(&self.options.get().state_dir)
+        Store::new(
+            &self.options.get().state_dir,
+            self.home.clone(),
+            Arc::clone(&self.corrupt),
+            Arc::clone(&self.env.get().uuids),
+        )
+    }
+
+    /// The engine of dictation, where this server installs one.
+    pub(crate) fn engine(&self) -> Option<Engine> {
+        let packages = install::dictation().filter(|_| !self.engine)?;
+        let name = format!("dictation-0.6.0-{}-{}", platform::os(), platform::arch());
+        Some(Engine::new(
+            &self.options.get().state_dir,
+            name,
+            packages,
+            Arc::clone(&self.env.get().uuids),
+        ))
+    }
+
+    /// Where the dictation engine's packages are once they are installed.
+    pub(crate) fn engine_root(&self) -> Option<PathBuf> {
+        self.engine_root
+            .clone()
+            .or_else(|| Some(self.engine()?.root()))
     }
 
     /// Changes settings, as `server.updateSettings` with a `patch` does.
@@ -181,11 +230,56 @@ impl Speech {
         Ok(session)
     }
 
+    /// Whether dictation on this machine is worth offering, as far as can be
+    /// said without running anything.
+    pub(crate) fn may_dictate(&self) -> bool {
+        platform::unsupported_reason().is_none() && (self.engine || self.node.present())
+    }
+
     /// Why this server does not write speech down itself, if it does not: its
-    /// machine, as upstream says, or that no engine is built in yet.
-    pub(crate) fn unsupported_reason(&self) -> Option<String> {
-        let missing = || (!self.engine).then(|| "this server has no speech engine yet".to_owned());
-        platform::unsupported_reason().or_else(missing)
+    /// machine, as upstream says, or that it has no Node.js to run a model.
+    pub(crate) async fn unsupported_reason(&self) -> Option<String> {
+        if let Some(reason) = platform::unsupported_reason() {
+            return Some(reason);
+        }
+        if self.engine {
+            return None;
+        }
+        self.node.unfit(self.env.get().clock.as_ref()).await
+    }
+
+    /// The library local models read aloud on, where there is one.
+    pub(crate) fn runtime(&self) -> Option<Runtime> {
+        local::unsupported_platform().is_none().then_some(())?;
+        let library = install::library(platform::os(), platform::arch())?;
+        let name = format!(
+            "audio-cpp-{}-{}-{}",
+            install::AUDIO_VERSION,
+            platform::os(),
+            platform::arch()
+        );
+        let engine = Engine::new(
+            &self.options.get().state_dir,
+            name,
+            vec![library.archive],
+            Arc::clone(&self.env.get().uuids),
+        );
+        Some(Runtime {
+            engine,
+            library: library.path,
+        })
+    }
+
+    /// Why no local model can read aloud here, if none can.
+    pub(crate) async fn silent_reason(&self) -> Option<String> {
+        if let Some(reason) = local::unsupported_platform() {
+            return Some(reason);
+        }
+        if self.engine {
+            return None;
+        }
+        let unfit = self.node.unfit(self.env.get().clock.as_ref()).await;
+        unfit.map(|reason| format!("Local speech models cannot run here: {reason}."))
     }
 
     fn trace_id(&self) -> String {
@@ -236,8 +330,8 @@ impl Speech {
                 });
                 (StatusCode::UNPROCESSABLE_ENTITY, body)
             }
-            Refusal::Generation(detail) => {
-                tracing::error!(%detail, "a transcript was not cleaned up");
+            Refusal::Detailed(detail) => {
+                tracing::error!(%detail, "a speech request failed");
                 let body = json!({
                     "_tag": "EnvironmentInternalError",
                     "code": "internal_error",

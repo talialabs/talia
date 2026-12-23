@@ -21,7 +21,7 @@ pub(crate) enum Encoding {
     M4a,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 pub(crate) struct CustomWord {
     pub term: String,
     pub aliases: Vec<String>,
@@ -32,7 +32,6 @@ pub(crate) struct CustomWord {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Options {
     pub speech_language: String,
-    #[expect(dead_code, reason = "only a model on this machine translates")]
     pub speech_translate_to_english: bool,
     pub speech_custom_words: Vec<CustomWord>,
     #[serde(default, deserialize_with = "present")]
@@ -67,7 +66,7 @@ fn spelling_key(text: &str) -> String {
 
 impl Options {
     /// The checks of upstream's schema.
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         length(&self.speech_language, 2, 16)
             && valid_words(&self.speech_custom_words)
             && self.speech_hints.as_ref().is_none_or(|hints| {

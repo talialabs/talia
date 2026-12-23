@@ -23,4 +23,5 @@ export HOME="$work/home" T3CODE_TELEMETRY_ENABLED=false
 unset XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
 node "$here/record.mjs" "$TALIA_UPSTREAM/apps/server/src/bin.ts" "$work" "$here/expected.json"
 node "$here/local-catalog.mjs" "$here/expected.json" "$TALIA_UPSTREAM/packages/audio-cpp/src/runtime.ts" "$here/../../src/local_synthesis.json"
+node "$here/record-local-models.mjs" "$TALIA_UPSTREAM" "$here/../../src/local_files.json"
 node "$here/record-cleanup.mjs" "$TALIA_UPSTREAM" "$here/cleanup.json" "$here/../../src/cleanup_prompt.txt"

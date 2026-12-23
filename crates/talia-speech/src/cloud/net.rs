@@ -33,7 +33,7 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A connector that gives up after [`CONNECT_WAIT`].
 #[derive(Clone)]
-struct Bounded {
+pub(crate) struct Bounded {
     inner: Connector,
     clock: Arc<dyn Clock>,
 }
@@ -57,7 +57,7 @@ impl Service<Uri> for Bounded {
     }
 }
 
-type Pool = Client<Bounded, Full<Bytes>>;
+pub(crate) type Pool = Client<Bounded, Full<Bytes>>;
 
 /// The client, made at the first request.
 pub(crate) struct Net {
@@ -76,7 +76,7 @@ pub(crate) struct Unreachable;
     deprecated,
     reason = "ring: aws-lc-rs is a C library that takes minutes to build"
 )]
-fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
+pub(crate) fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
         .with_provider_and_native_roots(provider)

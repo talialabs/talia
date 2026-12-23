@@ -141,17 +141,18 @@ async fn a_saved_key_is_in_no_answer_and_in_no_settings_file() -> anyhow::Result
     Ok(())
 }
 
-/// No engine is built in, so the server answers as upstream does on a machine
-/// its engines do not run on: the settings page offers no model to download.
+/// Without Node.js the server answers as upstream does on a machine its engines
+/// do not run on, and the page says what to do about it.
 #[tokio::test]
-async fn says_that_no_engine_runs() -> anyhow::Result<()> {
-    let server = Server::of(SpeechFeature::default(), talia_kernel::testing::env())?;
+async fn says_what_to_do_without_node() -> anyhow::Result<()> {
+    let without = || SpeechFeature::default().with_node("/nowhere/node");
+    let server = Server::of(without(), talia_kernel::testing::env())?;
     let status = server.call("GET", "/api/voice/status", Some("full"), None);
     let (status, _, body) = status.await?;
     assert_eq!(status, 200);
     assert_eq!(
         String::from_utf8(body)?,
-        r#"{"supported":false,"reason":"this server has no speech engine yet"}"#
+        r#"{"supported":false,"reason":"it needs Node.js 22 or newer: install it, or set TALIA_NODE to the program"}"#
     );
     for path in ["/api/voice/models/prepare", "/api/voice/models/unload"] {
         let (status, _, body) = server.call("POST", path, Some("full"), None).await?;
@@ -160,7 +161,7 @@ async fn says_that_no_engine_runs() -> anyhow::Result<()> {
         assert_eq!(answer, (400, Some("speech_unavailable")), "{path}");
     }
     let mut app = Registry::new();
-    app.add(&SpeechFeature::default());
+    app.add(&without());
     let announced = &app.slot::<EnvironmentCapabilities>().0;
     assert_eq!(announced["voiceTranscription"], false);
     Ok(())

@@ -1,6 +1,8 @@
 //! Which machines upstream's speech engines run on (`platform.ts`), in Node's
 //! names for them.
 
+use crate::engine::install;
+
 /// `process.platform`.
 pub(crate) const fn os() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -53,16 +55,6 @@ pub(crate) fn unsupported_reason() -> Option<String> {
 /// The size of the engine for reading aloud (`audioCppRuntime`), for the
 /// machines it is built for.
 pub(crate) fn synthesis_runtime_size() -> Option<u64> {
-    if !libc_fits() {
-        return None;
-    }
-    match (os(), arch()) {
-        ("darwin", "arm64") => Some(16_899_419),
-        ("darwin", "x64") => Some(18_015_764),
-        ("linux", "x64") => Some(49_079_881),
-        ("linux", "arm64") => Some(42_474_999),
-        ("win32", "arm64") => Some(36_353_028),
-        ("win32", "x64") => Some(36_031_915),
-        _ => None,
-    }
+    let library = install::library(os(), arch()).filter(|_| libc_fits())?;
+    Some(library.archive.remote.size)
 }
