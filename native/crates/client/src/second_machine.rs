@@ -150,7 +150,9 @@ pub fn without_login(url: &str) -> String {
         };
         return format!("{scheme}://{address}");
     }
-    let user = login.and_then(|login| login.split(':').next()).unwrap_or("");
+    let user = login
+        .and_then(|login| login.split(':').next())
+        .unwrap_or("");
     let at = if user.is_empty() { "" } else { "@" };
     format!("{scheme}://{user}{at}{address}")
 }
@@ -294,7 +296,11 @@ fn lone_percent_escaped(path: &str) -> String {
 
 /// A name Windows keeps for a device, which no folder can have there.
 fn device(part: &str) -> bool {
-    let name = part.split('.').next().unwrap_or_default().trim_end_matches(' ');
+    let name = part
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ');
     let name = name.to_ascii_lowercase();
     let numbered = name
         .strip_prefix("com")
@@ -352,7 +358,10 @@ pub fn subdirectory(root: Option<&str>, workspace: &str) -> String {
 #[must_use]
 pub fn copied_by_default(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let env = name == ".env" || name.strip_prefix(".env.").is_some_and(|rest| !rest.is_empty());
+    let env = name == ".env"
+        || name
+            .strip_prefix(".env.")
+            .is_some_and(|rest| !rest.is_empty());
     env || matches!(name, ".envrc" | ".dev.vars")
 }
 
