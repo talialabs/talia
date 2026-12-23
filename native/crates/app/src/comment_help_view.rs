@@ -295,7 +295,12 @@ fn suggestions(look: &Look, main: &Main, field: Field, list: &List, over: &str) 
     let width = if list.trigger.mention() { 280.0 } else { 380.0 };
     col()
         .key("comment-suggestions")
-        .anchored_fit(over, rune::Side::Bottom, rune::Align::Start, 4.0)
+        .anchored_fit(
+            pane_view::way_back(main, over),
+            rune::Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        )
         .w(width)
         .padding(4.0)
         .radius(12.0)
