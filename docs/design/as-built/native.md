@@ -531,7 +531,10 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
-- Not built yet: adding and removing a repository by hand, and the worktrees of a task folder. The settings page has
+- "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
+  in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
+  the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
+- Not built yet: the worktrees of a task folder. The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
