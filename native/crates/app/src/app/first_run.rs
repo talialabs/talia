@@ -8,7 +8,7 @@ use talia_native_client::Session;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor};
 
-use super::{App, Notice};
+use super::{App, Phase, Screen};
 
 #[derive(Default)]
 pub struct State {}
@@ -137,24 +137,29 @@ impl App {
 
     fn signed_in_here(&mut self, session: Session) {
         let id = session.environment_id.clone();
-        if self.machines.current.as_ref() == Some(&id) || !self.can_go_back() {
+        let mut known = self.store.machines().into_iter();
+        let chosen = known.find(|machine| machine.current);
+        let chosen = chosen.map(|machine| machine.environment_id);
+        // The last one shown may still be opening, while the system asks for its token.
+        let opening = chosen.as_ref() == Some(&id)
+            && matches!(&self.screen, Screen::Pairing(pairing) if pairing.phase == Phase::Opening);
+        if self.machines.current.as_ref() == Some(&id) || opening || !self.can_go_back() {
             self.take_session(session);
             return;
         }
         // Another server is shown, or is being paired: this one is kept without taking its place.
-        // When it is shown again it is made anew if its address changed.
-        let shown = self.store.load();
-        let kept = self.store.save(&session).and_then(|()| match &shown {
-            Some(shown) if shown.environment_id != id => {
-                self.store.switch(&shown.environment_id).map(drop)
-            }
-            _ => Ok(()),
-        });
-        self.read_machines();
-        if let (Err(error), Some(main)) = (kept, self.main_mut()) {
-            main.notify(Notice::error(format!(
-                "The sign-in to this computer was not kept: {error}"
-            )));
+        // What was put aside of it has an address that is no more: its drafts are on the disk.
+        if let Some(mut old) = self.machines.take(&id) {
+            old.stop_keeping();
+        }
+        let was = chosen.filter(|chosen| self.machines.current.is_none() && *chosen != id);
+        self.save(session);
+        if let Some(was) = was {
+            self.keep(
+                None,
+                move |store| store.choose(&was).map(drop),
+                |app, _: std::io::Result<()>, _| app.read_machines(),
+            );
         }
     }
 

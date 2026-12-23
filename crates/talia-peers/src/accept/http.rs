@@ -13,8 +13,8 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use talia_app::Registry;
-use talia_auth::{LinkCode, LinkRefused};
+use talia_app::{BodyDeadline, Registry};
+use talia_auth::{LinkCode, LinkRefused, LinkedCaller};
 use talia_contracts_rpc::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, TrimmedNonEmptyString,
 };
@@ -26,7 +26,9 @@ use super::{
 };
 use crate::links::CLIENT_NAME_PREFIX;
 
-const MAX_BODY: usize = 1024 * 1024;
+/// Upstream takes 1 MiB. Nobody has shown a credential when a body is read
+/// here, and what a linking environment sends is far below this.
+const MAX_BODY: usize = 16 * 1024;
 const MAX_CLIENT_LABEL: usize = 80;
 
 pub(super) type Answer = Result<Response, Response>;
@@ -201,6 +203,9 @@ enum Decision {
 }
 
 async fn decision(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
+    // Vouches for a person who is signed in, before their body is waited for.
+    // Whether they may approve is looked at with what they decided.
+    let _ = accept.sessions.get().approver(&parts).await;
     let request: DecisionRequest = read_json(&parts, body).await?;
     let to = |url: String| json_answer(StatusCode::OK, &json!({ "redirectTo": url }));
     let authorization = match accept.authorization(urls(&parts), request.authorization) {
@@ -215,7 +220,14 @@ async fn decision(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
                 access,
                 code: code.as_str(),
             };
-            accept.approve(&parts, authorization, approval).await
+            let approved = accept.approve(&parts, authorization, approval).await;
+            if approved.is_err() {
+                accept.refused_code(&parts);
+            } else {
+                // The code is spent: the answer has to arrive.
+                BodyDeadline::vouch_for(&parts.extensions);
+            }
+            approved
         }
         Decision::BrowserSession { access, csrf_token } => {
             let approval = Approval::Session {
@@ -235,7 +247,10 @@ async fn token(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
     let request: TokenRequest = read_form(&parts, body).await?;
     let answer = accept.exchange(&parts, &urls(&parts), request).await;
     Ok(not_stored(match answer {
-        Ok(token) => json_answer(StatusCode::OK, &token),
+        Ok(token) => {
+            BodyDeadline::vouch_for(&parts.extensions);
+            json_answer(StatusCode::OK, &token)
+        }
         Err(refusal) => refused(&refusal),
     }))
 }
@@ -298,8 +313,14 @@ fn internal(message: &str) -> Response {
 /// of a third one. Only a full-access link may ask: its agents already run as
 /// the user of this machine and could make one themselves.
 async fn client_pairing(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
+    // A body that cannot be read is answered first, as upstream does; the
+    // link's body is waited for longer than a stranger's.
+    let client = linked(&accept, &parts).await;
     let request: PairingRequest = read_json(&parts, body).await?;
-    let minted = mint(&accept, &parts, request).await;
+    let minted = match client {
+        Ok(client) => mint(&accept, client, request).await,
+        Err(refusal) => Err(refusal),
+    };
     Ok(not_stored(match minted {
         Ok(code) => json_answer(
             StatusCode::OK,
@@ -312,22 +333,20 @@ async fn client_pairing(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer
     }))
 }
 
-async fn mint(
-    accept: &Accept,
-    parts: &Parts,
-    request: PairingRequest,
-) -> Result<LinkCode, Response> {
+fn unauthorized() -> Response {
+    problem(
+        StatusCode::UNAUTHORIZED,
+        "EnvironmentHttpUnauthorizedError",
+        "Only a linked environment's session is accepted here.",
+    )
+}
+
+/// The full-access link that asks.
+async fn linked(accept: &Accept, parts: &Parts) -> Result<LinkedCaller, Response> {
     // No page of a browser holds a link's token.
     if parts.headers.contains_key(ORIGIN) {
         return Err(forbidden("This route does not accept browser requests."));
     }
-    let unauthorized = || {
-        problem(
-            StatusCode::UNAUTHORIZED,
-            "EnvironmentHttpUnauthorizedError",
-            "Only a linked environment's session is accepted here.",
-        )
-    };
     let sessions = accept.sessions.get();
     let client = sessions
         .authenticate_mcp(parts)
@@ -341,6 +360,15 @@ async fn mint(
     if !client.linked || caller.access != Access::FullAccess {
         return Err(forbidden("Only a full-access link may pair a client here."));
     }
+    Ok(caller)
+}
+
+async fn mint(
+    accept: &Accept,
+    caller: LinkedCaller,
+    request: PairingRequest,
+) -> Result<LinkCode, Response> {
+    let sessions = accept.sessions.get();
     let via = caller
         .label
         .strip_prefix(CLIENT_NAME_PREFIX)

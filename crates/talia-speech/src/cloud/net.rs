@@ -72,16 +72,13 @@ pub(crate) struct Net {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Unreachable;
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for requests"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .map_err(|error| tracing::warn!(%error, "no TLS for requests"))
+                .ok()?,
+        )
         .https_or_http()
         .enable_http1()
         .build();

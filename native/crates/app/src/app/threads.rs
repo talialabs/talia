@@ -87,6 +87,8 @@ pub struct Draft {
     launching: Option<Launching>,
     /// A new worktree is made for it, which the server tells about as it goes.
     prepares: bool,
+    /// The address and the branch of the pull request that was checked out for it.
+    pub(super) checkout: Option<(String, String)>,
 }
 
 struct Launching {
@@ -105,6 +107,9 @@ pub enum Stage {
     Writing,
     /// The server is asked to start it, with this first message.
     Sending(String),
+    /// It was asked for with this before the app was closed, and only the server's own list says
+    /// whether it was started. Its field can be written in; nothing is sent until then.
+    Asked(String),
     /// The server has it; the list does not show it yet.
     Started,
 }
@@ -241,7 +246,8 @@ impl Main {
     pub(super) fn forget_started(&mut self) {
         let shell = &self.view.shell;
         { &mut self.threads.drafts }.retain(|draft| {
-            matches!(draft.stage, Stage::Sending(_)) || shell.thread(&draft.row.id).is_none()
+            matches!(draft.stage, Stage::Sending(_) | Stage::Asked(_))
+                || shell.thread(&draft.row.id).is_none()
         });
     }
 
@@ -282,7 +288,10 @@ impl Main {
             return;
         };
         let written = { self.threads.drafts.iter() }
-            .find(|draft| draft.row.project_id == project.id && draft.stage == Stage::Writing)
+            .find(|draft| {
+                let free = matches!(draft.stage, Stage::Writing | Stage::Asked(_));
+                draft.row.project_id == project.id && free
+            })
             .map(|draft| draft.row.id.clone());
         let id = written.unwrap_or_else(|| {
             let carried = self.thread_row().map(|row| row.selection.clone());
@@ -299,6 +308,7 @@ impl Main {
                 stage: Stage::Writing,
                 launching: None,
                 prepares: false,
+                checkout: None,
             };
             draft.aim(
                 &project,
@@ -336,6 +346,7 @@ impl Main {
         if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
             (draft.worktree, draft.from_origin) = (None, None);
+            draft.checkout = None;
             draft.aim(&project, config, has_threads);
         }
         self.threads.menu = None;
@@ -457,11 +468,14 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let text = self.draft_words().trim().to_owned();
+        let context = self.review_context(&id, &text);
         let launch = Launch {
+            context,
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft_words().trim().to_owned(),
+            text,
             model,
             access: access.to_owned(),
             workspace,
@@ -560,6 +574,7 @@ impl Main {
     }
 
     fn launched(&mut self, id: &str) {
+        self.link_checkout(id);
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Started;
             draft.launching = None;
@@ -603,6 +618,7 @@ impl Main {
                 base: draft.base.clone(),
                 held: draft.worktree.clone(),
                 from_origin: draft.from_origin,
+                checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
             });
             one.asked = draft.launching.as_ref().map(|launching| Message {
@@ -630,6 +646,7 @@ impl Main {
     pub(super) fn return_unstored(&mut self) {
         let unstored = |launching: &Launching| launching.payload.is_null();
         let waiting: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| matches!(draft.stage, Stage::Sending(_)))
             .filter(|draft| draft.launching.as_ref().is_some_and(unstored))
             .map(|draft| draft.row.id.clone())
             .collect();
@@ -638,8 +655,32 @@ impl Main {
         }
     }
 
-    /// A new thread read from disk that the server does not have. What it was asked and did not
-    /// answer goes back into its field: nothing is sent that a person does not send again.
+    /// The server's own list has the thread that was asked for before the app was closed, or the
+    /// message goes back into its field: nothing is sent that a person does not send again.
+    pub(super) fn settle_asked(&mut self) {
+        // The copy of the list on this computer can be older than the launch.
+        if self.view.shell.copied {
+            return;
+        }
+        let asked: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| matches!(draft.stage, Stage::Asked(_)))
+            .map(|draft| draft.row.id.clone())
+            .collect();
+        for id in asked {
+            if self.view.shell.thread(&id).is_some() {
+                // What was written since stays in the thread's field.
+                self.threads.drafts.retain(|draft| draft.row.id != id);
+                if self.thread_id() == Some(id.as_str()) {
+                    self.act(Action::Open(Some(id)));
+                }
+            } else {
+                self.launch_refused(&id, super::unsent::CLOSED);
+            }
+        }
+    }
+
+    /// A new thread read from disk, with what it was asked and did not answer. See
+    /// [`Main::settle_asked`].
     pub(super) fn restore_new_thread(&mut self, id: &str, new: &New, asked: Option<Message>) {
         let Some(project) = self.project(&new.project) else {
             return;
@@ -664,6 +705,7 @@ impl Main {
             stage: Stage::Writing,
             launching: None,
             prepares: false,
+            checkout: new.checkout.clone(),
         };
         draft.aim(
             &project,
@@ -683,12 +725,11 @@ impl Main {
                 asked: true,
             }
         });
-        let unanswered = asked.is_some();
+        if let Some(asked) = &asked {
+            draft.stage = Stage::Asked(asked.text.clone());
+        }
         draft.launching = asked;
         self.threads.drafts.push(draft);
-        if unanswered {
-            self.launch_refused(id, super::unsent::CLOSED);
-        }
         self.ask_refs(id);
     }
 }

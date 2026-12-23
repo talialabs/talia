@@ -1006,7 +1006,8 @@ async function control(frame) {
   const given = subtype === "mcp_set_servers" ? frame.request.servers : undefined;
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
   if (given) userConfigs = Object.fromEntries(users);
-  log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
+  // The redesign asks what fills the window before a result; the pin does not.
+  if (subtype !== "get_context_usage") log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
   const outcome = refusal ? { subtype: "error", error: refusal } : { subtype: "success", response };
   const answer = () => send({ type: "control_response", response: { ...outcome, request_id: frame.request_id } });
   // The answer to the stop of a held agent comes after the notice of its end, so

@@ -16,6 +16,7 @@ use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
+use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
@@ -44,6 +45,8 @@ pub struct ThreadView {
     pub work: Arc<Work>,
     /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
     pub origins: Arc<forks::Origins>,
+    /// The Stop the provider has not finished yet.
+    pub stop: Option<RunStop>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -471,6 +474,9 @@ struct Wire {
     native: Option<Native>,
     /// What a file change changes.
     files: Vec<File>,
+    /// Of a request to stop: when it was asked, and whether it went unanswered.
+    asked: Option<Millis>,
+    unresponsive: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -526,7 +532,13 @@ impl Entry {
         let piece = Piece::of(&item).map(Arc::new);
         let kind = kind(&mut item);
         let message = item.message_id.take();
+        let interrupt = item.kind == "run_interrupt_request";
+        let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
         let wire = Wire {
+            asked: asked
+                .filter(|_| interrupt)
+                .and_then(|at| crate::time::millis(at)),
+            unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
             kind: item.kind,
             status: item.status,
@@ -598,6 +610,8 @@ pub struct ThreadFold {
     /// The user's messages: their text and how many pictures, by id.
     /// The user's messages, without what tasks and watches send by themselves.
     said: HashMap<String, Said>,
+    /// What woke the agent with a command's last output, by turn and the server's line.
+    tails: HashMap<(String, String), String>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -613,6 +627,7 @@ impl ThreadFold {
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
+            tails: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
             active_agent: None,
@@ -734,6 +749,7 @@ impl ThreadFold {
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();
+        self.tails.clear();
         for message in projection.messages {
             self.hear(message);
         }
@@ -1202,6 +1218,14 @@ impl ThreadFold {
     }
 
     fn hear(&mut self, message: Sent) {
+        // `wakeMessageBody`: only a command's message is shown, and only with its output.
+        if let (Some(run), Some(summary)) =
+            (&message.run_id, message.notification["summary"].as_str())
+            && message.text.contains("\nOutput tail:\n")
+        {
+            let body = message.text.trim().to_owned();
+            self.tails.insert((run.clone(), summary.to_owned()), body);
+        }
         let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
         if message.role == "user" && !by_itself {
             let said = Said {
@@ -1218,7 +1242,8 @@ impl ThreadFold {
         let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry, starting).then(|| Arc::clone(item))
+            self.is_visible(entry, starting)
+                .then(|| self.with_tail(item))
         });
         ThreadView {
             id: self.id.clone(),
@@ -1232,7 +1257,38 @@ impl ThreadFold {
             turns: changes::turns(&self.checkpoints).into(),
             work: Arc::new(self.work()),
             origins: Arc::new(self.origins()),
+            stop: self.run_stop(),
         }
+    }
+
+    /// An ended command's row opens to the output it was told with.
+    fn with_tail(&self, item: &Arc<Item>) -> Arc<Item> {
+        if let (Kind::Wake(wake), Some(run)) = (&item.kind, &item.run)
+            && wake.source == "command"
+            && let Some(body) = self.tails.get(&(run.clone(), wake.summary.clone()))
+        {
+            let mut item = Item::clone(item);
+            item.kind = Kind::Wake(Wake {
+                body: body.clone(),
+                ..wake.clone()
+            });
+            return Arc::new(item);
+        }
+        Arc::clone(item)
+    }
+
+    fn run_stop(&self) -> Option<RunStop> {
+        let items = self.entries.iter().filter(|entry| entry.local);
+        banners::run_stop(
+            &self.runs,
+            items.map(|entry| Interrupt {
+                kind: &entry.wire.kind,
+                status: &entry.wire.status,
+                run: entry.wire.run.as_deref(),
+                asked: entry.wire.asked,
+                unresponsive: entry.wire.unresponsive,
+            }),
+        )
     }
 
     fn work(&self) -> Work {
