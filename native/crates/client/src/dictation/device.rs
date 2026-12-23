@@ -85,7 +85,10 @@ pub struct ChosenMicrophone {
     pub name: String,
 }
 
+/// A file of an earlier version has not every field: one it lacks is the default, never a reason
+/// to forget the file.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct VoiceDevice {
     pub language: String,
     /// The one microphone chosen before there was an order of them.
@@ -110,6 +113,7 @@ pub struct VoiceDevice {
     pub cleanup: bool,
     /// Counts the times that word was given: a recording is cleaned only under the one it began
     /// with.
+    #[serde(default)]
     pub cleanup_grant: u64,
     /// Cleanup follows the person's own instructions (`speechPostProcessingPrompt`).
     #[serde(default)]
@@ -214,6 +218,46 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+
+    /// Files as earlier versions wrote them: the first one, and the last before cleanup.
+    #[test]
+    fn a_file_of_an_earlier_version_is_kept() {
+        let first = r#"{"language":"de","microphone":{"id":"a","name":"Desk"}}"#;
+        let VoiceDevice {
+            language,
+            microphone,
+            microphones,
+            words,
+            translate,
+            silence_filtering,
+            remove_fillers,
+            shortcut,
+            cleanup,
+            cleanup_grant,
+            own_instructions,
+            instructions,
+            cue,
+        } = serde_json::from_str(first).expect("the first form");
+        assert_eq!(language, "de");
+        assert_eq!(microphone.map(|one| one.name).as_deref(), Some("Desk"));
+        assert!(microphones.is_empty() && words.is_empty());
+        assert!(!translate && silence_filtering && remove_fillers);
+        assert_eq!(shortcut, Shortcut::Auto);
+        assert!(!cleanup && !own_instructions && cleanup_grant == 0);
+        assert!(instructions.is_empty() && cue.is_empty());
+
+        let before = r#"{"language":"fr",
+            "microphones":[{"kind":"device","deviceId":"b","label":"Lamp"},{"kind":"default"}],
+            "speechCustomWords":[{"term":"Talia","aliases":["tally a"]}],
+            "speechTranslateToEnglish":true,"speechSilenceFiltering":false,
+            "speechRemoveFillerWords":false,"voiceShortcutMode":"toggle"}"#;
+        let read: VoiceDevice = serde_json::from_str(before).expect("the form before cleanup");
+        assert_eq!(read.language, "fr");
+        assert_eq!(read.order().len(), 2);
+        assert_eq!(read.words[0].term, "Talia");
+        assert!(read.translate && !read.silence_filtering && !read.remove_fillers);
+        assert_eq!(read.shortcut, Shortcut::Toggle);
+    }
 
     #[test]
     fn the_language_is_the_one_the_web_app_would_take() {

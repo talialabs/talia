@@ -1807,3 +1807,24 @@ fn shared_words_that_were_not_read_are_never_replaced() {
         assert_eq!(sent(&runtime), before);
     }
 }
+
+#[test]
+fn a_cleanup_can_be_skipped_from_another_thread() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = cleaning(&folder);
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "as heard");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let first = main.thread_id().expect("a thread").to_owned();
+    let second = main.view.shell.threads.iter().find(|one| one.id != first);
+    let second = second.expect("another").id.clone();
+    main.open_thread(&second);
+    settle(&mut runtime);
+    assert_eq!(label(&runtime, "dictate").as_deref(), Some("Skip cleanup"));
+    click(&mut runtime, "dictate");
+    assert_eq!(
+        label(&runtime, "dictate").as_deref(),
+        Some("Start voice input")
+    );
+}

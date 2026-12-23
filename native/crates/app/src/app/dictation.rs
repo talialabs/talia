@@ -456,6 +456,13 @@ impl Main {
         })
     }
 
+    /// The words of another thread, or of a comment, are being cleaned.
+    #[must_use]
+    pub fn cleaning_elsewhere(&self) -> bool {
+        let run = self.dictation.run.as_ref();
+        self.dictating_elsewhere() && run.is_some_and(|run| run.raw.is_some())
+    }
+
     /// The microphone is open.
     #[must_use]
     pub fn is_recording(&self) -> bool {
@@ -1037,6 +1044,17 @@ impl Main {
         if let (Heard::Cleaned(Err(detail)), true) = (heard, run.raw.is_some()) {
             self.notify(Notice::error(cleanup_failed(detail)));
         }
+        // One whose words were not there yet cannot be cleaned by the server it left: said.
+        if let Heard::Transcript(words) = heard
+            && !words.trim().is_empty()
+            && let Some(clean) = run.clean.take()
+            && self.dictation.device.cleanup
+            && clean.grant == self.dictation.device.cleanup_grant
+        {
+            self.notify(Notice::error(cleanup_failed(
+                "The server was paired again.",
+            )));
+        }
         let heard = match (heard, run.raw.take()) {
             (Heard::Cleaned(cleaned), Some(raw)) => {
                 &Heard::Transcript(cleaned.clone().unwrap_or(raw))
@@ -1195,6 +1213,11 @@ impl Main {
 
     /// "Skip cleanup": the words go in as they were heard.
     pub fn skip_cleanup(&mut self) {
+        // Pressed from another thread too: the words go to the pane that shows theirs.
+        self.where_dictated(Self::skip_here);
+    }
+
+    fn skip_here(&mut self) {
         let Some(run) = self.dictation.run.as_mut() else {
             return;
         };

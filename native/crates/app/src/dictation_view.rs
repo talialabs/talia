@@ -21,8 +21,10 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     }
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
-    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
+    // Another thread's cleanup can be skipped from here: it may take long, and it blocks.
+    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning) || main.cleaning_elsewhere();
     let (name, said, on) = match phase {
+        _ if main.cleaning_elsewhere() => ("Skip cleanup", "Cleaning up another recording…", true),
         Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…", true),
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access", true),
         Some(Phase::Recording) => ("Finish voice input", "Recording", true),
