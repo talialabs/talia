@@ -244,6 +244,8 @@ impl Server {
             .envs(devices::environment(home))
             .envs(flags(home))
             .env("HOME", home.path().join("home"))
+            // Never the machine's own systemd.
+            .env("TALIA_AGENT_SCOPES", "")
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
             .envs(variables.iter().copied())

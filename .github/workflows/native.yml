@@ -33,6 +33,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
   # Two on the machine where it is written, which others need too.
   CARGO_BUILD_JOBS: 4
 

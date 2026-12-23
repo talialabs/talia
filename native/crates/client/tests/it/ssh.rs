@@ -532,7 +532,7 @@ impl Sshd {
         std::fs::write(
             &shell,
             format!(
-                "#!/bin/sh\ncd '{0}' && HOME='{0}' SHELL=/bin/sh PATH=/usr/bin:/bin \
+                "#!/bin/sh\ncd '{0}' && HOME='{0}' SHELL=/bin/sh PATH=/usr/bin:/bin TALIA_AGENT_SCOPES= \
                  exec /bin/sh -c \"$SSH_ORIGINAL_COMMAND\"\n",
                 there.display()
             ),

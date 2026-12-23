@@ -38,7 +38,7 @@ if settings:
 
 def there(command):
     home = scenario.get("homes", {}).get(destination, scenario["home"])
-    env = {"HOME": home, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin"}
+    env = {"HOME": home, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin", "TALIA_AGENT_SCOPES": ""}
     os.chdir(home)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
 

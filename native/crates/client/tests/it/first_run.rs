@@ -21,6 +21,7 @@ fn local(home: &Home) -> Local {
         env: Some(vec![
             ("PATH".into(), path),
             ("HOME".into(), user.clone().into_os_string()),
+            ("TALIA_AGENT_SCOPES".into(), "".into()),
         ]),
         home: user,
         first_port: Some(0),

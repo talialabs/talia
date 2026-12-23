@@ -140,6 +140,8 @@ export function createSandbox(root, side, { settings = {}, agent, codex = false 
     TALIA_ACP_REGISTRY_URL: "http://127.0.0.1:9/registry.json",
     PARITY_CLAUDE_LOG: paths.claudeLog,
     PARITY_CODEX_LOG: paths.codexLog,
+    // Never the machine's own systemd (crates/talia-agent-scope).
+    TALIA_AGENT_SCOPES: "",
     // How stragglers of this sandbox are found when it is stopped.
     PARITY_SANDBOX: dir,
   };

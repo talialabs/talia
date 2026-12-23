@@ -636,7 +636,10 @@ async fn this_computer(origin: &str) -> bool {
     found.peek().is_some() && found.all(|one| std::net::TcpListener::bind((one.ip(), 0)).is_ok())
 }
 
+/// Whether the variable is a server's own, which one the app starts does not get.
+/// But for the switch of the agents' scopes: what turned them off holds here too.
 fn for_a_server(name: &OsStr) -> bool {
-    name.to_str()
-        .is_some_and(|name| name.starts_with("T3CODE_") || name.starts_with("TALIA_"))
+    name.to_str().is_some_and(|name| {
+        name.starts_with("T3CODE_") || (name.starts_with("TALIA_") && name != "TALIA_AGENT_SCOPES")
+    })
 }
