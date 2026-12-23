@@ -347,7 +347,9 @@ fn the_registrys_words_are_one_short_line_each() {
     assert!(found.description.starts_with("a bc d e e"));
     assert!(found.description.chars().count() <= 300);
     assert_eq!(downloads_words(found.downloads), "999B");
-    // An address with a name before its host is none; the next is taken.
-    let source = found.source.as_deref();
-    assert_eq!(source, Some("https://xn--gthub-n4a.example/night"));
+    // An address with a name before its host is none; the next is taken, and its host is told.
+    assert_eq!(
+        found.source_host().as_deref(),
+        Some("xn--gthub-n4a.example")
+    );
 }

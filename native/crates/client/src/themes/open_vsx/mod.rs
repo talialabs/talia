@@ -100,6 +100,13 @@ pub struct Extension {
 }
 
 impl Extension {
+    /// The host of [`Self::source`], to say where it leads before it is opened.
+    #[must_use]
+    pub fn source_host(&self) -> Option<String> {
+        let url = Url::parse(self.source.as_deref()?).ok()?;
+        url.host_str().map(str::to_owned)
+    }
+
     /// One of a test's or a scene's: nothing of it can be downloaded.
     #[must_use]
     pub fn made_up(publisher: &str, name: &str, description: &str, downloads: f64) -> Self {

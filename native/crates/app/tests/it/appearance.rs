@@ -638,6 +638,11 @@ fn the_library_is_read_once_for_each_change_of_it() {
     main.show_theme_results("harbour", found);
     settle(&mut runtime);
     assert!(runtime.find("theme-install-keeper.harbour-night").is_some());
+    let source = runtime.find("theme-source-keeper.harbour-night");
+    assert_eq!(
+        source.expect("a source").help.as_deref(),
+        Some("Opens github.com")
+    );
     click(&mut runtime, "theme-search-back");
     click(&mut runtime, "theme-cancel");
     assert_eq!(themes::reads(), read);
