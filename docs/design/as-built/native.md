@@ -2869,6 +2869,25 @@ the web app does it).
 - `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
   `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
 
+#### How a theme looks before it is chosen
+
+- The tiles of "Appearance mode" are the web app's pictures of a window
+  (`ThemeWireframe.tsx`), in its own colours whatever theme is worn.
+- A card of the list shows one circle per appearance (`themePreview.ts`'s
+  spots; `client/src/theme_preview.rs`, checked against
+  `tests/upstream/theme_preview.mjs`). A circle is a button that chooses the
+  theme for that appearance alone. The own look's card turns to "T3 Code
+  Classic" and back (`setThemeVariant`), which is no card of its own any more.
+- The palette's list of themes has the small circles; "Add theme" shows the
+  swatches of the field's theme. All of it stands still.
+- Left out: the 3 point blur of a circle (the spots are soft as they are), and
+  the fan of variants of a collection's card: themes of one package are cards
+  of their own here.
+
+Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
+has no surface style and animates no panel, so neither setting is shown, and no
+"HTML preview width": a page is drawn in the column.
+
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
