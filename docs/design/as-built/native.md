@@ -2873,8 +2873,17 @@ list, in the web app's order; `app/restore.rs`: applying it). It takes the
 device's settings and, where a server is shown, the server's settings the web
 button writes.
 
-Missing: the previews under the fonts, font smoothing (Mac). The other rows of
-the web app's page (style, motion, app icon and so on) are not of row 55.
+**Font smoothing** (`fontSmoothing`, Mac only, under Typography's Advanced) is
+on unless switched off, as in the web app: Rune then draws text without the
+Mac's own thickening.
+
+**Black chrome** (`themeBlackChrome`, the "…" of the Light tile, the command
+palette, the appearance cycle) is the light appearance with the window and the
+sidebar in the dark look on black (`Look::chrome`, `App::chrome_dark`). The web
+app's notch, the black tab cut into the pane, is in the tile's picture only.
+
+Missing: the previews under the fonts. The other rows of the web app's page
+(motion, app icon and so on) are not of row 55.
 
 ### Themes
 
@@ -2937,7 +2946,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours and black chrome (built beside this).
+merge them; code colours (built beside this).
 
 ### The themes of a server
 
