@@ -27,10 +27,10 @@ running both. "Same" means the part and its words are there.
 | 69 `TimelineUserMessageRow.tsx:556, :1115`: "Copy prompt link" under a sent message | app/src/rows.rs:393 has only "Copy message" | missing |
 | 67 `IntegrationsSettings.tsx`: browser defaults, agent access, recordings | client/src/preferences.rs:1107-1323 | same |
 | 67 browser profiles: add, rename, default, clear, remove | app/src/browser_settings_view.rs:228-505 | same |
-| 67 `BrowserImportWizard.tsx`: take cookies from a real browser | none | missing (large; reads a real browser's profile) |
+| 67 `BrowserImportWizard.tsx`: take cookies from a real browser | none | left out: the user's decision |
 | 67 `DeviceSourcesSettings.tsx`: sources, test, versions, SSH / Expo / Simlock hosts | app/src/device_settings_view.rs | same |
 | 67 `SnapShotSettings.tsx`: enable, shortcut, sound, flash | app/src/snapshot_settings_view.rs:66, :222 | same |
 | 67 "Include app text in snapshots", "Animate snapshots", "Play Whoosh / Click" | none | missing (B-snap's page) |
 | 67 `SnapShotSetupDialog.tsx`: GNOME extension and helper steps, test capture | app/src/snapshot_settings_view.rs (the Mac's alone) | missing (B-snap's page) |
 
-Same 18, differs 3, missing 6.
+Same 18, differs 3, missing 5, left out by decision 1.
