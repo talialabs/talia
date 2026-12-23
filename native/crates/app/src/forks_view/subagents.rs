@@ -345,6 +345,15 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
             .child(icon(&icons::FORK, 10.0).color(look.muted))
             .child(small(look, one.children.to_string()))
     });
+    // Its thread is in a tab beside this one.
+    let beside = (one.thread.as_deref()).filter(|id| main.subagent_is_beside(id));
+    let beside = beside.map(|_| {
+        el().size(6.0, 6.0)
+            .radius(3.0)
+            .fill(look.link)
+            .role("img")
+            .label("Open beside this thread")
+    });
     let first = row()
         .gap(8.0)
         .items_center()
@@ -355,6 +364,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
                 .min_w(0.0)
                 .truncate(),
         )
+        .children(beside)
         .children(under)
         .children((one.remote.as_ref()).map(|remote| small(look, format!("on {}", remote.label))))
         .child(el().grow(1.0))

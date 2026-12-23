@@ -176,9 +176,10 @@ fn bar(look: &Look, main: &Main, open: &Open) -> El {
     let copy = match tile.full.as_ref() {
         Some(full) => {
             let image = full.image.clone();
-            copy.on_press(move |_: &mut App, tx: &mut Tx| {
-                tx.copy_image_then(&image, |app: &mut App, copied, _: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
+            copy.on_press(move |app: &mut App, tx: &mut Tx| {
+                let server = app.shown_server().to_owned();
+                tx.copy_image_then(&image, move |app: &mut App, copied, _: &mut Tx| {
+                    if let Some(main) = app.server_mut(&server) {
                         tell_copied(main, copied);
                     }
                 });
@@ -260,19 +261,16 @@ fn ask_where(app: &mut App, tx: &mut Tx) {
     let Some((name, bytes)) = app.main().and_then(Main::saved_picture) else {
         return;
     };
-    let asked_from = app.place();
+    // It was asked for on the server the picture is of, whichever has the keyboard by then.
+    let asked = pane_view::Asked::from(app.main());
     let options = FileDialogOptions {
         title: "Save image".to_owned(),
         file_name: Some(name),
         ..FileDialogOptions::default()
     };
     tx.save_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-        // It was asked for on the server the picture is of.
-        if app.place() != asked_from {
-            return;
-        }
-        if let (Some(main), Ok(Some(path))) = (app.main_mut(), chosen) {
-            main.save_picture_to(&path, bytes);
+        if let Ok(Some(path)) = chosen {
+            asked.there(app, |main| main.save_picture_to(&path, bytes));
         }
     });
 }
