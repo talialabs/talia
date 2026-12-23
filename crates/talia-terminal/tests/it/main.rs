@@ -6,6 +6,8 @@ mod metadata;
 mod oracle;
 mod output;
 mod pty;
+#[cfg(target_os = "linux")]
+mod scope;
 mod settle;
 mod shell;
 mod subprocess;

@@ -25,7 +25,7 @@
 
 - `has_active_subprocess` and `close_on_settle` are also asked by `talia-settlement`, which types settle scripts
   through `talia-vcs` into `settle-…` terminals; closing on settle leaves those alone.
-- Upstream's `BROWSER` preview command, AppImage stripping, systemd scope and `oom_score_adj` wrapper, port discovery for dev servers.
+- Upstream's `BROWSER` preview command, AppImage stripping, `oom_score_adj` wrapper, port discovery for dev servers.
 - Time limits on the shell lookup and the process table.
 - Not compared with upstream by running it: file names, shell candidates, environment (upstream does not export them), the settle script.
 

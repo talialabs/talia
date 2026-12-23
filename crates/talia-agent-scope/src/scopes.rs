@@ -115,6 +115,13 @@ struct On {
     host: OnceLock<Arc<Scopes>>,
 }
 
+impl std::fmt::Debug for AgentScopes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let is_on = self.0.is_some();
+        f.debug_struct("AgentScopes").field("on", &is_on).finish()
+    }
+}
+
 impl AgentScopes {
     /// Turned on. `host` is asked when the first agent or the server starts.
     pub fn on(host: impl Fn() -> Host + Send + Sync + 'static) -> Self {

@@ -38,7 +38,7 @@ pub fn run(script: &str) -> anyhow::Result<Running> {
     let home = tempfile::tempdir()?;
     let (process, events) = pty::spawn(Command {
         program: &PathBuf::from("/bin/sh"),
-        args: &["-c", script],
+        args: &["-c".to_owned(), script.to_owned()],
         cwd: home.path(),
         env: &environment(home.path()),
         cols: 90,
