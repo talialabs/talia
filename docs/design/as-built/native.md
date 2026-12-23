@@ -312,7 +312,9 @@ task).
   `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
   reads words, quotes, redirections and heredocs only, so a command with `$(…)`
   or backticks outside single quotes and heredocs keeps the shell's colours
-  throughout. A PowerShell command (told only by how it starts) has no scripts
+  throughout. It does not notice a syntax error, at which the web app colours no
+  script. AsciiDoc, Imba, Marko and reStructuredText files written by a command
+  have no colours here. A PowerShell command (told only by how it starts) has no scripts
   looked for, as in the web app. The row that tells of an ended subagent has
   "Open subagent" (`events_view::woken`).
 
