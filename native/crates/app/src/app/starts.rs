@@ -1,6 +1,7 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod create;
 pub(crate) mod pull;
 
 use std::collections::HashMap;
@@ -32,6 +33,8 @@ pub struct State {
     asking: bool,
     /// The pull requests a thread can start from.
     pub pulls: pull::Pulls,
+    /// A new project, or a repository looked up to clone it.
+    pub making: create::Making,
 }
 
 pub struct List {

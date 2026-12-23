@@ -299,18 +299,28 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   not switched off for a session without the right to write: the server's refusal
   is shown. A worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
-- Not built, each with its web file under `apps/web/src/`: a new project
-  (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
-  found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
-  `sourceControl.cloneRepository`; the clone's banner exists); the
-  repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
+- "Add project…" under the list of projects, and in the dialog that adds one: a new
+  project from a name (`projects.createNew`, with a private repository on a code
+  host if switched on), and a repository of a code host looked up
+  (`sourceControl.lookupRepository`) and then cloned through the dialog's
+  destination step (`projectClone.start`, as the web app does). The two forms hold
+  no word of where they were opened from (`Main::open_new_project`,
+  `Main::open_lookup`). `client/src/starts/projects.rs` (checked against the web
+  app's code by `tests/upstream/new_project.mjs`), `app/src/app/starts/create.rs`,
+  `starts_view/create.rs`. Not as the web app has it: its ghq folder layout for a
+  looked-up repository is not read, the Git URL step does not take a pasted page
+  address or `owner/repo`, and after a publish nothing suggests giving the host's
+  app access.
+- Not built, each with its web file under `apps/web/src/`: the repositories of a
+  project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
 - Not built and needing a reviewer of its own, because it decides which commands
   run on the machine: approving a project's worktree commands
   (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
-  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). What a launch
-  from this app does meanwhile in a project with unapproved commands has not been
-  tried.
+  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). Read from the
+  server's code and not tried: a start into a new worktree of a project whose
+  command is not approved is refused, and the refusal says to approve it in the
+  web or desktop app.
 - The settings page "Projects" (row 73, area `project_setup`) is not begun: its
   files are empty and `NOT_BUILT` hides it.
 - For tests: the folder of `Home::new()` is not a git repository until the test
