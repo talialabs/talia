@@ -117,7 +117,10 @@ mod tests {
         let changed = ["C".to_owned(), "a".to_owned(), "b".to_owned()];
         let found = changed_files(stats.clone(), &changed, &HashMap::new(), true);
         assert_eq!(listed(&found), [("a", 3, 0), ("b", 5, 3), ("C", 0, 0)]);
-        assert_eq!((found.insertions, found.deletions, found.stale), (8, 3, true));
+        assert_eq!(
+            (found.insertions, found.deletions, found.stale),
+            (8, 3, true)
+        );
         let found = changed_files(stats, &changed, &HashMap::new(), false);
         assert_eq!(found.files.len(), 4);
         assert!(!found.stale);

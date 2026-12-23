@@ -70,7 +70,8 @@ fn given(environment: &str, key: &str) -> Option<String> {
         line.map(str::to_owned)
     };
     let count: usize = value("GIT_CONFIG_COUNT")?.parse().ok()?;
-    let at = (0..count).rfind(|at| value(&format!("GIT_CONFIG_KEY_{at}")).as_deref() == Some(key))?;
+    let at =
+        (0..count).rfind(|at| value(&format!("GIT_CONFIG_KEY_{at}")).as_deref() == Some(key))?;
     value(&format!("GIT_CONFIG_VALUE_{at}"))
 }
 
@@ -97,7 +98,10 @@ async fn the_background_fetch_is_given_no_hook_of_either_kind() {
         .unwrap();
 
     let arguments = std::fs::read_to_string(arguments).unwrap();
-    assert!(arguments.contains("-c core.hooksPath=/dev/null "), "{arguments}");
+    assert!(
+        arguments.contains("-c core.hooksPath=/dev/null "),
+        "{arguments}"
+    );
     let seen = std::fs::read_to_string(seen).unwrap();
     for hook in ["loud", "far"] {
         let key = format!("hook.{hook}.enabled");
