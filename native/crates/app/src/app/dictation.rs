@@ -39,6 +39,7 @@ mod words;
 
 use comment::{Note, Then};
 pub use engines::{Browser, ModelTest, TryPhase};
+pub use field::Press;
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
 pub use words::{Book, SHARED as SHARED_WORDS};
