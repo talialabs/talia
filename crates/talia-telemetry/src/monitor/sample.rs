@@ -394,16 +394,25 @@ mod tests {
             .spawn()
             .expect("a child");
         let root = std::process::id();
-        let ours = ProcSampler::default().read(root).expect("a reading");
-        let theirs = SystemSampler::default().read(root).expect("a reading");
+        let find = |reading: Reading| {
+            let mut found = reading.processes.into_iter();
+            found
+                .find(|one| one.pid == child.id())
+                .expect("the child is listed")
+        };
+        // Read a moment apart: a child that is still starting takes more memory in between.
+        let (mut ours, mut theirs);
+        let mut tries = 0;
+        loop {
+            ours = find(ProcSampler::default().read(root).expect("a reading"));
+            theirs = find(SystemSampler::default().read(root).expect("a reading"));
+            tries += 1;
+            if tries == 200 || ours.resident_bytes == theirs.resident_bytes {
+                break;
+            }
+        }
         child.kill().expect("the child ends");
         child.wait().expect("the child is gone");
-        let find = |reading: &Reading| {
-            let found = reading.processes.iter().find(|one| one.pid == child.id());
-            found.expect("the child is listed").clone()
-        };
-        let (mut ours, theirs) = (find(&ours), find(&theirs));
-        // Read a moment apart.
         assert!(ours.run_time_ms.abs_diff(theirs.run_time_ms) <= 1_000);
         ours.run_time_ms = theirs.run_time_ms;
         ours.status.clone_from(&theirs.status);
