@@ -1,0 +1,30 @@
+[package]
+name = "talia-secrets"
+version = "0.0.0"
+description = "Secrets that settings name in a password manager, read with its command line"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+tempfile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }

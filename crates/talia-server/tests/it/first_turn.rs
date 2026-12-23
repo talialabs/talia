@@ -35,6 +35,7 @@ mod resumes;
 mod scheduled;
 mod scratch;
 mod search;
+mod secrets;
 mod settlement;
 mod several;
 mod thread_groups;

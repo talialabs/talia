@@ -535,12 +535,35 @@ function legacyImpls(rust, rule) {
 
 const elementAt = (items, path) => path.reduce((schema, key) => resolve(schema).properties[key], items);
 
+// Types that hold a secret once it is read, and the fields that may: a Debug of
+// them does not show those.
+const SILENT = {
+  ProviderInstanceConfig: ["config"],
+  ProviderInstanceEnvironmentVariable: ["value"],
+};
+
+/** `Debug` written out, without the fields of `SILENT`. */
+function silentDebug(rust, fields) {
+  const shown = fields.filter((field) => !SILENT[rust].includes(field.ident));
+  return [
+    `impl std::fmt::Debug for ${rust} {`,
+    "    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {",
+    `        f.debug_struct(${rustString(rust)})`,
+    ...shown.map((field) => `            .field(${rustString(field.ident)}, &self.${field.ident})`),
+    "            .finish_non_exhaustive()",
+    "    }",
+    "}",
+  ];
+}
+
 function emitStruct(name, def) {
   const rust = rustName(name);
   const rule = LEGACY[name];
-  const derive = rule === undefined ? DERIVE : `${DERIVE}\n#[serde(remote = "Self")]`;
+  const derived = SILENT[rust] === undefined ? DERIVE : DERIVE.replace("Debug, ", "");
+  const derive = rule === undefined ? derived : `${derived}\n#[serde(remote = "Self")]`;
   const lines = [typeDoc(name, def), derive, `pub struct ${rust} {`];
-  for (const field of structFields(name, def)) {
+  const fields = structFields(name, def);
+  for (const field of fields) {
     for (const note of field.notes) lines.push(`    ${docLine(note)}`);
     if (field.attributes.length > 0) lines.push(`    #[serde(${field.attributes.join(", ")})]`);
     lines.push(`    pub ${field.ident}: ${field.type},`);
@@ -551,6 +574,7 @@ function emitStruct(name, def) {
     lines.push(`    pub additional: IndexMap<${mapKeyType(def)}, ${typeOf(def.additionalProperties, `${name}{}`)}>,`);
   }
   lines.push("}");
+  if (SILENT[rust] !== undefined) lines.push(...silentDebug(rust, fields));
   if (rule !== undefined) lines.push(...legacyImpls(rust, rule));
   emit(def["x-talia-source"], lines.join("\n"));
 }

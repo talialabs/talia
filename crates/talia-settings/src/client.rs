@@ -33,9 +33,6 @@ impl SettingsClient {
     }
 }
 
-/// The secret provider kinds this server knows the config of.
-const SECRET_PROVIDER_KINDS: [&str; 1] = ["one_password"];
-
 /// The settings as `client` may see them.
 pub(crate) fn redact(mut settings: Value, client: SettingsClient) -> Value {
     map_secrets(&mut settings, &mut |slot| {
@@ -74,7 +71,8 @@ pub(crate) fn redact(mut settings: Value, client: SettingsClient) -> Value {
         .into_iter()
         .flat_map(Object::values_mut)
     {
-        if str_at(entry, "kind").is_none_or(|kind| !SECRET_PROVIDER_KINDS.contains(&kind)) {
+        let kind = str_at(entry, "kind").unwrap_or_default();
+        if talia_secrets::definition::is_config(kind, &Value::Null).is_none() {
             crate::value::remove(entry, "config");
         }
     }

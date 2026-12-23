@@ -18,7 +18,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 ## What is missing
 
 - Upstream drops SSH `deviceHosts` that lead to this machine (`ssh -G`) when they are saved; talia stores the patch as sent.
-- Left out on purpose: managed policy and secret providers. Writing a secret provider is refused.
+- Left out on purpose: managed policy.
 
 ## Proof
 

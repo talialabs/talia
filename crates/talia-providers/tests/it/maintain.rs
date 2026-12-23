@@ -174,6 +174,7 @@ fn installed(clock: &ManualClock, rating: &'static str) -> (Machine, Arc<Provide
             let at = Arc::clone(&at);
             move || Arc::clone(&at) as Arc<dyn Clock>
         },
+        Want::absent(),
     );
     providers.look_for_releases(Arc::new(Maintenance::new(Arc::new(NoNetwork), at)));
     (machine, providers)

@@ -1,0 +1,203 @@
+{
+  "cases": [
+    {
+      "name": "one reference is read once and held until it is invalidated",
+      "providers": { "personal": { "kind": "one_password", "label": " Home ", "config": { "account": "my.1password.com" } } },
+      "secrets": { "op://Private/OpenAI/credential": "sk-not-real" },
+      "steps": [
+        { "read": [["personal", "op://Private/OpenAI/credential"]] },
+        { "read": [["personal", "op://Private/OpenAI/credential"]] },
+        { "invalidate": [["personal", "op://Private/OpenAI/credential"]] },
+        { "read": [["personal", "op://Private/OpenAI/credential"]] },
+        { "invalidate": null },
+        { "read": [["personal", "op://Private/OpenAI/credential"]] }
+      ]
+    },
+    {
+      "name": "a batch keeps whitespace, newlines and repeats",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "my" } } },
+      "secrets": {
+        "op://Private/OpenAI/credential": "sk-a",
+        "op://Private/Anthropic/key": " sk-b\n",
+        "op://Private/Two Words/a.b_c-d/field?attribute=otp": "123456"
+      },
+      "steps": [
+        { "read": [
+          ["personal", "op://Private/OpenAI/credential"],
+          ["personal", "op://Private/Anthropic/key"],
+          ["personal", "op://Private/OpenAI/credential"],
+          ["personal", "op://Private/Two Words/a.b_c-d/field?attribute=otp"]
+        ] },
+        { "read": [["personal", "op://Private/Anthropic/key"]] }
+      ]
+    },
+    {
+      "name": "a batch that fails is read one by one",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "my" } } },
+      "secrets": { "op://Private/OpenAI/credential": "sk-a" },
+      "steps": [
+        { "read": [["personal", "op://Private/OpenAI/credential"], ["personal", "op://Private/Gone/key"]] },
+        { "read": [["personal", "op://Private/Gone/key"]] }
+      ]
+    },
+    {
+      "name": "an empty or blank value is no value",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "my" } } },
+      "secrets": { "op://v/empty/f": "", "op://v/blank/f": " \n\t" },
+      "steps": [
+        { "read": [["personal", "op://v/empty/f"]] },
+        { "read": [["personal", "op://v/blank/f"], ["personal", "op://v/empty/f"]] },
+        { "invalidate": null },
+        { "read": [["personal", "op://v/blank/f"], ["personal", "op://v/empty/f"]] }
+      ]
+    },
+    {
+      "name": "a failed read is held too",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "my" } } },
+      "secrets": { "op://v/i/f": "sk-a", "op://v/i/g": "sk-b" },
+      "steps": [
+        { "locked": true },
+        { "read": [["personal", "op://v/i/f"], ["personal", "op://v/i/g"]] },
+        { "locked": false },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "invalidate": [["personal", "op://v/i/f"]] },
+        { "read": [["personal", "op://v/i/f"], ["personal", "op://v/i/g"]] }
+      ]
+    },
+    {
+      "name": "a fresh read asks again and a refusal leaves what is held",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "my" } } },
+      "secrets": { "op://v/i/f": "first" },
+      "steps": [
+        { "read": [["personal", "op://v/i/f"]] },
+        { "locked": true },
+        { "fresh": [["personal", "op://v/i/f"]] },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "locked": false },
+        { "secrets": { "op://v/i/f": "second" } },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "fresh": [["personal", "op://v/i/f"]] },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "secrets": { "op://v/i/f": "  " } },
+        { "fresh": [["personal", "op://v/i/f"]] },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "fresh": [["personal", "op://v/i/new"]] },
+        { "read": [["personal", "op://v/i/new"]] }
+      ]
+    },
+    {
+      "name": "what cannot be read is not asked for, and not held",
+      "providers": {
+        "vault": { "kind": "openbao", "label": "Vault" },
+        "broken": { "kind": "one_password", "label": "Broken", "config": {} },
+        "dash": { "kind": "one_password", "label": "Dash", "config": { "account": "-evil" } },
+        "personal": { "kind": "one_password", "label": "Home", "config": { "account": "my" } }
+      },
+      "secrets": { "op://v/i/f": "sk-a" },
+      "steps": [
+        { "read": [
+          ["missing", "op://v/i/f"],
+          ["vault", "op://v/i/f"],
+          ["broken", "op://v/i/f"],
+          ["dash", "op://v/i/f"],
+          ["personal", "openai"],
+          ["personal", "op://v/i/f }}{{ op://v/x/y"],
+          ["personal", "--account=other"]
+        ] },
+        { "read": [["vault", "op://v/i/f"], ["personal", "op://v/i/f"]] },
+        { "providers": { "vault": { "kind": "one_password", "label": "Vault", "config": { "account": "other" } } } },
+        { "read": [["vault", "op://v/i/f"]] }
+      ]
+    },
+    {
+      "name": "a changed account is read again",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "a" } } },
+      "secrets": { "op://v/i/f": "sk-a" },
+      "steps": [
+        { "read": [["personal", "op://v/i/f"]] },
+        { "providers": { "personal": { "kind": "one_password", "label": "Renamed", "config": { "account": "a", "extra": 1 } } } },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "b" } } } },
+        { "read": [["personal", "op://v/i/f"]] }
+      ]
+    },
+    {
+      "name": "each provider is asked on its own",
+      "providers": {
+        "personal": { "kind": "one_password", "label": "Home", "config": { "account": "a" } },
+        "work": { "kind": "one_password", "label": "Work", "config": { "account": "b" } }
+      },
+      "secrets": { "op://v/i/f": "sk-a", "op://v/i/g": "sk-b" },
+      "steps": [
+        { "read": [["work", "op://v/i/f"], ["personal", "op://v/i/f"], ["work", "op://v/i/g"], ["personal", "op://v/i/f"]] }
+      ]
+    },
+    {
+      "name": "labels",
+      "providers": {
+        "named": { "kind": "one_password", "label": "  Work vault ", "config": { "account": "a" } },
+        "blank": { "kind": "one_password", "label": "   ", "config": { "account": "a" } }
+      },
+      "secrets": {},
+      "steps": [{ "label": "named" }, { "label": "blank" }, { "label": "gone" }, { "label": "constructor" }]
+    },
+    {
+      "name": "no op on the PATH",
+      "providers": { "personal": { "kind": "one_password", "label": "Home", "config": { "account": "a" } } },
+      "secrets": { "op://v/i/f": "sk-a" },
+      "steps": [
+        { "path": "none" },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "read": [["personal", "op://v/i/f"], ["personal", "op://v/i/g"]] },
+        { "path": "fake" },
+        { "read": [["personal", "op://v/i/f"]] },
+        { "fresh": [["personal", "op://v/i/f"]] }
+      ]
+    }
+  ],
+  "references": [
+    "op://vault/item/field",
+    "op://vault/item/section/field",
+    "op://v/i/f",
+    "op://Private/Two Words/a.b_c-d",
+    "op://v/i/f?attribute=otp",
+    "op://v/i/f?ssh-format=openssh",
+    "op://v/i/f?attribute=",
+    "op://v/i/f?Attribute=otp",
+    "op://v/i/f?a=b&c=d",
+    "op://v/i",
+    "op://v/i/s/f/g",
+    "op://v//f",
+    "op://v/ i/f",
+    "op://v/i /f",
+    "op://v/i/f ",
+    "op://v/i/f\n",
+    "op://v/i/{{ f }}",
+    "op://v/i/f\tg",
+    "op://v/i/é",
+    "OP://v/i/f",
+    "op:/v/i/f",
+    " op://v/i/f",
+    "openai",
+    "",
+    { "repeat": "a", "times": 1015 },
+    { "repeat": "a", "times": 1016 }
+  ],
+  "configs": [
+    { "account": "my.1password.com" },
+    { "account": "A1_b-c.d", "more": true },
+    { "account": "a" },
+    { "account": "" },
+    { "account": "-a" },
+    { "account": ".a" },
+    { "account": "a b" },
+    { "account": "a@b.com" },
+    { "account": "é" },
+    { "account": "a\n" },
+    { "account": 1 },
+    {},
+    { "repeat": "a", "times": 253 },
+    { "repeat": "a", "times": 254 }
+  ],
+ "flags": [null, "", "secret_providers", " secret_providers , typo_flag ", "secret_providers=1", "secret_providers=yes", "secret_providers=on", "secret_providers=y", "secret_providers=TRUE", "secret_providers=", "secret_providers=0", "secret_providers=0,github_app_client_id=Iv23=x", "secret_providers,secret_providers=false", "github_app_client_id=Iv23,secret_providers=maybe", "secret_providers,home_widgets=maybe", "secret_providers,home_widgets=", "secret_providers,other=maybe", "Secret_Providers", "=true,secret_providers", "secret_providers = true "]
+}

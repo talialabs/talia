@@ -7,6 +7,7 @@ use hyper::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_contracts::ServerSettings;
+use talia_kernel::{SecretReader, require_secret};
 use url::Url;
 
 use crate::env::HostEnv;
@@ -40,24 +41,16 @@ fn saved_host(list: impl serde::Serialize, id: Option<&str>) -> Option<Value> {
     Some(found.clone())
 }
 
-/// The secret a credential setting holds. One that names a secret provider is
-/// refused rather than passed over, so that no other account is used in its
-/// place: talia reads no secret providers yet.
-pub(crate) fn required(settings: &ServerSettings, value: &Value) -> Result<String, String> {
-    if let Some(text) = value.as_str() {
-        return Ok(text.to_owned());
-    }
-    let provider = value["provider"].as_str().unwrap_or_default();
-    let providers = serde_json::to_value(&settings.secret_providers).unwrap_or(Value::Null);
-    let label = providers[provider]["label"]
-        .as_str()
-        .map(str::trim)
-        .filter(|label| !label.is_empty())
-        .unwrap_or(provider);
-    Err(format!(
-        "Could not read the credential from the secret provider \"{label}\". Unlock or fix it in \
-         Settings, then try again."
-    ))
+/// The secret a credential setting holds, or the one it names. One that cannot
+/// be read is refused rather than passed over, so that no other account is used
+/// in its place (`requireSettingsSecret`).
+pub(crate) async fn required(
+    secrets: Option<&dyn SecretReader>,
+    value: &Value,
+) -> Result<String, String> {
+    let secret = require_secret(secrets, value).await;
+    let secret = secret.map_err(|unread| unread.to_string())?;
+    Ok(secret.reveal().to_owned())
 }
 
 /// Whether a setting holds or names anything.
@@ -70,6 +63,7 @@ pub(crate) async fn eas_account(
     http: &Http,
     api_url: &str,
     settings: &ServerSettings,
+    secrets: Option<&dyn SecretReader>,
     input: EasAccountInput,
 ) -> Result<Value, String> {
     let saved = saved_host(&settings.eas_device_hosts, input.host_id.as_deref())
@@ -79,7 +73,7 @@ pub(crate) async fn eas_account(
         .or(saved)
         .filter(|token| !token.is_null());
     let token = match &token {
-        Some(token) => required(settings, token)?,
+        Some(token) => required(secrets, token).await?,
         None => String::new(),
     };
     let credential = expo::resolve(&token, env).map_err(|none| none.message)?;
@@ -191,9 +185,9 @@ impl TokenSource {
 
 /// The saved token, else this machine's; each only for the gateway it belongs
 /// to, so that an address being typed is sent neither.
-pub(crate) fn token_for(
+pub(crate) async fn token_for(
     env: &HostEnv,
-    settings: &ServerSettings,
+    secrets: Option<&dyn SecretReader>,
     gateway: &str,
     saved: Option<&Value>,
 ) -> Result<Option<(String, TokenSource)>, String> {
@@ -201,7 +195,7 @@ pub(crate) fn token_for(
         && set(&host["agentToken"])
         && same_origin(host["gatewayUrl"].as_str().unwrap_or_default(), gateway)
     {
-        let token = required(settings, &host["agentToken"])?;
+        let token = required(secrets, &host["agentToken"]).await?;
         return Ok(Some((token, TokenSource::Settings)));
     }
     Ok(machine_token(env)
@@ -219,6 +213,7 @@ pub(crate) async fn simlock_identity(
     env: &HostEnv,
     http: &Http,
     settings: &ServerSettings,
+    secrets: Option<&dyn SecretReader>,
     input: SimlockIdentityInput,
 ) -> Result<Value, String> {
     let gateway = input
@@ -230,8 +225,8 @@ pub(crate) async fn simlock_identity(
         .ok_or("This machine's agent-device does not point at a Simlock gateway.")?;
     let saved = saved_host(&settings.simlock_device_hosts, input.host_id.as_deref());
     let found = match input.agent_token.filter(set) {
-        Some(entered) => Some((required(settings, &entered)?, TokenSource::Entered)),
-        None => token_for(env, settings, &gateway, saved.as_ref())?,
+        Some(entered) => Some((required(secrets, &entered).await?, TokenSource::Entered)),
+        None => token_for(env, secrets, &gateway, saved.as_ref()).await?,
     };
     let Some((token, source)) = found else {
         return Err(match saved {
@@ -281,11 +276,10 @@ mod tests {
     use crate::env::{HostEnv, Os};
 
     /// Which token goes where, as upstream decides it.
-    #[test]
-    fn a_token_is_chosen_as_upstream_chooses_it() -> anyhow::Result<()> {
+    #[tokio::test]
+    async fn a_token_is_chosen_as_upstream_chooses_it() -> anyhow::Result<()> {
         let expected: Value =
             serde_json::from_str(include_str!("../tests/expected/accounts.json"))?;
-        let settings = serde_json::from_value(json!({}))?;
         for case in expected["tokens"].as_array().context("no cases")? {
             let variables = &expected["environments"][case["env"].as_u64().unwrap_or(0) as usize];
             let env = HostEnv {
@@ -302,7 +296,8 @@ mod tests {
                 .map(|(gateway, token)| json!({ "gatewayUrl": gateway, "agentToken": token }));
             assert_eq!(machine.unwrap_or(Value::Null), case["machine"], "{case}");
             let url = case["url"].as_str().context("no url")?;
-            let found = token_for(&env, &settings, url, case.get("saved"))
+            let found = token_for(&env, None, url, case.get("saved"))
+                .await
                 .map_err(anyhow::Error::msg)?
                 .map(|(token, source)| json!({ "agentToken": token, "source": source.wire() }));
             assert_eq!(found.unwrap_or(Value::Null), case["found"], "{case}");

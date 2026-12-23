@@ -247,6 +247,7 @@ impl World {
             sessions: Arc::clone(&released) as _,
             catalogs: Arc::default(),
             acp: None,
+            secrets: None,
             snapshots: Some(Arc::clone(&read_again) as _),
             chatgpt: ChatGpt {
                 is_used,
@@ -757,6 +758,33 @@ async fn a_typed_sign_out_goes_on_when_its_turn_is_stopped() {
     let started = world.call("start", json!({"instanceId": "google"})).await;
     assert!(started.is_ok(), "{started:?}");
     world.sign_ins.close().await;
+}
+
+#[tokio::test]
+async fn a_home_kept_in_a_secret_provider_is_not_signed_in_to() {
+    let world = World::new(Vec::new());
+    let named = |name: &str| {
+        json!([{"name": name, "value": "", "sensitive": true,
+                "secret": {"provider": "vault", "reference": "key"}}])
+    };
+    world.configure(&json!({
+        "claudeAgent": {
+            "driver": "claudeAgent", "config": {"binaryPath": world.claude()},
+            "environment": named("CLAUDE_CONFIG_DIR"),
+        },
+        "codex": {"driver": "codex", "environment": named("CODEX_HOME")},
+    }));
+    for (instance, variable) in [
+        ("claudeAgent", "CLAUDE_CONFIG_DIR"),
+        ("codex", "CODEX_HOME"),
+    ] {
+        for name in ["start", "logout"] {
+            let answer = world.call(name, json!({"instanceId": instance})).await;
+            let told = format!("{:?}", answer.expect_err("refused"));
+            let why = format!("{variable} is kept in a secret provider");
+            assert!(told.contains(&why), "{told}");
+        }
+    }
 }
 
 #[tokio::test]

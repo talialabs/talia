@@ -245,6 +245,15 @@ export const cases = [
       patch({ secretProviders: { vault: null } }),
     ],
   ),
+  edited("update-secret-providers", {}, [
+    patch({ secretProviders: { vault: { kind: "one_password", label: " Vault ", config: { account: "example.1password.com" } } } }),
+    patch({ secretProviders: { bare: { kind: "one_password", label: "Bare", config: {} } } }),
+    patch({ secretProviders: { dash: { kind: "one_password", label: "Dash", config: { account: "--vault" } } } }),
+    patch({ secretProviders: { odd: { kind: "one_password", label: "Odd", config: { account: 7 } } } }),
+    patch({ secretProviders: { vault: { kind: "one_password", label: "Renamed", config: { account: "example.1password.com" } } } }),
+    patch({ providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "K", value: "", sensitive: true, secret: { provider: "vault", reference: "op://a/b/c" } }] } } }),
+    patch({ secretProviders: { vault: null, bare: null } }),
+  ]),
   edited("update-unknown-secret-provider", {}, [
     patch({ secretProviders: { x: { kind: "from-a-newer-version", label: "Later", config: {} } } }),
     patch({ secretProviders: { x: null } }),

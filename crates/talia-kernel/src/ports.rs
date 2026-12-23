@@ -15,7 +15,7 @@ pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
     OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
-    RepositoryIdentity,
+    RepositoryIdentity, SecretReference,
 };
 use talia_model::*;
 use talia_provider::{
@@ -457,6 +457,10 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// A person had this secret read once more and it could be
+    /// (`applySecretAndRefresh`): the instances that read it take the new value
+    /// and are checked.
+    async fn secret_checked(&self, _reference: &SecretReference, _value: &Secret) {}
     /// Reads the usage limits of one instance again (`refreshUsage`).
     async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
@@ -1441,6 +1445,10 @@ pub trait Sessions: Send + Sync {
     }
     /// Releases the sessions of these instances that no turn runs on.
     async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Looks again at what each agent was started with and deals with those
+    /// whose instance has other settings by now. A change of the settings does
+    /// this by itself; a rotated secret is none, so whoever reads it says so.
+    async fn release_reconfigured(&self) {}
     /// Whether a turn runs on an agent of one of these instances.
     async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false
@@ -2079,7 +2087,7 @@ pub struct FolderCatalog {
 
 /// One question to a model outside of any thread, answered in the form of
 /// `schema`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
@@ -2093,6 +2101,19 @@ pub struct TextQuestion {
     pub schema: &'static str,
     /// Run in a folder kept for titles instead of `cwd`.
     pub for_title: bool,
+}
+
+/// Without the entry, which holds the secrets it names once they are read.
+impl std::fmt::Debug for TextQuestion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextQuestion")
+            .field("selection", &self.selection)
+            .field("project", &self.project)
+            .field("cwd", &self.cwd)
+            .field("schema", &self.schema)
+            .field("for_title", &self.for_title)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `TextGenerationOperations.Runner`. Dropping the future stops the model.

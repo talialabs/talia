@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt as _};
 use serde_json::Value;
-use talia_contracts::{EasDeviceHostConfig, ServerSettings};
+use talia_contracts::EasDeviceHostConfig;
+use talia_kernel::SecretReader;
 use talia_prims::{Clock, UuidSource, timeout};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -59,8 +60,8 @@ pub(crate) struct EasContext {
     pub(crate) api_url: String,
     pub(crate) uuids: Arc<dyn UuidSource>,
     pub(crate) clock: Arc<dyn Clock>,
-    /// The settings as they are now.
-    pub(crate) settings: Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>,
+    /// For a token the settings keep in a secret provider.
+    pub(crate) secrets: Option<Arc<dyn SecretReader>>,
 }
 
 /// What differs between the two platforms: each session's preview host serves
@@ -218,10 +219,10 @@ impl Sessions {
     /// The credential the settings name. Every session bills the account behind
     /// it, so a named secret that cannot be read is refused rather than another
     /// login used in its place.
-    pub(super) fn credential(&self) -> Result<Arc<Credential>, DeviceError> {
-        let settings = (self.context.settings)();
+    pub(super) async fn credential(&self) -> Result<Arc<Credential>, DeviceError> {
         let saved = serde_json::to_value(&self.config.access_token).unwrap_or(Value::Null);
-        let token = required(&settings, &saved).map_err(|reason| {
+        let secrets = self.context.secrets.as_deref();
+        let token = required(secrets, &saved).await.map_err(|reason| {
             let cause = defect("SettingsSecretUnresolvedError", &reason);
             self.because(reason, cause)
         })?;
@@ -236,11 +237,14 @@ impl Sessions {
 
     /// Stopping a billed session must not depend on the secret still being
     /// readable; starting one must.
-    pub(super) fn credential_to_stop(&self) -> Result<Arc<Credential>, DeviceError> {
-        self.credential().or_else(|error| {
-            let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-            last.clone().ok_or(error)
-        })
+    pub(super) async fn credential_to_stop(&self) -> Result<Arc<Credential>, DeviceError> {
+        match self.credential().await {
+            Ok(credential) => Ok(credential),
+            Err(error) => {
+                let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+                last.clone().ok_or(error)
+            }
+        }
     }
 
     /// The session a device id names.
@@ -496,7 +500,7 @@ impl Sessions {
         if stale.is_empty() && idle {
             return;
         }
-        let Ok(credential) = self.credential_to_stop() else {
+        let Ok(credential) = self.credential_to_stop().await else {
             // Without one no sweep can look; a record Expo would have listed by
             // now still stops counting, so the limit is not held for ever.
             let now = now as f64;
@@ -614,7 +618,7 @@ impl Sessions {
         let name = format!("T3 Code · {} · {suffix}", self.label);
         // The credential comes first: without one, the answer is how to sign in,
         // not that the limit is reached.
-        let credential = self.credential()?;
+        let credential = self.credential().await?;
         let _slot = self.reserve(&name)?;
         let app_id = match &self.config.app_id {
             Some(Some(id)) => Some(id.to_string()),
@@ -853,7 +857,7 @@ impl Sessions {
         let (this, cancel) = (self.clone(), cancel.clone());
         tracker.spawn(async move {
             let swept = async {
-                if let Ok(credential) = this.credential() {
+                if let Ok(credential) = this.credential().await {
                     this.reap_leftovers(&credential).await;
                 }
             };
@@ -886,7 +890,7 @@ impl Sessions {
     /// leaves first.
     pub(super) async fn stop_all(&self) {
         let given_up = self.give_up_starts();
-        let credential = self.credential_to_stop().ok();
+        let credential = self.credential_to_stop().await.ok();
         // The running sessions are asked at once: a create that hangs must not
         // use up the time a server that stops has for them.
         let stops = async {

@@ -64,7 +64,9 @@ async fn voices(speech: &Speech, provider: Provider) -> Result<Arc<Vec<Value>>, 
         Provider::Openrouter => None,
         _ => {
             let settings = speech.settings.get().current();
-            Some(cloud::resolve_key(cloud::credential(&settings, provider))?)
+            let source = cloud::credential(&settings, provider);
+            let secrets = speech.secrets.get().map(Arc::as_ref);
+            Some(cloud::resolve_key(source, secrets).await?)
         }
     };
     let clock = Arc::clone(&speech.env.get().clock);

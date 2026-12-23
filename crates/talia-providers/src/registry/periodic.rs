@@ -15,7 +15,7 @@ use talia_contracts::{
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-use super::{Answers, Providers, Slot, lock};
+use super::{Providers, Slot, lock};
 
 /// `FAILED_CHECK_RECHECK_DELAY`.
 const RECHECK: Duration = Duration::from_secs(30);
@@ -123,7 +123,7 @@ impl Providers {
 
     async fn on_interval(&self, slot: &Arc<Slot>) {
         let listed = self.slots().iter().any(|kept| Arc::ptr_eq(kept, slot));
-        let Answers::Status(status) = &slot.answers else {
+        let Some(status) = slot.status() else {
             return;
         };
         let shown = lock(&slot.snapshot).clone();

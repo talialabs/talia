@@ -222,6 +222,7 @@ impl Rig {
                 let settings = settings.clone();
                 move || settings.clone()
             }),
+            secrets: None,
             renew_every,
             clock,
         };

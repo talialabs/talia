@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use hyper::Method;
 use serde_json::{Value, json};
 use talia_contracts::{ServerSettings, SimlockDeviceHostConfig};
+use talia_kernel::SecretReader;
 use talia_prims::{Clock, UuidSource};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -55,6 +56,8 @@ pub(crate) struct SimlockContext {
     pub(crate) clock: Arc<dyn Clock>,
     /// The settings as they are now.
     pub(crate) settings: Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>,
+    /// For a token the settings keep in a secret provider.
+    pub(crate) secrets: Option<Arc<dyn SecretReader>>,
     pub(crate) renew_every: Duration,
 }
 
@@ -223,7 +226,8 @@ impl Inner {
 
     /// The token for this host's gateway as settings have it now. A saved one
     /// that belongs to a gateway which replaced this host's is not sent here.
-    fn token(&self) -> Result<String, DeviceError> {
+    /// Read on each use, so that a rotated secret applies to the same host.
+    async fn token(&self) -> Result<String, DeviceError> {
         let settings = (self.context.settings)();
         let saved = serde_json::to_value(&settings.simlock_device_hosts)
             .ok()
@@ -232,7 +236,8 @@ impl Inner {
                 hosts.find(|host| host["id"] == self.id.as_str()).cloned()
             });
         let url = self.config.gateway_url.to_string();
-        match token_for(&self.context.env, &settings, &url, saved.as_ref()) {
+        let (env, secrets) = (&self.context.env, self.context.secrets.as_deref());
+        match token_for(env, secrets, &url, saved.as_ref()).await {
             Err(reason) => Err(self.unavailable(reason)),
             Ok(Some((token, _))) => Ok(token),
             Ok(None) => Err(self.unavailable(format!(
@@ -329,7 +334,7 @@ impl Inner {
         {
             return Ok(devices.clone());
         }
-        let token = self.token()?;
+        let token = self.token().await?;
         let url = format!("{}/v1/catalog", self.gateway);
         let refused = |failure: GatewayFailure| {
             self.unavailable(failure.describe(&self.gateway, &self.label))
@@ -526,7 +531,7 @@ impl Inner {
             .join(&self.id)
             .join(&suffix);
         let config = dir.join("agent-device.json");
-        let token = self.token()?;
+        let token = self.token().await?;
         write_config(
             &self.context.state_dir,
             &config,

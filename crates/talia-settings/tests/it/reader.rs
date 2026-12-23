@@ -13,7 +13,7 @@ use talia_app::{
 };
 use talia_contracts::ProjectId;
 use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
-use talia_settings::{SecretFiles, Settings, SettingsService};
+use talia_settings::{SecretFiles, Settings, SettingsClient, SettingsService};
 use talia_store::{Options, StateDir, Store};
 use tokio_util::sync::CancellationToken;
 
@@ -288,6 +288,34 @@ async fn a_lasting_yes_to_a_tool_is_kept_for_its_project() {
     assert_eq!(settings["codexMcpToolApprovals"], json!([kept]));
     let file = fs::read_to_string(state.path().join("settings.json")).unwrap();
     assert!(file.contains("t3_thread_list"), "{file}");
+}
+
+/// The server hands `update` the payload decoded, where a variable that names a
+/// secret holds the reference as its value.
+#[tokio::test]
+async fn a_decoded_update_saves_the_secret_a_variable_names() {
+    let state = tempfile::tempdir().unwrap();
+    let service = Arc::new(SettingsService::new(state.path()));
+    let reference = json!({ "provider": "vault", "reference": "op://a/b/c" });
+    let variable = json!({ "name": "K", "value": reference, "sensitive": true });
+    let payload = json!({
+        "patch": {},
+        "providerInstanceMutation": {
+            "operation": "upsert",
+            "instanceId": "claudeAgent",
+            "instance": { "driver": "claudeAgent", "environment": [variable] },
+        },
+    });
+    let client = SettingsClient {
+        secret_references: true,
+        http_usage_limit_sources: true,
+    };
+    let answer = service.update(&payload, client).await.unwrap();
+    let saved = &answer["providerInstances"]["claudeAgent"]["environment"][0];
+    assert_eq!(saved["secret"], reference);
+    let settings = serde_json::to_value(&*service.settings()).unwrap();
+    let held = &settings["providerInstances"]["claudeAgent"]["environment"][0];
+    assert_eq!(held["secret"], reference);
 }
 
 #[tokio::test]

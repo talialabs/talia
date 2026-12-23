@@ -20,7 +20,7 @@ use serde_json::json;
 use talia_app::{ClientSession, Environment, Need, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
-use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
+use talia_kernel::{Env, SecretReader, SettingsReader, SettingsWriter, TranscriptCleanup};
 use talia_prims::Random;
 
 use crate::cloud::catalog::Catalogs;
@@ -39,6 +39,8 @@ pub(crate) struct Speech {
     pub env: Need<Env>,
     pub options: Need<ServerOptions>,
     pub settings: Need<dyn SettingsReader>,
+    /// What reads a key that a setting names in a secret provider.
+    pub secrets: Want<dyn SecretReader>,
     pub writer: Want<dyn SettingsWriter>,
     pub net: Net,
     pub catalogs: Catalogs,

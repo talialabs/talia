@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::Value;
-use talia_app::Need;
+use talia_app::{Need, Want};
 use talia_contracts::TextGeneratorConfig;
-use talia_kernel::{Env, ModelApis, SettingsReader, TextQuestion};
+use talia_kernel::{Env, ModelApis, SecretReader, SettingsReader, TextQuestion};
 use talia_prims::timeout;
 
 use super::{GENERATE_TIMEOUT, connection, label_of};
@@ -16,6 +16,7 @@ use super::{GENERATE_TIMEOUT, connection, label_of};
 pub(crate) struct Writing {
     pub(crate) env: Need<Env>,
     pub(crate) settings: Need<dyn SettingsReader>,
+    pub(crate) secrets: Want<dyn SecretReader>,
 }
 
 /// Whether the reply holds what `schema` asks for. A required string must be
@@ -56,7 +57,7 @@ impl Writing {
                 "{label} is off. Turn it on in Settings → Providers."
             ));
         }
-        let connection = connection(config)?;
+        let connection = connection(config, self.secrets.get().map(Arc::as_ref)).await?;
         let label = &connection.label;
         let clock = Arc::clone(&self.env.get().clock);
         let model = question.selection.model.as_str();
