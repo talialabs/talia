@@ -457,3 +457,109 @@ async fn a_mode_limit_narrows_the_link_and_is_never_ignored() {
         assert_eq!(answer["error"], "invalid_mode_limit", "{unread:?}");
     }
 }
+
+/// Every tool, called by an agent inside a thread whose own modes, link or state
+/// hold it back, as upstream refused it (`TaliaMcpThreads.test.ts`, "called by").
+async fn as_closed_inside(name: &str) {
+    let settings = json!({ "threadGroupsEnabled": true, "agentFeedback": { "mode": "auto" } });
+    let stage = stage(&format!("wire/inside-{name}.json"), settings).await;
+    let caller = stage.recorded["caller"].as_str().unwrap().to_owned();
+    let (session, _lease) = stage.world.sign_in(&caller).await;
+    let authorization = session.authorization.reveal().to_owned();
+    let mut wrong = Vec::new();
+    let mut refused = 0;
+    let mut absent = BTreeSet::new();
+    for call in stage.recorded["calls"].as_array().unwrap() {
+        let tool = call["tool"].as_str().unwrap();
+        if call["waited"] == true {
+            absent.insert(format!("{tool}: upstream waited"));
+            continue;
+        }
+        let params = json!({ "name": tool, "arguments": call["arguments"] });
+        let asked = stage.world.ask_as(&authorization, "tools/call", params);
+        let answer = stage.passing_time(asked).await;
+        let (not_run, failed) = outcome(&answer);
+        let (their_not_run, theirs) = outcome(call);
+        let closed = |text: &str| refuses(text) || text.contains("\"code\":\"parent_not_active\"");
+        if not_run == Some(&format!("Tool '{tool}' not found")) || their_not_run.is_some() {
+            absent.insert(format!(
+                "{tool}: talia {not_run:?}, upstream {their_not_run:?}"
+            ));
+            continue;
+        }
+        let same = match theirs.filter(|it| closed(it)) {
+            Some(theirs) => {
+                refused += 1;
+                failed == Some(theirs)
+            }
+            // The links' store of the recorder is a mock; here the fence answers first.
+            None if theirs.is_some_and(|it| it.ends_with("internal server error.")) => true,
+            None => !failed.is_some_and(closed),
+        };
+        if !same {
+            wrong.push(format!(
+                "{}:\n  talia    {answer}\n  upstream {}",
+                call["label"], call["result"]
+            ));
+        }
+    }
+    println!("{name}: {refused} refusals compared; not offered: {absent:#?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[tokio::test]
+async fn an_agent_of_a_link_is_as_closed_in_as_upstreams() {
+    as_closed_inside("link").await;
+}
+
+#[tokio::test]
+async fn an_agent_of_a_link_whose_thread_was_raised_is_as_closed_in_as_upstreams() {
+    as_closed_inside("raised-link").await;
+}
+
+#[tokio::test]
+async fn an_agent_of_a_full_link_is_as_closed_in_as_upstreams() {
+    as_closed_inside("full-link").await;
+}
+
+#[tokio::test]
+async fn an_agent_that_plans_is_as_closed_in_as_upstreams() {
+    as_closed_inside("plan").await;
+}
+
+#[tokio::test]
+async fn an_agent_with_narrow_modes_is_as_closed_in_as_upstreams() {
+    as_closed_inside("narrow").await;
+}
+
+#[tokio::test]
+async fn an_agent_that_no_longer_works_is_as_closed_in_as_upstreams() {
+    as_closed_inside("idle").await;
+}
+
+/// A client that runs in no thread has no project of its own: a list of threads
+/// without `projectId` and without `allProjects` is refused, not taken for all.
+#[tokio::test]
+async fn a_client_names_the_project_whose_threads_it_lists() {
+    let stage = linked_stage().await;
+    let calls = stage.recorded["calls"].as_array().unwrap();
+    let mut wrong = Vec::new();
+    for call in calls.iter().filter(|it| it["tool"] == "t3_thread_list") {
+        let kind = match call["outside"] == true {
+            true => "client",
+            false => "link",
+        };
+        let authorization = format!("Bearer {kind}-{}", call["as"].as_str().unwrap());
+        let params = json!({ "name": "t3_thread_list", "arguments": call["arguments"] });
+        let answer = stage.world.ask_as(&authorization, "tools/call", params);
+        let answer = stage.passing_time(answer).await;
+        let (_, failed) = outcome(&answer);
+        if failed != call["answer"]["failed"].as_str() {
+            wrong.push(format!(
+                "{}:\n  talia    {failed:?}\n  upstream {}",
+                call["label"], call["answer"]
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

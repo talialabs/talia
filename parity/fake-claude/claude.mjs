@@ -979,6 +979,10 @@ async function control(frame) {
     model = frame.request.model ?? model;
   } else if (subtype === "mcp_set_servers") {
     ownTools = frame.request.servers?.["t3-code"] ?? ownTools;
+    // For scenarios that call the server's tools themselves, as this agent.
+    if (ownTools && process.env.PARITY_CLAUDE_LOG) {
+      appendFileSync(`${process.env.PARITY_CLAUDE_LOG}.own`, `${JSON.stringify(ownTools)}\n`);
+    }
     userServers = Object.keys(frame.request.servers ?? {}).filter((name) => name !== "t3-code");
     response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
   } else if (subtype === "mcp_status") {
