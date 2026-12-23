@@ -19,9 +19,11 @@ use crate::host::Host;
 use crate::ledger::Ledger;
 use crate::owner::Owner;
 use crate::process::Env;
-use crate::server::Launch;
+use crate::server::{Generation, Launch};
 use crate::settings::{Settings, parse_instance};
 use crate::status::Status;
+use crate::v2::api::Api;
+use crate::{v2, version};
 
 pub(crate) const DRIVER: &str = "opencode";
 
@@ -47,7 +49,29 @@ pub(crate) struct Instance {
     pub env: Env,
     pub host: Host,
     pub http: Http,
+    /// The server of OpenCode 1.x that checks and texts share.
     pub owner: Owner,
+    /// The one of OpenCode 2, which everything of the instance shares.
+    pub v2: v2::server::Server,
+    pub loader: v2::catalog::Loader,
+    pub scans: v2::status::Scans,
+    /// The version the last check found.
+    pub probed: Arc<Mutex<Option<String>>>,
+}
+
+impl Instance {
+    /// Whether the last check found an OpenCode 2.
+    pub fn is_second(&self) -> bool {
+        let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
+        probed.as_deref().is_some_and(version::is_second_generation)
+    }
+
+    /// Why nothing runs a turn or writes a text for an OpenCode 2 yet. It
+    /// speaks another protocol, so it must not be started as the first.
+    pub fn second_refusal(&self) -> Option<String> {
+        let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
+        probed.as_deref().and_then(version::unusable_second)
+    }
 }
 
 /// The instances built so far, by id, each with the settings it was built from.
@@ -82,7 +106,7 @@ impl OpenCodeFactory {
         let host = &self.host;
         settings.binary_path = expand_home(&settings.binary_path, &host.home);
         let env = agent_env(&host.process_env, &[], &variables, &host.home);
-        let owner = Owner::new(Launch {
+        let launch = Launch {
             program: settings.binary_path.clone(),
             env: env.clone(),
             password: settings.server_password.clone(),
@@ -90,7 +114,36 @@ impl OpenCodeFactory {
             clock: Arc::clone(&host.env.clock),
             ledger: Arc::clone(&self.ledger),
             scopes: host.scopes.clone(),
-        });
+            generation: Generation::First,
+        };
+        let probed = Arc::new(Mutex::new(None::<String>));
+        let v2 = if settings.server_url.is_empty() {
+            let precompute_off = {
+                let probed = Arc::clone(&probed);
+                let switch = Arc::clone(&host.background_compaction);
+                Arc::new(move || {
+                    let version = probed.lock().unwrap_or_else(PoisonError::into_inner);
+                    version.as_deref().is_some_and(version::precomputes) && !switch()
+                })
+            };
+            v2::server::Server::Owned(Owner::new(Launch {
+                generation: Generation::Second { precompute_off },
+                password: String::new(),
+                ..launch.clone()
+            }))
+        } else {
+            let clock = Arc::clone(&host.env.clock);
+            v2::server::Server::Configured {
+                api: Api::new(
+                    self.http.clone(),
+                    &settings.server_url,
+                    &settings.server_password,
+                    clock,
+                ),
+                verified: Default::default(),
+            }
+        };
+        let owner = Owner::new(launch);
         let instance = Arc::new(Instance {
             id: id.clone(),
             driver: driver(),
@@ -99,13 +152,20 @@ impl OpenCodeFactory {
             host: host.clone(),
             http: self.http.clone(),
             owner,
+            v2,
+            loader: Default::default(),
+            scans: Default::default(),
+            probed,
         });
         let replaced = built.insert(id.clone(), (config.clone(), Arc::clone(&instance)));
         // Its server still has the old settings.
         if let Some((_, old)) = replaced
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
-            runtime.spawn(async move { old.owner.shut_down().await });
+            runtime.spawn(async move {
+                old.owner.shut_down().await;
+                old.v2.shut_down().await;
+            });
         }
         Ok(instance)
     }
@@ -133,12 +193,13 @@ impl OpenCodeFactory {
 
     /// Ends the servers that checks and titles started.
     pub async fn shut_down(&self) {
-        let owners: Vec<Owner> = {
+        let instances: Vec<Arc<Instance>> = {
             let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
-            built.values().map(|(_, it)| it.owner.clone()).collect()
+            built.values().map(|(_, it)| Arc::clone(it)).collect()
         };
-        for owner in owners {
-            owner.shut_down().await;
+        for instance in instances {
+            instance.owner.shut_down().await;
+            instance.v2.shut_down().await;
         }
     }
 }

@@ -1,0 +1,563 @@
+# The downloads of a version: the server for Linux (x64, arm64) and macOS (Apple silicon) and the
+# native app for the Mac, each with its licences and a README, each tried before it counts, and their
+# checksums. Started by hand. With `publish` they become a pre-release on GitHub; without it they are
+# left as artifacts of the run. Built here and not on a developer's machine, whose paths and user
+# would be inside. Publishing goes by `--ref main` only. See docs/design/as-built/release.md.
+#
+#   gh workflow run release.yml --ref main -f version=0.1.0 -f commit=<sha> -f publish=false
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.1.0
+        required: true
+        type: string
+      commit:
+        description: The commit to build
+        required: true
+        type: string
+      publish:
+        description: Create the GitHub release (false leaves artifacts of the run)
+        required: true
+        type: boolean
+        default: false
+      only:
+        description: all, or any of linux-x64 linux-arm64 macos-arm64 mac-app-arm64 desktop-linux-x64
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+      publish: ${{ steps.plan.outputs.publish }}
+      servers: ${{ steps.plan.outputs.servers }}
+      app: ${{ steps.plan.outputs.app }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          PUBLISH: ${{ inputs.publish }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+            { echo "::error::not a version: $VERSION"; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" -q .sha)
+          # GitHub also finds a stranger's commit in a fork by its SHA, and the web job runs that
+          # commit's own action: with main's caches, and on main only what is in main.
+          if [ "$GITHUB_REF" = refs/heads/main ] || [ "$PUBLISH" = true ]; then
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" -q .status)
+            [ "$status" = identical ] || [ "$status" = behind ] ||
+              { echo "::error::$sha is not a commit of main ($status)"; exit 1; }
+            # The token of a run may not tag a commit whose workflows are not main's: the last step
+            # would fail after everything was built.
+            workflows() {
+              gh api "repos/$GITHUB_REPOSITORY/contents/.github?ref=$1" -q '.[]|select(.name=="workflows").sha'
+            }
+            theirs=$(workflows "$sha")
+            mains=$(workflows main)
+            if [ -z "$theirs" ] || [ "$theirs" != "$mains" ]; then
+              why="the workflows of $sha are not those of main: it cannot be tagged by this workflow"
+              [ "$PUBLISH" = true ] && { echo "::error::$why"; exit 1; }
+              echo "::warning::$why"
+            fi
+          fi
+          if [ "$PUBLISH" = true ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] ||
+              { echo "::error::publish with --ref main: the environment 'release' is for main only"; exit 1; }
+            [ "$ONLY" = all ] || { echo "::error::a release holds all five downloads: publish with only=all"; exit 1; }
+            # Both ask for what must not be there: any answer but "not found" stops the run.
+            for what in "releases/tags/v$VERSION" "git/ref/tags/v$VERSION"; do
+              if answer=$(gh api "repos/$GITHUB_REPOSITORY/$what" 2>&1); then
+                echo "::error::v$VERSION exists already: a published version is not published again"; exit 1
+              fi
+              grep -q 'HTTP 404' <<<"$answer" || { echo "$answer"; echo "::error::could not ask for v$VERSION"; exit 1; }
+            done
+          fi
+          servers=()
+          app=false
+          desktop=false
+          for name in ${ONLY//,/ }; do
+            case $name in
+              all) set -- linux-x64 linux-arm64 macos-arm64 mac-app-arm64 desktop-linux-x64 ;;
+              linux-x64 | linux-arm64 | macos-arm64 | mac-app-arm64 | desktop-linux-x64) set -- "$name" ;;
+              *) echo "::error::no such download: $name"; exit 1 ;;
+            esac
+            for one in "$@"; do
+              case $one in
+                linux-x64) servers+=('{"platform":"linux-x64","runner":"ubuntu-22.04"}') ;;
+                linux-arm64) servers+=('{"platform":"linux-arm64","runner":"ubuntu-22.04-arm"}') ;;
+                macos-arm64) servers+=('{"platform":"macos-arm64","runner":"macos-15"}') ;;
+                mac-app-arm64) app=true ;;
+                desktop-linux-x64) desktop=true ;;
+              esac
+            done
+          done
+          [ ${#servers[@]} -gt 0 ] || [ "$app" = true ] || [ "$desktop" = true ] || { echo "::error::nothing to build"; exit 1; }
+          {
+            echo "version=$VERSION"
+            echo "sha=$sha"
+            echo "publish=$PUBLISH"
+            echo "servers=[$(IFS=,; echo "${servers[*]}")]"
+            echo "app=$app"
+            echo "desktop=$desktop"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # Upstream's web app, unmodified, once for all the servers: the same files are in each.
+  web:
+    needs: plan
+    if: needs.plan.outputs.servers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - run: tar -czf "$RUNNER_TEMP/web.tar.gz" -C "$(dirname "$TALIA_WEB_DIR")" "$(basename "$TALIA_WEB_DIR")"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web
+          path: ${{ runner.temp }}/web.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  server:
+    needs: [plan, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.servers) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      # What is released, and this workflow's own scripts, which need not be in that commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: |
+            scripts
+            parity
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: rustup show
+        working-directory: src
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web
+          path: ${{ runner.temp }}
+      # scripts/package.sh asks upstream's checkout and Node to be there. The web app is built
+      # already, so it runs neither: empty stand-ins are enough, and upstream's licence comes by itself.
+      - name: The web app and upstream's licence
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/talia/web"
+          tar -xzf "$RUNNER_TEMP/web.tar.gz" -C "$HOME/.cache/talia/web"
+          . src/scripts/upstream-pin.sh
+          mkdir -p "$TALIA_UPSTREAM/node_modules" "$TALIA_NODE_DIR/bin"
+          ln -s "$(command -v node)" "$TALIA_NODE_DIR/bin/node"
+          test "$(cat "$HOME/.cache/talia/web/${UPSTREAM_COMMIT:0:7}/.talia-upstream-commit")" = "$UPSTREAM_COMMIT"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      # package.sh is written for GNU's `strip` and `realpath -m`. A Mac's program must be signed to
+      # start at all on Apple silicon, so the stripped one is signed again, for this purpose only.
+      - name: GNU's two commands, on the Mac
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shim"
+          cat > "$RUNNER_TEMP/shim/strip" <<'SHIM'
+          #!/bin/sh
+          [ "$1 $2" = "--strip-debug -o" ] || exec /usr/bin/strip "$@"
+          /usr/bin/strip -S -o "$3" "$4" && codesign --force --sign - "$3"
+          SHIM
+          cat > "$RUNNER_TEMP/shim/realpath" <<'SHIM'
+          #!/bin/sh
+          [ "$1" != -m ] || shift
+          exec python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+          SHIM
+          chmod +x "$RUNNER_TEMP"/shim/*
+          echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+      - run: scripts/package.sh "$PWD/target/package"
+        working-directory: src
+      - run: >-
+          tools/scripts/release/assemble server "${{ matrix.platform }}" "${{ needs.plan.outputs.version }}"
+          src src/target/package "$RUNNER_TEMP/LICENSE-upstream" out
+      - run: tools/scripts/release/check-private out/staging
+      - name: The oldest glibc it runs with
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          need=$(readelf -V out/staging/*/talia | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+          echo "needs $need"
+          [ "$(printf '%s\nGLIBC_2.34\n' "$need" | sort -V | tail -1)" = GLIBC_2.34 ] ||
+            { echo "::error::needs $need, newer than the 2.34 the README promises"; exit 1; }
+      - name: Unpack it, start it, give it a message
+        run: node tools/scripts/release/smoke.mjs "out/talia-${{ matrix.platform }}.tar.gz"
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talia-${{ matrix.platform }}
+          path: out/talia-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # As native.yml builds it.
+  mac-app:
+    needs: plan
+    if: needs.plan.outputs.app == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: scripts
+      - run: rustup show
+        working-directory: src
+      - run: cargo build --release --locked -p talia-native
+        working-directory: src/native
+        env: # the version the app can know itself by; a build from source has none
+          TALIA_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      - name: talia.app
+        run: native/scripts/mac-app native/target/release/talia-native out
+        working-directory: src
+      # mac-app puts the day of the build there. Changed, the bundle has to be signed again.
+      - name: The release's version in Info.plist
+        working-directory: src
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" \
+            -c "Set :CFBundleVersion ${VERSION%%-*}" out/talia.app/Contents/Info.plist
+          codesign --force --sign - out/talia.app
+      - name: Upstream's licence
+        run: |
+          set -euo pipefail
+          . src/scripts/upstream-pin.sh
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      - run: >-
+          tools/scripts/release/assemble mac-app mac-app-arm64 "${{ needs.plan.outputs.version }}"
+          src src/out/talia.app "$RUNNER_TEMP/LICENSE-upstream" out
+      - run: tools/scripts/release/check-private out/staging
+      - name: Unpack it, draw it, start it
+        timeout-minutes: 5
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/home"
+          ditto -x -k out/talia-mac-app-arm64.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
+          codesign --verify --strict "$app"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION" ]
+          program="$app/Contents/MacOS/talia-native"
+          export HOME="$RUNNER_TEMP/home"
+          "$program" --list-scenes >/dev/null
+          "$program" --scene tools --settle --snap "$RUNNER_TEMP/picture.png"
+          test -s "$RUNNER_TEMP/picture.png"
+          # And as a person opens it: with no server yet it asks for the link, and stays.
+          "$program" & pid=$!
+          sleep 15
+          kill -0 "$pid" || { wait "$pid" || true; echo "::error::the app did not stay open"; exit 1; }
+          kill "$pid"
+          wait "$pid" || true
+          echo "PASS"
+      # What native/scripts/sign-mac will ask of it: the hardened runtime, with no entitlement. Signed
+      # for this machine only, here, to see that the app still draws and starts so.
+      - name: The same with the hardened runtime
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
+          codesign --force --options runtime --sign - "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | tee "$RUNNER_TEMP/signed.txt"
+          grep -q 'flags=.*runtime' "$RUNNER_TEMP/signed.txt"
+          program="$app/Contents/MacOS/talia-native"
+          export HOME="$RUNNER_TEMP/home"
+          rm -f "$RUNNER_TEMP/picture.png"
+          "$program" --scene tools --settle --snap "$RUNNER_TEMP/picture.png"
+          test -s "$RUNNER_TEMP/picture.png"
+          "$program" & pid=$!
+          sleep 15
+          kill -0 "$pid" || { wait "$pid" || true; echo "::error::it did not stay open"; exit 1; }
+          kill "$pid"
+          wait "$pid" || true
+          echo "PASS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talia-mac-app-arm64
+          path: out/talia-mac-app-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # The same app for a Linux desktop, x64.
+  linux-app:
+    needs: plan
+    if: needs.plan.outputs.desktop == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: scripts
+      - run: rustup show
+        working-directory: src
+      - run: cargo build --release --locked -p talia-native
+        working-directory: src/native
+        env: # the version the app can know itself by; a build from source has none
+          TALIA_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      - name: Upstream's licence
+        run: |
+          set -euo pipefail
+          . src/scripts/upstream-pin.sh
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      - run: >-
+          tools/scripts/release/assemble linux-app desktop-linux-x64 "${{ needs.plan.outputs.version }}"
+          src src/native/target/release/talia-native "$RUNNER_TEMP/LICENSE-upstream" out
+      - run: tools/scripts/release/check-private out/staging
+      - name: The oldest glibc it runs with
+        run: |
+          set -euo pipefail
+          need=$(readelf -V out/staging/*/talia-desktop | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+          echo "needs $need"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ] ||
+            { echo "::error::needs $need, newer than the 2.35 the README promises"; exit 1; }
+      - name: What a desktop has, and a screen that is none
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y xvfb x11-utils imagemagick libvulkan1 mesa-vulkan-drivers libfontconfig1 libxkbcommon-x11-0
+      - name: Unpack it, start it, see its window
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/home"
+          tar -xzf out/talia-desktop-linux-x64.tar.gz -C "$RUNNER_TEMP/unpacked"
+          export HOME="$RUNNER_TEMP/home"
+          cat > "$RUNNER_TEMP/try" <<'TRY'
+          set -u
+          "$1" > "$2/app.log" 2>&1 & pid=$!
+          seen=
+          for _ in $(seq 60); do
+            sleep 1
+            kill -0 "$pid" 2>/dev/null || break
+            if xwininfo -root -tree | grep -iE '"talia[^"]*"'; then seen=1; break; fi
+          done
+          sleep 5
+          kill -0 "$pid" 2>/dev/null || seen=
+          import -window root "$2/window.png" || true
+          kill "$pid" 2>/dev/null
+          wait "$pid" 2>/dev/null
+          cat "$2/app.log"
+          [ -n "$seen" ] || { echo "::error::no window of talia"; exit 1; }
+          echo "PASS"
+          TRY
+          xvfb-run -a -s "-screen 0 1400x900x24" bash "$RUNNER_TEMP/try" \
+            "$RUNNER_TEMP/unpacked/talia-desktop-linux-x64/talia-desktop" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: window-desktop-linux-x64
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talia-desktop-linux-x64
+          path: out/talia-desktop-linux-x64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  checksums:
+    needs: [plan, web, server, mac-app, linux-app]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: talia-*
+          path: dist
+          merge-multiple: true
+      - run: sha256sum talia-* | tee SHA256SUMS
+        working-directory: dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SHA256SUMS
+          path: dist/SHA256SUMS
+          retention-days: 14
+
+  # The only job that may write to the repository, in the environment `release` (main only). On a
+  # Mac, which can tell whether a signed zip that was put there is what it claims to be.
+  publish:
+    needs: [plan, web, server, mac-app, linux-app, checksums]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.publish == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+      id-token: write # for the attestation of the build
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: talia-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: SHA256SUMS
+          path: dist
+      - name: All five downloads and their sums, before anything is made
+        run: |
+          set -euo pipefail
+          five="talia-desktop-linux-x64.tar.gz talia-linux-arm64.tar.gz talia-linux-x64.tar.gz"
+          five="$five talia-mac-app-arm64.zip talia-macos-arm64.tar.gz"
+          there=$(ls -A dist | LC_ALL=C sort | tr '\n' ' ')
+          [ "$there" = "SHA256SUMS $five " ] || { echo "::error::not the five downloads and their sums: $there"; exit 1; }
+          listed=$(awk '{print $2}' dist/SHA256SUMS | LC_ALL=C sort | tr '\n' ' ')
+          [ "$listed" = "$five " ] || { echo "::error::SHA256SUMS lists: $listed"; exit 1; }
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+      # A signed Mac app (native/scripts/sign-mac) waits in a draft release of this version. This log
+      # is public: what names the signer goes into files and is not printed.
+      - name: A signed Mac app, if there is one
+        id: signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          draft=none
+          if answer=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2>&1); then
+            [ "$(jq -r .isDraft <<<"$answer")" = true ] || fail "v$VERSION is published already"
+            draft=$(jq -r '[.assets[].name]|join(" ")' <<<"$answer")
+          else
+            grep -q 'release not found' <<<"$answer" || { echo "$answer"; exit 1; }
+          fi
+          mac="The Mac app is **not signed** by Apple: its README says how to open it."
+          if [ "$draft" != none ]; then
+            [ "$draft" = talia-mac-app-arm64.zip ] ||
+              fail "the draft v$VERSION is to hold the signed talia-mac-app-arm64.zip and nothing else, not: $draft"
+            [ -n "$TEAM" ] || fail "set the repository variable APPLE_TEAM_ID to the Team ID that signs talia"
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir signed
+            mkdir unpacked
+            ditto -x -k signed/talia-mac-app-arm64.zip unpacked
+            folder=unpacked/talia-mac-app-arm64
+            app=$folder/talia.app
+            grep -qxF "release $VERSION" "$folder/VERSION" || fail "the signed app is not of version $VERSION"
+            built=$(sed -n 's/^talia //p' "$folder/VERSION")
+            [ -n "$built" ] && [[ $SHA == "$built"* ]] || fail "the signed app is of commit $built, not of $SHA"
+            codesign --verify --strict "$app"
+            codesign --display --verbose=2 "$app" >signature.txt 2>&1
+            grep -q 'flags=.*runtime' signature.txt || fail "not signed with the hardened runtime"
+            grep -qxF "Identifier=dev.talialabs.talia.native" signature.txt || fail "another bundle id than talia's"
+            grep -qxF "TeamIdentifier=$TEAM" signature.txt || fail "not signed by the team in APPLE_TEAM_ID"
+            # Sealed by the signature, unlike the VERSION file beside the app.
+            [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION" ] ||
+              fail "Info.plist of the signed app says another version"
+            xcrun stapler validate "$app"
+            spctl -a -vv -t exec "$app" >spctl.txt 2>&1 || { grep -v '^origin=' spctl.txt; fail "Gatekeeper refuses it"; }
+            grep -qx 'source=Notarized Developer ID' spctl.txt || fail "Gatekeeper does not see it as notarized"
+            python3 scripts/release/check-private unpacked
+            cp signed/talia-mac-app-arm64.zip dist/talia-mac-app-arm64.zip
+            (cd dist && shasum -a 256 talia-* > SHA256SUMS)
+            mac="The Mac app is signed with a Developer ID and notarized by Apple."
+          fi
+          {
+            echo "mac=$mac"
+            echo "draft=$draft"
+          } >> "$GITHUB_OUTPUT"
+      # Before the release is made: a failure then leaves none behind. A signed app was not built by
+      # this run, and is not said to be.
+      - name: What this run built
+        run: |
+          mkdir attest
+          cp dist/* attest/
+          [ "${{ steps.signed.outputs.draft }}" = none ] || rm attest/talia-mac-app-arm64.zip
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: attest/*
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          MAC: ${{ steps.signed.outputs.mac }}
+          DRAFT: ${{ steps.signed.outputs.draft }}
+        run: |
+          set -euo pipefail
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          sed -e "s/@VERSION@/$VERSION/g" -e "s/@MAC_APP@/$MAC/" scripts/release/notes.md > notes.md
+          if [ "$DRAFT" = none ]; then
+            printf '\n%s\n\n' "**Open the unsigned Mac app**, in the folder with the zip:" >> notes.md
+            printf '    %s\n' "ditto -x -k talia-mac-app-arm64.zip ." \
+              "xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app" \
+              "open talia-mac-app-arm64/talia.app" >> notes.md
+            printf '\n%s\n' "Safari unpacks the zip by itself: then only the last two lines." >> notes.md
+          fi
+          [ "$(wc -l < notes.md)" -le 30 ]
+          # It refuses a version that has a release; a tag without one would be taken over.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::v$VERSION exists already"; exit 1
+          fi
+          if [ "$DRAFT" = none ]; then
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA" --prerelease \
+              --title "talia $VERSION" --notes-file notes.md dist/talia-* dist/SHA256SUMS
+          else
+            gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber dist/talia-* dist/SHA256SUMS
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA" --prerelease \
+              --title "talia $VERSION" --notes-file notes.md --draft=false
+          fi
