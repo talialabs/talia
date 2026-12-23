@@ -149,6 +149,8 @@ pub struct App {
     pub here: first_run::Here,
     /// What a start from outside asked for.
     pub(crate) outside: outside::Waiting,
+    /// The selection of the thread list, which every server's screen shares.
+    tidy: tidy::Shared,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
@@ -420,6 +422,7 @@ impl App {
             notices: alerts::Device::default(),
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
+            tidy: tidy::Shared::default(),
             away: false,
         }
     }
@@ -548,7 +551,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id.clone());
-                main.load_tidy(self.store.clone());
+                main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
                 main.load_tabs(self.store.clone(), environment_id.clone());
                 main.load_file_views(self.store.clone());
                 main.set_file_waker(self.waker.clone());

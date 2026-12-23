@@ -9,6 +9,7 @@ use talia_native_client::threads::delete;
 use talia_native_client::tidy;
 
 use crate::app::threads::delete::{Asking, Step};
+use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 
@@ -22,6 +23,8 @@ struct Question {
     /// What that button and Escape do.
     no: fn(&mut Main),
     confirm: fn(&mut Main),
+    /// It is about several threads, whose servers' screens are reached from the app.
+    several: bool,
 }
 
 fn question(asking: &Asking) -> Question {
@@ -54,6 +57,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete thread",
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
+                several: false,
             }
         }
         Step::Worktree { along } => {
@@ -73,6 +77,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete worktree",
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
+                several: false,
             }
         }
         Step::Several { count } => {
@@ -84,19 +89,27 @@ fn question(asking: &Asking) -> Question {
                 keep: "Cancel",
                 yes,
                 no: Main::keep_thread,
-                confirm: Main::delete_several_confirmed,
+                confirm: |_| {},
+                several: true,
             }
         }
     }
 }
 
-fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
+fn button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    variant: ButtonVariant,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
     Button::new(label)
         .variant(variant)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            let Some(main) = app.main_mut() else { return };
-            if main.takes_an_answer(tx.clock(), tx.double_click_interval()) {
-                press(main);
+            let (clock, double) = (tx.clock(), tx.double_click_interval());
+            let answers = |main: &Main| main.takes_an_answer(clock, double);
+            if app.main().is_some_and(answers) {
+                press(app);
             }
         })
         .build(&look.kit)
@@ -111,7 +124,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     let look = &app.look(dark);
     let question = question(asking);
-    let no = question.no;
+    let (no, confirm, several) = (question.no, question.confirm, question.several);
     let card = col()
         .key(question.key)
         .role("alertdialog")
@@ -152,7 +165,11 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                         "delete-cancel",
                         question.keep,
                         ButtonVariant::Neutral,
-                        no,
+                        move |app| {
+                            if let Some(main) = app.main_mut() {
+                                no(main);
+                            }
+                        },
                     )
                     .autofocus(),
                 )
@@ -161,7 +178,13 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     "delete-confirm",
                     question.yes,
                     ButtonVariant::Danger,
-                    question.confirm,
+                    move |app| {
+                        if several {
+                            tidy_state::delete_confirmed(app);
+                        } else if let Some(main) = app.main_mut() {
+                            confirm(main);
+                        }
+                    },
                 )),
         );
     layer.push(

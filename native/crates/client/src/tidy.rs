@@ -3,6 +3,7 @@
 //! (`threadSidebarWidth.ts`), the pages of the Settled shelf and the pin of a project.
 
 use std::io;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
@@ -78,44 +79,84 @@ pub fn pin_project(command: &str, project: &str, pinned: bool) -> Call {
     Call::change("projects.mutate", payload)
 }
 
-/// The threads that are selected, in the order in which they were picked, and the one a range
-/// begins at.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Selection {
-    picked: Vec<String>,
-    anchor: Option<String>,
+/// A thread of one of the paired servers: two of them can have a thread of one id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pick {
+    /// The environment of its server.
+    pub server: Arc<str>,
+    pub thread: String,
 }
 
-impl Selection {
+impl Pick {
+    #[must_use]
+    pub fn new(server: &str, thread: &str) -> Self {
+        Self {
+            server: Arc::from(server),
+            thread: thread.to_owned(),
+        }
+    }
+}
+
+/// The picks by their server, the servers and each one's threads in the order in which they were
+/// picked: what is done to several is done by each one's own server.
+#[must_use]
+pub fn by_server(picks: &[Pick]) -> Vec<(Arc<str>, Vec<String>)> {
+    let mut all: Vec<(Arc<str>, Vec<String>)> = Vec::new();
+    for pick in picks {
+        match all.iter_mut().find(|(server, _)| *server == pick.server) {
+            Some((_, threads)) => threads.push(pick.thread.clone()),
+            None => all.push((Arc::clone(&pick.server), vec![pick.thread.clone()])),
+        }
+    }
+    all
+}
+
+/// What is selected, in the order in which it was picked, and where a range begins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selection<K> {
+    picked: Vec<K>,
+    anchor: Option<K>,
+}
+
+impl<K> Default for Selection<K> {
+    fn default() -> Self {
+        Self {
+            picked: Vec::new(),
+            anchor: None,
+        }
+    }
+}
+
+impl<K: Clone + PartialEq> Selection<K> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.picked.is_empty()
     }
 
     #[must_use]
-    pub fn contains(&self, thread: &str) -> bool {
-        self.picked.iter().any(|one| one == thread)
+    pub fn contains(&self, thread: &K) -> bool {
+        self.picked.contains(thread)
     }
 
     #[must_use]
-    pub fn ids(&self) -> &[String] {
+    pub fn ids(&self) -> &[K] {
         &self.picked
     }
 
     #[must_use]
-    pub fn anchor(&self) -> Option<&str> {
-        self.anchor.as_deref()
+    pub fn anchor(&self) -> Option<&K> {
+        self.anchor.as_ref()
     }
 
-    fn add(&mut self, thread: &str) {
+    fn add(&mut self, thread: &K) {
         if !self.contains(thread) {
-            self.picked.push(thread.to_owned());
+            self.picked.push(thread.clone());
         }
     }
 
     /// A press with ⌘ or Ctrl. `open`: the open thread, while the list shows it: it looks
     /// selected, so a new selection starts from it.
-    pub fn toggle(&mut self, thread: &str, open: Option<&str>) {
+    pub fn toggle(&mut self, thread: &K, open: Option<&K>) {
         match open {
             Some(open) if self.picked.is_empty() && open != thread => {
                 self.add(open);
@@ -125,27 +166,27 @@ impl Selection {
             _ => self.add(thread),
         }
         if self.contains(thread) {
-            self.anchor = Some(thread.to_owned());
-        } else if self.anchor.as_deref() == Some(thread) {
+            self.anchor = Some(thread.clone());
+        } else if self.anchor.as_ref() == Some(thread) {
             self.anchor = None;
         }
     }
 
     /// A press with Shift. `order`: the rows of the list as they are shown.
-    pub fn range_to(&mut self, thread: &str, order: &[&str], open: Option<&str>) {
+    pub fn range_to(&mut self, thread: &K, order: &[K], open: Option<&K>) {
         let anchor = if self.picked.is_empty() {
             open
         } else {
-            self.anchor.as_deref()
+            self.anchor.as_ref()
         };
-        let place = |id: &str| order.iter().position(|one| *one == id);
+        let place = |id: &K| order.iter().position(|one| one == id);
         let ends = anchor.and_then(|anchor| {
             let (from, to) = (place(anchor)?, place(thread)?);
-            Some((anchor.to_owned(), from.min(to), from.max(to)))
+            Some((anchor.clone(), from.min(to), from.max(to)))
         });
         let Some((anchor, start, end)) = ends else {
             self.add(thread);
-            self.anchor = Some(thread.to_owned());
+            self.anchor = Some(thread.clone());
             return;
         };
         for id in &order[start..=end] {
@@ -160,9 +201,9 @@ impl Selection {
     }
 
     /// Takes out those `gone` says.
-    pub fn remove(&mut self, gone: impl Fn(&str) -> bool) {
+    pub fn remove(&mut self, gone: impl Fn(&K) -> bool) {
         self.picked.retain(|one| !gone(one));
-        if self.anchor.as_deref().is_some_and(gone) {
+        if self.anchor.as_ref().is_some_and(gone) {
             self.anchor = None;
         }
     }
@@ -262,19 +303,31 @@ pub fn entries(rows: &[&ThreadRow], now: Millis, titles: bool) -> Vec<Entry> {
     all
 }
 
+/// Whether an entry is off while the server of one of its threads is not reached: those the web
+/// app cannot put by to send later.
+#[must_use]
+pub fn needs_server(action: Several) -> bool {
+    matches!(
+        action,
+        Several::Unpin | Several::RegenerateTitle | Several::Delete
+    )
+}
+
 /// "Delete 3 threads?", what it says, and its button.
 #[must_use]
 pub fn delete_question(count: usize) -> (String, &'static str, &'static str) {
     if count == 1 {
         (
             "Delete 1 thread?".to_owned(),
-            "This deletes the thread and its chat history. You can't undo this.",
+            "This deletes the thread and its chat history, and any side chats and subagent \
+             threads it has, archived ones too. You can't undo this.",
             "Delete thread",
         )
     } else {
         (
             format!("Delete {count} threads?"),
-            "This deletes these threads and their chat history. You can't undo this.",
+            "This deletes these threads and their chat history, and any side chats and subagent \
+             threads they have, archived ones too. You can't undo this.",
             "Delete threads",
         )
     }
@@ -307,11 +360,101 @@ pub fn titles_failed(failed: usize, asked: usize) -> String {
     }
 }
 
+/// How one of several calls ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum End {
+    Done,
+    Failed {
+        title: String,
+        why: String,
+    },
+    /// The connection was lost: it may have been done.
+    Unknown {
+        title: String,
+        why: String,
+    },
+}
+
+/// What became of several calls that are told together, on one server or several.
+#[derive(Debug, Default)]
+pub struct Tally {
+    asked: usize,
+    open: usize,
+    /// The titles of those that failed, and what was said of the first.
+    failed: (Vec<String>, String),
+    unknown: (Vec<String>, String),
+}
+
+impl Tally {
+    /// One more call is on its way.
+    pub fn sent(&mut self) {
+        self.asked += 1;
+        self.open += 1;
+    }
+
+    /// One has ended. True when it was the last, and it is time to tell.
+    pub fn end(&mut self, end: End) -> bool {
+        let (list, title, why) = match end {
+            End::Done => {
+                self.open = self.open.saturating_sub(1);
+                return self.open == 0;
+            }
+            End::Failed { title, why } => (&mut self.failed, title, why),
+            End::Unknown { title, why } => (&mut self.unknown, title, why),
+        };
+        if list.0.is_empty() {
+            list.1 = why;
+        }
+        list.0.push(title);
+        self.open = self.open.saturating_sub(1);
+        self.open == 0
+    }
+
+    fn said(list: &(Vec<String>, String)) -> String {
+        let titles: Vec<&str> = list.0.iter().map(String::as_str).collect();
+        named(&titles, &list.1)
+    }
+
+    /// The titles and words of what is to be told of `action`, when something failed.
+    #[must_use]
+    pub fn told(&self, action: Several) -> Vec<(String, String)> {
+        let mut all = Vec::new();
+        let failed = self.failed.0.len();
+        let lost = self.unknown.0.len();
+        match action {
+            Several::Delete => {
+                if failed > 0 {
+                    let title = "Failed to delete threads".to_owned();
+                    all.push((title, Self::said(&self.failed)));
+                }
+                if lost > 0 {
+                    let title = if lost == 1 {
+                        "It is not known whether the thread was deleted"
+                    } else {
+                        "It is not known whether the threads were deleted"
+                    };
+                    all.push((title.to_owned(), Self::said(&self.unknown)));
+                }
+            }
+            Several::Snooze if failed > 0 => {
+                let title = snooze_failed(failed, self.asked);
+                all.push((title, Self::said(&self.failed)));
+            }
+            Several::RegenerateTitle if failed > 0 => {
+                let title = titles_failed(failed, self.asked);
+                all.push((title, Self::said(&self.failed)));
+            }
+            _ => {}
+        }
+        all
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn said(selection: &Selection) -> Value {
+    fn said(selection: &Selection<String>) -> Value {
         let mut ids = selection.ids().to_vec();
         ids.sort();
         json!({"picked": ids, "anchor": selection.anchor()})
@@ -324,9 +467,10 @@ mod tests {
             "../tests/upstream/expected/tidy-selection.json"
         ))
         .expect("the recording");
-        let order: Vec<&str> = { recorded["order"].as_array().expect("an order") }
+        let order: Vec<String> = { recorded["order"].as_array().expect("an order") }
             .iter()
             .filter_map(Value::as_str)
+            .map(str::to_owned)
             .collect();
         let walks = recorded["walks"].as_array().expect("walks");
         assert!(walks.len() > 20);
@@ -335,12 +479,14 @@ mod tests {
             for (step, one) in steps.as_array().expect("steps").iter().enumerate() {
                 let press = &one["press"];
                 let (kind, thread) = (press[0].as_str(), press[1].as_str());
-                let open = press[2].as_str();
+                let thread = thread.map(str::to_owned);
+                let open = press[2].as_str().map(str::to_owned);
+                let (thread, open) = (thread.as_ref(), open.as_ref());
                 match (kind, thread) {
                     (Some("toggle"), Some(thread)) => selection.toggle(thread, open),
                     (Some("range"), Some(thread)) => selection.range_to(thread, &order, open),
                     (Some("clear"), _) => selection.clear(),
-                    (Some("remove"), Some(thread)) => selection.remove(|one| one == thread),
+                    (Some("remove"), Some(thread)) => selection.remove(|one| *one == *thread),
                     other => panic!("an unknown press {other:?}"),
                 }
                 assert_eq!(said(&selection), one["after"], "walk {walk}, step {step}");
@@ -376,6 +522,59 @@ mod tests {
         assert_eq!(again.list_width(), Some(320.0));
         again.keep_list_width(None).expect("forgotten");
         assert_eq!(store.list_width(), None);
+    }
+
+    /// Two servers can have a thread of one id, and a range goes by the order of the one list.
+    #[test]
+    fn a_selection_over_two_servers_keeps_them_apart() {
+        let order = [("a", "1"), ("b", "1"), ("a", "2"), ("b", "2")];
+        let order: Vec<Pick> = order.iter().map(|(of, id)| Pick::new(of, id)).collect();
+        let mut selection = Selection::default();
+        selection.toggle(&order[1], None);
+        assert!(!selection.contains(&order[0]), "the same id elsewhere");
+        selection.range_to(&order[3], &order, None);
+        assert_eq!(selection.ids(), &order[1..=3]);
+        assert_eq!(
+            by_server(selection.ids()),
+            [
+                (Arc::from("b"), vec!["1".to_owned(), "2".to_owned()]),
+                (Arc::from("a"), vec!["2".to_owned()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn several_calls_are_told_together_when_the_last_has_ended() {
+        let mut tally = Tally::default();
+        for _ in 0..3 {
+            tally.sent();
+        }
+        let failed = |title: &str, why: &str| End::Failed {
+            title: title.to_owned(),
+            why: why.to_owned(),
+        };
+        assert!(!tally.end(failed("Lamps", "It is busy.")));
+        assert!(!tally.end(End::Done));
+        assert!(tally.end(End::Unknown {
+            title: "Buoys".to_owned(),
+            why: "The connection was lost.".to_owned(),
+        }));
+        let snooze = tally.told(Several::Snooze);
+        assert_eq!(
+            snooze,
+            [(
+                "Failed to snooze 1 thread".to_owned(),
+                "\"Lamps\": It is busy.".to_owned()
+            )]
+        );
+        let delete = tally.told(Several::Delete);
+        assert_eq!(delete[0].0, "Failed to delete threads");
+        assert_eq!(
+            delete[1].0,
+            "It is not known whether the thread was deleted"
+        );
+        assert_eq!(delete[1].1, "\"Buoys\": The connection was lost.");
+        assert!(tally.told(Several::Settle).is_empty());
     }
 
     #[test]

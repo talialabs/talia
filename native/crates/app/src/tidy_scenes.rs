@@ -10,6 +10,7 @@ use talia_native_client::wire::ShellItem;
 
 use crate::app::App;
 use crate::scenes::{Scene, answer, show, thread_of};
+use crate::tidy_view;
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("several", |app| listed(app, false)),
@@ -91,11 +92,11 @@ fn with(app: &mut App, dark: bool, threads: Vec<Value>) {
 fn picked(app: &mut App, dark: bool) {
     listed(app, dark);
     let now = app.now;
-    let Some(main) = app.main_mut() else { return };
     let range = Mods {
         shift: true,
         ..Mods::default()
     };
-    main.pick_press("t4", range);
+    tidy_view::pressed(app, "t4", range);
+    let Some(main) = app.main_mut() else { return };
     main.open_row_menu("t3", PointerPress { x: 180.0, y: 190.0 }, now);
 }

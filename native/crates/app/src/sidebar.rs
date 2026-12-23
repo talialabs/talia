@@ -330,7 +330,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
-                    let marked = |row| tidy_view::marked(look, row, main.is_picked(&thread.id));
+                    let marked = |row| tidy_view::marked(look, row, main, &thread.id);
                     if one_line {
                         col().h(SLIM_PITCH).py(2.0).child(marked(slim(
                             look, thread, shown, &when, &marks, chosen, title,
@@ -501,10 +501,10 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
             }
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
+            if tidy_view::pressed(app, &id, tx.mods()) {
+                return;
+            }
             if let Some(main) = app.main_mut() {
-                if main.pick_press(&id, tx.mods()) {
-                    return;
-                }
                 main.open_row(&id);
                 composer::focus(main, tx);
             }

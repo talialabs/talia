@@ -1,67 +1,291 @@
-//! Tidying the thread list: selecting several, ordering by hand, undo, its width, the filter by machine: the state, and what changes it.
+//! Tidying the thread list: selecting several, ordering by hand, undo, its width, the filter by
+//! machine: the state, and what changes it.
+//!
+//! A selected thread is a pair of its server and its id, and the selection is the window's: every
+//! server's screen holds the same one. What is done to several is done on each row's own screen,
+//! and what failed is told together. While one server is shown at a time, [`screen`],
+//! [`screen_mut`] and [`drawn`] know only that one.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rune::Mods;
 use talia_native_client::Store;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
-use talia_native_client::tidy::{self, Selection, Several};
+use talia_native_client::tidy::{self, End, Entry, Pick, Selection, Several, Tally};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Project;
 
-use crate::app::Main;
 use crate::app::notices::Notice;
+use crate::app::{App, Main};
+
+/// What the window knows of the selection.
+#[derive(Default)]
+pub struct Window {
+    picked: Selection<Pick>,
+    /// The threads the question about deleting several, or the dialog of a snooze time, is about.
+    asked: Vec<Pick>,
+    /// The time that dialog was given for them.
+    snoozed: Option<Preset>,
+}
+
+/// One [`Window`] for the screens of every server.
+pub type Shared = Arc<Mutex<Window>>;
+/// The calls that are told together.
+type Told = Arc<Mutex<Tally>>;
+
+fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[derive(Default)]
 pub struct State {
-    picked: Selection,
-    /// The threads that are moved or deleted together: the list does not go to one of them.
+    window: Shared,
+    /// The threads that are moved together: the list does not go to one of them.
     leaving: Vec<String>,
-    /// The number of the batch that is being sent.
-    sending: Option<u64>,
-    /// The newest batch, for what of it fails.
-    batch: Option<Batch>,
-    batches: u64,
-    /// The threads the question about deleting several is about.
-    asked: Vec<String>,
+    /// What the calls being sent belong to.
+    sending: Option<Told>,
     deletion: Option<Deletion>,
     /// The width the list was dragged to, and where it is kept.
     width: Option<f32>,
     store: Option<Store>,
     /// Settled threads shown besides the first ten.
     settled_more: usize,
-    /// Files of another program are held over the list.
+    /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
+    over_row: Option<String>,
 }
 
-/// Several threads one thing was done to at once.
-struct Batch {
-    number: u64,
-    size: usize,
-    /// The titles of those the server refused, and what it said of the first.
-    failed: Vec<String>,
-    why: String,
-    /// The one message of those whose failures are told together.
-    notice: Option<u64>,
-}
-
-/// Threads that are deleted one after the other, as the web app does: a worktree is asked about
-/// when the thread before it is gone.
+/// Threads of this server that are deleted one after the other, as the web app does: a worktree is
+/// asked about when the thread before it is gone.
 struct Deletion {
-    rest: VecDeque<String>,
-    current: (String, String),
-    failed: Vec<String>,
-    why: String,
+    rest: VecDeque<(String, Told)>,
+    /// The id and title of the one under way.
+    current: Option<(String, String, Told)>,
+}
+
+/// The screen of a server. One server is shown at a time until the lists are one.
+fn screen<'a>(app: &'a App, server: &str) -> Option<&'a Main> {
+    app.main().filter(|main| main.server() == server)
+}
+
+fn screen_mut<'a>(app: &'a mut App, server: &str) -> Option<&'a mut Main> {
+    app.main_mut().filter(|main| main.server() == server)
+}
+
+/// The rows of the list from the top, as they are drawn; search results are not the list.
+#[must_use]
+pub fn drawn(app: &App) -> Vec<Pick> {
+    let Some(main) = app.main() else {
+        return Vec::new();
+    };
+    if !main.thread_query().is_empty() {
+        return Vec::new();
+    }
+    { main.shown_order().into_iter() }
+        .map(|id| Pick::new(main.server(), id))
+        .collect()
+}
+
+/// The selected threads that are drawn, in the order in which they were picked: what the menu
+/// counts and what is done to (`threadByKey`).
+#[must_use]
+pub fn picked_drawn(app: &App) -> Vec<Pick> {
+    let Some(main) = app.main() else {
+        return Vec::new();
+    };
+    let drawn = drawn(app);
+    let window = locked(&main.tidy.window);
+    let picked = window.picked.ids().iter();
+    picked.filter(|one| drawn.contains(one)).cloned().collect()
+}
+
+fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {
+    let shell = &screen(app, &pick.server)?.view.shell;
+    shell.threads.iter().find(|row| row.id == pick.thread)
+}
+
+/// How many the menu of the selected threads is about, and its entries. What the web app cannot
+/// send later is off while the server of one of those threads is not reached.
+#[must_use]
+pub fn entries(app: &App) -> (usize, Vec<Entry>) {
+    let mut rows = Vec::new();
+    let mut away = Vec::new();
+    let mut titles = true;
+    for pick in picked_drawn(app) {
+        let (Some(screen), Some(row)) = (screen(app, &pick.server), row(app, &pick)) else {
+            continue;
+        };
+        rows.push(row.as_ref());
+        if !matches!(screen.view.connection, Connection::Connected { .. }) {
+            away.push(row.as_ref());
+        }
+        titles &= screen.offers().titles;
+    }
+    let mut entries = tidy::entries(&rows, app.now, titles);
+    for entry in &mut entries {
+        let off =
+            tidy::needs_server(entry.action) && !tidy::targets(entry.action, &away).is_empty();
+        entry.enabled &= !off;
+    }
+    (rows.len(), entries)
+}
+
+/// A press on a row with ⌘, Ctrl or Shift selects. True when this was one.
+pub fn press(app: &mut App, pick: &Pick, mods: Mods) -> bool {
+    if !mods.cmd && !mods.shift {
+        if let Some(main) = app.main_mut() {
+            main.clear_picks();
+        }
+        return false;
+    }
+    let order = drawn(app);
+    let Some(main) = app.main() else {
+        return false;
+    };
+    let open = main.thread_id().map(|id| Pick::new(main.server(), id));
+    let open = open.filter(|open| order.contains(open));
+    let mut window = locked(&main.tidy.window);
+    if mods.cmd {
+        window.picked.toggle(pick, open.as_ref());
+    } else {
+        window.picked.range_to(pick, &order, open.as_ref());
+    }
+    true
+}
+
+/// The selected threads an entry is done to.
+fn targets(app: &App, action: Several) -> Vec<Pick> {
+    let mut picks = picked_drawn(app);
+    picks.retain(|pick| {
+        row(app, pick).is_some_and(|row| !tidy::targets(action, &[row.as_ref()]).is_empty())
+    });
+    picks
+}
+
+/// An entry of the menu of several threads, but the times of "Snooze".
+pub fn several(app: &mut App, action: Several) {
+    let picks = targets(app, action);
+    if let Some(main) = app.main_mut() {
+        main.close_row_menu();
+    }
+    let what = match action {
+        Several::Unpin => RowAction::Unpin,
+        Several::Settle => RowAction::Settle,
+        Several::MarkUnread => RowAction::MarkUnread,
+        Several::RegenerateTitle => RowAction::RegenerateTitle,
+        Several::Delete => return ask_delete(app, picks),
+        // Its times are picked one by one.
+        Several::Snooze => return,
+    };
+    each(app, &picks, |main, id| main.row_action(id, what));
+}
+
+/// Ends the selection and does to each of `picks`, on its server's screen, what `one` does.
+fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
+    if let Some(main) = app.main_mut() {
+        main.clear_picks();
+    }
+    let told = Told::default();
+    for (server, ids) in tidy::by_server(picks) {
+        if let Some(main) = screen_mut(app, &server) {
+            main.send_together(ids, &told, &one);
+        }
+    }
+}
+
+pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
+    let picks = targets(app, Several::Snooze);
+    snooze_picks(app, &picks, preset, now);
+}
+
+fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
+    let Some(main) = app.main_mut() else { return };
+    main.close_row_menu();
+    if preset.until(now).is_none() {
+        let notice = Notice::error("Could not snooze thread");
+        main.notify(notice.text("That snooze time has passed. Choose another time."));
+        return;
+    }
+    each(app, picks, |main, id| main.snooze(id, preset, now));
+}
+
+/// "Custom…" of the menu of several: the dialog of one thread, for all of them.
+pub fn snooze_custom(app: &mut App, now: Millis) {
+    let picks = targets(app, Several::Snooze);
+    let Some(first) = picks.first().cloned() else {
+        return;
+    };
+    if let Some(main) = screen_mut(app, &first.server) {
+        main.open_snooze_form(&first.thread, now);
+        main.snooze_form_for_several();
+        locked(&main.tidy.window).asked = picks;
+    }
+}
+
+/// The dialog of a snooze time has closed; where it was for several, they are snoozed.
+pub fn snooze_asked(app: &mut App, now: Millis) {
+    let Some(main) = app.main() else { return };
+    let mut window = locked(&main.tidy.window);
+    let Some(preset) = window.snoozed.take() else {
+        return;
+    };
+    let picks = std::mem::take(&mut window.asked);
+    drop(window);
+    snooze_picks(app, &picks, &preset, now);
+}
+
+fn ask_delete(app: &mut App, picks: Vec<Pick>) {
+    let first = picks
+        .first()
+        .and_then(|pick| row(app, pick))
+        .map(Arc::clone);
+    let (Some(first), Some(main)) = (first, app.main_mut()) else {
+        return;
+    };
+    let count = picks.len();
+    locked(&main.tidy.window).asked = picks;
+    main.ask_about_several(first, count);
+}
+
+/// The button of "Delete 3 threads?": those it counted, each on its server.
+pub fn delete_confirmed(app: &mut App) {
+    let Some(main) = app.main_mut() else { return };
+    if !main.take_question_about_several() {
+        return;
+    }
+    let picks = std::mem::take(&mut locked(&main.tidy.window).asked);
+    let told = Told::default();
+    // All are counted before the first can end.
+    for _ in &picks {
+        locked(&told).sent();
+    }
+    for (server, ids) in tidy::by_server(&picks) {
+        if let Some(main) = screen_mut(app, &server) {
+            main.delete_in_turn(ids, &told);
+        } else {
+            // Its server is not here any more: nothing of it can be deleted.
+            for _ in &ids {
+                locked(&told).end(End::Done);
+            }
+        }
+    }
 }
 
 impl Main {
-    /// Takes up what the list was like last time.
-    pub fn load_tidy(&mut self, store: Store) {
+    /// Takes up what the list was like last time, and the window's selection.
+    pub fn load_tidy(&mut self, store: Store, window: Shared) {
         self.tidy.width = store.list_width();
         self.tidy.store = Some(store);
+        self.tidy.window = window;
+    }
+
+    /// The environment of this screen's server.
+    pub(crate) fn server(&self) -> &str {
+        &self.quotes.environment
     }
 
     /// The width the user wants the list to have; a small window gives it less.
@@ -105,11 +329,31 @@ impl Main {
 
     #[must_use]
     pub fn files_over_list(&self) -> bool {
-        self.tidy.over
+        self.tidy.over && self.tidy.over_row.is_none()
     }
 
     pub fn hold_files_over_list(&mut self, over: bool) {
         self.tidy.over = over;
+    }
+
+    /// The thread on whose row files are held.
+    #[must_use]
+    pub fn files_over_row(&self) -> Option<&str> {
+        self.tidy.over_row.as_deref()
+    }
+
+    pub fn hold_files_over_row(&mut self, thread: &str, over: bool) {
+        if over {
+            self.tidy.over_row = Some(thread.to_owned());
+        } else if self.files_over_row() == Some(thread) {
+            self.tidy.over_row = None;
+        }
+    }
+
+    /// The files have been let go.
+    pub fn let_files_go(&mut self) {
+        self.tidy.over = false;
+        self.tidy.over_row = None;
     }
 
     pub fn show_more_settled(&mut self) {
@@ -164,25 +408,53 @@ impl Main {
         });
     }
 
+    /// The selected threads of this screen's server.
     #[must_use]
-    pub fn picked(&self) -> &[String] {
-        self.tidy.picked.ids()
+    pub fn picked(&self) -> Vec<String> {
+        let window = locked(&self.tidy.window);
+        let here = window.picked.ids().iter();
+        let here = here.filter(|one| *one.server == *self.server());
+        here.map(|one| one.thread.clone()).collect()
     }
 
     #[must_use]
     pub fn is_picked(&self, thread: &str) -> bool {
-        self.tidy.picked.contains(thread)
+        let window = locked(&self.tidy.window);
+        let mut picked = window.picked.ids().iter();
+        picked.any(|one| one.thread == thread && *one.server == *self.server())
     }
 
     /// False when nothing was selected.
     pub fn clear_picks(&mut self) -> bool {
-        let had = !self.tidy.picked.is_empty();
-        self.tidy.picked.clear();
+        let mut window = locked(&self.tidy.window);
+        let had = !window.picked.is_empty();
+        window.picked.clear();
         had
     }
 
+    /// What `act` opens is no press of the user's: the selection stays.
+    pub(in crate::app) fn keeping_picks(&mut self, act: impl FnOnce(&mut Self)) {
+        let kept = locked(&self.tidy.window).picked.clone();
+        act(self);
+        locked(&self.tidy.window).picked = kept;
+    }
+
+    fn shelf_open(&self, section: Section, asked: Option<bool>) -> bool {
+        asked.unwrap_or_else(|| {
+            let open = self.thread_id().and_then(|id| self.listed(id));
+            open.is_some_and(|row| row.section == section && self.in_scope(&row.project_id))
+        })
+    }
+
+    /// The shelves stay as they are, also when the thread that held one open is gone.
+    fn keep_shelves(&mut self) {
+        self.working_open = Some(self.shelf_open(Section::Working, self.working_open));
+        self.snoozed_open = Some(self.shelf_open(Section::Snoozed, self.snoozed_open));
+        self.settled_open = Some(self.shelf_open(Section::Settled, self.settled_open));
+    }
+
     /// The rows of the list from the top, a closed shelf's left out.
-    fn shown_order(&self) -> Vec<&str> {
+    pub(crate) fn shown_order(&self) -> Vec<&str> {
         let rows = |section| {
             { self.view.shell.threads.iter() }
                 .filter(move |row| row.section == section && self.in_scope(&row.project_id))
@@ -193,8 +465,7 @@ impl Main {
             (Section::Snoozed, self.snoozed_open),
             (Section::Settled, self.settled_open),
         ] {
-            let chosen = rows(section).any(|row| self.thread_id() == Some(row.id.as_str()));
-            if asked.unwrap_or(chosen) {
+            if self.shelf_open(section, asked) {
                 let mut shelf: Vec<&Arc<ThreadRow>> = rows(section).collect();
                 if section == Section::Settled {
                     shelf = self.settled_listed(&shelf);
@@ -205,61 +476,27 @@ impl Main {
         order
     }
 
-    /// A press on a row with ⌘, Ctrl or Shift selects. True when this was one.
-    pub fn pick_press(&mut self, thread: &str, mods: Mods) -> bool {
-        if !mods.cmd && !mods.shift {
-            self.clear_picks();
-            return false;
-        }
-        let order = self.shown_order();
-        let open = self.thread_id().filter(|id| order.contains(id));
-        let mut picked = self.tidy.picked.clone();
-        if mods.cmd {
-            picked.toggle(thread, open);
-        } else {
-            picked.range_to(thread, &order, open);
-        }
-        self.tidy.picked = picked;
-        true
-    }
-
-    /// The selected threads the list still has, in the order in which they were picked.
-    #[must_use]
-    pub fn picked_rows(&self) -> Vec<&ThreadRow> {
-        let threads = &self.view.shell.threads;
-        { self.tidy.picked.ids().iter() }
-            .filter_map(|id| threads.iter().find(|row| row.id == *id))
-            .map(AsRef::as_ref)
-            .collect()
-    }
-
-    /// Whether this one leaves the list with those being moved.
+    /// Whether this one leaves the list with those being moved or deleted.
     pub(in crate::app) fn leaves_too(&self, thread: &str) -> bool {
-        self.tidy.leaving.iter().any(|one| one == thread)
+        let moved = self.tidy.leaving.iter().any(|one| one == thread);
+        moved
+            || self.tidy.deletion.as_ref().is_some_and(|deletion| {
+                let current = deletion.current.as_ref();
+                current.is_some_and(|(id, ..)| id == thread)
+                    || deletion.rest.iter().any(|(id, _)| id == thread)
+            })
     }
 
-    pub(in crate::app) fn sending_batch(&self) -> Option<u64> {
-        self.tidy.sending
+    /// What a call that is about to be sent belongs to; it is counted there.
+    pub(in crate::app) fn sending_batch(&self) -> Option<Arc<Mutex<Tally>>> {
+        let told = self.tidy.sending.as_ref()?;
+        locked(told).sent();
+        Some(Arc::clone(told))
     }
 
-    fn targets(&self, action: Several) -> Vec<String> {
-        { tidy::targets(action, &self.picked_rows()).into_iter() }
-            .map(|row| row.id.clone())
-            .collect()
-    }
-
-    /// Does to each of `ids` what `one` does to one thread, as one batch.
-    fn each(&mut self, ids: Vec<String>, one: impl Fn(&mut Self, &str)) {
-        self.tidy.batches += 1;
-        let number = self.tidy.batches;
-        self.tidy.batch = Some(Batch {
-            number,
-            size: ids.len(),
-            failed: Vec::new(),
-            why: String::new(),
-            notice: None,
-        });
-        self.tidy.sending = Some(number);
+    /// Does to each of `ids` what `one` does to one thread, as part of `told`.
+    fn send_together(&mut self, ids: Vec<String>, told: &Told, one: &impl Fn(&mut Self, &str)) {
+        self.tidy.sending = Some(Arc::clone(told));
         self.tidy.leaving.clone_from(&ids);
         for id in &ids {
             one(self, id);
@@ -268,134 +505,66 @@ impl Main {
         self.tidy.leaving.clear();
     }
 
-    /// An entry of the menu of several threads, but the times of "Snooze".
-    pub fn several(&mut self, action: Several) {
-        self.close_row_menu();
-        let ids = self.targets(action);
-        let row = match action {
-            Several::Unpin => RowAction::Unpin,
-            Several::Settle => RowAction::Settle,
-            Several::MarkUnread => RowAction::MarkUnread,
-            Several::RegenerateTitle => RowAction::RegenerateTitle,
-            Several::Delete => {
-                self.ask_delete_several(ids);
-                return;
-            }
-            // Its times are picked one by one.
-            Several::Snooze => return,
-        };
-        self.clear_picks();
-        self.each(ids, |main, id| main.row_action(id, row));
-    }
-
-    pub fn snooze_several(&mut self, preset: &Preset, now: Millis) {
-        let ids = self.targets(Several::Snooze);
-        self.snooze_all(ids, preset, now);
-    }
-
-    fn snooze_all(&mut self, ids: Vec<String>, preset: &Preset, now: Millis) {
-        self.close_row_menu();
-        if preset.until(now).is_none() {
-            let notice = Notice::error("Could not snooze thread");
-            self.notify(notice.text("That snooze time has passed. Choose another time."));
-            return;
-        }
-        self.clear_picks();
-        self.each(ids, |main, id| main.snooze(id, preset, now));
-    }
-
-    /// "Custom…" of the menu of several: the dialog of one thread, for all of them.
-    pub fn snooze_several_custom(&mut self, now: Millis) {
-        let ids = self.targets(Several::Snooze);
-        if let Some(first) = ids.first() {
-            self.open_snooze_form(first, now);
-            self.snooze_form_for(ids);
-        }
-    }
-
-    /// The dialog was answered for these.
-    pub(in crate::app) fn snoozed_by_form(
+    /// The server has answered what was done to a thread. `batch`: it was done to several at
+    /// once. True when it was refused.
+    pub(in crate::app) fn row_answered(
         &mut self,
-        ids: Vec<String>,
-        preset: &Preset,
-        now: Millis,
-    ) {
-        self.snooze_all(ids, preset, now);
-    }
-
-    /// The server refused what was done to a thread. `batch`: it was done to several at once.
-    pub(in crate::app) fn row_failed(
-        &mut self,
-        batch: Option<u64>,
+        batch: Option<Arc<Mutex<Tally>>>,
         thread: &str,
         action: RowAction,
-        why: String,
-    ) {
+        refused: Option<String>,
+    ) -> bool {
+        let failed = refused.is_some();
         let title = self.listed(thread).map(|row| row.title.clone());
-        let (Some(number), Some(title)) = (batch, title) else {
-            self.notify(Notice::error(action.failed()).text(why));
-            return;
+        let together = match action {
+            RowAction::Snooze => Some(Several::Snooze),
+            RowAction::RegenerateTitle => Some(Several::RegenerateTitle),
+            _ => None,
         };
-        let together = matches!(action, RowAction::Snooze | RowAction::RegenerateTitle);
-        let current = { self.tidy.batch.as_mut() }.filter(|batch| batch.number == number);
-        let Some(current) = current.filter(|_| together) else {
-            let notice = Notice::error(action.failed());
-            self.notify(notice.text(tidy::named(&[&title], &why)));
-            return;
+        let Some((told, together)) = batch.as_ref().zip(together) else {
+            if let Some(why) = refused {
+                let why = match &title {
+                    Some(title) if batch.is_some() => tidy::named(&[title], &why),
+                    _ => why,
+                };
+                self.notify(Notice::error(action.failed()).text(why));
+            }
+            return failed;
         };
-        if current.failed.is_empty() {
-            current.why = why;
-        }
-        current.failed.push(title);
-        let failed = current.failed.len();
-        let said = if action == RowAction::Snooze {
-            tidy::snooze_failed(failed, current.size)
-        } else {
-            tidy::titles_failed(failed, current.size)
+        let end = match refused {
+            Some(why) => End::Failed {
+                title: title.unwrap_or_default(),
+                why,
+            },
+            None => End::Done,
         };
-        let titles: Vec<&str> = current.failed.iter().map(String::as_str).collect();
-        let notice = Notice::error(said).text(tidy::named(&titles, &current.why));
-        match current.notice {
-            Some(old) => self.replace_notice(old, notice),
-            None => {
-                let new = self.notify(notice);
-                if let Some(batch) = &mut self.tidy.batch {
-                    batch.notice = Some(new);
-                }
+        self.ended(told, together, end);
+        failed
+    }
+
+    /// One of several has ended; with the last, what failed is told.
+    fn ended(&mut self, told: &Told, action: Several, end: End) {
+        let mut tally = locked(told);
+        if tally.end(end) {
+            let said = tally.told(action);
+            drop(tally);
+            for (title, text) in said {
+                self.notify(Notice::error(title).text(text));
             }
         }
     }
 
-    fn ask_delete_several(&mut self, ids: Vec<String>) {
-        if ids.is_empty() {
-            return;
-        }
-        let Some(first) = self.listed(&ids[0]).map(Arc::clone) else {
-            return;
-        };
-        let count = ids.len();
-        self.tidy.asked = ids;
-        self.ask_about_several(first, count);
-    }
-
-    /// The button of "Delete 3 threads?".
-    pub fn delete_several_confirmed(&mut self) {
-        if !self.take_question_about_several() {
-            return;
-        }
-        let ids = std::mem::take(&mut self.tidy.asked);
-        // One that is under way takes these along.
+    /// Deletes this server's `ids` one after the other, after those already under way.
+    fn delete_in_turn(&mut self, ids: Vec<String>, told: &Told) {
+        self.keep_shelves();
+        let more = ids.into_iter().map(|id| (id, Arc::clone(told)));
         if let Some(deletion) = &mut self.tidy.deletion {
-            self.tidy.leaving.extend(ids.iter().cloned());
-            deletion.rest.extend(ids);
+            deletion.rest.extend(more);
             return;
         }
-        self.tidy.leaving.clone_from(&ids);
         self.tidy.deletion = Some(Deletion {
-            rest: ids.into(),
-            current: Default::default(),
-            failed: Vec::new(),
-            why: String::new(),
+            rest: more.collect(),
+            current: None,
         });
         self.delete_next();
     }
@@ -405,48 +574,72 @@ impl Main {
             let Some(deletion) = &mut self.tidy.deletion else {
                 return;
             };
-            let Some(id) = deletion.rest.pop_front() else {
+            let Some((id, told)) = deletion.rest.pop_front() else {
                 break;
             };
-            let row = { self.view.shell.threads.iter() }.find(|row| row.id == id);
-            let Some(row) = row.map(Arc::clone).filter(|row| !self.is_deleting(&row.id)) else {
+            // As the web app: one that has left the list's drawn rows meanwhile is not deleted.
+            let drawn = self.shown_order().contains(&id.as_str());
+            let row = drawn.then(|| self.view.shell.thread(&id)).flatten();
+            let Some(row) = row.filter(|row| !self.is_deleting(&row.id)).map(Arc::clone) else {
+                self.ended(&told, Several::Delete, End::Done);
                 continue;
             };
             if let Some(deletion) = &mut self.tidy.deletion {
-                deletion.current = (row.id.clone(), row.title.clone());
+                deletion.current = Some((row.id.clone(), row.title.clone(), told));
             }
             self.delete_asked(row);
             return;
         }
-        self.tidy.leaving.clear();
-        let Some(deletion) = self.tidy.deletion.take() else {
-            return;
+        self.tidy.deletion = None;
+        let server = self.server().to_owned();
+        let shell = &self.view.shell;
+        locked(&self.tidy.window)
+            .picked
+            .remove(|one| *one.server == *server && shell.thread(&one.thread).is_none());
+    }
+
+    /// The one under way has come to its end. False where this thread is not it.
+    fn deletion_over(&mut self, thread: &str, end: impl FnOnce(String) -> End) -> bool {
+        let Some(deletion) = &mut self.tidy.deletion else {
+            return false;
         };
-        if !deletion.failed.is_empty() {
-            let titles: Vec<&str> = deletion.failed.iter().map(String::as_str).collect();
-            let notice = Notice::error("Failed to delete threads");
-            self.notify(notice.text(tidy::named(&titles, &deletion.why)));
-        }
+        let ours = deletion.current.take_if(|(id, ..)| id == thread);
+        let Some((_, title, told)) = ours else {
+            return false;
+        };
+        self.ended(&told, Several::Delete, end(title));
+        self.delete_next();
+        true
     }
 
     /// A deletion has come to its end. True when it was one of several, whose failures are told
     /// together.
     pub(in crate::app) fn deletion_ended(&mut self, thread: &str, failure: Option<&str>) -> bool {
-        let ours = { self.tidy.deletion.as_mut() }.filter(|one| one.current.0 == thread);
-        let Some(deletion) = ours else {
-            return false;
-        };
-        match failure {
-            Some(why) => {
-                if deletion.failed.is_empty() {
-                    deletion.why = why.to_owned();
-                }
-                let title = std::mem::take(&mut deletion.current.1);
-                deletion.failed.push(title);
-            }
-            None => self.tidy.picked.remove(|one| one == thread),
+        if failure.is_none() {
+            let server = self.server().to_owned();
+            locked(&self.tidy.window)
+                .picked
+                .remove(|one| *one.server == *server && one.thread == thread);
         }
-        self.delete_next();
-        true
+        self.deletion_over(thread, |title| match failure {
+            Some(why) => End::Failed {
+                title,
+                why: why.to_owned(),
+            },
+            None => End::Done,
+        })
+    }
+
+    /// [`Main::deletion_ended`] of one that may have been deleted: the connection was lost.
+    pub(in crate::app) fn deletion_unknown(&mut self, thread: &str, why: &str) -> bool {
+        self.deletion_over(thread, |title| End::Unknown {
+            title,
+            why: why.to_owned(),
+        })
+    }
+
+    /// The dialog of a snooze time was answered for the selected threads.
+    pub(in crate::app) fn snooze_several_at(&mut self, preset: Preset) {
+        locked(&self.tidy.window).snoozed = Some(preset);
     }
 }

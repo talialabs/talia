@@ -17,8 +17,9 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         return;
     };
     // On a selected row the menu is for all that are selected.
-    if !open.only_times && main.is_picked(&row.id) {
-        tidy_view::menu(app, main, at, open, dark, layer);
+    // A tab's menu is for its thread, whatever is selected in the list.
+    if !open.only_times && main.tab_menu().is_none() && main.is_picked(&row.id) {
+        tidy_view::menu(app, at, open, dark, layer);
         return;
     }
     let label = if open.only_times {

@@ -174,8 +174,8 @@ impl Main {
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let batch = self.sending_batch();
         self.call(Call::command(payload), move |main, answer| {
-            if let Err(refusal) = answer {
-                main.row_failed(batch, &id, action, refusal.text);
+            let refused = answer.err().map(|refusal| refusal.text);
+            if main.row_answered(batch, &id, action, refused) {
                 return;
             }
             if !matches!(

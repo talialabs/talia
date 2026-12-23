@@ -5,7 +5,7 @@ use std::path::Path;
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of};
@@ -295,6 +295,106 @@ fn several_are_deleted_one_after_the_other_after_one_question() {
             "\"Count the berths\": It is busy.".to_owned()
         )]
     );
+    // The refused one is still selected, for another try; the deleted ones are not.
+    assert_eq!(picked(&runtime), ["t3"]);
+}
+
+#[test]
+fn a_deletion_whose_answer_was_lost_is_not_called_failed() {
+    let mut runtime = scene("several");
+    pick(&mut runtime, "t3");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete (2)");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    let number = sent(&runtime).last().expect("a deletion").0;
+    let main = runtime.state.main_mut().expect("the main screen");
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection was lost.".to_owned(),
+    });
+    main.heard(Event::Answered { number, answer });
+    settle(&mut runtime);
+    answer_for(&mut runtime, "t3", None);
+    assert_eq!(
+        toasts(&runtime),
+        [(
+            "It is not known whether the thread was deleted".to_owned(),
+            "\"Fog signal starts late\": The connection was lost.".to_owned()
+        )]
+    );
+}
+
+/// The settled thread is selected, then its shelf closed: it is no part of what is done.
+#[test]
+fn a_selected_thread_that_is_not_drawn_is_not_counted_or_deleted() {
+    let mut runtime = scene("several");
+    runtime.click("Settled");
+    settle(&mut runtime);
+    pick(&mut runtime, "t6");
+    pick(&mut runtime, "t4");
+    assert_eq!(picked(&runtime), ["t2", "t4", "t6"]);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    right_click(&mut runtime, "t4");
+    assert!(entries(&runtime).iter().any(|one| one == "Snooze (2)"));
+    choose(&mut runtime, "Delete (2)");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    answer_for(&mut runtime, "t2", None);
+    answer_for(&mut runtime, "t4", None);
+    assert_eq!(
+        commands(&runtime),
+        ["t2", "t4"].map(|thread| command("thread.delete", thread))
+    );
+}
+
+#[test]
+fn the_menu_of_a_selected_threads_tab_is_for_that_thread_alone() {
+    let mut runtime = scene("several");
+    pick(&mut runtime, "t3");
+    let elements = runtime.elements();
+    let tab = elements.iter().find(|one| one.role == "tab");
+    let [x, y, w, h] = tab.expect("the open thread's tab").rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    choose(&mut runtime, "Settle");
+    assert_eq!(commands(&runtime), [command("thread.settle", "t2")]);
+}
+
+/// Where the row of a thread is drawn.
+fn row_at(runtime: &Runtime<App>, thread: &str) -> Option<(f32, f32)> {
+    let card = format!("{thread}/card");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&card));
+    let [x, y, w, h] = found.expect("the thread's row").rect;
+    Some((x + w / 2.0, y + h / 2.0))
+}
+
+#[test]
+fn a_file_dropped_on_a_row_goes_to_that_threads_message() {
+    let mut runtime = scene("several");
+    let folder = tempfile::tempdir().expect("a folder");
+    let note = folder.path().join("note.txt");
+    std::fs::write(&note, "x").expect("written");
+    let row = row_at(&runtime, "t3");
+    runtime.drag_files(vec![note.clone()], row);
+    settle(&mut runtime);
+    assert!(
+        runtime.find("folder-drop").is_none(),
+        "the row takes them itself"
+    );
+    runtime.drop_files(vec![note], row);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    let files: Vec<&str> = { main_of(&runtime).files().iter() }
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(files, ["note.txt"]);
+    assert!(toasts(&runtime).is_empty());
 }
 
 /// Where the element of this key is drawn.
@@ -332,7 +432,7 @@ fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
 
 fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
     let main = runtime.state.main_mut().expect("the main screen");
-    main.load_tidy(Store::new(folder));
+    main.load_tidy(Store::new(folder), Default::default());
     settle(runtime);
 }
 
@@ -460,4 +560,41 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
     assert_eq!(added[0].payload["type"], "project.create");
     assert_eq!(added[0].payload["workspaceRoot"], json!(first));
     assert_eq!(added[0].payload["createWorkspaceRootIfMissing"], false);
+}
+
+/// More than a start of the app may be given at once: each is taken, and one that fails is named.
+#[test]
+fn many_folders_dropped_together_are_all_taken() {
+    let mut runtime = scene("several");
+    let data = tempfile::tempdir().expect("a folder");
+    keeps_data_in(&mut runtime, data.path());
+    let folders: Vec<_> = (0..12)
+        .map(|number| {
+            let folder = data.path().join(format!("quay-{number}"));
+            std::fs::create_dir(&folder).expect("made");
+            folder
+        })
+        .collect();
+    runtime.drop_files(folders, Some((100.0, 300.0)));
+    settle(&mut runtime);
+    assert!(toasts(&runtime).is_empty());
+    assert_eq!(runtime.state.outside_waiting(), 11);
+    let mut sent = actions(&runtime).iter().rev();
+    let number = sent.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "projects.mutate" => Some(*number),
+        _ => None,
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    let answer = Err(Refusal {
+        tag: String::new(),
+        text: "It is busy.".to_owned(),
+    });
+    let number = number.expect("the first folder");
+    main.heard(Event::Answered { number, answer });
+    settle(&mut runtime);
+    let failed = (
+        "Could not add \"quay-0\"".to_owned(),
+        "It is busy.".to_owned(),
+    );
+    assert!(toasts(&runtime).contains(&failed));
 }

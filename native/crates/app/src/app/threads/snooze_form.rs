@@ -16,8 +16,8 @@ pub struct Form {
     date: TextEdit,
     time: TextEdit,
     pub error: Option<&'static str>,
-    /// The threads it is for, when it was opened for several at once.
-    several: Vec<String>,
+    /// It was opened for the selected threads, not for this one.
+    several: bool,
 }
 
 /// One of the fields.
@@ -62,13 +62,13 @@ impl Main {
             date: TextEdit::new(date),
             time: TextEdit::new(time),
             error: None,
-            several: Vec::new(),
+            several: false,
         });
     }
 
-    pub(in crate::app) fn snooze_form_for(&mut self, several: Vec<String>) {
+    pub(in crate::app) fn snooze_form_for_several(&mut self) {
         if let Some(form) = &mut self.threads.snooze_form {
-            form.several = several;
+            form.several = true;
         }
     }
 
@@ -125,12 +125,13 @@ impl Main {
             return false;
         };
         let thread = form.thread.clone();
-        let several = std::mem::take(&mut form.several);
+        let several = form.several;
         self.threads.snooze_form = None;
-        if several.is_empty() {
-            self.snooze(&thread, &Preset::at(until), now);
+        if several {
+            // Their servers' screens are reached from the app: `tidy::snooze_asked`.
+            self.snooze_several_at(Preset::at(until));
         } else {
-            self.snoozed_by_form(several, &Preset::at(until), now);
+            self.snooze(&thread, &Preset::at(until), now);
         }
         true
     }

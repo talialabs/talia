@@ -262,7 +262,8 @@ impl Main {
         self.call(Call::command(payload), move |main, answer| {
             main.threads.deleting.remove(&row.id);
             if let Err(refusal) = answer {
-                let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                let unknown = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                let said = if unknown {
                     "It is not known whether the thread was deleted"
                 } else {
                     "Failed to delete thread"
@@ -273,7 +274,12 @@ impl Main {
                     let name = delete::worktree_name(&row.cwd);
                     why = format!("{why} The worktree {name} was kept.");
                 }
-                if !main.deletion_ended(&row.id, Some(&why)) {
+                let told = if unknown {
+                    main.deletion_unknown(&row.id, &why)
+                } else {
+                    main.deletion_ended(&row.id, Some(&why))
+                };
+                if !told {
                     main.notify(Notice::error(said).text(why));
                 }
                 return;
@@ -292,9 +298,11 @@ impl Main {
             if !leaves {
                 return;
             }
-            main.close_thread_tab(&gone, |main| match next {
-                Some(next) => main.open_thread(&next),
-                None => main.new_thread_in(&project),
+            main.keeping_picks(|main| {
+                main.close_thread_tab(&gone, |main| match next {
+                    Some(next) => main.open_thread(&next),
+                    None => main.new_thread_in(&project),
+                });
             });
         });
     }

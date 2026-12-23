@@ -2,13 +2,16 @@
 
 use std::path::PathBuf;
 
-use rune::{Cursor, Drag, El, Key, KeyEvent, Phase, PointerPress, Tx, col, el, icon, row, text};
+use rune::{
+    Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, Tx, col, el, icon, row, text,
+};
 use rune_kit::{Menu, MenuEntry, MenuItem};
-use talia_native_client::tidy::{self, Several};
+use talia_native_client::tidy::{self, Pick, Several};
 use talia_native_client::wire::Project;
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
+use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
 use crate::{composer, icons, row_menu};
@@ -42,27 +45,44 @@ const EDGE: f32 = 6.0;
 /// with `talia <folder>`, the last of them left open (`SidebarFolderDrop`).
 pub fn dropped(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
-        main.hold_files_over_list(false);
+        main.let_files_go();
     }
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
-    for folder in folders {
-        let asked = match folder.to_str() {
-            Some(path) => app.open_from_outside(path.to_owned(), tx),
-            None => Err("talia could not read the folder's path.".to_owned()),
-        };
-        if let Err(why) = asked
-            && let Some(main) = app.main_mut()
-        {
-            let name = folder.file_name().unwrap_or(folder.as_os_str());
-            let said = format!("Could not add \"{}\"", name.to_string_lossy());
-            main.notify(Notice::error(said).text(why));
-        }
-    }
+    add_folders(app, &folders, tx);
     if !files.is_empty()
         && let Some(main) = app.main_mut()
     {
         let notice = Notice::info("Only folders can be added as projects");
         main.notify(notice.text("Drop files on a thread to attach them."));
+    }
+}
+
+/// On a thread's row, files go to its message (`SidebarThreadRow`); folders go the list's way.
+fn dropped_on_row(app: &mut App, thread: &str, paths: &[PathBuf], tx: &mut Tx) {
+    let (folders, files): (Vec<_>, Vec<_>) = paths.iter().partition(|path| path.is_dir());
+    if let Some(main) = app.main_mut() {
+        main.let_files_go();
+        if !files.is_empty() {
+            main.open_row(thread);
+            let files: Vec<PathBuf> = files.into_iter().cloned().collect();
+            main.attach_files(&files);
+            composer::focus(main, tx);
+        }
+    }
+    add_folders(app, &folders, tx);
+}
+
+fn add_folders(app: &mut App, folders: &[&PathBuf], tx: &mut Tx) {
+    for folder in folders {
+        match folder.to_str() {
+            Some(path) => app.open_dropped_folder(path.to_owned(), tx),
+            None => {
+                let Some(main) = app.main_mut() else { return };
+                let name = folder.file_name().unwrap_or(folder.as_os_str());
+                let said = format!("Could not add \"{}\"", name.to_string_lossy());
+                main.notify(Notice::error(said).text("talia could not read the folder's path."));
+            }
+        }
     }
 }
 
@@ -158,34 +178,51 @@ pub fn project_pin(look: &Look, main: &Main, project: &Project) -> Option<El> {
     })
 }
 
-/// A selected row: it looks and says so.
+/// What a thread's row has of this area: it looks and says that it is selected, and takes files.
 #[must_use]
-pub fn marked(look: &Look, row: El, picked: bool) -> El {
-    if picked {
+pub fn marked(look: &Look, row: El, main: &Main, thread: &str) -> El {
+    let row = if main.is_picked(thread) {
         row.fill(look.card).hover_fill(look.card).checked(true)
+    } else {
+        row
+    };
+    let (id, over) = (thread.to_owned(), thread.to_owned());
+    let row = row
+        .on_drop_files(move |app: &mut App, paths, tx: &mut Tx| {
+            dropped_on_row(app, &id, paths, tx);
+        })
+        .on_drop_hover(move |app: &mut App, held, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.hold_files_over_row(&over, held);
+            }
+        });
+    if main.files_over_row() == Some(thread) {
+        row.border(1.0, look.link)
     } else {
         row
     }
 }
 
-/// Escape ends the selection.
+/// A press on a row. True when it selected, and is nothing else.
+pub fn pressed(app: &mut App, thread: &str, mods: Mods) -> bool {
+    let Some(main) = app.main() else { return false };
+    let pick = Pick::new(main.server(), thread);
+    tidy_state::press(app, &pick, mods)
+}
+
+/// Escape ends the selection, where the list is.
 pub fn key(app: &mut App, event: &KeyEvent) -> bool {
-    event.key == Key::Escape && app.main_mut().is_some_and(Main::clear_picks)
+    event.key == Key::Escape
+        && app
+            .main_mut()
+            .is_some_and(|main| main.settings_page().is_none() && main.clear_picks())
 }
 
 /// The menu of the selected threads, at the point that was right-clicked.
-pub fn menu(
-    app: &App,
-    main: &Main,
-    at: PointerPress,
-    open: &RowMenu,
-    dark: bool,
-    layer: &mut Vec<El>,
-) {
-    let rows = main.picked_rows();
-    let titles = main.offers().titles;
+pub fn menu(app: &App, at: PointerPress, open: &RowMenu, dark: bool, layer: &mut Vec<El>) {
+    let (count, entries) = tidy_state::entries(app);
     let mut menu = Menu::new(row_menu::KEY)
-        .label(format!("Actions for {} threads", rows.len()))
+        .label(format!("Actions for {count} threads"))
         .at(at.x, at.y)
         .open(true)
         .focus_return(composer::FIELD)
@@ -194,7 +231,7 @@ pub fn menu(
                 main.close_row_menu();
             }
         });
-    for entry in tidy::entries(&rows, app.now, titles) {
+    for entry in entries {
         if entry.separated {
             menu = menu.separator();
         }
@@ -210,8 +247,8 @@ pub fn menu(
                     let mut item =
                         MenuItem::new(label).on_select_tx(move |app: &mut App, tx: &mut Tx| {
                             let now = app.now;
+                            tidy_state::snooze(app, &preset, now);
                             if let Some(main) = app.main_mut() {
-                                main.snooze_several(&preset, now);
                                 composer::focus(main, tx);
                             }
                         });
@@ -227,9 +264,7 @@ pub fn menu(
             times.push(MenuEntry::item(MenuItem::new("Custom…").on_select(
                 |app: &mut App| {
                     let now = app.now;
-                    if let Some(main) = app.main_mut() {
-                        main.snooze_several_custom(now);
-                    }
+                    tidy_state::snooze_custom(app, now);
                 },
             )));
             let shown = open.open == Some(Submenu::Snooze);
@@ -244,12 +279,12 @@ pub fn menu(
             continue;
         }
         menu = menu.item(item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.several(action);
-                // The question takes the keyboard itself.
-                if action != Several::Delete {
-                    composer::focus(main, tx);
-                }
+            tidy_state::several(app, action);
+            // The question takes the keyboard itself.
+            if action != Several::Delete
+                && let Some(main) = app.main_mut()
+            {
+                composer::focus(main, tx);
             }
         }));
     }

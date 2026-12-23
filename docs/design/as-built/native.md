@@ -281,22 +281,33 @@ task).
 Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 `app/src/tidy_view.rs`.
 
-- Several threads: Ctrl or Shift and a press, Escape ends it. Their menu is the
-  web app's: unpin, snooze, settle, mark unread, regenerate titles, delete. It
-  has no pin and no archive for several there either. What fails is named by
-  title and the rest stays done. Deleting goes one thread after the other,
-  because each may ask about its worktree. The selection is recorded from the web
-  app's own store (`client/tests/upstream/tidy.mjs`).
+- Several threads: Ctrl or Shift and a press, Escape ends it. A selected thread
+  is a server and an id, and the selection is the window's (`app/tidy.rs`,
+  `Window`); what is done goes to each row's own screen and failures are told
+  together. Only rows that are drawn are counted, done to or deleted, and a
+  tab's menu is never the several-menu. The menu is the web app's: unpin,
+  snooze, settle, mark unread, regenerate titles, delete; no pin and no archive
+  there either. Unpin, titles and delete are off while a server of one of them
+  is not reached. Deleting goes one thread after the other on each server,
+  because each may ask about its worktree. The selection is recorded from the
+  web app's own store (`client/tests/upstream/tidy.mjs`).
+- One server is shown at a time on this branch: `screen`, `screen_mut` and
+  `drawn` in `app/tidy.rs` know only that one, and are what the merged list of
+  all servers (`one_list`) has to be wired to, with the press on a row
+  (`tidy_view::pressed`).
 - The list's width is dragged, kept in `list.json` and hidden when dragged far
   in; a double press on the edge takes the default. Settled threads come ten and
   then 25 at a time. A project is pinned in the filter's menu
   (`project.update`), where the server says `projectOrganization`.
 - A folder dropped on the list goes the way of `talia <folder>` (`app/outside.rs`),
-  so only a server of this machine takes it; a file says why not.
+  so only a server of this machine takes it, any number one after the other. A
+  file dropped on a row goes to that thread's message; elsewhere on the list it
+  says why not.
 - Missing: the filter by machine (needs the list of all servers, row 33),
   ordering projects by hand (the web app has it only in its folder layout, which
   is not built), the toast "Title kept", pinned projects first in the new
-  thread's project chooser. Dragging active threads into an order is row 79.
+  thread's project chooser, the settings "confirm thread delete" and "confirm
+  unpin". Dragging active threads into an order is row 79.
 
 Not built yet (audit rows 53 and 65, none of it started here):
 

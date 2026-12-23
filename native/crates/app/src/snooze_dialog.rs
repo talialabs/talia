@@ -16,6 +16,7 @@ fn submit(app: &mut App, tx: &mut Tx) {
         && main.submit_snooze_form(now)
     {
         composer::focus(main, tx);
+        crate::app::tidy::snooze_asked(app, now);
     }
 }
 
