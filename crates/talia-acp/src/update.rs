@@ -16,6 +16,11 @@ pub enum Update {
         plan: Plan,
     },
     ToolCall(Box<ToolCall>),
+    /// One more piece of a call's content (version 2).
+    Content {
+        id: String,
+        content: Value,
+    },
     Text {
         message_id: Option<String>,
         text: String,
@@ -301,8 +306,12 @@ pub fn parse(params: &Object) -> Vec<Update> {
         kind @ ("user_message" | "agent_message" | "agent_thought") => {
             one(whole_message(update, kind))
         }
+        "tool_call_content_chunk" => one(text(update, "toolCallId").and_then(|id| {
+            let content = update.get("content")?.clone();
+            let id = id.to_owned();
+            Some(Update::Content { id, content })
+        })),
         "user_message_chunk"
-        | "tool_call_content_chunk"
         | "state_update"
         | "terminal_update"
         | "terminal_output_chunk"

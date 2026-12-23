@@ -21,6 +21,7 @@ use crate::{FRAME, scene, settle};
 const RUN: &str = "server.runStorageCleanup";
 const UPDATE: &str = "server.updateSettings";
 const SIGNAL: &str = "server.signalProcess";
+const RECLAIM: &str = "server.reclaimDatabaseSpace";
 
 /// The calls that were made, oldest first: number, method, payload.
 fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
@@ -30,7 +31,9 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Call { number, call } if [RUN, UPDATE, SIGNAL].contains(&call.method) => {
+            Action::Call { number, call }
+                if [RUN, UPDATE, SIGNAL, RECLAIM].contains(&call.method) =>
+            {
                 Some((*number, call.method, call.payload.clone()))
             }
             _ => None,
@@ -982,4 +985,101 @@ fn a_locked_field_takes_no_typing_and_has_no_way_back() {
     settle(&mut runtime);
     assert_eq!(field(&runtime), held);
     assert_eq!(asked(&runtime).len(), before, "{:?}", asked(&runtime));
+}
+
+/// The three GiB the scene's database holds are offered back.
+fn status(runtime: &mut Runtime<App>, can: bool, failure: Option<&str>) {
+    let mut status = json!({
+        "databaseBytes": 8_589_934_592_u64, "reclaimableBytes": 3_221_225_472_u64,
+        "incrementalVacuumEnabled": false, "canReclaim": can,
+        "compactCommand": "sqlite3 'there.sqlite' 'VACUUM'",
+    });
+    if let Some(failure) = failure {
+        status["reclaimFailure"] = json!(failure);
+    }
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_database_status(status);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_database_is_rewritten_only_after_the_question() {
+    let mut runtime = scene("settings-maintenance-database");
+    show(&mut runtime, "database-reclaim");
+    let words = said(&runtime);
+    assert!(words.contains("3.0 GiB on workshop"), "{words}");
+    click(&mut runtime, "database-reclaim");
+    let words = said(&runtime);
+    assert!(words.contains("Reclaim 3.0 GiB on workshop?"), "{words}");
+    assert!(words.contains("about 3 min"), "{words}");
+    click(&mut runtime, "database-cancel");
+    assert!(runtime.find("database-question").is_none());
+
+    // Leaving the page takes the question away.
+    click(&mut runtime, "database-reclaim");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_settings(Page::Diagnostics);
+    });
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).asking_reclaim());
+    assert!(asked(&runtime).is_empty());
+
+    let mut runtime = scene("settings-maintenance-database");
+    show(&mut runtime, "database-reclaim");
+    // The second press of a double click does not answer it.
+    runtime.click("database-reclaim");
+    runtime.frame(FRAME);
+    runtime.click("database-confirm");
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "database-confirm");
+    let [(number, RECLAIM, payload)] = &asked(&runtime)[..] else {
+        panic!("one rewrite: {:?}", asked(&runtime));
+    };
+    assert_eq!(*payload, json!({}));
+    let number = *number;
+    assert!(said(&runtime).contains("Reclaiming…"));
+    click(&mut runtime, "database-reclaim");
+    assert!(runtime.find("database-question").is_none());
+
+    refuse(
+        &mut runtime,
+        number,
+        r#"{"_tag":"DatabaseReclaimError","reason":"Wait until no agent works, then try again."}"#,
+    );
+    let words = said(&runtime);
+    assert!(
+        words.contains("Could not reclaim space on workshop"),
+        "{words}"
+    );
+    assert!(
+        words.contains("Wait until no agent works, then try again."),
+        "{words}"
+    );
+    assert!(!words.contains("Reclaiming…"), "{words}");
+    assert!(!words.contains("DatabaseReclaimError"), "{words}");
+
+    status(&mut runtime, true, Some("The disk is full."));
+    assert!(said(&runtime).contains("The last attempt failed: The disk is full."));
+}
+
+#[test]
+fn a_database_the_session_cannot_rewrite_gives_the_command_and_can_be_put_away() {
+    let mut runtime = scene("settings-maintenance-database");
+    status(&mut runtime, false, None);
+    assert!(runtime.find("database-reclaim").is_none());
+    show(&mut runtime, "database-copy");
+    assert!(said(&runtime).contains("sqlite3 'there.sqlite' 'VACUUM'"));
+    click(&mut runtime, "database-dismiss");
+    assert!(runtime.find("database-copy").is_none());
+    // And it stays away.
+    status(&mut runtime, true, None);
+    assert!(runtime.find("database-reclaim").is_none());
+
+    let runtime = scene("settings-maintenance");
+    assert!(runtime.find("database-head").is_none());
 }

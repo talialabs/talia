@@ -10,6 +10,7 @@ use rune_kit::{HoverCard, Markdown, Placement};
 use talia_native_client::issues::{Actor, ago};
 use talia_native_client::link_subject::{Comment, Commit, Subject};
 use talia_native_client::links::{self as read, Preview};
+use talia_native_client::wire;
 
 use crate::app::links::{Followed, Named, Read, WAKE};
 use crate::app::notices::Notice;
@@ -17,7 +18,6 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::{avatar, state_sign};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::project_mark;
 use crate::project_setup_view::icon;
 
 /// The key of the card.
@@ -29,9 +29,9 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
     let origins: Vec<String> = origin.into_iter().collect();
     let named: Vec<&str> = origins.iter().map(String::as_str).collect();
     let links = read::thread_links(words, &named);
-    let projects: BTreeMap<String, String> = links
+    let projects: BTreeMap<&str, &wire::Project> = links
         .iter()
-        .filter_map(|link| Some((link.thread.clone(), main.chip_project(link)?)))
+        .filter_map(|link| Some((link.thread.as_str(), main.chip_project(link)?)))
         .collect();
     let gone: BTreeSet<String> = links
         .iter()
@@ -49,13 +49,17 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         return markdown;
     }
     let mut key = DefaultHasher::new();
-    (&origins, &gone, &projects, look.kit.dark).hash(&mut key);
-    // The project's two letters on its colour before the title, as the web app's chip has it.
+    let drawn: BTreeMap<&str, _> = projects
+        .iter()
+        .map(|(thread, project)| (*thread, icon::version(main, &project.id)))
+        .collect();
+    (&origins, &gone, &drawn, look.kit.dark).hash(&mut key);
+    // The project's icon before the title, as the web app's chip has it.
     let marks: BTreeMap<String, Pixels> = projects
         .iter()
         .filter_map(|(thread, project)| {
-            let (letters, ink) = icon::letters(look, project);
-            Some((thread.clone(), project_mark::mark(&letters, ink)?))
+            let mark = icon::mark(look, main, project)?;
+            Some(((*thread).to_owned(), mark))
         })
         .collect();
     let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
