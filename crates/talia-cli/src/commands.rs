@@ -827,6 +827,25 @@ const DOCTOR: Spec = leaf(
     ],
 );
 
+const TRIAGE: Spec = leaf(
+    "triage",
+    "Investigate a talia problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "agent",
+            kind: Kind::Choice(crate::triage::AGENT_IDS),
+            description: "Agent CLI to use. Default: ask when multiple are installed.",
+        },
+        Flag {
+            name: "model",
+            kind: Kind::Text,
+            description: "Model passed through to the agent CLI. Default: the agent's default.",
+        },
+    ],
+);
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -885,6 +904,7 @@ pub(crate) static ROOT: Spec = group(
             &[],
             PAIR_FLAGS,
         ),
+        TRIAGE,
     ],
 );
 

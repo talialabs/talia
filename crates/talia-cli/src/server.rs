@@ -43,7 +43,7 @@ pub(crate) struct Running {
 }
 
 /// Signal 0 only asks whether the process is there; a refusal means it is.
-fn alive(pid: i32) -> bool {
+pub(crate) fn alive(pid: i32) -> bool {
     let Some(pid) = rustix::process::Pid::from_raw(pid).filter(|_| pid > 0) else {
         return false;
     };

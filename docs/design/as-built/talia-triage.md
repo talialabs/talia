@@ -5,6 +5,9 @@ The server writes `<state>/triage/<time>/context.md` and `triage-playbook.md`,
 starts a clone of talia's source into `<base>/source/<commit>`, and answers the
 text the new thread opens with. It announces the capability `triage`.
 
+`talia triage` (`talia-cli`) writes the same files with `write_terminal_session`: no clone, no
+"runs inside talia", and `launch_prompt` is the agent's one argument.
+
 ## Differences from upstream
 
 - The playbook and the context are talia's own: upstream's send the agent to

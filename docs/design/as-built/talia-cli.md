@@ -71,6 +71,13 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   A code, not a token, also lies in clear in the server's database until it is used or too old,
   as upstream's does. `revoke` goes through the HTTP API, of the running server or of one in
   this process, so that what the client has open is closed. They work without a server too.
+- `triage` (`triage.rs`): `talia-triage`'s session files, then the agent. `claude`, `codex` and
+  `agy` are looked for on `PATH` (a relative entry from the folder the command runs in); one is
+  taken, several are asked about in a terminal, `--agent` names one. It is started by its absolute
+  path in the session folder, with `--model <m>` if given, `--prompt-interactive` for `agy`, and one
+  sentence that names the playbook; it inherits the variables and the terminal. A signal ends it
+  (TERM, after 3 s KILL). No `T3CODE_HOME`, as for every command here. Compared with upstream's
+  command on scripted agents (`tests/oracle/triage.mjs`), `--help` too.
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 
 ## How a command gets in

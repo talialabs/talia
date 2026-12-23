@@ -27,6 +27,7 @@ mod spec;
 mod theme;
 mod thread;
 mod trace;
+mod triage;
 mod usage;
 mod wizard;
 mod workflow;
@@ -166,6 +167,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         }
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("triage") => triage::run(line, around).await,
         Some("feedback") => feedback::run(line, around).await,
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,

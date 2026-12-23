@@ -1,6 +1,8 @@
 //! "Triage an issue" (`server.prepareTriage`, upstream's `triage/`): the server
 //! writes what an agent needs to look into a broken install, starts a copy of
 //! its own source, and answers with the text the new thread opens with.
+//! `talia triage` writes the same files for an agent in a terminal
+//! ([`write_terminal_session`]), with no server and no clone.
 
 mod context;
 mod source;
@@ -15,10 +17,10 @@ use talia_app::{
 use talia_contracts_rpc::ServerPrepareTriageInput;
 use talia_git::Env as Variables;
 use talia_kernel::Env;
-use talia_prims::DateTimeUtc;
+use talia_prims::{Clock, DateTimeUtc};
 use tokio_util::sync::CancellationToken;
 
-use crate::context::{Facts, REPOSITORY, describe_client, render};
+use crate::context::{Entry, Facts, REPOSITORY, describe_client, render};
 use crate::source::{Clones, built_commit, staging_of};
 
 /// The file the web app looks for to know a draft is a triage one.
@@ -49,12 +51,98 @@ fn session_name(iso: &str) -> String {
     iso.replace(':', "-").replacen('.', "-", 1)
 }
 
-fn seed_prompt(context_file: &Path) -> String {
+fn seed_prompt(context_file: &Path, entry: &Entry<'_>) -> String {
+    let (from, start) = match entry {
+        Entry::App { .. } => (
+            "from the web app",
+            "Follow the playbook below. The message that sent you here may already describe what went wrong; if it does not, start by asking.",
+        ),
+        Entry::Cli { .. } => (
+            "with `talia triage`",
+            "Follow the playbook below, starting by asking the user what went wrong.",
+        ),
+    };
     format!(
-        "A talia user is having a problem with their install and started this session from the web app.\n\n\
+        "A talia user is having a problem with their install and started this session {from}.\n\n\
          Machine facts (versions, OS, paths, server liveness) are in the triage context file:\n\n    {}\n\n\
-         Follow the playbook below. The message that sent you here may already describe what went wrong; if it does not, start by asking.\n\n---\n\n{PLAYBOOK}",
+         {start}\n\n---\n\n{PLAYBOOK}",
         context_file.display()
+    )
+}
+
+/// The `VERSION` of the package the program is in.
+fn package_version() -> Option<String> {
+    let program = std::env::current_exe().and_then(|program| program.canonicalize());
+    std::fs::read_to_string(program.ok()?.with_file_name("VERSION")).ok()
+}
+
+/// What the context file calls the build whose `VERSION` this is.
+fn build_name(commit: Option<&str>) -> String {
+    match commit {
+        Some(commit) => format!("talia {commit}"),
+        None => "talia, not from a package".to_owned(),
+    }
+}
+
+/// The files of one session.
+pub struct Session {
+    pub directory: PathBuf,
+    pub context_file: PathBuf,
+    pub prompt_file: PathBuf,
+}
+
+/// Writes `context.md` and the playbook into a new `<state>/triage/<time>`.
+async fn write_session(state_dir: &Path, facts: Facts<'_>) -> std::io::Result<Session> {
+    let directory = state_dir
+        .join("triage")
+        .join(session_name(facts.generated_at));
+    let context_file = directory.join("context.md");
+    let prompt_file = directory.join(PROMPT_FILE);
+    let context = render(&facts);
+    tokio::fs::create_dir_all(&directory).await?;
+    tokio::fs::write(&context_file, context).await?;
+    tokio::fs::write(&prompt_file, seed_prompt(&context_file, &facts.entry)).await?;
+    Ok(Session {
+        directory,
+        context_file,
+        prompt_file,
+    })
+}
+
+/// The session of an agent that runs in a terminal (`talia triage`): `server`
+/// says what became of the server on this data.
+///
+/// # Errors
+///
+/// When the files cannot be written.
+pub async fn write_terminal_session(
+    base_dir: &Path,
+    state_dir: &Path,
+    server: &str,
+    clock: &dyn Clock,
+) -> std::io::Result<Session> {
+    let commit = package_version().as_deref().and_then(built_commit);
+    let generated_at = DateTimeUtc::now(clock).format_iso();
+    let facts = Facts {
+        generated_at: &generated_at,
+        entry: Entry::Cli {
+            build: &build_name(commit.as_deref()),
+        },
+        os: &machine(),
+        server,
+        source: None,
+        state_dir,
+        source_dir: &source_dir(base_dir),
+    };
+    write_session(state_dir, facts).await
+}
+
+/// `buildTriageLaunchPrompt`: the one argument an agent in a terminal gets.
+#[must_use]
+pub fn launch_prompt(prompt_file: &Path) -> String {
+    format!(
+        "Read the file \"{}\" and follow its instructions exactly: it is your talia triage playbook, and it starts with asking the user what went wrong.",
+        prompt_file.display()
     )
 }
 
@@ -87,13 +175,9 @@ pub struct TriageFeature {
 
 impl Default for TriageFeature {
     fn default() -> Self {
-        let version = std::env::current_exe()
-            .and_then(|program| program.canonicalize())
-            .ok()
-            .and_then(|program| std::fs::read_to_string(program.with_file_name("VERSION")).ok());
         Self {
             repository: REPOSITORY.to_owned(),
-            version,
+            version: package_version(),
             variables: std::env::vars_os().collect(),
         }
     }
@@ -157,32 +241,23 @@ impl Triage {
         let commit = self.feature.version.as_deref().and_then(built_commit);
         let source = self.clones().locate(&source_dir, commit.as_deref()).await;
         let generated_at = DateTimeUtc::now(self.env.get().clock.as_ref()).format_iso();
-        let session = options
-            .state_dir
-            .join("triage")
-            .join(session_name(&generated_at));
-        let context_file = session.join("context.md");
-        let prompt_file = session.join(PROMPT_FILE);
-        let build = match &commit {
-            Some(commit) => format!("talia {commit}"),
-            None => "talia, not from a package".to_owned(),
-        };
-        let context = render(&Facts {
+        let facts = Facts {
             generated_at: &generated_at,
-            client: &describe_client(&input.client),
+            entry: Entry::App {
+                client: &describe_client(&input.client),
+            },
             os: &machine(),
             server: &format!(
-                "running (pid {}, {build}); this session runs inside it",
-                std::process::id()
+                "running (pid {}, {}); this session runs inside it",
+                std::process::id(),
+                build_name(commit.as_deref())
             ),
-            source: &source,
+            source: Some(&source),
             state_dir: &options.state_dir,
             source_dir: &source_dir,
-        });
-        tokio::fs::create_dir_all(&session).await?;
-        tokio::fs::write(&context_file, context).await?;
-        tokio::fs::write(&prompt_file, seed_prompt(&context_file)).await?;
-        let link = file_link(&prompt_file)
+        };
+        let session = write_session(&options.state_dir, facts).await?;
+        let link = file_link(&session.prompt_file)
             .ok_or_else(|| std::io::Error::other("the path cannot be written as a link"))?;
         Ok(json!({ "prompt": format!("Read {link} and follow it. ") }))
     }

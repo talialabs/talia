@@ -19,7 +19,7 @@ hyper.workspace = true
 hyper-util.workspace = true
 qrcodegen.workspace = true
 regex.workspace = true
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
@@ -35,6 +35,7 @@ talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
 talia-tailscale = { path = "../talia-tailscale" }
 talia-themes = { path = "../talia-themes" }
+talia-triage = { path = "../talia-triage" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
 thiserror.workspace = true

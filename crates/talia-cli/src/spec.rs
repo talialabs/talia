@@ -189,9 +189,14 @@ fn help(program: &str, path: &[&Spec]) -> String {
             .flags
             .iter()
             .map(|flag| {
+                // The words of `Kind::Access` are in its description.
+                let choices = match flag.kind {
+                    Kind::Choice(words) => format!(" (choices: {})", words.join(", ")),
+                    _ => String::new(),
+                };
                 (
                     format!("--{}{}", flag.name, flag.kind.shown()),
-                    flag.description,
+                    format!("{}{choices}", flag.description),
                 )
             })
             .collect();

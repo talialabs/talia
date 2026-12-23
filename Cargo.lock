@@ -3094,6 +3094,7 @@ dependencies = [
  "talia-store",
  "talia-tailscale",
  "talia-themes",
+ "talia-triage",
  "talia-vcs",
  "talia-web",
  "tempfile",
