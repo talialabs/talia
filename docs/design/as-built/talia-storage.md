@@ -38,7 +38,8 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
   folders;
 - its submodules, also those inside others, have nothing of their own either: the same for their files, and every commit
   of their repositories (branches, tags, stashes, the reflog; also of one that is no longer checked out) is on a
-  remote-tracking ref. Those repositories lie in git's folder for the worktree and go with it (`submodule_work.rs` of
+  remote-tracking ref, and they hold no files that an undo still keeps and no log or branch that cannot be read. Those
+  repositories lie in git's folder for the worktree and go with it (`submodule_work.rs` of
   `talia-git`); a restored worktree clones them again. "Delete the worktree too?" asks this point and the one above with
   the same function (`what_would_be_lost_with_submodules` of `talia-vcs`), with ignored files never counted;
 - on a detached `HEAD` it stays, and with commits that were made in it and that only its own log of `HEAD` still names.
@@ -108,7 +109,10 @@ enough, in a folder that is no link and really inside the home, and the setting 
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
 - Undo snapshots inside submodules (a capture makes them, `talia-git`) go with their worktree, since the repositories do.
   The worktree of a thread that is still there stays if one of them has files that no pushed commit has: an undo passes
-  over a submodule without its snapshot and says nothing. Upstream does not look.
+  over a submodule without its snapshot and says nothing. Upstream does not look. What an undo keeps until it has
+  worked (`pre-rewind`, above) keeps the worktree also when its thread is deleted.
+- As upstream, an annotated tag of the person's own in a submodule, on a pushed commit, goes with its text.
+- A file that is only staged, in a submodule whose folder was then emptied by hand, goes: only the index had it.
 - As upstream, a submodule's commit counts as pushed by the remote-tracking ref in the clone, also when the remote has
   deleted that branch since; nothing is fetched there.
 - As upstream, a tag in a submodule that names no commit (a file, a folder) is not looked at and goes with it.
