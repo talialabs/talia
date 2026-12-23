@@ -36,15 +36,19 @@ fn history_keeps_what_upstreams_does() -> anyhow::Result<()> {
         let mut pending = Pending::default();
         for (chunk, step) in list(&case["chunks"]).iter().zip(list(&case["steps"])) {
             let mut omitted = Vec::new();
-            let visible = sanitize(&mut pending, text(chunk), Some(&mut omitted));
+            let mut finished = None;
+            let visible = sanitize(&mut pending, text(chunk), Some(&mut omitted), &mut finished);
             history.append(&visible);
             whole.append(&visible);
-            let ours = json!({
+            let mut ours = json!({
                 "visible": visible,
                 "pending": pending.as_str(),
                 "omitted": omitted.concat(),
                 "history": history.value(),
             });
+            if let Some(code) = finished {
+                ours["commandExitCode"] = json!(code);
+            }
             assert_eq!(&ours, step, "{case:#}");
         }
         let all: String = list(&case["chunks"]).iter().map(text).collect();

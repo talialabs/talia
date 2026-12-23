@@ -9,7 +9,7 @@ use talia_contracts_rpc as wire;
 use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalSessionSnapshot};
 
 use super::lifecycle::OpenRequest;
-use super::session::{Cursor, Key};
+use super::session::{Cursor, Key, activity};
 use super::{Delivery, Inner, Listener, State, Terminals, Viewer, detached, is_running};
 use crate::error::TerminalError;
 use crate::output::{MAX_QUEUED_BYTES, OutputQueue, Pulled};
@@ -150,16 +150,7 @@ impl Inner {
         session.cols = cols;
         session.rows = rows;
         let sequence = session.advance(now);
-        let event = Event::Activity(wire::TerminalAttachStreamEventActivity {
-            thread_id: key.0.clone(),
-            terminal_id: key.1.clone(),
-            sequence: Some(Some(sequence)),
-            r#type: lit::Activity,
-            has_running_subprocess: session.running_subprocess,
-            label: session.label(),
-            cols: Some(Some(cols.into())),
-            rows: Some(Some(rows.into())),
-        });
+        let event = activity(key, sequence, session, Some((cols, rows)));
         state.publish(key, &event);
         state.metadata_changed(key);
         Ok(())

@@ -17,6 +17,7 @@ use talia_contracts::lit;
 use talia_model::{Checkpoint, ContextHandoff, EventBody, Subagent, TurnItem};
 use talia_prims::js::{is_js_whitespace, trim, utf16_len};
 
+use crate::counts;
 use crate::item::{self, Item};
 use crate::projection::Projection;
 use crate::text::{first_line_preview, single_line_preview, truncate_detail};
@@ -132,10 +133,17 @@ fn without_bulk(item: &TurnItem) -> Option<TurnItem> {
                 return None;
             }
             let has_output = output.is_some_and(non_blank);
+            // A runner's summary is at the end of the output the wire drops.
+            let tests = output
+                .filter(|_| failed)
+                .and_then(|output| counts::failed_tests(&v.input, output));
             let mut v = v.clone();
             v.output = None;
             if failed {
                 v.output_indicates_failure = Some(Some(true));
+            }
+            if let Some(tests) = tests {
+                v.failed_test_count = Some(Some(tests));
             }
             if has_output {
                 v.output_omitted = Some(Some(true));
@@ -152,10 +160,25 @@ fn without_bulk(item: &TurnItem) -> Option<TurnItem> {
                 .and_then(Option::as_deref)
                 .filter(|diff| v.status == ItemStatus::Failed && non_blank(diff))
                 .map(|diff| truncate_detail(diff, MAX_DETAIL_BYTES).into_owned());
+            let told = |count: &Option<Option<u64>>| count.flatten().is_some();
+            let counted = (diff.is_none() && !told(&v.additions) && !told(&v.deletions))
+                .then(|| {
+                    counts::file_change(
+                        v.diff_str.as_ref().and_then(Option::as_deref),
+                        v.old_str.as_ref().and_then(Option::as_deref),
+                        v.new_str.as_ref().and_then(Option::as_deref),
+                        v.changes.as_ref().and_then(Option::as_deref),
+                    )
+                })
+                .flatten();
             let mut v = v.clone();
             v.diff_str = diff.map(Some);
             v.old_str = None;
             v.new_str = None;
+            if let Some((added, removed)) = counted {
+                v.additions = Some(Some(added));
+                v.deletions = Some(Some(removed));
+            }
             Some(TurnItem::FileChange(v))
         }
         TurnItem::Subagent(v) => {

@@ -174,7 +174,8 @@ pub(crate) async fn settle(
                 output_omitted: None,
                 output_indicates_failure: None,
                 monitor: None,
-                completion_wake: None
+                completion_wake: None,
+                failed_test_count: None
             ))),
             RunStatus::Completed,
             AttemptStatus::Completed,
