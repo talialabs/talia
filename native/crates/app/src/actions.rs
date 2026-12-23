@@ -648,6 +648,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
                 None,
             )
             .key("add-action")
+            .role("menuitem")
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.action_form = None;
@@ -702,6 +703,7 @@ pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
         let drawn = sign(look, icon_of(&offer.icon));
         let import = entry(look, drawn, &offer.name, mark, about)
             .key(format!("import-action-{index}"))
+            .role(if page { "button" } else { "menuitem" })
             .label(label)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -909,6 +911,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     let about = Some((action.command.as_str(), action.opens()));
     let run = entry(look, drawn, &action.name, action.mark(), about)
         .key(format!("run-action-{index}"))
+        .role("menuitem")
         .label(format!("Run {}", spoken(&action.name, action.mark())))
         .grow(1.0)
         .min_w(0.0)
