@@ -1,8 +1,9 @@
 //! Checks a call's arguments as upstream's decoder does, in its words
 //! (`decodeAsAdvertised`, `McpHttpServer.ts:711-749`, over Effect's schemas).
 //!
-//! It works from the schema agents are shown and the two lists `record.sh`
-//! adds to it. What concerns several arguments at once is the tool's to check.
+//! The schema agents are shown says which arguments are kept. It merges the
+//! shapes of a union, so upstream's own schema has the last word on what is
+//! refused. What that cannot say is the tool's to check.
 
 use std::collections::BTreeSet;
 
@@ -42,6 +43,9 @@ impl Definition {
             .collect();
         if !unknown.is_empty() {
             return Err(unknown_arguments(&unknown, properties));
+        }
+        if let Some(refused) = refusal(&self.name, &arguments) {
+            return Err(refused);
         }
         // Their elements are a union, which the advertised schema shows as one object.
         if self.name.starts_with("t3_widget_") {
@@ -91,7 +95,15 @@ impl Definition {
     }
 }
 
-/// Upstream's own schema of a tool's arguments, and its words.
+/// Why upstream's own schema refuses the arguments as they were given. A tool
+/// upstream has no schema for is not refused here.
+fn refusal(tool: &str, arguments: &Map<String, Value>) -> Option<String> {
+    let schema = talia_schema::schema(&format!("mcp:{tool}:parameters"))?;
+    let refused = schema.decode(&Value::Object(arguments.clone())).err();
+    refused.map(|error| error.message())
+}
+
+/// The arguments as upstream's own schema decodes them, or its words.
 fn decoded(tool: &str, arguments: Map<String, Value>) -> Result<Map<String, Value>, String> {
     let schema = talia_schema::schema(&format!("mcp:{tool}:parameters"))
         .ok_or_else(|| format!("No schema for the arguments of {tool}."))?;
@@ -214,6 +226,17 @@ fn is_of_kind(schema: &Value, value: &Value) -> bool {
     }
 }
 
+/// Whether a value is tried against an option of a union, as Effect picks them
+/// (`getCandidateIndex`): an object with a required member of one value only
+/// when it has that value, any other option for every value of its kind.
+fn can_be(option: &Value, value: &Value) -> bool {
+    is_of_kind(option, value)
+        && match (tag(option), value) {
+            (Some((name, wanted, true)), Value::Object(object)) => object.get(name) == Some(wanted),
+            _ => true,
+        }
+}
+
 /// The member that says which option of a union an object is.
 fn tag(schema: &Value) -> Option<(&String, &Value, bool)> {
     let properties = schema["properties"].as_object()?;
@@ -333,31 +356,7 @@ impl Check<'_> {
             return value;
         }
         if let Some(options) = options(schema) {
-            let fits = |option: &&Value| {
-                is_of_kind(option, &value)
-                    && match (tag(option), &value) {
-                        (Some((name, wanted, required)), Value::Object(object)) => {
-                            object.get(name).map_or(!required, |value| value == wanted)
-                        }
-                        _ => true,
-                    }
-            };
-            // Of objects no tag tells apart, one whose fields are all there.
-            let whole = |option: &&Value| match &value {
-                Value::Object(object) => (option["required"].as_array().into_iter().flatten())
-                    .filter_map(Value::as_str)
-                    .all(|name| object.contains_key(name)),
-                _ => true,
-            };
-            let complete = options.iter().find(|option| fits(option) && whole(option));
-            let chosen = complete.or_else(|| options.iter().find(fits));
-            return match chosen {
-                Some(option) => self.value(option, value, false, at, kind),
-                None => {
-                    self.expected(&names(schema), at);
-                    value
-                }
-            };
+            return self.option(schema, options, value, at, kind);
         }
         if let Some(values) = schema["enum"].as_array() {
             if !values.contains(&value) {
@@ -402,6 +401,39 @@ impl Check<'_> {
             }
             value => value,
         }
+    }
+
+    /// A union: the value is tried against each option it can be, and the
+    /// first that takes it is what it is. When none does, each says why.
+    fn option(
+        &mut self,
+        schema: &Value,
+        options: &[Value],
+        value: Value,
+        at: &str,
+        kind: &str,
+    ) -> Value {
+        let mut candidates = options.iter().filter(|option| can_be(option, &value));
+        let Some(mut option) = candidates.next() else {
+            self.expected(&names(schema), at);
+            return value;
+        };
+        let before = self.problems.len();
+        for next in candidates {
+            let tried = self.problems.len();
+            let taken = self.value(option, value.clone(), false, at, kind);
+            if self.problems.len() == tried {
+                self.problems.truncate(before);
+                return taken;
+            }
+            option = next;
+        }
+        let tried = self.problems.len();
+        let taken = self.value(option, value, false, at, kind);
+        if self.problems.len() == tried {
+            self.problems.truncate(before);
+        }
+        taken
     }
 
     fn text(&mut self, schema: &Value, text: &str, at: &str, kind: &str) {
