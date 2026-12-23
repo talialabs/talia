@@ -28,7 +28,7 @@ use crate::pull_review::{reach, typed};
 use crate::real_rows::{Real, github_says, name_of};
 use crate::server::{has_answer, now, until};
 use crate::window::toasted;
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, settle};
 
 const SERVICE: &str = "api.elevenlabs.io";
 /// Not a key of anyone.
@@ -314,6 +314,14 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
     // The key, typed on the Voice page and kept by the server.
     press(&mut runtime, "open-settings");
     press_named(&mut runtime, "Voice");
+    // The server's own models come late and push what is below them down.
+    until(&mut runtime, "the server's speech models", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.speech_models().is_some())
+    });
+    settle(&mut runtime);
     reach(&mut runtime, "key-add-elevenlabs");
     until(&mut runtime, "the form", |runtime| {
         runtime.find("voice-key-field").is_some()
