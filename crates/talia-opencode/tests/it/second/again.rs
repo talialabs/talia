@@ -128,3 +128,27 @@ async fn a_rewind_whose_answer_is_lost_can_be_asked_for_again() {
     assert_eq!(second.requests("DELETE /api/session/ses_1/revert"), 1);
     assert!(!second.server.world().cut_by_prompt);
 }
+
+#[tokio::test]
+async fn a_steer_left_in_the_inbox_is_taken_back_by_the_session_after_it() {
+    let mut second = Second::open().await;
+    let (_, inbox) = steered(&mut second).await;
+    // Somebody else's message is not talia's to take back.
+    let other = json!({"id": "msg_other", "type": "user", "delivery": "steer"});
+    second.server.world().inbox.push(other);
+    second.reopen().await;
+    assert_eq!(second.server.world().inbox.len(), 2);
+
+    second.turn("and be quick").await;
+    let world = second.server.world();
+    let left: Vec<&Value> = world.inbox.iter().map(|it| &it["id"]).collect();
+    assert_eq!(left, ["msg_other"]);
+    drop(world);
+    let calls = second.calls();
+    let at = |ending: &str| calls.iter().rposition(|(call, _)| call.ends_with(ending));
+    let taken = calls
+        .iter()
+        .position(|(call, _)| call.starts_with("DELETE") && call.contains("/inbox/"));
+    assert!(taken.is_some(), "{inbox} was not taken back");
+    assert!(taken < at("/prompt"));
+}

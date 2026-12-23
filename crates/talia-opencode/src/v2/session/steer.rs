@@ -9,9 +9,12 @@ use talia_prims::timeout;
 use talia_provider::{AdapterError, AdapterEvent, SteerStatus, SteerTurn};
 
 use super::turn::End;
-use super::{CLEAR_REJECTIONS, CONFIRM, Refused, Shared, State, cause, encoded};
+use super::{CLEAR_REJECTIONS, CONFIRM, INVENTORY, Refused, Shared, State, cause, encoded};
 use crate::session::Out;
 use crate::v2::api::Failure;
+
+/// What the inbox ids of steers begin with.
+const PREFIX: &str = "msg_t3_steer_";
 
 /// A message that waits to be read.
 #[derive(Clone)]
@@ -100,7 +103,7 @@ impl Shared {
         let turn_id = &input.provider_turn_id;
         let inactive = || self.protocol(format!("OpenCode turn {turn_id} is not active"));
         // The same message asks for the same inbox entry, so a retry adds none.
-        let id = format!("msg_t3_steer_{native}:{}", input.message.message_id);
+        let id = format!("{PREFIX}{native}:{}", input.message.message_id);
         let steer = Steer {
             thread: input.thread_id.clone(),
             run: input.run_id.clone(),
@@ -169,6 +172,24 @@ impl Shared {
             turn: turn_id.clone(),
             cause: cause(Refused(error.to_string())),
         })
+    }
+
+    /// The steers that a session of talia's that is gone left in OpenCode's
+    /// inbox. Its turn failed, so what they said is sent again. Upstream keeps
+    /// them only as long as its process lives.
+    pub(super) async fn find_stranded(&self, native: &str) {
+        let path = format!("/api/session/{}/inbox", encoded(native));
+        let read = self.api().list(&path, None);
+        let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
+        let Some(Ok(waiting)) = read else {
+            tracing::warn!("could not read the inbox of an OpenCode session");
+            return;
+        };
+        let left = waiting.iter().filter_map(|it| it["id"].as_str());
+        let left = left.filter(|id| id.starts_with(PREFIX)).map(str::to_owned);
+        if let Some(thread) = self.lock().threads.get_mut(native) {
+            thread.stranded.extend(left);
+        }
     }
 
     /// Takes back what a turn that ended did not read: it would run before the

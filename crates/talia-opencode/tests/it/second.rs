@@ -36,6 +36,8 @@ struct World {
     cut_by_prompt: bool,
     /// The next commit is made, and its answer lost.
     loses_commit: bool,
+    /// What waits to be read.
+    inbox: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -96,6 +98,17 @@ impl Server {
             }
             ("DELETE", "revert") => {
                 world.revert = None;
+                None
+            }
+            ("GET", "inbox") => done(json!(world.inbox)),
+            ("DELETE", rest) if rest.starts_with("inbox/") => {
+                let gone = rest.trim_start_matches("inbox/").replace("%3A", ":");
+                world.inbox.retain(|it| it["id"] != gone);
+                None
+            }
+            ("POST", "prompt") if body["delivery"] == "steer" => {
+                let item = json!({"id": body["id"], "type": "user", "delivery": "steer"});
+                world.inbox.push(item);
                 None
             }
             ("POST", "prompt") => {

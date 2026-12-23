@@ -1164,6 +1164,7 @@ impl Shared {
         let record = self.register(record, info, &directory, &policy)?;
         if !known {
             self.stop_leftovers(&native).await;
+            self.find_stranded(&native).await;
             self.recover(&native).await;
         }
         let asked = |error: Failure| failed(error.to_string());

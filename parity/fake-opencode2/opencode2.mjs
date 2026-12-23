@@ -166,6 +166,11 @@ const commit = (session) => {
   delete session.revert;
   save();
 };
+/** Takes a message out of the inbox: the model read it, or it was taken back. */
+const leave = (session, id) => {
+  session.inbox = (session.inbox ?? []).filter((it) => it.id !== id);
+  save();
+};
 const agent = (id, name) => ({
   id,
   name,
@@ -221,6 +226,7 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, `session.execution.${outcome}`, {});
   };
   await delay(30);
+  leave(session, inboxID);
   tell(sessionID, "session.inbox.delivered", { inboxID });
   tell(sessionID, "session.execution.started", {});
   step("session.step.started", { agent: session.agent ?? "build", model: session.model, started: Date.now() });
@@ -255,6 +261,7 @@ async function turn(sessionID, inboxID, words) {
       return;
     }
     await delay(30);
+    leave(session, more.id);
     tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
     await delay(30);
     await text([`You said: ${more.text}`], 1);
@@ -554,10 +561,17 @@ function sessionRoute(method, path, body, query) {
   const steer = steered.get(sessionID);
   if (method === "POST" && rest === "/prompt" && steer) {
     keep(session, { id: body.id, type: "user", text: body.text });
+    const item = { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" };
+    (session.inbox ??= []).push(item);
+    save();
     delay(30).then(() => steer(body));
-    return { data: { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" } };
+    return { data: item };
   }
-  if (method === "DELETE" && rest.startsWith("/inbox/")) return null;
+  if (method === "GET" && rest === "/inbox") return { data: session.inbox ?? [] };
+  if (method === "DELETE" && rest.startsWith("/inbox/")) {
+    leave(session, decodeURIComponent(rest.slice("/inbox/".length)));
+    return null;
+  }
   if (method === "POST" && rest === "/prompt") {
     commit(session);
     keep(session, { id: body.id, type: "user", text: body.text });
