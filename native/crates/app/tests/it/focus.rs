@@ -6,6 +6,7 @@ use std::path::Path;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId};
 
 use crate::panes::{both, main_mut, path_in, press};
@@ -155,7 +156,10 @@ fn after_a_choice_of_the_at_list_the_rest_is_typed_in_the_same_message() {
         write(&mut runtime, "too");
         let (other, own) = written(&runtime, (left, right));
         assert_eq!(other, "");
-        assert!(own.starts_with('[') && own.ends_with(" too"), "{own}");
+        assert!(
+            own.starts_with("Lamp schedule") && own.ends_with(" too"),
+            "{own}"
+        );
     }
 }
 
@@ -192,11 +196,14 @@ fn escape_from_a_menu_gives_the_keyboard_back_to_the_message_of_its_pane() {
     }
 }
 
-/// A shell below each thread, both the first of theirs: the pane of the right one.
+/// A shell below each thread, both with the web app's name for the first of a thread: the pane of
+/// the right one. (Those that this app makes have names of their own.)
 fn shells(runtime: &mut Runtime<App>) -> PaneId {
     let main = main_mut(runtime);
     for pane in main.panes() {
-        main.in_pane(pane, Main::new_terminal);
+        main.in_pane(pane, |main| {
+            main.open_surface(Surface::Terminal("term-1".to_owned()));
+        });
     }
     settle(runtime);
     answer(runtime);
