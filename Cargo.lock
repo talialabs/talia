@@ -3698,6 +3698,7 @@ dependencies = [
  "talia-providers",
  "talia-settings",
  "talia-store",
+ "talia-telemetry",
  "talia-tls",
  "tempfile",
  "tokio",

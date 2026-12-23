@@ -34,6 +34,7 @@ talia-providers = { path = "../talia-providers" }
 talia-json = { path = "../talia-json" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-telemetry = { path = "../talia-telemetry" }
 talia-tls = { path = "../talia-tls" }
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }

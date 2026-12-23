@@ -33,7 +33,7 @@ use tokio_util::sync::CancellationToken;
 
 use history::Ring;
 use model::{Counters, Previous, Sample};
-pub use sample::{ProcSampler, Sampler, SystemSampler};
+pub use sample::{ProcSampler, RawProcess, Reading, Sampler, SystemSampler};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(1_000);
 const SAMPLE_INTERVAL_MS: u64 = 1_000;
