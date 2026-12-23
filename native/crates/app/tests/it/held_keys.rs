@@ -154,11 +154,14 @@ fn a_double_click_does_not_switch_the_branch() {
             .any(|one| matches!(one, talia_native_client::Action::Switch { .. }))
     };
     let (x, y) = runtime.find("restore-branch").expect("the button");
-    for _ in 0..2 {
-        runtime.pointer_down(x, y);
-        runtime.pointer_up(x, y);
-        settle(&mut runtime);
-    }
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    // A tenth of a second, as between the presses of a double click: `settle` would let more
+    // time pass than that.
+    runtime.frame(0.1);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
     assert!(!switched(&runtime), "a double click switched");
     assert!(runtime.find("confirm-switch").is_some(), "no question left");
     // A press that is meant, a moment later, switches.
