@@ -253,6 +253,7 @@ impl Listing {
             detail: error.message,
             retry_at: None,
             unclear: false,
+            status: None,
         })?;
         let mark = URL_SAFE_NO_PAD.encode(Sha256::digest(login.token.expose()));
         let key = format!("tanstack viewer {host} {mark}");
@@ -538,7 +539,7 @@ impl Listing {
             "labels": wire::labels(&row.labels),
             "checks": checks,
             "mergeCapabilities": { "merge": may_merge, "squash": may_merge, "rebase": false },
-            "viewerPermissions": tanstack_write::viewer_permissions(&pull),
+            "viewerPermissions": tanstack_write::viewer_permissions(&pull, viewer.as_deref(), may_merge),
             "baseComparison": base_comparison,
             "autoMergeEnabled": pull.auto_merge.is_some(),
         });

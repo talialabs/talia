@@ -18,7 +18,7 @@ use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{has_answer, now, until};
-use crate::threads::{git, right_click};
+use crate::threads::{git, right_click, wait_out_a_double_click};
 use crate::window::actions;
 use crate::{FRAME, enter, scene, settle};
 
@@ -419,12 +419,13 @@ fn a_machine_is_forgotten_only_after_the_question_was_read() {
     runtime.click("link-forget-yes:env-tower");
     settle(&mut runtime);
     assert!(calls(&runtime, "peerLinks.unlink").is_empty(), "too soon");
-    runtime.update(|app, _| {
+    wait_out_a_double_click(&mut runtime);
+    runtime.update(|app, tx| {
         let main = app.main_mut().expect("the screen");
-        main.forget("env-buoy", 1e9, 0.0);
+        main.forget("env-buoy", tx.clock(), 0.0);
         assert!(main.handoff.link.question.is_some(), "another machine");
-        main.forget("env-tower", 1e9, 0.0);
     });
+    runtime.click("link-forget-yes:env-tower");
     settle(&mut runtime);
     let sent = calls(&runtime, "peerLinks.unlink");
     let [(number, payload, again)] = sent.as_slice() else {

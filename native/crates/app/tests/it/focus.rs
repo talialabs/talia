@@ -54,6 +54,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "a page's number is its own, and it can be over the window",
     ),
     ("tidy_view.rs", 1, "the pane is in the key"),
+    (
+        "tabs_view.rs",
+        2,
+        "one device's tab is renamed at a time: leaving the field ends it",
+    ),
     ("row_menu.rs", 1, "the list of threads is there once"),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
@@ -345,8 +350,9 @@ fn hangs(runtime: &mut Runtime<App>, pane: PaneId, button: &str, list: &str) {
         "{list} at {left}, {wide} wide, and {button} at {x}"
     );
     let away = (top - y).max(y - top - high);
+    // The line of an issue's labels is two lines in a narrow pane, and its list is under both.
     assert!(
-        (0.0..40.0).contains(&away),
+        (0.0..64.0).contains(&away),
         "{list} at {top}, {high} high, and {button} at {y}"
     );
     // A press beside the list closes it, on the button too.
@@ -388,6 +394,6 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     assert_eq!(panes.len(), 2);
     for pane in panes.into_iter().rev() {
         hangs(&mut runtime, pane, "issue-actions", "issue-menu");
-        hangs(&mut runtime, pane, "react-add:c1", "issue-menu");
+        hangs(&mut runtime, pane, "issue-labels", "issue-menu");
     }
 }

@@ -477,6 +477,11 @@ impl Main {
         self.of_all_panes(shows).contains(&true)
     }
 
+    /// Keeps what a tab's surface says of itself now, such as a new name.
+    pub(super) fn note_surface(&mut self, surface: &Surface) {
+        self.arrange_companions(|companions, _, _| companions.note(surface));
+    }
+
     /// Opens a surface of a thread, in the place of the new tab it was chosen in if it was.
     pub(super) fn open_tab_of(&mut self, thread: &str, surface: &Surface, launcher: Option<&str>) {
         let thread = self.thread_ref(thread);

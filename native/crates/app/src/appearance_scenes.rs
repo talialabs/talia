@@ -1,6 +1,6 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{Face, SEPARATE};
+use talia_native_client::appearance::{CONTRAST, Face, SEPARATE};
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -22,6 +22,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-editor-dark", |app| editor(app, true)),
     ("appearance-large", |app| large(app, false)),
     ("appearance-large-dark", |app| large(app, true)),
+    ("appearance-restore", |app| restore(app, false)),
+    ("appearance-restore-dark", |app| restore(app, true)),
 ];
 
 /// The page with every font of its own, and "Advanced" unfolded.
@@ -31,6 +33,14 @@ fn fonts(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.unfold_typography();
     }
+}
+
+/// What the scene changed, and "Restore device defaults" asking about it. The word wrap stays: it is
+/// a file of the folder that all scenes share.
+fn restore(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    app.set_look(CONTRAST, 120.into());
+    app.ask_to_restore();
 }
 
 /// A thread with the interface's text at its largest.

@@ -217,8 +217,13 @@ own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
 key and mouse presses drawn into the movie; a movie that is open when the
-program ends is left unfinished; a movie above the attachment limit is not
+program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+A device's screen is recorded the same way, from the button of its rail, out of
+the pictures that are drawn (turned as shown); it is saved when no pane watches
+the screen any more. Quitting, pairing and showing another server end every
+recording first, waiting two seconds at most.
 
 ## Devices
 
@@ -281,13 +286,15 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   tried only with scripted stand-ins.
 - The floating player is the browser's (`client/src/browser_float.rs` takes the
   shape of what it shows): "Float device over chat" in the rail's menu, and the
-  list's "Float over chat" switch for a device that is opened (kept until the
-  app quits; the web app keeps it on disk). A thread has one player, a page or a
+  list's "Float over chat" switch for a device that is opened (kept among this
+  computer's preferences, under the web app's key). A thread has one player, a page or a
   device, and a device floats only while the panel shows none.
-- Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
-  `supportsHostRetry` is not read yet; check whether Settings needs
-  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view,
-  renaming a tab.
+- A host whose tools are installing, starting or failed has a box over the
+  panel and in the setup (`DeviceHostUpdates`), with Retry where the server
+  offers it.
+- A device's tab is renamed by a double press or its menu's "Rename"
+  (`app/devices_rename.rs`); an empty name gives the device's own again.
+- Missing: the 3D view.
 - Left of the video's row, none of it begun:
   - Recording: no record button was found in the web app's device views, so
     check what it offers for a device before building (`browserRecording.ts`
@@ -1227,7 +1234,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   its usage and the page adds them up (`usage::merge`, `pools::read`, recorded
   from the web's code). A machine that did not answer is named above the sums and
   never counted as zero; while a newly chosen period is read, the old sums stay,
-  marked stale. The web's pinning of machines in that menu is not built.
+  marked stale. A machine
+  is pinned from its row (kept among this computer's preferences as
+  `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
+  once the list is opened again. Missing: the web app's pin shortcut on the
+  highlighted row, and its pins' effect on its other pickers of machines.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
@@ -1432,8 +1443,19 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
-web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
-the model test and the engine rows.
+web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
+Missing: cleanup, raw audio, the model test and the engine rows.
+
+Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
+project picked in the page's head the "Project dictionary": it shows the server's list until the
+project has its own, the first change gives it one, and the arrow beside it gives it up. The list
+is sent whole, so of two people who change it at once the later one wins, as in the web app. "Your
+dictionary" cannot be changed under a project, and the shared one not while the server is out of
+reach. The shared card is drawn only once the server's list is read: with settings not there yet,
+from a server without the setting, or with an entry of an unknown shape, nothing may be sent, since
+it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
+a connection without the right to change settings, device switches under a project). The server
+refuses such a change and the refusal is shown.
 
 ## Reading aloud
 
@@ -2060,8 +2082,37 @@ and browser.
   changed) and takes no press on Connect for half a second, counted from the filling, not
   from when the screen is drawn. It does not write over a link typed there. One that
   starts the app waits for the screen of that start.
+- A pull request's web address, given by the system or the command line, opens the app's
+  pull request page (`app/src/app/outside/web.rs`, upstream's
+  `DesktopWebLinkCoordinator.tsx`) where `pullRequestLinksOpenInApp` is set and a project
+  has the repository; else it is a web page like any other. It only shows: a server or a
+  request that cannot be read says so on that page.
+- A pull request by `talia://new?pr=` (`owner/name#N` or a forge's address;
+  `app/src/app/outside/pull.rs`, upstream's `NewThreadLinkView.tsx`) opens the latest
+  listed thread that shows it, else one the projects' server knows
+  (`pullRequests.linkedThreads`), with the prompt. Else it asks "Check out" (a new
+  worktree, where the server runs the project's setup script: nothing before that press),
+  or offers the clone. Only the server shown is looked at; upstream searches every one it
+  knows.
+- A new thread waits for one checkout, the last one asked for it (upstream's
+  `trackPendingDraftCheckout`): a send waits with it and does not go if the words change,
+  the checkout fails or its message is put away; a thread that goes to another project or
+  machine gets nothing, and says that the message was not sent. The link's task comes after
+  what was written meanwhile. It applies to the checkout dialog's answer too.
+- A question with a long name, address or folder says its start and its end. With several
+  paired servers it names the machine.
+- A repository that no project has, of `repo=` or `pr=`: "Clone {name}" or "Use without
+  project", both on a press; the question names the address and the folder, which is the
+  server's for new projects and never the link's. Only a host whose kind the app knows is
+  cloned from (`forge_of_host`), over https. After a `pr=` clone the link is opened again,
+  as upstream. An archived project does not count, as upstream; a folder opened from
+  outside does bring one back.
+- Stricter than upstream: an address with a user, a password or a token in it is not read.
 - Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
   `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
+  Folders are no document type: upstream registers web pages and links only
+  (`scripts/build-desktop-artifact.ts`), and where a Linux desktop has no default for
+  folders, a program that claims them can become it.
 - `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
   `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
   hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
@@ -2080,11 +2131,9 @@ and browser.
 - The command is not built here yet, so the two have not been tried against each other.
   The real program was seen to bind the socket; answering it in a real window was not tried
   (the build machine has no `libxkbcommon-x11`).
-- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
-  upstream first tries to open it as the pull request in the app
-  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
-  web browser; folders as a document type; unarchiving the project of an opened folder;
-  a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
+- Missing: Linux as the web browser; a Mac link that starts a program which is not the
+  bundle. Not tried on a real desktop, and no clone or checkout of a link was run against a
+  real host.
 
 ## Settings, and names in the tree
 
@@ -2496,7 +2545,8 @@ Missing or not tried:
   and the search, `app/src/threads_page.rs` the new-thread rows.
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
-- Threads and Browser have the picker of a project (`app::preferences::SCOPED_PAGES`). There is
+- Threads, Browser, Source control and Voice have the picker of a project
+  (`app::preferences::SCOPED_PAGES`). There is
   none of a machine: a window talks to one server. Projects are listed one by one, not grouped by
   repository. A value that a project's `t3.json` gives is not shown as such.
 - A change the server refuses is said under the page's head, and a typed field shows again what
@@ -2657,9 +2707,14 @@ What was chosen is kept on the device under the web app's client setting keys
 - **Contrast** moves words and lines in `Look::styled`, by the web app's own
   mixes.
 
-Missing: the previews under the fonts, font smoothing (Mac), "Restore device
-defaults". The other rows of the web app's page (style, motion, app icon and so
-on) are not of row 55.
+"Restore device defaults" (General, and beside "Appearance mode") puts back
+what was changed, after a question that names it (`client/src/restore.rs`: the
+list, in the web app's order; `app/restore.rs`: applying it). It takes the
+device's settings and, where a server is shown, the server's settings the web
+button writes.
+
+Missing: the previews under the fonts, font smoothing (Mac). The other rows of
+the web app's page (style, motion, app icon and so on) are not of row 55.
 
 ### Themes
 
@@ -2691,7 +2746,7 @@ the web app does it).
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
-chrome; the search of Open VSX and VS Code theme import.
+chrome; the search of Open VSX and VS Code theme files.
 
 ## Compacting idle threads
 

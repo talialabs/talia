@@ -8,13 +8,14 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native::app::dictation::Microphone;
+use talia_native::app::dictation::{Book, Microphone};
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::read_aloud_scenes::{Told, speaker};
 use talia_native::usage_scenes;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::dictation::Shortcut;
 use talia_native_client::dictation::order::Entry;
 use talia_native_client::dictation::{
     Ask, Chosen, ChosenMicrophone, Failure, Heard, KeyFailure, ModelChange, Offer, Provider,
@@ -1377,6 +1378,29 @@ fn the_keys_of_dictation_record_and_write_down_and_may_be_held() {
         woken(runtime);
     };
     let later = |millis| NOW.with(|now| now.set(now.get() + millis));
+    let mode = |runtime: &mut Runtime<App>, mode| {
+        runtime.update(|app, _| app.choose_voice_device(|device| device.shortcut = mode));
+        settle(runtime);
+    };
+
+    // "Hold": even a short press ends when let go.
+    mode(&mut runtime, Shortcut::Hold);
+    press(&mut runtime);
+    later(100);
+    up(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "short");
+
+    // "Toggle": letting go after any time says nothing.
+    mode(&mut runtime, Shortcut::Toggle);
+    press(&mut runtime);
+    later(900);
+    up(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    press(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "long");
+    mode(&mut runtime, Shortcut::Auto);
 
     // A short press: it records until the keys are pressed again.
     press(&mut runtime);
@@ -1454,4 +1478,149 @@ fn the_dictionary_is_kept_and_goes_with_a_recording() {
     assert_eq!(sent["speechRemoveFillerWords"], false);
     assert_eq!(sent["speechCustomWords"][0]["term"], "Talia");
     let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn the_shortcut_does_what_its_mode_says() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "voice-shortcut-toggle");
+    assert_eq!(
+        Store::new(folder.clone()).voice_device().shortcut,
+        Shortcut::Toggle
+    );
+    click(&mut runtime, "voice-shortcut-hold");
+    assert_eq!(
+        Store::new(folder.clone()).voice_device().shortcut,
+        Shortcut::Hold
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// The patch of the last change of the server's settings, and the number of the call.
+fn changed(runtime: &Runtime<App>) -> (u64, serde_json::Value) {
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "server.updateSettings" => {
+            Some((*number, call.payload["patch"].clone()))
+        }
+        _ => None,
+    });
+    last.expect("a change of the settings")
+}
+
+#[test]
+fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
+    let folder = std::env::temp_dir().join(format!("talia-shared-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+        settle(runtime);
+        click(runtime, key);
+    };
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    let word = |term: &str| json!({ "term": term, "aliases": [] });
+
+    press(&mut runtime, "voice-shared-word");
+    typed(&mut runtime, "Talia, Rune");
+    assert_eq!(
+        changed(&runtime).1["speechProjectCustomWords"],
+        json!([word("Talia"), word("Rune")])
+    );
+    // The next change builds on it before the server has answered.
+    press(&mut runtime, "shared-remove-word:Rune");
+    assert_eq!(
+        changed(&runtime).1["speechProjectCustomWords"],
+        json!([word("Talia")])
+    );
+    // The device's own are untouched.
+    assert!(Store::new(folder.clone()).voice_device().words.is_empty());
+
+    // A project starts from the server's list and keeps its own.
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let scoped = project.clone();
+    runtime.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .set_settings_scope(Some(scoped));
+    });
+    settle(&mut runtime);
+    let why = "Saved on this device. Select All projects to change it.";
+    let says = |one: &Option<String>| one.as_deref() == Some(why);
+    let elements = runtime.elements();
+    assert!(
+        elements
+            .iter()
+            .any(|one| says(&one.text) || says(&one.label))
+    );
+    press(&mut runtime, "voice-shared-word");
+    typed(&mut runtime, "Nix");
+    let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
+    assert_eq!(
+        entry["speechProjectCustomWords"],
+        json!([word("Talia"), word("Nix")])
+    );
+    // The way back to the server's list, which the project's was made from.
+    press(&mut runtime, "reset-speech-project-dictionary");
+    let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
+    assert!(entry["speechProjectCustomWords"].is_null(), "{entry}");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn shared_words_that_were_not_read_are_never_replaced() {
+    let (mut runtime, _mic) = ready();
+    let sent = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| {
+            matches!(action, Action::Call { call, .. } if call.method == "server.updateSettings")
+        })
+        .count()
+    };
+    let unreadable = json!([{ "term": "Talia", "aliases": [] }, "Rune"]);
+    // Settings without the key, then a list with one entry of an unknown shape.
+    for list in [None, Some(unreadable)] {
+        let mut config = dictation_scenes::config();
+        let settings = config["settings"].as_object_mut().expect("the settings");
+        settings.remove("speechProjectCustomWords");
+        if let Some(list) = list {
+            settings.insert("speechProjectCustomWords".to_owned(), list);
+        }
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&config);
+            main.open_settings(Page::Voice);
+        });
+        settle(&mut runtime);
+        assert!(runtime.find("voice-words").is_some());
+        assert!(runtime.find("voice-shared-words").is_none());
+        let before = sent(&runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            *main.word_field(Book::Shared) = rune::TextEdit::new("Nix");
+            app.add_words(Book::Shared);
+            app.remove_word(Book::Shared, "Talia");
+        });
+        settle(&mut runtime);
+        assert_eq!(sent(&runtime), before);
+    }
 }

@@ -4,6 +4,7 @@ use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
 
 use crate::app::{App, Main, Screen};
+use crate::browser_scenes;
 use crate::scenes::{self, Scene};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -18,6 +19,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("two-servers-away-dark", |app| {
         beside(app, true, Some("env-cellar"));
+    }),
+    ("two-servers-browser", |app| {
+        beside_of(app, false, None, |app| browser_scenes::page(app, false));
     }),
 ];
 
@@ -59,8 +63,12 @@ fn tower(app: &mut App, dark: bool, away: bool) -> Box<Main> {
 /// "Desk" with the keyboard, right of it "Tower", and where one is named, a third that could not be
 /// opened; then "Tower" is away.
 fn beside(app: &mut App, dark: bool, closed: Option<&str>) {
+    beside_of(app, dark, closed, |app| scenes::streaming(app, dark));
+}
+
+fn beside_of(app: &mut App, dark: bool, closed: Option<&str>, desk: impl FnOnce(&mut App)) {
     let other = tower(app, dark, closed.is_some());
-    scenes::streaming(app, dark);
+    desk(app);
     if let Some(main) = app.main_mut() {
         main.environment = "Desk".into();
     }

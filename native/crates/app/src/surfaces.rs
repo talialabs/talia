@@ -53,7 +53,9 @@ pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) ->
         Surface::Files => crate::browse_view::panel(app, main, dark),
         Surface::Attachment { id, name } => crate::attached_view::view(app, main, dark, id, name),
         Surface::Browser(tab) => browser_view::view(look, main, tab, app.downloads.is_some()),
-        Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
+        Surface::Device(tab) => {
+            crate::devices_view::view(look, main, tab.as_ref(), app.downloads.is_some())
+        }
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::pull_code_view::page(app, main, dark, wide),
         Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
