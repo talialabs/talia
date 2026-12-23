@@ -25,7 +25,7 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
 use crate::window::{actions, main_of, toasted};
-use crate::{scene, settle};
+use crate::{FRAME, scene, settle};
 
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
@@ -934,6 +934,52 @@ fn words_for_a_comment_follow_its_chip_when_the_thread_is_left() {
     let words = chip(&runtime);
     assert!(words.contains("Too+late"), "{words}");
     assert_eq!(words.matches("](t3-citation:").count(), 1, "{words}");
+}
+
+#[test]
+fn a_microphone_is_dragged_up_the_order_and_escape_puts_it_back() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-drag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let found = vec![ChosenMicrophone {
+        id: "head".to_owned(),
+        name: "Headset".to_owned(),
+    }];
+    main.dictation
+        .set_microphones(Rc::new(move || found.clone()), VoiceDevice::default());
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+
+    let kept = || Store::new(folder.clone()).voice_device().order()[0].key();
+    let grip = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let key = "microphone-grip:device:head";
+        let grip = { elements.into_iter() }.find(|element| element.key.as_deref() == Some(key));
+        let rect = grip.expect("its grip").rect;
+        (rect[0] + 8.0, rect[1] + 14.0)
+    };
+    let (x, y) = grip(&runtime);
+    let drag = |runtime: &mut Runtime<App>| {
+        runtime.pointer_down(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_move(x, y - 36.0);
+        settle(runtime);
+    };
+
+    drag(&mut runtime);
+    assert!(grip(&runtime).1 < y, "shown where it would go");
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.pointer_up(x, y - 36.0);
+    settle(&mut runtime);
+    assert!((grip(&runtime).1 - y).abs() < 0.5);
+    assert_eq!(kept(), "default");
+
+    drag(&mut runtime);
+    runtime.pointer_up(x, y - 36.0);
+    settle(&mut runtime);
+    assert_eq!(kept(), "device:head");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

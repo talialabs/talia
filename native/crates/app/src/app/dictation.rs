@@ -13,7 +13,7 @@ use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
     Options, Shortcut, VoiceDevice, Way, change,
-    order::{preferred_id, remember},
+    order::{moved, preferred_id, remember},
     project_words,
 };
 use talia_native_client::store::Store;
@@ -77,6 +77,8 @@ pub struct State {
     found: Vec<ChosenMicrophone>,
     device: VoiceDevice,
     picking: Option<Pick>,
+    /// The microphone being dragged in the settings' order and the place it would be dropped at.
+    dragged: Option<(String, usize)>,
     /// What is typed for the dictionaries, by [`Book`].
     typed: [words::Typed; 2],
     /// The server's shared words as they were last sent, until it has answered, and the sends.
@@ -298,7 +300,41 @@ impl App {
     }
 }
 
+impl App {
+    /// Ends the drag of a microphone's row: with `keep` it is moved to where it was shown.
+    pub fn drop_microphone(&mut self, keep: bool) {
+        let dragged = self
+            .main_mut()
+            .and_then(|main| main.dictation.dragged.take());
+        let Some((key, to)) = dragged.filter(|_| keep) else {
+            return;
+        };
+        self.choose_voice_device(|device| {
+            let order = device.order();
+            let Some(from) = order.iter().position(|one| one.key() == key) else {
+                return;
+            };
+            let steps = isize::try_from(to).unwrap_or(0) - isize::try_from(from).unwrap_or(0);
+            if let Some(order) = moved(&order, &key, steps) {
+                device.set_order(order);
+            }
+        });
+    }
+}
+
 impl Main {
+    /// The microphone being dragged and the place it would be dropped at.
+    #[must_use]
+    pub fn dragged_microphone(&self) -> Option<(&str, usize)> {
+        let (key, to) = self.dictation.dragged.as_ref()?;
+        Some((key, *to))
+    }
+
+    /// Shows the microphone's row at place `to` while it is dragged there.
+    pub fn drag_microphone(&mut self, key: &str, to: usize) {
+        self.dictation.dragged = Some((key.to_owned(), to));
+    }
+
     #[must_use]
     pub fn voice_device(&self) -> &VoiceDevice {
         &self.dictation.device
