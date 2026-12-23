@@ -576,6 +576,7 @@ mod tests {
             turns: Arc::default(),
             work: Arc::default(),
             origins: Arc::default(),
+            stop: None,
             id: "t".into(),
             items: items.into(),
             runs: runs

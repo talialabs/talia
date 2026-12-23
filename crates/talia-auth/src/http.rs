@@ -8,12 +8,13 @@ use std::sync::Arc;
 
 use axum::body::{Bytes, to_bytes};
 use axum::extract::Request;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::{MethodRouter, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use talia_app::Registry;
+use talia_app::{BodyDeadline, Registry};
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess, ServerAuthSessionMethod as Method,
@@ -23,6 +24,7 @@ use talia_prims::DateTimeUtc;
 use crate::answer;
 use crate::check::TicketUse;
 use crate::core::{Descriptor, Issued, Verified};
+use crate::desktop;
 use crate::error::AuthError;
 use crate::links;
 use crate::request::{self, Source};
@@ -31,6 +33,9 @@ use crate::scopes::{self, Granted};
 use crate::service::{Auth, Service};
 
 const MAX_BODY: usize = 1024 * 1024;
+/// Of a request whose sender is not known yet, where upstream takes as much as
+/// of any other. The app sends a few hundred bytes there.
+const MAX_STRANGERS_BODY: usize = 16 * 1024;
 const JSON: &str = "application/json";
 const FORM: &str = "application/x-www-form-urlencoded";
 
@@ -63,6 +68,11 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
     let mut add = |path: &str, handler: MethodRouter, method| app.http(method, path, handler);
     use axum::http::Method as Verb;
     add("/api/auth/session", get(route(service, session)), Verb::GET);
+    add(
+        "/.well-known/t3/desktop-readiness",
+        get(route(service, readiness)),
+        Verb::GET,
+    );
     let mut posts = |path: &str, handler: MethodRouter| add(path, handler, Verb::POST);
     posts(
         "/api/auth/browser-session",
@@ -135,7 +145,12 @@ impl Service {
     }
 }
 
-async fn read_body(parts: &Parts, body: axum::body::Body, wanted: &str) -> Result<Bytes, Response> {
+async fn read_body(
+    parts: &Parts,
+    body: axum::body::Body,
+    wanted: &str,
+    most: usize,
+) -> Result<Bytes, Response> {
     let content_type = request::header(parts, "content-type");
     let content_type = content_type.as_deref().map_or_else(
         || JSON.to_owned(),
@@ -148,19 +163,18 @@ async fn read_body(parts: &Parts, body: axum::body::Body, wanted: &str) -> Resul
         return Err(answer::unsupported_type(&content_type));
     }
     let length = request::header(parts, "content-length").and_then(|length| length.parse().ok());
-    if length.is_some_and(|length: usize| length > MAX_BODY) {
+    if length.is_some_and(|length: usize| length > most) {
         return Err(answer::too_large());
     }
-    to_bytes(body, MAX_BODY)
-        .await
-        .map_err(|_| answer::too_large())
+    to_bytes(body, most).await.map_err(|_| answer::too_large())
 }
 
 async fn read_json<T: for<'de> Deserialize<'de>>(
     parts: &Parts,
     body: axum::body::Body,
+    most: usize,
 ) -> Result<T, Response> {
-    let bytes = read_body(parts, body, JSON).await?;
+    let bytes = read_body(parts, body, JSON, most).await?;
     // Into an object first: serde would take an array for a struct too.
     let object: Map<String, Value> =
         talia_json::from_str(&String::from_utf8_lossy(&bytes)).map_err(|_| answer::malformed())?;
@@ -191,6 +205,20 @@ struct SessionDetails {
     session_method: Method,
     session_id: String,
     expires_at: DateTimeUtc,
+}
+
+/// Proves to a desktop app that this is the server it started. Only one that
+/// was handed a secret for it answers.
+async fn readiness(service: Arc<Service>, parts: Parts, _: axum::body::Body) -> Answer {
+    let auth = service.opened("internal_error")?;
+    let challenge = url::form_urlencoded::parse(parts.uri.query().unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == "challenge");
+    let proof = auth.core.setup.desktop.as_deref().zip(challenge);
+    let proof = proof.and_then(|(app, (_, challenge))| desktop::readiness_proof(app, &challenge));
+    Ok(match proof {
+        Some(proof) => proof.into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    })
 }
 
 /// Who am I? A credential that is not good is no error here.
@@ -261,7 +289,7 @@ struct BrowserSession {
 /// Exchanges a pairing code for a cookie.
 async fn browser_session(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "browser_session_issuance_failed";
-    let request: BrowserSessionRequest = read_json(&parts, body).await?;
+    let request: BrowserSessionRequest = read_json(&parts, body, MAX_STRANGERS_BODY).await?;
     let auth = service.opened(FAILED)?;
     let previous = request::credential(&parts, &auth.core.cookies)
         .filter(|credential| credential.source.is_cookie())
@@ -272,7 +300,12 @@ async fn browser_session(service: Arc<Service>, parts: Parts, body: axum::body::
             core.pair_browser(tx, request.credential.as_str(), client, previous.as_deref())
         })
         .await
-        .map_err(|error| service.refuse(&error, FAILED))?;
+        .map_err(|error| {
+            auth.unpaired(&parts, &error);
+            service.refuse(&error, FAILED)
+        })?;
+    // The code is spent: its answer has to arrive also in a crowd of strangers.
+    BodyDeadline::vouch_for(&parts.extensions);
     let response = answer::ok(&BrowserSession {
         authenticated: true,
         granted: issued.scopes.as_slice().into(),
@@ -352,7 +385,7 @@ struct AccessToken {
 async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "access_token_issuance_failed";
     let random = service.random.as_ref();
-    let bytes = read_body(&parts, body, FORM).await?;
+    let bytes = read_body(&parts, body, FORM, MAX_STRANGERS_BODY).await?;
     let request = token_request(&bytes).ok_or_else(answer::malformed)?;
     let requested = match request.scope.as_ref() {
         None => None,
@@ -394,7 +427,11 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 Ok((issued, core.now()))
             })
             .await;
-        let (issued, now): (Issued, _) = issued.map_err(|error| service.refuse(&error, FAILED))?;
+        let (issued, now): (Issued, _) = issued.map_err(|error| {
+            auth.unpaired(&parts, &error);
+            service.refuse(&error, FAILED)
+        })?;
+        BodyDeadline::vouch_for(&parts.extensions);
         let scope: Vec<&str> = issued.scopes.iter().map(|scope| scope.as_str()).collect();
         Ok(answer::ok(&AccessToken {
             access_token: issued.token,
@@ -478,7 +515,7 @@ struct PairingCode {
 async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "pairing_credential_issuance_failed";
     let session = service.check(&parts).await?;
-    let request: PairingCodeRequest = read_json(&parts, body).await?;
+    let request: PairingCodeRequest = read_json(&parts, body, MAX_BODY).await?;
     if !request.is_valid() {
         return Err(answer::malformed());
     }
@@ -548,7 +585,7 @@ async fn revoke_pairing_code(
 ) -> Answer {
     const FAILED: &str = "pairing_link_revoke_failed";
     let session = service.check(&parts).await?;
-    let request: RevokeCodeRequest = read_json(&parts, body).await?;
+    let request: RevokeCodeRequest = read_json(&parts, body, MAX_BODY).await?;
     service.require(&session, Scope::AccessWrite)?;
     let revoked = service
         .opened(FAILED)?
@@ -567,7 +604,7 @@ struct RevokeClientRequest {
 async fn revoke_client(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "client_session_revoke_failed";
     let session = service.check(&parts).await?;
-    let request: RevokeClientRequest = read_json(&parts, body).await?;
+    let request: RevokeClientRequest = read_json(&parts, body, MAX_BODY).await?;
     service.require(&session, Scope::AccessWrite)?;
     let revoked = service
         .opened(FAILED)?
@@ -605,7 +642,7 @@ struct ApproveDeviceRequest {
 /// accounts, so this only refuses.
 async fn approve_device(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     let session = service.check(&parts).await?;
-    let _: ApproveDeviceRequest = read_json(&parts, body).await?;
+    let _: ApproveDeviceRequest = read_json(&parts, body, MAX_BODY).await?;
     service.require(&session, Scope::AccessWrite)?;
     Err(service.refuse(&AuthError::Unsupported, "connect_device_approve_failed"))
 }
@@ -619,7 +656,7 @@ struct RevokeDeviceRequest {
 async fn revoke_device(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "connect_device_revoke_failed";
     let session = service.check(&parts).await?;
-    let request: RevokeDeviceRequest = read_json(&parts, body).await?;
+    let request: RevokeDeviceRequest = read_json(&parts, body, MAX_BODY).await?;
     service.require(&session, Scope::AccessWrite)?;
     let revoked = service
         .opened(FAILED)?

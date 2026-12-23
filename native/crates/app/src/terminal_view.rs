@@ -174,6 +174,10 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         (term.is_none() && main.terminal_place().is_none())
             .then(|| "This thread has no folder to open a terminal in.".to_owned())
     });
+    let problem = match (problem, main.terminal_unrun(terminal)) {
+        (Some(problem), Some(unrun)) => Some(format!("{problem}\n{unrun}")),
+        (problem, unrun) => problem.or(unrun),
+    };
     // One line, as wide as its letters.
     let probe = {
         let of = terminal.to_owned();

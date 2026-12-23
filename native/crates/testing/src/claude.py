@@ -11,6 +11,8 @@
 # The prompt `workflow of your own` runs a workflow in the background with two agents, one at work
 # and one waiting, until the server stops it. The frames are those of `parity/fake-claude`.
 #
+# The prompt `meet the limit` ends the turn as a spent 5-hour limit does, which resets in two hours.
+#
 # The prompt `keep running` starts a command and a monitor that go on after its turn. They end when
 # there is a file `1` in GATE, which the agent tells in a turn of its own. A Stop ends them: the
 # process exits, as the real one does.
@@ -320,6 +322,14 @@ def compact():
     result("", False, {"local_command": "compact", "num_turns": 0, "stop_reason": None})
 
 
+def limit():
+    """The lines of a turn that the account's limit ends."""
+    init()
+    info = {"status": "rejected", "rateLimitType": "five_hour", "resetsAt": int(time.time()) + 7200}
+    say({"type": "rate_limit_event", "rate_limit_info": info})
+    result("", True, {"api_error_status": 429, "terminal_reason": "blocking_limit"})
+
+
 def prompt_of(frame):
     content = frame.get("message", {}).get("content")
     if isinstance(content, list):
@@ -356,6 +366,9 @@ for line in sys.stdin:
         kept = True
         stop.clear()
         threading.Thread(target=ended, daemon=True).start()
+        continue
+    if kind == "user" and prompt_of(frame) == "meet the limit":
+        limit()
         continue
     if kind == "user" and prompt_of(frame).startswith("fail once ") and fails_now(prompt_of(frame)):
         frame["message"]["content"] = "break down"

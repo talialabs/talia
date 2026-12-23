@@ -287,3 +287,80 @@ async fn a_client_session_does_not_hold_its_ticket() {
     let query: Value = serde_json::to_value(&session.query).unwrap();
     assert_eq!(query, json!({ "connectionId": "7" }));
 }
+
+/// Anybody can send a bad code or a bad token as often as they like. The log
+/// says so, and keeps what else is in it.
+#[tokio::test]
+async fn a_flood_of_bad_credentials_is_a_line_a_minute() {
+    let log = Log::default();
+    let written = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(log.clone())
+        .finish();
+    let _log = tracing::subscriber::set_default(written);
+    let server = Server::unscripted().await;
+    let form = "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token=WRONG\
+                &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
+                &requested_token_type=urn:ietf:params:oauth:token-type:access_token";
+    let told = |what: &str| {
+        let bytes = std::mem::take(&mut *log.0.lock().unwrap());
+        let text = String::from_utf8(bytes).unwrap();
+        let lines = text.lines().filter(|line| line.contains(what));
+        lines.map(str::to_owned).collect::<Vec<_>>()
+    };
+    for _ in 0..200 {
+        let wrong = json!({ "credential": "WRONG" });
+        let answer = server
+            .send(post("/api/auth/browser-session", &wrong, &[]))
+            .await;
+        assert_eq!(answer.status, 401);
+        let exchange = Request::post("/oauth/token")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(form))
+            .unwrap();
+        assert_eq!(server.send(exchange).await.status, 401);
+    }
+    let lines = told("Refused a pairing code.");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains(r#"reason="unknown pairing code" count=1"#));
+    for _ in 0..200 {
+        let bearer = [("authorization", "Bearer wrong")];
+        let answer = server.send(get_with("/probe/rpc", &bearer)).await;
+        assert_eq!(answer.status, 401);
+    }
+    let refused = "Rejected authenticated session credential.";
+    let lines = told(refused);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    server.clock.advance(Duration::from_secs(60)).await;
+    let lines = told("count=");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines.iter().any(|line| line.contains("count=399")));
+    assert!(lines.iter().any(|line| line.contains("count=199")));
+}
+
+/// What a stranger sends is short; whoever is signed in may send upstream's
+/// 1 MiB.
+#[tokio::test]
+async fn a_strangers_body_is_short() {
+    let server = Server::unscripted().await;
+    let who = server.sign_in().await;
+    let long = "x".repeat(16 * 1024);
+    let sign_in = post(
+        "/api/auth/browser-session",
+        &json!({ "credential": long }),
+        &[],
+    );
+    assert_eq!(server.send(sign_in).await.status, 413);
+    let exchange = Request::post("/oauth/token")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(format!("subject_token={long}")))
+        .unwrap();
+    assert_eq!(server.send(exchange).await.status, 413);
+    let cookie = [("cookie", who.cookie.as_str())];
+    let signed_in = post(
+        "/api/auth/pairing-token",
+        &json!({ "label": long }),
+        &cookie,
+    );
+    assert_eq!(server.send(signed_in).await.status, 200);
+}

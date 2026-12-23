@@ -60,6 +60,17 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - `talia_web::around_routes`, a middleware with CORS and compression for the routes of other features. `talia-server`
   has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
   JSON; anything else, an event stream say, passes as it is.
+- Compression (`packed.rs`). Upstream compresses each answer as it is sent. talia reads the whole body first, so it
+  limits what that costs: two bodies at a time, 16 MiB each at most. Each file of the web app is compressed once per
+  algorithm, on the first request; whoever asks meanwhile waits for the same bytes, which are kept (another inode, size,
+  time of change or ctime is another file; HTML too, whose size and time a deployment can keep, as upstream notes). At most 64 of them wait for their turn. Beyond that, and for any other
+  file when both turns are taken, the answer goes out uncompressed, which a client that offered compression has to
+  accept anyway. What is held whole for one answer (a page that gets a script, a file whose tag is made of its bytes, a
+  picture of a tool, compressed bytes that are not kept) counts against 128 MiB until it is sent; two files at a time are
+  read for that. When they are used up it gets a 503, or goes out uncompressed if only that would take more. Such an
+  answer may not pause either; only one that is read from its file as it is sent may. What the routes of other features answer is not limited: it is in memory already, and a stranger gets
+  only small answers from them. The files are not compressed at the start: that would cost every start several seconds of processor
+  and the memory for all of them, and most are never asked for.
 
 ## Pictures of private pull requests
 
@@ -67,6 +78,10 @@ A signed address of the kind `github-media` is answered by `host_media.rs`
 (`sourceControlMediaResponse`): talia asks `talia_kernel::HostMedia` for the
 file and passes its bytes on as they come, so the login never reaches the
 client. An address the host does not claim is refused as before.
+
+With `--dev-url` (`dev.rs`): loopback browsers are sent to the development
+server, the paths it proxies here are 404 when nothing answers them, and CORS
+lets its pages send their cookie.
 
 ## Missing
 

@@ -13,10 +13,12 @@ use serde_json::{Value, json};
 use crate::alerts::Facts;
 use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
+use crate::glance::Glance;
 use crate::palette::{Opens, Used};
 use crate::thread_pulls::identity;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
+use crate::turns::banners::{Goal, Limited};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
 /// What the sidebar shows. A thread that did not change is the same `Arc` as before.
@@ -52,7 +54,7 @@ pub struct ProjectAction {
 }
 
 impl ProjectAction {
-    fn read(raw: &Value) -> Option<Self> {
+    pub(crate) fn read(raw: &Value) -> Option<Self> {
         Some(Self {
             name: raw["name"].as_str()?.to_owned(),
             command: raw["command"].as_str()?.to_owned(),
@@ -63,7 +65,7 @@ impl ProjectAction {
     /// A new one, as the web app's form makes it: its id from its name, one nobody has yet
     /// (`nextProjectScriptId`), the play icon, not run by itself.
     #[must_use]
-    pub fn new(name: &str, command: &str, others: &[Self]) -> Self {
+    pub fn new(name: &str, command: &str, others: &[Value]) -> Self {
         let mut base = String::new();
         for sign in name.trim().chars().map(|sign| sign.to_ascii_lowercase()) {
             if sign.is_ascii_alphanumeric() {
@@ -75,7 +77,7 @@ impl ProjectAction {
         base.truncate(SCRIPT_ID);
         let base = base.trim_end_matches('-');
         let base = if base.is_empty() { "script" } else { base };
-        let taken = |id: &str| others.iter().any(|other| other.raw["id"] == *id);
+        let taken = |id: &str| others.iter().any(|other| other["id"] == *id);
         let numbered = |number: usize| {
             let tail = format!("-{number}");
             let room = SCRIPT_ID - tail.len();
@@ -135,7 +137,7 @@ pub struct ThreadRow {
     /// The project's folder.
     pub root: String,
     /// The project's actions.
-    pub actions: Arc<Vec<ProjectAction>>,
+    pub actions: Arc<Vec<Value>>,
     /// The issues it is linked to.
     pub issues: Arc<Vec<crate::issues::Link>>,
     pub state: ThreadState,
@@ -151,6 +153,8 @@ pub struct ThreadRow {
     pub used: Used,
     /// What decides whether it is worth telling (`alerts.rs`).
     pub facts: Facts,
+    /// What the row says of it (`glance.rs`).
+    pub glance: Glance,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Its linked pull requests, the dismissed ones among them.
@@ -170,6 +174,10 @@ pub struct ThreadRow {
     pub can_mark_unread: bool,
     /// The snooze it is under, while its section is [`Section::Snoozed`].
     pub snooze: Option<Snooze>,
+    /// What its agent works towards.
+    pub goal: Option<Arc<Goal>>,
+    /// A usage limit ended its latest run.
+    pub limited: Option<Arc<Limited>>,
     /// Nothing of it waits on the user or is about to run.
     may_be_snoozed: bool,
     /// When a message was written that no run has taken up.
@@ -216,6 +224,7 @@ impl ThreadRow {
             marks: Watermarks::default(),
             used: Used::default(),
             facts: Facts::default(),
+            glance: Glance::default(),
             pull: None,
             pulls: Arc::default(),
             pinned: false,
@@ -225,6 +234,8 @@ impl ThreadRow {
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
             snooze: None,
+            goal: None,
+            limited: None,
             may_be_snoozed: !matches!(state, ThreadState::NeedsApproval | ThreadState::Starting),
             unadopted: None,
             pin_key: None,
@@ -292,14 +303,18 @@ impl ThreadRow {
         (self.section, self.order) = snooze.awake;
         let seen = self.marks.visited.as_deref().and_then(crate::time::millis);
         let quiet = matches!(self.state, ThreadState::Idle | ThreadState::Completed);
-        if !quiet || self.settled || seen.is_some_and(|seen| seen >= snooze.until) {
+        if self.settled || seen.is_some_and(|seen| seen >= snooze.until) {
             return;
         }
-        self.state = ThreadState::Woke;
+        self.glance.woke = true;
         // Seeing the thread then says that the wake was seen.
         let updated = crate::time::millis(&self.marks.updated);
         if updated.is_none_or(|updated| updated < snooze.until) {
             self.marks.updated = snooze.written;
+        }
+        // Where something else is to be said of it, that comes first.
+        if quiet {
+            self.state = ThreadState::Woke;
         }
     }
 }
@@ -449,12 +464,17 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
     let step = thread.lineage.workflow_step == Some(true);
     let listed = thread.lineage.is_listed() || (waits && step);
-    let awake = if listed {
-        Section::of(state, settled, pinned)
-    } else {
-        Section::Unlisted
-    };
     let facts = Facts::of(thread);
+    let glance = Glance::of(thread, &facts);
+    let awake = if !listed {
+        Section::Unlisted
+    } else if !settled && !pinned && glance.at_work {
+        // What runs, or has left work running, is on the "Working" shelf (`isThreadWorking`).
+        Section::Working
+    } else {
+        // Whatever else runs or waits for the user is in the list itself.
+        Section::of(ThreadState::Idle, settled, pinned)
+    };
     let held = snooze::holds(thread, &facts).filter(|_| listed);
     let section = if held.is_some() {
         Section::Snoozed
@@ -506,7 +526,27 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
+    let limited = (thread.status == "failed"
+        && thread.last_error_class.as_deref() == Some("usage_limit"))
+    .then(|| thread.latest_run_id.clone())
+    .flatten()
+    .map(|run| {
+        Arc::new(Limited {
+            run,
+            reset_at: thread.usage_limit_reset_at.clone(),
+            stopped: completed
+                .or(requested)
+                .or_else(|| crate::time::millis(&thread.updated_at))
+                .unwrap_or_default(),
+            recovery: thread.limit_recovery.clone(),
+            snoozed_until: optional(thread.snoozed_until.as_ref()),
+            code: thread.last_error_code.clone(),
+            settled: thread.settled_override.as_deref() == Some("settled"),
+        })
+    });
     ThreadRow {
+        goal: thread.goal.clone().map(Arc::new),
+        limited,
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
         id: thread.id.clone(),
@@ -536,13 +576,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         project_id: thread.project_id.clone(),
         kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
-        actions: project.map_or_else(Arc::default, |project| {
-            Arc::new(
-                { project.scripts.iter() }
-                    .filter_map(ProjectAction::read)
-                    .collect(),
-            )
-        }),
+        actions: project.map_or_else(Arc::default, |project| Arc::new(project.scripts.clone())),
         issues: Arc::new(thread.issues.clone()),
         state,
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
@@ -558,6 +592,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         },
         used: used(thread),
         facts,
+        glance,
         pinned,
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
@@ -831,7 +866,7 @@ mod tests {
         assert_eq!(first.raw["id"], "run-the-tests");
         assert_eq!(first.raw["icon"], "play");
         assert_eq!(first.name, "Run the tests!");
-        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first));
+        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first.raw));
         assert_eq!(second.raw["id"], "run-the-tests-2");
         assert_eq!(ProjectAction::new("!!", "x", &[]).raw["id"], "script");
         let long = ProjectAction::new(&"a".repeat(40), "x", &[]);
@@ -849,6 +884,8 @@ mod tests {
             "runtimeMode": "full-access", "createdAt": "2026-12-21T09:00:00.000Z",
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
+            // The server calls a thread "idle" just when it has had no run.
+            "latestRunId": (status != "idle").then_some("r"),
         })
     }
 

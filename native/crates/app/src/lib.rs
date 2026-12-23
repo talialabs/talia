@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 mod access_scenes;
 mod access_view;
 pub mod actions;
+pub mod actions_scenes;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
@@ -29,6 +30,7 @@ pub mod ask;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
+mod banners_view;
 mod browse_scenes;
 mod browse_view;
 pub mod browser_scenes;
@@ -46,6 +48,7 @@ mod details_card_view;
 pub mod devices_scenes;
 mod devices_view;
 mod diff_base;
+mod diff_comments;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
@@ -53,6 +56,7 @@ mod diff_tree;
 pub mod environments;
 pub mod failed;
 pub mod field;
+mod file_icons;
 mod file_tools_scenes;
 mod file_tools_view;
 mod file_view;
@@ -176,7 +180,7 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 pub fn host() -> Host<App> {
     let home = home();
     let downloads = Some(home.join("Downloads"));
-    host_in(Store::in_home(&home), clock, downloads, true)
+    host_in(Store::of_user(&home), clock, downloads, true)
 }
 
 /// The app with another home and another clock.
@@ -296,12 +300,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
-    code_blocks_view::menu(app, main, dark, &mut menus);
+    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
@@ -348,6 +354,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
+        .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
         .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
@@ -355,4 +362,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        // Last, so that it renames nothing when it comes and goes.
+        .children(code_blocks_view::picture(look, main))
 }

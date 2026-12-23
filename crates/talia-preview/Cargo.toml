@@ -16,12 +16,10 @@ flate2.workspace = true
 futures-util = { workspace = true, features = ["async-await-macro"] }
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 nix.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -32,8 +30,10 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-mcp = { path = "../talia-mcp" }
 talia-model = { path = "../talia-model" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-tls = { path = "../talia-tls" }
 talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
