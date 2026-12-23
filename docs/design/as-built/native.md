@@ -858,6 +858,16 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
 
+### How their answers are read
+
+- `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
+  row this app cannot read. `null` reads as left out, and such a row is left out alone. Strict on purpose: a pull
+  request's `checks` and changed files, where a silent gap would mislead.
+- `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
+  that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
+- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
+  never show `text` itself for a call of this area.
+
 ## The pull requests page and its page of one (rows 62, 63)
 
 What was there before this area (`pull-review`): the list with search, filters and
