@@ -31,6 +31,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
@@ -373,6 +374,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment = environment_id;
                 main.load_scope(self.store.clone());
+                main.load_issue_views(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
