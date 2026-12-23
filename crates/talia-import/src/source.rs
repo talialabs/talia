@@ -28,6 +28,7 @@ pub(crate) struct Source {
     /// `statev2.sqlite`, or the first generation's `state.sqlite` where there
     /// is none yet: upstream copies that one and upgrades the copy.
     database: PathBuf,
+    first_generation: bool,
 }
 
 /// How the file looked, to see whether somebody wrote it meanwhile.
@@ -48,7 +49,8 @@ impl Source {
         let none = || Error::NoSource(home.to_owned());
         let home = fs::canonicalize(home).map_err(|_| none())?;
         let state = StateDir::new(home.join("userdata"));
-        let database = if state.database().is_file() {
+        let first_generation = !state.database().is_file();
+        let database = if !first_generation {
             state.database()
         } else {
             // The older file is only what there is when the newer one never was.
@@ -64,6 +66,33 @@ impl Source {
             home,
             state,
             database,
+            first_generation,
+        })
+    }
+
+    pub fn is_first_generation(&self) -> bool {
+        self.first_generation
+    }
+
+    /// The threads of `state.sqlite` where `statev2.sqlite` is what is copied:
+    /// an older app may have gone on with it. Empty where there is only one.
+    pub fn older_threads(&self) -> Result<Vec<String>> {
+        let older = self.state.legacy_database();
+        if self.first_generation || !older.is_file() {
+            return Ok(Vec::new());
+        }
+        let database = fs::canonicalize(&older).map_err(file("find", &older))?;
+        let conn = open(&database, is_in_use(&database))?;
+        let ids = || -> Result<Vec<String>, Sqlite> {
+            let mut statement = conn.prepare(
+                "SELECT CAST(thread_id AS TEXT) FROM projection_threads WHERE deleted_at IS NULL",
+            )?;
+            let ids = statement.query_map([], |row| row.get(0))?;
+            ids.collect()
+        };
+        ids().map_err(|source| Error::Copy {
+            path: database,
+            source,
         })
     }
 

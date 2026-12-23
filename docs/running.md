@@ -77,7 +77,8 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. A database of 5 GB took 15 to
+  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. From a T3 Code so old that it only
+  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
@@ -338,6 +339,10 @@ in what both work with:
   - Scheduled tasks: Settings → Scheduled tasks.
   - The webhooks of scheduled tasks: edit the task there, enter its secret if it had one, and save. It
     gets a new address, and whoever calls it needs that one.
+
+- Issue trackers (Linear, Jira): their keys are not copied. Enter each again under
+  Settings → Source control → Issue trackers; the import names them. Added accounts and which project
+  reads what are kept, so the projects list their issues as soon as the key is in.
 
 `--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
 
