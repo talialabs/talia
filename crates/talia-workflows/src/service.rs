@@ -58,6 +58,7 @@ pub(crate) struct Live {
     pub(crate) engine: Arc<Engine>,
     watching: JoinHandle<()>,
     going: JoinHandle<()>,
+    stopping: JoinHandle<()>,
 }
 
 #[derive(Clone)]
@@ -176,12 +177,14 @@ impl Service {
                 );
                 definitions.reload().await;
                 let watching = tokio::spawn(watcher::watch(definitions.clone(), env.clone()));
-                let going = tokio::spawn(keep_going(engine.clone(), env));
+                let going = tokio::spawn(keep_going(engine.clone(), env.clone()));
+                let stopping = tokio::spawn(keep_stopping(engine.clone(), env));
                 self.switch.send_replace(Switch::On(Arc::new(Live {
                     definitions,
                     engine,
                     watching,
                     going,
+                    stopping,
                 })));
                 tracing::info!("workflows are on");
             }
@@ -446,9 +449,24 @@ async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
     }
 }
 
+/// How often the agents of cancelled runs that did not stop are asked again.
+const STOP_AGAIN_EVERY: Duration = Duration::from_secs(30);
+
+/// A loop of its own: a machine that does not answer holds up nothing else.
+/// It takes no definitions, only what the store holds.
+async fn keep_stopping(engine: Arc<Engine>, env: Arc<Env>) {
+    loop {
+        if let Err(error) = engine.recover_cancels().await {
+            tracing::warn!(%error, "the agents of cancelled workflow runs could not be stopped");
+        }
+        env.clock.sleep(STOP_AGAIN_EVERY).await;
+    }
+}
+
 async fn stop_live(live: &Live) {
     live.watching.abort();
     live.going.abort();
+    live.stopping.abort();
     live.engine.stop().await;
 }
 

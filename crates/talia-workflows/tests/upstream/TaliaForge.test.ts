@@ -3,6 +3,11 @@
 // each subject is kept as, for `src/references.rs`. Nothing reaches a tracker or a host: both
 // services are written here. See `record.sh`.
 import { it } from "@effect/vitest";
+import {
+  IssueOperationError,
+  IssueUnavailableError,
+  PullRequestOperationError,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -13,6 +18,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as RunReferences from "./runReferences.ts";
 import * as WorkflowForge from "./WorkflowForge.ts";
+import { text } from "./workflow.ts";
 
 const found = {
   projectId: "p",
@@ -37,6 +43,9 @@ const cases: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
   ["issues.read", { address: row }],
   ["issues.read", { address: issueUrl }],
   ["issues.read", { address: { ...row, key: "404" } }],
+  ["issues.read", { address: { ...row, key: "401" } }],
+  ["issues.list", { query: { project: "p", labels: ["none"] } }],
+  ["pullRequests.list", { query: { project: "p", query: "none" } }],
   ["issues.comment", { address: issueUrl, body: "hi" }],
   ["issues.setState", { address: row, state: "closed" }],
   ["issues.setState", { address: row, state: "refused" }],
@@ -57,23 +66,44 @@ const cases: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 ];
 
 const calls: Array<readonly [string, unknown]> = [];
-const answer = (method: string, input: unknown, value: unknown, refused = false) => {
+const answer = (method: string, input: unknown, value: unknown, refused?: unknown) => {
   calls.push([method, input]);
-  return refused ? Effect.fail("refused" as never) : Effect.succeed(value as never);
+  return refused === undefined
+    ? Effect.succeed(value as never)
+    : Effect.fail(refused as never);
 };
+const issueRefused = (operation: string) =>
+  new IssueOperationError({ operation, detail: "refused" });
+const unread = { projectId: "p", projectTitle: "App", message: "app could not be read." };
 
 const issues = Layer.succeed(IssueService.IssueService, {
-  list: (input: unknown) => answer("list", input, { entries: [found], errors: [] }),
+  list: (input: { labels?: ReadonlyArray<string> }) =>
+    answer(
+      "list",
+      input,
+      input.labels?.[0] === "none"
+        ? { entries: [], errors: [unread] }
+        : { entries: [found], errors: [] },
+    ),
   detail: (input: { key: string }) =>
     answer(
       "detail",
       input,
       { title: "Broken", url: row.url, state: { category: "open" } },
-      input.key === "404",
+      input.key === "404"
+        ? issueRefused("detail")
+        : input.key === "401"
+          ? new IssueUnavailableError({ reason: "unauthenticated" })
+          : undefined,
     ),
   comment: (input: unknown) => answer("comment", input, {}),
   setState: (input: { state: string }) =>
-    answer("setState", input, {}, input.state === "refused"),
+    answer(
+      "setState",
+      input,
+      {},
+      input.state === "refused" ? issueRefused("setState") : undefined,
+    ),
   create: (input: unknown) =>
     answer("create", input, { key: "2", url: "https://github.com/acme/app/issues/2" }),
   projectScope: (projectId: string) =>
@@ -88,8 +118,14 @@ const issues = Layer.succeed(IssueService.IssueService, {
 } as never);
 
 const pullRequests = Layer.succeed(PullRequestService.PullRequestService, {
-  list: (input: unknown) =>
-    answer("list", input, { entries: [change], errors: [], nextCursors: {} }),
+  list: (input: { query?: string }) =>
+    answer(
+      "list",
+      input,
+      input.query === "none"
+        ? { entries: [], errors: [unread], nextCursors: {} }
+        : { entries: [change], errors: [], nextCursors: {} },
+    ),
   detail: (input: unknown) =>
     answer("detail", input, {
       state: "open",
@@ -98,7 +134,15 @@ const pullRequests = Layer.succeed(PullRequestService.PullRequestService, {
       checks: [],
     }),
   comment: (input: unknown) => answer("comment", input, {}),
-  runAction: (input: { number: number }) => answer("runAction", input, {}, input.number === 13),
+  runAction: (input: { number: number }) =>
+    answer(
+      "runAction",
+      input,
+      {},
+      input.number === 13
+        ? new PullRequestOperationError({ operation: "runAction", detail: "refused" })
+        : undefined,
+    ),
 } as never);
 
 const projects = Layer.succeed(ProjectService.ProjectService, {
@@ -137,7 +181,7 @@ it.effect("records what a workflow's forge calls ask", () =>
       let touched: unknown;
       const problem = yield* run(name, args).pipe(
         Effect.as(undefined),
-        Effect.catch((error) => Effect.succeed(error.message)),
+        Effect.catch((error) => Effect.succeed(text(error))),
         Effect.provideService(RunReferences.StepReferences, {
           note: (reference) => Effect.sync(() => void (touched = reference)),
         }),

@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{
@@ -27,7 +28,7 @@ use tokio::task::AbortHandle;
 use crate::definitions::END_STEP;
 use crate::engine::{Engine, RunError, locked};
 use crate::host::Answer;
-use crate::linked::There;
+use crate::linked::{There, Tries, Unstopped};
 use crate::references;
 use crate::runs::Open;
 use crate::store;
@@ -73,6 +74,8 @@ const POLL: Duration = Duration::from_millis(200);
 const ISSUE_LINK_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a stop may take.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+/// How many turns, and how many cancelled runs, are stopped at a time.
+const STOP_CONCURRENCY: usize = 4;
 /// How long the answer of a turn found over, past its step's time, is read.
 const ENDED_READ: Duration = Duration::from_secs(5);
 /// The name of the reason a stop gives.
@@ -408,12 +411,20 @@ impl Agents {
         environment: Option<&str>,
         thread: &ThreadId,
         turn: &str,
-    ) -> Result<bool, String> {
+        tries: Tries,
+    ) -> Result<bool, Unstopped> {
+        let again = |reason| Unstopped {
+            reason,
+            is_final: false,
+        };
         match environment {
-            None => self.interrupt(thread, turn, env.clock.now_millis()).await,
+            None => {
+                let stopped = self.interrupt(thread, turn, env.clock.now_millis()).await;
+                stopped.map_err(again)
+            }
             Some(environment) => {
-                let there = self.there(env, environment)?;
-                there.interrupt(thread.as_str(), turn).await
+                let there = self.there(env, environment).map_err(again)?;
+                there.interrupt(thread.as_str(), turn, tries).await
             }
         }
     }
@@ -986,8 +997,9 @@ impl Engine {
         if let (Some(agents), Some(thread)) = (&self.agents, thread) {
             for _ in 0..3 {
                 stopped = agents
-                    .interrupt_at(&self.env, environment, &thread, &turn)
-                    .await;
+                    .interrupt_at(&self.env, environment, &thread, &turn, Tries::Again)
+                    .await
+                    .map_err(|unstopped| unstopped.reason);
                 if stopped.is_ok() {
                     break;
                 }
@@ -1066,7 +1078,8 @@ impl Engine {
         };
         let mut touched = None;
         let read = json!({ "address": issue });
-        let detail = forge.call("issues.read", &read, &mut touched).await?;
+        let detail = forge.call("issues.read", &read, &mut touched).await;
+        let detail = detail.map_err(|refused| refused.to_string())?;
         self.touched(run_id, step, touched).await;
         let uuid = self.env.uuids.v4();
         let mut command = json!({
@@ -1191,8 +1204,15 @@ impl Engine {
         for _ in 0..3 {
             let environment = watch.environment.as_deref();
             stopped = agents
-                .interrupt_at(&self.env, environment, &watch.thread, &watch.turn)
-                .await;
+                .interrupt_at(
+                    &self.env,
+                    environment,
+                    &watch.thread,
+                    &watch.turn,
+                    Tries::Again,
+                )
+                .await
+                .map_err(|unstopped| unstopped.reason);
             if stopped.is_ok() {
                 break;
             }
@@ -1250,7 +1270,8 @@ impl Engine {
     // ---- what a cancel stops
 
     /// Stops the turns of a cancelled run's agent steps and closes its steps.
-    /// Called again by the sweep for what it could not.
+    /// Each is asked once, `STOP_CONCURRENCY` at a time; the loop of
+    /// [`Engine::recover_cancels`] asks again for what is left.
     pub(crate) async fn stop_turns(&self, run_id: &str) -> talia_store::Result<()> {
         // A start under way can still record its turn after the run is cancelled.
         let idle_before = !locked(&self.turns).starting.contains_key(run_id);
@@ -1259,24 +1280,50 @@ impl Engine {
             .store
             .read(move |conn| store::running_threads(conn, &id))
             .await?;
-        let mut stopped = Vec::new();
-        for (step, thread, turn, environment) in running {
-            let Some(agents) = &self.agents else { break };
-            let done = match ThreadId::new(thread.as_str()) {
-                Ok(id) => {
-                    let turn = turn.as_deref().unwrap_or_default();
-                    let stop = agents.interrupt_at(&self.env, environment.as_deref(), &id, turn);
-                    tokio::select! {
-                        done = stop => done.is_ok(),
-                        () = self.env.clock.sleep(STOP_TIMEOUT) => false,
-                    }
-                }
-                Err(_) => true,
-            };
-            if done {
-                stopped.push((step, thread, turn));
+        let stopped: Vec<_> = match &self.agents {
+            Some(agents) => {
+                futures_util::stream::iter(running)
+                    .map(|(step, thread, turn, environment)| async move {
+                        let id = ThreadId::new(thread.as_str()).ok();
+                        let done = match id {
+                            Some(id) => {
+                                let turn = turn.as_deref().unwrap_or_default();
+                                let environment = environment.as_deref();
+                                let stop = agents.interrupt_at(
+                                    &self.env,
+                                    environment,
+                                    &id,
+                                    turn,
+                                    Tries::Once,
+                                );
+                                tokio::select! {
+                                    done = stop => match done {
+                                        Ok(_) => true,
+                                        Err(refused) if refused.is_final => {
+                                            tracing::warn!(
+                                                run = run_id,
+                                                step,
+                                                error = refused.reason,
+                                                "Workflow agent stop refused"
+                                            );
+                                            true
+                                        }
+                                        Err(_) => false,
+                                    },
+                                    () = self.env.clock.sleep(STOP_TIMEOUT) => false,
+                                }
+                            }
+                            None => true,
+                        };
+                        done.then_some((step, thread, turn))
+                    })
+                    .buffer_unordered(STOP_CONCURRENCY)
+                    .filter_map(|stopped| async move { stopped })
+                    .collect()
+                    .await
             }
-        }
+            None => Vec::new(),
+        };
         let idle = idle_before && !locked(&self.turns).starting.contains_key(run_id);
         self.write(run_id, move |run| {
             run.steps_cancelled(END_STEP, &stopped, idle)
@@ -1290,10 +1337,22 @@ impl Engine {
             .store
             .read(move |conn| store::cancels_cut_short(conn, END_STEP))
             .await?;
-        for run_id in cut_short {
-            self.stop_turns(&run_id).await?;
+        let failed: Vec<RunError> = futures_util::stream::iter(cut_short)
+            .map(|run_id| async move {
+                if locked(&self.cancelling).contains(&run_id) {
+                    return None;
+                }
+                let stopped = self.stop_turns(&run_id).await;
+                stopped.err().map(RunError::from)
+            })
+            .buffer_unordered(STOP_CONCURRENCY)
+            .filter_map(|error| async move { error })
+            .collect()
+            .await;
+        match failed.into_iter().next() {
+            Some(error) => Err(error),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 

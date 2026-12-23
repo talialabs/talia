@@ -155,7 +155,78 @@
     }
    ]
   ],
-  "problem": "Could not read the issue"
+  "problem": "Could not read the issue: Issue operation detail failed: refused"
+ },
+ {
+  "name": "issues.read",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "401",
+    "title": "Broken",
+    "url": "https://github.com/acme/app/issues/1"
+   }
+  },
+  "calls": [
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "401"
+    }
+   ]
+  ],
+  "problem": "Could not read the issue: This tracker has no working credentials."
+ },
+ {
+  "name": "issues.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "labels": [
+     "none"
+    ]
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "open",
+     "labels": [
+      "none"
+     ]
+    }
+   ]
+  ],
+  "problem": "Could not list issues: app could not be read."
+ },
+ {
+  "name": "pullRequests.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "query": "none"
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "open",
+     "query": "none"
+    }
+   ]
+  ],
+  "problem": "Could not list pull requests: app could not be read."
  },
  {
   "name": "issues.comment",
@@ -268,7 +339,7 @@
     }
    ]
   ],
-  "problem": "Could not change the issue's state"
+  "problem": "Could not change the issue's state: Issue operation setState failed: refused"
  },
  {
   "name": "issues.create",
@@ -617,6 +688,6 @@
     }
    ]
   ],
-  "problem": "Could not close the pull request"
+  "problem": "Could not close the pull request: Pull request operation runAction failed: refused"
  }
 ]

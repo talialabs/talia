@@ -1,6 +1,7 @@
 //! `T3.issues` and `T3.pullRequests` in a step, and `pullRequests.wait`, over a
 //! tracker and a host a test answers for.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_kernel::{Cause, IssueActions, PullRequestActions};
 use talia_shell::{ProjectChange, ProjectShells};
+use tokio::sync::watch;
 
 use super::{World, world_of};
 use crate::opened::Forge;
@@ -20,6 +22,9 @@ use crate::store;
 pub(super) struct Forged {
     calls: Mutex<Vec<(String, Value)>>,
     checks: Mutex<&'static str>,
+    /// While set, a pull request comment is not answered until `free` says.
+    held: AtomicBool,
+    free: watch::Sender<bool>,
 }
 
 impl Forged {
@@ -40,6 +45,11 @@ impl Forged {
     }
 }
 
+/// A listing's word on what it could not read.
+fn unread() -> Value {
+    json!({ "projectId": "p", "projectTitle": "App", "message": "app could not be read." })
+}
+
 #[async_trait]
 impl IssueActions for Forged {
     async fn issues(&self, method: &str, input: Value) -> Result<Value, Value> {
@@ -48,9 +58,18 @@ impl IssueActions for Forged {
             "projectId": "p", "tracker": "github", "host": "github.com",
             "scope": "acme/app", "key": "1",
         });
+        let refused = |operation: &str| json!({ "_tag": "IssueOperationError", "operation": operation, "detail": "refused" });
         Ok(match method {
+            "list" if input["labels"][0] == "none" => {
+                json!({ "entries": [], "errors": [unread()] })
+            }
             "list" => json!({ "entries": [found], "errors": [] }),
-            "detail" if input["key"] == "404" => return Err(json!({ "no": true })),
+            "detail" if input["key"] == "404" => return Err(refused("detail")),
+            "detail" if input["key"] == "401" => {
+                return Err(json!({
+                    "_tag": "IssueUnavailableError", "reason": "unauthenticated",
+                }));
+            }
             "detail" => json!({
                 "projectId": "p", "tracker": "github", "host": "github.com",
                 "scope": "acme/app", "key": "1", "displayKey": "#1",
@@ -62,7 +81,7 @@ impl IssueActions for Forged {
                 "projectId": "p", "tracker": "github", "host": "github.com", "scope": "acme/app",
             }),
             "create" => json!({ "key": "2", "url": "https://github.com/acme/app/issues/2" }),
-            "setState" if input["state"] == "refused" => return Err(json!({ "no": true })),
+            "setState" if input["state"] == "refused" => return Err(refused("setState")),
             _ => json!({}),
         })
     }
@@ -72,16 +91,28 @@ impl IssueActions for Forged {
 impl PullRequestActions for Forged {
     async fn pull_requests(&self, method: &str, input: Value) -> Result<Value, Value> {
         self.record(method, &input);
+        if method == "comment" && self.held.load(Ordering::Relaxed) {
+            let mut free = self.free.subscribe();
+            let _ = free.wait_for(|free| *free).await;
+        }
         Ok(match method {
             "detail" => json!({
                 "state": "open", "mergeability": "mergeable",
                 "url": "https://github.com/acme/app/pull/7",
                 "checks": [{ "name": "ci", "status": *self.checks.lock().unwrap() }],
             }),
+            "list" if input["query"] == "none" => json!({
+                "entries": [], "errors": [unread()], "nextCursors": {},
+            }),
             "list" => json!({
                 "entries": [{ "number": 7 }], "errors": [], "nextCursors": {},
             }),
-            "runAction" if input["number"] == 13 => return Err(json!({ "no": true })),
+            "runAction" if input["number"] == 13 => {
+                return Err(json!({
+                    "_tag": "PullRequestOperationError", "operation": "runAction",
+                    "detail": "refused",
+                }));
+            }
             _ => json!({}),
         })
     }
@@ -115,11 +146,12 @@ export default workflow(
       const filed = yield* issues.create({ project: "p", title: "Next" });
       const refused = yield* issues.setState(issue, "refused").pipe(
         Effect.as("taken"),
-        Effect.catchTag("WorkflowForgeError", (error) => Effect.succeed(error.message)),
+        Effect.catchTag("WorkflowForgeError", (error) =>
+          Effect.succeed(`${error.message}, ${error.cause._tag}, ${error.cause.message}`)),
       );
       yield* pullRequests.comment({ project: "p", url }, filed.url);
       yield* pullRequests.act(change, "ready");
-      appendFileSync(dir + "/log", "r");
+      appendFileSync(dir + "/log", "r(" + refused + ")");
       return refused;
     }));
     const standing = yield* pullRequests.wait("checks", { project: "p", url }, { until: "checks" });
@@ -156,7 +188,9 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
     world.restart().await;
     let run = world.start("k").await;
     world.reaches(&run, "waiting").await;
-    assert_eq!(world.log(), "r");
+    let refused = "r(Could not change the issue's state, IssueOperationError, \
+                   Issue operation setState failed: refused)";
+    assert_eq!(world.log(), refused);
 
     world.looked_after(60).await;
     world.reaches(&run, "waiting").await;
@@ -172,7 +206,7 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
     *forge.checks.lock().unwrap() = "success";
     world.looked_after(61).await;
     world.reaches(&run, "completed").await;
-    assert_eq!(world.log(), "rpassing1");
+    assert_eq!(world.log(), format!("{refused}passing1"));
     // What it touched, and from which step: the pull request the run is about
     // learns its address from the first look at it.
     let id = run.clone();
@@ -237,6 +271,55 @@ async fn a_step_acts_once_and_a_wait_on_checks_goes_on_after_restarts() {
     );
 }
 
+const WRITES: &str = r#"import { appendFileSync } from "node:fs";
+const { workflow, step, pullRequests } = T3;
+const change = { projectId: "p", host: "github.com", repository: "acme/app", number: 7 };
+export default workflow(
+  "t",
+  { version: 1, payload: Schema.Struct({ dir: Schema.String }) },
+  Effect.fn(function* ({ dir }) {
+    yield* step("write", { returns: Schema.Void }, Effect.gen(function* () {
+      yield* pullRequests.comment(change, "hi").pipe(Effect.timeout("1 hour"), Effect.orDie);
+      appendFileSync(dir + "/log", "w");
+    }));
+    yield* step("after", { returns: Schema.Void },
+      Effect.sync(() => appendFileSync(dir + "/log", "old")));
+  }),
+);
+"#;
+
+#[tokio::test]
+async fn a_definition_saved_while_a_step_writes_does_not_write_twice() {
+    let Some(mut world) = world_of(WRITES).await else {
+        return;
+    };
+    let forge = Arc::new(Forged::default());
+    forge.held.store(true, Ordering::Relaxed);
+    world.outside.forge = Some(Forge {
+        issues: forge.clone(),
+        pull_requests: forge.clone(),
+        projects: forge.clone(),
+    });
+    world.restart().await;
+    let run = world.start("k").await;
+    world
+        .watched("the comment", || !forge.calls("comment").is_empty())
+        .await;
+
+    let file = world.home.path().join("workflows/t.ts");
+    std::fs::write(file, WRITES.replace(r#""old""#, r#""new""#)).unwrap();
+    world.definitions.reload().await;
+    // It does not wait for the step, which goes on.
+    world.engine.reloaded().await.unwrap();
+    // Long enough for an interrupt that wrongly cut the step off to show.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(world.status(&run).await, "running");
+    forge.free.send_replace(true);
+    world.ends(&run, "completed").await;
+    assert_eq!(world.log(), "wnew");
+    assert_eq!(forge.calls("comment").len(), 1);
+}
+
 /// Upstream's `WorkflowForge` over services that answer as these do
 /// (`tests/upstream/TaliaForge.test.ts`): what each call asks of the tracker or
 /// host, and what it says when refused.
@@ -268,7 +351,7 @@ async fn each_call_asks_what_upstream_asks() {
             case["args"]
         );
         assert_eq!(
-            done.err().map(Value::from),
+            done.err().map(|refused| Value::from(refused.to_string())),
             case.get("problem").cloned(),
             "{name} {}",
             case["args"]

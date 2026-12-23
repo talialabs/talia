@@ -144,7 +144,7 @@ pub(crate) fn linked(
         let snapshot = link.snapshot.as_ref();
         let title = snapshot.map_or("", |snapshot| snapshot.title.as_str());
         let state = snapshot.and_then(|snapshot| {
-            serde_json::to_value(&snapshot.state)
+            serde_json::to_value(snapshot.state)
                 .ok()?
                 .as_str()
                 .map(str::to_owned)

@@ -162,6 +162,14 @@ const activity = (run, action, execute) =>
   );
 
 /**
+ * `work` to its end, which no interrupt of the pass reaches: a step that may be writing is not cut
+ * off and done a second time (upstream runs it as an uninterruptible activity). On a fiber of its
+ * own, so what `work` interrupts itself, as a `timeout` in it does, still works.
+ */
+const toItsEnd = (work) =>
+  Effect.uninterruptible(Effect.flatMap(Effect.forkChild(Effect.interruptible(work)), Fiber.join));
+
+/**
  * The journaled action of the step `name`. A failure marks the step failed and
  * pauses the run there; resuming the run executes it again.
  */
@@ -188,6 +196,7 @@ const journaled = (run, name, action, codec, execute) => {
       Effect.tapError((error) => ask(run, "step.failed", { name, reason: error.reason })),
       Effect.tap((json) => ask(run, "step.completed", { name, action, value: json })),
       Effect.map((json) => JSON.parse(JSON.stringify(json ?? null))),
+      toItsEnd,
     ),
   ).pipe(
     Effect.ensuring(Effect.sync(() => endIfCancelled(run))),
@@ -601,9 +610,11 @@ const runs = (filter) =>
 
 class WorkflowForgeError extends Error {
   _tag = "WorkflowForgeError";
-  constructor(reason) {
+  constructor(reason, cause) {
     super(reason);
     this.reason = reason;
+    // What the tracker or the host said, which the step's text ends with.
+    if (cause !== undefined) this.cause = cause;
   }
 }
 
@@ -613,7 +624,7 @@ const forge = (name, args) =>
       Effect.flatMap((reply) =>
         reply.problem === undefined
           ? Effect.succeed(reply.value ?? undefined)
-          : Effect.fail(new WorkflowForgeError(reply.problem)),
+          : Effect.fail(new WorkflowForgeError(reply.problem, reply.cause)),
       ),
     ),
   );
@@ -1739,10 +1750,13 @@ const runOperations = {
     }
     return null;
   },
-  /** Ends the pass of a run and waits until it has unwound. */
+  /**
+   * Has the pass of a run end. A step under way ends first, so this does not wait: the pass
+   * answers when it has unwound.
+   */
   interrupt: async ({ run }) => {
     const held = running.get(run);
-    if (held !== undefined) await Effect.runPromise(Fiber.interrupt(held.fiber));
+    if (held !== undefined) Effect.runFork(Fiber.interrupt(held.fiber));
     return null;
   },
   /** The payload of a new run as it is kept, or why it does not fit. */

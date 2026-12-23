@@ -33,6 +33,61 @@ fn is_final(error: &AgentToolFailure) -> bool {
     )
 }
 
+/// Whether a stop that fails is asked again at once, with the waits of
+/// [`RETRIES`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tries {
+    Once,
+    Again,
+}
+
+/// A turn that was not stopped. With `is_final`, asking again cannot help.
+#[derive(Debug)]
+pub(crate) struct Unstopped {
+    pub(crate) reason: String,
+    pub(crate) is_final: bool,
+}
+
+/// What an answer that lacks what it is asked for is refused with
+/// (`PeerMcpClient`).
+const NOT_THIS_VERSION: &str =
+    "The linked environment's answer did not match this version. Update both environments.";
+
+/// Whether the answer of `tool` holds what is read from it, so that no blank
+/// id is kept and waited on.
+fn fits(tool: &str, answer: &Value) -> bool {
+    let text = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
+    let text_or_null = |value: &Value| value.is_null() || text(value);
+    let list = |value: &Value, each: &dyn Fn(&Value) -> bool| {
+        value.as_array().is_some_and(|all| all.iter().all(each))
+    };
+    match tool {
+        "t3_project_list" => {
+            let next = &answer["nextCursor"];
+            (next.is_null() || next.is_u64())
+                && list(&answer["projects"], &|project| {
+                    text(&project["id"]) && project["workspaceRoot"].is_string()
+                })
+        }
+        "t3_project_create" => text(&answer["id"]),
+        "t3_thread_send" => text(&answer["threadId"]) && text(&answer["runId"]),
+        "t3_thread_launch" => text(&answer["threadId"]) && text_or_null(&answer["runId"]),
+        "t3_thread_wait" => {
+            answer["timedOut"].is_boolean()
+                && text(&answer["status"])
+                && text_or_null(&answer["runId"])
+        }
+        "t3_thread_read" => {
+            let runs = &answer["recentRuns"];
+            answer["items"].is_array()
+                && (runs.is_null()
+                    || list(runs, &|run| text(&run["runId"]) && text(&run["status"])))
+        }
+        "t3_thread_interrupt" => text(&answer["status"]),
+        _ => true,
+    }
+}
+
 /// How a turn there ended.
 pub(crate) struct LinkedResult {
     pub(crate) ending: &'static str,
@@ -84,7 +139,8 @@ impl There<'_> {
         };
         // A run acts for whoever owns this environment, not for an agent with
         // modes of its own, so the only ceiling there is the link's access.
-        self.links
+        let answer = self
+            .links
             .call(LinkedCall {
                 environment_id: self.environment.to_owned(),
                 tool: tool.to_owned(),
@@ -95,7 +151,14 @@ impl There<'_> {
                 request_namespace: "workflow".to_owned(),
                 follower: None,
             })
-            .await
+            .await?;
+        if !fits(tool, &answer) {
+            return Err(AgentToolFailure {
+                code: "orchestration_error",
+                message: NOT_THIS_VERSION.to_owned(),
+            });
+        }
+        Ok(answer)
     }
 
     async fn retried(&self, tool: &str, arguments: Value) -> Result<Value, AgentToolFailure> {
@@ -410,19 +473,31 @@ impl There<'_> {
         }
     }
 
-    /// Stops the turn there: `false` when it had ended. A refusal is tried
-    /// again only when asking again can help.
-    pub(crate) async fn interrupt(&self, thread: &str, turn: &str) -> Result<bool, String> {
+    /// Stops the turn there: `false` when it had ended. With [`Tries::Again`],
+    /// a failure is tried again only when asking again can help.
+    pub(crate) async fn interrupt(
+        &self,
+        thread: &str,
+        turn: &str,
+        tries: Tries,
+    ) -> Result<bool, Unstopped> {
         let tool = "t3_thread_interrupt";
         let mut arguments =
             json!({ "threadId": thread, "reason": "Its workflow run was cancelled" });
         if !turn.is_empty() {
             arguments["runId"] = turn.into();
         }
-        match self.retried(tool, arguments).await {
+        let stopped = match tries {
+            Tries::Once => self.once(tool, arguments).await,
+            Tries::Again => self.retried(tool, arguments).await,
+        };
+        match stopped {
             Ok(stopped) => Ok(stopped["status"] == "interrupt_requested"),
             Err(error) if matches!(error.code, "thread_not_found" | "run_not_found") => Ok(false),
-            Err(error) => Err(self.refused(tool, &error)),
+            Err(error) => Err(Unstopped {
+                reason: self.refused(tool, &error),
+                is_final: is_final(&error),
+            }),
         }
     }
 }

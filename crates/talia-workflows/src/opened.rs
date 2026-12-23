@@ -58,7 +58,7 @@ pub(crate) struct Listed {
 
 /// A listing answers with what it could read. One that read nothing is a
 /// failure.
-pub(crate) fn page(mut result: Value) -> Result<Listed, String> {
+pub(crate) fn page(mut result: Value) -> Result<Listed, Value> {
     let entries = match result["entries"].take() {
         Value::Array(entries) => entries,
         _ => Vec::new(),
@@ -69,7 +69,7 @@ pub(crate) fn page(mut result: Value) -> Result<Listed, String> {
     if entries.is_empty()
         && let Some(problem) = problem
     {
-        return Err(problem.to_string());
+        return Err(problem.clone());
     }
     let incomplete = problem.is_some();
     let cursors = Some(result["nextCursors"].take()).filter(|cursors| {
@@ -123,7 +123,8 @@ impl Forge {
         input.insert("sort".into(), "created".into());
         input.insert("limit".into(), LOOK_AT_MOST.into());
         let result = self.issues.issues("list", Value::Object(input)).await;
-        page(result.map_err(|error| error.to_string())?)
+        let result = result.map_err(|error| error.to_string())?;
+        page(result).map_err(|problem| problem.to_string())
     }
 
     /// Pull request listings put the most recently updated first, so a new one
@@ -154,7 +155,8 @@ impl Forge {
                 .pull_requests
                 .pull_requests("list", Value::Object(input))
                 .await;
-            let page = page(result.map_err(|error| error.to_string())?)?;
+            let result = result.map_err(|error| error.to_string())?;
+            let page = page(result).map_err(|problem| problem.to_string())?;
             let mut oldest: HashMap<(&str, &str), i64> = HashMap::new();
             for entry in &page.entries {
                 let key = (

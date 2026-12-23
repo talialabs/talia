@@ -69,7 +69,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   its address. The first look only sets the mark; a look that could not read everything leaves it.
 - `issues.list`, `.read`, `.comment`, `.setState`, `.create` and `pullRequests.list`, `.read`,
   `.comment`, `.act` in a step or `onEnd` (`src/forge.rs`, the tracker's and host's own calls by
-  name). A refusal is a `WorkflowForgeError` the step can catch. `pullRequests.wait` is a wait with
+  name). A refusal is a `WorkflowForgeError` the step can catch, with the service's error as its
+  `cause`. `pullRequests.wait` is a wait with
   `watch_json`; the sweep looks once a minute and ends it where upstream's `standingOf` says
   (compared with upstream in `tests/fixtures/standing.json`).
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
@@ -82,10 +83,12 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   and recording starts no second agent. The watch of a turn is a wait with `watch_json`, taken up
   again after a restart, following the run the server went on with. A cancel stops the turns the
   run started, and no later one in the thread; one that was still starting is stopped once it is
-  recorded, and the sweep repeats a stop that did not get through.
+  recorded. A stop is asked once, four at a time; what did not get through is asked again every
+  30 s by a loop of its own, and a final refusal (unlinked, thread gone) is logged and left.
 - `agent` with `environment` (`src/linked.rs`): the same step on a linked machine by that machine's
   `t3_thread_*` tools, tried again through a dropped route, one thread across a restart
-  (`clientRequestId`), stopped by a cancel. Not tried against a second real server.
+  (`clientRequestId`), stopped by a cancel. An answer with a blank or missing id or status is
+  refused. Not tried against a second real server.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL, an issue, a pull request or a thread), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
@@ -110,6 +113,11 @@ Upstream has bodies in its own process; a second process adds ways for a step to
 - A new server ends the process group its predecessor's host left, when a process of it carries
   that host's mark (`workflow-host/group` in the state folder). It needs `/proc`, so on macOS
   nothing does this yet.
+- A step under way is not interrupted: a saved definition, the switch and a server stop let it
+  end and keep its result, as upstream's uninterruptible activities do. What can still run it, and
+  what it wrote, a second time: the switch or a stop while it takes more than 10 s longer (its host
+  then ends), a server or host that dies before the result is kept (upstream too), and a write
+  whose answer was lost, when the paused run is resumed (upstream too).
 - Turning the switch off closes the host for good; a later request starts no other.
 - After a host dies the files are loaded once, and a pass is stale only when its text changed.
 

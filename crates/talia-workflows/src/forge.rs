@@ -30,6 +30,96 @@ const PULL_REQUEST_QUERY: [&str; 3] = ["state", "query", "limit"];
 const ISSUE_FIELDS: [&str; 5] = ["projectId", "tracker", "host", "scope", "key"];
 const PULL_REQUEST_FIELDS: [&str; 4] = ["projectId", "host", "repository", "number"];
 
+/// Why a call did nothing: what `T3` says of it, and what the tracker or the
+/// host said, which a step's text ends with (`WorkflowForgeError`).
+#[derive(Debug, PartialEq)]
+pub(crate) struct Refused {
+    pub(crate) problem: String,
+    pub(crate) cause: Option<Value>,
+}
+
+impl From<String> for Refused {
+    fn from(problem: String) -> Self {
+        Self {
+            problem,
+            cause: None,
+        }
+    }
+}
+
+impl Refused {
+    fn by(problem: &str, error: Value) -> Self {
+        Self {
+            problem: problem.to_owned(),
+            cause: Some(said(error)),
+        }
+    }
+}
+
+/// `text` of `workflow.ts`.
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.problem)?;
+        let cause = self.cause.as_ref();
+        match cause.and_then(|cause| cause.as_str().or_else(|| cause["message"].as_str())) {
+            Some(cause) => write!(f, ": {cause}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The service's error with the `message` upstream's class of its `_tag` writes.
+/// A listing's own entry has one already.
+fn said(mut error: Value) -> Value {
+    if !error.is_object() || error["message"].is_string() {
+        return error;
+    }
+    let text = |key: &str| error[key].as_str();
+    let operation = || {
+        let operation = text("operation").unwrap_or_default();
+        let detail = text("detail").unwrap_or_default();
+        format!("operation {operation} failed: {detail}")
+    };
+    let message = match text("_tag") {
+        Some("IssueOperationError") => format!("Issue {}", operation()),
+        Some("PullRequestOperationError") => format!("Pull request {}", operation()),
+        Some("IssueTrackerConnectionError") => format!(
+            "{} connection failed: {}",
+            text("tracker").unwrap_or_default(),
+            text("detail").unwrap_or_default()
+        ),
+        Some("IssueUnavailableError") => match text("reason") {
+            Some("tool-missing") => {
+                "The tool this tracker is read through is not installed or set up."
+            }
+            Some("unauthenticated") => "This tracker has no working credentials.",
+            _ => "Issues cannot be browsed for this project yet.",
+        }
+        .to_owned(),
+        Some("PullRequestUnavailableError") => match text("reason") {
+            Some("cli-missing") => text("requirement")
+                .unwrap_or("The tool this host is read through is not installed or set up.")
+                .to_owned(),
+            Some("cli-unauthenticated") => text("requirement")
+                .unwrap_or("This host has no working credentials.")
+                .to_owned(),
+            Some("repository-without-project") => match text("host") {
+                Some(host) => format!(
+                    "No project in T3 Code is on {host}. Add any {host} project to read its change requests."
+                ),
+                None => format!(
+                    "{} is not a project in T3 Code. Add it as a project to read its change requests.",
+                    text("repository").unwrap_or("This repository")
+                ),
+            },
+            _ => "Change requests cannot be browsed for this project's host yet.".to_owned(),
+        },
+        _ => return error,
+    };
+    error["message"] = message.into();
+    error
+}
+
 fn fields_of(from: &Value, names: &[&str]) -> Map<String, Value> {
     names
         .iter()
@@ -45,11 +135,11 @@ fn with(mut map: Map<String, Value>, name: &str, value: Value) -> Value {
 }
 
 impl Forge {
-    async fn issue(&self, method: &str, input: Value, reason: &str) -> Result<Value, String> {
+    async fn issue(&self, method: &str, input: Value, reason: &str) -> Result<Value, Refused> {
         let done = self.issues.issues(method, input).await;
         done.map_err(|error| {
             tracing::warn!(%error, "{reason}");
-            reason.to_owned()
+            Refused::by(reason, error)
         })
     }
 
@@ -58,16 +148,16 @@ impl Forge {
         method: &str,
         input: Value,
         reason: &str,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, Refused> {
         let done = self.pull_requests.pull_requests(method, input).await;
         done.map_err(|error| {
             tracing::warn!(%error, "{reason}");
-            reason.to_owned()
+            Refused::by(reason, error)
         })
     }
 
     /// An issue by its web address, or as a trigger or a listing gave it.
-    async fn issue_ref(&self, address: &Value) -> Result<Map<String, Value>, String> {
+    async fn issue_ref(&self, address: &Value) -> Result<Map<String, Value>, Refused> {
         let Some(project) = address["project"].as_str() else {
             return Ok(fields_of(address, &ISSUE_FIELDS));
         };
@@ -78,7 +168,7 @@ impl Forge {
         Ok(fields_of(&found, &ISSUE_FIELDS))
     }
 
-    async fn pull_request_ref(&self, address: &Value) -> Result<Map<String, Value>, String> {
+    async fn pull_request_ref(&self, address: &Value) -> Result<Map<String, Value>, Refused> {
         let Some(project) = address["project"].as_str() else {
             return Ok(fields_of(address, &PULL_REQUEST_FIELDS));
         };
@@ -95,7 +185,7 @@ impl Forge {
 
     /// Fresh, not a held copy: checks that passed before a push must not end a
     /// wait after it.
-    async fn read_pull_request(&self, address: &Value) -> Result<Value, String> {
+    async fn read_pull_request(&self, address: &Value) -> Result<Value, Refused> {
         let input = self.pull_request_ref(address).await?;
         let input = with(input, "allowStale", false.into());
         self.pull_request("detail", input, "Could not read the pull request")
@@ -103,7 +193,7 @@ impl Forge {
     }
 
     /// A pull request as it now is, and as a run touches it.
-    async fn look_at(&self, address: &Value) -> Result<(Value, Option<Reference>), String> {
+    async fn look_at(&self, address: &Value) -> Result<(Value, Option<Reference>), Refused> {
         let named = Value::Object(self.pull_request_ref(address).await?);
         let detail = self.read_pull_request(&named).await?;
         let seen = references::pull_request(
@@ -131,7 +221,7 @@ impl Forge {
         call: &str,
         args: &Value,
         touched: &mut Option<Reference>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, Refused> {
         let address = &args["address"];
         // An address that is a whole listing row says what the item is called.
         let title = address["title"].as_str().unwrap_or_default();
@@ -141,7 +231,7 @@ impl Forge {
                 let input = self.listing(&args["query"], &ISSUE_QUERY).await?;
                 let reason = "Could not list issues";
                 let listed = self.issue("list", input, reason).await?;
-                let listed = page(listed).map_err(|_| reason.to_owned())?;
+                let listed = page(listed).map_err(|problem| Refused::by(reason, problem))?;
                 Ok(Value::Array(listed.entries))
             }
             "issues.read" => {
@@ -202,7 +292,7 @@ impl Forge {
                 let input = self.listing(&args["query"], &PULL_REQUEST_QUERY).await?;
                 let reason = "Could not list pull requests";
                 let listed = self.pull_request("list", input, reason).await?;
-                let listed = page(listed).map_err(|_| reason.to_owned())?;
+                let listed = page(listed).map_err(|problem| Refused::by(reason, problem))?;
                 Ok(Value::Array(listed.entries))
             }
             "pullRequests.read" => {
@@ -224,7 +314,7 @@ impl Forge {
                 let action = args["action"].as_str().unwrap_or_default();
                 let reason = format!("Could not {action} the pull request");
                 let Value::Object(input) = with(input, "action", action.into()) else {
-                    return Err(reason);
+                    return Err(reason.into());
                 };
                 let input = with(input, "mergeMethod", args["mergeMethod"].clone());
                 let named = input.clone();
@@ -232,7 +322,7 @@ impl Forge {
                 *touched = references::pull_request(&named, title, url, None);
                 Ok(Value::Null)
             }
-            other => Err(format!("There is no call {other}.")),
+            other => Err(format!("There is no call {other}.").into()),
         }
     }
 }
@@ -335,20 +425,29 @@ impl Engine {
         let step = fields.remove("step").unwrap_or(Value::Null);
         let call = fields.remove("name").unwrap_or(Value::Null);
         let args = fields.remove("args").unwrap_or(Value::Null);
+        let call = call.as_str().unwrap_or_default();
         let Some(forge) = &self.forge else {
-            return Ok(
-                json!({ "problem": "Issues and pull requests are not available to workflows on this server." }),
-            );
+            let what = if call.starts_with("issues.") {
+                "Issues"
+            } else {
+                "Pull requests"
+            };
+            let problem = format!("{what} are not available to workflows on this server.");
+            return Ok(json!({ "problem": problem }));
         };
         let mut touched = None;
-        let done = forge
-            .call(call.as_str().unwrap_or_default(), &args, &mut touched)
-            .await;
+        let done = forge.call(call, &args, &mut touched).await;
         self.touched(run_id, step.as_str().unwrap_or_default(), touched)
             .await;
         Ok(match done {
             Ok(value) => json!({ "value": value }),
-            Err(problem) => json!({ "problem": problem }),
+            Err(Refused { problem, cause }) => {
+                let mut answer = json!({ "problem": problem });
+                if let Some(cause) = cause {
+                    answer["cause"] = cause;
+                }
+                answer
+            }
         })
     }
 
@@ -385,7 +484,7 @@ impl Engine {
                 Err(error) => {
                     tracing::warn!(
                         wait = id,
-                        error,
+                        %error,
                         "a workflow could not look at a pull request"
                     );
                     continue;

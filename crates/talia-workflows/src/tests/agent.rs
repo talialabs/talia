@@ -330,7 +330,7 @@ async fn with_agents(source: &str, fake: &Arc<Fake>) -> Option<World> {
 
 impl World {
     /// Lets time pass for the watch until `done`.
-    async fn watched(&self, what: &str, mut done: impl FnMut() -> bool) {
+    pub(super) async fn watched(&self, what: &str, mut done: impl FnMut() -> bool) {
         for _ in 0..500 {
             if done() {
                 return;
@@ -341,7 +341,7 @@ impl World {
         panic!("{what} never came");
     }
 
-    async fn ends(&self, run: &str, status: &str) {
+    pub(super) async fn ends(&self, run: &str, status: &str) {
         for _ in 0..500 {
             if self.status(run).await == status {
                 return;
@@ -563,6 +563,9 @@ export default workflow(
 struct Far {
     calls: Mutex<Vec<(String, Value)>>,
     over: watch::Sender<bool>,
+    /// How it now fails: with this code, or `blank` for an answer that names
+    /// no thread.
+    fails: Mutex<&'static str>,
 }
 
 impl Far {
@@ -570,6 +573,7 @@ impl Far {
         Arc::new(Self {
             calls: Mutex::default(),
             over: watch::Sender::new(false),
+            fails: Mutex::default(),
         })
     }
 
@@ -592,6 +596,20 @@ impl LinkedEnvironments for Far {
             .lock()
             .unwrap()
             .push((call.tool.clone(), arguments.clone()));
+        let fails = *self.fails.lock().unwrap();
+        match fails {
+            "" => {}
+            "blank" if call.tool == "t3_thread_launch" => {
+                return Ok(json!({ "threadId": " ", "runId": "r1" }));
+            }
+            "blank" => {}
+            code => {
+                return Err(AgentToolFailure {
+                    code,
+                    message: "no route".to_owned(),
+                });
+            }
+        }
         Ok(match call.tool.as_str() {
             "t3_project_list" => json!({ "projects": [], "nextCursor": null }),
             "t3_project_create" => json!({ "id": "p9" }),
@@ -707,6 +725,69 @@ async fn cancelling_a_run_stops_its_turn_in_the_linked_environment() {
         far.calls("t3_thread_interrupt")[0],
         json!({ "threadId": "far:1", "runId": "r1", "reason": "Its workflow run was cancelled" })
     );
+}
+
+#[tokio::test]
+async fn a_linked_machine_that_cannot_be_used_pauses_the_run() {
+    for (fails, tool, tries, said) in [
+        ("orchestration_error", "t3_project_list", 6, "no route"),
+        ("capability_denied", "t3_project_list", 1, "no route"),
+        (
+            "blank",
+            "t3_thread_launch",
+            6,
+            "did not match this version. Update both environments.",
+        ),
+    ] {
+        let (fake, far) = (Fake::new(), Far::new());
+        *far.fails.lock().unwrap() = fails;
+        let Some(world) = with_far(&fake, &far).await else {
+            return;
+        };
+        let run = world.start("k").await;
+        world.ends(&run, "paused").await;
+        assert_eq!(far.calls(tool).len(), tries, "{fails}");
+        let (_, detail) = world.step(&run).await;
+        let detail = detail.unwrap();
+        assert!(detail.contains(said), "{fails}: {detail}");
+    }
+}
+
+#[tokio::test]
+async fn cancel_asks_a_machine_that_is_gone_once_and_again_until_it_refuses_for_good() {
+    let (fake, far) = (Fake::new(), Far::new());
+    let Some(world) = with_far(&fake, &far).await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    let asked = || far.calls("t3_thread_interrupt").len();
+    let running = async || {
+        let run = run.clone();
+        world
+            .store
+            .read(move |conn| store::running_threads(conn, &run))
+            .await
+            .unwrap()
+            .len()
+    };
+
+    *far.fails.lock().unwrap() = "orchestration_error";
+    // Without the server's time passing: no tries with rests between them.
+    world.engine.cancel(&run, None).await.unwrap();
+    assert_eq!((asked(), running().await), (1, 1));
+    // The sweep leaves it to the loop of its own.
+    world.engine.sweep().await.unwrap();
+    assert_eq!(asked(), 1);
+    world.engine.recover_cancels().await.unwrap();
+    assert_eq!((asked(), running().await), (2, 1));
+
+    // Unlinked: asking again cannot help.
+    *far.fails.lock().unwrap() = "capability_denied";
+    world.engine.recover_cancels().await.unwrap();
+    assert_eq!((asked(), running().await), (3, 0));
+    world.engine.recover_cancels().await.unwrap();
+    assert_eq!(asked(), 3);
 }
 
 #[tokio::test]
