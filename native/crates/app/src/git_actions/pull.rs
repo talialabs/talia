@@ -264,6 +264,7 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
             col()
+                .key("pull-body")
                 .children(runs(app, look, main, detail))
                 .child(description.key("pull-description")),
         )
