@@ -1,0 +1,14 @@
+{
+  "service": {
+    "supported": true,
+    "installed": true,
+    "installedVersion": "talia 1111111",
+    "otherBaseDir": null
+  },
+  "connect": null,
+  "lan": {
+    "enabled": false,
+    "inheritedDefault": false,
+    "hostOverride": "0.0.0.0"
+  }
+}

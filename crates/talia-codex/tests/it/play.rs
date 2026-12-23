@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_codex::StoppedCommands;
+use talia_codex::{Host, StoppedCommands};
 use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::{ProviderThread, ProviderTurnId, TurnItem};
 use talia_prims::ManualClock;
@@ -41,16 +41,29 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 
 impl Play {
     pub async fn new() -> Self {
-        Self::told_of(Arc::default()).await
+        Self::with(Path::new("/nowhere"), |_| {}).await
+    }
+
+    pub async fn with(home: &Path, change: impl FnOnce(&mut Host)) -> Self {
+        Self::open(home, change, Arc::default()).await
     }
 
     /// One that is told of stopped commands through `stopped`.
     pub async fn told_of(stopped: Arc<StoppedCommands>) -> Self {
+        Self::open(Path::new("/nowhere"), |_| {}, stopped).await
+    }
+
+    async fn open(
+        home: &Path,
+        change: impl FnOnce(&mut Host),
+        stopped: Arc<StoppedCommands>,
+    ) -> Self {
         let clock = Arc::new(ManualClock::at(0));
         let continuations = Arc::<Continuations>::default();
-        let (factory, mut codexes) = factory_with(Path::new("/nowhere"), 1, |host| {
+        let (factory, mut codexes) = factory_with(home, 1, |host| {
             host.env.clock = clock.clone();
             host.continuations = Arc::clone(&continuations);
+            change(host);
         });
         let factory = factory.with_stopped_commands(stopped);
         let mut codex = codexes.remove(0);
