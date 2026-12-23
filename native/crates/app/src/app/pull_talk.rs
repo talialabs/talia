@@ -69,6 +69,8 @@ pub struct State {
     drafts: HashMap<String, TextEdit>,
     /// The reviews' summaries.
     summaries: HashMap<String, TextEdit>,
+    /// Pages whose summary may already be posted as a note.
+    doubted: HashSet<String>,
     /// Comments on lines that wait for the review, by page.
     pub(super) held: HashMap<String, Vec<Held>>,
     /// The page whose "close with comment" was pressed once, the words it was pressed for, and
@@ -108,6 +110,7 @@ impl State {
         self.drafts = old.drafts;
         self.summaries = old.summaries;
         self.held = old.held;
+        self.doubted = old.doubted;
         self.replies = old.replies;
         self.rewrites = old.rewrites;
         self.editing = old.editing;
@@ -135,6 +138,8 @@ struct Write {
     hint: &'static str,
     /// Set where the host may take only a part: the held comments first doubted by this send.
     partly: Option<Vec<String>>,
+    /// The summary was first doubted by this send.
+    doubts_summary: bool,
 }
 
 impl Main {
@@ -162,6 +167,9 @@ impl Main {
             let (text, summary) = (words(&draft.text), words(summary));
             self.pull_talk.drafts.insert(page.clone(), text);
             self.pull_talk.summaries.insert(page.clone(), summary);
+            if draft.summary_unsure {
+                self.pull_talk.doubted.insert(page.clone());
+            }
             if !draft.comments.is_empty() {
                 let held = draft.comments.clone();
                 self.pull_talk.held.insert(page.clone(), held);
@@ -218,6 +226,8 @@ impl Main {
             // Also an empty one is written, which tells this file from an old one.
             draft.summary.get_or_insert_default();
             draft.mode = held.modes.get(page).map(|mode| (*mode).to_owned());
+            let summary = draft.summary.as_deref().unwrap_or_default();
+            draft.summary_unsure = !summary.is_empty() && held.doubted.contains(page);
         }
         if drafts == held.kept {
             return false;
@@ -672,6 +682,16 @@ impl Main {
             .contains_key(&(page.to_owned(), Slot::Composer))
     }
 
+    /// Whether the summary in the field may already be posted.
+    #[must_use]
+    pub fn pull_summary_doubted(&self) -> bool {
+        self.pull_reviewing()
+            && !self.pull_draft().text.trim().is_empty()
+            && self
+                .talk_key()
+                .is_some_and(|key| self.pull_talk.doubted.contains(&key))
+    }
+
     /// Whether a reply or a resolving of this thread is on its way.
     #[must_use]
     pub fn pull_thread_busy(&self, thread: &str) -> bool {
@@ -704,6 +724,7 @@ impl Main {
             failed,
             hint,
             partly: None,
+            doubts_summary: false,
         })
     }
 
@@ -746,12 +767,17 @@ impl Main {
     fn review_partly_failed(&mut self, refusal: &Refusal, write: &Write, newly: &[String]) {
         if refusal.never_sent() {
             self.trust_pull_held(&write.shown.key, newly);
+            if write.doubts_summary {
+                self.pull_talk.doubted.remove(&write.shown.key);
+            }
             self.talk_failed(refusal, write.shown.number, write.failed, write.hint);
             return;
         }
         let words = refusal_words(refusal);
         let why = pull_review::readable_failure(&words, "The host refused the review.");
         let number = write.shown.number;
+        // What was posted is judged by what is read from now on.
+        self.pull_code.lines.looking.insert(write.shown.key.clone());
         self.notify(
             Notice::error("Part of the review may have been posted").text(format!(
                 "#{number}: {why} Look at the pull request before sending again."
@@ -820,6 +846,9 @@ impl Main {
         // The words go there one by one too: the summary as a note of its own.
         if !plain && one_by_one && (!sent.is_empty() || !body.trim().is_empty()) {
             write.partly = Some(self.doubt_pull_held(&write.shown.key, &sent));
+            if !body.trim().is_empty() {
+                write.doubts_summary = self.pull_talk.doubted.insert(write.shown.key.clone());
+            }
             // On the disk before the answer: the app may be quit while it is on its way.
             self.write_pull_drafts();
         }
@@ -853,6 +882,7 @@ impl Main {
                 main.remove_pull_held(&key, &sent);
             }
             if !plain {
+                main.pull_talk.doubted.remove(&key);
                 // After a verdict the composer is back at a comment.
                 main.pull_talk.modes.remove(&key);
                 main.notify(Notice::success(pull_talk::sent_words(mode)));

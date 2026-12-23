@@ -1,7 +1,7 @@
 //! Comments on lines of a pull request's diff: the one being written, those that wait for the
 //! review (kept on disk with its draft), and where they and the host's conversations stand.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, DiffState, FileDiff, LineKind, LineRange, LineRef, Side};
@@ -52,6 +52,8 @@ impl Writing {
 pub struct State {
     /// The pages on which "Send them anyway" holds, and for what.
     accepted: HashMap<String, (Option<String>, Vec<String>)>,
+    /// Pages with a refused review whose conversations have not been read since.
+    pub(super) looking: HashSet<String>,
     /// The last number given to a held comment; none is given twice.
     numbered: u64,
     /// By page, so that going elsewhere does not lose the words.
@@ -314,6 +316,17 @@ impl Main {
         (self.pull_review_head().map(str::to_owned), ids)
     }
 
+    /// Whether what may have been posted cannot be told yet: the conversations are to be read.
+    #[must_use]
+    pub fn pull_looking(&self) -> bool {
+        let Some(key) = self.pull_key() else {
+            return false;
+        };
+        let doubted = self.pull_summary_doubted() || self.pull_held().iter().any(|one| one.unsure);
+        self.pull_code.lines.looking.contains(&key)
+            || (doubted && !self.pull_code.activity.contains_key(&key))
+    }
+
     #[must_use]
     pub fn pull_stale_accepted(&self) -> bool {
         let key = self.pull_key();
@@ -323,7 +336,10 @@ impl Main {
 
     /// "Send them anyway", of the page and head that it was drawn for; again takes it back.
     pub fn accept_pull_stale(&mut self, page: &str, head: Option<&str>) {
-        if self.pull_key().as_deref() != Some(page) || self.pull_review_head() != head {
+        if self.pull_key().as_deref() != Some(page)
+            || self.pull_review_head() != head
+            || self.pull_looking()
+        {
             return;
         }
         if self.pull_stale_accepted() {
@@ -337,7 +353,8 @@ impl Main {
     /// The review waits for that yes.
     #[must_use]
     pub fn pull_review_held_back(&self) -> bool {
-        !self.pull_stale().is_empty() && !self.pull_stale_accepted()
+        let asks = !self.pull_stale().is_empty() || self.pull_summary_doubted();
+        self.pull_looking() || (asks && !self.pull_stale_accepted())
     }
 
     /// A yes is for one press.
@@ -399,6 +416,7 @@ impl Main {
         if self.pull_review_on_way(page) {
             return;
         }
+        self.pull_code.lines.looking.remove(page);
         let shown = self.pull_page_of(page);
         let detail = shown.and_then(|page| page.detail.as_ref());
         let Some(viewer) = detail.and_then(|detail| detail.viewer.clone()) else {

@@ -217,6 +217,9 @@ pub struct Draft {
     /// Comments on lines that wait for the review.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<Held>,
+    /// The summary was in a review that a host may have taken in part.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub summary_unsure: bool,
 }
 
 /// One server's drafts, by page.

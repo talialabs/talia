@@ -110,7 +110,9 @@ fn written_on(main: &Main, head: Option<&str>) -> String {
 /// In the composer: comments of other commits wait for a yes of their own.
 pub fn stale(look: &Look, main: &Main) -> Option<El> {
     let stale = main.pull_stale();
-    if stale.is_empty() {
+    let summary = main.pull_summary_doubted();
+    let looking = main.pull_looking();
+    if stale.is_empty() && !summary && !looking {
         return None;
     }
     let counted = |count: usize| {
@@ -142,7 +144,14 @@ pub fn stale(look: &Look, main: &Main) -> Option<El> {
             "{subject} may already be posted: look at the conversations first. "
         ));
     }
-    words.push_str("Remove them, or say that they go as they are.");
+    if summary {
+        words.push_str("The summary may already be posted as a comment. ");
+    }
+    words.push_str(if looking {
+        "Waiting for the conversations to be read again."
+    } else {
+        "Remove them, or say that they go as they are."
+    });
     let page = main.pull_key()?;
     let accepted = main.pull_stale_accepted();
     let label = if accepted {
@@ -150,13 +159,19 @@ pub fn stale(look: &Look, main: &Main) -> Option<El> {
     } else {
         "Send them as they are"
     };
-    let yes = button(label, ButtonVariant::Neutral, false)
+    let yes = button(label, ButtonVariant::Neutral, looking)
         .on_press(move |app: &mut App| {
             act(app, |main| main.accept_pull_stale(&page, head.as_deref()));
         })
         .build(&look.kit)
         .key("pull-stale-accept")
         .checked(accepted);
+    let again = looking.then(|| {
+        button("Read again", ButtonVariant::Ghost, false)
+            .on_press(|app: &mut App| act(app, Main::refresh_pull))
+            .build(&look.kit)
+            .key("pull-stale-read")
+    });
     Some(
         col()
             .key("pull-stale")
@@ -168,7 +183,7 @@ pub fn stale(look: &Look, main: &Main) -> Option<El> {
                     .wrap()
                     .role("status"),
             )
-            .child(row().child(yes)),
+            .child(row().gap(6.0).child(yes).children(again)),
     )
 }
 

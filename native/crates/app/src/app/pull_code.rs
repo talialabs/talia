@@ -433,6 +433,9 @@ impl Main {
         code.asking = Some(None);
         code.error = None;
         code.afresh = false;
+        // Files read by themselves may be of older commits than what is read now.
+        code.withheld.clear();
+        code.version += 1;
         // The server keeps a diff for minutes, whatever was pushed since.
         let payload = serde_json::json!({ "reference": shown.payload });
         let shown = shown.clone();
@@ -561,6 +564,13 @@ impl Main {
         let Some((shown, code)) = self.pull_code_mut() else {
             return;
         };
+        // Before the server has dropped what it kept, it would give the old file.
+        if !code.afresh {
+            if code.asking.is_none() {
+                self.load_pull_diff(&shown);
+            }
+            return;
+        }
         if matches!(code.withheld.get(path), Some(Withheld::Loading)) {
             return;
         }

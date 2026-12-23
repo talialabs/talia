@@ -368,8 +368,8 @@ fn what_may_be_posted_goes_again_only_after_its_own_yes() {
         &mut runtime,
         "pullRequests.submitReview",
         Err(Refusal {
-            tag: talia_native_client::NOT_CONNECTED.to_owned(),
-            text: "Not connected.".to_owned(),
+            tag: NOT_REACHED.to_owned(),
+            text: talia_native_client::NOT_CONNECTED.to_owned(),
         }),
     );
     assert!(main_of(&runtime).pull_held().iter().all(|one| one.unsure));
@@ -496,4 +496,81 @@ fn a_diff_is_read_past_what_the_server_keeps_and_loses_the_old_later_pages() {
     let code = main_of(&runtime).pull_code().expect("the code tab");
     assert_eq!(code.next_cursor(), Some("2"));
     assert!(withheld(&runtime));
+}
+
+#[test]
+fn after_a_refusal_the_yes_waits_for_the_conversations_to_be_read_again() {
+    let mut runtime = refused_on_gitlab(&pull_code_scenes::lines_activity());
+    assert!(main_of(&runtime).pull_looking());
+    press(&mut runtime, "pull-stale-accept");
+    assert!(!main_of(&runtime).pull_stale_accepted());
+    press(&mut runtime, "pull-send");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 1);
+    press(&mut runtime, "pull-stale-read");
+    read_again(&mut runtime, &pull_code_scenes::lines_activity());
+    assert!(!main_of(&runtime).pull_looking());
+    press(&mut runtime, "pull-stale-accept");
+    press(&mut runtime, "pull-send");
+    assert_eq!(asked(&runtime, "pullRequests.submitReview").len(), 2);
+}
+
+#[test]
+fn a_summary_that_may_be_posted_asks_again_also_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let written = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.load_pull_drafts(store.clone(), "one".to_owned());
+        main.refresh_pull();
+        answer_page(main, &gitlab(), &pull_code_scenes::lines_activity());
+        settle(runtime);
+    };
+    let mut runtime = scene("pull-lines");
+    written(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.hold_pull_comment();
+    settle(&mut runtime);
+    press(&mut runtime, "pull-code-review-toggle");
+    runtime.click("pull-draft");
+    for letter in "Good".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "pull-send");
+    let kept = store.pull_drafts("one");
+    assert!(kept.values().next().expect("a draft").summary_unsure);
+
+    let mut runtime = scene("pull-lines");
+    written(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.pull_review_held_back());
+}
+
+#[test]
+fn a_file_is_not_read_by_itself_before_the_server_dropped_what_it_kept() {
+    let mut runtime = scene("pull-lines");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut detail = pull_code_scenes::lines_detail();
+    detail["headSha"] = "def5678".into();
+    main.refresh_pull();
+    answer_page(main, &detail, &pull_code_scenes::lines_activity());
+    settle(&mut runtime);
+    answered(
+        &mut runtime,
+        "pullRequests.invalidate",
+        Err(Refusal {
+            tag: "PullRequestError".to_owned(),
+            text: "No.".to_owned(),
+        }),
+    );
+    let before = asked(&runtime, "pullRequests.diff").len();
+    let forgotten = asked(&runtime, "pullRequests.invalidate").len();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_withheld("pnpm-lock.yaml");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "pullRequests.diff").len(), before);
+    assert_eq!(
+        asked(&runtime, "pullRequests.invalidate").len(),
+        forgotten + 1
+    );
 }
