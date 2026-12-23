@@ -232,18 +232,49 @@ fn a_failure_is_shown_and_the_field_stays_as_it_is() {
 }
 
 #[test]
-fn without_an_answer_the_message_is_still_kept() {
+fn a_connection_that_breaks_before_the_answer_loses_nothing() {
+    let mut runtime = scene("rewind");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.draft.replace_text("meanwhile");
+    });
+    settle(&mut runtime);
+    let (number, _) = rewind_second(&mut runtime);
+    assert!(off(&runtime, "again/sent/edit-from-here"));
+    let sentence = "The connection broke before the server answered.";
+    let gone = Refusal {
+        tag: NOT_REACHED.into(),
+        text: sentence.into(),
+    };
+    answer(&mut runtime, number, Err(gone));
+    // It says so, the field is as it was, and nothing is sent again by itself.
+    assert_eq!(notice(&runtime), Some(sentence));
+    assert_eq!(draft(&runtime), "meanwhile");
+    assert_eq!(rollbacks(&runtime).len(), 1);
+    assert!(!runtime.state.main().expect("main").rewinding());
+
+    // The thread stands as before, and the person presses again.
+    assert!(!off(&runtime, "again/sent/edit-from-here"));
+    let (number, _) = rewind_second(&mut runtime);
+    assert_eq!(rollbacks(&runtime).len(), 2);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    show(&mut runtime, rewound);
+    assert_eq!(draft(&runtime), format!("meanwhile\n\n{AGAIN}"), "once");
+}
+
+#[test]
+fn what_was_done_before_the_connection_broke_still_gives_the_message_back() {
     let mut runtime = scene("rewind");
     let (number, _) = rewind_second(&mut runtime);
     let gone = Refusal {
         tag: NOT_REACHED.into(),
-        text: "The connection broke.".into(),
+        text: "The connection broke before the server answered.".into(),
     };
     answer(&mut runtime, number, Err(gone));
-    assert_eq!(notice(&runtime), Some("The connection broke."));
     // It had been done after all.
     show(&mut runtime, rewound);
     assert_eq!(draft(&runtime), AGAIN);
+    assert_eq!(notice(&runtime), None, "and nothing is left to complain of");
 }
 
 #[test]
