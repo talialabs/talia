@@ -577,9 +577,22 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.attach_files_to(&dropped, paths);
             }
         })
-        .child(col().grow(1.0).min_w(0.0).child(input))
-        .child(attach(look, thread))
-        .child(button)
+        .flex_wrap()
+        .justify_end()
+        .child(
+            col()
+                .grow(1.0)
+                .flex_basis(composer::FIELD_LEAST)
+                .min_w(0.0)
+                .child(input),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .items_end()
+                .child(attach(look, thread))
+                .child(button),
+        )
 }
 
 fn attach(look: &Look, thread: &str) -> El {
