@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, diff_scenes, host_with};
+use talia_native::{SIZE, diff_scenes, host_with, issues_scenes};
 use talia_native_client::changes::{Totals, Turn};
-use talia_native_client::{Event, Store};
+use talia_native_client::{Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
@@ -658,6 +658,31 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     );
     press(&mut runtime, "Automatic");
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+/// The errors of git come as the JSON of their fields.
+#[test]
+fn a_diff_that_git_refuses_says_why() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    let error = json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.diff",
+        "command": "git diff", "cwd": "/work", "detail": "This branch has no base."});
+    for method in ["review.getBranchCommits", PREVIEW] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let refusal = Refusal {
+                tag: "GitCommandError".to_owned(),
+                text: error.to_string(),
+            };
+            issues_scenes::answer(main, method, Err(refusal));
+        });
+        settle(&mut runtime);
+    }
+    let said = main_of(&runtime).diff_commits();
+    assert_eq!(said, Some(Err("This branch has no base.")));
+    let phase = main_of(&runtime).diff_phase();
+    assert_eq!(phase, &Phase::Failed("This branch has no base.".to_owned()));
 }
 
 #[test]

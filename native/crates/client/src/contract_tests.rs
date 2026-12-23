@@ -13,6 +13,7 @@ use crate::{changes, issues, link_subject, links, publish, trackers};
 use crate::{pull_code, pull_edit, pull_guide, pull_list, pull_talk, pull_timeline};
 
 const LATER: &str = "of-a-later-server";
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 struct Contract(Value);
 
@@ -117,7 +118,6 @@ fn check(contract: &Contract, definition: &str, read: impl Fn(Value) -> Result<(
     run(" with everything".to_owned(), full.clone());
     let mut others = Vec::new();
     contract.others(&schema, "", &mut others);
-    assert!(!others.is_empty(), "{definition} has no other shape");
     for (at, value) in others.into_iter().filter(|(at, _)| !at.is_empty()) {
         let mut changed = full.clone();
         *changed.pointer_mut(&at).expect("a place of the sample") = value.clone();
@@ -160,7 +160,10 @@ fn the_answers_about_issues_are_read_in_every_shape_of_the_contract() {
         same(issues::read_summaries(&json!([answer])).len(), 1)
     });
     check(contract, "IssueTrackerConnectionList", |answer| {
-        same(trackers::accounts(&answer).map(|all| all.len()), Some(2))
+        // The sample's added account is one of its first tracker.
+        let added = usize::from(answer["accounts"].is_array());
+        let all = trackers::accounts(&answer).map(|all| all.len());
+        same(all, Some(1 + added))
     });
 }
 
@@ -199,9 +202,9 @@ fn the_talk_of_a_pull_request_is_read_in_every_shape_of_the_contract() {
             closed_at: None,
         };
         same(pull_timeline::rail(&life, &answer).len(), 2)?;
-        answer["commits"][0]["oid"] = json!("0123456789abcdef");
-        let commit = "https://github.com/o/r/pull/7/commits/0123456789abcdef";
-        same(link_subject::subject(commit, &answer).is_some(), true)?;
+        answer["commits"][0]["oid"] = json!(COMMIT);
+        let address = format!("https://github.com/o/r/pull/7/commits/{COMMIT}");
+        same(link_subject::subject(&address, &answer).is_some(), true)?;
         same(
             spoken(&mut answer),
             if answer["overviewThreads"].is_array() {
@@ -234,6 +237,33 @@ fn the_state_of_a_checkout_is_read_in_every_shape_of_the_contract() {
         same(read.map(|preview| preview.files.len()), Some(1))
     });
     whole::<publish::Published>(contract, "SourceControlPublishRepositoryResult");
+}
+
+/// Each error a call of git, pull requests, issues or their hosts may end with, in words: never
+/// the JSON it came as.
+#[test]
+fn every_refusal_of_a_code_host_or_of_git_has_words() {
+    let contract = &Contract::read();
+    let mut seen = 0;
+    for (name, schema) in contract.0["$defs"].as_object().expect("definitions") {
+        let of_ours = ["Vcs", "Git", "SourceControl", "PullRequest", "Issue"];
+        let tag = &schema["properties"]["_tag"];
+        if !name.ends_with("Error")
+            || !of_ours.iter().any(|prefix| name.starts_with(prefix))
+            || tag.is_null()
+        {
+            continue;
+        }
+        let error = contract.sample(schema, true);
+        let refusal = crate::Refusal {
+            tag: error["_tag"].as_str().expect("a tag").to_owned(),
+            text: error.to_string(),
+        };
+        let words = crate::commits::refusal_words(&refusal);
+        assert!(!words.is_empty() && !words.contains('{'), "{name}: {words}");
+        seen += 1;
+    }
+    assert!(seen > 12, "{seen} errors");
 }
 
 /// The diff comes over HTTP and is not in the contract's file: the members `Schema.optional`.

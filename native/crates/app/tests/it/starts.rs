@@ -564,9 +564,20 @@ fn a_repository_is_looked_up_and_then_cloned() {
         looked[0].1,
         json!({"provider": "github", "repository": "acme/lamp"})
     );
-    let no = refused("There is no such repository.");
+    let no = Refusal {
+        tag: "SourceControlRepositoryError".to_owned(),
+        text: json!({"_tag": "SourceControlRepositoryError", "provider": "github",
+            "operation": "lookup", "detail": "There is no such repository."})
+        .to_string(),
+    };
     heard(&mut runtime, "sourceControl.lookupRepository", Err(no));
     assert_eq!(said(&runtime, "Repository lookup failed"), 1);
+    let words = runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .notices_said();
+    assert!(!format!("{words:?}").contains("_tag"), "{words:?}");
 
     press(&mut runtime, "making-go");
     let found = json!({"provider": "github", "nameWithOwner": "acme/lamp",
