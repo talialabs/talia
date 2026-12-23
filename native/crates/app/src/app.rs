@@ -69,6 +69,7 @@ pub mod provider_models;
 pub mod providers;
 pub mod publish;
 pub mod pull_code;
+pub mod pull_edit;
 pub mod pull_review;
 pub mod pull_talk;
 pub mod pull_timeline;
@@ -324,6 +325,7 @@ pub struct Main {
     pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
+    pub pull_edit: pull_edit::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
@@ -1036,6 +1038,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
+        if let Some(due) = main.pull_edit_tick(now) {
+            tx.wake_at_unix_key(pull_edit::WAKE, due);
+        }
         changed |= main.tick_git(now);
         changed |= main.access_tick(now);
         if let Some(due) = main.browse_tick(now) {
@@ -1131,6 +1136,7 @@ impl Main {
             pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
+            pull_edit: pull_edit::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),

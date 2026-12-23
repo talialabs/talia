@@ -635,7 +635,7 @@ impl Main {
         for run in &mut self.commits.runs {
             run.progress.stamp(now);
         }
-        let unasked = self.commits.pulls.tick(now);
+        let unasked = self.commits.pulls.tick(now) | self.pull_talk_tick(now);
         let Some(success) = self.commits.success.as_mut() else {
             return unasked;
         };
@@ -652,7 +652,13 @@ impl Main {
         let second = self.git_progress().map(|_| now - now % 1_000 + 1_000);
         let gone = self.commits.success.as_ref().and_then(|one| one.until);
         let asks = self.commits.pulls.changes_at();
-        second.into_iter().chain(gone).chain(asks).min()
+        let closes = self.pull_talk_changes_at();
+        second
+            .into_iter()
+            .chain(gone)
+            .chain(asks)
+            .chain(closes)
+            .min()
     }
 }
 
