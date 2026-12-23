@@ -688,7 +688,7 @@ impl Main {
         };
         let asked = shown.clone();
         self.call(call, move |main, answer| {
-            main.read_detail(shown, number, answer, then);
+            main.keeping_spoken(|main| main.read_detail(shown, number, answer, then));
         });
         if !merges {
             self.ask_activity(&asked, number);
