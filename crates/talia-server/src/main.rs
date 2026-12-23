@@ -198,6 +198,24 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // Before anything is written into the data: an import is making it.
+    let state = &options.server.state_dir;
+    if let Some(home) = state.parent()
+        && state.ends_with("userdata")
+        && talia_import::is_running(home)
+    {
+        // systemd leaves the service stopped after this; a Mac tries again by itself.
+        let again = if options.service && cfg!(target_os = "linux") {
+            "When it has ended, run `talia service start`."
+        } else {
+            "Start talia again when it has ended."
+        };
+        eprintln!(
+            "talia does not start: `talia import` is copying data into {}. {again}",
+            home.display()
+        );
+        return ExitCode::from(78);
+    }
     // Before the first thread starts.
     talia_memory::give_back_freed();
     if options.service

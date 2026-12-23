@@ -74,8 +74,18 @@ async fn what_a_dead_server_left_is_stopped_once() {
 async fn a_server_says_that_its_agents_are_in_scopes() {
     let world = World::new();
     world.agent("a").await.unit.unwrap();
-    let on = world.systemd.state_dir().join("agent-scopes/on");
+    let folder = world.systemd.state_dir().join("agent-scopes");
+    let on = folder.join("on");
     assert_eq!(fs::read_to_string(on).unwrap(), "4242 100");
+    // The record names the slice, by which a later server knows that it is meant.
+    let slice = owned_slice(&world.systemd.state_dir().display().to_string());
+    let records = fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path());
+    let mut records = records.filter(|path| path.extension().is_some_and(|it| it == "json"));
+    let record = fs::read_to_string(records.next().unwrap()).unwrap();
+    let record: Value = serde_json::from_str(&record).unwrap();
+    assert_eq!(record["slice"], Value::from(slice));
 }
 
 #[tokio::test]
@@ -83,6 +93,7 @@ async fn nothing_is_stopped_while_another_server_may_be_there() {
     type Change = fn(&mut Value);
     let cases: [(&str, Change); 3] = [
         ("it runs", |_| {}),
+        // Without a runtime directory nothing can be told about it.
         ("a container's", |it| it["pidNamespace"] = "pid:[2]".into()),
         ("not a record", |it| *it = json!("?")),
     ];
@@ -96,6 +107,61 @@ async fn nothing_is_stopped_while_another_server_may_be_there() {
         // Its own agents get scopes all the same.
         assert!(world.agent("a").await.unit.is_some(), "{name}");
     }
+}
+
+/// A container or a WSL distribution that was started again has the boot of before
+/// and another process namespace, and a new runtime directory. A server in a
+/// container that runs beside this one left its record there too.
+#[tokio::test]
+async fn another_namespace_counts_only_with_a_record_in_the_runtime_directory() {
+    // Whether the record is in the runtime directory too, whether one of a dead
+    // server is beside it, and whether the slice is stopped then.
+    for (in_runtime, beside_dead, stops) in [
+        (false, true, true),
+        // It is no proof that a server is gone.
+        (false, false, false),
+        (true, true, false),
+    ] {
+        let case = format!("{in_runtime} {beside_dead}");
+        let (world, slice) = with_leftovers();
+        let runtime = world.systemd.dir().join("run");
+        fs::create_dir(&runtime).unwrap();
+        other_server(&world, 70, 5, |it| it["pidNamespace"] = "pid:[2]".into());
+        if in_runtime {
+            let folder = runtime.join("talia/agent-scopes").join(&slice);
+            fs::create_dir_all(&folder).unwrap();
+            let record = world.systemd.state_dir().join("agent-scopes/70.json");
+            fs::copy(record, folder.join("70.json")).unwrap();
+        }
+        if beside_dead {
+            other_server(&world, 71, 5, |_| {});
+        }
+        world.in_runtime(&runtime).start().await;
+        let expected = if stops { stop_of(&slice) } else { Vec::new() };
+        assert_eq!(world.ends(), expected, "{case}");
+        // The other namespace's stays in every case.
+        let dead_stays = usize::from(beside_dead && !stops);
+        assert_eq!(records(&world), 2 + dead_stays, "{case}");
+    }
+}
+
+/// A copy of a data folder has the records of the server it was copied from.
+#[tokio::test]
+async fn a_record_of_another_slice_says_nothing() {
+    let elsewhere = |it: &mut Value| it["slice"] = "app-talia-agents-0123456789ab.slice".into();
+    // A server that runs does not keep this one from its own leftovers.
+    let (world, slice) = with_leftovers();
+    other_server(&world, 70, 5, elsewhere);
+    world.systemd.process(70, "S", 5).unwrap();
+    other_server(&world, 71, 5, |_| {});
+    world.scopes.start().await;
+    assert_eq!(world.ends(), stop_of(&slice));
+    // One that is gone is no proof about this slice.
+    let (world, _) = with_leftovers();
+    other_server(&world, 70, 5, elsewhere);
+    world.scopes.start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+    assert_eq!(records(&world), 2);
 }
 
 /// The data folder of a living server was moved away, and another one was started

@@ -47,8 +47,8 @@ const PUBLISH: &str = "sourceControl.publishRepository";
 
 fn published() -> Value {
     json!({"repository": {"provider": "github", "nameWithOwner": "keeper/lighthouse",
-            "url": "https://github.com/keeper/lighthouse", "sshUrl": ""},
-        "remoteName": "origin", "remoteUrl": "", "branch": "main", "status": "pushed"})
+            "url": "https://github.com/keeper/lighthouse", "sshUrl": "git@github.com:keeper/lighthouse.git"},
+        "remoteName": "origin", "remoteUrl": "git@github.com:keeper/lighthouse.git", "branch": "main", "status": "pushed"})
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn git(runtime: &mut Runtime<App>, branch: Option<&'static str>, remote: bool) {
 /// GitHub signed in as "keeper" and GitLab as "tender".
 fn hosts() -> Value {
     let signed_in = |kind: &str, account: &str, host: Value| {
-        json!({"kind": kind, "label": kind, "status": "available", "installHint": "",
+        json!({"kind": kind, "label": kind, "status": "available", "installHint": "Install it",
             "auth": {"status": "authenticated", "account": {"_tag": "Some", "value": account},
                 "host": host, "detail": {"_tag": "None"}}})
     };

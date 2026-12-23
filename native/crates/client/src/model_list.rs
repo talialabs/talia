@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::{model_names, model_search, settings, usage};
 
 mod mentions;
+mod setup;
 mod update;
 pub use mentions::{Mention, written};
 pub use update::Notice;
@@ -41,6 +42,8 @@ pub struct Entry {
     pub ready: bool,
     /// Its name, and what is wrong with it.
     pub tip: String,
+    /// What it says where its setup is offered.
+    pub setup: Option<String>,
     enabled: bool,
     models: Vec<Listed>,
     /// Where its models run, with why one cannot be used now.
@@ -243,9 +246,10 @@ fn entry(config: &Value, provider: &Value) -> Entry {
     Entry {
         tip: tip(provider, &name, ready),
         ready,
+        setup: setup::offered(provider, ready, !models.is_empty()),
         enabled: provider["enabled"] == json!(true),
         accent: accent(&text(provider, "accentColor")),
-        initials: None,
+        initials: crate::catalog::told_apart(config, provider).then(|| initials(&name)),
         backends: list(provider, "subProviders")
             .iter()
             .map(|one| {
@@ -281,18 +285,6 @@ impl ModelList {
             let driver = drivers.iter().position(|driver| *driver == one.driver);
             (driver, one.instance != one.driver)
         });
-        let marked: Vec<Option<String>> = entries
-            .iter()
-            .map(|one| {
-                let among = entries
-                    .iter()
-                    .filter(|other| other.enabled && other.driver == one.driver);
-                (one.accent.is_some() || among.count() > 1).then(|| initials(&one.name))
-            })
-            .collect();
-        for (one, initials) in entries.iter_mut().zip(marked) {
-            one.initials = initials;
-        }
         let favourites = list(&config["settings"], "favorites");
         Self {
             providers: entries,
@@ -385,7 +377,10 @@ impl ModelList {
                 .iter()
                 .any(|model| model.unavailable)
         });
-        if lost || self.favoured(chosen).is_empty() {
+        let setup = self
+            .provider(chosen.0)
+            .is_some_and(|entry| entry.setup.is_some());
+        if lost || setup || self.favoured(chosen).is_empty() {
             Some(chosen.0.to_owned())
         } else {
             None

@@ -239,6 +239,23 @@ fn waiting(fold: &ThreadFold) -> (bool, Reply, Option<Decision>) {
 }
 
 #[test]
+fn what_an_approval_asks_to_run_is_kept_whole() {
+    for bytes in [30_000, 200_000] {
+        let command = format!("{}\nrm -rf build", "x".repeat(bytes));
+        let mut fold = ThreadFold::new("t1");
+        let asked = approval("asked", 1, "command", json!({"prompt": command}));
+        fold.apply(snapshot(&[asked], "running", json!({})))
+            .expect("applied");
+        let view = fold.view();
+        let kept = view.items.iter().find_map(|item| match &item.kind {
+            Kind::Approval(approval) => Some(approval.prompt.clone()),
+            _ => None,
+        });
+        assert_eq!(kept, Some(command), "{bytes}");
+    }
+}
+
+#[test]
 fn an_approval_follows_its_request() {
     let mut fold = ThreadFold::new("t");
     let asked = approval("a", 1, "command", json!({}));
@@ -579,4 +596,59 @@ fn a_usage_limit_is_said_once_as_upstreams_own_rules_say() {
             .collect();
         assert_eq!(ids(&fold), shown, "{}", case["name"]);
     }
+}
+
+#[test]
+fn a_workspaces_preparation_has_no_row_and_keeps_what_it_says_of_its_run() {
+    let user = turn_item("u", 1, "user_message", json!({"text": "Water the beds."}));
+    let preparation = |status: &str| {
+        let more = json!({"input": "Preparing workspace", "status": status});
+        turn_item("p", 2, "command_execution", more)
+    };
+    let cancelled = |id: &str, kind: &str| turn_item(id, 3, kind, json!({"status": "cancelled"}));
+    let failure = |status: &str| {
+        let failure = json!({"code": "workspace_preparation_failed", "message": "No room."});
+        let more = json!({"status": status, "failure": failure});
+        turn_item("x", 5, "error", more)
+    };
+    let thread = |status: &str, items: &[Value]| {
+        let mut fold = ThreadFold::new("thread");
+        let run = json!({"id": "run", "status": status,
+            "workspacePreparation": {"type": "worktree"}});
+        let items_of = json!({"kind": "snapshot", "snapshotSequence": 10, "projection": {
+            "runs": [run], "turnItems": items,
+            "visibleTurnItems": items.iter().map(row).collect::<Vec<_>>(),
+        }});
+        fold.apply(item(items_of)).unwrap();
+        fold
+    };
+
+    // Stopped while it prepared: nothing of that is a row or says that the turn was stopped, and
+    // the preparation can still be started again.
+    let stopped = [
+        user.clone(),
+        preparation("interrupted"),
+        cancelled("q", "run_interrupt_request"),
+        cancelled("s", "run_interrupt_result"),
+        failure("cancelled"),
+    ];
+    let fold = thread("interrupted", &stopped);
+    assert_eq!(ids(&fold), ["u"]);
+    let run = &fold.view().runs[0];
+    assert!(run.retry_preparation && !run.stop_asked);
+
+    // A failure stays, with its Retry.
+    let fold = thread(
+        "failed",
+        &[user.clone(), preparation("failed"), failure("failed")],
+    );
+    assert_eq!(ids(&fold), ["u", "x"]);
+    assert!(fold.view().runs[0].retry_preparation);
+
+    // As it goes on and ends while the thread is open.
+    let mut fold = thread("preparing", &[user, preparation("running")]);
+    assert_eq!(ids(&fold), ["u"]);
+    fold.apply(event(11, "turn-item.updated", preparation("completed")))
+        .unwrap();
+    assert_eq!(ids(&fold), ["u"]);
 }

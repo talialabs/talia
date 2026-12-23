@@ -176,7 +176,7 @@ fn a_reply_to_the_customer_is_for_one_comment() {
     assert!(says(&runtime, "may have been posted"));
     assert!(main_of(&runtime).issues.goes_public(id));
     press(&mut runtime, "issue-send");
-    answer(&mut runtime, "issues.comment", Ok(json!({})));
+    answer(&mut runtime, "issues.comment", Ok(Value::Null));
     assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
@@ -193,6 +193,51 @@ fn closing_an_issue_and_linking_it_ask_the_server() {
     assert_eq!(command["type"], "thread.issue.link");
     assert_eq!(command["threadId"], "t1");
     assert_eq!(command["key"], "41");
+}
+
+#[test]
+fn a_session_that_may_not_write_is_offered_no_change_to_an_issue() {
+    const CHANGES: [&str; 6] = [
+        "issue-edit-title",
+        "issue-edit-body",
+        "issue-labels",
+        "issue-assignees",
+        "react-add:c1",
+        "issue-link",
+    ];
+    let mut runtime = scene("issue");
+    for key in CHANGES {
+        assert!(runtime.find(key).is_some(), "no {key}");
+    }
+    note_session(&mut runtime, &["orchestration:read"]);
+    for key in CHANGES {
+        assert!(runtime.find(key).is_none(), "{key} stands");
+    }
+    // A detail read afterwards is no more open.
+    press(&mut runtime, "issue-actions");
+    assert!(runtime.find("move:Close as completed").is_none());
+    press(&mut runtime, "issue-reload");
+    answer(&mut runtime, "issues.detail", Ok(issues_scenes::detail()));
+    for key in CHANGES {
+        assert!(runtime.find(key).is_none(), "{key} is back");
+    }
+    press(&mut runtime, "issue-comment");
+    comment(&mut runtime, "Seen it too");
+    assert!(main_of(&runtime).issues.comment.text.is_empty());
+    let mut elements = runtime.elements().into_iter();
+    let send = elements.find(|one| one.key.as_deref() == Some("issue-send"));
+    assert!(send.expect("the button").disabled);
+
+    // Writing to the forge and linking to a thread are two different rights.
+    note_session(&mut runtime, &["source-control:write"]);
+    assert!(runtime.find("issue-edit-title").is_some());
+    assert!(runtime.find("issue-link").is_none());
+}
+
+fn note_session(runtime: &mut Runtime<App>, permissions: &[&str]) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.note_pull_session(&json!({"authenticated": true, "permissions": permissions}));
+    settle(runtime);
 }
 
 #[test]
@@ -417,7 +462,7 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
     // What was written is still there to send again.
     assert!(runtime.find("issue-title-field").is_some());
     press(&mut runtime, "title-save");
-    answer(&mut runtime, "issues.update", Ok(json!({})));
+    answer(&mut runtime, "issues.update", Ok(Value::Null));
     assert!(runtime.find("issue-title-field").is_none());
     assert!(says(&runtime, "power cut again"));
     press(&mut runtime, "issue-edit-body");
@@ -435,7 +480,7 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
 
 #[test]
 fn a_narrow_window_shows_the_issue_alone_with_a_way_back() {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 800.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -460,7 +505,7 @@ pub(crate) struct GitHub {
 pub(crate) type Says = fn(&str, &[(String, Value)]) -> Option<Value>;
 
 impl GitHub {
-    fn start(socket: &Path, says: Says) -> Self {
+    pub(crate) fn start(socket: &Path, says: Says) -> Self {
         let listener = UnixListener::bind(socket).expect("a socket");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let record = Arc::clone(&asked);

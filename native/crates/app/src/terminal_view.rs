@@ -13,7 +13,7 @@ use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
 use crate::app::terminal::select::Find;
-use crate::app::{App, Main, Screen as Page};
+use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL};
 use crate::{composer, icons, links_view, pane_view};
 
@@ -105,19 +105,13 @@ fn find_button(
 }
 
 /// Where the field's words are.
-fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
-    move |app| match &mut app.screen {
-        Page::Main(main) => match main.terminal_query(&terminal) {
-            Some(query) => query,
-            None => &mut app.nowhere,
-        },
-        Page::Pairing(_) => &mut app.nowhere,
-    }
+fn query_field(pane: PaneId, terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+    move |app| app.field_of(pane, |main| main.terminal_query(&terminal))
 }
 
 /// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
-    let query = query_field(terminal.to_owned());
+fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
+    let query = query_field(pane, terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -280,13 +274,9 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
 fn paste_from_clipboard(app: &App, tx: &mut Tx, terminal: String) {
     // Terminals are numbered in each thread: the same number is another shell of another thread
     // or server.
-    let from = app.place();
+    let asked = pane_view::Asked::from(app.main());
     tx.read_clipboard(move |app: &mut App, content, _| {
-        if app.place() == from
-            && let Some(main) = app.main_mut()
-        {
-            main.terminal_paste(&terminal, content.text());
-        }
+        asked.there(app, |main| main.terminal_paste(&terminal, content.text()));
     });
 }
 
@@ -602,6 +592,8 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 }
             }
         });
+    // The web app draws its terminal on a canvas, which broadcast mode does not reach.
+    grid = grid.data(crate::broadcast_view::Mask::Canvas);
     if let Some(screen) = &screen {
         let rows = (0u16..)
             .zip(&screen.rows)
@@ -624,14 +616,14 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .and_then(|(screen, room)| scrollbar(look, terminal, screen, room));
     grid = grid.children(bar);
     let problem = problem.map(|problem| {
-        row()
+        col()
             .px(PAD_X)
             .py(6.0)
             .child(text(problem).font(SMALL).color(look.failed).wrap())
     });
     let find = main
         .terminal_find(terminal)
-        .map(|find| find_bar(look, find, terminal));
+        .map(|find| find_bar(look, main.pane(), find, terminal));
     col()
         .grow(1.0)
         .min_h(0.0)

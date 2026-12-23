@@ -425,6 +425,9 @@ pub(crate) async fn reason_to_keep(
     if is_left_to_git(worktree).await {
         return None;
     }
+    if let Some(why) = crate::half::held(git, worktree).await {
+        return Some(why);
+    }
     let lost = what_would_be_lost_with_submodules(git, worktree, ASKED).await;
     let mut lost = lost.err()?;
     // Changes and new files in a submodule show in the worktree's status too:
@@ -447,6 +450,10 @@ pub(crate) async fn reason_to_keep_beside(
 ) -> Option<String> {
     if is_left_to_git(worktree).await {
         return None;
+    }
+    // git removes no locked worktree with the command of the sentence below.
+    if let Some(why) = crate::half::held(git, worktree).await {
+        return Some(why);
     }
     let lost = what_would_be_lost_beside(git, worktree, nested).await;
     said(lost.err()?, force)

@@ -45,11 +45,9 @@ fn command(look: &Look, one: &Command) -> El {
         .radius(8.0)
         .fill(look.hover)
         .child(
-            text(one.shown())
+            crate::approval::exact(look, &one.command)
                 .font(TINY.mono())
-                .color(look.text)
-                .wrap_anywhere()
-                .selectable(true),
+                .color(look.text),
         )
         // Not only while it scrolls: what is below the edge is approved as well.
         .scroll_bar_styled(bar(look));

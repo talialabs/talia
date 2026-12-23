@@ -46,6 +46,7 @@ fn tool(title: &str) -> Tool {
 
 fn user(id: &str, run: &str) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: "go".into(),
         attachments: Vec::new(),
         context: Value::Null,

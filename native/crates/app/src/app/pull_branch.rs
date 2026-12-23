@@ -102,8 +102,10 @@ impl Main {
     }
 
     /// The one button's question alone: the other's button is a press elsewhere to it.
-    pub(crate) fn disarm_pull_question(&mut self, action: &str) {
-        if { self.pull_branch.armed.as_ref() }.is_some_and(|armed| armed.action == action) {
+    pub(crate) fn disarm_pull_question(&mut self, key: &str, action: &str) {
+        if { self.pull_branch.armed.as_ref() }
+            .is_some_and(|armed| armed.page == key && armed.action == action)
+        {
             self.pull_branch.armed = None;
         }
     }
@@ -163,6 +165,7 @@ impl Main {
             && page.fresh
             && !page.merging
             && !self.pull_branch.running.contains_key(&shown.key)
+            && !self.pull_stack_holds(&shown)
             && head == drawn.head.as_deref()
             // Runs are approved for a head that was seen, and no newer one.
             && (action != "approve-workflows"

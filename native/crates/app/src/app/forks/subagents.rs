@@ -28,7 +28,7 @@ impl App {
     }
 
     /// What a paired machine says of the thread a task was sent to.
-    fn thread_elsewhere(&self, remote: &Remote) -> Option<Elsewhere> {
+    pub(super) fn thread_elsewhere(&self, remote: &Remote) -> Option<Elsewhere> {
         let there = self.server_screen(&remote.environment_id)?;
         let row = there.view.shell.thread(&remote.thread_id)?;
         let connected = matches!(there.view.connection, Connection::Connected { .. });
@@ -46,7 +46,10 @@ impl Main {
         self.subagent_lines_with(&|_| None)
     }
 
-    fn subagent_lines_with(&self, elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>) -> Vec<Line> {
+    pub(super) fn subagent_lines_with(
+        &self,
+        elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>,
+    ) -> Vec<Line> {
         let Some(id) = self.thread_id() else {
             return Vec::new();
         };
@@ -76,6 +79,13 @@ impl Main {
         let records = open.map(|open| &*open.subagents).unwrap_or_default();
         let workflows = open.map(|open| &*open.workflows).unwrap_or_default();
         panel::overview(id, records, &rolled_back, workflows, &children, elsewhere)
+    }
+
+    /// The thread has a tab beside the open one.
+    #[must_use]
+    pub fn subagent_is_beside(&self, thread: &str) -> bool {
+        let side = Surface::Side(thread.to_owned());
+        (self.thread_id()).is_some_and(|open| self.surfaces_of(open).contains(&side))
     }
 
     /// The thread has one to show in the panel.

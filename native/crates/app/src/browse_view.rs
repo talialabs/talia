@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, Span, TextEdit, Tx, col,
-    el, icon, row, text,
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, PointerPress, ScrollSpec, Span,
+    TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Line, Switches};
@@ -18,6 +18,7 @@ use talia_native_client::browse::{self as calls, Line, Switches};
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::right::Surface;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{hint, keycap};
 use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
@@ -392,14 +393,14 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
                     .unwrap_or_default()
                     .into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 pane_view::later(app, pane, |main| {
                     match main.tree().zip(rows.lines.get(index)) {
                         Some((tree, one)) => line(app.look(dark), tree, &rows, one),
                         None => el(),
                     }
                 })
-            },
+            }),
         );
     col()
         .key("files-list")
@@ -534,7 +535,8 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
         .min_h(0.0)
         .child(file);
     if stacked || main.browse.explorer_hidden {
-        return file;
+        // In a row as beside the tree, so what it holds is not moved when the tree comes or goes.
+        return row().grow(1.0).min_h(0.0).child(file);
     }
     row().grow(1.0).min_h(0.0).child(file).child(
         col()
@@ -722,6 +724,8 @@ fn dialog(look: &Look, key: &'static str, label: String, wide: f32) -> El {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
 }
 
 fn words(look: &Look, words: impl Into<String>) -> El {
@@ -873,9 +877,11 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
                     follow(main, tx, opened);
                 }
             })
-            .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-                if inside && let Some(main) = app.main_mut() {
-                    main.picker_point(index);
+            // As in the palette: a pointer that rests under the list chooses nothing.
+            .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+                match app.main_mut().filter(|_| !lit) {
+                    Some(main) => main.picker_point(index),
+                    None => tx.live_only(),
                 }
             })
             .child(

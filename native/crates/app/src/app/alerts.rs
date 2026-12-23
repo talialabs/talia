@@ -231,13 +231,10 @@ impl Main {
         });
     }
 
-    /// The messages of a thread that has been read go: visited elsewhere, gone, or opened here.
-    fn close_toasts(&mut self, server: &str, read: &[u64], off: bool) {
+    /// The messages in `read` go, and all of them where none are wanted.
+    fn close_toasts(&mut self, read: &[u64], off: bool) {
         for toast in std::mem::take(&mut self.alerts.toasts) {
-            let seen = off
-                || read.contains(&toast.notice)
-                || toast.of.server == server && self.shows_thread(&toast.of.thread);
-            if seen {
+            if off || read.contains(&toast.notice) {
                 self.dismiss_notice(toast.notice);
             } else if self.has_notice(toast.notice) {
                 self.alerts.toasts.push(toast);
@@ -247,10 +244,17 @@ impl Main {
 
     /// Opens the thread of a notification that was clicked.
     pub fn open_told(&mut self, thread: &str) {
-        if self.view.shell.thread(thread).is_some() {
-            self.close_settings();
-            self.open_thread(thread);
+        self.show_told(thread);
+    }
+
+    /// False where nothing is shown yet: the thread is gone, or the person is asked first.
+    fn show_told(&mut self, thread: &str) -> bool {
+        if self.view.shell.thread(thread).is_none() {
+            return false;
         }
+        let shown = thread.to_owned();
+        self.leave_for("to open a thread", move |main| main.open_thread(&shown));
+        self.thread_id() == Some(thread) && self.settings_page().is_none()
     }
 }
 
@@ -325,7 +329,13 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         app.choose_alerts(chosen);
     }
     let preferences = app.alerts();
+    // "Open thread" is pressed on the message of any server on the window, with the keyboard or
+    // without it.
     let go = app.main_mut().and_then(|main| main.alerts.go.take());
+    let go = go.or_else(|| {
+        let mut parked = app.machines.parked_mut();
+        parked.find_map(|(_, main)| main.alerts.go.take())
+    });
     let went = go.is_some();
     if let Some(of) = go {
         clicked(app, &of, tx);
@@ -344,12 +354,18 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         Screen::Main(main) => Some((current.as_str(), &mut **main)),
         Screen::Pairing(_) => None,
     };
-    let out: Vec<(Told, Option<Millis>, u64)> = match &shown {
-        Some((_, main)) => { main.alerts.toasts.iter() }
-            .map(|toast| (toast.of.clone(), toast.visited_at, toast.notice))
-            .collect(),
-        None => Vec::new(),
-    };
+    // The messages that are out, each with the server whose window holds it: the keyboard may have
+    // left that one since.
+    let held = shown.iter().map(|(server, main)| (*server, &**main));
+    let out: Vec<(String, Told, Option<Millis>, u64)> = held
+        .chain(machines.every_parked_by_id())
+        .flat_map(|(holder, main)| {
+            main.alerts.toasts.iter().map(|toast| {
+                let of = toast.of.clone();
+                (holder.to_owned(), of, toast.visited_at, toast.notice)
+            })
+        })
+        .collect();
     let mut read = Vec::new();
     let mut told = Vec::new();
     let mut servers = Vec::new();
@@ -368,13 +384,19 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
                     server: server.to_owned(),
                     thread: alert.thread.clone(),
                 };
-                told.push((of, alert));
+                // What is on the screen says it itself.
+                if main.aside || !main.shows_thread(&of.thread) {
+                    told.push((of, alert));
+                }
             }
         }
-        let over = out
-            .iter()
-            .filter(|(of, seen, _)| of.server == server && main.has_read(&of.thread, *seen));
-        read.extend(over.map(|(_, _, notice)| *notice));
+        // Visited elsewhere, gone, or in sight in a pane of its server.
+        let over = out.iter().filter(|(_, of, seen, _)| {
+            of.server == server
+                && (main.has_read(&of.thread, *seen)
+                    || !main.aside && main.shows_thread(&of.thread))
+        });
+        read.extend(over.map(|(holder, _, _, notice)| (holder.clone(), *notice)));
         notices.close(|of, seen| of.server == server && main.has_read(&of.thread, seen));
         let next = main.alerts.watch.next_due();
         due = due.into_iter().chain(next).min();
@@ -383,13 +405,18 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(GRACE_OVER, due);
     }
+    let off = preferences.mode == Mode::Off && !preferences.in_app;
+    let of_holder = |holder: &str| -> Vec<u64> {
+        let held = read.iter().filter(|(one, _)| one == holder);
+        held.map(|(_, notice)| *notice).collect()
+    };
+    for (server, main) in machines.parked_mut() {
+        main.close_toasts(&of_holder(server), off);
+    }
     if let Screen::Main(main) = screen {
-        let off = preferences.mode == Mode::Off && !preferences.in_app;
-        main.close_toasts(&current, &read, off);
+        main.close_toasts(&of_holder(&current), off);
         for (of, alert) in told {
-            if of.server != current || !main.shows_thread(&of.thread) {
-                main.toast(of, alert);
-            }
+            main.toast(of, alert);
         }
     }
     // Everything once the user is here; and what is of a server that was removed.
@@ -424,12 +451,17 @@ pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
         if !{ app.machines.known.iter() }.any(|one| one.environment_id == of.server) {
             return;
         }
+        // A switch drops some of Settings' forms.
+        if app.main_mut().is_some_and(|main| main.ask_before_told(of)) {
+            return;
+        }
         app.switch_machine(&of.server, tx);
     }
     if shown(app)
         && let Some(main) = app.main_mut()
+        // The keyboard stays with what is being written while the person is asked.
+        && main.show_told(&of.thread)
     {
-        main.open_told(&of.thread);
         crate::composer::focus(main, tx);
     }
 }
