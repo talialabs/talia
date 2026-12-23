@@ -96,6 +96,7 @@ pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_lines;
 pub mod pull_review;
+pub(crate) mod pull_sharing;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -273,6 +274,8 @@ pub struct App {
     pub(crate) dragging: drag::State,
     /// Projects being added to another machine, which spans two servers.
     pub second: second_machine::State,
+    /// Pull request calls held back for the router, and what it has learned.
+    pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
     spread: spread::State,
     pub ssh: ssh::State,
@@ -328,6 +331,7 @@ pub struct Main {
     panes: Panes,
     pub field: Field,
     pub(crate) spread: spread::Machine,
+    pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
     pub view: View,
     /// What the sidebar looks for.
@@ -624,6 +628,7 @@ impl App {
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
+            sharing: pull_sharing::State::new(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -788,6 +793,8 @@ impl App {
             }
         })?;
         let mut main = Main::new(Server::Live(client));
+        main.sharing.on = self.sharing_on();
+        main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);
@@ -1277,6 +1284,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
+    changed |= app.step_sharing();
     if let Some(due) = app.adding_due() {
         tx.wake_at_unix_key(second_machine::WAKE, due);
     }
@@ -1316,6 +1324,7 @@ impl Main {
             panes: Panes::default(),
             field: Field::default(),
             spread: spread::Machine::default(),
+            sharing: pull_sharing::Held::default(),
             server,
             origin: String::new(),
             closing: None,

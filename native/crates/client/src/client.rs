@@ -15,7 +15,7 @@ mod run;
 mod wake;
 
 use calls::Followed;
-pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News, STALLED};
+pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
 pub use opened::Beside;
 use opened::Opened;
 use outbox::{Outbox, Wrote};
