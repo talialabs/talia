@@ -20,6 +20,22 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   itself, becomes the thread's item in `talia-claude-events`. Compared in
   `turns.rs` (typed, failed, stopped, dying, by itself, after a restart) and over
   the wire, live and reloaded, by `parity/run 11-compact`.
+- **Compaction in the background** (the Labs switch; `session/compaction.rs`,
+  `compaction/`). A turn that completes is forked at its latest complete cut, and a
+  CLI of its own runs `/compact` on the fork. At the thread's next turn what the
+  session got since the cut is added to the copy and the thread moves to it. When
+  Claude cannot be asked to leave its own precomputed compaction off, nothing is
+  prepared. The transcripts are read as `claudePreparedCompaction.ts` reads them
+  (`compaction.rs`, 200 cases) and whole cases are compared in `turns.rs`.
+  Rollback and fork find a turn's cursor in a copy with `copied_cursor` of
+  `talia-claude-cli`. Upstream's cases 36–40 are in
+  `talia-claude-session-cases.md`.
+  - What deletes or rewrites files is in `compaction/files.rs`. Only a copy that
+    nothing but `/compact` ran on is appended to or removed.
+  - When the server stops, ready copies are removed (at most 10 s) and copies
+    being made are cancelled; their removal may not run before the process ends.
+    After a crash the files stay. They are harmless: `talia-projects` does not
+    import a session titled "T3 Code (background compaction)".
 - **Waking the thread.** A command left in the background is on the thread's list of
   background work. When it ends and no turn runs, Claude goes on by itself: what it
   says is held back, the session asks for a turn through `talia-provider`'s
@@ -129,7 +145,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
   thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
-  and when the CLI must not repeat the last request by itself.
+  and when the CLI must not repeat the last request by itself. Before a turn
+  goes to a live CLI, the end of the transcript is read (`missed_messages`): a
+  message the CLI never emitted came from a terminal's `claude --resume`, so a
+  new CLI resumes the session, unless background work runs.
 - **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
 - **The models** (`manifest.rs`, `models.rs`, `online.rs`, `catalog.rs`). The list
   comes from upstream's manifest: a copy ships with the build
@@ -164,10 +183,8 @@ comes from reading the code; none of it was run.
    their shape: what is said about a CLI's version still comes from the
    `claude-policy.json` of this build. Upstream also reads the manifest again
    after it updated a CLI; talia updates none yet.
-2. **Compaction in the background** (`prepareCompaction`,
-   `applyPreparedCompaction`): the Labs setting does nothing.
-3. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
-4. **Questions of the server's own tools** (`findApprovalRequest`,
+2. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
+3. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.

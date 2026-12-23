@@ -1,7 +1,8 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
+use std::collections::HashSet;
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
-use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
+use super::{Live, Shared, TEN_SECONDS, compaction, history, required_native_id};
 use crate::adapter::{Adapter, driver};
 use crate::catalog::{Catalog, Selection};
 use crate::chrome;
@@ -107,9 +108,9 @@ struct Ready {
     launch_settings: Option<Map<String, Value>>,
 }
 
-struct Launched {
-    query: Query,
-    messages: Messages,
+pub(super) struct Launched {
+    pub(super) query: Query,
+    pub(super) messages: Messages,
     /// It ended before it was ready.
     ended: bool,
     /// The user's MCP servers it was started without.
@@ -224,6 +225,7 @@ impl Shared {
 
         let wanted = permission_mode(&input.runtime_policy);
         let bypass = PermissionMode::BypassPermissions;
+        let may_copy = self.claim_compaction(ready.process, &ready.query).await;
         let turn = Turn {
             input: input.clone(),
             prompt_uuid: prompt_uuid.clone(),
@@ -250,6 +252,11 @@ impl Shared {
             };
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
+            Self::copy_turn(state, &input.attempt_id, may_copy);
+            state.turn_models = state
+                .events
+                .active_turn()
+                .map(|(turn, _)| (turn.clone(), Arc::clone(&catalog)));
             if let (Some(skills), Some((turn, _))) = (skills, state.events.active_turn()) {
                 let thread = input.provider_thread.id.clone();
                 self.adapter.turn_has_skills(thread, turn.clone(), skills);
@@ -485,6 +492,7 @@ impl Shared {
         };
         if reusable
             && !updated
+            && !self.replaces_for_unseen(native, input).await
             && let Some(ready) = self.reuse(native, &policy, &selection).await?
         {
             return Ok(ready);
@@ -552,11 +560,15 @@ impl Shared {
         }
         let phase = if resume { "resume" } else { "launch" };
         self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        // The CLI of a copy is opened like this one, without what only a turn
+        // that continues a cut-off one gets: with that it could go on by itself.
+        let copied = options.clone();
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
         let program = self.program().await;
-        let launched = self.launch(options, mcp.as_ref(), phase).await;
+        let servers = mcp.as_ref().map_or(&[][..], |mcp| &mcp.servers);
+        let launched = self.launch(options, servers, Some(phase), &mut None).await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
         }
@@ -602,8 +614,10 @@ impl Shared {
                 opened_mode: mode.as_str().to_owned(),
                 initialized: false,
                 stopping: false,
+                emitted: HashSet::new(),
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
+                copies: compaction::Source::new(copied, servers.to_vec()),
             });
             Ok::<_, Infallible>((step, live.ready()))
         });
@@ -711,6 +725,37 @@ impl Shared {
             .map(Live::ready))
     }
 
+    /// Whether the live process of this native thread missed what a terminal
+    /// appended to its session, and can be replaced to read it: one that still
+    /// works is kept (`liveProcessMissedTranscriptMessages`).
+    async fn replaces_for_unseen(&self, native: &str, input: &StartTurn) -> bool {
+        let (emitted, keeps_work) = {
+            let state = self.lock();
+            let Some(live) = state.live.as_ref().filter(|live| live.native == native) else {
+                return false;
+            };
+            // Decided before the transcript is read: with no wakeup pending
+            // then, none can fire meanwhile.
+            let events = &state.events;
+            let keeps = events.live_process_keeps_work()
+                || events.thread_has_background_work(native, false);
+            (live.emitted.clone(), keeps)
+        };
+        if emitted.is_empty() {
+            return false;
+        }
+        let cwd = input.runtime_policy.cwd.clone().unwrap_or_default();
+        let Some(file) = self.transcripts.locate(native, Path::new(&cwd)).await else {
+            return false;
+        };
+        let missed = blocking(move || history::missed_messages(&file, &emitted)).await;
+        let missed = missed.unwrap_or(false);
+        if missed && keeps_work {
+            tracing::warn!(thread = %input.thread_id, "Claude's process has missed messages of its session; it is kept for its background work");
+        }
+        missed && !keeps_work
+    }
+
     /// Closes the CLI that is there. One of the same native thread still writes
     /// the transcript that the next one reads, so it is waited for. Whether it was
     /// one.
@@ -736,15 +781,18 @@ impl Shared {
     /// Starts a CLI and registers the MCP servers with it, before it gets a
     /// prompt. One that does not come that far in time is replaced: once with
     /// everything, and once more without the user's servers if registering was
-    /// what took too long (`ClaudeAgentSdkQueryRunner.open`).
-    async fn launch(
+    /// what took too long (`ClaudeAgentSdkQueryRunner.open`). `phase` is what
+    /// the thread shows again once they are registered, `None` for a CLI nobody
+    /// looks at. `started` is the CLI under way, for a caller that may be
+    /// dropped meanwhile.
+    pub(super) async fn launch(
         self: &Arc<Self>,
         options: Options,
-        mcp: Option<&Mcp>,
-        phase: &str,
+        mut servers: &[(String, Value)],
+        phase: Option<&str>,
+        started: &mut Option<Query>,
     ) -> Result<Launched, Cause> {
         let host = &self.adapter.host;
-        let mut servers = mcp.map_or(&[][..], |mcp| &mcp.servers);
         let mut attempt = options.clone();
         let mut tries = 0;
         let mut left_out = Vec::new();
@@ -752,6 +800,7 @@ impl Shared {
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+            *started = Some(query.clone());
             let launched = |query, ended, left_out| Launched {
                 query,
                 messages,
@@ -797,15 +846,18 @@ impl Shared {
         self: &Arc<Self>,
         query: &Query,
         servers: &[(String, Value)],
-        phase: &str,
+        phase: Option<&str>,
     ) -> Result<bool, RegistrationTimeout> {
         let clock = &*self.adapter.host.env.clock;
-        let show =
-            |phase: &str| self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        let show = |shown: Option<&str>| {
+            if let Some(shown) = shown {
+                self.update(|state, now| state.events.startup_phase(Some(shown), now));
+            }
+        };
         // A CLI that ends here shows why once its lines are read.
         let booted = talia_prims::clock::timeout(clock, BOOT, query.initialization_result());
         booted.await.ok_or(RegistrationTimeout::Initialize)?.ok();
-        show("mcp");
+        show(phase.map(|_| "mcp"));
         let request = query.set_mcp_servers(servers.to_vec(), Vec::new());
         let answer = talia_prims::clock::timeout(clock, REGISTRATION, request).await;
         show(phase);
