@@ -27,6 +27,7 @@ mod signin;
 mod stack;
 mod stats;
 mod summary;
+mod sync;
 mod talk;
 mod viewed;
 mod watch;

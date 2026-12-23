@@ -368,3 +368,45 @@ async fn a_restart_continuation_on_its_way_keeps_the_thread() -> Result<()> {
     );
     Ok(())
 }
+
+/// Between the failure of a continuation's start and the retry, which are
+/// committed apart, the thread stays, for two minutes at most.
+#[tokio::test]
+async fn a_restart_continuation_that_failed_to_start_keeps_the_thread_for_a_moment() -> Result<()> {
+    let answer: Value = serde_json::from_str(include_str!("../fixtures/auto-settle/idle.json"))?;
+    let now = answer["now"].clone();
+    let source = json!("run:before-the-restart");
+    let settles = async |answer: &Value, change: &dyn Fn(&mut Value)| -> Result<bool> {
+        let mut held = reads(answer)?;
+        let records = held.reads.threads.values_mut().next().context("a thread")?;
+        let mut run = serde_json::to_value(records.runs.first().context("a run")?)?;
+        run["status"] = json!("failed");
+        run["completedAt"] = now.clone();
+        run["restartContinuationOfRunId"] = source.clone();
+        change(&mut run);
+        records.runs = vec![serde_json::from_value(run)?];
+        records.provider_turns.clear();
+        records.turn_items.clear();
+        match decide(answer, held).await {
+            Ok(_) => Ok(true),
+            Err(error) => {
+                let why = std::error::Error::source(&error).map(ToString::to_string);
+                ensure!(
+                    why.as_deref() == Some("The thread is waiting for a restart continuation."),
+                    "{error}"
+                );
+                Ok(false)
+            }
+        }
+    };
+    ensure!(!settles(&answer, &|_| {}).await?);
+    let long_ago = json!("2020-01-01T00:00:00.000Z");
+    ensure!(settles(&answer, &|run| run["completedAt"] = long_ago.clone()).await?);
+    ensure!(
+        settles(&answer, &|run| run["restartContinuationOfRunId"] =
+            Value::Null)
+        .await?
+    );
+    ensure!(settles(&answer, &|run| run["status"] = json!("completed")).await?);
+    Ok(())
+}

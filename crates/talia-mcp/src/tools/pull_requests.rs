@@ -576,6 +576,21 @@ impl PullRequestTool {
         })
     }
 
+    /// Settled threads are not kept up to date, so linking one again is how an
+    /// agent has its state read (`PullRequestSyncReactor.requestSync`).
+    async fn read_again(&self, thread: &Thread, key: &PullRequestKey) {
+        if let Some(actions) = self.actions.get() {
+            let input = json!({
+                "projectId": thread.project_id,
+                "host": key.host,
+                "repository": key.repository,
+                "number": key.number,
+            });
+            // It only starts the read.
+            let _ = actions.pull_requests("requestSync", input).await;
+        }
+    }
+
     async fn unlink_from(
         &self,
         calling: &Calling,
@@ -759,8 +774,9 @@ impl PullRequestTool {
                 let project = self.project_of(&thread).await?;
                 let target = resolve(input, project.as_ref())?;
                 let already = is_linked(&links, &target.key);
-                if !already {
-                    self.link_to(&calling, &thread, &target).await?;
+                match already {
+                    true => self.read_again(&thread, &target.key).await,
+                    false => self.link_to(&calling, &thread, &target).await?,
                 }
                 let mut result = json!({
                     "host": target.key.host,
@@ -792,6 +808,9 @@ impl PullRequestTool {
                     .partition(|target| is_linked(&links, &target.key));
                 for target in &fresh {
                     self.link_to(&calling, &thread, target).await?;
+                }
+                for target in &linked {
+                    self.read_again(&thread, &target.key).await;
                 }
                 let mut result = json!({
                     "linked": by_repository(&fresh),

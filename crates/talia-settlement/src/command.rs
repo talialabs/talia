@@ -8,11 +8,15 @@ use talia_contracts::{
     OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     OrchestrationV2AppThreadSettledOverride as Settled, OrchestrationV2CommandThreadSettle,
     OrchestrationV2ProviderFailureClass as FailureClass,
+    OrchestrationV2TurnItemStatus as TurnItemStatus,
 };
 use talia_kernel::{
     CommandHandler, Decide, DispatchError, EffectStatus, ImportedWork, RecordFilter, SettingsReader,
 };
-use talia_model::{ClientCommand, Command, RecordField, Run, RunStatus, ThreadId};
+use talia_model::{
+    ClientCommand, Command, RecordField, Run, RunStatus, ThreadId, Timestamp, TurnItem,
+};
+use talia_rules::TurnItemFields;
 use talia_store::Store;
 
 use crate::limits::{self, Asked, Step};
@@ -148,9 +152,13 @@ impl CommandHandler for AutoSettle {
                 .stored_effect(&effect)
                 .await
                 .map_err(|error| projection(Some(talia_kernel::cause(error))))?;
-            if stored.is_some_and(|effect| {
-                matches!(effect.status, EffectStatus::Pending | EffectStatus::Running)
-            }) {
+            let waits = match stored {
+                Some(effect) => {
+                    matches!(effect.status, EffectStatus::Pending | EffectStatus::Running)
+                }
+                None => starts_again(cx, id, continuation, now).await?,
+            };
+            if waits {
                 return Err(cx.reject(command, "The thread is waiting for a restart continuation."));
             }
         }
@@ -203,6 +211,40 @@ impl CommandHandler for AutoSettle {
         cx.auto_settle = false;
         settled
     }
+}
+
+/// Whether a continuation that failed to start is about to be started again.
+/// The failure and the retry are committed one after the other, so for as long
+/// as a queued run may take to start, the failure counts as the retry
+/// (`restartBlocksAutoSettlement`).
+async fn starts_again(
+    cx: &mut Decide<'_>,
+    id: &ThreadId,
+    run: &Run,
+    now: Timestamp,
+) -> Result<bool, DispatchError> {
+    let recent = run.completed_at.is_some_and(|ended| {
+        (now.epoch_millis() - ended.epoch_millis()).abs() < QUEUED_TURN_START_GRACE_MS
+    });
+    if run.status != RunStatus::Failed || talia_rules::continued_run(run).is_none() || !recent {
+        return Ok(false);
+    }
+    let fields = [
+        RecordField::Runs,
+        RecordField::ProviderTurns,
+        RecordField::TurnItems,
+    ];
+    let filter = RecordFilter {
+        turn_item_types: Some(vec!["error", "run_interrupt_request"]),
+        turn_item_run_ids: Some(vec![Some(run.id.clone())]),
+        ..RecordFilter::default()
+    };
+    let records = cx.records(id, &fields, filter).await?;
+    let stopped = records.turn_items.iter().any(|item| {
+        matches!(item, TurnItem::RunInterruptRequest(_))
+            && item.status() != TurnItemStatus::Cancelled
+    });
+    Ok(!stopped && talia_rules::continuation_start_retry(&records, run).is_some())
 }
 
 /// `latestRestartContinuation`.

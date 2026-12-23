@@ -23,6 +23,7 @@ use crate::gitlab_page::Listed;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
+use crate::sync::Notices;
 use crate::watch::Fingerprint;
 use crate::{remote, repository};
 
@@ -124,6 +125,7 @@ pub struct Listing {
     gt: Option<ForgejoCli>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
+    pub(crate) notices: Arc<Notices>,
     /// Whose each credential is, by its fingerprint.
     pub(crate) identities: Mutex<IndexMap<String, (i64, Identity)>>,
 }
@@ -479,7 +481,15 @@ impl Listing {
             identities: Mutex::default(),
             flights: Mutex::default(),
             seen: Mutex::default(),
+            notices: Arc::default(),
         }
+    }
+
+    /// Tells the sync of linked pull requests of new states.
+    #[must_use]
+    pub(crate) fn with_notices(mut self, notices: Arc<Notices>) -> Self {
+        self.notices = notices;
+        self
     }
 
     /// Keeps verified work to the app's sign-in only where it reaches.

@@ -4,6 +4,7 @@
 //! `gitHubGraphQlClient.ts`).
 
 mod app;
+mod batch;
 mod credentials;
 mod errors;
 mod limits;
@@ -301,6 +302,7 @@ struct Inner {
     /// The last `etag` and answer of each polled REST read.
     validators: Mutex<IndexMap<String, Validator>>,
     app: OnceLock<app::App>,
+    batches: batch::Batches,
 }
 
 struct Validator {
@@ -422,6 +424,7 @@ impl GitHub {
             socket: OnceCell::new(),
             validators: Mutex::default(),
             app: OnceLock::new(),
+            batches: batch::Batches::default(),
         }))
     }
 

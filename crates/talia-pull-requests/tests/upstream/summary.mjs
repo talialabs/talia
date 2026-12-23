@@ -111,3 +111,43 @@ for (const { name, host = "github.com", answer: body } of cases) {
   await client.dispose();
 }
 writeExpected("summary", recorded);
+
+// Several asked for at the same moment: one request, of which one that is
+// missing or refused fails alone; more than 25 are more requests.
+const numbered = (number) => ({ pullRequest: pullRequest({ number, ...unstacked }) });
+const together = async (count, body) => {
+  const client = await api((request) => ({ body: body(request.body) }));
+  const results = await client.run(() =>
+    Effect.flatMap(Provider.make, (provider) =>
+      Effect.all(
+        Array.from({ length: count }, (_, i) =>
+          provider
+            .getChangeRequestSummary({ cwd: "/", host: "github.com", repository: "example/repo", number: i + 1 })
+            .pipe(
+              Effect.map((found) => ({ number: found.number })),
+              Effect.catch((error) => Effect.succeed({ reason: error.reason })),
+            ),
+        ),
+        { concurrency: "unbounded" },
+      ),
+    ),
+  );
+  await client.dispose();
+  return { requests: client.requests.map((seen) => seen.body), results };
+};
+const three = {
+  data: { rateLimit: { cost: 1 }, _0_repository: numbered(1), _1_repository: { pullRequest: null }, _2_repository: numbered(3) },
+  errors: [{ type: "NOT_FOUND", path: ["_1_repository", "pullRequest"], message: "Could not resolve to a PullRequest with the number of 2." }],
+};
+const every = ({ variables }) => ({
+  data: Object.fromEntries([
+    ["rateLimit", { cost: 1 }],
+    ...Object.keys(variables)
+      .filter((name) => name.endsWith("_number"))
+      .map((name) => [name.replace("_number", "_repository"), numbered(variables[name])]),
+  ]),
+});
+writeExpected("summary_batch", {
+  three: { answer: three, ...(await together(3, () => three)) },
+  thirty: await together(30, every),
+});

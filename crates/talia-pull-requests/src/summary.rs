@@ -2,8 +2,9 @@
 //! (`PullRequestService.ts`): one pull request as the thread header and the
 //! sync of linked ones read it.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use indexmap::IndexMap;
@@ -13,8 +14,10 @@ use talia_contracts_rpc::PullRequestRef;
 use talia_git::{GitDriver, Invoke};
 use talia_kernel::ProjectFolders;
 use talia_prims::{Clock, DateTimeUtc};
+use tokio::sync::OnceCell;
 
 use crate::github::{CredentialError, GitHub, GitHubError};
+use crate::list::lock;
 use crate::remote;
 use crate::repository::{self, Locator};
 
@@ -156,7 +159,11 @@ pub struct Summaries {
     projects: Want<dyn ProjectFolders>,
     clock: Arc<dyn Clock>,
     held: Mutex<IndexMap<Key, Slot>>,
+    /// The repository of each checkout, for the reads of one sweep.
+    checkouts: Mutex<HashMap<String, Checkout>>,
 }
+
+type Checkout = Arc<OnceCell<Option<Locator>>>;
 
 impl Summaries {
     pub fn new(
@@ -171,7 +178,13 @@ impl Summaries {
             projects,
             clock,
             held: Mutex::default(),
+            checkouts: Mutex::default(),
         }
+    }
+
+    /// A sweep of linked pull requests starts: it looks at each checkout once.
+    pub(crate) fn sweeping(&self) {
+        lock(&self.checkouts).clear();
     }
 
     /// The pull request. An answer once given is repeated until the sync or a
@@ -180,6 +193,21 @@ impl Summaries {
         &self,
         reference: &PullRequestRef,
         recover: bool,
+    ) -> Result<Value, ReadFailure> {
+        self.answer(reference, recover, false).await
+    }
+
+    /// The pull request for the sync of linked ones, whose reads share their
+    /// requests.
+    pub(crate) async fn linked(&self, reference: &PullRequestRef) -> Result<Value, ReadFailure> {
+        self.answer(reference, false, true).await
+    }
+
+    async fn answer(
+        &self,
+        reference: &PullRequestRef,
+        recover: bool,
+        sweep: bool,
     ) -> Result<Value, ReadFailure> {
         let slot = self.slot(reference);
         let mut held = slot.lock().await;
@@ -191,7 +219,7 @@ impl Summaries {
                 return Ok(held.value.clone());
             }
         }
-        let read = self.read(reference).await?;
+        let read = self.read(reference, sweep).await?;
         if supersedes(held.as_ref().map(|held| &held.value), &read) {
             *held = Some(Held {
                 value: read.clone(),
@@ -203,7 +231,7 @@ impl Summaries {
 
     /// The next read of this pull request, or of every one, asks the host.
     pub fn invalidate(&self, reference: Option<&PullRequestRef>) {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock(&self.held);
         match reference {
             None => held.clear(),
             Some(reference) => {
@@ -219,31 +247,39 @@ impl Summaries {
 
     /// The next read of every pull request of these projects asks the host.
     pub fn invalidate_projects(&self, projects: &[String]) {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock(&self.held);
         held.retain(|key, _| !projects.contains(&key.project));
     }
 
     fn slot(&self, reference: &PullRequestRef) -> Slot {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock(&self.held);
         if held.len() >= HELD {
             held.shift_remove_index(0);
         }
         Arc::clone(held.entry(key(reference)).or_default())
     }
 
-    async fn read(&self, reference: &PullRequestRef) -> Result<Value, ReadFailure> {
-        let repository = self.locate(reference).await?;
-        let found = self
-            .github
-            .pull_request_summary(&repository, reference.number, false)
-            .await?;
+    async fn read(&self, reference: &PullRequestRef, sweep: bool) -> Result<Value, ReadFailure> {
+        let repository = self.locate(reference, sweep).await?;
+        let (github, number) = (&self.github, reference.number);
+        let found = match sweep {
+            true => github.batched_summary(&repository, number).await?,
+            false => {
+                let read = github.pull_request_summary(&repository, number, false);
+                read.await?
+            }
+        };
         let observed = self.clock.now_millis();
         Ok(wire_summary(reference, &found, observed))
     }
 
     /// The repository to ask, for a reference made from a project
     /// (`requireProject`).
-    async fn locate(&self, reference: &PullRequestRef) -> Result<Locator, ReadFailure> {
+    pub(crate) async fn locate(
+        &self,
+        reference: &PullRequestRef,
+        sweep: bool,
+    ) -> Result<Locator, ReadFailure> {
         let Some(projects) = self.projects.get() else {
             return Err(ReadFailure::unsupported());
         };
@@ -252,6 +288,14 @@ impl Summaries {
             .await
             .map_err(|error| ReadFailure::new(Reason::Failed, error.to_string()))?;
         let own = match &root {
+            Some(root) if sweep => {
+                let checkout = lock(&self.checkouts)
+                    .entry(root.clone())
+                    .or_default()
+                    .clone();
+                let read = || self.repository_of(Path::new(root));
+                checkout.get_or_init(read).await.clone()
+            }
             Some(root) => self.repository_of(Path::new(root)).await,
             None => None,
         };
@@ -356,7 +400,7 @@ fn wire_summary(reference: &PullRequestRef, found: &Value, observed: i64) -> Val
 }
 
 /// Whether a reading is at least as new as the held one (`supersedesReading`).
-fn supersedes(current: Option<&Value>, next: &Value) -> bool {
+pub(crate) fn supersedes(current: Option<&Value>, next: &Value) -> bool {
     let Some(current) = current else {
         return true;
     };
