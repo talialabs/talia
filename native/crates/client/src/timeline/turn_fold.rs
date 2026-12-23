@@ -182,6 +182,11 @@ pub(super) fn window(
     let mut replies = HashSet::new();
     let mut last_reply = None;
     for item in thread.items.iter() {
+        // A steer not read yet is below the work, and has ended no reply (`rows_folded`).
+        if matches!(item.kind, Kind::User { steer: Some(_), .. }) && item.status == Status::Running
+        {
+            continue;
+        }
         let again = item.run.as_deref().is_some_and(|run| !seen.insert(run));
         let within = match item.kind {
             Kind::User { .. } => steers(&thread.stamps, item, again),
@@ -360,9 +365,10 @@ struct Turns<'a> {
 /// A word sent into a turn under way, which begins none (`timelineEntryIsSteer`). Where nothing
 /// says how it was sent, its turn having begun already does.
 fn steers(stamps: &Stamps, item: &Item, again: bool) -> bool {
-    stamps
-        .get(item.id.as_str())
-        .map_or(again, |stamp| stamp.steer)
+    match stamps.contains_key(item.id.as_str()) {
+        true => matches!(item.kind, Kind::User { steer: Some(_), .. }),
+        false => again,
+    }
 }
 
 /// Whether an item belongs to a turn (`timelineEntryTurnId`): a message of the agent, a step it

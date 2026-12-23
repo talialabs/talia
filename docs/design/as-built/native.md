@@ -1017,9 +1017,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
 - A GitHub review's chip takes its link and the line comments it posted, and
-  says when more may exist. A remark goes without its HTML comments; those in
-  indented code blocks are taken for comments too, and a long review is cut
-  between letters, not graphemes.
+  says when more may exist, and a long review is cut between letters, not
+  graphemes. A remark goes without its HTML comments: which those are is what the
+  Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
+  left open inside a line is seen. A record's words are cut to 16,000 UTF-16
+  units.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1891,7 +1893,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the letters for whatever has the caret, and the two go together: a press in a pane takes the
   caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
   the right button), and before a key the pane with the caret becomes the front one
-  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  (`follow_caret`), except where the front one only shows more of that thread, such as its files
+  (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
@@ -3175,7 +3178,11 @@ their words, order and keys: new thread without a project, choose workspace (a n
 file, search project contents, pull requests, workflows, copy (what is in front, and the thread's
 link), prompt links, link a pull request, linked items, restart agent session, snooze and wake,
 regenerate title, continue on another machine, "Copy other", "Open beside…", "Layout…", the focus
-of the window's next and previous part, pin project, every setting as a row. In a split window an
+of the window's next and previous part, pin project, every setting as a row, find in the thread,
+subagents, split terminal, new project, the boring sidebar, "Use talia in another app (MCP)" (its
+window opens over Settings › Access) and the entries of the thread's own menu (new thread on the
+branch, move to project, turn into project, groups, auto-settle). A row the web app greys stays in
+the list and does nothing (`Command::Off`). In a split window an
 entry acts on the pane with the keyboard. `app/tests/it/palette_rest.rs` holds every entry of the
 web app as present or named as absent.
 
@@ -3186,13 +3193,10 @@ the address.
 
 Absent, each a row of its own (files under `apps/web/src`):
 
-- Find on a browser page (`preview.find`).
-- Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
-- New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
-  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
-- Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
-- Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
+- Find on a browser page: the web app has it only for the desktop app's own web view.
+- Pop out into a window (`threadActionMenu.logic.ts`): the app has no second window.
+- Share with a guest, triage, custom frontend, design system.
+- App icon (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
 ## Links of answers
@@ -3597,6 +3601,9 @@ such a sign-in when this was written: tried with the scripted server only.
 Every field a press opens in place takes the keyboard through `app/src/opened.rs`
 (Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
 and into `tests/it/opened_fields.rs`.
+Rune's `autofocus` says nothing in a dialog that is already open (the settings
+are one), and did not reach the voice key's field in its own. The pairing link's
+field takes the keyboard unless a link filled it: Return would connect.
 
 ## What is asked before the server is reached
 

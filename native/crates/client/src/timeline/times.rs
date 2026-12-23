@@ -46,8 +46,6 @@ pub struct Stamp {
     /// When it ended: a message at its last change, work that a stop cut short when it stopped,
     /// and all else when it was made.
     pub(super) end: Option<Millis>,
-    /// A message sent into a running turn.
-    pub steer: bool,
     /// The superseded attempt it was made in.
     pub attempt: Option<Arc<Superseded>>,
     /// An error of a provider that is trying again.
@@ -78,10 +76,6 @@ impl Stamp {
             created,
             updated,
             end,
-            steer: matches!(
-                item.input_intent.as_deref(),
-                Some("steer" | "promoted_queued_to_steer")
-            ),
             attempt: None,
             retrying: item.kind == "error"
                 && item.status == "running"
@@ -117,7 +111,6 @@ pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
             created: item.started.or(item.completed),
             updated: item.completed.or(item.started),
             end: item.completed.or(item.started),
-            steer: false,
             attempt: None,
             retrying: false,
             failed_tests: None,
@@ -154,7 +147,7 @@ impl<'a> Turns<'a> {
             let at = stamp(&thread.stamps, item);
             let began = turn.first.is_none();
             match &item.kind {
-                Kind::User { .. } if at.steer => {}
+                Kind::User { steer: Some(_), .. } => {}
                 Kind::User { .. } | Kind::Wake(_) if began => {
                     turn.asked = turn.asked.or(at.created);
                 }

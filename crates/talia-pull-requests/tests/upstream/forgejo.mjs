@@ -111,7 +111,7 @@ export const comment = (id, body, over = {}) => ({
 let paged = false;
 let broken = false;
 
-const answer = (method, path) => {
+export const answer = (method, path) => {
   const [at, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
   const page = Number(params.get("page") ?? "1");
@@ -265,7 +265,7 @@ export const serve = ({ change, viewed } = {}) => {
 const listed = { state: "open" };
 export const reference = { provider: "forgejo", host: HOST, projectId: "app", repository: "acme/app", number: 4 };
 const carried = { ...listed, limit: 1, cursors: { [`${HOST} acme/app`]: "2026-01-02T00:00:04.000Z|1|4" } };
-const CASES = [
+export const CASES = [
   { name: "the open ones", method: "list", input: listed },
   { name: "the merged ones", method: "list", input: { state: "merged" } },
   { name: "filtered by a label and by checks", method: "list", input: { state: "open", filters: { labels: [["BUG"]], checks: "passing", draft: "hide" } } },
