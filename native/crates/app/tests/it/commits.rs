@@ -749,7 +749,7 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     }
 }
 
-const STACKED: &str = "It is part of a stack; merge it in the browser.";
+const STACKED: &str = "It is part of a stack, which is merged as a whole.";
 
 #[test]
 fn a_confirmation_that_cannot_be_read_again_leaves_no_promise_on_the_page() {

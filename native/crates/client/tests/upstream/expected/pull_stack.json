@@ -1,0 +1,2856 @@
+{
+  "cases": [
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          }
+        ],
+        "expectedHeadSha": "2222222222222222222222222222222222222222",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #2 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          }
+        ],
+        "expectedHeadSha": "2222222222222222222222222222222222222222",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #2 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "expectedHeadSha": "3333333333333333333333333333333333333333",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #3 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "expectedHeadSha": "3333333333333333333333333333333333333333",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #3 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        2
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          }
+        ],
+        "expectedHeadSha": "2222222222222222222222222222222222222222",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #2 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        2
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          }
+        ],
+        "expectedHeadSha": "2222222222222222222222222222222222222222",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #2 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "expectedHeadSha": "3333333333333333333333333333333333333333",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #3 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "expectedHeadSha": "3333333333333333333333333333333333333333",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #3 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": "draft-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": "draft-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": "draft-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": "draft-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open",
+            "isDraft": true
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": false,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          },
+          {
+            "number": 2,
+            "headSha": "2222222222222222222222222222222222222222"
+          },
+          {
+            "number": 3,
+            "headSha": "3333333333333333333333333333333333333333"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [
+        1
+      ],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [
+        1
+      ],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": "closed-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": "closed-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": "closed-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": "closed-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "closed"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "disabled": true,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": "missing-revisions",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "disabled": true,
+      "layers": [
+        1,
+        2
+      ],
+      "blocker": "missing-revisions",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": "missing-revisions",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": "missing-revisions",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "state": "open"
+          },
+          {
+            "number": 3,
+            "title": "Part 3",
+            "headBranch": "part-3",
+            "headSha": "3333333333333333333333333333333333333333",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 3,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 3,
+        "host": "github.com"
+      },
+      "shownHeadSha": "3333333333333333333333333333333333333333",
+      "disabled": true,
+      "layers": [
+        1,
+        2,
+        3
+      ],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "merged"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "merged"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "merged"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": true,
+      "layers": [],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "merged"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "merged"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [],
+      "blocker": "no-open-layers",
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "merged"
+          },
+          {
+            "number": 2,
+            "title": "Part 2",
+            "headBranch": "part-2",
+            "headSha": "2222222222222222222222222222222222222222",
+            "state": "merged"
+          }
+        ]
+      },
+      "number": 2,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 2,
+        "host": "github.com"
+      },
+      "shownHeadSha": "2222222222222222222222222222222222222222",
+      "disabled": true,
+      "layers": [],
+      "blocker": null,
+      "payload": null,
+      "description": null
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash. GitHub checks their rules before merging or queueing them and rebases the remaining stack after merging."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "enable-auto-merge",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "action": "enable-auto-merge",
+        "mergeMethod": "squash"
+      },
+      "description": "Merge #1 and its unmerged layers below into main using squash once every one of them meets the requirements on GitHub. This may happen immediately."
+    },
+    {
+      "stack": {
+        "number": 9,
+        "base": "main",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Part 1",
+            "headBranch": "part-1",
+            "headSha": "1111111111111111111111111111111111111111",
+            "state": "open"
+          }
+        ]
+      },
+      "number": 1,
+      "action": "update-branch",
+      "reference": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com"
+      },
+      "shownHeadSha": "1111111111111111111111111111111111111111",
+      "disabled": false,
+      "layers": [
+        1
+      ],
+      "blocker": null,
+      "payload": {
+        "projectId": "p1",
+        "repository": "keeper/lamp",
+        "number": 1,
+        "host": "github.com",
+        "stackNumber": 9,
+        "expectedStackHeads": [
+          {
+            "number": 1,
+            "headSha": "1111111111111111111111111111111111111111"
+          }
+        ],
+        "action": "update-branch",
+        "updateMethod": "rebase"
+      },
+      "description": "Rebase the remote branches from bottom to top onto main. This rewrites branch history and may restart checks. If a layer fails, earlier updates remain."
+    }
+  ]
+}

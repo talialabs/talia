@@ -104,6 +104,7 @@ pub mod pull_guide;
 pub mod pull_lines;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stack;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -418,6 +419,7 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub issue_links: issue_links::State,
@@ -1418,6 +1420,7 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             issue_links: issue_links::State::default(),

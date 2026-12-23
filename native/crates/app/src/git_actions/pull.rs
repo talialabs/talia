@@ -259,6 +259,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         // By key: each of these appears above the ones below it.
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
+        .children(crate::pull_stack_view::card(look, main, page, detail))
         .child(checks(look, &detail.checks).key("pull-checks"))
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(description.key("pull-description"))
@@ -338,7 +339,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             _ if !detail.may_be_stacked() => None,
             Stack::Unknown => Some("Checking stack membership…"),
             Stack::Failed => Some("Couldn't check stack membership"),
-            Stack::Stacked => Some("It is part of a stack; merge it in the browser."),
+            Stack::Stacked => Some("It is part of a stack, which is merged as a whole."),
             Stack::Alone => None,
         };
         let asked = asked.filter(|_| page.fresh);

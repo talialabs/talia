@@ -163,6 +163,7 @@ impl Main {
             && page.fresh
             && !page.merging
             && !self.pull_branch.running.contains_key(&shown.key)
+            && !self.pull_stack_busy(&shown.key)
             && head == drawn.head.as_deref()
             // Runs are approved for a head that was seen, and no newer one.
             && (action != "approve-workflows"

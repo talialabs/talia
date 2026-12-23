@@ -182,6 +182,10 @@ pub struct Abilities {
     /// The host has stacks of pull requests, and merges them.
     pub stacks: bool,
     pub stack_actions: bool,
+    /// The host arms auto-merge for a layer and all below it.
+    pub stack_auto_merge: bool,
+    /// The person may rebase the stack.
+    pub stack_rebase: bool,
     pub comment: bool,
     /// The person may resolve threads; for the host's own abilities see `review`.
     pub resolve: bool,
