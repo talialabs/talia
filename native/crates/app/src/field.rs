@@ -125,19 +125,31 @@ impl Field {
 impl Main {
     #[must_use]
     pub fn pictures(&self) -> &[Picture] {
-        let kept = self.thread_id().and_then(|id| self.field.pictures.get(id));
+        self.thread_id().map_or(&[], |id| self.pictures_for(id))
+    }
+
+    #[must_use]
+    pub fn pictures_for(&self, thread: &str) -> &[Picture] {
+        let kept = self.field.pictures.get(thread);
         kept.map_or(&[], Vec::as_slice)
     }
 
     pub fn attach(&mut self, picture: Picture) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if !self.room_for_one() {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.attach_to(&thread, picture);
+        }
+    }
+
+    pub fn attach_to(&mut self, thread: &str, picture: Picture) {
+        if !self.room_for(thread) {
             return;
         }
         self.make_thumbnail(&picture);
-        self.field.pictures.entry(thread).or_default().push(picture);
+        self.field
+            .pictures
+            .entry(thread.to_owned())
+            .or_default()
+            .push(picture);
     }
 
     /// Puts another picture where the one with these bytes is.
@@ -158,10 +170,16 @@ impl Main {
 
     /// Takes dropped or chosen files. Every one that is refused is named, not only the last.
     pub fn attach_files(&mut self, paths: &[PathBuf]) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.attach_files_to(&thread, paths);
+        }
+    }
+
+    pub fn attach_files_to(&mut self, thread: &str, paths: &[PathBuf]) {
         let earlier = self.notice.take();
         let mut said: Vec<String> = Vec::new();
         for path in paths {
-            self.attach_path(path);
+            self.attach_path(thread, path);
             // Several beyond the most there may be are told so once.
             if let Some(words) = self.notice.take()
                 && !said.contains(&words)
@@ -176,11 +194,8 @@ impl Main {
         };
     }
 
-    pub fn detach(&mut self, index: usize) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if let Some(kept) = self.field.pictures.get_mut(&thread)
+    pub fn detach(&mut self, thread: &str, index: usize) {
+        if let Some(kept) = self.field.pictures.get_mut(thread)
             && index < kept.len()
         {
             kept.remove(index);

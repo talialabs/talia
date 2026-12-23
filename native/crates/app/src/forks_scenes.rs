@@ -81,3 +81,13 @@ fn related(app: &mut App, dark: bool, parent: &str) {
     view.shell = Arc::new(shell);
     main.show_at_once(view);
 }
+
+/// The server of the open thread has side chats.
+pub(crate) fn offers_side_chats(app: &mut App) {
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["sideChats"] = serde_json::json!(true);
+    main.set_config(&config);
+}

@@ -115,6 +115,7 @@ pub mod send;
 pub mod settings;
 pub mod shell;
 pub mod shortcuts;
+pub mod side;
 pub mod sign_in;
 pub mod spread;
 pub mod starts;
