@@ -146,6 +146,7 @@ impl Pi {
             mcp: Arc::default(),
             settings: None,
             continuations: Arc::default(),
+            scopes: Default::default(),
         });
         let config = json!({ "enabled": true, "config": { "binaryPath": program } });
         let instance: ProviderInstanceId = read(json!("pi"));

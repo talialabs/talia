@@ -16,12 +16,13 @@ use serde_json::{Map, Value, json};
 use talia_app::{Registry, Want};
 use talia_contracts::{
     OrchestrationProjectShell, OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
-    RuntimeMode, ThreadPullRequestLinkSource as Source,
+    ProviderApprovalPushHooks, ProviderApprovalPushHooksCommandsItem, RuntimeMode,
+    ThreadPullRequestLinkSource as Source,
 };
 use talia_fold::{pull_request_key, pull_request_links};
 use talia_kernel::{
-    AgentPullRequest, AgentPullRequests, ManagedCeiling, PullRequestActions, PushHooks,
-    ThreadFolders,
+    AgentPullRequest, AgentPullRequestError, AgentPullRequests, ManagedCeiling, OpenedForAgent,
+    PullRequestActions, PushHooks, ThreadFolders, UnapprovedPushHooks,
 };
 use talia_model::{CommandId, InternalCommand, Thread, ThreadId};
 use talia_prims::js;
@@ -33,6 +34,7 @@ use super::pull_requests::{CHILD_REPORT, Target, failure, plain, remote, resolve
 use super::review_position::{Line, positions};
 use super::routed::{Check, add_routed_with};
 use crate::caller::Caller;
+use crate::client_input::{Approval, Question};
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 /// Keeps one conversation page near the size of a capped CI log.
@@ -42,6 +44,14 @@ const THREAD_COMMENT_PAGES: usize = 4;
 /// How many pages of a diff a review looks through for the lines it names.
 const REVIEW_DIFF_PAGES: usize = 10;
 const HOOKS_SKIPPED: &str = "The repository's push hooks were not run, because this client cannot ask a person to approve them.";
+const HOOKS_DECLINED: &str = "The person declined to run this repository's push hooks. Nothing was pushed and no PR was opened.";
+const HOOKS_UNCONFIRMED: &str = "T3 Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
+const HOOKS_KEPT_CHANGING: &str =
+    "This repository's push hooks kept changing while approval was asked. Nothing was pushed.";
+/// The name of the request in a call's `inputRequests`.
+const PUSH_HOOKS: &str = "push-hooks";
+/// Each request is followed by one push, so the last approval is tried too.
+const HOOKS_MAX_REQUESTS: u32 = 3;
 const LABELS_NOT_ADDED: &str =
     "Its labels could not be added. Add them with pull_request_update, which says why if it fails.";
 
@@ -119,6 +129,142 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         };
         add_routed_with(app, services, which.name(), check, plain, tool);
     }
+}
+
+/// Why no pull request was opened, for a push whose hooks need no asking.
+fn not_opened(error: AgentPullRequestError) -> ToolError {
+    match error {
+        AgentPullRequestError::Failed(why) => forge(why),
+        AgentPullRequestError::Unapproved(_) => forge(HOOKS_KEPT_CHANGING),
+    }
+}
+
+/// Pushes and opens with the repository's push hooks once the person approves
+/// them, and without them for a client that can ask nobody.
+async fn open_once_approved(
+    opener: &dyn AgentPullRequests,
+    caller: &Caller,
+    mut opening: AgentPullRequest,
+) -> Result<OpenedForAgent, ToolError> {
+    let input = caller.input.as_deref();
+    // A client asked by the last call's answer is back with the reply. It is
+    // read before any push: a decline pushes nothing, whatever the hooks are.
+    let approved = match input.and_then(|input| input.answered(PUSH_HOOKS)) {
+        Some((state, Approval::Accepted)) => request_of(&state),
+        Some((_, answer)) => return Err(hooks_refused(answer)),
+        None => None,
+    };
+    let (mut digest, mut requests) = match approved {
+        Some((digest, requests)) => (Some(digest), requests),
+        None => (None, 0),
+    };
+    // A hook edited while the person reads the question is asked about again;
+    // the limit bounds one that keeps changing.
+    loop {
+        opening.hooks = PushHooks::Approved(digest.take());
+        let hooks = match opener.open_for_agent(opening.clone()).await {
+            Ok(opened) => return Ok(opened),
+            Err(AgentPullRequestError::Unapproved(hooks)) => hooks,
+            Err(error) => return Err(not_opened(error)),
+        };
+        if requests >= HOOKS_MAX_REQUESTS {
+            return Err(forge(HOOKS_KEPT_CHANGING));
+        }
+        requests += 1;
+        let named = named_hooks(&opening.cwd, &hooks);
+        let question = Question {
+            key: PUSH_HOOKS,
+            state: format!("{} {requests}", hooks.digest),
+            message: hooks_question(&named, &hooks.digest),
+            push_hooks: Some(named),
+        };
+        let answer = match input {
+            Some(input) => input.ask(question).await,
+            None => Approval::Unavailable,
+        };
+        match answer {
+            Approval::Accepted => digest = Some(hooks.digest),
+            Approval::Unavailable => {
+                opening.hooks = PushHooks::Off;
+                let opened = opener.open_for_agent(opening).await;
+                return opened.map_err(not_opened);
+            }
+            // Never read: the question is this call's answer.
+            Approval::Asked => return Err(forge("Waiting for approval.")),
+            refused => return Err(hooks_refused(refused)),
+        }
+    }
+}
+
+fn hooks_refused(answer: Approval) -> ToolError {
+    forge(match answer {
+        Approval::Declined => HOOKS_DECLINED,
+        _ => HOOKS_UNCONFIRMED,
+    })
+}
+
+/// The digest a request's state asked about and which request of its call that
+/// was. A client that sends back another count changes only how often its
+/// person is asked.
+fn request_of(state: &str) -> Option<(String, u32)> {
+    let (digest, count) = state.rsplit_once(' ')?;
+    let counts = count.starts_with(|first: char| matches!(first, '1'..='9'))
+        && count.bytes().all(|byte| byte.is_ascii_digit());
+    let count = counts.then(|| count.parse().unwrap_or(u32::MAX))?;
+    (!digest.is_empty()).then(|| (digest.to_owned(), count))
+}
+
+/// The branch and hooks one approval names. Hooks kept in the checkout read as
+/// the person knows them, such as `.husky/pre-push`.
+fn named_hooks(cwd: &str, hooks: &UnapprovedPushHooks) -> ProviderApprovalPushHooks {
+    let shown = |file: &String| {
+        let inside = file.strip_prefix(cwd);
+        let inside = inside.and_then(|rest| rest.strip_prefix(['/', '\\']));
+        inside.unwrap_or(file).to_owned()
+    };
+    ProviderApprovalPushHooks {
+        branch: hooks.branch.clone(),
+        files: hooks.files.iter().map(shown).collect(),
+        commands: hooks
+            .commands
+            .iter()
+            .map(|(name, command)| ProviderApprovalPushHooksCommandsItem {
+                name: name.clone(),
+                command: command.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// What the person approves: the push, the hooks named, and the start of the
+/// approval's digest, so that edited files read differently.
+fn hooks_question(named: &ProviderApprovalPushHooks, digest: &str) -> String {
+    let list = |one: &str, many: &str, items: &[String]| match items {
+        [] => None,
+        [only] => Some(format!("{one} {only}")),
+        [first @ .., last] => Some(format!("{many} {} and {last}", first.join(", "))),
+    };
+    // A command is quoted whole on one line, so it cannot read as part of the
+    // question.
+    let commands: Vec<String> = named
+        .commands
+        .iter()
+        .map(|hook| {
+            let command = talia_json::stringify(&Value::from(hook.command.as_str()));
+            format!("{} ({command})", hook.name)
+        })
+        .collect();
+    let parts = [
+        list("hook file", "hook files", &named.files),
+        list("configured hook", "configured hooks", &commands),
+    ];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    let key: String = digest.chars().take(8).collect();
+    format!(
+        "Push {} and run this repository's {} (contents {key})?",
+        named.branch,
+        parts.join(" and its ")
+    )
 }
 
 /// `PullRequestForgeError`: what the host, or this machine, said.
@@ -698,9 +844,14 @@ impl ForgeTool {
             base: text("base"),
             draft,
             private: flag("private"),
-            hooks: self.push_hooks(caller, &calling),
+            hooks: PushHooks::Run,
         };
-        let opened = opener.open_for_agent(opening).await.map_err(forge)?;
+        let opened = if self.may_run_hooks(&calling) {
+            let opened = opener.open_for_agent(opening).await;
+            opened.map_err(not_opened)?
+        } else {
+            open_once_approved(opener.as_ref(), caller, opening).await?
+        };
         let Some(url) = &opened.url else {
             return Err(forge(
                 "The host accepted the PR but does not list it yet. Find it with pull_request_list.",
@@ -778,16 +929,10 @@ impl ForgeTool {
     /// The repository's push hooks are its owner's code. Below full access,
     /// by the thread's modes or an administrator's limit, the agent's own
     /// commands wait for a person, so these do too.
-    fn push_hooks(&self, caller: &Caller, calling: &Calling) -> PushHooks {
+    fn may_run_hooks(&self, calling: &Calling) -> bool {
         let limit = self.ceiling.get().and_then(|it| it.runtime_mode());
         let limited = limit.is_some_and(|it| it.max != RuntimeMode::FullAccess);
-        if !limited && calling.full_access("", "").is_ok() {
-            PushHooks::Run
-        } else if caller.asks_people {
-            PushHooks::NeedApproval
-        } else {
-            PushHooks::Off
-        }
+        !limited && calling.full_access("", "").is_ok()
     }
 
     /// Makes the pull request a draft (`draftOpened`), and says why when it is

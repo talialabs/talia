@@ -1,5 +1,6 @@
 //! Filtering the threads by project, and searching inside messages: the state, and what changes it.
 
+use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
@@ -22,7 +23,7 @@ pub(super) struct Searcher {
     /// What the field held when it was last looked at.
     pub query: String,
     /// When it is to be sent.
-    due: Option<Millis>,
+    pub(super) due: Option<Millis>,
     /// The newest answer, and the query it answers.
     answer: Option<(String, Arc<[Match]>)>,
     /// The query the server refused or did not answer.
@@ -45,7 +46,7 @@ impl Searcher {
     }
 
     /// The query to send now, if the field has rested.
-    fn take_due(&mut self, now: Millis) -> Option<String> {
+    pub(super) fn take_due(&mut self, now: Millis) -> Option<String> {
         if self.due.is_some_and(|due| due <= now) {
             self.due = None;
             return Some(self.query.clone());
@@ -53,7 +54,7 @@ impl Searcher {
         None
     }
 
-    fn answered(&mut self, query: String, answer: Result<Value, Refusal>) {
+    pub(super) fn answered(&mut self, query: String, answer: Result<Value, Refusal>) {
         match answer {
             Ok(answer) => {
                 self.failed = None;
@@ -107,8 +108,8 @@ pub struct State {
     marked: Option<(String, String)>,
     /// The row to bring into sight.
     jump: Option<String>,
-    /// Where the filter is kept; none in scenes.
-    store: Option<Store>,
+    /// Where the filter is kept, and for which server; none in scenes.
+    store: Option<(Store, String)>,
     /// The projects the list is filtered by, as the user chose them; none means all.
     scope: Vec<String>,
     /// What the project filter's list is searched for.
@@ -157,9 +158,9 @@ pub struct Results {
 
 impl Main {
     /// Takes up the filter of the last time.
-    pub fn load_scope(&mut self, store: Store) {
-        self.find.scope = store.project_scope();
-        self.find.store = Some(store);
+    pub fn load_scope(&mut self, store: Store, environment_id: String) {
+        self.find.scope = store.project_scope(&environment_id);
+        self.find.store = Some((store, environment_id));
     }
 
     /// The projects the list is filtered by; one that is gone is passed over, and with none left
@@ -183,10 +184,11 @@ impl Main {
     /// reaches other projects.
     pub fn set_scope(&mut self, projects: Vec<String>, now: Millis) -> Option<Millis> {
         self.find.scope = projects;
-        if let Some(store) = &self.find.store
-            && let Err(error) = store.keep_project_scope(&self.find.scope)
+        if let Some((store, environment_id)) = &self.find.store
+            && let Err(error) = store.keep_project_scope(environment_id, &self.find.scope)
         {
-            self.notice = Some(format!("The project filter was not saved: {error}"));
+            let notice = Notice::error("The project filter was not saved");
+            self.notify(notice.text(error.to_string()));
         }
         self.find.list.again(now)
     }

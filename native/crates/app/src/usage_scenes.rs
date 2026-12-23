@@ -1,0 +1,206 @@
+//! Made-up usage for pictures and tests of the usage page.
+
+use serde_json::{Value, json};
+use talia_native_client::attached::{File, Source};
+use talia_native_client::usage::{Provider, SUMMARY, iso};
+use talia_native_client::{Action, Event};
+
+use crate::app::usage::{Breakdown, Metric};
+use crate::app::{App, Main, Server};
+use crate::scenes::NOW;
+use crate::settings_scenes;
+
+fn bucket(day: u32, provider: &str, model: &str, size: u32, cost: f64) -> Value {
+    json!({"day": format!("2026-12-{day:02}"), "provider": provider, "model": model,
+        "totals": {"uncachedInputTokens": size * 40, "cachedInputTokens": size * 9000,
+            "cacheCreationTokens": size * 300, "outputTokens": size * 120,
+            "reasoningTokens": size * 30},
+        "costUsd": cost, "cacheSavingsUsd": cost * 2.5,
+        "categoryCostUsd": {"input": cost * 0.05, "cacheRead": cost * 0.4,
+            "cacheWrite": cost * 0.25, "output": cost * 0.3},
+        "costSource": "modelPriced", "records": size, "unpricedRecords": 0, "sessions": 1})
+}
+
+fn source(provider: &str, path: &str, sessions: u32) -> Value {
+    json!({"fingerprint": {"hostId": "keeper", "provider": provider,
+            "resolvedHomePath": path, "volumeId": "1:2"},
+        "status": "ok", "scannedFiles": sessions, "skippedFiles": 0, "malformedRecords": 0,
+        "distinctSessions": sessions, "message": null})
+}
+
+/// What a server answers for the thirty days up to [`NOW`].
+#[must_use]
+pub fn summary() -> Value {
+    let claude = [
+        4, 9, 6, 0, 3, 14, 22, 11, 8, 0, 0, 17, 26, 19, 12, 31, 24, 9, 15, 6, 5,
+    ];
+    let codex = [
+        0, 3, 5, 2, 0, 6, 4, 9, 12, 7, 0, 3, 8, 14, 11, 5, 9, 16, 7, 10, 4,
+    ];
+    let mut buckets = Vec::new();
+    for (day, (&one, &other)) in (1..).zip(claude.iter().zip(&codex)) {
+        if one > 0 {
+            let cost = f64::from(one) * 0.83;
+            buckets.push(bucket(day, "claude", "claude-opus-5-5", one * 100, cost));
+            buckets.push(bucket(
+                day,
+                "claude",
+                "claude-sonnet-5-5",
+                one * 30,
+                cost * 0.12,
+            ));
+        }
+        if other > 0 {
+            buckets.push(bucket(
+                day,
+                "codex",
+                "gpt-6-sol",
+                other * 80,
+                f64::from(other) * 0.41,
+            ));
+        }
+    }
+    json!({"contractVersion": 6, "readAt": "2026-12-21T12:00:00.000Z", "timeZone": "UTC",
+        "sinceDay": "2026-11-22", "untilDay": "2026-12-21", "buckets": buckets,
+        "sources": [source("claude", "/home/keeper/.claude", 38),
+            source("codex", "/home/keeper/.codex", 17)],
+        "pricing": {"status": "fresh", "source": "made up", "fetchedAt": null, "knownModels": 3},
+        "scanDurationMs": 12, "accessRequests": []})
+}
+
+/// Answers what the page last asked for.
+pub fn answer(main: &mut Main, summary: Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == SUMMARY => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(summary),
+        });
+    }
+}
+
+/// Answers what the page asked about this session: it may say what the agents may read.
+pub fn session(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Own(_),
+            ..
+        } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let session = json!({"authenticated": true, "auth": {},
+            "scopes": ["providers:manage"], "permissions": ["providers:manage"]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
+/// The details of one model, open.
+pub fn model(app: &mut App, dark: bool) {
+    page(app, dark, Metric::Cost, Breakdown::Model);
+    if let Some(main) = app.main_mut() {
+        main.pick_usage_model(Provider::Claude, "claude-opus-5-5");
+    }
+}
+
+/// The usage page, filled.
+pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.usage.metric = metric;
+        main.usage.breakdown = breakdown;
+        main.open_usage(NOW);
+        answer(main, summary());
+    }
+}
+
+fn window(id: &str, kind: &str, label: &str, used: u8, minutes: i64, length: u32) -> Value {
+    json!({"id": id, "kind": kind, "label": label, "usedPercent": used,
+        "resetsAt": iso(NOW + minutes * 60_000), "windowDurationMins": length})
+}
+
+fn login(instance: &str, driver: &str, name: &str, plan: &str, windows: &Value) -> Value {
+    json!({"instanceId": instance, "driver": driver, "displayName": name, "enabled": true,
+        "installed": true, "status": "ready", "models": [{"slug": "m", "name": "M"}],
+        "auth": {"status": "authenticated", "email": format!("{instance}@example.com"),
+            "label": plan},
+        "usageLimits": {"checkedAt": iso(NOW - 60_000), "windows": windows,
+            "resetCredits": {"availableCount": u8::from(instance == "codex")}}})
+}
+
+/// Two logins of Claude, pooled, and one of Codex.
+#[must_use]
+pub fn providers() -> Value {
+    let session = |used, minutes| window("five_hour", "session", "Session", used, minutes, 300);
+    let week = |used, minutes| window("seven_day", "weekly", "Weekly", used, minutes, 10_080);
+    json!([
+        login(
+            "claudeAgent",
+            "claudeAgent",
+            "Work",
+            "Max",
+            &json!([session(62, 132), week(41, 4_100)])
+        ),
+        login(
+            "claude_spare",
+            "claudeAgent",
+            "Spare",
+            "Pro",
+            &json!([session(8, 251), week(77, 1_730)])
+        ),
+        login(
+            "codex",
+            "codex",
+            "Codex",
+            "ChatGPT Plus Subscription",
+            &json!([
+                window("primary", "session", "Session", 23, 96, 300),
+                window("secondary", "weekly", "Weekly", 88, 6_300, 10_080),
+            ])
+        ),
+    ])
+}
+
+/// The limits tab, filled.
+pub fn limits(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.configured(&json!({"type": "providerStatuses",
+            "payload": {"providers": providers()}}));
+        main.open_usage(NOW);
+        session(main);
+        answer(main, summary());
+    }
+}
+
+/// Before the server may read an agent's files.
+pub fn access(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.open_usage(NOW);
+        session(main);
+        let mut asked = summary();
+        asked["accessRequests"] = json!([
+            {"instanceId": "claudeAgent", "driver": "claudeAgent", "provider": "claude", "paths": []},
+            {"instanceId": "codex", "driver": "codex", "provider": "codex", "paths": []},
+            // Of no provider the configuration lists: asked about only once it does.
+            {"instanceId": "claude_spare", "driver": "claudeAgent", "provider": "claude",
+                "paths": []},
+        ]);
+        answer(main, asked);
+    }
+}

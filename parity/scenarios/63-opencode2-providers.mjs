@@ -1,7 +1,7 @@
 // What the provider list says about an OpenCode 2: its version, login state and
 // models, in a project and outside one, and a server somebody else runs.
 import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** The entry without what changes from run to run. */
 function entry(value) {
@@ -27,7 +27,11 @@ export default {
   async run(t) {
     await t.connect();
     const look = async (label, payload = {}) => {
-      await t.call(`${label}: asked`, "server.refreshProviders", { instanceId: "opencode", omitProviders: true, ...payload });
+      // Of the answer only this entry: the list also holds agents that talia
+      // shows otherwise on purpose.
+      const asked = { instanceId: "opencode", omitProviders: true, ...payload };
+      const answer = await t.call(`${label}: asked`, "server.refreshProviders", asked, { recorded: false });
+      t.record(`${label}: answered`, entry(answer.value));
       const config = await t.subscribe(label, "subscribeServerConfig", {}, { recorded: false });
       const { config: current } = await config.waitFor((item) => item.type === "snapshot", "the snapshot");
       t.record(label, entry(current));
@@ -49,7 +53,9 @@ export default {
     await change("with models of its own", {
       customModels: ["local/mine", { slug: "anthropic/claude-parity", name: "My Claude" }],
     });
+    // The models listed before stay listed where upstream keeps them.
     await change("no server there", { serverUrl: "http://127.0.0.1:9" });
+    await change("no such program", { binaryPath: join(dirname(t.home), "nowhere", "opencode2") });
     await change("on again", {});
   },
 };

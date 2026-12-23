@@ -5,7 +5,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
+use talia_claude::ClaudeModels;
+use talia_claude::models::Place;
+use talia_claude::online::ManifestSource;
 use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
@@ -20,7 +24,8 @@ const ACTED: &str = "acted";
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
     let mut prompts = play.as_array().into_iter().flatten();
-    let mut script = Script::new();
+    // The pin does not ask what fills the window; the redesign does.
+    let mut script = Script::new().answering("get_context_usage", json!({}));
     let mut asked = 0;
     let mut after_interrupt: Option<&Value> = None;
     let mut after_move: Option<&Value> = None;
@@ -231,7 +236,7 @@ fn events_of(outcome: &Value) -> String {
         if let Some(copies) = step.get("copies") {
             text += &format!("step {at} copies {copies}\n");
         }
-        for part in ["usage", "budgets"] {
+        for part in ["usage", "budgets", "commands"] {
             for value in step[part].as_array().into_iter().flatten() {
                 text += &format!("step {at} {part} {}\n", timeless(value));
             }
@@ -349,7 +354,9 @@ async fn play(case: &Value) -> Result<(), String> {
             .map(|metadata| {
                 let mut used = metadata["claudeAttachmentBudget"].clone();
                 // The folder's name is as long as it likes.
-                let paths = case["pathsInBudget"].as_u64().unwrap_or(0);
+                let counted = &case["pathsInBudget"];
+                let of_step = counted.get(outcome.len()).or_else(|| counted.get(0));
+                let paths = of_step.unwrap_or(counted).as_u64().unwrap_or(0);
                 let bytes = used["bytesUsed"].as_u64().unwrap();
                 used["bytesUsed"] =
                     json!(bytes.saturating_sub(paths * dir.as_os_str().len() as u64));
@@ -359,9 +366,23 @@ async fn play(case: &Value) -> Result<(), String> {
                 used
             })
             .collect();
+        let commands: Vec<Value> = events
+            .iter()
+            .filter(|_| case["commands"] == true)
+            .map(|event| &event["turnItem"])
+            .filter(|item| item["type"] == "command_execution")
+            .map(|item| {
+                let fields = ["status", "input", "output", "exitCode"];
+                let kept = fields.iter().filter_map(|key| {
+                    let value = item.get(key)?;
+                    Some(((*key).to_owned(), value.clone()))
+                });
+                Value::Object(kept.collect())
+            })
+            .collect();
         let mut done = json!({
             "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
-            "offer": offer,
+            "offer": offer, "commands": commands,
         });
         if step.get("fork").is_some() && result.is_ok() {
             done["copied"] = json!(session.messages_written());
@@ -395,7 +416,7 @@ async fn play(case: &Value) -> Result<(), String> {
     // What follows an answer, such as a change of the model that waited for it.
     let all: usize = runs.iter().map(|run| sent_lines(run).count()).sum();
     let waits = async {
-        while scripts.played.lines().len() < all {
+        while upstreams(scripts.played.lines(), runs).len() < all {
             tokio::task::yield_now().await;
         }
     };
@@ -510,6 +531,10 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
     if let Some(rollback) = step.get("rollback") {
         return session.roll_back(rollback).await;
     }
+    if let Some(lines) = step.get("transcript") {
+        session.write_transcript(lines.as_array().unwrap());
+        return Ok(());
+    }
     if let Some(fork) = step.get("fork") {
         return session.fork(fork).await;
     }
@@ -578,11 +603,28 @@ async fn turn_of(
     result
 }
 
+/// What the CLI got that upstream's pin also sends. The redesign asks what fills
+/// the window before each result; the pin asks only where a recording says so.
+fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
+    let asks = |line: &Value| line["request"]["subtype"] == "get_context_usage";
+    let mut wanted = runs.iter().flat_map(sent_lines).peekable();
+    let mut kept = lines;
+    kept.retain(|line| {
+        let ours: Value = serde_json::from_str(line).unwrap_or_default();
+        if asks(&ours) && !wanted.peek().is_some_and(|next| asks(next)) {
+            return false;
+        }
+        wanted.next();
+        true
+    });
+    kept
+}
+
 fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Result<(), String> {
     let runs = case["runs"].as_array().unwrap();
     let played = &scripts.played;
     let commands = played.commands();
-    let mut lines = played.lines().into_iter();
+    let mut lines = upstreams(played.lines(), runs).into_iter();
     let mut stable = Stable {
         dir: dir.display().to_string(),
         ids: Vec::new(),
@@ -851,7 +893,9 @@ async fn with_compaction_in_the_background_off_nothing_more_happens() {
         .map(|line| serde_json::from_str::<Value>(line).unwrap())
         .filter_map(|line| line["request"]["subtype"].as_str().map(str::to_owned))
         .collect();
-    assert_eq!(asked, ["initialize"]);
+    // The pin asks nothing more; the redesign asks what fills the window before
+    // the result.
+    assert_eq!(asked, ["initialize", "get_context_usage"]);
 }
 
 /// A message that waits behind a turn is looked at with the skills the turn
@@ -1055,6 +1099,47 @@ async fn an_interrupt_that_is_not_answered() {
     let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
     interrupted.unwrap();
     assert_eq!(session.terminal().await["status"], "interrupted");
+}
+
+/// Nobody stopped the turn before, but its run is over: the next turn of the
+/// thread ends it and runs, however far it had got, round after round.
+#[tokio::test]
+async fn a_turn_nobody_ended_does_not_refuse_the_next() {
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i",
+        "permissionMode": "bypassPermissions", "claude_code_version": "2.1.332"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Hi.", "num_turns": 1});
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    for round in 0..4 {
+        let begun = Script::new().initialize().expect_user();
+        let begun = match round % 2 {
+            0 => begun,
+            _ => begun.send(init.clone()),
+        };
+        scripts.push(begun.expect_request("interrupt", "interrupt"));
+    }
+    let last = Script::new().initialize().expect_user();
+    scripts.push(last.send(init).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    for round in 1..5 {
+        let clock = session.clock.clone();
+        // The CLI does not answer the interrupt, which is waited for ten seconds.
+        let time = async {
+            loop {
+                tokio::task::yield_now().await;
+                clock.advance(std::time::Duration::from_millis(100)).await;
+            }
+        };
+        let next = json!({"text": format!("Again {round}")});
+        tokio::select! {
+            () = session.start(&next) => {}
+            () = time => {}
+        }
+        assert_eq!(session.terminal().await["status"], "interrupted", "{round}");
+    }
+    assert_eq!(session.terminal().await["status"], "completed");
 }
 
 /// Points `<dir>/claude` at a program that stands for one version of it. The
@@ -1761,4 +1846,260 @@ async fn a_refused_model_switch_starts_a_new_cli_on_the_pick() {
     let resumed = args.iter().any(|arg| arg.starts_with("--resume="));
     let model = args.iter().any(|arg| arg.contains("claude-opus-4-6"));
     assert!(resumed && model, "{args:?}");
+}
+
+/// `keeps a running turn's catalog for a steer after a catalog refresh`.
+#[tokio::test]
+async fn a_steer_keeps_the_models_its_turn_began_with() {
+    struct NoModels;
+    #[async_trait]
+    impl ManifestSource for NoModels {
+        async fn fetch(&self) -> Option<Vec<u8>> {
+            let none = json!({"version": 1, "updatedAt": "2100-01-01T00:00:00Z",
+                "currentModels": {}, "providers": {"claudeAgent": {"profiles": {}, "models": []}}});
+            Some(none.to_string().into_bytes())
+        }
+    }
+    let models = Arc::new(ClaudeModels::new(Arc::new(NoModels), || Place {
+        cache: None,
+        clock: Arc::new(ManualClock::at(0)),
+        checks: Box::new(|| true),
+    }));
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "done"});
+    let script = Script::new().initialize().expect_user().send(init);
+    let script = script.expect_user().step(Step::Wait("end".to_owned()));
+    scripts.push(script.send(result));
+    let setup = Setup {
+        models: Some(Arc::clone(&models)),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    let selection = json!({"model": "claude-sonnet-4-6",
+        "options": [{"id": "effort", "value": "ultrathink"}]});
+    session
+        .start(&json!({"text": "Hello", "selection": selection}))
+        .await;
+    session
+        .until(|event| event["providerTurn"]["id"].is_string())
+        .await;
+    assert!(models.force_refresh().await.listed().is_empty());
+    session.steer(&json!({"text": "Keep going"})).await.unwrap();
+    session.scripts.played.gates.open("end");
+    session.terminal().await;
+    let lines = session.scripts.played.lines();
+    let steered = lines
+        .iter()
+        .rfind(|line| line.contains("Keep going"))
+        .unwrap();
+    assert!(steered.contains(r"Ultrathink:\nKeep going"), "{steered}");
+}
+
+/// What a workflow with one agent says, with its transcripts in `transcripts`.
+fn workflow_run(transcripts: &Path, resumed: bool) -> Script {
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    // The frames of one run: its call, its start, its launch and its agent.
+    let run = |tool: &str, task: &str, cached: bool| {
+        let call = json!({"type": "tool_use", "id": tool, "name": "Workflow", "input": {}});
+        let call = json!({"type": "assistant", "uuid": format!("call-{task}"),
+            "parent_tool_use_id": null,
+            "message": {"id": format!("m-{task}"), "role": "assistant", "content": [call]}});
+        let started = json!({"type": "system", "subtype": "task_started",
+            "uuid": format!("start-{task}"), "task_id": task, "tool_use_id": tool,
+            "description": "Review", "task_type": "local_workflow",
+            "workflow_name": "review", "prompt": "review"});
+        let launched = json!({"type": "tool_result", "tool_use_id": tool, "content": "Launched."});
+        let launched = json!({"type": "user", "uuid": format!("launch-{task}"),
+            "parent_tool_use_id": null,
+            "message": {"role": "user", "content": [launched]},
+            "tool_use_result": {"status": "async_launched", "taskType": "local_workflow",
+                "taskId": task, "runId": "wf_1", "transcriptDir": transcripts,
+                "scriptPath": "/nonexistent/review.js", "workflowName": "review"}});
+        let mut member = json!({"type": "workflow_agent", "index": 0, "label": "reader",
+            "state": "done", "phaseIndex": 0, "phaseTitle": "Read", "agentId": "a1",
+            "promptPreview": "Read a.ts"});
+        if cached {
+            member["cached"] = json!(true);
+        }
+        let progress = json!({"type": "system", "subtype": "task_progress",
+            "uuid": format!("progress-{task}"), "task_id": task, "tool_use_id": tool,
+            "description": "Read",
+            "usage": {"total_tokens": 1, "tool_uses": 0, "duration_ms": 1},
+            "workflow_progress": [{"type": "workflow_phase", "index": 0, "title": "Read"},
+                member]});
+        [call, started, launched, progress]
+    };
+    let ended = json!({"type": "system", "subtype": "task_notification", "uuid": "n",
+        "task_id": "w1", "tool_use_id": "toolu_w", "status": "completed",
+        "output_file": "", "summary": "Read."});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "done"});
+    let mut script = Script::new().initialize().expect_user().send(init);
+    for frame in run("toolu_w", "w1", false) {
+        script = script.send(frame);
+    }
+    if !resumed {
+        return script.send(ended).send(result);
+    }
+    let again = run("toolu_w2", "w2", true);
+    let repeated = again[3].clone();
+    for frame in again {
+        script = script.send(frame);
+    }
+    let script = script.step(Step::Wait("grown".to_owned()));
+    script.send(repeated).send(ended).send(result)
+}
+
+/// The messages of the workflow's agent, by id, after one turn of a new session
+/// in `dir`.
+async fn agent_replies(dir: &Path, transcripts: &Path) -> IndexMap<String, String> {
+    let scripts = Scripts::default();
+    scripts.push(workflow_run(transcripts, false));
+    let mut session = Session::open(dir, Setup::default(), scripts).await;
+    session.start(&json!({"text": "Run it"})).await;
+    session.terminal().await;
+    session.runtime.close().await;
+    session.rest().await;
+    let messages = session.events.iter();
+    let messages = messages.filter(|event| event["message"]["role"] == "assistant");
+    let messages: Vec<&Value> = messages.map(|event| &event["message"]).collect();
+    // Those of the agent's own thread.
+    let last = messages
+        .iter()
+        .find(|message| message["text"] == "FINAL ANSWER");
+    let thread = &last.expect("the agent's answer")["threadId"];
+    let messages = messages
+        .iter()
+        .filter(|message| message["threadId"] == *thread);
+    messages
+        .map(|message| {
+            let text = |key: &str| message[key].as_str().unwrap().to_owned();
+            (text("id"), text("text"))
+        })
+        .collect()
+}
+
+/// `reads a settled workflow transcript past the 512KB cap and re-reads across
+/// restart without new item ids`.
+#[tokio::test]
+async fn a_long_workflow_transcript_is_read_whole_and_the_same_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let transcripts = temp
+        .path()
+        .join("home/.claude/projects/p/s/subagents/workflows/wf_1");
+    std::fs::create_dir_all(&transcripts).unwrap();
+    let line = |uuid: String, id: String, text: String| {
+        let message = json!({"id": id, "role": "assistant", "stop_reason": null,
+            "content": [{"type": "text", "text": text}]});
+        format!(
+            "{}\n",
+            json!({"type": "assistant", "uuid": uuid, "message": message,
+                "timestamp": "2026-01-02T03:04:06.000Z"})
+        )
+    };
+    let filler = "x".repeat(16 * 1024);
+    let mut text: String = (0..80)
+        .map(|n| {
+            line(
+                format!("line-{n}"),
+                format!("msg_{n}"),
+                format!("{n} {filler}"),
+            )
+        })
+        .collect();
+    text += &line(
+        "line-final".into(),
+        "msg_final".into(),
+        "FINAL ANSWER".into(),
+    );
+    std::fs::write(transcripts.join("agent-a1.jsonl"), text).unwrap();
+
+    let before = agent_replies(temp.path(), &transcripts).await;
+    assert_eq!(before.len(), 81);
+    assert_eq!(before.values().last().unwrap(), "FINAL ANSWER");
+    let after = agent_replies(temp.path(), &transcripts).await;
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        after.keys().collect::<Vec<_>>()
+    );
+}
+
+/// `gives a resumed run's reused answer its own message, without the earlier
+/// work`.
+#[tokio::test]
+async fn a_resumed_workflow_reuses_an_answer_as_a_message_of_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let transcripts = temp
+        .path()
+        .join("home/.claude/projects/p/s/subagents/workflows/wf_1");
+    std::fs::create_dir_all(&transcripts).unwrap();
+    let line = |uuid: &str, role: &str, id: Option<&str>, content: Value| {
+        let mut message = json!({"role": role, "content": content});
+        if let Some(id) = id {
+            message["id"] = json!(id);
+        }
+        let time = "2026-01-02T03:04:06.000Z";
+        let line = json!({"type": role, "uuid": uuid, "message": message, "timestamp": time});
+        format!("{line}\n")
+    };
+    let said = |text: &str| json!([{"type": "text", "text": text}]);
+    let thinking = json!([{"type": "thinking", "thinking": "List the files first."}]);
+    let call = json!([{"type": "tool_use", "id": "toolu_ls", "name": "Bash",
+        "input": {"command": "ls"}}]);
+    let listed = json!([{"type": "tool_result", "tool_use_id": "toolu_ls",
+        "content": "README.md"}]);
+    let transcript = line("u", "user", None, json!("Reply with exactly: A1"))
+        + &line("t", "assistant", Some("msg_a1"), thinking)
+        + &line("c", "assistant", Some("msg_a1"), call)
+        + &line("r", "user", None, listed)
+        + &line(
+            "a",
+            "assistant",
+            Some("msg_reply"),
+            said("A1 found README.md"),
+        );
+    let file = transcripts.join("agent-a1.jsonl");
+    std::fs::write(&file, &transcript).unwrap();
+
+    let scripts = Scripts::default();
+    scripts.push(workflow_run(&transcripts, true));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session
+        .start(&json!({"text": "Run it, then resume it"}))
+        .await;
+    // The second run's agent has its answer.
+    let mut answered = Vec::new();
+    while answered.len() < 2 {
+        let event = session
+            .until(|event| event["message"]["text"] == "A1 found README.md")
+            .await;
+        let thread = event["message"]["threadId"].clone();
+        if !answered.iter().any(|(known, _)| *known == thread) {
+            answered.push((thread, event["message"]["id"].clone()));
+        }
+    }
+    assert_ne!(answered[0].1, answered[1].1);
+    let more = line("m", "assistant", Some("msg_reply"), said("and LICENSE"));
+    std::fs::write(&file, transcript + &more).unwrap();
+    session.scripts.played.gates.open("grown");
+    session.terminal().await;
+    let second = &answered[1].0;
+    let longer = session.events.iter().any(|event| {
+        event["message"]["threadId"] == *second
+            && event["message"]["text"] == "A1 found README.md\nand LICENSE"
+    });
+    assert!(longer, "a block read later extends the reply");
+    let mut items = IndexMap::new();
+    for event in &session.events {
+        let item = &event["turnItem"];
+        if item["threadId"] == *second {
+            let id = item["id"].as_str().unwrap().to_owned();
+            items.insert(id, item["type"].as_str().unwrap().to_owned());
+        }
+    }
+    let kinds: Vec<&str> = items.values().map(String::as_str).collect();
+    assert_eq!(kinds, ["user_message", "assistant_message"]);
 }

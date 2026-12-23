@@ -377,7 +377,8 @@ impl GitDriver {
             .stable()
             .no_timeout()
             .allow_failure();
-        let ran = self.run_watched(exec, &mut sink).await;
+        let (driver, _launchers) = self.for_push(operation, cwd).await?;
+        let ran = driver.run_watched(exec, &mut sink).await;
         self.invalidate_refs(cwd).await;
         let ran = ran?;
         if ran.exit_code == 0 {

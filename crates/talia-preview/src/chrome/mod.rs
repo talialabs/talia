@@ -58,13 +58,13 @@ pub enum BrowserError {
     #[error("T3 is installing its headless browser ({0}). Try again in a minute.")]
     Installing(String),
     #[error(
-        "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Allow chrome-headless-shell in an AppArmor profile, then try again."
+        "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `talia browser setup` on the host once to allow it, then try again."
     )]
     Sandbox,
-    #[error("This host is missing libraries T3's browser needs ({}). Install them, then try again.", .0.join(", "))]
+    #[error("This host is missing libraries T3's browser needs ({}). Run `talia browser setup` on the host to install them, then try again.", .0.join(", "))]
     Libraries(Vec<String>),
     #[error(
-        "T3 server is running as root; Chrome's sandbox cannot start. Run T3 as a nonroot user. Otherwise set `T3CODE_SERVER_BROWSER_SANDBOX=0` in the T3 server's environment and restart the server; this disables Chrome's sandbox. Manual: `T3CODE_SERVER_BROWSER_SANDBOX=0 t3 serve`. Systemd: add `Environment=T3CODE_SERVER_BROWSER_SANDBOX=0` under `[Service]`, reload systemd, then restart the service. `t3 browser setup` cannot fix root sandboxing."
+        "T3 server is running as root; Chrome's sandbox cannot start. Run T3 as a nonroot user. Otherwise set `T3CODE_SERVER_BROWSER_SANDBOX=0` in the T3 server's environment and restart the server; this disables Chrome's sandbox. Manual: `T3CODE_SERVER_BROWSER_SANDBOX=0 talia serve`. Systemd: add `Environment=T3CODE_SERVER_BROWSER_SANDBOX=0` under `[Service]`, reload systemd, then restart the service. `talia browser setup` cannot fix root sandboxing."
     )]
     Root,
     #[error("The preview browser did not start: {0}")]

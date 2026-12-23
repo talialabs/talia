@@ -159,6 +159,9 @@ pub struct State {
     pub unwrapped: bool,
     /// Changes of white space alone are shown.
     pub spaces: bool,
+    spaces_by_default: bool,
+    /// Files start open.
+    expanded: bool,
     pub menu: Option<Menu>,
     /// The list of the files stands beside the diff.
     pub tree: bool,
@@ -201,6 +204,13 @@ struct Refs {
     query: String,
     local: Option<Vec<base::Ref>>,
     remote: Option<Vec<base::Ref>>,
+}
+
+impl State {
+    /// The files of the diff that is asked for or shown.
+    pub(super) fn files(&self) -> &[File] {
+        { self.shown.as_ref() }.map_or(&[], |shown| &shown.files)
+    }
 }
 
 impl Main {
@@ -442,8 +452,7 @@ impl Main {
 
     #[must_use]
     pub fn diff_files(&self) -> &[File] {
-        let shown = self.changes.shown.as_ref();
-        shown.map_or(&[], |shown| &shown.files)
+        self.changes.files()
     }
 
     #[must_use]
@@ -540,10 +549,29 @@ impl Main {
         self.changes.diff.scroll_to_file(index, tx);
     }
 
+    /// The panel's button is the setting "Diff layout".
     pub fn toggle_split(&mut self) {
-        self.changes.split = !self.changes.split;
-        let mode = mode(self.changes.split);
-        self.changes.diff.set_mode(mode);
+        let layout = if self.changes.split {
+            "stacked"
+        } else {
+            "split"
+        };
+        self.keep_preference("diffLayout", layout.into());
+    }
+
+    /// How diffs are shown until the panel is told otherwise: the settings of this device.
+    pub(super) fn diff_defaults(&mut self, split: bool, spaces: bool, expanded: bool) {
+        self.changes.expanded = expanded;
+        if self.changes.split != split {
+            self.changes.split = split;
+            self.changes.diff.set_mode(mode(split));
+        }
+        // What the panel's own switch says stays until the setting changes.
+        if self.changes.spaces_by_default != spaces {
+            self.changes.spaces_by_default = spaces;
+            self.changes.spaces = spaces;
+            self.follow_diff();
+        }
     }
 
     pub fn toggle_wrap(&mut self) {
@@ -682,6 +710,7 @@ impl Main {
                 return;
             }
             shown.asking = false;
+            let expanded = main.changes.expanded;
             let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
                 let read = match what {
                     What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
@@ -704,7 +733,7 @@ impl Main {
                     for file in &mut files {
                         let before = { shown.files.iter() }
                             .find(|before| before.entry.path == file.entry.path);
-                        file.open |= before.is_some_and(|before| before.open);
+                        file.open |= before.map_or(expanded, |before| before.open);
                     }
                     (shown.phase, shown.preview, shown.files) = (Phase::Ready, preview, files);
                 }
@@ -741,6 +770,7 @@ impl Main {
         for (index, open) in open.into_iter().enumerate() {
             diff.set_collapsed(index, !open);
         }
+        self.mark_line_comments();
     }
 
     /// Gives the view a patch that has just been read, or waits for more of them: a draw copies

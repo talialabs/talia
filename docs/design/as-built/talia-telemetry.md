@@ -9,7 +9,7 @@ which posts usage events to its own service, is not ported.
 | Call | What it does |
 | --- | --- |
 | `server.reportClientActivity` | Keeps each tab's report for its time to live, at most until its socket closes. The scan for local servers runs only while somebody looks. |
-| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder. |
+| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder; for a thread's worktree that is gone, for its project's. |
 | `subscribeDiscoveredLocalServers` | Web servers that a terminal or an agent of this server started, and configured addresses. |
 | `preview.stopLocalServer` | Ends such a server's process group (`servers/stop.rs`). |
 | `subscribeResourceTelemetry`, `server.getResourceTelemetryHistory`, `server.getProcessResourceHistory`, `server.retryResourceTelemetry` | The monitor (`monitor/`). |
@@ -64,12 +64,11 @@ address it was saved for, and no redirect is followed.
 - A retry empties the history, as a restart of upstream's sidecar does.
 - A permission-mode question about a removed managed worktree is not moved to the
   project's folder first.
-- A text generator's key that names a secret provider cannot be read (talia has
-  none), and the call says so.
+- A text generator's key that names a secret provider is read through
+  `SecretReader` when the API is asked, and only then.
 - talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.
 - `agentFeedback.answerRequest` is not built (`homeWidgets.*` is in talia-widgets).
-  `server.checkSecretSource` is talia-settings' and says that talia supports no
-  secret provider.
+  `server.checkSecretSource` is talia-settings'.
 
 ## Surprises
 

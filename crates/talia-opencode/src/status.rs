@@ -404,8 +404,9 @@ impl Instance {
     /// The version installed here, which a server elsewhere says nothing of.
     async fn installed_version(&self, checked: &Found) -> Option<String> {
         if !self.external() {
-            // Only of a check that got as far as asking for the inventory.
-            return checked.version.clone();
+            // Only of a check that got as far as asking for the inventory, and
+            // upstream says none of an OpenCode 2 it runs itself.
+            return checked.version.clone().filter(|_| !checked.second);
         }
         if !is_local(&self.settings.server_url) {
             return None;
@@ -532,14 +533,11 @@ impl ProviderStatus for Status {
         };
         let (found, usage) = tokio::join!(self.0.find(probe_ended), limits);
         let installed_version = self.0.installed_version(&found).await;
-        let (installed, version) = (found.installed, found.version.clone());
+        let version = found.version.clone();
         let mut snapshot = self.snapshot(found);
         snapshot["usageLimits"] = usage;
         if let Some(installed_version) = &installed_version {
             snapshot["installedVersion"] = installed_version.as_str().into();
-        }
-        if installed {
-            snapshot["compatibilityAdvisory"] = version::advisory(version.as_deref());
         }
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",

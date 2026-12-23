@@ -78,6 +78,10 @@ Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs` against the scripted server
 `parity/fake-opencode2`. Never run against a real OpenCode.
 
+Found by scenario 63, in `talia-providers` and not in this crate: an instance
+whose settings changed starts with no models, where upstream keeps those listed
+before until the next check, so a server that cannot be reached shows none.
+
 ## Background compaction
 
 Labs, `backgroundCompactionEnabled`, off unless set (`session/compaction.rs`;

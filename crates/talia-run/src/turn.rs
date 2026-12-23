@@ -158,6 +158,36 @@ impl Turn {
         self.root_turn.is_some()
     }
 
+    /// Waits for the first word of a turn whose run was stopped while the agent
+    /// was asked to begin it. False when it never comes: the session ended, or
+    /// took a later turn. Meanwhile the session is not kept for this run.
+    pub async fn begins_late(&mut self, events: &mut AdapterEvents) -> Result<bool, Cause> {
+        self.hold = None;
+        let job = Arc::clone(&self.job);
+        loop {
+            let event = tokio::select! {
+                biased;
+                () = job.services.stopping.cancelled() => return Ok(false),
+                event = events.recv() => event,
+            };
+            let Some(Ok(event)) = event else {
+                return Ok(false);
+            };
+            if self.own_turn(&event).is_some() {
+                self.take(event).await?;
+                return Ok(true);
+            }
+            // What else comes is of other runs, which follow it themselves.
+            if let AdapterEvent::TurnUpdated { turn, .. } = &event
+                && turn.provider_thread_id == job.origin.provider_thread
+                && turn.ordinal * 100 >= job.first_item_ordinal
+                && !is_ended_turn(turn.status)
+            {
+                return Ok(false);
+            }
+        }
+    }
+
     /// Stores events until the turn and its background work are over.
     pub async fn follow(
         &mut self,

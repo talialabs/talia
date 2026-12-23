@@ -128,7 +128,18 @@ impl Machine {
             Arc::new(move || Arc::clone(&settings.lock().unwrap())),
             Arc::new(talia_kernel::DriverList::default),
             move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+            talia_app::Want::absent(),
         )
+    }
+
+    /// A scripted `claude` of its own under `cases/`, saying what these files
+    /// say.
+    pub fn case<'a>(&self, name: &str, files: impl Iterator<Item = (&'a String, &'a Value)>) {
+        let case = self.root.join("cases").join(name);
+        for (file, content) in files {
+            write(&case.join(file), content);
+        }
+        std::os::unix::fs::symlink(fixture("fake-claude"), case.join("claude")).unwrap();
     }
 
     /// How often the scripted `claude` of a case ran `--version`.

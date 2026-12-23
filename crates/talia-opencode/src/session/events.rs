@@ -82,7 +82,11 @@ async fn read(shared: Arc<Shared>, mut events: Events) {
                         () = shared.ended.cancelled() => return,
                         () = clock.sleep(Duration::from_millis(wait)) => {}
                     }
-                    if let Ok(again) = shared.client.events().await {
+                    let opened = tokio::select! {
+                        () = shared.ended.cancelled() => return,
+                        opened = shared.client.events() => opened,
+                    };
+                    if let Ok(again) = opened {
                         events = again;
                         break;
                     }

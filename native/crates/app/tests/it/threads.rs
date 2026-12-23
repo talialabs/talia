@@ -8,19 +8,20 @@ use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
+use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::{now, until};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
 /// The newest request of a kind, and its number.
-fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Option<(u64, Call)> {
     actions(runtime)
         .iter()
         .rev()
@@ -201,7 +202,7 @@ fn a_new_worktree_starts_from_the_default_branch() {
 }
 
 /// The app, signed in to a real server that has the home's project.
-fn on_a_real_server(
+pub(crate) fn on_a_real_server(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
 ) -> (Runtime<App>, Server, Session) {
@@ -262,7 +263,7 @@ fn a_thread_is_started_on_the_real_server() {
     tokio.block_on(server.kill());
 }
 
-fn git(folder: &Path, args: &[&str]) {
+pub(crate) fn git(folder: &Path, args: &[&str]) {
     let done = Command::new("git")
         .arg("-C")
         .arg(folder)
@@ -461,7 +462,7 @@ fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     found.expect("the thread's row").rect
 }
 
-fn right_click(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn right_click(runtime: &mut Runtime<App>, thread: &str) {
     let [x, y, w, h] = row_of(runtime, thread);
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
@@ -469,7 +470,7 @@ fn right_click(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 /// Presses the entry of the open menu that says `words`.
-fn choose(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn choose(runtime: &mut Runtime<App>, words: &str) {
     let found = runtime.elements().iter().find_map(|one| {
         let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
         entry.then(|| one.path.clone())
@@ -506,8 +507,8 @@ fn the_menu_of_a_row_settles_and_renames_it() {
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to settle thread. It is busy.")
+        toasted(&runtime),
+        toast("Failed to settle thread", "It is busy.")
     );
 
     right_click(&mut runtime, "t3");
@@ -534,6 +535,203 @@ fn the_menu_of_a_row_settles_and_renames_it() {
 /// The row of the open thread.
 fn row(runtime: &Runtime<App>) -> Option<&ThreadRow> {
     runtime.state.main().and_then(Main::thread_row)
+}
+
+/// Changes `t3`'s row as the list of the server would.
+fn t3_is(runtime: &mut Runtime<App>, change: impl Fn(ThreadRow) -> ThreadRow + 'static) {
+    row_is(runtime, "t3", change);
+}
+
+/// Changes a row as the list of the server would.
+fn row_is(
+    runtime: &mut Runtime<App>,
+    thread: &'static str,
+    change: impl Fn(ThreadRow) -> ThreadRow + 'static,
+) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            *row = Arc::new(change((**row).clone()));
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    runtime.frame(FRAME);
+    settle(runtime);
+}
+
+#[test]
+fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
+    let mut runtime = scene("tools");
+    let chosen = main_of(&runtime).thread_id().map(str::to_owned);
+    assert_eq!(chosen.as_deref(), Some("t1"));
+    right_click(&mut runtime, "t1");
+    choose(&mut runtime, "Snooze");
+    choose(&mut runtime, "In 1 hour");
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "thread.snooze");
+    assert_eq!(sent[0]["threadId"], "t1");
+    let until = sent[0]["snoozedUntil"].as_str().expect("a time");
+    assert_eq!(millis(until), Some(scenes::NOW + 3_600_000));
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is busy.".into(),
+    };
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Failed to snooze thread", "It is busy.")
+    );
+
+    // On its shelf, which is open for the thread on the screen, it says how long it sleeps.
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3 * 3_600_000)
+    });
+    assert!(runtime.find("Snoozed").is_some(), "the shelf's heading");
+    assert!(said(&runtime, "3h"));
+    right_click(&mut runtime, "t1");
+    choose(&mut runtime, "Wake");
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.unsnooze", "threadId": "t1", "reason": "user"}))
+    );
+
+    // Its time comes, of which the server says nothing.
+    let mut runtime = scene("tools");
+    row_is(&mut runtime, "t1", |mut row| {
+        row.state = ThreadState::Idle;
+        row.snoozed(scenes::NOW)
+    });
+    assert!(runtime.find("Snoozed").is_none());
+    assert_eq!(row(&runtime).map(|row| row.state), Some(ThreadState::Woke));
+    assert!(said(&runtime, "Woke"));
+}
+
+/// Presses the button of `thread`'s row that is called `words`.
+fn press_on_row(runtime: &mut Runtime<App>, thread: &str, words: &str) {
+    let card = format!("{thread}/card");
+    let found = runtime.elements().iter().find_map(|one| {
+        let named = one.accessible_name.as_deref() == Some(words);
+        (named && one.path.contains(&card)).then(|| one.path.clone())
+    });
+    runtime.click(&found.unwrap_or_else(|| panic!("no {words} on {thread}")));
+    settle(runtime);
+}
+
+#[test]
+fn the_buttons_of_a_row_do_what_its_menu_does() {
+    let mut runtime = scene("tools");
+    press_on_row(&mut runtime, "t1", "Settle thread");
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.settle", "threadId": "t1"})]
+    );
+    press_on_row(&mut runtime, "t1", "Snooze thread");
+    choose(&mut runtime, "In 1 hour");
+    let sent = commands(&runtime);
+    assert_eq!(sent.last().expect("a command")["type"], "thread.snooze");
+
+    row_is(&mut runtime, "t1", ThreadRow::settled);
+    press_on_row(&mut runtime, "t1", "Un-settle thread");
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.unsettle", "threadId": "t1", "reason": "user"}))
+    );
+    row_is(&mut runtime, "t1", |row| {
+        row.snoozed(scenes::NOW + 3_600_000)
+    });
+    press_on_row(&mut runtime, "t1", "Wake thread now");
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.unsnooze", "threadId": "t1", "reason": "user"}))
+    );
+
+    // The Menu key opens the menu of the row that has the keyboard.
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with("t1/card"));
+    let card = found.expect("the row").path.clone();
+    runtime.update(move |_, tx| tx.focus(card.clone(), true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::ContextMenu));
+    settle(&mut runtime);
+    choose(&mut runtime, "Rename…");
+    assert!(runtime.find("rename").is_some());
+}
+
+#[test]
+fn what_of_a_thread_is_copied_is_chosen_from_its_menu() {
+    let mut runtime = scene("tools");
+    let copy = |runtime: &mut Runtime<App>, words: &str| {
+        right_click(runtime, "t3");
+        if words != "Copy link" {
+            choose(runtime, "Copy other");
+        }
+        choose(runtime, words);
+        runtime.take_copy_request().map(|write| write.to_string())
+    };
+    assert_eq!(copy(&mut runtime, "Thread ID").as_deref(), Some("t3"));
+    assert_eq!(
+        copy(&mut runtime, "Branch").as_deref(),
+        Some("feat/fog-signal")
+    );
+    t3_is(&mut runtime, |mut row| {
+        row.cwd = "/work/lamp".into();
+        row
+    });
+    assert_eq!(copy(&mut runtime, "Path").as_deref(), Some("/work/lamp"));
+    // No server, no address to make a link of.
+    right_click(&mut runtime, "t3");
+    assert!(!said(&runtime, "Copy link"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.address = Some(("http://127.0.0.1:3773".into(), "env-1".into()));
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        copy(&mut runtime, "Copy link").as_deref(),
+        Some("http://127.0.0.1:3773/threads/env-1/t3")
+    );
+}
+
+#[test]
+fn a_time_of_ones_own_is_typed_in_the_dialog() {
+    let mut runtime = scene("tools");
+    let open = |runtime: &mut Runtime<App>| {
+        right_click(runtime, "t1");
+        choose(runtime, "Snooze");
+        choose(runtime, "Custom…");
+    };
+    open(&mut runtime);
+    assert!(said(
+        &runtime,
+        "Choose when snoozed threads return to your inbox."
+    ));
+    assert!(said(&runtime, "Returns "), "when two hours are over");
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "thread.snooze");
+    let until = sent[0]["snoozedUntil"].as_str().expect("a time");
+    assert_eq!(millis(until), Some(scenes::NOW + 2 * 3_600_000));
+    assert!(runtime.find("snooze-dialog").is_none());
+
+    open(&mut runtime);
+    runtime.click("snooze-hours");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Backspace));
+    settle(&mut runtime);
+    assert!(said(&runtime, "Set a duration longer than zero."));
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    assert!(said(&runtime, "Enter a positive duration."));
+    assert_eq!(commands(&runtime).len(), 1);
+    runtime.click("snooze-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_none());
+    assert_eq!(commands(&runtime).len(), 1);
 }
 
 #[test]
@@ -566,6 +764,15 @@ fn the_menu_of_a_row_works_on_the_real_server() {
         row(runtime).is_some_and(|row| row.pinned)
     });
 
+    // The window knows the server's address, and the server says that it writes titles.
+    right_click(&mut runtime, &id);
+    assert!(said(&runtime, "Regenerate title"));
+    choose(&mut runtime, "Copy link");
+    let link = runtime.take_copy_request().map(|write| write.to_string());
+    let link = link.expect("a link");
+    assert!(link.starts_with("http://127.0.0.1:"), "{link}");
+    assert!(link.contains("/threads/"), "{link}");
+
     right_click(&mut runtime, &id);
     choose(&mut runtime, "Rename…");
     enter(&mut runtime, "Winter lamps");
@@ -573,17 +780,80 @@ fn the_menu_of_a_row_works_on_the_real_server() {
         row(runtime).is_some_and(|row| row.title == "Winter lamps")
     });
 
+    // Snoozing the open thread leaves it; its shelf is shut then.
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Snooze");
+    choose(&mut runtime, "In 1 hour");
+    until(&mut runtime, "a new thread instead", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.new_draft().is_some()) && runtime.find("Snoozed").is_some()
+    });
+    runtime.click("Snoozed");
+    settle(&mut runtime);
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Wake");
+    until(&mut runtime, "the thread back", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let row = main.view.shell.thread(&id);
+            row.is_some_and(|row| row.section == Section::Active)
+        })
+    });
+
     right_click(&mut runtime, &id);
     choose(&mut runtime, "Archive");
     until(&mut runtime, "the thread gone", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| {
-            !main.view.shell.threads.iter().any(|row| row.id == id) && main.new_draft().is_some()
-        })
+        main.is_some_and(|main| !main.view.shell.threads.iter().any(|row| row.id == id))
     });
     assert_eq!(main_of(&runtime).notice, None);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Where in the window's tree the element of that name is.
+fn place_of(runtime: &Runtime<App>, name: &str) -> String {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        one.path.rsplit('/').next() == Some(name) || one.accessible_name.as_deref() == Some(name)
+    });
+    found
+        .unwrap_or_else(|| panic!("no {name}"))
+        .path
+        .to_string()
+}
+
+/// The server's news: the thread's turn begins or ends, and what stands beside it comes or goes.
+fn news(runtime: &mut Runtime<App>, section: Section) {
+    t3_is(runtime, move |mut row| {
+        row.section = section;
+        // Has an entry of its own in the menu.
+        row.can_mark_unread = !row.can_mark_unread;
+        row
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.details_hidden = !main.details_hidden;
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_open_menu_and_its_question_stay_while_the_row_moves() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    let menu = place_of(&runtime, "Delete…");
+    news(&mut runtime, Section::Working);
+    assert_eq!(place_of(&runtime, "Delete…"), menu);
+    choose(&mut runtime, "Delete…");
+    wait_out_a_double_click(&mut runtime);
+    // Drawn anew, the question would not take an answer for half a second.
+    let question = place_of(&runtime, "delete-confirm");
+    news(&mut runtime, Section::Active);
+    assert_eq!(place_of(&runtime, "delete-confirm"), question);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), 1);
 }
 
 /// Presses at a point of the window.
@@ -594,7 +864,7 @@ fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
 }
 
 /// Lets the time of a double click pass, after which a question takes an answer.
-fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
+pub(crate) fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
     for _ in 0..8 {
         runtime.frame(0.1);
     }
@@ -655,8 +925,8 @@ fn nothing_is_deleted_before_the_button_that_says_so() {
     };
     answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to delete thread. It is busy.")
+        toasted(&runtime),
+        toast("Failed to delete thread", "It is busy.")
     );
 }
 
@@ -788,10 +1058,8 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
         text: "It is locked.".into(),
     };
     answer(&mut runtime, "vcs.removeWorktree", Err(refusal));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to delete worktree. Could not remove lamp. It is locked.")
-    );
+    let why = "Could not remove lamp. It is locked.";
+    assert_eq!(toasted(&runtime), toast("Failed to delete worktree", why));
 }
 
 /// Deletes a thread of the real server that works in a new worktree, and says whether the folder
@@ -803,7 +1071,9 @@ fn delete_with_its_worktree(remove: bool) {
     until(&mut runtime, "an answer in the worktree", answered);
     until(&mut runtime, "the thread in the list", |runtime| {
         let main = runtime.state.main().expect("the main screen");
-        main.new_draft().is_none() && row(runtime).is_some_and(|row| row.worktree)
+        // The list hears later than the thread that the turn is over, and then the row moves.
+        let rests = |row: &ThreadRow| row.worktree && row.section == Section::Active;
+        main.new_draft().is_none() && row(runtime).is_some_and(rests)
     });
     settle(&mut runtime);
     let thread = row(&runtime).expect("the thread").clone();
@@ -945,10 +1215,8 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     answer(&mut runtime, "orchestration.dispatchCommand", Err(lost()));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("It is not known whether the thread was deleted. The connection broke.")
-    );
+    let unknown = "It is not known whether the thread was deleted";
+    assert_eq!(toasted(&runtime), toast(unknown, "The connection broke."));
     assert!(!said(&runtime, "Deleting…"));
 
     // Without a connection nothing is sent, and that is known.
@@ -960,27 +1228,28 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
         Err(offline()),
     );
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Failed to delete thread. Not connected.")
+        toasted(&runtime),
+        toast("Failed to delete thread", "Not connected.")
     );
 
     // The folder was to go after the thread.
-    for (refusal, notice) in [
+    for (refusal, title, why) in [
         (
             lost(),
-            "It is not known whether the thread was deleted. The connection broke. The worktree lamp \
-             was kept.",
+            unknown,
+            "The connection broke. The worktree lamp was kept.",
         ),
         (
             offline(),
-            "Failed to delete thread. Not connected. The worktree lamp was kept.",
+            "Failed to delete thread",
+            "Not connected. The worktree lamp was kept.",
         ),
     ] {
         let mut runtime = deleting_in_a_worktree(&["t3"]);
         say_to(&mut runtime, "delete-confirm");
         answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
         assert!(asked(&runtime, "vcs.removeWorktree").is_none());
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+        assert_eq!(toasted(&runtime), toast(title, why));
     }
 
     // The thread left the list while the question was open: the server is still asked.
@@ -1009,17 +1278,19 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
         answer(&mut runtime, "orchestration.getWorktreeThreadIds", second);
         assert!(asked(&runtime, "vcs.removeWorktree").is_none());
         let notice = format!("The worktree lamp was kept: {why}");
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice.as_str()));
+        assert_eq!(toasted(&runtime), toast(&notice, ""));
     }
 
-    for (refusal, notice) in [
+    for (refusal, title, why) in [
         (
             lost(),
-            "It is not known whether the worktree lamp was removed. The connection broke.",
+            "It is not known whether the worktree lamp was removed",
+            "The connection broke.",
         ),
         (
             offline(),
-            "Failed to delete worktree. Could not remove lamp. Not connected.",
+            "Failed to delete worktree",
+            "Could not remove lamp. Not connected.",
         ),
     ] {
         let mut runtime = deleting_in_a_worktree(&["t3"]);
@@ -1032,12 +1303,12 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
             Ok(users),
         );
         answer(&mut runtime, "vcs.removeWorktree", Err(refusal));
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+        assert_eq!(toasted(&runtime), toast(title, why));
     }
 }
 
 #[test]
-fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_real_server() {
+fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (mut runtime, server, session) = on_a_real_server(&tokio, &home);
@@ -1076,9 +1347,16 @@ fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_rea
     });
     settle(&mut runtime);
     assert_eq!(aside(&runtime), Some(Section::Unlisted));
-    assert!(!said(&runtime, "An aside"), "it is in no list");
+    assert!(
+        runtime.find("thread-aside/card").is_none(),
+        "it has no row of its own"
+    );
+    assert!(
+        runtime.find("side-thread-aside").is_some(),
+        "the card lists it"
+    );
 
-    // It waits for an approval: it is in the list, where it can be opened and answered.
+    // It waits for an approval: the thread it was made from says so and leads to it.
     let message = json!({
         "type": "message.dispatch", "commandId": "command-ask",
         "createdBy": "user", "creationSource": "web",
@@ -1091,21 +1369,32 @@ fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_rea
         "orchestration.dispatchCommand",
         &message,
     ));
-    until(&mut runtime, "its row", |runtime| {
-        aside(runtime) == Some(Section::Active)
+    let marked = |runtime: &Runtime<App>| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.label.as_deref() == Some("First thread, pending approval"))
+    };
+    until(&mut runtime, "the thread above marked", |runtime| {
+        marked(runtime)
     });
     settle(&mut runtime);
-    let [x, y, w, h] = row_of(&runtime, "thread-aside");
+    assert_eq!(aside(&runtime), Some(Section::Unlisted));
+    let open = runtime.elements().iter().find_map(|one| {
+        let it = one.label.as_deref() == Some("Open An aside");
+        it.then_some(one.rect)
+    });
+    let [x, y, w, h] = open.expect("the way to the side chat");
     press_at(&mut runtime, x + w / 2.0, y + h / 2.0);
     until(&mut runtime, "the card", |runtime| {
         runtime.find("approve").is_some()
     });
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {
-        aside(runtime) == Some(Section::Unlisted)
+        !marked(runtime)
     });
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).thread_id(), Some("thread-aside"));
+    // It opened beside its thread, as in the web app.
+    assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert!(runtime.find("side-field-thread-aside").is_some());
     assert!(runtime.find("thread-aside/card").is_none());
     let [x, y, w, h] = row_of(&runtime, &id);
     press_at(&mut runtime, x + w / 2.0, y + h / 2.0);

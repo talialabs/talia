@@ -4,7 +4,7 @@ use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 
 use talia_prims::SystemClock;
-use talia_tailscale::answers_as;
+use talia_tailscale::{Answerer, answers_as, who_answers};
 
 /// Answers one request with `status` and `body`, and hands back its first line.
 fn answer_once(status: &str, body: &str) -> (String, std::thread::JoinHandle<String>) {
@@ -45,4 +45,27 @@ async fn only_this_server_counts() {
     }
     // Nobody there.
     assert!(!answers_as(&clock, "http://127.0.0.1:1/", "this").await);
+}
+
+#[tokio::test]
+async fn a_gateway_with_nothing_behind_it_is_nobody() {
+    let clock = SystemClock::new();
+    for (status, body, answerer) in [
+        (
+            "200 OK",
+            r#"{"environmentId":"a"}"#,
+            Answerer::Server("a".to_owned()),
+        ),
+        ("502 Bad Gateway", "", Answerer::Nobody),
+        ("503 Service Unavailable", "", Answerer::Nobody),
+        ("504 Gateway Timeout", "", Answerer::Nobody),
+        ("404 Not Found", "", Answerer::Other),
+        ("200 OK", "<html>", Answerer::Other),
+    ] {
+        let (url, served) = answer_once(status, body);
+        assert_eq!(who_answers(&clock, &url).await, answerer, "{status} {body}");
+        served.join().expect("served");
+    }
+    let nobody = who_answers(&clock, "http://127.0.0.1:1/").await;
+    assert_eq!(nobody, Answerer::Nobody);
 }
