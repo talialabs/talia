@@ -7,11 +7,26 @@ import { join } from "node:path";
 const load = (path) => import(join(process.env.TALIA_UPSTREAM, path));
 // The web app writes its sentences through this.
 await load("packages/shared/src/testing/i18n.ts");
-const { threadChangedRepositories, threadRepositorySections, pinnableThreadRepositories } =
-  await load("packages/client-runtime/src/state/threadRepositories.ts");
+const {
+  threadChangedRepositories,
+  threadRepositorySections,
+  pinnableThreadRepositories,
+  addableTaskFolderRepositories,
+} = await load("packages/client-runtime/src/state/threadRepositories.ts");
 
 const scope = (id, path, more = {}) => ({ id, cwd: path, repositoryPath: path, parentScopeId: null, ...more });
 const mark = (scopeId, ordinalWithinScope, runId = "run") => ({ scopeId, ordinalWithinScope, runId });
+const taskFolder = (names) => ({
+  root: "/task",
+  projectRoot: "/r/app",
+  projectIsWorktree: false,
+  repositories: names.map((name) => ({
+    repositoryPath: `/r/${name}`,
+    worktreePath: `/task/${name}`,
+    name,
+  })),
+});
+
 const CASES = [
   ["no scopes", [], [], "/work/app"],
   ["the folder's own scope is no repository", [{ id: "root", cwd: "/work/app" }], [], "/work/app"],
@@ -65,6 +80,26 @@ const CASES = [
     "/r/app",
     { pinned: ["/r/x"] },
   ],
+  [
+    "a task folder's worktrees, the changed ones first",
+    [scope("b", "/r/b", { cwd: "/task/b" }), scope("c", "/r/c", { cwd: "/task/c" })],
+    [mark("c", 2), mark("b", 1)],
+    "/task/app",
+    { taskFolder: taskFolder(["a", "b", "c"]) },
+  ],
+  [
+    "a task folder lists no pin and nothing outside it",
+    [
+      scope("in", "/r/a/sub", { cwd: "/task/a/sub" }),
+      scope("out", "/r/other"),
+      scope("near", "/r/near", { cwd: "/task-other/near" }),
+      scope("root", "/r/root", { cwd: "/task" }),
+    ],
+    [mark("in", 1)],
+    "/task/app",
+    { pinned: ["/r/z"], taskFolder: taskFolder(["a"]) },
+  ],
+  ["a task folder without a worktree yet", [], [], "/task/app", { taskFolder: taskFolder([]) }],
 ];
 
 // What the server says of the project's folders: the thread's own, one without a history, one
@@ -88,6 +123,7 @@ const expected = CASES.map(([name, checkpointScopes, checkpoints, threadCwd, mor
     threadCwd,
     showAll: false,
     reachesTracked,
+    taskFolder: more.taskFolder,
   });
   const listed = ({ key, name, cwd, origin }) => ({ path: key, name, cwd, origin });
   return {
@@ -97,10 +133,13 @@ const expected = CASES.map(([name, checkpointScopes, checkpoints, threadCwd, mor
     threadCwd,
     pinned,
     reachesTracked,
+    taskFolder: more.taskFolder ?? null,
     folders: { folders },
     visible: all.visible.map(listed),
     hidden: all.hidden.map(listed),
-    pinnable: pinnableThreadRepositories({ folders, sections: all, threadCwd }),
+    pinnable: more.taskFolder
+      ? addableTaskFolderRepositories({ folders, taskFolder: more.taskFolder })
+      : pinnableThreadRepositories({ folders, sections: all, threadCwd }),
   };
 });
 

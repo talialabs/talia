@@ -103,6 +103,10 @@ impl Listing {
     /// `pullRequests.stack` with `bypassCache`: what is about to be merged is
     /// not decided on an answer held from before.
     pub async fn fresh_stack(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.tanstack_stack(api, &repository, number).await;
+        }
         match self.addressed(input).await {
             Ok(repository) => self.read_stack(&repository, &input["number"]).await,
             Err(error) if no_stacks(&error) => Ok(Value::Null),

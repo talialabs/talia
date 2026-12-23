@@ -47,6 +47,7 @@ icons! {
     FILE_REMOVED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM6 8.5h4"/>"#
     APP_WINDOW r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12M4.75 3v3M7.5 3v3"/>"#
     ROWS r#"<rect x="2.5" y="2.5" width="11" height="11" rx="1.75"/><path d="M2.5 8h11"/>"#
+    LAYOUT r#"<rect x="2" y="2" width="4.67" height="6" rx=".67"/><rect x="9.33" y="2" width="4.67" height="3.33" rx=".67"/><rect x="9.33" y="8" width="4.67" height="6" rx=".67"/><rect x="2" y="10.67" width="4.67" height="3.33" rx=".67"/>"#
     MOVE_ACROSS r#"<path d="M4.25 5.5L1.75 8l2.5 2.5M11.75 5.5L14.25 8l-2.500 2.5M1.75 8h12.5"/>"#
     MOVE_UP_DOWN r#"<path d="M5.5 4.25L8 1.75l2.5 2.5M5.5 11.75L8 14.25l2.5-2.500M8 1.75v12.5"/>"#
     COLUMNS r#"<rect x="2.5" y="2.5" width="11" height="11" rx="1.75"/><path d="M8 2.5v11"/>"#
@@ -183,6 +184,7 @@ icons! {
     PLUG r#"<path d="M6 2v3.500M10 2v3.500M4 5.500h8v2a4 4 0 0 1-8 0zM8 11.500V14"/>"#
     MESSAGE_PLUS r#"<path d="M2.5 3.25h11v8h-6l-3 2.5v-2.5h-2zM8 5.25v4M6 7.25h4"/>"#
     EXTERNAL r#"<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>"#
+    ARROWS_RIGHT_LEFT r#"<path d="M10.5 2l2.750 2.750L10.500 7.500M13.250 4.750H2.750M5.500 8.500L2.750 11.250 5.500 14M2.750 11.250h10.500"/>"#
     ARROW_UP_RIGHT r#"<path d="M5 11l6-6M5.5 5H11v5.5"/>"#
     LINK r#"<path d="M6.5 11.5H5a3.500 3.500 0 0 1 0-7h1.500M9.5 4.5H11a3.500 3.500 0 0 1 0 7H9.500M5.500 8h5"/>"#
     UNLINK r#"<path d="M6.5 11.5H5a3.500 3.500 0 0 1 0-7h1.500M9.5 4.5H11a3.500 3.500 0 0 1 0 7H9.500M2.500 2.500l11 11"/>"#

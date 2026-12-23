@@ -60,6 +60,7 @@ fn tower(app: &mut App, dark: bool) -> Box<Main> {
         unreachable!("a scene has a main screen");
     };
     main.environment = "Tower".into();
+    main.origin = known("env-tower", "Tower").origin;
     let mut shell = (*main.view.shell).clone();
     shell.threads.clear();
     main.view.shell = Arc::new(shell);
@@ -78,6 +79,7 @@ pub(crate) fn spread(app: &mut App, dark: bool) {
     scenes::new_thread(app, dark);
     if let Some(main) = app.main_mut() {
         main.environment = "Desk".into();
+        main.origin = known("env-desk", "Desk").origin;
         same_repositories(main, "");
         let project = main.new_draft().map(|draft| draft.row.project_id.clone());
         main.set_config(&config("Desk"));

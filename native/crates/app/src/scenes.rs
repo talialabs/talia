@@ -118,6 +118,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
+    crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
     crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
@@ -664,6 +665,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-floating", |app| {
+        devices_scenes::floating(app, false)
+    }),
+    ("device-floating-dark", |app| {
+        devices_scenes::floating(app, true)
+    }),
     ("device-tools", |app| {
         devices_tools_scenes::tools(app, false)
     }),
@@ -796,6 +803,15 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("release-about-newer-dark", |app| {
         release_scenes::about(app, true, true)
+    }),
+    ("release-fetched", |app| {
+        release_scenes::fetched(app, false, false)
+    }),
+    ("release-question", |app| {
+        release_scenes::fetched(app, false, true)
+    }),
+    ("release-question-dark", |app| {
+        release_scenes::fetched(app, true, true)
     }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
@@ -1196,6 +1212,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        resume: Default::default(),
     }
 }
 

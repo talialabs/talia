@@ -171,3 +171,23 @@ fn a_running_commands_output_grows_in_the_side_pane() {
         .any(|action| matches!(action, Action::Unfollow { number: one } if *one == number));
     assert!(ended);
 }
+
+#[test]
+fn a_picture_sent_in_a_side_chat_is_got() {
+    let mut runtime = side_scene("tools");
+    let picture = json!({"type": "image", "id": "aside-chart", "name": "chart.png",
+        "mimeType": "image/png", "sizeBytes": 3});
+    let sent = item(
+        "said",
+        "user_message",
+        json!({"text": "Like this one.", "attachments": [picture], "status": "completed"}),
+    );
+    hear(&mut runtime, &[sent], &json!([]));
+    assert!(
+        actions(&runtime)
+            .iter()
+            .any(|action| matches!(action, Action::Call { call, .. }
+        if call.method == "assets.createUrl"
+            && call.payload["resource"]["attachmentId"] == "aside-chart"))
+    );
+}

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
 use serde_json::Value;
+use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
 use talia_native_client::thread_pulls::Sort;
@@ -73,6 +74,7 @@ pub fn page_of(web: &str) -> Option<Page> {
     Some(match web {
         "general" => Page::General,
         "appearance" => Page::Appearance,
+        "layout" => Page::Layout,
         "chat" => Page::Chat,
         "diffs" => Page::Diffs,
         "keybindings" => Page::Keybindings,
@@ -149,6 +151,7 @@ impl Main {
     pub(super) fn leave_scope(&mut self) {
         self.preferences.scope = None;
         self.preferences.fields.clear();
+        self.leave_profile_question();
         self.snooze_options.leave();
     }
 
@@ -297,6 +300,10 @@ impl Main {
         if setting.held == Held::Server && self.settings_scope().is_some() {
             self.inherit(setting.key);
         } else {
+            // The web app's arrow of the search engine takes the custom address with it.
+            if setting.key == browser_settings::ENGINE {
+                self.keep_preference(browser_settings::CUSTOM_URL, Value::Null);
+            }
             let own = &preferences::INSTRUCTIONS;
             if setting.id == "source-control-writing-style"
                 && !preferences::is_default(own, &self.setting_value(own))
@@ -345,6 +352,7 @@ impl Main {
         for one in typed {
             self.commit_setting(one);
         }
+        self.commit_browser_fields();
         self.commit_snooze_rows();
         self.commit_health_interval();
     }
@@ -389,18 +397,31 @@ impl Main {
         self.change_preference(key, |_| value);
     }
 
-    /// The same, made from what is kept under the key now.
+    /// The same, made from what is kept under the key now: from the file's value, under its lock,
+    /// so that what another running app kept there is not written over.
     pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
-        let value = change(self.preferences.device.value(key));
-        match &self.preferences.store {
-            None => self.preferences.device.set(key, value),
-            Some(store) => match store.change_device(key, |_| value.clone()) {
-                Ok(device) => self.preferences.device = device,
-                Err(error) => {
-                    self.preferences.device.set(key, value);
+        let mut change = Some(change);
+        let mut made = None;
+        let saved = self.preferences.store.as_ref().map(|store| {
+            store.change_device(key, |kept| {
+                let value = match change.take() {
+                    Some(change) => change(kept),
+                    None => kept,
+                };
+                made = Some(value.clone());
+                value
+            })
+        });
+        match saved {
+            Some(Ok(device)) => self.preferences.device = device,
+            unsaved => {
+                let here = self.preferences.device.value(key);
+                let value = made.or_else(|| change.take().map(|change| change(here)));
+                self.preferences.device.set(key, value.unwrap_or_default());
+                if let Some(Err(error)) = unsaved {
                     self.settings_failed(format!("Setting not saved: {error}"));
                 }
-            },
+            }
         }
         self.apply_preferences();
     }
@@ -434,6 +455,8 @@ impl Main {
             self.pull_code.tree_width = Some(width);
         }
         self.diff_defaults(split, spaces, expanded);
+        self.sync_browser_fields();
+        self.report_browser_settings();
         // What the rows are made of may have changed, in every pane.
         self.each_pane(Self::refold);
     }
@@ -486,6 +509,7 @@ impl Main {
         if !self.offers_secrets() {
             found.retain(|item| item.page != "secrets");
         }
+        found.retain(|item| browser_settings::offered(&item.id));
         found
     }
 
