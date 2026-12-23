@@ -249,7 +249,7 @@ mod tests {
             Value::Null,
             json!({"enableProviderUpdateChecks": true, "responseStreamingMode": "paragraph",
                 "textGenerationModelSelection": settings::text_generation_default(),
-                "sidebarAutoSettleAfterDays": 3, "backgroundActivity": {"schemaVersion": 1,
+                "sidebarAutoSettleAfterDays": 7, "backgroundActivity": {"schemaVersion": 1,
                     "profile": "balanced", "overrides": {}}}),
         ] {
             assert_eq!(

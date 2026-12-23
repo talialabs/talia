@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
-use talia_native_client::settings::UPDATE;
+use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::{self, Mode, color};
 
 use crate::threads::wait_out_a_double_click;
@@ -367,16 +367,24 @@ fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
 #[test]
 fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
     let mut runtime = scene("appearance");
+    let tell = |runtime: &mut Runtime<App>, checks: bool| {
+        let mut settings = main_of(runtime).server_config().settings().clone();
+        settings["textGenerationModelSelection"] = text_generation_default();
+        settings["enableProviderUpdateChecks"] = checks.into();
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.configured(&json!({"type": "settingsUpdated", "payload": {"settings": settings}}));
+        settle(runtime);
+    };
+    // The scene chose a look and its server a model of its own: put both as they start.
+    runtime.state.set_appearance(Appearance::System);
+    tell(&mut runtime, true);
     click(&mut runtime, "restore-defaults");
     assert!(
         runtime.find("restore-question").is_none(),
         "nothing was changed"
     );
 
-    let mut settings = main_of(&runtime).server_config().settings().clone();
-    settings["enableProviderUpdateChecks"] = false.into();
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.configured(&json!({"type": "settingsUpdated", "payload": {"settings": settings}}));
+    tell(&mut runtime, false);
     runtime.state.set_look(CONTRAST, json!(120));
     runtime.state.set_word_wrap(false);
     settle(&mut runtime);
