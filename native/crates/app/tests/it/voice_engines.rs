@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::dictation_scenes::{self, asked, engine, listed};
@@ -70,10 +70,13 @@ fn answered(runtime: &mut Runtime<App>, done: Result<(), &str>) {
     answer_list(runtime);
 }
 
-fn disabled(runtime: &Runtime<App>, key: &str) -> bool {
-    let id = runtime.find(key).expect("the control");
+fn element(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
     let mut all = runtime.elements().into_iter();
-    all.any(|one| one.id == id && one.disabled)
+    all.find(|one| one.key.as_deref() == Some(key) && !one.exiting)
+}
+
+fn disabled(runtime: &Runtime<App>, key: &str) -> bool {
+    element(runtime, key).expect("the control").disabled
 }
 
 #[test]
@@ -208,9 +211,7 @@ fn started(runtime: &Runtime<App>) -> (u64, Way, bool) {
 }
 
 fn words(runtime: &Runtime<App>) -> Option<String> {
-    let id = runtime.find("model-test-words")?;
-    let mut all = runtime.elements().into_iter();
-    all.find(|one| one.id == id).and_then(|one| one.label)
+    element(runtime, "model-test-words").and_then(|one| one.label)
 }
 
 #[test]
