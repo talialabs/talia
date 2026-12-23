@@ -258,6 +258,33 @@ async fn a_select_offers_its_options_to_the_viewer() -> anyhow::Result<()> {
 }
 
 #[tokio::test]
+async fn a_press_that_picks_a_select_opens_no_list() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}select")).await?;
+    server.until(|tab| title(tab) == "select").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.until_said(|said| said["type"] == "picking").await?;
+    click(&mut viewer, 100, 20).await?;
+    // A list would have been offered before what was picked is told.
+    let said = viewer
+        .until_said(|said| said["type"] == "picked" || said["type"] == "selectMenu")
+        .await?;
+    assert_eq!(said["type"], "picked");
+    assert_eq!(said["element"]["tagName"], "select");
+    server.stop().await
+}
+
+#[tokio::test]
 async fn what_a_copy_key_copies_goes_to_the_viewer() -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
         eprintln!("skipped: no headless browser in Playwright's cache");
