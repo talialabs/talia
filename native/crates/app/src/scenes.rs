@@ -1447,7 +1447,7 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
 }
 
 /// The panel beside the thread, at the changes.
-fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
+pub(crate) fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
     tools(app, dark);
     then(app);
 }
