@@ -10,7 +10,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::{alert, strong, words};
 
 /// What a question's card says about the answer.
-const KEPT: &str = "Your response stays in memory for this host and is never written to disk.";
+const KEPT: &str = "The answer goes to ssh and is not kept: after a break you are asked again.";
 
 /// Under the pairing link: the button that opens the form, or the form.
 pub fn form(app: &App, look: &Look) -> El {
@@ -53,15 +53,20 @@ pub fn form(app: &App, look: &Look) -> El {
             .label("SSH hosts")
             .gap(2.0)
             .children(app.ssh_suggested().into_iter().map(|found| {
-                let alias = found.alias.clone();
+                let chosen = found.clone();
+                let port = found.port.filter(|_| found.from == Source::Known);
+                let name = match port {
+                    Some(port) => format!("{}:{port}", found.alias),
+                    None => found.alias.clone(),
+                };
                 let from = match found.from {
                     Source::Config => "SSH config",
                     Source::Known => "Known host",
                 };
                 row()
-                    .key(format!("ssh-host:{alias}"))
+                    .key(format!("ssh-host:{name}"))
                     .role("button")
-                    .label(alias.as_str())
+                    .label(name.as_str())
                     .focusable(true)
                     .h(28.0)
                     .px(8.0)
@@ -70,14 +75,14 @@ pub fn form(app: &App, look: &Look) -> El {
                     .items_center()
                     .hover_fill(look.hover)
                     .child(
-                        text(found.alias.as_str())
+                        text(name.clone())
                             .font(SMALL)
                             .color(look.text)
                             .grow(1.0)
                             .truncate(),
                     )
                     .child(text(from).font(TINY).color(look.faint))
-                    .on_press(move |app: &mut App| app.ssh_choose(&alias))
+                    .on_press(move |app: &mut App| app.ssh_choose(&chosen))
             }))
     });
     col()
@@ -174,7 +179,6 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal_tx(true, |app: &mut App, _: &mut Tx| app.ssh_cancel())
         .child(strong(look, title))
         .child(words(look, destination))
         .child(words(look, asked.question.words.as_str()))
@@ -189,7 +193,7 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                     Button::new("Cancel")
                         .variant(ButtonVariant::Neutral)
                         .control_size(ControlSize::Small)
-                        .on_press(|app: &mut App| app.ssh_cancel())
+                        .on_press(move |app: &mut App| app.ssh_cancel(id))
                         .build(&look.kit)
                         .key("ssh-cancel"),
                 )
@@ -203,18 +207,18 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                         .key(format!("ssh-yes:{id}"))
                 })),
         );
-    Some(
-        col()
-            .key("ssh-asks")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
+    let over = col().key("ssh-asks").absolute(0.0, 0.0).w_full();
+    Some(if asked.quiet {
+        // Aside, and nothing behind it is held back.
+        over.items_end().padding(16.0).child(card)
+    } else {
+        over.h_full()
             .items_center()
             .justify_center()
             .fill(Color::BLACK.alpha(0.35))
             .hit()
-            .child(card),
-    )
+            .child(card.modal_tx(true, move |app: &mut App, _: &mut Tx| app.ssh_cancel(id)))
+    })
 }
 
 /// An address as it is shown: the one a machine reached over SSH is saved under is none.

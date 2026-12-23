@@ -147,7 +147,16 @@ impl Scripted {
             ssh: self.folder.path().join("ssh"),
             config: None,
             temp: self.folder.path().join("temp"),
+            patience: PATIENCE,
         }
+    }
+
+    /// Each time `ssh` was run, with its arguments.
+    fn runs(&self) -> Vec<Vec<String>> {
+        self.calls()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("arguments"))
+            .collect()
     }
 
     fn calls(&self) -> String {
@@ -179,11 +188,16 @@ fn connect(
 ) -> Result<Link, SshError> {
     let mut opening = Opening::start(options, target)?;
     let started = Instant::now();
+    let mut heard = Vec::new();
     loop {
-        assert!(started.elapsed() < PATIENCE, "no end of connecting");
+        assert!(
+            started.elapsed() < PATIENCE,
+            "no end of connecting: {heard:?}"
+        );
         match opening.step() {
             Step::Waiting => std::thread::sleep(Duration::from_millis(5)),
             Step::Asks(question) => {
+                heard.push(question.words.clone());
                 let said = answer(question.kind, &question.words);
                 opening.answer(question.id, &said)?;
             }
@@ -204,6 +218,127 @@ fn folder_is_empty(folder: &Path) -> bool {
         .expect("a folder")
         .next()
         .is_none()
+}
+
+/// The server there listens to its own machine only and has the person's own umask, which its
+/// agents inherit; this app's folder and log there are private.
+fn as_it_should_run(home: &Path, launcher: &str) {
+    let own = home.join(".talia/ssh-launch").join(launcher);
+    let mode = |path: PathBuf| {
+        let data = std::fs::metadata(path).expect("it");
+        data.permissions().mode() & 0o777
+    };
+    assert_eq!(mode(own.clone()), 0o700);
+    assert_eq!(mode(own.join("server.log")), 0o600);
+    if cfg!(target_os = "linux") {
+        let record = talia_native_client::first_run::record(&home.join(".talia"));
+        let pid = record.expect("a server").pid;
+        let umask = |of: &str| {
+            let status = std::fs::read_to_string(format!("/proc/{of}/status")).expect("status");
+            let mut lines = status.lines();
+            lines
+                .find(|line| line.starts_with("Umask:"))
+                .map(str::to_owned)
+        };
+        assert_eq!(umask(&pid.to_string()), umask("self"));
+        let command = std::fs::read(format!("/proc/{pid}/cmdline")).expect("its command");
+        let command = String::from_utf8_lossy(&command).replace('\0', " ");
+        assert!(command.contains("--host 127.0.0.1"), "{command}");
+    }
+}
+
+/// What keeps the sign-in from being used for more than it is for.
+#[test]
+fn ssh_is_told_to_do_nothing_but_what_is_asked_of_it() {
+    let scripted = Scripted::new(json!({})).installed();
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let link = connect(&scripted.options(), &target, |_, _| String::new()).expect("connected");
+    let port = link.server("ab", false).expect("a server");
+    let door = link.door(port).expect("a door");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    runtime
+        .block_on(http::environment(&door.origin()))
+        .expect("through the door");
+    let option = |run: &[String], value: &str| {
+        run.windows(2)
+            .any(|pair| pair[0] == "-o" && pair[1] == value)
+    };
+    let runs = scripted.runs();
+    for run in &runs {
+        let dashes = run.iter().position(|arg| arg == "--").expect("--");
+        assert_eq!(run[dashes + 1], "devbox", "{run:?}");
+        if run.iter().any(|arg| arg == "-M") {
+            for value in [
+                "StrictHostKeyChecking=ask",
+                "ClearAllForwardings=yes",
+                "PermitLocalCommand=no",
+            ] {
+                assert!(option(run, value), "{value}: {run:?}");
+            }
+        } else if !run.iter().any(|arg| arg == "-G") {
+            assert!(option(run, "ProxyCommand=false"), "{run:?}");
+        }
+    }
+    assert!(runs.len() >= 3);
+    drop(door);
+    link.stop_server("ab").expect("stopped");
+
+    let strict = Scripted::new(json!({ "strict": "true" }));
+    drop(connect(&strict.options(), &target, |_, _| String::new()).expect("connected"));
+    let master = strict.runs();
+    let master = master.iter().find(|run| run.iter().any(|arg| arg == "-M"));
+    assert!(option(
+        master.expect("a master"),
+        "StrictHostKeyChecking=yes"
+    ));
+}
+
+/// The question's number is its script's, which must end when nobody waits for its answer.
+#[test]
+fn a_question_nobody_answers_ends_with_its_script() {
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]] }));
+    let target = Target::typed("devbox", "", "").expect("a target");
+    for given_up in [true, false] {
+        let options = Options {
+            patience: if given_up {
+                PATIENCE
+            } else {
+                Duration::from_millis(500)
+            },
+            ..scripted.options()
+        };
+        let mut opening = Opening::start(&options, &target).expect("started");
+        let started = Instant::now();
+        let script = loop {
+            assert!(started.elapsed() < PATIENCE, "no question");
+            if let Step::Asks(question) = opening.step() {
+                break question.id;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        if !given_up {
+            loop {
+                assert!(started.elapsed() < PATIENCE, "waited for ever");
+                if let Step::Failed(error) = opening.step() {
+                    assert!(error.to_string().contains("too long"), "{error}");
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        drop(opening);
+        let running = || {
+            std::process::Command::new("kill")
+                .args(["-0", &script.to_string()])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        while running() {
+            assert!(started.elapsed() < PATIENCE, "the script stayed");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 #[test]
@@ -233,6 +368,7 @@ fn signed_in_the_server_there_is_started_paired_with_and_stopped() {
 
     let launcher = "0123456789abcdef";
     let port = link.server(launcher, false).expect("a server");
+    as_it_should_run(&scripted.there(), launcher);
     let door = link.door(port).expect("a door");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     let environment = runtime
@@ -468,4 +604,14 @@ fn the_real_ssh_asks_about_the_key_and_the_phrase_and_leads_to_the_server() {
     drop(door);
     drop(link);
     assert!(folder_is_empty(&sshd.folder.path().join("temp")));
+
+    // Settings that refuse an unknown key are not weakened to asking about it.
+    let settings = sshd.folder.path().join("ssh_config");
+    let text = std::fs::read_to_string(&settings).expect("the settings");
+    std::fs::write(&settings, format!("{text} StrictHostKeyChecking yes\n")).expect("settings");
+    std::fs::write(&known, "").expect("forgotten");
+    let refused = connect(&sshd.options(), &target, |kind, _| {
+        panic!("asked: {kind:?}")
+    });
+    assert!(refused.is_err());
 }

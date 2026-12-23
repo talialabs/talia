@@ -36,20 +36,29 @@ Client: `client/src/ssh.rs` (targets, `ssh.json`), `ssh/hosts.rs` (suggestions f
 What gives access, and how it is kept in:
 
 - The system's `ssh`, one master connection; everything else goes over it and cannot sign in by
-  itself (`BatchMode`, `ProxyCommand=false`). `StrictHostKeyChecking=ask` whatever the person's
-  settings say.
+  itself (`BatchMode`, `ProxyCommand=false`). An unknown host key is asked about
+  (`StrictHostKeyChecking=ask`), or refused where `ssh -G` says the person's settings say `yes`.
+- Nothing is waited for longer than three minutes (`Options::patience`): the sign-in without a
+  word, a question, a command there. A question's script ends when `ssh` or the app does.
 - Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes
   through a pipe there. No answer is stored, logged or on a command line.
 - An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
 - A connection that ends by itself is signed in again at once, so its questions come up again (no
-  answer is kept); the server there and the address the screen connects to stay.
+  answer is kept); the server there and the address the screen connects to stay. Where somebody
+  is typing in a field then, the question is shown aside and takes no keys until clicked.
+- One connection is made for each machine at once, so a question that waits holds up no other.
+- There the server listens on `127.0.0.1` with the person's own umask; this app's folder and log
+  (cut when over 1 MiB) are private. A process number is signalled only while its command line
+  is still that of this server.
 - A name starting with `-` or with blanks is refused. Nothing the other machine prints becomes
   part of a command; the port and the code are checked for their shape.
 - The app listens on `127.0.0.1` itself and runs `ssh -W` for each connection.
 - The sign-in is saved under `http://<hash>.ssh.invalid`, which resolves to nothing. The screen
   connects to the door, which keeps its address while the app runs.
 - The server there is `talia serve --base-dir ~/.talia`, reused when one runs. Removing the
-  machine stops it when this app started it.
+  machine stops it when this app started it; where the app is not signed in then, or stopping
+  fails, the person is told that it may still run. Pairing the same server by its own address
+  ends the connection only.
 
 Differs from the web app, or is missing:
 

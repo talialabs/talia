@@ -10,14 +10,16 @@ args = sys.argv[1:]
 with open(os.path.join(here, "calls"), "a") as calls:
     calls.write(json.dumps(args) + "\n")
 
-master, control, forward, rest = False, None, None, []
+master, control, forward, rest, settings = False, None, None, [], False
 at = 0
 while at < len(args):
     arg = args[at]
     if arg == "--":
         rest = args[at + 1 :]
         break
-    if arg == "-M":
+    if arg == "-G":
+        settings = True
+    elif arg == "-M":
         master = True
     elif arg == "-S":
         at += 1
@@ -29,6 +31,9 @@ while at < len(args):
         at += 1
     at += 1
 destination, command = rest[0], rest[1:]
+if settings:
+    print("stricthostkeychecking", scenario.get("strict", "ask"))
+    sys.exit(0)
 
 
 def there(command):

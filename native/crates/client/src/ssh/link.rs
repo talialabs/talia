@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use super::{SshError, Target};
 use crate::wire::Environment;
@@ -45,6 +46,9 @@ pub struct Options {
     pub config: Option<PathBuf>,
     /// The folder for temporary files.
     pub temp: PathBuf,
+    /// The longest anything is waited for: the sign-in without a word, a question without an
+    /// answer (upstream's three minutes) and each command there.
+    pub patience: Duration,
 }
 
 impl Default for Options {
@@ -53,6 +57,7 @@ impl Default for Options {
             ssh: PathBuf::from("ssh"),
             config: None,
             temp: std::env::temp_dir(),
+            patience: Duration::from_secs(180),
         }
     }
 }
@@ -125,13 +130,23 @@ fn askpass(folder: &Path, app: u32) -> Option<String> {
     Some(format!(
         r#"#!/bin/sh
 q={folder}/q.$$
+ssh=$PPID
+guard=
+# Ended from outside: its guard does not outlive it.
+trap 'kill $guard 2>/dev/null; rm -rf "$q"; exit 1' HUP INT TERM
 mkdir -m 700 "$q" || exit 1
 mkfifo -m 600 "$q/answer" || exit 1
 # Open for both before the question is seen, so the answer cannot be lost or waited for.
 exec 3<>"$q/answer" || exit 1
 printf '%s' "${{SSH_ASKPASS_PROMPT:-}}" >"$q/kind"
 printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
-( while kill -0 {app} 2>/dev/null; do sleep 1; done; kill $$ ) >/dev/null 2>&1 3>&- &
+# Nobody waits for the answer when the app or ssh has ended. Its number is only signalled while
+# it is still this guard's parent: it may be another program's later.
+(
+  me=$(exec sh -c 'echo "$PPID"')
+  while kill -0 {app} 2>/dev/null && kill -0 "$ssh" 2>/dev/null; do sleep 1; done
+  [ "$(ps -o ppid= -p "$me" | tr -d ' ')" = "$$" ] && kill $$
+) >/dev/null 2>&1 3>&- &
 guard=$!
 IFS= read -r answer <&3 || answer=
 kill "$guard" 2>/dev/null
@@ -206,8 +221,11 @@ fn failed(error: impl std::fmt::Display) -> SshError {
     SshError::Failed(format!("Could not run ssh: {error}"))
 }
 
+/// What one end said so far, and the thread that reads it.
+type Collected = (Arc<Mutex<Vec<u8>>>, JoinHandle<()>);
+
 /// Everything one end says, up to a measure; the rest is read and left.
-fn collect(from: impl Read + Send + 'static) -> (Arc<Mutex<Vec<u8>>>, JoinHandle<()>) {
+fn collect(from: impl Read + Send + 'static) -> Collected {
     let kept = Arc::new(Mutex::new(Vec::new()));
     let into = Arc::clone(&kept);
     let reading = std::thread::spawn(move || {
@@ -231,6 +249,31 @@ pub struct Opening {
     said: Arc<Mutex<Vec<u8>>>,
     reading: Option<JoinHandle<()>>,
     asked: HashSet<u32>,
+    /// When something last happened: the start, a question, an answer.
+    since: Instant,
+}
+
+/// Whether the person's settings refuse a key that is not known, which asking would weaken.
+fn strict(options: &Options, target: &Target) -> bool {
+    let mut command = Command::new(&options.ssh);
+    if let Some(config) = &options.config {
+        command.arg("-F").arg(config);
+    }
+    command.arg("-G");
+    if let Some(port) = target.port {
+        command.arg("-p").arg(port.to_string());
+    }
+    command.arg("--").arg(target.destination());
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    let Ok(output) = command.output() else {
+        return false;
+    };
+    String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+        matches!(
+            line.trim(),
+            "stricthostkeychecking yes" | "stricthostkeychecking true"
+        )
+    })
 }
 
 impl Opening {
@@ -257,8 +300,13 @@ impl Opening {
         for option in [
             "ControlPersist=no",
             "BatchMode=no",
-            // Whatever the person's settings say: an unknown key is asked about.
-            "StrictHostKeyChecking=ask",
+            // An unknown key is asked about, or refused where the person's settings say so;
+            // never taken by itself.
+            if strict(options, target) {
+                "StrictHostKeyChecking=yes"
+            } else {
+                "StrictHostKeyChecking=ask"
+            },
             "ClearAllForwardings=yes",
             "RemoteCommand=none",
             "RequestTTY=no",
@@ -306,11 +354,13 @@ impl Opening {
                 target: target.clone(),
                 folder,
                 master: Mutex::new(child),
+                patience: options.patience,
             }),
             ready,
             said,
             reading: Some(reading),
             asked: HashSet::new(),
+            since: Instant::now(),
         })
     }
 
@@ -326,6 +376,7 @@ impl Opening {
         }
         let folder = link.folder.0.clone();
         if let Some(question) = self.question(&folder) {
+            self.since = Instant::now();
             return Step::Asks(question);
         }
         let Some(link) = &self.link else {
@@ -342,6 +393,15 @@ impl Opening {
             drop(said);
             self.link = None;
             return Step::Failed(error);
+        }
+        if self.since.elapsed() > link.patience {
+            // Dropped, ssh is ended and its folder removed.
+            self.link = None;
+            return Step::Failed(SshError::Failed(
+                "SSH waited too long, for an answer or for the other machine. Try connecting \
+                 again."
+                    .to_owned(),
+            ));
         }
         Step::Waiting
     }
@@ -388,6 +448,7 @@ impl Opening {
             .write(true)
             .open(pipe)
             .map_err(|_| over())?;
+        self.since = Instant::now();
         let line = answer.split(['\n', '\r']).next().unwrap_or("");
         pipe.write_all(format!("{line}\n").as_bytes())
             .map_err(|_| over())
@@ -400,6 +461,7 @@ pub struct Link {
     target: Target,
     folder: Folder,
     master: Mutex<Child>,
+    patience: Duration,
 }
 
 impl Drop for Link {
@@ -411,6 +473,41 @@ impl Drop for Link {
         let _ = master.kill();
         let _ = master.wait();
     }
+}
+
+/// The end of a command there and what it said, or none within `patience`.
+fn waited(mut child: Child, patience: Duration) -> Result<std::process::Output, SshError> {
+    let out = child.stdout.take().map(collect);
+    let err = child.stderr.take().map(collect);
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait().map_err(failed)? {
+            Some(status) => break status,
+            None if started.elapsed() > patience => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(SshError::Failed(
+                    "The other machine did not answer in time.".to_owned(),
+                ));
+            }
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    let said = |end: Option<Collected>| {
+        end.map(|(kept, reading)| {
+            // Something started there may hold the pipe: not waited for past the limit.
+            while !reading.is_finished() && started.elapsed() <= patience {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner))
+        })
+        .unwrap_or_default()
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: said(out),
+        stderr: said(err),
+    })
 }
 
 /// An `ssh` over a connection that is there. It reads no settings and cannot make one of its own.
@@ -462,7 +559,7 @@ impl Link {
             // A shell that ended early says why below.
             let _ = input.write_all(SCRIPT.as_bytes());
         }
-        let output = child.wait_with_output().map_err(failed)?;
+        let output = waited(child, self.patience)?;
         let printed = String::from_utf8_lossy(&output.stdout).into_owned();
         if printed.lines().any(|line| line == "talia-missing") {
             return Err(SshError::NoProgram(self.target.destination()));

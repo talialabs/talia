@@ -1,7 +1,6 @@
 # Run on the other machine by the sign-in there, with what to do as its arguments. What it
 # answers are the lines that begin with "talia-"; nothing else of it is used.
 set -u
-umask 077
 launcher=$1
 mode=$2
 base=$HOME/.talia
@@ -16,9 +15,25 @@ alive() {
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
+# The log of a server that runs for weeks is kept short: it appends, so it goes on at the end.
+log=$own/server.log
+if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then
+  tail -c 65536 "$log" >"$log.tail" 2>/dev/null && cat "$log.tail" >"$log"
+  rm -f "$log.tail"
+fi
+
+# The number of a server that ended may be another program's by now.
+serving() {
+  case $(ps -ww -p "$1" -o command= 2>/dev/null) in
+  *"serve --base-dir $base"*) return 0 ;;
+  esac
+  return 1
+}
+
 # Only a server that this app started is stopped.
 if [ "$mode" = stop ]; then
-  if alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = "$(field pid)" ]; then
+  if alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = "$(field pid)" ] &&
+    serving "$(field pid)"; then
     kill "$(field pid)"
   fi
   rm -f "$own/server.pid"
@@ -44,8 +59,12 @@ fi
 
 # "fresh" starts one although the record names a process that runs: it is no server.
 if [ "$mode" = fresh ] || ! alive; then
-  mkdir -p "$own"
-  nohup "$program" serve --base-dir "$base" --no-browser >>"$own/server.log" 2>&1 </dev/null &
+  # Private folder and log; the server and its agents keep the person's own umask.
+  (
+    umask 077
+    mkdir -p "$own" && : >>"$log"
+  )
+  nohup "$program" serve --base-dir "$base" --host 127.0.0.1 --no-browser >>"$log" 2>&1 </dev/null &
   started=$!
   waited=0
   while [ "$waited" -lt 60 ]; do
@@ -64,5 +83,5 @@ if alive && [ -n "$(field port)" ]; then
   echo "talia-port $(field port)"
 else
   echo talia-failed
-  tail -n 20 "$own/server.log" 2>/dev/null | sed 's/^/talia-log /'
+  tail -n 20 "$log" 2>/dev/null | sed 's/^/talia-log /'
 fi

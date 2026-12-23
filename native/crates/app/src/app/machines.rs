@@ -57,6 +57,12 @@ struct Unkept {
 }
 
 impl State {
+    /// What the pairing screen was told went wrong.
+    #[must_use]
+    pub fn said(&self) -> Option<&str> {
+        self.said.as_deref()
+    }
+
     /// A scene's other server, which was never connected.
     pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
         main.aside = true;

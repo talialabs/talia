@@ -701,7 +701,7 @@ impl App {
         if talia_native_client::ssh::over_ssh(&session.origin) {
             session.origin = self.ssh_door(&session.environment_id)?;
         } else {
-            self.ssh_drop(&session.environment_id);
+            self.ssh_unlink(&session.environment_id);
         }
         let origin = session.origin.clone();
         let environment_id = session.environment_id.clone();
