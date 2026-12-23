@@ -27,8 +27,8 @@ use crate::tracker::{
 };
 use replies::{
     Actor, CandidatesData, Collections, CollectionsData, CommentScope, CommentsData, DetailData,
-    DetailIssue, Found, Id, Label, Node, Searched, Status, StatusesData, StatusesRepository,
-    Viewed, Writable, all,
+    DetailIssue, Found, Id, Label, LinkData, Node, Searched, Status, StatusesData,
+    StatusesRepository, Viewed, Writable, all,
 };
 use shape::Linked;
 use templates::TemplatesData;
@@ -277,6 +277,21 @@ impl GitHubIssues {
         Ok((target, node.ok_or_else(not_found)?))
     }
 
+    /// The title of an issue with its address and number.
+    async fn title(&self, at: At<'_>) -> Result<Value, TrackerError> {
+        let target = target(at)?;
+        let context = Context::new(at.host, "getIssue");
+        let asked = query!("IssueLinkMetadata", "issue_link_metadata");
+        let data: LinkData = self.ask(&context, asked, target.variables()).await?;
+        let found = data.repository.and_then(|repository| repository.issue);
+        let found = found.ok_or_else(not_found)?;
+        Ok(json!({
+            "title": found.title,
+            "url": found.url,
+            "displayKey": format!("#{}", found.number),
+        }))
+    }
+
     /// The issue with its statuses on github.com, and without them where
     /// GitHub has none or will not say.
     async fn detail_data(
@@ -478,6 +493,10 @@ impl IssueTracker for GitHubIssues {
             items,
             next_cursor: next.filter(|_| search.page_info.has_next_page),
         })
+    }
+
+    async fn link(&self, at: At<'_>) -> Option<Result<Value, TrackerError>> {
+        Some(self.title(at).await)
     }
 
     async fn issue(&self, at: At<'_>) -> Result<IssueDetail, TrackerError> {
