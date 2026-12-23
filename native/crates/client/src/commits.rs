@@ -11,6 +11,7 @@ use crate::rpc::Refusal;
 pub mod editors;
 mod offers;
 mod progress;
+pub mod pulls;
 
 pub use offers::{
     Confirmation, Item, Items, confirmation, feature_branch_unavailable, needs_confirmation,
@@ -38,6 +39,8 @@ pub struct Status {
     pub ahead_of_default: Option<u64>,
     /// A pull request of this branch is open.
     pub open_request: bool,
+    /// The branch's change request, where its address says which repository it is in.
+    pub request: Option<pulls::PullRef>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -97,6 +100,12 @@ struct Remote {
 #[derive(Deserialize)]
 struct Request {
     state: String,
+    #[serde(default)]
+    number: u64,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    url: String,
 }
 
 impl Status {
@@ -116,7 +125,10 @@ impl Status {
         self.ahead = remote.ahead_count;
         self.behind = remote.behind_count;
         self.ahead_of_default = remote.ahead_of_default_count;
-        self.open_request = remote.pr.is_some_and(|pr| pr.state == "open");
+        self.open_request = remote.pr.as_ref().is_some_and(|pr| pr.state == "open");
+        self.request = remote
+            .pr
+            .and_then(|pr| pulls::of_branch(pr.number, &pr.url, pr.title, pr.state));
     }
 
     /// Takes in one event of the stream. An event that cannot be read changes nothing.

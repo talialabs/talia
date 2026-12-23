@@ -2,6 +2,10 @@
 //! (`dispatchThreadMutation`, `Orchestrator.ts:5293-7057`): the refusals, the
 //! checks, the event, and what follows from it.
 
+use talia_contracts::{
+    OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
+    OrchestrationV2CreationSource as CreationSource,
+};
 use talia_kernel::{Decide, DispatchError, EffectRequest, TitleKind};
 use talia_model::{
     ClientCommand, Command, EventBody, EventDraft, ProviderDriverKind, ProviderSession,
@@ -136,6 +140,9 @@ pub(crate) async fn mutate(
         archive::close_link_requests(cx, &thread_id, now).await?;
     }
     for session in detach.live {
+        if cx.auto_settle && keeps_for_follow_up(services, &thread, &session) {
+            continue;
+        }
         let reason = match client {
             ClientCommand::ThreadArchive(_) => "Thread archived.",
             ClientCommand::ThreadSettle(_) => "Thread settled.",
@@ -151,6 +158,20 @@ pub(crate) async fn mutate(
         cx.effect(command, "terminal.cleanup", EffectRequest::TerminalCleanup);
     }
     Ok(())
+}
+
+/// A delegate settles as soon as its parent has the result. The session stays
+/// for a follow-up's background compaction until it is idle for long, as when
+/// the finished task is released (`talia-cmd-delegation`).
+fn keeps_for_follow_up(services: &Services, thread: &Thread, session: &ProviderSession) -> bool {
+    let child = thread.lineage.relationship_to_parent == Some(Relationship::Subagent);
+    let delegated = child || matches!(thread.delegated_from, Some(Some(_)));
+    let native = child && thread.creation_source == CreationSource::Provider;
+    delegated
+        && !native
+        && services.compactions.get().is_some_and(|held| {
+            held.for_follow_up(&session.id, thread.active_provider_thread_id.as_ref())
+        })
 }
 
 /// The refusals that only need the thread.

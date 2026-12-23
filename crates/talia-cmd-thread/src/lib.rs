@@ -11,7 +11,7 @@ use talia_kernel::{
     Sessions, SettingsReader, ThreadShells,
 };
 use talia_model::{ClientCommand, Command, InternalCommand};
-use talia_provider::AdapterCatalog;
+use talia_provider::{AdapterCatalog, BackgroundCompactions};
 
 mod archive;
 mod checks;
@@ -46,6 +46,8 @@ pub struct Services {
     pub sessions: Want<dyn Sessions>,
     /// Who of a group sleeps, for a thread that joins it. Without it none does.
     pub shells: Want<dyn ThreadShells>,
+    /// Background compactions, for the session a settled delegate keeps.
+    pub compactions: Want<BackgroundCompactions>,
 }
 
 impl Services {
@@ -57,6 +59,7 @@ impl Services {
             handoffs: Want::absent(),
             sessions: Want::absent(),
             shells: Want::absent(),
+            compactions: Want::absent(),
         }
     }
 }
@@ -186,6 +189,7 @@ impl Feature for CmdThread {
             handoffs: app.wants::<dyn ContextHandoffs>(),
             sessions: app.wants::<dyn Sessions>(),
             shells: app.wants::<dyn ThreadShells>(),
+            compactions: app.wants(),
         };
         let projects = app.wants::<dyn ProjectFolders>();
         let handler = Arc::new(ThreadCommands::new(services).with_projects(projects));

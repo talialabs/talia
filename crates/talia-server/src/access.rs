@@ -1,6 +1,7 @@
 //! How the person who started the server gets in: upstream's `startupAccess.ts`
-//! and `openStartupBrowser`. The token goes to standard output and nowhere
-//! else.
+//! and `openStartupBrowser`. The token is printed to standard output; as
+//! upstream has it, it also lies in clear in the database until it is used or
+//! too old.
 
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
@@ -42,7 +43,7 @@ pub(crate) fn address(host: Option<&str>, port: u16, lan: bool) -> String {
 
 /// [`beyond_this_machine`] for `talia service`.
 pub(crate) fn exposure(host: &str, lan: bool) -> Option<String> {
-    beyond_this_machine(Reach::of(Some(host), lan))
+    beyond_this_machine(Reach::of(Some(host), lan), false)
 }
 
 /// The address another device uses.
@@ -81,7 +82,7 @@ fn headless_text(reach: Reach<'_>, address: &str, pairing_url: &str) -> Option<S
          App link: {}\n",
         qr::app_link(pairing_url)
     );
-    if let Some(warning) = beyond_this_machine(reach) {
+    if let Some(warning) = beyond_this_machine(reach, address.starts_with("https://")) {
         text.push('\n');
         text.push_str(&warning);
     }
@@ -94,12 +95,16 @@ fn headless_text(reach: Reach<'_>, address: &str, pairing_url: &str) -> Option<S
 }
 
 /// What to know when others can reach the server. The address can come from a
-/// variable that was set for another one.
-fn beyond_this_machine(reach: Reach<'_>) -> Option<String> {
+/// variable that was set for another one. `https` is true when the address
+/// printed above is that of Tailscale Serve: then only the others are plain.
+fn beyond_this_machine(reach: Reach<'_>, https: bool) -> Option<String> {
     let host = match reach {
         Reach::Host(host) => host.filter(|_| !is_loopback(host))?,
         Reach::Lan(address) => {
-            let risk = if address.is_loopback() {
+            let risk = if https {
+                "Its other addresses use plain HTTP: anyone on the same network can\n\
+                 read the token on its way there and control this machine.\n"
+            } else if address.is_loopback() {
                 "No address for other devices was found. talia speaks plain HTTP: whoever\n\
                  reads the token on its way can control this machine.\n"
             } else {
@@ -117,11 +122,16 @@ fn beyond_this_machine(reach: Reach<'_>) -> Option<String> {
     } else {
         host
     };
+    let (which, them) = if https {
+        ("Its other addresses use", "them")
+    } else {
+        ("This address uses", "it")
+    };
     Some(format!(
         "Warning: talia listens on more than this machine: {at}\n\
          (--host or T3CODE_HOST; --host 127.0.0.1 keeps it to this machine).\n\
-         This address uses plain HTTP. Anyone on the same network can read the\n\
-         token and control this machine. Use it over a VPN or tailnet you trust.\n"
+         {which} plain HTTP. Anyone on the same network can read the\n\
+         token and control this machine. Use {them} over a VPN or tailnet you trust.\n"
     ))
 }
 
@@ -138,8 +148,10 @@ pub async fn print_details(
     pairing: &dyn StartupPairing,
     reach: Reach<'_>,
     port: u16,
+    // The https address of `--tailscale-serve`, when it answers.
+    served: Option<String>,
 ) -> Result<(), HookError> {
-    let address = connection_string(reach, port);
+    let address = served.unwrap_or_else(|| connection_string(reach, port));
     let url = pairing.pairing_url(&address).await?;
     let text = headless_text(reach, &address, &url).ok_or("the pairing address has no token")?;
     print(&text);
@@ -168,7 +180,7 @@ pub async fn open(
     let url = pairing.pairing_url(origin).await?;
     tracing::info!("Authentication required. Open talia using the pairing URL.");
     print(&format!("  pairingUrl: {url}"));
-    if let Some(warning) = beyond_this_machine(reach) {
+    if let Some(warning) = beyond_this_machine(reach, false) {
         print(&warning);
     }
     if browser {
@@ -204,17 +216,29 @@ mod tests {
         assert!(text.contains("\nApp link: t3code://pair?pairingUrl=http%3A%2F%2F10.0.0.2"));
         assert!(text.contains(&qr::terminal(url).unwrap()), "{text}");
         assert!(text.contains("more than this machine: 10.0.0.2"), "{text}");
-        let every = beyond_this_machine(Reach::Host(Some("0.0.0.0"))).unwrap();
+        let every = beyond_this_machine(Reach::Host(Some("0.0.0.0")), false).unwrap();
         assert!(every.contains("every network"), "{every}");
-        let lan = beyond_this_machine(Reach::Lan(Ipv4Addr::new(192, 168, 1, 5))).unwrap();
+        let lan = beyond_this_machine(Reach::Lan(Ipv4Addr::new(192, 168, 1, 5)), false).unwrap();
         assert!(lan.contains("elsewhere are closed"), "{lan}");
         assert!(lan.contains("on the same network"), "{lan}");
-        let alone = beyond_this_machine(Reach::Lan(Ipv4Addr::LOCALHOST)).unwrap();
+        let alone = beyond_this_machine(Reach::Lan(Ipv4Addr::LOCALHOST), false).unwrap();
         assert!(alone.contains("elsewhere are closed"), "{alone}");
         assert!(alone.contains("No address for other devices"), "{alone}");
-        assert_eq!(beyond_this_machine(Reach::Host(Some("::1"))), None);
+        assert_eq!(beyond_this_machine(Reach::Host(Some("::1")), false), None);
         let text = headless_text(Reach::Host(None), "http://127.0.0.1:1", url).unwrap();
         assert!(!text.contains("Warning"));
         assert_eq!(headless_text(Reach::Host(None), "x", "http://x/pair"), None);
+        // Under an https address, only the others are plain.
+        let served = "https://desktop.tail.ts.net";
+        for reach in [
+            Reach::Host(Some("0.0.0.0")),
+            Reach::Lan(Ipv4Addr::new(192, 168, 1, 5)),
+            Reach::Lan(Ipv4Addr::LOCALHOST),
+        ] {
+            let text = headless_text(reach, served, url).unwrap();
+            assert!(text.contains("other addresses use"), "{text}");
+            assert!(!text.contains("This address uses plain HTTP"), "{text}");
+            assert!(!text.contains("No address for other devices"), "{text}");
+        }
     }
 }

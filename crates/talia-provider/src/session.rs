@@ -5,6 +5,7 @@ use talia_model::*;
 use tokio::sync::mpsc;
 
 use crate::apps::McpApps;
+use crate::compaction::PreparedCompaction;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
@@ -82,6 +83,12 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// How long a thread that somebody looks at stays loaded in a process that
+    /// several threads share (`viewedIdlePolicy`); `None` when a viewer changes
+    /// nothing.
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
     /// Whether the account's login is still the one the session was opened
     /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.
     /// `retry` is the login the account is known to have now, by email and
@@ -148,6 +155,47 @@ pub trait SessionRuntime: Send + Sync {
     async fn compact_thread(&self, _input: StartTurn) -> Result<(), AdapterError> {
         Err(self.unsupported("compact"))
     }
+    /// Whether the session can compact a copy of a thread while the thread
+    /// goes on (upstream: `prepareCompaction` is there). The four calls below
+    /// only mean something then.
+    fn prepares_compaction(&self) -> bool {
+        false
+    }
+    /// A pinned head of a provider thread means a rewind for this agent; for
+    /// others the head advances after every turn.
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        false
+    }
+    /// Where the agent compacts this native thread by itself, when it knows
+    /// and the token usage does not say.
+    async fn compaction_threshold(&self, _native_thread_id: &str) -> Option<u64> {
+        None
+    }
+    /// Copies the native thread at its latest completed point and compacts the
+    /// copy, without touching the live thread or its turn. `Ok(None)`: there
+    /// is no usable cut yet. A call whose future is dropped, or which fails,
+    /// removes what it made.
+    async fn prepare_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        Err(self.unsupported("prepare compaction"))
+    }
+    /// Called only while no turn runs on the thread. Adds what the thread got
+    /// after the cut to the copy and returns the same provider thread on the
+    /// copy. `Ok(None)`: the thread moved on, and the caller goes on as if
+    /// there were no copy. `selection` is the one the copy was made with.
+    async fn apply_prepared_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _prepared: &PreparedCompaction,
+        _selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        Ok(None)
+    }
+    /// Removes a copy that will not be used, as far as it can be.
+    async fn discard_prepared_compaction(&self, _prepared: &PreparedCompaction) {}
     /// False when the agent refused the history and the caller sends it as text.
     async fn inject_history(
         &self,
