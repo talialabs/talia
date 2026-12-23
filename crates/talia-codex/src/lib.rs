@@ -20,6 +20,9 @@ macro_rules! regex {
 
 mod adapter;
 mod approvals;
+mod audio;
+#[cfg(test)]
+mod audio_tests;
 mod catalog;
 mod elicitation;
 mod events;

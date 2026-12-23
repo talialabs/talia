@@ -3285,6 +3285,7 @@ dependencies = [
  "talia-provider",
  "talia-providers",
  "talia-rules",
+ "talia-speech",
  "talia-web",
  "tempfile",
  "thiserror 2.0.21",
