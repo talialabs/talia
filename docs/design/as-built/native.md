@@ -1310,8 +1310,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
-  After an unsure answer the login (driver and address) waits on every machine, in
-  one list on `App` that removing a machine does not lose.
+  After an unsure answer the login (driver and address; without one the machine,
+  instance and key) waits on every machine. The list is kept on disk
+  (`credit-locks.json`) and opens only on a person's refresh that reads that
+  login, anywhere, a minute after the redemption ended.
 
 ## Provider instances
 

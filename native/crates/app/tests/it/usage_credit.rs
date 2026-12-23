@@ -1,5 +1,6 @@
 //! Using a banked reset credit, with scripted answers only.
 
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
 use rune::Runtime;
@@ -10,9 +11,26 @@ use talia_native::{scenes, usage_scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
+use tempfile::TempDir;
 
 use crate::window::{actions, main_of};
-use crate::{scene, scene_timed, settle};
+use crate::{SIZE, scene_with, settle};
+
+thread_local! {
+    static FOLDERS: RefCell<Vec<TempDir>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A lock is written down, so each scene here has a folder of its own.
+fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
+    let folder = tempfile::tempdir().expect("a folder");
+    let runtime = scene_with(folder.path().to_owned(), name, SIZE, clock);
+    FOLDERS.with_borrow_mut(|all| all.push(folder));
+    runtime
+}
+
+fn scene(name: &str) -> Runtime<App> {
+    scene_timed(name, || scenes::NOW)
+}
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
