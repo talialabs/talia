@@ -70,6 +70,7 @@ mod places;
 mod preferences;
 mod project_setup;
 mod provider_models;
+mod provider_setup;
 mod providers;
 mod publish;
 mod pull_review;

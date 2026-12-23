@@ -101,6 +101,7 @@ impl Main {
             }
         }
         self.codex_go_on();
+        self.sync_provider_setup();
     }
 
     fn codex_follows(&self, id: &str) -> bool {

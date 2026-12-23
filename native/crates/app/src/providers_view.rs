@@ -138,7 +138,7 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
 }
 
 /// A small press with a sign.
-fn sign(
+pub(crate) fn sign(
     look: &Look,
     sign: &'static rune::Icon,
     key: String,
@@ -989,8 +989,12 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
             line(look, field.label, field.about, control)
         })
         .collect();
-    if !setup.is_empty() {
-        sections.push(section("provider-setup", "Setup", setup));
+    // What installs the program comes before what it is set up with.
+    let kind = driver.map_or("", |driver| driver.kind);
+    let mut setup_rows = crate::provider_setup_view::rows(look, main, &one.instance, kind);
+    setup_rows.extend(setup);
+    if !setup_rows.is_empty() {
+        sections.push(section("provider-setup", "Setup", setup_rows));
     }
     if let Some(driver) = driver {
         // A Codex the server runs has nothing to set up here, only to be read.

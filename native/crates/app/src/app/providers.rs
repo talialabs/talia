@@ -11,6 +11,7 @@ use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Map, Value};
 use talia_native_client::acp_registry::{self, Agent};
+use talia_native_client::provider_setup;
 use talia_native_client::providers::{self, Control, Driver, Field, Reference, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -432,6 +433,8 @@ impl Adding {
 pub struct Asking {
     pub instance: String,
     pub reset: bool,
+    /// It is the downloaded runtime that goes, not the instance.
+    pub runtime: bool,
     pub title: String,
     pub said: String,
     shown: Option<f64>,
@@ -1091,6 +1094,20 @@ impl Main {
         self.providers.asking = Some(Asking {
             instance: instance.to_owned(),
             reset,
+            runtime: false,
+            title,
+            said,
+            shown: None,
+        });
+    }
+
+    /// Asks before the runtime the server downloaded for this instance goes.
+    pub fn ask_remove_runtime(&mut self, instance: &str) {
+        let (title, said) = provider_setup::remove_question(&self.server_label());
+        self.providers.asking = Some(Asking {
+            instance: instance.to_owned(),
+            reset: false,
+            runtime: true,
             title,
             said,
             shown: None,
@@ -1115,6 +1132,10 @@ impl Main {
         let Some(asking) = self.providers.asking.take() else {
             return;
         };
+        if asking.runtime {
+            self.remove_provider_runtime(&asking.instance);
+            return;
+        }
         let failed = if asking.reset {
             "Could not reset provider instance"
         } else {

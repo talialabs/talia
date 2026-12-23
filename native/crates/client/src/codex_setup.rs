@@ -79,6 +79,8 @@ pub struct Install {
     /// `"local"` is a Codex of the server's machine, which the server does not update.
     pub source: Option<String>,
     pub message: Option<String>,
+    /// The server downloaded this runtime and can take it away.
+    pub can_remove: bool,
 }
 
 impl Install {
@@ -95,6 +97,7 @@ impl Install {
             path: text("executablePath"),
             source: text("source"),
             message: text("message"),
+            can_remove: state["canRemove"] == true,
         }
     }
 
