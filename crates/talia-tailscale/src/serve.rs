@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::parse::Target;
+use crate::parse::{self, Holder, Target};
 use crate::{Diagnostic, Error, RootHolder, Tailscale};
 
 /// `TAILSCALE_SERVE_REPAIR_INTERVAL`.
@@ -34,11 +34,16 @@ impl Route<'_> {
         let holder = self
             .tailscale
             .root_holder(self.publication.serve_port, &self.target)
-            .await?;
-        if holder != RootHolder::Other {
+            .await;
+        // Where it cannot be told which route is under this machine's name, one
+        // of them is ours all the same, and the release looks again.
+        if matches!(
+            holder,
+            Ok(RootHolder::Nobody | RootHolder::Ours | RootHolder::Dead(_)) | Err(Error::Unnamed)
+        ) {
             self.may_own = true;
         }
-        Ok(holder)
+        holder
     }
 
     async fn ensure(&self) -> Result<(), Error> {
@@ -130,13 +135,11 @@ impl Route<'_> {
     /// may hold it by now, or it may sit under a former name of the machine.
     async fn release(&self) {
         let serve_port = self.publication.serve_port;
-        let (routes, status) = tokio::join!(
-            self.tailscale.serve_routes_to(&self.target),
-            self.tailscale.status()
-        );
+        let (routes, status) = tokio::join!(self.tailscale.serve_status(), self.tailscale.status());
         let ours = match (routes, status) {
-            (Ok(routes), Ok(status)) => {
+            (Ok(text), Ok(status)) => {
                 let name = status.magic_dns_name.map(|name| name.to_lowercase());
+                let routes = parse::routes_to(&text, &self.target).unwrap_or_default();
                 routes.iter().any(|route| {
                     route.serve_port == i64::from(serve_port)
                         && route.mount.as_deref() == Some("/")
@@ -145,6 +148,9 @@ impl Route<'_> {
                         && route.host.as_ref().map(|host| host.to_lowercase()) == name
                 })
             }
+            // The name is not to be had. Whichever it is, what is turned off is
+            // ours if no root of the port is anybody else's.
+            (Ok(text), Err(_)) => only_ours(&text, serve_port, &self.target),
             _ => false,
         };
         if !ours {
@@ -161,6 +167,21 @@ impl Route<'_> {
             }
         }
     }
+}
+
+/// Whether there are handlers at the root of `serve_port` and every one of them
+/// is surely this server's.
+fn only_ours(routes: &str, serve_port: u16, target: &Target) -> bool {
+    let (Some(holders), Some(leading_here)) = (
+        parse::root_holders(routes, serve_port, target),
+        parse::routes_to(routes, target),
+    ) else {
+        return false;
+    };
+    let unsure = leading_here
+        .iter()
+        .any(|route| route.serve_port == i64::from(serve_port) && route.ambiguous.is_some());
+    !unsure && !holders.is_empty() && holders.iter().all(|holder| *holder == Holder::Ours)
 }
 
 /// A route that led to a port where nothing listened just then may be one the

@@ -9,7 +9,7 @@ use talia_app::{App, Feature, Phase, Problems, PublicHost, Registry, ServerOptio
 use talia_auth::{SessionCheck, StartupPairing};
 use talia_host::Exports;
 use talia_kernel::Env;
-use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
+use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
 use talia_store::{StateDir, Store};
 use talia_tailscale::serve::Publication;
 use talia_tailscale::{Serving, Tailscale};
@@ -20,12 +20,13 @@ use tokio_util::task::TaskTracker;
 
 use crate::access;
 use crate::core::Core;
+use crate::deadline::Bodies;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
-use crate::serving;
+use crate::serving::{self, Capacity};
 use crate::test_session::TestSession;
 use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
@@ -58,6 +59,8 @@ pub enum Error {
          use this data directory. Stop any other server that uses it, then start this one again."
     )]
     OwnershipLost,
+    #[error("Could not write server-runtime.json, which says that the server is ready: {0}")]
+    Publish(std::io::Error),
     #[error(transparent)]
     Folders(#[from] anyhow::Error),
 }
@@ -186,10 +189,12 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
     let private = options.private_network_only;
+    let capacity = Capacity::of(descriptors::limit());
     let http = serving::start(
         listener.socket,
         private.then_some(private_network::accepts as Rule),
-        front::service(stages, Arc::clone(&env.clock)),
+        front::service(stages, Bodies::new(Arc::clone(&env.clock), capacity.bodies)),
+        capacity,
         Arc::clone(&env.clock),
     );
     tracing::info!("listening on {origin}");
@@ -463,13 +468,29 @@ impl Running {
                 .into_iter()
                 .partition(|(phase, ..)| *phase >= Phase::Background);
             self.start(early).await?;
-            self.stage.send_replace(Stage::Ready(Box::new(routes)));
+            // Before anybody can use it: whoever reads the file has to know then
+            // that this version was in use (`talia service update`).
             let started_at = self.env.now().to_string();
             let owner = self.env.uuids.v4();
-            match Published::write(&self.server, self.private_network_only, started_at, owner) {
+            let serve_port = self
+                .publication
+                .as_ref()
+                .map(|publication| publication.serve_port);
+            let private = self.private_network_only;
+            let file = Published::write(
+                &self.server,
+                private,
+                serve_port,
+                is_test,
+                started_at,
+                owner,
+            );
+            match file {
                 Ok(file) => published = Some(file),
+                Err(error) if self.service => return Err(Error::Publish(error)),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
+            self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
             served = serving
                 .as_ref()

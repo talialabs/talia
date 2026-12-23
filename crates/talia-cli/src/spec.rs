@@ -14,14 +14,21 @@ pub(crate) enum Kind {
     Duration,
     /// A calendar day, `2026-02-28`.
     Day,
+    /// What a link's agents may do: `AuthMcpClientAccess`.
+    Access,
     Switch,
+    /// An integer from 1 to 500, the size of a page.
+    Page,
+    /// One of these words.
+    Choice(&'static [&'static str]),
 }
 
 impl Kind {
     fn shown(self) -> &'static str {
         match self {
             Self::Text | Self::Duration | Self::Day => " string",
-            Self::Count | Self::Positive => " integer",
+            Self::Count | Self::Positive | Self::Page => " integer",
+            Self::Access | Self::Choice(_) => " choice",
             Self::Switch => "",
         }
     }
@@ -49,6 +56,8 @@ pub(crate) struct Spec {
     pub arguments: &'static [Positional],
     pub flags: &'static [Flag],
     pub commands: &'static [Spec],
+    /// Flags that must be given.
+    pub required: &'static [&'static str],
 }
 
 /// What a line that runs a command said.
@@ -106,6 +115,14 @@ const GLOBAL_FLAGS: &[(&str, &str)] = &[
         "--log-level <all|trace|debug|info|warn|warning|error|fatal|none>",
         "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)",
     ),
+];
+
+const ACCESS: &[&str] = &[
+    "read-only",
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access",
 ];
 
 const LEVELS: &[&str] = &[
@@ -222,7 +239,7 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
 }
 
 /// The flags that may be given more than once. Upstream takes each other once.
-const REPEATED: &[&str] = &["scope", "option", "track"];
+const REPEATED: &[&str] = &["scope", "option", "track", "url"];
 
 /// Effect's words for booleans.
 fn boolean(value: &str) -> Option<&'static str> {
@@ -242,6 +259,10 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Access => match ACCESS.contains(&value.as_str()) {
+            true => Ok(value),
+            false => wrong(&format!("Expected: \"{}\"", ACCESS.join("\" | \""))),
+        },
         Kind::Day => {
             let shaped = value.len() == 10
                 && value.bytes().enumerate().all(|(at, byte)| match at {
@@ -277,6 +298,18 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
             ),
             Err(_) => wrong("Expected a string representing a finite number"),
         },
+        Kind::Page => match value.trim().parse::<i64>() {
+            Ok(1..=500) => Ok(value),
+            Ok(_) => {
+                wrong("Expected: Schema validation failed: Expected a value between 1 and 500")
+            }
+            Err(_) => wrong("Expected a string representing a finite number"),
+        },
+        Kind::Choice(words) if words.contains(&value.as_str()) => Ok(value),
+        Kind::Choice(words) => {
+            let words: Vec<_> = words.iter().map(|word| format!("\"{word}\"")).collect();
+            wrong(&format!("Expected: {}", words.join(" | ")))
+        }
         Kind::Switch => match boolean(&value) {
             Some(known) => Ok(known.to_owned()),
             None => wrong(
@@ -411,10 +444,16 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
     {
         errors.push(format!("Missing required argument: {}", missing.name));
     }
+    if errors.is_empty()
+        && let Some(missing) = spec.required.iter().find(|name| line.get(name).is_none())
+    {
+        errors.push(format!("Missing required flag: --{missing}"));
+    }
     if let Some(error) = errors.into_iter().next() {
         return Read::Wrong { help: text, error };
     }
-    if !spec.commands.is_empty() {
+    // A group only has subcommands; one with required flags also runs itself.
+    if !spec.commands.is_empty() && spec.required.is_empty() {
         return Read::Help(text);
     }
     line.path = path.iter().skip(1).map(|spec| spec.name).collect();
@@ -446,6 +485,7 @@ mod tests {
             },
         ],
         commands: &[],
+        required: &[],
     };
     const ROOT: Spec = Spec {
         name: "",
@@ -453,6 +493,7 @@ mod tests {
         arguments: &[],
         flags: &[],
         commands: &[LEAF],
+        required: &[],
     };
 
     fn line(words: &str) -> Read {

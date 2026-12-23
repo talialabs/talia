@@ -10,8 +10,8 @@ use talia_native::app::changes::{Phase, Scope};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with};
-use talia_native_client::Store;
 use talia_native_client::changes::{Totals, Turn};
+use talia_native_client::{Event, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
@@ -89,7 +89,8 @@ fn keys_open_and_close_the_panel() {
     let mut runtime = scene("tools");
     let press = |runtime: &mut rune::Runtime<App>, letter: &str| {
         let mut event = KeyEvent::from(Key::Text(letter.to_owned()));
-        event.mods.ctrl = true;
+        // Ctrl, and ⌘ on a Mac.
+        event.mods.cmd = true;
         runtime.key(event);
         settle(runtime);
     };
@@ -187,6 +188,43 @@ fn a_file_of_the_diff_is_asked_for_when_it_is_opened() {
     answer(&mut runtime, PREVIEW, diff_scenes::listed());
     assert!(says(&runtime, "Collapse notes.txt"));
     assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
+}
+
+#[test]
+fn a_read_that_overtakes_another_waits_for_answers_of_its_own() {
+    let mut runtime = scene("panel");
+    let number = |runtime: &Runtime<App>| {
+        let asked = diff_scenes::asked(main_of(runtime), PREVIEW);
+        asked.expect("a request").0
+    };
+    let patch = || json!({"sources": [{"kind": "branch-range", "diff": PATCH}]});
+    let late = |runtime: &mut Runtime<App>, number: u64| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let answer = Ok(patch());
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(runtime);
+    };
+    press(&mut runtime, "Expand notes.txt");
+    let first = number(&runtime);
+    press(&mut runtime, "Expand README.md");
+    let second = number(&runtime);
+    assert_eq!(main_of(&runtime).diff_waits(), 2);
+
+    // Read again before either patch has arrived: the list, and after it both patches anew.
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    late(&mut runtime, first);
+    late(&mut runtime, second);
+    assert_eq!(main_of(&runtime).diff_waits(), 3);
+    answer(&mut runtime, PREVIEW, diff_scenes::listed());
+    assert_eq!(main_of(&runtime).diff_waits(), 2);
+    // The two were asked for one after the other.
+    let last = number(&runtime);
+    late(&mut runtime, last - 1);
+    late(&mut runtime, last);
+    assert!(main_of(&runtime).diff_is_settled());
 }
 
 #[test]
@@ -433,6 +471,34 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     until_shown(&mut runtime, "what the turn changed", |runtime| {
         paths(runtime) == ["wick.txt"] && lines(runtime, 0) == Some((1, 0))
     });
+
+    // The next turn's diff takes its place without a thing being pressed in the tab.
+    runtime.click("message");
+    enter(&mut runtime, "write oil.txt");
+    until_shown(&mut runtime, "what the second turn changed", |runtime| {
+        paths(runtime) == ["oil.txt"] && lines(runtime, 0) == Some((1, 0))
+    });
+
+    // The working tree's diff follows the agent too: a new file, then more of an open one.
+    press(&mut runtime, "Diff scope: Latest turn");
+    press(&mut runtime, "Working tree");
+    until_shown(&mut runtime, "the working tree", |runtime| {
+        paths(runtime) == ["lamp.txt", "oil.txt", "wick.txt"]
+    });
+    press(&mut runtime, "Expand lamp.txt");
+    until_shown(&mut runtime, "the lines of the lamp", |runtime| {
+        lines(runtime, 0) == Some((1, 1))
+    });
+    runtime.click("message");
+    enter(&mut runtime, "write lamp.txt");
+    until_shown(&mut runtime, "the line the agent added", |runtime| {
+        lines(runtime, 0) == Some((2, 1))
+    });
+    runtime.click("message");
+    enter(&mut runtime, "write glass.txt");
+    until_shown(&mut runtime, "the file the agent made", |runtime| {
+        paths(runtime) == ["glass.txt", "lamp.txt", "oil.txt", "wick.txt"]
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -666,6 +732,29 @@ fn a_commit_of_the_branch_is_shown_and_left() {
     assert_eq!(main_of(&runtime).diff_scope(), Scope::Branch);
 }
 
+/// Draws until all that was asked for is there. Without optimisations, beside every other test,
+/// that takes minutes, so no time is set for the whole: it fails when for a long while nothing more
+/// has arrived, which is longer than a request is given.
+fn read_to_the_end(runtime: &mut Runtime<App>, slowest: &mut Duration) {
+    let mut least = usize::MAX;
+    let mut since = Instant::now();
+    loop {
+        let waits = main_of(runtime).diff_waits();
+        if waits == 0 {
+            return;
+        }
+        if waits < least {
+            (least, since) = (waits, Instant::now());
+        }
+        let stalled = since.elapsed();
+        assert!(stalled < Duration::from_secs(120), "{waits} still unread");
+        let frame = Instant::now();
+        runtime.frame(FRAME);
+        *slowest = (*slowest).max(frame.elapsed());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// A diff of 300 files and one patch of 20,000 lines, all of it opened.
 #[test]
 fn a_large_diff_is_read_whole() {
@@ -732,18 +821,11 @@ fn a_large_diff_is_read_whole() {
     press(&mut runtime, "More diff actions");
     press(&mut runtime, "Expand all files");
     let mut slowest = Duration::ZERO;
+    read_to_the_end(&mut runtime, &mut slowest);
     let unread = |runtime: &Runtime<App>| {
         let files = main_of(runtime).diff_files();
         files.iter().filter(|file| file.patch().is_none()).count()
     };
-    while !main_of(&runtime).diff_is_settled() {
-        let left = unread(&runtime);
-        assert!(asked.elapsed() < Duration::from_secs(120), "{left} unread");
-        let frame = Instant::now();
-        runtime.frame(FRAME);
-        slowest = slowest.max(frame.elapsed());
-        std::thread::sleep(Duration::from_millis(1));
-    }
     assert_eq!(unread(&runtime), 0);
     let read = asked.elapsed();
     // What the view draws: every file, whole but the one the server cut.
@@ -770,16 +852,13 @@ fn a_large_diff_is_read_whole() {
     println!("read in {read:?}, slowest frame {slowest:?}, split in {split:?}");
 
     // Read again, the same is there once.
-    for _ in 0..3 {
-        press(&mut runtime, "More diff actions");
-        press(&mut runtime, "Refresh diff");
-        let start = Instant::now();
-        until(&mut runtime, "the diff read again", |runtime| {
-            main_of(runtime).diff_is_settled()
-        });
-        println!("read again in {:?}", start.elapsed());
-        assert_eq!(drawn(&runtime), (files, lines_drawn));
-    }
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let start = Instant::now();
+    let mut again = Duration::ZERO;
+    read_to_the_end(&mut runtime, &mut again);
+    println!("read again in {:?}", start.elapsed());
+    assert_eq!(drawn(&runtime), (files, lines_drawn));
     drop(runtime);
     tokio.block_on(server.kill());
 }

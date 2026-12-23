@@ -628,6 +628,10 @@ impl Services {
             }
         }
         let chosen: Vec<String> = plan.repositories.iter().map(|it| it.path.clone()).collect();
+        let own = project.map(|it| (it.clone(), folder.project_path.clone()));
+        let tracked = plan.tracked.iter();
+        let tracked = tracked.map(|it| (it.clone(), folder.mapped(it)));
+        let places: Vec<_> = tracked.chain(own).collect();
         let run = LayoutRun {
             operation: Operation::Create,
             command,
@@ -635,6 +639,7 @@ impl Services {
             branch,
             base_branch: creation.base_branch.as_deref(),
             repositories: &chosen,
+            checkouts: &places,
             cancel: &creation.cancel,
         };
         taken.laid_out = true;

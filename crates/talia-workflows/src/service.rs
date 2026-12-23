@@ -11,19 +11,26 @@ use talia_contracts_rpc::{
     WorkflowDefinitionChangeResult, WorkflowDefinitionFiles, WorkflowDefinitionProblem,
     WorkflowRunDetail, WorkflowRunsAbout,
 };
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::LinkedEnvironments;
+use talia_kernel::{
+    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
+    SettingsReader, WorktreeRestore,
+};
 use talia_prims::Zone;
+use talia_shell::ProjectShells;
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use crate::definitions::{Definitions, Registered};
-use crate::engine::Engine;
+use crate::engine::{Engine, Outside};
 use crate::error::{Error, OFF};
 use crate::exec::{Exec, Folder};
 use crate::hooks::{self, Refused};
 use crate::host::Host;
+use crate::opened::Forge;
 use crate::signals::Sender;
+use crate::turns::Agents;
 use crate::{runs, store, view, watcher};
 
 #[derive(Clone)]
@@ -34,6 +41,15 @@ pub(crate) struct Ports {
     pub(crate) settings: Want<dyn SettingsReader>,
     /// Names the client that answered a question.
     pub(crate) clients: Want<dyn LinkSessions>,
+    pub(crate) launches: Want<dyn ServerLaunches>,
+    pub(crate) dispatcher: Want<dyn Dispatcher>,
+    pub(crate) reads: Want<dyn Reads>,
+    pub(crate) providers: Want<dyn ProviderSnapshots>,
+    pub(crate) projects: Want<dyn ProjectShells>,
+    pub(crate) worktrees: Want<dyn WorktreeRestore>,
+    pub(crate) linked: Want<dyn LinkedEnvironments>,
+    pub(crate) issues: Want<dyn IssueActions>,
+    pub(crate) pull_requests: Want<dyn PullRequestActions>,
 }
 
 /// What runs while the switch is on.
@@ -42,6 +58,7 @@ pub(crate) struct Live {
     pub(crate) engine: Arc<Engine>,
     watching: JoinHandle<()>,
     going: JoinHandle<()>,
+    stopping: JoinHandle<()>,
 }
 
 #[derive(Clone)]
@@ -83,6 +100,37 @@ impl Service {
             .is_some_and(|settings| settings.current().workflows_enabled)
     }
 
+    /// Where opened issues and pull requests are looked for, when the server
+    /// has all of it.
+    fn forge(&self) -> Option<Forge> {
+        let ports = &self.ports;
+        Some(Forge {
+            issues: ports.issues.get()?.clone(),
+            pull_requests: ports.pull_requests.get()?.clone(),
+            projects: ports.projects.get()?.clone(),
+        })
+    }
+
+    /// What agent steps act through, when the server has all of it.
+    fn agents(&self) -> Option<Agents> {
+        let ports = &self.ports;
+        let env = ports.env.get();
+        let state = &ports.options.get().state_dir;
+        let environment = talia_auth::environment_id(state, env.uuids.as_ref())
+            .inspect_err(|error| tracing::warn!(%error, "workflows start no agents"))
+            .ok()?;
+        Some(Agents {
+            launches: ports.launches.get()?.clone(),
+            dispatcher: ports.dispatcher.get()?.clone(),
+            reads: ports.reads.get()?.clone(),
+            providers: ports.providers.get().cloned(),
+            projects: ports.projects.get()?.clone(),
+            worktrees: ports.worktrees.get().cloned(),
+            linked: ports.linked.get().cloned(),
+            environment,
+        })
+    }
+
     fn folder(&self) -> Folder {
         let options = self.ports.options.get();
         let target = std::env::var_os(OVERRIDE)
@@ -120,17 +168,23 @@ impl Service {
                     host.clone(),
                     definitions.clone(),
                     self.changes.clone(),
-                    self.ports.settings.get().cloned(),
                     Zone::system(),
+                    Outside {
+                        settings: self.ports.settings.get().cloned(),
+                        agents: self.agents(),
+                        forge: self.forge(),
+                    },
                 );
                 definitions.reload().await;
                 let watching = tokio::spawn(watcher::watch(definitions.clone(), env.clone()));
-                let going = tokio::spawn(keep_going(engine.clone(), env));
+                let going = tokio::spawn(keep_going(engine.clone(), env.clone()));
+                let stopping = tokio::spawn(keep_stopping(engine.clone(), env));
                 self.switch.send_replace(Switch::On(Arc::new(Live {
                     definitions,
                     engine,
                     watching,
                     going,
+                    stopping,
                 })));
                 tracing::info!("workflows are on");
             }
@@ -332,6 +386,14 @@ impl Service {
         }
     }
 
+    /// Whether [`deliver`](Self::deliver) would take this token.
+    pub(crate) async fn opens(&self, hook_id: &str, token: &str) -> Result<bool, Refused> {
+        match self.live().await {
+            Some(live) => Ok(hooks::opened(&live.engine, hook_id, token).await?.is_some()),
+            None => Ok(false),
+        }
+    }
+
     pub(crate) async fn read_definitions(&self) -> WorkflowDefinitionFiles {
         match self.live().await {
             Some(live) => live.definitions.read().await,
@@ -395,9 +457,24 @@ async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
     }
 }
 
+/// How often the agents of cancelled runs that did not stop are asked again.
+const STOP_AGAIN_EVERY: Duration = Duration::from_secs(30);
+
+/// A loop of its own: a machine that does not answer holds up nothing else.
+/// It takes no definitions, only what the store holds.
+async fn keep_stopping(engine: Arc<Engine>, env: Arc<Env>) {
+    loop {
+        if let Err(error) = engine.recover_cancels().await {
+            tracing::warn!(%error, "the agents of cancelled workflow runs could not be stopped");
+        }
+        env.clock.sleep(STOP_AGAIN_EVERY).await;
+    }
+}
+
 async fn stop_live(live: &Live) {
     live.watching.abort();
     live.going.abort();
+    live.stopping.abort();
     live.engine.stop().await;
 }
 

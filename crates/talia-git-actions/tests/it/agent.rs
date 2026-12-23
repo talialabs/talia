@@ -6,7 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context as _, Result, ensure};
 use talia_app::{Feature, Registry, Want};
-use talia_kernel::{AgentPullRequest, AgentPullRequests, OpenedForAgent, PushHooks};
+use talia_kernel::{
+    AgentPullRequest, AgentPullRequestError, AgentPullRequests, OpenedForAgent, PushHooks,
+    UnapprovedPushHooks,
+};
 
 use crate::actions::{Heard, Host};
 use crate::fixture::Server;
@@ -77,7 +80,29 @@ impl Stack {
     }
 
     async fn open(&self, asked: AgentPullRequest) -> Result<OpenedForAgent, String> {
-        self.opener.open_for_agent(asked).await
+        let opened = self.opener.open_for_agent(asked).await;
+        opened.map_err(|refused| match refused {
+            AgentPullRequestError::Failed(message) => message,
+            AgentPullRequestError::Unapproved(hooks) => format!("unapproved: {hooks:?}"),
+        })
+    }
+
+    /// The hooks a push of `topic` is refused for, with `digest` approved.
+    async fn unapproved(&self, digest: Option<&str>) -> Result<UnapprovedPushHooks> {
+        let mut asked = self.asked(Some("topic"));
+        asked.hooks = PushHooks::Approved(digest.map(str::to_owned));
+        match self.opener.open_for_agent(asked).await {
+            Err(AgentPullRequestError::Unapproved(hooks)) => Ok(*hooks),
+            other => anyhow::bail!("not asked about: {other:?}"),
+        }
+    }
+
+    /// Writes an executable hook of `one`, which its worktree shares.
+    fn hook(&self, path: &str, script: &str) -> Result<()> {
+        let file = format!("{}/one/.git/{path}", self.server.root);
+        std::fs::write(&file, script)?;
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+        Ok(())
     }
 
     /// The commit a branch of the remote is at; empty when there is none.
@@ -218,11 +243,13 @@ chmod +x one/.git/hooks/pre-push"#,
     ensure!(stack.pushed("topic")?.is_empty());
     stack.server.sh("rm hook-ran")?;
 
-    // A client that can be asked is not pushed past them.
-    let mut limited = stack.asked(Some("topic"));
-    limited.hooks = PushHooks::NeedApproval;
-    let refused = stack.open(limited).await.err().context("it was pushed")?;
-    ensure!(refused.contains("Nothing was pushed"), "{refused}");
+    // A client that can be asked is told what it has to approve.
+    let asked = stack.unapproved(None).await?;
+    let file = format!("{}/one/.git/hooks/pre-push", stack.server.root);
+    ensure!(
+        asked.branch == "topic" && asked.files == [file] && asked.commands.is_empty(),
+        "{asked:?}"
+    );
     ensure!(stack.pushed("topic")?.is_empty());
     stack.server.sh("test ! -e hook-ran")?;
 
@@ -230,10 +257,12 @@ chmod +x one/.git/hooks/pre-push"#,
     stack.server.sh("rm one/.git/hooks/pre-push
 git -C one config hook.check.command true
 git -C one config hook.check.event pre-push")?;
-    let mut limited = stack.asked(Some("topic"));
-    limited.hooks = PushHooks::NeedApproval;
-    let refused = stack.open(limited).await.err().context("it was pushed")?;
-    ensure!(refused.contains("Nothing was pushed"), "{refused}");
+    let asked = stack.unapproved(None).await?;
+    let check = ("check".to_owned(), "true".to_owned());
+    ensure!(
+        asked.files.is_empty() && asked.commands == [check],
+        "{asked:?}"
+    );
     ensure!(stack.pushed("topic")?.is_empty());
     // One that a push does not run asks for nothing.
     stack.server.sh(
@@ -248,5 +277,55 @@ chmod +x one/.git/hooks/pre-push"#,
     ensure!(opened.created && opened.hooks_skipped, "{opened:?}");
     ensure!(!stack.pushed("topic")?.is_empty());
     stack.server.sh("test ! -e hook-ran")?;
+    Ok(())
+}
+
+/// What a person approves is the contents of the named files: an edit in any
+/// of them is asked about again, and nothing runs until then.
+#[tokio::test]
+async fn an_approval_runs_the_hooks_it_was_given_for_and_no_others() -> Result<()> {
+    let stack = Stack::new().await?;
+    let ran = format!("{}/hook-ran", stack.server.root);
+    // As husky installs itself: a shim that hands on to a runner, which starts
+    // the script of its name one folder up.
+    stack.server.sh(
+        "mkdir -p one/.git/hooks/_ && git -C one config core.hooksPath \
+        \"$PWD/one/.git/hooks/_\"",
+    )?;
+    stack.hook(
+        "hooks/_/pre-push",
+        "#!/usr/bin/env sh\n. \"$(dirname \"$0\")/h\"\n",
+    )?;
+    stack.hook(
+        "hooks/_/h",
+        "n=$(basename \"$0\")\nexec sh \"$(dirname \"$(dirname \"$0\")\")/$n\"\n",
+    )?;
+    stack.hook("hooks/pre-push", &format!("echo first >> '{ran}'\n"))?;
+
+    let first = stack.unapproved(None).await?;
+    let folder = format!("{}/one/.git/hooks", stack.server.root);
+    let files = [
+        format!("{folder}/_/pre-push"),
+        format!("{folder}/_/h"),
+        format!("{folder}/pre-push"),
+    ];
+    ensure!(first.files == files, "{first:?}");
+
+    // The script behind the shim changed: what was approved is not there.
+    stack.hook("hooks/pre-push", &format!("echo second >> '{ran}'\n"))?;
+    let second = stack.unapproved(Some(&first.digest)).await?;
+    ensure!(second.digest != first.digest, "{second:?}");
+    ensure!(stack.pushed("topic")?.is_empty());
+    stack.server.sh("test ! -e hook-ran")?;
+
+    let mut asked = stack.asked(Some("topic"));
+    asked.hooks = PushHooks::Approved(Some(second.digest.clone()));
+    let opened = stack.open(asked).await.map_err(anyhow::Error::msg)?;
+    ensure!(opened.created && !opened.hooks_skipped, "{opened:?}");
+    ensure!(!stack.pushed("topic")?.is_empty());
+    ensure!(std::fs::read_to_string(&ran)? == "second\n");
+    // The launchers it ran through are gone.
+    let launchers = stack.server.sh("find . -path '*push-hooks/*'")?;
+    ensure!(launchers.is_empty(), "{launchers}");
     Ok(())
 }

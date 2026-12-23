@@ -1,0 +1,223 @@
+//! A file in the panel: pictures and rendered Markdown.
+
+use rune::{Env, Runtime};
+use talia_native::app::file_tools::Picture;
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
+use talia_native::{SIZE, host_with};
+use talia_native_client::Store;
+use talia_native_client::file_tools::Views;
+use talia_native_testing::{Home, Server};
+
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
+
+fn main_of(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
+
+fn says(runtime: &Runtime<App>, label: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|one| {
+        one.label.as_deref() == Some(label) || one.accessible_name.as_deref() == Some(label)
+    })
+}
+
+fn zoom(runtime: &Runtime<App>, path: &str) -> Option<f32> {
+    match main_of(runtime).file_picture(path) {
+        Some(Picture::Ready(shown)) => Some(shown.scale()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_picture_is_fitted_and_zoomed() {
+    let path = "shots/lantern.png";
+    let mut runtime = scene("file-picture");
+    assert!(says(&runtime, "640 \u{d7} 400"));
+    // The panel is narrower than the picture, so it is fitted.
+    let fitted = zoom(&runtime, path).expect("a picture");
+    assert!(fitted < 1.0, "{fitted}");
+    runtime.click("zoom-in");
+    settle(&mut runtime);
+    let larger = zoom(&runtime, path).expect("a picture");
+    assert!((larger - fitted * 1.25).abs() < 0.001, "{fitted} {larger}");
+    runtime.click("zoom-actual");
+    settle(&mut runtime);
+    assert_eq!(zoom(&runtime, path), Some(1.0));
+    assert!(says(&runtime, "100%"));
+    runtime.click("zoom-fit");
+    settle(&mut runtime);
+    assert_eq!(zoom(&runtime, path), Some(fitted));
+}
+
+#[test]
+fn a_drawing_is_shown_at_its_own_size_and_a_broken_file_says_so() {
+    let mut runtime = scene("tools");
+    let drawing = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#0a0"/></svg>"##;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("art/mark.svg".to_owned()));
+        main.keep_file_picture_of("art/mark.svg", drawing);
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "100 \u{d7} 50"));
+    // Smaller than the panel: not enlarged.
+    assert_eq!(zoom(&runtime, "art/mark.svg"), Some(1.0));
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("art/broken.png".to_owned()));
+        main.keep_file_picture_of("art/broken.png", b"not a picture");
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Unable to load image."));
+}
+
+#[test]
+fn markdown_is_shown_as_source_or_as_a_page() {
+    let path = "docs/lamp.md";
+    let mut runtime = scene("file-markdown");
+    assert!(main_of(&runtime).renders_markdown(path));
+    assert!(runtime.find("rendered").is_some());
+    assert!(runtime.find("lines").is_none());
+    runtime.click("view-source");
+    settle(&mut runtime);
+    assert!(runtime.find("lines").is_some());
+    assert!(!main_of(&runtime).renders_markdown(path));
+    runtime.click("view-rendered");
+    settle(&mut runtime);
+    assert!(runtime.find("rendered").is_some());
+    // A link to a line shows the source until the page is asked for again.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.open_link("docs/lamp.md:3"));
+    });
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).renders_markdown(path));
+}
+
+#[test]
+fn a_page_starts_from_its_own_folder_and_hides_its_front_matter() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(folder.join("docs/art")).expect("the project's folders");
+    std::fs::write(
+        folder.join("docs/art/mark.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#0a0"/></svg>"##,
+    )
+    .expect("a drawing");
+    std::fs::write(
+        folder.join("docs/lamp.md"),
+        "---\ntitle: hidden\n---\n\n![The mark](art/mark.svg)\n\n[the other](other.md)\n",
+    )
+    .expect("a page");
+    std::fs::write(folder.join("docs/other.md"), "# Other\n").expect("a second page");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    store
+        .keep_file_views(Views { markdown: true })
+        .expect("the choice");
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("docs/lamp.md".to_owned()));
+    });
+    let words = "![The mark](art/mark.svg)";
+    until(&mut runtime, "the picture of the page", |runtime| {
+        let pictures = main_of(runtime).page_pictures("docs/lamp.md", words);
+        pictures
+            .get("art/mark.svg")
+            .is_some_and(rune::Image::is_ready)
+    });
+    assert!(runtime.find("rendered").is_some());
+    assert!(says(&runtime, "The mark"));
+    let elements = runtime.elements();
+    let front_matter = { elements.iter() }.any(|one| {
+        one.text
+            .as_deref()
+            .is_some_and(|text| text.contains("hidden"))
+    });
+    assert!(!front_matter);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.open_file_link("other.md", "docs/lamp.md"));
+    });
+    until(&mut runtime, "the linked page", |runtime| {
+        matches!(main_of(runtime).surface(), Some(Surface::File(path)) if path == "docs/other.md")
+            && says(runtime, "Other")
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_picture_and_a_page_come_from_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    std::fs::write(
+        folder.join("mark.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#0a0"/></svg>"##,
+    )
+    .expect("a drawing");
+    std::fs::write(folder.join("notes.md"), "# Notes\n").expect("a page");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("mark.svg".to_owned()));
+    });
+    until(&mut runtime, "the picture", |runtime| {
+        runtime.find("picture").is_some()
+    });
+    assert!(says(&runtime, "100 \u{d7} 50"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("notes.md".to_owned()));
+    });
+    until(&mut runtime, "the switch", |runtime| {
+        runtime.find("view-rendered").is_some() && runtime.find("lines").is_some()
+    });
+    runtime.click("view-rendered");
+    until(&mut runtime, "the page", |runtime| {
+        runtime.find("rendered").is_some()
+    });
+    // The choice holds for the next start.
+    assert!(store.file_views().markdown);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

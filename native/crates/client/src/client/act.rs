@@ -30,11 +30,21 @@ impl Worker {
 
     pub(super) async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
         match action {
+            Action::Close => {
+                self.give_up();
+                Err(Ended::Closed)
+            }
+            Action::Keep(done) => {
+                self.keep_now(done);
+                Ok(())
+            }
             Action::Open(thread) => {
                 for request in self.open(thread) {
                     link.interrupt(request).await?;
                 }
+                // Asked for first: reading the copy must not hold the answer back.
                 self.subscribe_thread(link).await?;
+                self.show_kept_thread().await;
                 self.subscribe_vcs(link).await
             }
             Action::Send { thread, message } => {
@@ -155,6 +165,15 @@ impl Worker {
                 self.get(number, source, decode);
                 Ok(())
             }
+            Action::Save {
+                number,
+                folder,
+                name,
+                bytes,
+            } => {
+                self.save(number, folder, name, bytes);
+                Ok(())
+            }
             Action::Upload {
                 number,
                 path,
@@ -162,6 +181,13 @@ impl Worker {
                 bytes,
             } => {
                 self.put(number, path, mime, bytes);
+                Ok(())
+            }
+            action @ (Action::Watch { .. }
+            | Action::Tell { .. }
+            | Action::Unwatch { .. }
+            | Action::Screen { .. }) => {
+                self.watching(action);
                 Ok(())
             }
             Action::Call { number, call } => {
@@ -183,6 +209,17 @@ impl Worker {
                 Some(request) => link.interrupt(request).await,
                 None => Ok(()),
             },
+        }
+    }
+
+    /// Messages and answers that the server did not confirm, back to whoever wrote them.
+    pub(super) fn give_up(&mut self) {
+        const WHY: &str =
+            "The server had not confirmed it. Look at the thread before you send it again.";
+        for command in std::mem::take(&mut self.commands) {
+            if matches!(command.origin, Origin::Message(_) | Origin::Request { .. }) {
+                self.unsent(command.origin, not_reached(WHY));
+            }
         }
     }
 
@@ -248,6 +285,9 @@ impl Worker {
             return Vec::new();
         }
         let ends = self.details.clear();
+        if let Some(kept) = &mut self.kept {
+            kept.opened(thread.as_deref());
+        }
         self.thread = thread.map(ThreadFold::new);
         self.publish_thread();
         self.publish_details();

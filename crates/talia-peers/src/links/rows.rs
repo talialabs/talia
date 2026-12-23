@@ -89,12 +89,30 @@ pub(crate) fn upsert(conn: &Connection, stored: &Stored) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn delete(conn: &Connection, environment: &str) -> Result<()> {
-    conn.run(
-        "DELETE FROM peer_environment_links WHERE environment_id = ?1",
+/// What is needed to end a link that was removed.
+pub(crate) struct Removed {
+    pub secret: String,
+    pub urls: Vec<String>,
+}
+
+impl FromRow for Removed {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        let urls: String = row.get(1)?;
+        Ok(Self {
+            secret: row.get(0)?,
+            urls: serde_json::from_str(&urls).unwrap_or_default(),
+        })
+    }
+}
+
+/// Removes a link without reading the rest of its row, so that one this build
+/// cannot read can still be forgotten.
+pub(crate) fn remove(conn: &Connection, environment: &str) -> Result<Option<Removed>> {
+    conn.first(
+        "DELETE FROM peer_environment_links WHERE environment_id = ?1 \
+         RETURNING secret_name, urls_json",
         [environment],
-    )?;
-    Ok(())
+    )
 }
 
 pub(crate) fn set_label(conn: &Connection, environment: &str, label: &str) -> Result<()> {

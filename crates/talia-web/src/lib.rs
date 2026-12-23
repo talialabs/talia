@@ -18,6 +18,7 @@ mod input;
 mod intake;
 mod mcp_app;
 mod mime;
+mod packed;
 mod pending;
 mod persist;
 mod reply;
@@ -57,12 +58,13 @@ use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
 pub use assets::content_disposition;
-pub use environment::{HostFacts, SERVER_VERSION};
+pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
 
 use crate::environment::Descriptor;
-use crate::reply::{Kept, Reply};
+use crate::packed::Packer;
+use crate::reply::Reply;
 use crate::signer::Signer;
 
 /// The largest window of unacknowledged stream chunks the socket honours.
@@ -137,7 +139,7 @@ struct Web {
     signer: Signer,
     descriptor: Arc<Descriptor>,
     immutable: OnceCell<HashSet<String>>,
-    kept: Kept,
+    packer: Packer,
     last_sweep: Mutex<Option<i64>>,
     favicons: Want<dyn ProjectFavicons>,
     files: Want<dyn FileAssets>,
@@ -217,8 +219,24 @@ impl Web {
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
             return traces::receive(self.auth.get(), &parts, body).await;
         }
-        let reply = self.route(&parts, body).await;
-        reply.send(&parts.method, &parts.headers, &self.kept).await
+        let mut reply = self.route(&parts, body).await;
+        if let reply::Body::Bytes(bytes) = &mut reply.body {
+            match self.packer.hold(std::mem::take(bytes)) {
+                Some(held) => *bytes = held,
+                None => reply = Reply::empty(StatusCode::SERVICE_UNAVAILABLE),
+            }
+        }
+        let response = reply
+            .send(&parts.method, &parts.headers, &self.packer)
+            .await;
+        // A video that is paused is not read on. The address says nothing about
+        // who has it, and what is held in memory for the answer does not wait.
+        let streamed = response.body().size_hint().exact().is_none();
+        if streamed && response.status().is_success() && parts.uri.path().starts_with(assets::ROUTE)
+        {
+            BodyDeadline::allow_pauses_for(&parts.extensions);
+        }
+        response
     }
 
     async fn route(&self, parts: &axum::http::request::Parts, body: Body) -> Reply {
@@ -233,6 +251,11 @@ impl Web {
         let pathname = url.path();
         let raw = parts.uri.path();
         let read = parts.method == Method::GET || parts.method == Method::HEAD;
+        // Before any file is read: the server would only throw the answer away.
+        let asked = parts.extensions.get::<BodyDeadline>();
+        if read && asked.is_some_and(|asked| asked.crowded() && !asked.vouched()) {
+            return Reply::empty(StatusCode::SERVICE_UNAVAILABLE);
+        }
         if read && raw == "/.well-known/t3/environment" {
             return self.describe().await;
         }
@@ -246,7 +269,7 @@ impl Web {
             let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
             let incoming = upload::Incoming {
                 route: route_of(&parts.headers, peer.map(|connected| connected.0.ip())),
-                deadline: parts.extensions.get::<BodyDeadline>(),
+                deadline: asked,
             };
             return upload::receive(self, token, &parts.headers, incoming, body).await;
         }
@@ -341,7 +364,7 @@ impl Feature for WebFeature {
             env,
             descriptor,
             immutable: OnceCell::new(),
-            kept: Kept::default(),
+            packer: Packer::default(),
             last_sweep: Mutex::new(None),
             favicons: app.wants::<dyn ProjectFavicons>(),
             files: app.wants::<dyn FileAssets>(),
