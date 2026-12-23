@@ -1,0 +1,242 @@
+[
+  {
+    "text": "",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Here it is.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Here it is.\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Here it is.\n",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Here it is.\n\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Already ![one](/home/me/.codex/generated_images/a.png) shown.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Already ![one](/home/me/.codex/generated_images/a.png) shown."
+  },
+  {
+    "text": "Already ![one](</home/me/.codex/generated_images/a.png>) shown.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Already ![one](</home/me/.codex/generated_images/a.png>) shown."
+  },
+  {
+    "text": "Already ![one](file:///home/me/.codex/generated_images/a.png) shown.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Already ![one](file:///home/me/.codex/generated_images/a.png) shown."
+  },
+  {
+    "text": "Already ![one](/home/me/.codex/generated_images/a.png?v=2#top) shown.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Already ![one](/home/me/.codex/generated_images/a.png?v=2#top) shown."
+  },
+  {
+    "text": "![one][ref]\n\n[ref]: /home/me/.codex/generated_images/a.png",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "![one][ref]\n\n[ref]: /home/me/.codex/generated_images/a.png"
+  },
+  {
+    "text": "A link [one](/home/me/.codex/generated_images/a.png) shows nothing.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "A link [one](/home/me/.codex/generated_images/a.png) shows nothing.\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "`![one](/home/me/.codex/generated_images/a.png)` in code shows nothing.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "`![one](/home/me/.codex/generated_images/a.png)` in code shows nothing.\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "```\ncode",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "```\ncode\n```\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "```sh\ncode\n",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "```sh\ncode\n```\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "````\ncode\n```",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "````\ncode\n```\n````\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "```\ncode\n```",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "```\ncode\n```\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "~~~\ncode\n~~~~  ",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "~~~\ncode\n~~~~  \n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "~~~\ncode\n```",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "~~~\ncode\n```\n~~~\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "   ```\ncode\n\n",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "   ```\ncode\n\n```\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "```",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "```\n```\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "- item\n\n  ```\n  nested",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "- item\n\n  ```\n  nested\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "> ```\n> quoted",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "> ```\n> quoted\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "    ```\nindented",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "    ```\nindented\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "```\nclosed\n```\n\nThen text.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "```\nclosed\n```\n\nThen text.\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "<script>\nlet a;",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "<script>\nlet a;\n</script>\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "<PRE class=x>\ntext",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "<PRE class=x>\ntext\n</PRE>\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "<pre>\ntext</pre>",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "<pre>\ntext</pre>\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "<!-- note",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "<!-- note\n-->\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "<!-- note -->",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "<!-- note -->\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "<div>\ntext",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "<div>\ntext\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Text <!-- note",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Text <!-- note\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Done.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Done.\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Done.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png",
+      "/home/me/.codex/generated_images/a.png"
+    ],
+    "out": "Done.\n\n![](</home/me/.codex/generated_images/a.png>)"
+  },
+  {
+    "text": "Done.",
+    "saved": [
+      "/tmp/a b%20?#&<>\\c.png"
+    ],
+    "out": "Done.\n\n![](</tmp/a b%2520%3F%23%26\\<\\>%5Cc.png>)"
+  },
+  {
+    "text": "Done.",
+    "saved": [
+      "/home/me/.codex/generated_images/a.png",
+      "/tmp/b.png"
+    ],
+    "out": "Done.\n\n![](</home/me/.codex/generated_images/a.png>)\n\n![](</tmp/b.png>)"
+  },
+  {
+    "text": "Done.\n\n![](</tmp/a b%2520%3F%23%26\\<\\>%5Cc.png>)",
+    "saved": [
+      "/tmp/a b%20?#&<>\\c.png"
+    ],
+    "out": "Done.\n\n![](</tmp/a b%2520%3F%23%26\\<\\>%5Cc.png>)"
+  }
+]

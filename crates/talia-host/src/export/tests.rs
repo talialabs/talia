@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_prims::meter::{self, Meter as _};
 use talia_prims::{Clock, ManualClock};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
@@ -12,9 +13,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::environment::{self, Endpoint, Protocol, Saved, Signal, Source};
-use super::metrics::{DURATION, Metrics, REQUESTS, Usage};
+use super::sample::{self, Since};
 use super::send::{self, Exporter, With};
-use super::{otlp, proto};
+use super::{browser, otlp, proto};
 
 fn read(file: &str) -> Value {
     serde_json::from_str(file).unwrap()
@@ -86,6 +87,61 @@ fn every_environment_exports_where_upstream_does() {
 }
 
 #[test]
+fn a_setting_upstream_cannot_read_is_refused_and_the_others_read_alike() {
+    let (made, expected) = made();
+    let cases = made["settings"].as_array().unwrap();
+    for (case, wanted) in cases.iter().zip(expected["settings"].as_array().unwrap()) {
+        let [variable, value] = [&case[0], &case[1]].map(|text| text.as_str().unwrap());
+        let env = |name: &str| (name == variable).then(|| value.to_owned());
+        let checked = environment::check_export_environment(&env);
+        assert_eq!(
+            checked.is_err(),
+            wanted["refused"] == true,
+            "{variable}={value:?}: {checked:?}"
+        );
+        // What it says never holds the value of a header.
+        if let Err(why) = checked {
+            assert!(why.starts_with(variable), "{why}");
+            continue;
+        }
+        let env = |name: &str| match name {
+            "T3CODE_OTLP_TRACES_URL" => Some("http://collector.test/v1/traces".to_owned()),
+            _ => env(name),
+        };
+        let resolved = environment::resolve(&env, &Saved::default());
+        let endpoint = resolved.endpoints[Signal::Traces as usize].as_ref();
+        let endpoint = endpoint.unwrap();
+        let read = match variable {
+            "T3CODE_OTLP_PROTOCOL" => json!(match endpoint.protocol {
+                Protocol::Json => "http/json",
+                Protocol::Protobuf => "http/protobuf",
+            }),
+            "T3CODE_OTLP_HEADERS" => {
+                let headers: serde_json::Map<String, Value> = endpoint
+                    .headers
+                    .iter()
+                    .map(|(name, value)| (name.clone(), json!(value)))
+                    .collect();
+                // No variable and an empty list send the same.
+                match headers.is_empty() && !value.starts_with(' ') {
+                    true => Value::Null,
+                    false => Value::Object(headers),
+                }
+            }
+            // A time below a millisecond is one.
+            _ => json!(endpoint.interval_ms),
+        };
+        let upstream = match variable {
+            "T3CODE_OTLP_EXPORT_INTERVAL_MS" => {
+                json!(wanted["read"].as_f64().unwrap().max(1.0) as u64)
+            }
+            _ => wanted["read"].clone(),
+        };
+        assert_eq!(read, upstream, "{variable}={value:?}");
+    }
+}
+
+#[test]
 fn protobuf_is_written_as_upstream_writes_it() {
     let (made, expected) = made();
     for (name, data) in made["protobuf"].as_object().unwrap() {
@@ -96,6 +152,22 @@ fn protobuf_is_written_as_upstream_writes_it() {
                 hex
             });
         assert_eq!(hex, expected["protobuf"][name].as_str().unwrap(), "{name}");
+    }
+}
+
+#[test]
+fn the_web_apps_spans_are_recorded_as_upstream_records_them() {
+    let (made, expected) = made();
+    let cases = made["browser"].as_array().unwrap();
+    for (case, wanted) in cases.iter().zip(expected["browser"].as_array().unwrap()) {
+        let name = case["name"].as_str().unwrap();
+        let got = Value::Array(browser::records(case["batch"].clone()).collect());
+        // Numbers as JavaScript writes them: a whole duration has no fraction.
+        let got = read(&talia_json::stringify(&got));
+        // Where upstream cannot read a batch, it records nothing of it.
+        let nothing = json!([]);
+        let records = Some(&wanted["records"]).filter(|records| !records.is_null());
+        assert_eq!(&got, records.unwrap_or(&nothing), "{name}");
     }
 }
 
@@ -283,6 +355,56 @@ async fn batches_are_sent_retried_and_given_up_after_a_while() {
     assert!(requests.try_recv().is_err());
 }
 
+#[tokio::test]
+async fn the_web_apps_batches_are_passed_on_once_and_four_at_a_time() {
+    let (url, mut requests, statuses) = collector().await;
+    let endpoint = Endpoint {
+        url,
+        protocol: Protocol::Json,
+        headers: vec![("authorization".to_owned(), "Bearer t".to_owned())],
+        interval_ms: 1000,
+        source: Source::Environment,
+        variable: None,
+    };
+    let exporter = Exporter::new(
+        "traces",
+        &endpoint,
+        "1",
+        send::client().unwrap(),
+        With {
+            clock: Arc::new(ManualClock::default()),
+            wrap: Box::new(|_| Value::Null),
+            snapshot: None,
+            metrics: Arc::default(),
+        },
+    )
+    .unwrap();
+
+    // The collector has not answered one of these when the last is handed in.
+    for batch in 0..10 {
+        exporter.forward(&json!({"batch": batch}));
+    }
+    assert_eq!(exporter.forwarding(), 4);
+    let mut got = Vec::new();
+    for _ in 0..4 {
+        let request = requests.recv().await.unwrap();
+        assert!(request.head.contains("authorization: Bearer t"));
+        got.push(request.body);
+        statuses.send(500).unwrap();
+    }
+    got.sort();
+    let first: Vec<String> = (0..4).map(|n| format!(r#"{{"batch":{n}}}"#)).collect();
+    assert_eq!(got, first);
+    while exporter.forwarding() > 0 {
+        tokio::task::yield_now().await;
+    }
+    // A failure is not tried again and pauses nothing.
+    assert!(exporter.paused().is_none());
+    exporter.forward(&json!({"batch": "next"}));
+    assert_eq!(requests.recv().await.unwrap().body, r#"{"batch":"next"}"#);
+    statuses.send(200).unwrap();
+}
+
 #[test]
 fn an_address_with_a_user_name_is_not_sent_to() {
     let endpoint = Endpoint {
@@ -310,33 +432,38 @@ fn an_address_with_a_user_name_is_not_sent_to() {
 
 #[test]
 fn metrics_add_up_as_effect_reports_them() {
-    let mut metrics = Metrics::default();
-    let method = |name: &str| ("method", name.to_owned());
+    let exports = super::Metering {
+        exports: super::Exports::default(),
+        clock: Arc::new(ManualClock::default()),
+    };
+    let method = |name: &'static str| [("method", name)];
     for (name, millis) in [("a", 0.25), ("a", 3.0), ("b", 1e12)] {
-        metrics.count(REQUESTS, vec![method(name)]);
-        metrics.time(
-            DURATION,
-            vec![method(name)],
-            Duration::from_secs_f64(millis / 1000.0),
-        );
+        exports.count(&meter::RPC_REQUESTS, &method(name));
+        let took = Duration::from_secs_f64(millis / 1000.0);
+        exports.time(&meter::RPC_DURATION, &method(name), took);
     }
-    let usage = |seconds| Usage {
-        resident_bytes: Some(4096),
-        cpu: Some(Duration::from_secs(seconds)),
+    let since = Since {
+        elapsed: Duration::from_secs(10),
+        cpu: Some(Duration::from_secs(5)),
+        busy: Duration::from_secs(4),
+        workers: 2,
+        late: Duration::from_micros(12_600),
     };
-    let first = metrics.snapshot("1", "2", Duration::ZERO, usage(1));
-    // No share of the processor before there is something to compare with.
-    let names = |all: &[Value]| -> Vec<String> {
-        all.iter()
-            .map(|one| one["name"].as_str().unwrap().to_owned())
-            .collect()
-    };
+    sample::record(&exports, Some(4096), since);
+    let first = exports.exports.metrics().snapshot("1", "2");
+    let names: Vec<&str> = first
+        .iter()
+        .filter_map(|one| one["name"].as_str())
+        .collect();
     assert_eq!(
-        names(&first),
+        names,
         [
             "t3_rpc_requests_total",
             "t3_rpc_request_duration",
-            "t3_server_resident_bytes"
+            "t3_server_cpu_utilization",
+            "t3_server_event_loop_delay_max",
+            "t3_server_event_loop_utilization",
+            "t3_server_resident_bytes",
         ]
     );
     let requests = &first[0]["sum"];
@@ -354,9 +481,15 @@ fn metrics_add_up_as_effect_reports_them() {
         first[1]["histogram"]["dataPoints"][1]["bucketCounts"][34],
         1
     );
-    let second = metrics.snapshot("1", "3", Duration::from_secs(10), usage(6));
+    let value = |at: usize| first[at]["gauge"]["dataPoints"][0]["asDouble"].clone();
     assert_eq!(
-        second.last().unwrap()["gauge"]["dataPoints"][0]["asDouble"],
-        0.5
+        [value(2), value(3), value(4)],
+        [0.5, 13.0, 0.2].map(Value::from)
+    );
+    // The units upstream writes, in the metric and as a label.
+    assert_eq!(first[5]["unit"], "By");
+    assert_eq!(
+        first[5]["gauge"]["dataPoints"][0]["attributes"],
+        json!([{"key": "unit", "value": {"stringValue": "By"}}])
     );
 }

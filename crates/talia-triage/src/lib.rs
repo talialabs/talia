@@ -13,15 +13,16 @@ use std::sync::{Arc, OnceLock};
 use serde_json::{Value, json};
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, ServerOptions,
+    Want,
 };
 use talia_contracts_rpc::ServerPrepareTriageInput;
 use talia_git::Env as Variables;
-use talia_kernel::Env;
+use talia_kernel::{Env, FolderInUse, TerminalActivity};
 use talia_prims::{Clock, DateTimeUtc};
 use tokio_util::sync::CancellationToken;
 
 use crate::context::{Entry, Facts, REPOSITORY, describe_client, render};
-use crate::source::{Clones, built_commit, staging_of};
+use crate::source::{Clones, Others, built_commit, staging_of};
 
 /// The file the web app looks for to know a draft is a triage one.
 const PROMPT_FILE: &str = "triage-playbook.md";
@@ -195,6 +196,7 @@ pub struct Triage {
     options: Need<ServerOptions>,
     clones: OnceLock<Clones>,
     feature: TriageFeature,
+    others: Others,
     stop: CancellationToken,
 }
 
@@ -206,8 +208,21 @@ impl Triage {
             options,
             clones: OnceLock::new(),
             feature,
+            others: Others::default(),
             stop: CancellationToken::new(),
         }
+    }
+
+    /// Who says whether an old source clone is still wanted. Without this,
+    /// none is deleted.
+    #[must_use]
+    pub fn in_use_by(
+        mut self,
+        users: Want<dyn FolderInUse>,
+        terminals: Want<dyn TerminalActivity>,
+    ) -> Self {
+        self.others = Others { users, terminals };
+        self
     }
 
     fn clones(&self) -> &Clones {
@@ -215,7 +230,9 @@ impl Triage {
             Clones::new(
                 self.feature.repository.clone(),
                 self.feature.variables.clone(),
+                Arc::clone(&self.env.get().clock),
                 Arc::clone(&self.env.get().uuids),
+                self.others.clone(),
                 self.stop.clone(),
             )
         })
@@ -276,9 +293,11 @@ impl Feature for TriageFeature {
 
     fn register(&self, app: &mut Registry) {
         app.slot::<EnvironmentCapabilities>().announce(&["triage"]);
-        let triage = Arc::new(Triage::new(app.needs(), app.needs(), self.clone()));
+        let triage =
+            Triage::new(app.needs(), app.needs(), self.clone()).in_use_by(app.wants(), app.wants());
+        let triage = Arc::new(triage);
 
-        // Clones a server before this one left half done.
+        // Clones a server before this one left half made or half deleted.
         let options = app.needs::<ServerOptions>();
         app.on_start(Phase::Background, move |_| {
             let staging = staging_of(&source_dir(&options.get().base_dir));
