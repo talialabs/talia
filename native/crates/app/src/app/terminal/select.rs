@@ -323,6 +323,11 @@ impl Main {
     }
 
     /// Takes back records that were kept on disk.
+    /// A record kept for a link in the message.
+    pub(crate) fn kept_record(&self, id: &str) -> Option<&Value> {
+        self.terminal.records.get(id)
+    }
+
     pub(crate) fn keep_records(&mut self, records: Vec<Value>) {
         for record in records {
             if let Some(id) = record["contextId"].as_str() {

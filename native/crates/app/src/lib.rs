@@ -26,6 +26,7 @@ pub mod add_project;
 mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
+mod annotation_card;
 mod answer;
 pub mod app;
 mod appearance_scenes;
@@ -714,6 +715,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))

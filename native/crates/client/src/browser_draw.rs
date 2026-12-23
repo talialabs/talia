@@ -6,6 +6,7 @@
 
 use serde_json::{Value, json};
 
+pub mod card;
 pub mod picked;
 
 use crate::review::one_line;

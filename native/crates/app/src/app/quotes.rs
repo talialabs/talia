@@ -328,7 +328,7 @@ impl Main {
     /// A press on a quote's chip opens its comment. False for a chip of something else.
     pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return self.peek_line_comment(link, at);
+            return self.peek_line_comment(link, at) || self.peek_annotation(link, at);
         };
         self.close_comment();
         self.quotes.peek = None;

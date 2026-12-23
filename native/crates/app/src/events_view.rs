@@ -23,8 +23,8 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
-    code_blocks_view, diff_comments, file_icons, icons, links_view, media, navigate_view,
-    quotes_view,
+    annotation_card, code_blocks_view, diff_comments, file_icons, icons, links_view, media,
+    navigate_view, quotes_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -38,6 +38,8 @@ pub struct Told {
     pub opens: bool,
     /// What a message took along is shown under it.
     pub held: bool,
+    /// What the agent gets of its annotations is unfolded.
+    pub told: bool,
     /// All of a message's files are shown, not only the first of them.
     pub files: bool,
     /// Of the skills shown there: their name, what they are for, and their file.
@@ -57,6 +59,7 @@ impl Main {
         match &item.kind {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
+                told.told = self.open.contains(&annotation_card::fold_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
                 if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
                     let skill = |name: &str| self.called(name);
@@ -324,7 +327,7 @@ fn own(
             shown.seen,
         ))
         .children(bubble)
-        .children(held(shown, context))
+        .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .child(rows::sent_actions(item, &plain, shown, None))
 }
@@ -544,7 +547,7 @@ fn opened(app: &mut App, target: &str, tx: &mut Tx) {
 }
 
 /// The terminal's lines and the parts of pages a message took along, once its chip is pressed.
-fn held(shown: &Shown, context: &Value) -> Vec<El> {
+fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
     if !shown.aside.events.held {
         return Vec::new();
     }
@@ -554,9 +557,31 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
         note: String::new(),
         code: String::new(),
         skill: Some(name.clone()),
+        annotation: None,
     });
     let held = events::held(context).into_iter().chain(named).enumerate();
+    let told = annotation_card::fold_key(item);
     held.map(|(index, mut held)| {
+        if let Some(card) = &held.annotation {
+            let attachment = card.attachment.as_ref();
+            let picture = match attachment.and_then(|id| shown.pictures.get(id)) {
+                Some(Loaded::Ready(picture)) => Some(&picture.pixels),
+                _ => None,
+            };
+            let open = shown.aside.events.told;
+            return col()
+                .key(format!("held:{index}"))
+                .role("article")
+                .label(card.title.clone())
+                .w(440.0)
+                .max_w_frac(0.8)
+                .px(12.0)
+                .py(8.0)
+                .gap(4.0)
+                .radius(10.0)
+                .border(1.0, look.line)
+                .children(annotation_card::parts(look, card, picture, open, &told));
+        }
         let mut instructions = None;
         if let Some(name) = &held.skill {
             let skill = (shown.aside.events.skills.iter()).find(|one| one.0 == *name);
@@ -727,7 +752,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .gap(8.0)
         .items_end()
         .child(bubble)
-        .children(held(shown, context))
+        .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(actions)
 }
