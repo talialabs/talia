@@ -102,7 +102,9 @@ pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         node.label() == element.accessible_name.as_deref()
             && (format!("{:?}", node.toggled()) == "Some(True)"
                 // The tab that is shown already.
-                || element.role == "tab" && node.is_selected() == Some(true))
+                || element.role == "tab" && node.is_selected() == Some(true)
+                // The entry whose list is open beside the menu already.
+                || element.role == "menuitem" && node.is_expanded() == Some(true))
     })
 }
 
