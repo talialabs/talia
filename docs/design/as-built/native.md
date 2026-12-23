@@ -3075,8 +3075,11 @@ and what a folder says are recorded from the web app's own code
   ones; a save that fails puts it back. As upstream, there is no way to do this
   by keyboard.
 - Kept in `project-folders.json`: what is folded, and the order made by hand.
-- Not built: grouping of checkouts into one folder by the setting
-  `sidebarProjectGroupingMode` (row 73's), and the web app's drag animation.
+- Checkouts join into one folder by the device's grouping rule
+  (`sidebarProjectGroupingMode` and a checkout's own).
+- A long list: one tree of 1500 threads takes 8 ms in a debug build, and it is
+  made for each picture.
+- Not built: the web app's drag animation.
 
 ## Where the session's token goes
 
