@@ -18,6 +18,8 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
     let lines = offers.into_iter().enumerate().map(|(at, offer)| {
         let asked = main.credit_asked() == Some(&offer);
         let id = offer.input.to_string();
+        let managed = main.credit_managed(&offer);
+        let off = off || managed.is_some();
         let line = col().key(format!("credit:{id}")).gap(6.0).child(
             row()
                 .gap(12.0)
@@ -27,14 +29,15 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                         .grow(1.0)
                         .min_w(0.0)
                         .child(text(offer.who.clone()).font(SMALL_MEDIUM).color(look.title))
-                        .child(words(look, offer.summary.clone())),
+                        .child(words(look, offer.summary.clone()))
+                        .children(managed.map(|why| words(look, why))),
                 )
                 .children((!asked).then(|| {
                     let offer = offer.clone();
                     button(
                         look,
                         &format!("use-credit:{at}"),
-                        "Use reset",
+                        offer.action,
                         ButtonVariant::Outline,
                         off,
                         move |main: &mut Main| main.ask_credit(offer.clone()),

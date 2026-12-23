@@ -1158,10 +1158,6 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   - One price for several machines, with a result and a retry for each:
     `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
     decides over several targets; `app/src/app/usage_rest.rs` gives it one.
-  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
-    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
-    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
-    `packages/client-runtime/src/state/server.ts`.
 
 ## Provider instances
 

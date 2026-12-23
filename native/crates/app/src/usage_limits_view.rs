@@ -482,7 +482,12 @@ pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
     let noticed = notices(look, &view.notices);
     if !view.has_limits() {
         let none = view.notices.is_empty();
-        return noticed.into_iter().chain([empty(look, !none)]).collect();
+        // What came of a credit is said also where no limit is left to show.
+        return crate::usage_credit_view::card(look, main)
+            .into_iter()
+            .chain(noticed)
+            .chain([empty(look, !none)])
+            .collect();
     }
     let mut parts: Vec<El> = view
         .pools

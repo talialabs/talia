@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use crate::limits::{self, Kind, Pace, Window};
-use crate::time::Millis;
+use crate::time::{Millis, millis};
 
 /// Has the server read the limits again.
 pub const REFRESH: &str = "server.refreshProviders";
@@ -193,6 +193,8 @@ impl Report {
 
 #[derive(Clone)]
 struct Account {
+    /// Which login of the list this is, also when an instance signs in to another one.
+    login: String,
     /// What may be redeemed for it: the credits, and what to send.
     redeem: Option<(Value, Value)>,
     /// Tells it apart from the others, also in the order of equals.
@@ -453,6 +455,7 @@ fn accounts(config: &Value, hidden: &[&str]) -> Vec<Account> {
         all.redeemable(&row, report.limits.checked_at, credits, Some(input));
         let account = Account {
             redeem: None,
+            login: String::new(),
             key: format!("env:{}", text(provider, "instanceId")),
             driver: text(provider, "driver").to_owned(),
             name: some(text(provider, "displayName").trim()),
@@ -484,6 +487,7 @@ fn accounts(config: &Value, hidden: &[&str]) -> Vec<Account> {
             all.redeemable(&row, report.limits.checked_at, credits, input);
             let one = Account {
                 redeem: None,
+                login: String::new(),
                 key,
                 driver: text(account, "driver").to_owned(),
                 name: email
@@ -502,6 +506,7 @@ fn accounts(config: &Value, hidden: &[&str]) -> Vec<Account> {
     let mut found = Vec::with_capacity(all.rows.len());
     for (row, mut account) in std::mem::take(&mut all.rows) {
         account.redeem = all.redeem(&row);
+        account.login = format!("{row}\n{}", account.email.trim().to_lowercase());
         found.push(account);
     }
     found
@@ -1203,39 +1208,78 @@ mod tests {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
     pub driver: String,
+    /// The login it belongs to: a question asked about one is not answered for another.
+    pub login: String,
     /// Whose it is, and through what.
     pub who: String,
     pub summary: String,
     /// What using it does.
     pub about: String,
+    /// What the button says.
+    pub action: &'static str,
     /// What the server is sent.
     pub input: Value,
 }
 
+impl Offer {
+    /// The instance, or the source's account, that is redeemed for.
+    #[must_use]
+    pub fn target(&self) -> &str {
+        let instance = text(&self.input, "instanceId");
+        if instance.is_empty() {
+            text(&self.input, "accountId")
+        } else {
+            instance
+        }
+    }
+}
+
+/// The driver, the name, the plan and the masked e-mail: the address itself is not written out.
+fn whose(account: &Account) -> String {
+    let driver = limits::driver_name(&account.driver);
+    let mut parts = vec![driver.to_owned()];
+    let name = account.name.clone().filter(|name| name != driver);
+    let parted = [name, account.plan.clone(), initials(&account.email)];
+    parts.extend(parted.into_iter().flatten());
+    if let Some(source) = &account.source {
+        parts.push(format!("via {source}"));
+    }
+    parts.join(" · ")
+}
+
+/// `· expires in 3d 4h`, where it is still to come.
+fn expiry(value: &Value, word: &str, now: Millis) -> String {
+    let at = value.as_str().and_then(millis);
+    at.filter(|at| *at > now).map_or_else(String::new, |at| {
+        format!(" · {word} in {}", limits::duration(at - now))
+    })
+}
+
 /// The reset credits of the logins that are shown, in their order.
 #[must_use]
-pub fn offers(config: &Value, hidden: &[&str]) -> Vec<Offer> {
-    let mut found = Vec::new();
+pub fn offers(config: &Value, hidden: &[&str], now: Millis) -> Vec<Offer> {
+    let mut found: Vec<Offer> = Vec::new();
     for account in accounts(config, hidden) {
         let Some((credits, input)) = &account.redeem else {
             continue;
         };
-        if credits["availableCount"].as_u64().unwrap_or(0) == 0 {
+        let count = credits["availableCount"].as_u64().unwrap_or(0);
+        if count == 0 {
             continue;
         }
-        let name = (account.name.clone())
-            .or_else(|| (!account.email.is_empty()).then(|| account.email.clone()))
-            .unwrap_or_else(|| limits::driver_name(&account.driver).to_owned());
-        let mut who = format!("{} · {name}", limits::driver_name(&account.driver));
-        if let Some(source) = &account.source {
-            who = format!("{who} · via {source}");
-        }
-        let offer = |summary: String, about: String, input: Value| Offer {
-            driver: account.driver.clone(),
-            who: who.clone(),
-            summary,
-            about,
-            input,
+        let who = whose(&account);
+        let mut add = |summary: String, about: String, action: &'static str, input: Value| {
+            if !found.iter().any(|seen| seen.input == input) {
+                found.push(Offer {
+                    driver: account.driver.clone(),
+                    login: account.login.clone(),
+                    who: who.clone(),
+                    summary,
+                    about,
+                    action,
+                    input,
+                });
+            }
         };
         if let Some(options) = credits["options"].as_array()
             && input["instanceId"].is_string()
@@ -1248,38 +1292,90 @@ pub fn offers(config: &Value, hidden: &[&str]) -> Vec<Offer> {
                 let mut sent = input.clone();
                 sent["creditId"] = one["creditId"].clone();
                 let label = text(one, "label");
-                offer_into(
-                    &mut found,
-                    offer(
-                        format!("{label} · {count} left"),
-                        format!(
-                            "{label}: {} This cannot be undone.",
-                            text(one, "description")
-                        ),
-                        sent,
+                let until = expiry(&one["expiresAt"], "expires", now);
+                add(
+                    format!("{label} · {count} left{until}"),
+                    format!(
+                        "{label}: {} This cannot be undone.",
+                        text(one, "description")
                     ),
+                    "Use",
+                    sent,
                 );
             }
             continue;
         }
-        let count = credits["availableCount"].as_u64().unwrap_or(0);
         let word = if count == 1 { "credit" } else { "credits" };
-        offer_into(
-            &mut found,
-            offer(
-                format!("{count} reset {word} banked"),
-                "This redeems one credit on your account and clears the current rate-limit \
-                 windows. It cannot be undone."
-                    .to_owned(),
-                input.clone(),
-            ),
+        let until = expiry(&credits["nextExpiresAt"], "next expires", now);
+        add(
+            format!("{count} reset {word} banked{until}"),
+            "This redeems one credit on your account and clears the current rate-limit \
+             windows. It cannot be undone."
+                .to_owned(),
+            "Use reset",
+            input.clone(),
         );
+    }
+    // Two logins that read alike are told apart by their instance.
+    let alike: Vec<bool> = { found.iter() }
+        .map(|one| { found.iter() }.any(|other| other.who == one.who && other.login != one.login))
+        .collect();
+    for (one, alike) in found.iter_mut().zip(alike) {
+        if alike {
+            one.who = format!("{} · {}", one.who, one.target());
+        }
     }
     found
 }
 
-fn offer_into(found: &mut Vec<Offer>, one: Offer) {
-    if !found.iter().any(|seen| seen.input == one.input) {
-        found.push(one);
+/// When the limits of what `input` redeems for were last read; none where that reading failed.
+#[must_use]
+pub fn checked_at(config: &Value, input: &Value) -> Option<Millis> {
+    let found = if input["sourceId"].is_string() {
+        let mut sources = list(config, "usageLimitSources").iter();
+        let source = sources.find(|one| one["id"] == input["sourceId"])?;
+        let mut accounts = list(source, "accounts").iter();
+        accounts.find(|one| one["id"] == input["accountId"])?
+    } else {
+        let mut providers = list(config, "providers").iter();
+        providers.find(|one| one["instanceId"] == input["instanceId"])?
+    };
+    let read = limits::limits(&found["usageLimits"])?;
+    let failed = (read.unavailable.as_ref()).is_some_and(|(reason, _)| reason == "probeFailed");
+    (!failed).then_some(read.checked_at)
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn an_offer_says_whose_it_is_and_until_when_without_the_address() {
+        let limits = json!({"checkedAt": "2026-12-23T10:00:00.000Z", "windows": [
+            {"id": "w", "kind": "weekly", "label": "Weekly", "usedPercent": 40}],
+            "resetCredits": {"availableCount": 2, "nextCreditId": "c1",
+                "nextExpiresAt": "2026-12-26T16:00:00.000Z"}});
+        let config = json!({"providers": [], "usageLimitSources": [{"id": "hub", "label": "Hub",
+            "accounts": [{"id": "a.json", "driver": "codex", "email": "keeper@example.com",
+                "plan": "Plus", "usageLimits": limits}]}]});
+        let now = millis("2026-12-23T12:00:00.000Z").unwrap_or_default();
+        let found = offers(&config, &[], now);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].who, "Codex · Plus · KE · via Hub");
+        assert!(
+            found[0]
+                .summary
+                .starts_with("2 reset credits banked · next expires in 3d")
+        );
+        assert_eq!(
+            found[0].input,
+            json!({"sourceId": "hub", "accountId": "a.json", "creditId": "c1"})
+        );
+        assert_eq!(
+            checked_at(&config, &found[0].input),
+            millis("2026-12-23T10:00:00.000Z")
+        );
     }
 }

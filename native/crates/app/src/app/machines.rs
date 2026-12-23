@@ -803,6 +803,7 @@ impl Main {
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
         self.many.take_over(old.many);
+        self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);

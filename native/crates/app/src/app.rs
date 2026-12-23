@@ -1534,7 +1534,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
-            self.credit_reconnected();
+            self.forget_credit_question();
             self.handoff.connections += 1;
         }
         self.forget_started();

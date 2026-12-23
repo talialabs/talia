@@ -3,6 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::usage::Metric;
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -86,13 +87,56 @@ fn after_a_lost_answer_the_limits_are_read_before_another_credit() {
     assert!(said.contains("may have been used"), "{said}");
     press(&mut runtime, "use-credit:0");
     assert!(main_of(&runtime).credit_asked().is_none());
-    // The reading fails too: still locked, and offered again.
-    answer(&mut runtime, REFRESH, Err(lost));
+    // The server answers `Ok` also where it read nothing: the limits have not moved.
+    answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
+    press(&mut runtime, "use-credit:0");
+    assert!(main_of(&runtime).credit_asked().is_none());
     press(&mut runtime, "read-limits-again");
-    answer(&mut runtime, REFRESH, Ok(json!({})));
+    reported(&mut runtime, |provider| {
+        provider["usageLimits"]["checkedAt"] = json!("2099-01-01T00:00:00.000Z");
+    });
+    answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
     press(&mut runtime, "use-credit:0");
     assert!(main_of(&runtime).credit_asked().is_some());
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
+}
+
+/// The server's word on the providers, each changed by `change`.
+fn reported(runtime: &mut Runtime<App>, change: impl Fn(&mut Value)) {
+    let main = main_of_mut(runtime);
+    let mut providers = main.server_config().value()["providers"].clone();
+    for provider in providers.as_array_mut().expect("providers") {
+        change(provider);
+    }
+    main.configured(&json!({"type": "providerStatuses", "payload": {"providers": providers}}));
+    settle(runtime);
+}
+
+#[test]
+fn a_question_is_not_answered_for_another_login() {
+    let mut runtime = scene("usage-credit");
+    let asked = main_of(&runtime)
+        .credit_asked()
+        .expect("a question")
+        .clone();
+    // The same instance, signed in to another account with as many credits.
+    reported(&mut runtime, |provider| {
+        provider["auth"]["email"] = json!("other@example.org");
+    });
+    main_of_mut(&mut runtime).use_credit();
+    settle(&mut runtime);
+    assert!(sent(&runtime, CONSUME).is_empty(), "{asked:?}");
+    assert_eq!(
+        main_of(&runtime).credit_said(),
+        Some("The limits have changed. Nothing was sent.")
+    );
+}
+
+#[test]
+fn leaving_the_tab_forgets_the_question() {
+    let mut runtime = scene("usage-credit");
+    main_of_mut(&mut runtime).show_usage_metric(Metric::Tokens, 0);
+    assert!(main_of(&runtime).credit_asked().is_none());
 }
 
 #[test]

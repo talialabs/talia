@@ -240,6 +240,7 @@ impl State {
 
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
+        self.forget_credit_question();
         self.open_page(Page::Usage);
         self.usage.hovered = None;
         self.usage.save_problem = None;
@@ -260,6 +261,15 @@ impl Main {
     #[must_use]
     pub fn may_manage_providers(&self) -> bool {
         self.usage.may_answer == Some(true)
+    }
+
+    /// The same, and whether it is still being asked (`None`) or the asking failed.
+    pub(super) fn may_answer_providers(&self) -> Option<Result<bool, ()>> {
+        match self.usage.may_answer {
+            Some(may) => Some(Ok(may)),
+            None if self.usage.checking => None,
+            None => Some(Err(())),
+        }
     }
 
     /// The session has `settings:write`, as far as the server has said.
@@ -293,6 +303,7 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+        self.forget_credit_question();
         self.keep_usage_view();
     }
 
