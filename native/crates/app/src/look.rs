@@ -312,6 +312,14 @@ impl Look {
         )
     }
 
+    /// The look of the window and the sidebar under "Black chrome": the app's own dark one,
+    /// whatever theme is chosen (`:root.black-chrome [data-chrome-scope]` of the web app's sheet).
+    #[must_use]
+    pub fn chrome(device: &Device) -> Self {
+        let [_, dark] = Self::wearing(device, [(true, None), (true, None)]);
+        dark
+    }
+
     /// The light and the dark look, as this device chose.
     #[must_use]
     pub fn both(device: &Device) -> [Self; 2] {

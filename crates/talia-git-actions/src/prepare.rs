@@ -210,6 +210,7 @@ impl Checkouts {
                             | "azure-devops"
                             | "tanstack-source"
                             | "cursor-origin"
+                            | "gitcafe"
                     ) =>
             {
                 Ok(github.as_ref())
@@ -336,7 +337,10 @@ impl Checkouts {
         let requests = self.requests(cwd);
         let own = requests.forge().await?;
         let owner = requests.forge_of(&pull.url).await?;
-        if matches!(owner.kind(), "bitbucket" | "azure-devops" | "cursor-origin") {
+        if matches!(
+            owner.kind(),
+            "bitbucket" | "azure-devops" | "cursor-origin" | "gitcafe"
+        ) {
             let detail = "This host publishes no ref for a change request's head.";
             let cwd = cwd.to_string_lossy();
             return Err(manager("changeRequestHeadRef", &cwd, detail, None, None));
@@ -486,6 +490,10 @@ impl Preparation {
             {
                 _lease = Some(host.hold_checkout(&root).await);
                 host.assert_checkout_idle(WORKFLOW, &cwd).await?;
+                // Not "commit or stash them first": neither is to be done there.
+                if let Some(why) = host.unfinished(&cwd).await {
+                    return Err(self.refused(self.cwd(), &why, None).error);
+                }
             }
             let done = self.prepare(&root).await;
             if let Some(host) = &self.host {

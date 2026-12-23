@@ -5,7 +5,7 @@ pub mod agent_model;
 pub mod panel;
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -19,12 +19,15 @@ use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
 use crate::mcp_sign_in;
+use crate::other_tools;
 use crate::output::arguments;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::secret;
 use crate::time::{Millis, optional};
+use crate::timeline::Stamp;
+use crate::tool_sentences;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
@@ -69,6 +72,8 @@ pub struct ThreadView {
     pub tasks: Option<Arc<[tasks::Step]>>,
     /// What deciding whether to offer a compaction looks at.
     pub resume: resume::Facts,
+    /// When each item was made and ended, for how long its turn took.
+    pub stamps: Arc<crate::timeline::Stamps>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +100,9 @@ pub struct RunTimes {
     pub status: RunStatus,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
+    /// the run: that of a stopped subagent stands in a turn that goes on to its end.
+    pub stop_asked: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -247,6 +255,10 @@ pub struct Tool {
     pub viewed: Option<String>,
     /// Of a file change that says more than the one file: see [`crate::work::changed`].
     pub changes: Vec<FileOperation>,
+    /// Of a tool of the server itself: see [`crate::tool_sentences`].
+    pub own: Option<Box<crate::tool_sentences::Call>>,
+    /// Of a tool of another server: see [`crate::other_tools`].
+    pub other: Option<Box<crate::other_tools::Another>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,6 +360,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
+            other: None,
         }))
     };
     match item.kind.as_str() {
@@ -421,6 +435,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         ),
         "subagent" => Some(Kind::Agent(Box::new(Agent {
             id: text(&mut item.subagent_id),
+            app_owned: item.origin.as_deref() == Some("app_owned"),
             thread: item.child_thread_id.take(),
             title: agent::title(
                 item.title
@@ -441,7 +456,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             remote: item.remote_child.take(),
         }))),
         "dynamic_tool" => {
-            let name = item.tool_name.take().or_else(|| item.title.take());
+            let name = item.tool_name.take().or_else(|| item.title.clone());
             let shows = |name: &str| {
                 let thread = item.thread_id.as_str();
                 crate::html::of(name, &item.output, &item.status, thread)
@@ -461,7 +476,18 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 Some(_) => 0,
                 None => pictures::output_images(&item.output),
             };
+            let named = name.as_deref().filter(|name| !name.is_empty());
+            let named = named.or(item.title.as_deref());
+            let own = named.and_then(|name| {
+                let status = item.status.as_str();
+                tool_sentences::read(name, status, declined, &item.input, &item.output)
+            });
+            let other = named
+                .filter(|_| own.is_none())
+                .and_then(|name| other_tools::read(name, item.title.as_deref(), &item.tool_source));
             Some(Kind::Tool(Tool {
+                own,
+                other,
                 pictures,
                 viewed: viewed.map(str::to_owned),
                 kind: ToolKind::Other,
@@ -608,6 +634,8 @@ struct Entry {
     /// The thread such a row is of.
     source: Option<String>,
     wire: Wire,
+    /// Its id and times, for [`ThreadView::stamps`].
+    stamp: (Arc<str>, Stamp),
     item: Option<Arc<Item>>,
     /// The app the call shows, as an item of its own.
     app: Option<Arc<Item>>,
@@ -731,6 +759,7 @@ impl Entry {
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
+        let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -770,6 +799,7 @@ impl Entry {
         });
         Self {
             app,
+            stamp,
             ordinal: item.ordinal,
             local,
             source: None,
@@ -1552,6 +1582,14 @@ impl ThreadFold {
             Some(of) => named(item, of),
             None => Some(self.with_tail(item)),
         };
+        let stops: HashSet<&str> = (self.entries.iter())
+            .filter(|entry| {
+                let kind = entry.wire.kind.as_str();
+                matches!(kind, "run_interrupt_request" | "run_interrupt_result")
+                    && self.is_visible(entry, starting)
+            })
+            .filter_map(|entry| entry.wire.run.as_deref())
+            .collect();
         let items = (self.entries.iter())
             .filter(|entry| self.is_visible(entry, starting))
             .flat_map(|entry| {
@@ -1563,6 +1601,7 @@ impl ThreadFold {
             items: once(items).into(),
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
+                    stop_asked: stops.contains(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1585,6 +1624,12 @@ impl ThreadFold {
             stop: self.run_stop(),
             tasks: self.tasks(),
             resume: self.resume(),
+            stamps: Arc::new(
+                self.entries
+                    .iter()
+                    .map(|entry| entry.stamp.clone())
+                    .collect(),
+            ),
         }
     }
 
@@ -1903,6 +1948,7 @@ fn run_times(run: &Run) -> RunTimes {
         status: run_status(run),
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
+        stop_asked: false,
         retry_preparation: false,
     }
 }

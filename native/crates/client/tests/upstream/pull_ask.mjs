@@ -73,9 +73,10 @@ const logic = [
     "reviewLineComments",
     "buildAskAboutPullRequestHandoff",
     "buildExplainPullRequestHandoff",
+    "buildAddSelectionToAgentHandoff",
   ].map((name) => cut(whole, name)),
   "export { buildPullRequestCommentContext, buildAskAboutPullRequestHandoff,",
-  "  buildExplainPullRequestHandoff };",
+  "  buildExplainPullRequestHandoff, buildAddSelectionToAgentHandoff };",
 ].join("\n");
 
 const folder = mkdtempSync(join(tmpdir(), "pull-ask-"));
@@ -158,8 +159,20 @@ for (const url of [
       { kind: "thread", thread: one },
     ),
   }));
+  // A request too long to go whole, with a letter of two units where it is cut.
+  const asked = ` Why is this so? ${"z".repeat(980)}\u{1f600}${"z".repeat(30)} `;
+  const added = web.buildAddSelectionToAgentHandoff({
+    ...pull,
+    request: asked,
+    comment: { id: "s", sectionTitle: "PR #44 review", text: asked },
+  });
   out.push({
     pull,
+    selection: {
+      asked,
+      prompt: added.prompt,
+      sectionTitle: added.reviewComments[1].sectionTitle,
+    },
     comments,
     conversations,
     ask: web.buildAskAboutPullRequestHandoff(pull),
