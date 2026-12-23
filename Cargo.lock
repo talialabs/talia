@@ -4486,6 +4486,7 @@ dependencies = [
  "talia-app",
  "talia-auth",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-model",
@@ -4495,7 +4496,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "url",
 ]
 
 [[package]]
