@@ -141,7 +141,7 @@ fn shape(
                 )
             });
             let body = if *markdown && !source {
-                let drawn = Markdown::new(whole)
+                let drawn = Markdown::new(whole.as_ref())
                     .key(format!("attachment:{id}"))
                     .style(look.markdown.clone())
                     .selectable(true)
