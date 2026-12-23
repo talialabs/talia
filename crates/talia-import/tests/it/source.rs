@@ -1,6 +1,6 @@
 //! What can be imported, and that reading it leaves no trace.
 
-use talia_import::{Error, OLDEST};
+use talia_import::Error;
 use talia_store::HEAD;
 use talia_store::rusqlite::Connection;
 
@@ -13,30 +13,116 @@ fn latest(conn: &Connection) -> u32 {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_older_database_is_upgraded_in_the_copy_only() {
-    let home = Home::at(OLDEST).await;
+    let home = Home::at(163).await;
     let before = contents(&home.from());
     let report = home.import().await.unwrap();
-    assert_eq!(report.migrations, (OLDEST, HEAD));
+    assert_eq!(report.migrations, (163, HEAD));
     assert_eq!(latest(&home.imported()), HEAD);
     assert!(contents(&home.from()) == before, "the source changed");
 }
 
+/// Only `state.sqlite` is there, with rows that upstream's migrations rewrite in
+/// JavaScript (`talia-store` compares those with upstream's).
 #[tokio::test(flavor = "multi_thread")]
-async fn too_old_too_new_and_nothing_are_refused() {
-    let home = Home::at(OLDEST - 1).await;
-    let before = contents(&home.path(""));
-    let error = home.import().await.unwrap_err();
-    assert!(matches!(error, Error::TooOld { .. }), "{error}");
-    assert!(
-        error
-            .to_string()
-            .contains("database migration 163; talia imports 164 to")
-    );
-    assert!(
-        contents(&home.path("")) == before,
-        "a refusal left something"
-    );
+async fn a_home_of_the_first_generation_is_upgraded_in_the_copy_only() {
+    let home = Home::at(49).await;
+    home.database()
+        .execute_batch(
+            "INSERT INTO projection_projects
+               (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+             VALUES ('p', 'app', '/nowhere/app', '[]', '2026-07-01', '2026-07-01');
+             INSERT INTO projection_threads
+               (thread_id, project_id, title, model_selection_json, created_at, updated_at,
+                linked_pull_request_json)
+             VALUES ('old', 'p', 'Old', '{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"}',
+                     '2026-07-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z',
+                     '{\"projectId\":\"p\",\"repository\":\"a/b\",\"number\":1,\
+                       \"url\":\"https://github.com/a/b/pull/1\"}');",
+        )
+        .unwrap();
+    let state = home.state();
+    std::fs::rename(state.join("statev2.sqlite"), state.join("state.sqlite")).unwrap();
+    let before = contents(&home.from());
 
+    let report = home.import().await.unwrap();
+
+    assert_eq!(report.migrations, (49, HEAD));
+    assert_eq!((report.projects, report.threads), (1, 1));
+    let db = home.imported();
+    assert_eq!(latest(&db), HEAD);
+    let link: String = db
+        .query_row(
+            "SELECT host || '/' || repository FROM projection_thread_pull_requests",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(link, "github.com/a/b");
+    assert!(!home.to().join("userdata/state.sqlite").exists());
+    assert!(contents(&home.from()) == before, "the source changed");
+}
+
+/// A disk that is not mounted, and a file that is gone while its log is not:
+/// the older database beside it lacks everything since.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_newer_database_is_said_and_not_replaced_by_the_older() {
+    let home = Home::at(HEAD).await;
+    let state = home.state();
+    let database = state.join("statev2.sqlite");
+    std::fs::rename(&database, state.join("state.sqlite")).unwrap();
+    std::fs::write(state.join("statev2.sqlite-wal"), "a log").unwrap();
+    let gone = |error: Error| {
+        let missing = matches!(
+            &error,
+            Error::Store(talia_store::Error::MissingDatabase { .. })
+        );
+        assert!(missing, "{error}");
+    };
+    gone(home.import().await.unwrap_err());
+    std::fs::remove_file(state.join("statev2.sqlite-wal")).unwrap();
+    std::os::unix::fs::symlink("/nowhere/statev2.sqlite", &database).unwrap();
+    gone(home.import().await.unwrap_err());
+    assert!(!home.to().exists());
+    std::fs::remove_file(&database).unwrap();
+    home.import().await.unwrap();
+}
+
+/// SQLite keeps the log beside the file, not beside the link to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_database_is_read_with_its_log() {
+    for name in ["statev2.sqlite", "state.sqlite"] {
+        let home = Home::at(HEAD).await;
+        let elsewhere = tempfile::tempdir().unwrap();
+        let file = elsewhere.path().join("moved.sqlite");
+        std::fs::rename(home.state().join("statev2.sqlite"), &file).unwrap();
+        std::os::unix::fs::symlink(&file, home.state().join(name)).unwrap();
+        let writer = Connection::open(&file).unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA wal_autocheckpoint = 0;
+                 CREATE TABLE kept (value TEXT);
+                 INSERT INTO kept VALUES ('only in the log');",
+            )
+            .unwrap();
+        // Within one process the reader shares this writer's memory file, and
+        // would set its read mark there: the writer's own is at the end now.
+        let read = "SELECT COUNT(*) FROM kept";
+        let count: i64 = writer.query_row(read, [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 1);
+        let before = contents(elsewhere.path());
+        home.import().await.unwrap();
+        assert!(contents(elsewhere.path()) == before, "the source changed");
+        let kept: String = home
+            .imported()
+            .query_row("SELECT value FROM kept", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, "only in the log");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn too_new_no_database_and_nothing_are_refused() {
     let home = Home::at(HEAD).await;
     let next = HEAD + 1;
     home.database()
@@ -45,10 +131,15 @@ async fn too_old_too_new_and_nothing_are_refused() {
             [next],
         )
         .unwrap();
+    let before = contents(&home.path(""));
     let error = home.import().await.unwrap_err();
     assert!(
         matches!(error, Error::TooNew { found, .. } if found == next),
         "{error}"
+    );
+    assert!(
+        contents(&home.path("")) == before,
+        "a refusal left something"
     );
 
     let home = Home::bare();
@@ -56,12 +147,12 @@ async fn too_old_too_new_and_nothing_are_refused() {
         home.import().await.unwrap_err(),
         Error::NoSource(_)
     ));
-    home.write("from/userdata/state.sqlite", "");
-    let error = home.import().await.unwrap_err();
-    assert!(
-        error.to_string().contains("of the first generation"),
-        "{error}"
+    home.write(
+        "from/userdata/state.sqlite",
+        "This is not a database at all.",
     );
+    let error = home.import().await.unwrap_err();
+    assert!(matches!(error, Error::NotADatabase(..)), "{error}");
     home.write(
         "from/userdata/statev2.sqlite",
         "This is not a database at all.",

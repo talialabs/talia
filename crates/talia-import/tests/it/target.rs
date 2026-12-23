@@ -18,6 +18,7 @@ async fn files_that_belong_to_threads_come_along() {
         ("keybindings.json", "[]"),
         ("usage-scan-cache-v21.json", "{}"),
         ("usage-scan-cache-v21.json.changes", "{}"),
+        ("usage-scan-cache-v18.json", "{}"),
         ("usage-antigravity-cache-v1.json", "{}"),
         ("usage-opencode-cache-v1.json", "{}"),
         ("usage-model-rates.json", "{}"),
@@ -66,6 +67,7 @@ async fn files_that_belong_to_threads_come_along() {
             "usage-antigravity-cache-v1.json",
             "usage-model-rates.json",
             "usage-opencode-cache-v1.json",
+            "usage-scan-cache-v18.json",
             "usage-scan-cache-v21.json",
             "usage-scan-cache-v21.json.changes",
         ]

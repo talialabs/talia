@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Print the downloads of a release as the list of the public page: scripts/release-links <version>
+
+  [{"name": "Linux, x64", "url": …, "version": "0.1.0", "size": <bytes>}, …]
+
+It only reads the release on GitHub (with `gh`). A release that lacks one of the downloads is an error.
+"""
+import json, subprocess, sys
+
+REPOSITORY = "talialabs/talia"
+# In the order of the page.
+NAMES = {
+    "talia-linux-x64.tar.gz": "Linux, x64",
+    "talia-linux-arm64.tar.gz": "Linux, arm64",
+    "talia-macos-arm64.tar.gz": "macOS (Apple silicon), server",
+    "talia-mac-app-arm64.zip": "Mac app (Apple silicon)",
+    "talia-desktop-linux-x64.tar.gz": "Desktop app, Linux x64",
+}
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    version = sys.argv[1].removeprefix("v")
+    answer = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/releases/tags/v{version}"],
+                            capture_output=True, text=True)
+    if answer.returncode:
+        sys.exit(f"release-links: no release v{version}: {answer.stderr.strip()}")
+    assets = {asset["name"]: asset for asset in json.loads(answer.stdout)["assets"]}
+    missing = [file for file in NAMES if file not in assets]
+    if missing:
+        sys.exit(f"release-links: release v{version} lacks {', '.join(missing)}")
+    links = [{"name": shown, "url": assets[file]["browser_download_url"], "version": version,
+              "size": assets[file]["size"]} for file, shown in NAMES.items()]
+    print(json.dumps(links, indent=2))
+
+
+if __name__ == "__main__":
+    main()

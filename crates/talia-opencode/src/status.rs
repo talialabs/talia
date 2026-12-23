@@ -1,7 +1,7 @@
 //! What the provider list says about an instance (`status.ts`,
 //! `versionProbe.ts`, and the limits and the folder's catalog of `driver.ts`).
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -17,7 +17,7 @@ use tokio::sync::oneshot;
 use crate::adapter::{Instance, OpenCodeAdapter};
 use crate::client::Client;
 use crate::server::{probe_timeout, verify};
-use crate::{catalog, go, process, version};
+use crate::{catalog, go, process, v2, version};
 
 /// `OPENCODE_VERSION_PROBE_TIMEOUT_MS`
 const CLI_TIMEOUT: Duration = Duration::from_secs(10);
@@ -25,8 +25,6 @@ const CLI_TIMEOUT: Duration = Duration::from_secs(10);
 const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 const COMMANDS_TIMEOUT: Duration = Duration::from_secs(10);
 const MODELS_TIMEOUT: Duration = Duration::from_secs(10);
-
-const NOT_V2: &str = "OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.";
 
 struct Found {
     installed: bool,
@@ -39,6 +37,8 @@ struct Found {
     commands: Vec<Value>,
     /// Not even a version was learned.
     unprobed: bool,
+    /// An OpenCode 2 answered, which offers plan mode and runtime modes.
+    second: bool,
 }
 
 impl Found {
@@ -53,6 +53,7 @@ impl Found {
             skills: Vec::new(),
             commands: Vec::new(),
             unprobed: false,
+            second: false,
         }
     }
 }
@@ -271,9 +272,14 @@ impl Instance {
             }
         };
         let _ = probe_ended.send(false);
+        *self.probed.lock().unwrap_or_else(PoisonError::into_inner) = Some(probed.clone());
+        if version::is_second_generation(&probed) {
+            return self.find_second(probed).await;
+        }
         let refused = |detected: &str| {
             let message = if version::is_second_generation(detected) {
-                Some(NOT_V2.to_owned())
+                // Only a server that answers as another than the one probed.
+                Some("The server did not identify itself as OpenCode.".to_owned())
             } else {
                 version::refusal(Some(detected))
             };
@@ -356,14 +362,39 @@ impl Instance {
             skills: catalog::skills(&listed.skills),
             commands: catalog::commands(&listed.commands),
             unprobed: false,
+            second: false,
+        }
+    }
+
+    async fn find_second(&self, version: String) -> Found {
+        // A configured server may have been updated since it was asked.
+        self.v2.forget().await;
+        let checked = v2::status::check(self, &version).await;
+        let auth = if checked.signed_in {
+            "authenticated"
+        } else {
+            "unknown"
+        };
+        Found {
+            installed: true,
+            version: Some(version),
+            status: checked.status,
+            auth: json!({ "status": auth }),
+            message: Some(checked.message),
+            models: checked.models,
+            skills: Vec::new(),
+            commands: catalog::commands(&Value::Null),
+            unprobed: false,
+            second: true,
         }
     }
 
     /// The version installed here, which a server elsewhere says nothing of.
     async fn installed_version(&self, checked: &Found) -> Option<String> {
         if !self.external() {
-            // Only of a check that got as far as asking for the inventory.
-            return checked.version.clone();
+            // Only of a check that got as far as asking for the inventory, and
+            // upstream says none of an OpenCode 2 it runs itself.
+            return checked.version.clone().filter(|_| !checked.second);
         }
         if !is_local(&self.settings.server_url) {
             return None;
@@ -442,6 +473,16 @@ impl Status {
         if let Some(message) = found.message {
             out["message"] = message.into();
         }
+        if found.second {
+            out["showInteractionModeToggle"] = true.into();
+            // OpenCode has no reviewer: Auto asks like Supervised.
+            out["supportedRuntimeModes"] = json!([
+                "approval-required",
+                "auto-accept-edits",
+                "auto",
+                "full-access"
+            ]);
+        }
         out
     }
 }
@@ -515,6 +556,9 @@ impl ProviderStatus for Status {
         let instance = &self.0;
         if !instance.settings.enabled {
             return None;
+        }
+        if instance.is_second() {
+            return v2::status::folder(instance, cwd, machine).await;
         }
         let lease;
         let client = if instance.external() {

@@ -31,7 +31,6 @@ pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::{Stopped, SwitchedOff};
 pub use report::Report;
 pub use shared::ImportFeature;
-pub use source::OLDEST;
 pub use unreadable::Unreadable;
 
 use error::file;

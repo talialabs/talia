@@ -7,6 +7,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
+import * as zlib from "node:zlib";
 import * as path from "node:path";
 
 const upstream = process.env.TALIA_UPSTREAM;
@@ -207,13 +208,17 @@ const fake = http.createServer((request, response) => {
     if (sent?.auth_index !== undefined) key += ` ${sent.auth_index}`;
     if (sent?.url !== undefined) key += ` ${sent.url}`;
     if (sent?.data !== undefined) key += ` ${JSON.parse(sent.data).credit_id}`;
-    requests.push({ request: `${request.method} ${request.url}`, authorization: request.headers.authorization ?? null, body: sent ?? null });
+    const headers = Object.fromEntries(["accept", "accept-encoding", "user-agent", "content-type"].map((name) => [name, request.headers[name] ?? null]));
+    requests.push({ request: `${request.method} ${request.url}`, authorization: request.headers.authorization ?? null, body: sent ?? null, headers });
     const found = answers[key];
     if (!found) return response.writeHead(404).end();
     if (found.auth && request.headers.authorization !== found.auth) return response.writeHead(401).end("denied");
-    const headers = { "content-type": "application/json", ...(found.location ? { location: found.location } : {}) };
-    response.writeHead(found.status, headers);
-    response.end(found.padded ? `{"version":1,"accounts":[]}${" ".repeat(found.padded)}` : found.body);
+    // Compressed wherever the caller takes it, so that reading it is proven.
+    const gzip = /\bgzip\b/.test(request.headers["accept-encoding"] ?? "");
+    const answer = { "content-type": "application/json", ...(gzip ? { "content-encoding": "gzip" } : {}), ...(found.location ? { location: found.location } : {}) };
+    response.writeHead(found.status, answer);
+    const text = found.padded ? `{"version":1,"accounts":[]}${" ".repeat(found.padded)}` : (found.body ?? "");
+    response.end(gzip ? zlib.gzipSync(text) : text);
   });
 });
 

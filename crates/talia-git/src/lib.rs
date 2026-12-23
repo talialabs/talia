@@ -52,7 +52,9 @@ pub use naming::{
 };
 /// A path of a patch without its quotes and escapes (`unquoteGitPatchPath`).
 pub use patch_path::unquote as unquote_patch_path;
-pub use process::{ChunkSink, Env, Output, OutputMode, OutputStream, RunError, Spec, run};
+pub use process::{
+    ChunkSink, Env, Output, OutputMode, OutputStream, RunError, Spec, run, run_with_all_it_starts,
+};
 pub use project_file::{
     ProjectRepositories, SubmoduleMode, project_icon_path, project_repositories,
     project_starts_in_worktree, project_submodules,
