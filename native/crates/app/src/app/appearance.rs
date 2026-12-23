@@ -2,6 +2,8 @@
 //! What was chosen is kept with the other settings of this device; what it comes to is put into
 //! the [`Look`](crate::look::Look), which is made anew.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 use talia_native_client::appearance::{Face, kept};
 
@@ -13,7 +15,7 @@ mod themes;
 
 pub use theme_search::Search;
 pub(crate) use themes::own_look;
-pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
+pub use themes::{Adding, Answer, Bulk, Editor, GROUPS, Imports, SIMPLE};
 
 /// A list of the page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,9 +47,37 @@ impl Main {
         &self.appearance.imports
     }
 
-    /// Asks before a theme is removed; none takes the question back.
+    /// Asks before a theme is removed; none takes the question back. One of a package with
+    /// more than it installed asks which of them go.
     pub fn ask_to_remove_theme(&mut self, id: Option<&str>) {
-        self.appearance.imports.removing = id.map(str::to_owned);
+        let bulk = id.and_then(|id| self.package_of(id));
+        let removing = id.filter(|_| bulk.is_none()).map(str::to_owned);
+        self.appearance.imports.bulk = bulk;
+        self.appearance.imports.removing = removing;
+    }
+
+    fn package_of(&self, id: &str) -> Option<themes::Bulk> {
+        let installed = talia_native_client::themes::installed(self.device());
+        let found = installed.iter().find(|one| one.id == id);
+        let (package, label) = found.and_then(|one| one.collection.clone())?;
+        let held: Vec<(String, String)> = installed
+            .into_iter()
+            .filter(|one| one.collection.as_ref().is_some_and(|of| of.0 == package))
+            .map(|one| (one.id, one.label))
+            .collect();
+        (held.len() > 1).then(|| themes::Bulk {
+            package: label,
+            themes: held,
+            ticked: BTreeSet::new(),
+        })
+    }
+
+    pub fn tick_theme_to_remove(&mut self, id: &str) {
+        if let Some(bulk) = self.appearance.imports.bulk.as_mut()
+            && !bulk.ticked.remove(id)
+        {
+            bulk.ticked.insert(id.to_owned());
+        }
     }
 
     #[must_use]

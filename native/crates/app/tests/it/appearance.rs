@@ -750,3 +750,32 @@ fn an_installed_extension_is_replaced_only_after_a_question() {
     assert!(runtime.find("theme-update-question").is_none());
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
 }
+
+#[test]
+fn themes_of_a_package_are_removed_by_ticking_them() {
+    let mut runtime = scene("appearance");
+    let one = |name: &str| {
+        format!(
+            r##"{{"version":1,"name":"{name}","appearance":"dark","colors":{{"canvas":"#001020"}},
+            "collection":{{"id":"open-vsx:keeper.tides","label":"Tides"}}}}"##
+        )
+    };
+    for name in ["Ebb", "Flow"] {
+        click(&mut runtime, "theme-bring");
+        write(&mut runtime, "theme-pasted", &one(name));
+        click(&mut runtime, "theme-add");
+    }
+    click(&mut runtime, "theme-remove-ebb");
+    assert!(runtime.find("theme-remove-yes-ebb").is_none());
+    let words = |runtime: &Runtime<App>| named(runtime, "theme-remove-selected");
+    assert_eq!(words(&runtime).as_deref(), Some("Remove selected"));
+    click(&mut runtime, "theme-tick-flow");
+    assert_eq!(words(&runtime).as_deref(), Some("Remove selected (1)"));
+    click(&mut runtime, "theme-remove-selected");
+    assert!(runtime.find("remove-themes").is_none());
+    assert!(installed(&runtime, "flow").is_none());
+    assert!(installed(&runtime, "ebb").is_some());
+    // The one that is left is asked about as any other.
+    click(&mut runtime, "theme-remove-ebb");
+    assert!(runtime.find("theme-remove-yes-ebb").is_some());
+}

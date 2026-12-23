@@ -4,11 +4,11 @@
 use rune::{
     Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
 
-use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
+use crate::app::appearance::{Answer, Bulk, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::theme_previews::CLASSIC;
 use crate::app::{App, Main};
 use crate::icons;
@@ -207,7 +207,9 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
                             main.ask_to_remove_theme(Some(&gone));
-                            tx.focus_when_shown(keep.as_str(), false);
+                            if main.theme_imports().removing.is_some() {
+                                tx.focus_when_shown(keep.as_str(), false);
+                            }
                         }
                     })
                     .build(&look.kit)
@@ -378,6 +380,9 @@ fn staged(look: &Look, main: &Main, theme: &Theme, file: Option<&str>) -> El {
 
 /// The dialog "Add a theme".
 pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
+    if let Some(bulk) = &main.theme_imports().bulk {
+        return Some(removal(app.look(dark), bulk));
+    }
     let adding = main.theme_imports().adding.as_ref()?;
     let look = app.look(dark);
     let cancel = || {
@@ -544,6 +549,96 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             .hit()
             .child(card),
     )
+}
+
+/// "Remove themes from …": which themes of a package go.
+fn removal(look: &Look, bulk: &Bulk) -> El {
+    let title = format!("Remove themes from “{}”?", bulk.package);
+    let rows: Vec<El> = bulk
+        .themes
+        .iter()
+        .map(|(id, label)| {
+            let ticked = id.clone();
+            let tick = Checkbox::new(bulk.ticked.contains(id))
+                .label(label.as_str())
+                .on_toggle(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.tick_theme_to_remove(&ticked);
+                    }
+                })
+                .build(&look.kit)
+                .key(format!("theme-tick-{id}"));
+            row().key(id.as_str()).child(tick)
+        })
+        .collect();
+    let count = bulk.ticked.len();
+    let words = if count == 0 {
+        "Remove selected".to_owned()
+    } else {
+        format!("Remove selected ({count})")
+    };
+    let card = col()
+        .key("remove-themes")
+        .role("dialog")
+        .label(title.clone())
+        .w(480.0)
+        .max_w_full()
+        .max_h_full()
+        .padding(20.0)
+        .gap(14.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, App::close_theme_removal)
+        .child(text(title).font(TITLE).color(look.text).wrap())
+        .child(
+            text(
+                "Select the variants you want to remove. You can restore them by importing the \
+                 extension again.",
+            )
+            .font(SMALL)
+            .color(look.muted)
+            .wrap(),
+        )
+        .child(
+            col()
+                .key("remove-themes-list")
+                .scroll(ScrollSpec::default())
+                .min_h(0.0)
+                .gap(8.0)
+                .children(rows),
+        )
+        .child(
+            row()
+                .key("remove-themes-buttons")
+                .gap(8.0)
+                .justify_end()
+                .child(act(
+                    look,
+                    "theme-remove-cancel".to_owned(),
+                    "Cancel",
+                    App::close_theme_removal,
+                ))
+                .child(
+                    button(&words, ButtonVariant::Danger)
+                        .disabled(count == 0)
+                        .on_press(App::remove_ticked_themes)
+                        .build(&look.kit)
+                        .key("theme-remove-selected"),
+                ),
+        );
+    col()
+        .key("remove-themes-backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .items_center()
+        .px(24.0)
+        .py(48.0)
+        .fill(Color::BLACK.alpha(0.2))
+        .hit()
+        .child(card)
 }
 
 /// The themes of the page Appearance.

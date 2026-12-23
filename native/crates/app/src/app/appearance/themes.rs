@@ -1,7 +1,7 @@
 //! Themes: choosing, importing, keeping and editing them. What is installed is kept with the other
 //! settings of this device (`themePalette.ts` keeps it in the browser).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -271,6 +271,16 @@ pub struct Imports {
     pub adding: Option<Adding>,
     /// Whose removal is asked about.
     pub removing: Option<String>,
+    /// The themes of a package of which some are to be removed.
+    pub bulk: Option<Bulk>,
+}
+
+/// "Remove themes from …": the installed themes of one package, and those that are ticked.
+pub struct Bulk {
+    pub package: String,
+    /// The id and the name of each.
+    pub themes: Vec<(String, String)>,
+    pub ticked: BTreeSet<String>,
 }
 
 fn file_name(path: &Path) -> String {
@@ -582,6 +592,22 @@ impl App {
             }
         }
         self.wear();
+    }
+
+    pub fn close_theme_removal(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.appearance.imports.bulk = None;
+        }
+    }
+
+    /// "Remove selected": the ticked themes of a package.
+    pub fn remove_ticked_themes(&mut self) {
+        let bulk = self
+            .main_mut()
+            .and_then(|main| main.appearance.imports.bulk.take());
+        for id in bulk.into_iter().flat_map(|bulk| bulk.ticked) {
+            self.remove_theme(&id);
+        }
     }
 
     /// A copy of a theme, or of the app's own look, to change at will.
