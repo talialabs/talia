@@ -315,7 +315,14 @@ impl Main {
             return;
         }
         self.updates.installs.removing = None;
-        if yes && self.can_remove(&instance) {
+        if yes && !self.can_remove(&instance) {
+            // A question that closes must not look as if it had been done.
+            let why = self.install_part(&instance).and_then(|part| part.why);
+            let why = why.unwrap_or("It cannot be removed now.");
+            if let Some(one) = self.updates.installs.of_mut(&instance) {
+                one.error = Some(format!("{why} Nothing was removed."));
+            }
+        } else if yes {
             let call = Call::change(install::REMOVE, install::payload(&instance));
             self.ask_install(&instance, "Removing runtime", call);
         }

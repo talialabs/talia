@@ -660,6 +660,24 @@ fn a_grey_install_button_says_why() {
     );
 }
 
+#[test]
+fn a_removal_that_cannot_be_asked_for_says_so() {
+    let mut runtime = scene("update-remove-runtime");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").view.connection = State::Waiting {
+            failures: 3,
+            reason: "gone".to_owned(),
+        };
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "remove-question-confirm");
+    assert!(nothing_was_installed(&runtime));
+    assert_eq!(
+        label(&runtime, "install-problem").as_deref(),
+        Some("Not connected to the server. Nothing was removed.")
+    );
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]
