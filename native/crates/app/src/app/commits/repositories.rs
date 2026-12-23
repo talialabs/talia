@@ -18,8 +18,8 @@ use crate::app::notices::Notice;
 pub(super) struct Known {
     /// The worktree it was asked for.
     cwd: String,
-    /// None until the server has answered, and for a worktree that is a single checkout.
-    folder: Option<TaskFolder>,
+    /// None until the server has said; none in it for a worktree that is a single checkout.
+    folder: Option<Option<TaskFolder>>,
 }
 
 /// The list of the repositories that can be added to a thread.
@@ -52,7 +52,15 @@ impl Main {
     pub fn task_folder(&self) -> Option<&TaskFolder> {
         let row = self.thread_row().filter(|row| row.worktree)?;
         let known = self.commits.task.as_ref()?;
-        known.folder.as_ref().filter(|_| known.cwd == row.cwd)
+        let folder = known.folder.as_ref()?.as_ref();
+        folder.filter(|_| known.cwd == row.cwd)
+    }
+
+    /// The server has said that the open thread's worktree is no task folder.
+    pub(super) fn is_single_checkout(&self) -> bool {
+        let cwd = self.thread_row().map(|row| row.cwd.as_str());
+        let known = self.commits.task.as_ref();
+        known.is_some_and(|known| Some(known.cwd.as_str()) == cwd && known.folder == Some(None))
     }
 
     /// The thread changes tracked folders where they are, or worktrees of them in its task
@@ -159,8 +167,10 @@ impl Main {
                     // The answer is the folder as it is now.
                     let answer = json!({ "taskFolder": answer });
                     let known = main.commits.task.as_mut();
-                    if let Some(known) = known.filter(|known| known.cwd == cwd) {
-                        known.folder = repositories::task_folder(&answer);
+                    if let Some(known) = known.filter(|known| known.cwd == cwd)
+                        && let Some(folder) = repositories::task_folder(&answer)
+                    {
+                        known.folder = Some(Some(folder));
                         main.commits.expanded = Some(thread);
                         main.follow_repositories();
                     }
@@ -181,7 +191,8 @@ impl Main {
             return;
         }
         let row = self.thread_row().filter(|row| row.worktree);
-        let wanted = row.filter(|_| !self.details_hidden && self.card_shows("repositories"));
+        // Whatever the card shows of it: what may be done with Git there depends on the answer.
+        let wanted = row.filter(|_| !self.details_hidden);
         let Some(cwd) = wanted.map(|row| row.cwd.clone()) else {
             return;
         };
@@ -198,10 +209,11 @@ impl Main {
             let Some(known) = known.filter(|known| known.cwd == cwd) else {
                 return;
             };
-            known.folder = answer
-                .ok()
-                .and_then(|answer| repositories::task_folder(&answer));
-            if known.folder.is_some() {
+            known.folder = answer.ok().and_then(|answer| {
+                let folder = repositories::task_folder(&answer);
+                (folder.is_some() || answer["taskFolder"].is_null()).then_some(folder)
+            });
+            if matches!(known.folder, Some(Some(_))) {
                 main.ask_what_is_allowed();
                 main.follow_repositories();
             }
