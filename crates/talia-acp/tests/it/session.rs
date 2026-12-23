@@ -468,6 +468,40 @@ async fn the_restart_after_stop_is_told_after_the_turn() {
     session.until(|event| is_phase(event, "launch")).await;
 }
 
+/// The agent gave a prompt up by itself, and the message sent then was
+/// answered: that answer ends the turn, as upstream, and not the time the
+/// agent was given to exit after the first.
+#[tokio::test]
+async fn an_answered_message_does_not_wait_for_the_prompt_given_up_before_it() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        steers_with_prompt: true,
+        ..Plain::default()
+    };
+    let (mut session, first) = running(&agent, flavor, "full-access").await;
+    agent.reply(&first, json!({"stopReason": "cancelled"}));
+    session.rest().await;
+    let like = session.next_turn("go on");
+    let steer = SteerTurn {
+        thread_id: like.thread_id,
+        run_id: like.run_id,
+        provider_thread: session.thread.clone(),
+        provider_turn_id: session.turn.clone().unwrap(),
+        message: session.message("go on", "steer-1"),
+        model_selection: None,
+        app_context: Vec::new(),
+        requeued_if_unread: false,
+    };
+    session.runtime.steer_turn(steer).await.unwrap();
+    let second = agent.heard("session/prompt").await;
+    agent.reply(&second, json!({"stopReason": "end_turn"}));
+    let events = session.rest().await;
+    assert!(
+        { events.iter() }.any(|event| matches!(event, AdapterEvent::TurnTerminal { .. })),
+        "the turn goes on after its answer"
+    );
+}
+
 /// Nobody stopped the turn before, but its run is over: the next run of the
 /// thread ends it and sends its own prompt.
 #[tokio::test]
@@ -1315,6 +1349,34 @@ fn finishes(agent: &Agent) {
 
 fn is_over(event: &AdapterEvent) -> bool {
     matches!(event, AdapterEvent::TurnTerminal { .. })
+}
+
+/// A child is launched again once its subagent is over: the new one works
+/// after its turn, and its end is its own.
+#[tokio::test]
+async fn a_subagent_launched_again_ends_with_its_own_call() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt, mut events) = with_a_subagent(&agent).await;
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    events.extend(session.until(is_over).await);
+    finishes(&agent);
+    events.extend(session.rest().await);
+    assert_eq!(subagent_shown(&events).0, "completed");
+
+    let next = session.next_turn("again");
+    let prompt = session.start(next).await;
+    let mut call = json!({"sessionUpdate": "tool_call", "toolCallId": "task-2", "title": "Task",
+        "status": "in_progress", "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", call.clone());
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let events = session.until(is_over).await;
+    assert_eq!(subagent_shown(&events).0, "running");
+
+    call["sessionUpdate"] = json!("tool_call_update");
+    call["status"] = json!("completed");
+    agent.update(0, "native-1", call);
+    let events = session.rest().await;
+    assert_eq!(subagent_shown(&events).0, "completed");
 }
 
 /// The next turn, run to its end.
