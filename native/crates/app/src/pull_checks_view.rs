@@ -73,7 +73,8 @@ fn part(look: &Look, page: &str, open: bool, shown: Shown, body: impl FnOnce() -
             if let Some(main) = app.main_mut() {
                 main.toggle_pull_part(&page, part);
             }
-        });
+        })
+        .press_on_return();
     col()
         .key(format!("{key}-part"))
         .child(head)
