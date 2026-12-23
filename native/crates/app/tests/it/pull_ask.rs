@@ -71,6 +71,8 @@ fn a_question_and_an_explanation_go_into_the_thread_beside() {
         asked.contains("pull-request-context") && asked.contains("#52"),
         "{asked}"
     );
+    // What it says of that lies over the menu's button.
+    press(&mut runtime, "notice-1/close");
     pick(&mut runtime, "pull-explain");
     assert!(words(&runtime).contains("Explain this pull request."));
     assert_eq!(main_of(&runtime).thread_id().map(str::to_owned), thread);
