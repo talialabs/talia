@@ -35,6 +35,7 @@ url.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-provider = { path = "../talia-provider" }
 tempfile.workspace = true
 tokio-rustls.workspace = true
 

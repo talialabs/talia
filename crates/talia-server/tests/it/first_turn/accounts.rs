@@ -1,7 +1,9 @@
 //! Two Claude accounts: instances of the same driver, each with a config folder
 //! of its own.
 
-use talia_contracts_rpc::ServerRefreshProvidersRpc;
+use std::os::unix::fs::PermissionsExt as _;
+
+use talia_contracts_rpc::{ServerRefreshProvidersRpc, ServerUpdateSettingsRpc};
 
 use super::*;
 
@@ -320,4 +322,104 @@ async fn accounts_with_one_folder_share_the_conversation() {
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
     let problems = Stored::read(&home).problems(&log.text());
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+/// A GitHub host that no request can reach.
+const HOST: &str = "talia-test.ghe.com";
+
+/// A `gh` with the login `work` of [`HOST`] beside the one it is signed in as.
+const GH: &str = r#"#!/bin/sh
+case "$*" in
+  "auth token --hostname talia-test.ghe.com --user work") echo token-of-work ;;
+  "auth token --hostname talia-test.ghe.com --user second") echo token-of-second ;;
+  "auth token --hostname talia-test.ghe.com") echo token-of-the-active-login ;;
+  "config get -h talia-test.ghe.com user") echo active ;;
+  *) exit 1 ;;
+esac
+"#;
+
+/// The login that Settings choose for a checkout's repository is the agent's
+/// `GH_TOKEN`, from the turn after the choice. An instance that brings a token
+/// of its own keeps it.
+#[tokio::test]
+async fn the_agent_gets_the_github_login_chosen_for_its_checkout() {
+    let home = Home::new();
+    use_two_accounts(&home);
+    let path = home.state_dir().join("settings.json");
+    let text = std::fs::read_to_string(&path).expect("the settings");
+    let mut settings = talia_json::parse(&text).expect("JSON");
+    settings["sourceControlHosts"] = json!({"github": {"hosts": {HOST: {"account": "work"}}}});
+    settings["providerInstances"]["claude_home"]["environment"]
+        .as_array_mut()
+        .expect("variables")
+        .push(json!({"name": "GH_TOKEN", "value": "its-own-token", "sensitive": false}));
+    std::fs::write(&path, talia_json::stringify(&settings)).expect("the settings");
+
+    let remote = format!("https://{HOST}/acme/widgets.git");
+    for args in [
+        &["init", "--quiet"][..],
+        &["remote", "add", "origin", &remote],
+    ] {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(home.project())
+            .status();
+        assert!(done.expect("git").success(), "git {args:?}");
+    }
+    let bin = home.path().join("bin");
+    std::fs::create_dir(&bin).expect("a folder");
+    let gh = bin.join("gh");
+    std::fs::write(&gh, GH).expect("the fake gh");
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).expect("a program");
+
+    let mut start = command(&home);
+    start.env(
+        "PATH",
+        format!("{}:{}", bin.display(), crate::server::path()),
+    );
+    let server = Server::start_as(&home, start).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    for name in ["work", "home"] {
+        let thread = format!("thread-{name}");
+        path.create_on(&thread, &format!("claude_{name}")).await;
+        let mut watch = Watch::open_thread(&home, &mut path.client, &thread).await;
+        let run = path.say(&thread, name, None, "start_immediately").await;
+        let end = watch.ended(&mut path.client, &run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    for (name, token) in [("work", "token-of-work"), ("home", "its-own-token")] {
+        let started = sessions(&home, name);
+        assert_eq!(started.len(), 1, "{started:?}");
+        assert_eq!(started[0]["ghToken"], token, "{name}");
+    }
+
+    let choice =
+        json!({"sourceControlHosts": {"github": {"hosts": {HOST: {"account": "second"}}}}});
+    let saved = path
+        .client
+        .call::<ServerUpdateSettingsRpc>(json!({ "patch": choice }))
+        .await;
+    assert!(saved.is_some(), "{}", path.client.report);
+    let mut watch = Watch::open_thread(&home, &mut path.client, "thread-work").await;
+    let run = path
+        .say("thread-work", "again", None, "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let started = sessions(&home, "work");
+    let tokens: Vec<&Value> = started.iter().map(|session| &session["ghToken"]).collect();
+    assert_eq!(tokens, ["token-of-work", "token-of-second"]);
+
+    let log = server.log.clone();
+    let stored = Stored::read(&home).describe();
+    drop(path);
+    server.stop().await;
+    assert!(!log.text().contains("token-of-"), "{}", log.text());
+    assert!(!stored.contains("token-of-"), "{stored}");
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
 }

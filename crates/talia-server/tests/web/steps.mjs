@@ -5370,6 +5370,92 @@ async function mcpServer(walk) {
   await page.goto(origin);
 }
 
+/** The stand-in for 1Password's `op` that talia-secrets is tested with. */
+const FAKE_OP = join(dirname(fileURLToPath(import.meta.url)), "../../../talia-secrets/tests/upstream/op");
+
+/**
+ * A provider variable that names a secret in 1Password: the vault is added on
+ * the Secrets page, the reference checked beside the variable, an instance
+ * whose secret is not there says so, and the secret reaches no file of the
+ * server's.
+ */
+async function secretProvider(walk) {
+  const vault = join(walk.sandbox.dir, "walk-vault");
+  mkdirSync(join(vault, "secrets"), { recursive: true });
+  writeFileSync(join(vault, "secrets", "op:__walk_item_field"), "walk-secret-quince");
+  // A server of its own: the flag that shows secret providers changes other pages.
+  const other = await walk.another("secrets machine", {
+    env: { T3CODE_FEATURE_FLAGS: "secret_providers", FAKE_OP: vault },
+    prepare: (its) => symlinkSync(FAKE_OP, join(its.bin, "op")),
+  });
+  const page = await walk.open(undefined, other.origin);
+  // Whatever goes over the sockets, each way in one piece: a large message
+  // comes in several frames.
+  const spoken = { sent: "", received: "" };
+  page.on("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => (spoken.sent += String(payload)));
+    socket.on("framereceived", ({ payload }) => (spoken.received += String(payload)));
+  });
+  const { settle } = walk;
+  const shoot = (name) => walk.shoot(name, page);
+  await signIn({ page, origin: other.origin, token: other.token, settle, shoot });
+
+  await page.goto(`${other.origin}/settings/secrets`);
+  await page.getByRole("button", { name: "Add provider" }).click();
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: "Account" }) });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Walk vault");
+  await dialog.getByRole("textbox", { name: "Account" }).fill("walk.1password.com");
+  await dialog.getByRole("button", { name: "Add provider" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByText("Walk vault").first().waitFor();
+  await settle();
+  await shoot("secret-provider-added");
+
+  await page.goto(`${other.origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "Claude");
+  const name = async (number, variable, reference) => {
+    await page.getByRole("button", { name: "Add variable" }).click();
+    await page.getByRole("textbox", { name: `Environment variable name ${number}` }).fill(variable);
+    await page.getByRole("combobox", { name: `Environment variable value ${number} source` }).click();
+    await page.getByRole("option", { name: "Walk vault" }).click();
+    const field = page.getByRole("textbox", { name: `Environment variable value ${number} reference` });
+    await field.fill(reference);
+    await field.press("Enter");
+  };
+  await name(1, "WALK_KEY", "op://walk/item/field");
+  await page.getByRole("button", { name: "Check Environment variable value 1", exact: true }).click();
+  await page.getByRole("button", { name: "Check Environment variable value 1 resolved" }).waitFor();
+  await settle();
+  await shoot("secret-reference-checked");
+
+  await name(2, "WALK_GONE", "op://walk/item/gone");
+  await page
+    .getByText("Could not read WALK_GONE from its secret provider. Unlock it, then refresh.")
+    .first()
+    .waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Check Environment variable value 2", exact: true }).click();
+  await page.getByRole("button", { name: /^Check Environment variable value 2 failed: Could not read this secret from "Walk vault"\./ }).waitFor();
+  await settle();
+  await shoot("secret-reference-gone");
+  await page.getByRole("button", { name: "Remove environment variable WALK_GONE" }).click();
+  await page.getByText("Could not read WALK_GONE").first().waitFor({ state: "hidden", timeout: 30_000 });
+
+  const calls = readFileSync(join(vault, "calls"), "utf8");
+  assert.match(calls, /--account=walk\.1password\.com/, "op is asked for the account of the provider");
+  assert.ok(!calls.includes("walk-secret-quince"), "the secret is in no argument of op");
+  const userdata = join(other.sandbox.base, "userdata");
+  const kept = readdirSync(userdata).filter((file) => file === "settings.json" || file.includes(".sqlite"));
+  for (const file of [other.sandbox.serverLog, ...kept.map((file) => join(userdata, file))]) {
+    assert.ok(!readFileSync(file).includes("walk-secret-quince"), `the secret is not in ${basename(file)}`);
+  }
+  assert.ok(readFileSync(join(userdata, "settings.json"), "utf8").includes("op://walk/item/field"));
+  for (const [way, said] of Object.entries(spoken)) {
+    assert.ok(said.includes("op://walk/item/field"), `the reference was ${way} over the socket`);
+    assert.ok(!said.includes("walk-secret-quince"), `the secret was never ${way} over the socket`);
+  }
+  await page.context().close();
+}
+
 /** A tool with an app: its card shows in the thread, gets the call's result and
  * asks the server again. */
 async function mcpApp(walk) {
@@ -6599,6 +6685,7 @@ const STEPS = [
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a secret kept in 1Password", run: secretProvider, ours: true },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
