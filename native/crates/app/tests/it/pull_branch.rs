@@ -625,6 +625,11 @@ fn the_question_of_a_page_beside_another_servers_is_its_own() {
         let mut runtime = timed("pull");
         talia_native::pull_branch_scenes::on_two_servers(&mut runtime.state);
         settle(&mut runtime);
+        // The buttons that bring a branch up stand in the folded row about conflicts.
+        if key.starts_with("pull-update:") {
+            press_on(&mut runtime, "env-tower", "pull-conflicts");
+            press_on(&mut runtime, "env-desk", "pull-conflicts");
+        }
         press_on(&mut runtime, "env-desk", key);
         assert!(asks(on(&runtime, "env-desk")), "{key}");
         // A press on the other page is a press elsewhere to the first one.
