@@ -111,6 +111,11 @@ impl Main {
             self.notify(Notice::error(why));
             return;
         }
+        // `/side` beats an open question, which would send the words to the thread.
+        let free = !self.rewinding() && self.editing_queued().is_none();
+        if free && self.side_command() {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;

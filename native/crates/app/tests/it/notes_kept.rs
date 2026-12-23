@@ -17,19 +17,12 @@ use crate::{beside, enter, scene, settle};
 
 const CHIP: &str = "](t3-context://v1/review-comment/";
 
-/// A scene with the diff open beside its thread, and the keyboard in the conversation's field.
+/// A scene with the diff open beside its thread.
 fn with_diff(name: &str) -> Runtime<App> {
     let mut runtime = scene(name);
     runtime.update(|app, _| diff_scenes::opened(app));
     settle(&mut runtime);
-    to_field(&mut runtime);
     runtime
-}
-
-/// The diff has a pane of its own: a comment in it takes the keyboard there.
-fn to_field(runtime: &mut Runtime<App>) {
-    runtime.click("message");
-    settle(runtime);
 }
 
 fn main_do(runtime: &mut Runtime<App>, run: impl FnOnce(&mut talia_native::app::Main)) {
@@ -50,18 +43,16 @@ fn draft(runtime: &Runtime<App>) -> String {
 }
 
 /// The comment is kept: its card and the tray show it, the person is told, the field is as it was.
-/// Then the keyboard goes back to the field.
-fn assert_kept(runtime: &mut Runtime<App>, field: &str) {
+fn assert_kept(runtime: &Runtime<App>, field: &str) {
     assert_eq!(draft(runtime), field);
     assert!(says(runtime, "Why 900?"), "the card stays");
     assert!(says(runtime, "1 comment added to the composer"));
     assert!(says(runtime, "Added to your message"));
-    to_field(runtime);
 }
 
 /// The message goes with the comment's record.
 fn sends_the_record(runtime: &mut Runtime<App>) {
-    to_field(runtime);
+    runtime.click("message");
     enter(runtime, "please");
     settle(runtime);
     let sent: Option<&Outgoing> = actions(runtime).iter().rev().find_map(|one| match one {
@@ -78,7 +69,7 @@ fn sends_the_record(runtime: &mut Runtime<App>) {
 fn a_comment_made_while_a_question_waits_outlives_a_choice() {
     let mut runtime = with_diff("question");
     comment(&mut runtime, "Why 900?");
-    assert_kept(&mut runtime, "");
+    assert_kept(&runtime, "");
 
     talk_do(&mut runtime, |main| {
         main.pick("200 m", 0);
@@ -137,7 +128,7 @@ fn editing() -> (Runtime<App>, String) {
     let words = draft(&runtime);
     assert!(!words.is_empty());
     comment(&mut runtime, "Why 900?");
-    assert_kept(&mut runtime, &words);
+    assert_kept(&runtime, &words);
     (runtime, words)
 }
 
@@ -225,7 +216,6 @@ fn a_side_chat_added_while_a_question_waits_goes_to_the_message() {
 fn terminal_output_added_while_a_queued_message_is_edited_goes_to_the_message() {
     let mut runtime = scene("terminal");
     crate::terminal::answer(&mut runtime);
-    to_field(&mut runtime);
     main_do(&mut runtime, |main| {
         let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
         thread.queued = vec![Queued {
@@ -296,8 +286,7 @@ fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
     settle(&mut runtime);
     let beside = main_of(&runtime).pane();
     main_do(&mut runtime, |main| main.open_thread("t2"));
-    // The conversation, its diff, and the other thread.
-    assert_eq!(main_of(&runtime).panes().len(), 3);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
     assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
     main_do(&mut runtime, |main| main.draft.insert("beside"));
 
@@ -312,7 +301,7 @@ fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
     runtime.update(|app, _| diff_scenes::opened(app));
     settle(&mut runtime);
     comment(&mut runtime, "Why 900?");
-    assert_kept(&mut runtime, "");
+    assert_kept(&runtime, "");
     let words = answered(&mut runtime);
     assert!(words.starts_with("sent before"), "{words}");
     assert!(words.contains(CHIP), "{words}");

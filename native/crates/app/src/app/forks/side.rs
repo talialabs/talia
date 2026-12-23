@@ -11,11 +11,12 @@ use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
+use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
-use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
+use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
@@ -25,10 +26,13 @@ use crate::app::right::Surface;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
 mod ask;
+mod command;
 mod delete;
+mod keep;
 mod steps;
 
 pub use ask::Ask;
+use command::First;
 
 #[derive(Default)]
 pub struct State {
@@ -53,6 +57,8 @@ struct Making {
     child: String,
     /// What its field starts with.
     words: String,
+    /// What it is sent once it is there.
+    first: Option<First>,
     /// The new tab it was chosen in.
     launcher: Option<String>,
     /// The server has said yes.
@@ -244,19 +250,33 @@ impl Main {
         } else if row.kin.agent {
             Some("Subagent threads cannot start side chats.")
         } else {
-            None
+            self.side_waits_for_worktree()
         }
     }
 
     /// Makes a side chat of the open thread, with `words` in its field. It opens as a tab once the
     /// list has it. Its id, unless none can be made.
     pub fn new_side_chat(&mut self, words: String) -> Option<String> {
-        let parent = self.thread_id()?.to_owned();
         let barred = !self.side_chats_offered() || self.side_chat_unavailable().is_some();
-        let under_way = { self.forks.side.making.as_ref() }.is_some_and(|made| !made.lost);
-        if barred || under_way {
+        if barred || self.side_under_way() {
             return None;
         }
+        self.make_side(words, None, String::new())
+    }
+
+    /// Takes the message of a side chat that is being made, with its thread.
+    fn side_unmade(&mut self) -> Option<(String, First)> {
+        let made = self.forks.side.making.as_mut()?;
+        Some((made.parent.clone(), made.first.take()?))
+    }
+
+    fn side_under_way(&self) -> bool {
+        { self.forks.side.making.as_ref() }.is_some_and(|made| !made.lost)
+    }
+
+    /// `typed` is what stood in the message field, for one that was asked for there.
+    fn make_side(&mut self, words: String, first: Option<First>, typed: String) -> Option<String> {
+        let parent = self.thread_id()?.to_owned();
         let child = self.new_id("thread");
         let payload = json!({
             "type": "thread.fork", "createdBy": "user", "creationSource": "web",
@@ -264,40 +284,48 @@ impl Main {
             "sourcePoint": {"type": "latest_stable"}, "sideChat": true, "title": "Side chat",
         });
         self.notice = None;
-        let from = parent.clone();
         self.forks.side.making = Some(Making {
             parent,
             child: child.clone(),
             words,
+            first,
             launcher: self.right.launcher.clone(),
             answered: false,
             lost: false,
         });
         let asked = child.clone();
         self.call(Call::command(payload), move |main, answer| {
-            let made = { main.forks.side.making.as_mut() }.filter(|made| made.child == asked);
-            match (made, answer) {
-                (Some(made), Ok(_)) => made.answered = true,
-                // Only the answer was lost: it opens if the list gets it, and bars no other.
-                (Some(made), Err(refusal))
-                    if refusal.tag == NOT_REACHED && !refusal.never_sent() =>
-                {
-                    made.lost = true;
-                    let words = format!(
-                        "It is not known whether the side chat was started. {}",
-                        refusal.text
-                    );
-                    main.say(Some(&from), words);
-                }
-                (Some(_), Err(refusal)) => {
-                    main.forks.side.making = None;
-                    let words = format!("Could not start a side chat. {}", refusal.text);
-                    main.say(Some(&from), words);
-                }
-                (None, _) => {}
-            }
+            main.side_answered(&asked, answer.map(|_| ()), &typed);
         });
         Some(child)
+    }
+
+    fn side_answered(&mut self, asked: &str, answer: Result<(), Refusal>, typed: &str) {
+        let made = { self.forks.side.making.as_mut() }.filter(|made| made.child == asked);
+        let Some(made) = made else { return };
+        let parent = made.parent.clone();
+        let (first, said) = match answer {
+            Ok(()) => {
+                made.answered = true;
+                return;
+            }
+            // Only the answer was lost: it opens if the list gets it, and bars no other.
+            Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                made.lost = true;
+                let said = "It is not known whether the side chat was started.";
+                (made.first.take(), format!("{said} {}", refusal.text))
+            }
+            Err(refusal) => {
+                let made = self.forks.side.making.take();
+                let said = format!("Could not start a side chat. {}", refusal.text);
+                (made.and_then(|made| made.first), said)
+            }
+        };
+        // What was typed for it comes back, and goes nowhere by itself.
+        if first.is_some() && !typed.is_empty() {
+            self.side_give_back(&parent, first);
+        }
+        self.say(Some(&parent), said);
     }
 
     /// "Ask in side chat" on a selection: a new side chat with the quote in its field, unsent. Its
@@ -311,8 +339,18 @@ impl Main {
     /// The side chat that was made opens beside its thread, once the list has it.
     fn open_made(&mut self) {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let mut unreached = None;
         if let Some(made) = &mut self.forks.side.making {
             made.lost |= made.answered && !connected;
+            if made.lost {
+                let first = made.first.take();
+                unreached = first.map(|first| (made.parent.clone(), first));
+            }
+        }
+        if let Some((parent, first)) = unreached {
+            self.side_give_back(&parent, Some(first));
+            let said = "The side chat was created, but it did not reach this client.";
+            self.say_in(Some(&parent), said.to_owned());
         }
         let made = self.forks.side.making.as_ref();
         if !made.is_some_and(|made| self.view.shell.thread(&made.child).is_some()) {
@@ -325,7 +363,11 @@ impl Main {
         self.field.carry_choice(&made.parent, &made.child);
         let mut chat = Chat::new(&made.child);
         put(&mut chat.field, &made.words);
+        chat.wrote = made.first.is_some();
         self.forks.side.chats.insert(made.child.clone(), chat);
+        if let Some(first) = made.first {
+            self.side_send_first(&made.parent, &made.child, first);
+        }
         let launcher = made.launcher.as_deref();
         self.surface_made(&made.parent, &Surface::Side(made.child), launcher);
     }
@@ -383,13 +425,28 @@ impl Main {
         if self.side_deleting(thread) {
             return;
         }
+        let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
+        // A message waits until the server has its files.
+        self.renew_files_of(thread);
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
         let text = written(&chat.field).trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && !attached || !self.files_ready_of(thread) {
             return;
         }
+        if side::parse(&text).is_some() {
+            let why = if self.side_is_agent(thread) {
+                "Subagent threads cannot start side chats."
+            } else {
+                "Side chats cannot start side chats."
+            };
+            self.notice = Some(format!("Side chat not started. {why}"));
+            return;
+        }
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
         chat.field.replace_text(String::new());
         chat.wrote = true;
         let waiting: Vec<String> = (self.side_items(thread))
@@ -410,10 +467,14 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
+            pictures: self.field.take(thread),
+            files: self.take_files(thread),
             model,
             access,
             ..Outgoing::default()
         };
+        // Kept on disk until the server has it.
+        self.sending(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
     }
@@ -613,6 +674,11 @@ impl Main {
     }
 
     fn follow_side(&mut self, thread: String) {
+        if !self.forks.side.chats.contains_key(&thread) {
+            let chat = Chat::new(&thread);
+            self.forks.side.chats.insert(thread.clone(), chat);
+            self.side_take_draft(&thread);
+        }
         let chats = &mut self.forks.side.chats;
         let chat = chats
             .entry(thread.clone())

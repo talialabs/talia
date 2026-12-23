@@ -17,6 +17,7 @@ workspace = true
 testing = []
 
 [dependencies]
+socket2.workspace = true
 rusty_h264-common.workspace = true
 rusty_h264-decoder.workspace = true
 alacritty_terminal.workspace = true

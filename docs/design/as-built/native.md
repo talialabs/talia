@@ -740,6 +740,8 @@ is said of a refusal; held against the web's code by
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
+- A title, description or comment being rewritten and not saved is lost at a quit, as in the
+  web app.
 - Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
@@ -1938,9 +1940,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   A picked provider applies once a 1Password path is committed; "Value" takes the reference away
   at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
   secret; the app holds only the provider's id and the path.
-- Not built: the source select beside the other fields that can read from a provider (forge
-  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
-  is said as "Could not reach the server".
+- The same select and path, from one component (`secret_source_view.rs`), stand beside a
+  provider's server password and API key (the add-provider dialog and the card) and the GitHub
+  host token on Source Control. A session that lacks a right for `server.checkSecretSource` sees
+  the check disabled with "You cannot check secrets on this environment".
+- Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
+  inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
+  only against upstream's.
+- Not built: the select on text generators' API key. The native app has no dialog for a
+  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
+  it to. Voice keys are not here (the web app has no source select on them).
 
 ## Looking closely at pictures
 
@@ -2342,8 +2351,39 @@ numbers count the list as it is drawn. The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
-Missing: the group's icon, colour and tint, and dragging in a block with
-headings. "Custom…" snooze is offered only when a group's threads are all on one
-server. A failed action on a group says so on each thread, not once with a count.
-The Labs warning is not drawn over the blurred rows. "Background compaction" is
-left off: the server obeys it, this app does not read it.
+A group has the web app's icon, colour and tint: chosen in the create and rename
+dialog, shown on its heading and in the sidebar, the tint behind the Labs "Group
+color background" switch (kept per device). The picker's data and rules are
+recorded from the web app (`thread_groups/group_icon` in the client,
+`tests/upstream/group_icons.mjs`).
+
+In a list with headings, a thread is dragged within its group, into it and out of
+it, and a heading takes its group along, by the web app's rules
+(`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
+lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
+shelf on. The web app also drags to and from Settled and Snoozed, and this app
+does not. An empty Pinned block with no pinned row has no drop target.
+
+Missing: "Custom…" snooze is offered only when a group's threads are all on one
+server, and its refusals are said thread by thread (a preset's are said once, with
+a count). The Labs warning is not drawn over the blurred rows. "Background
+compaction" is left off: the server obeys it, this app does not read it. No group
+command has been tried against a real server.
+
+## Where the session's token goes
+
+- `client/src/store/keys.rs` opens a connection, asks on it who the server is and
+  sends the signed request or upgrade on that same connection. Nothing else can
+  read the token (`store::Token`).
+- A proxy that closes the connection after every answer can no longer be used:
+  the request would need a second connection, on which nothing says who answers,
+  so it fails with "The server closed the connection before anything was sent."
+- Left open: a server that copies the public id still gets the token, and plain
+  http is open to anybody on the way. https is the answer to both.
+- A video or a sound is played by the system's program from a signed address. The
+  server is checked just before; the program's own connections are not.
+- TCP keepalive ends a request on a dead connection in about a minute while it
+  waits for the answer. One that is still sending ends when the system gives up
+  retransmitting, or when its own time is over.
+- Cancelling a dictation still forgets the recording, also while it is being
+  written down. Keeping it needs a place and a button for it: not built.

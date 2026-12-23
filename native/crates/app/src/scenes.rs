@@ -790,6 +790,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
+    ("side-commands", |app| {
+        mentions(app, false, "/");
+        forks_scenes::offers_side_chats(app);
+        if let Some(main) = app.main_mut() {
+            main.typed(NOW);
+        }
+    }),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
     ("add-project", |app| adding_project(app, false, None)),

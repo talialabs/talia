@@ -475,7 +475,8 @@ impl App {
         at: Option<[f32; 2]>,
         field: Option<PaneId>,
     ) {
-        let there = *row.server == *self.shown_server();
+        // A group's heading has no place in the panes.
+        let there = row.heading.is_none() && *row.server == *self.shown_server();
         let Some(main) = self.main_mut() else { return };
         let Some(at) = at.filter(|_| there && !main.covers_panes()) else {
             main.give_up_drag();

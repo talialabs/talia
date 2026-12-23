@@ -2,6 +2,8 @@
 //! `useThreadActions`). Deleting is apart.
 
 use crate::app::notices::{Notice, Undoable};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
@@ -15,6 +17,40 @@ use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
+
+/// The answers to snoozes that were asked for together. The web app says their refusals in one
+/// notice with how many they were, and the first one's words (`snoozeThreads`).
+#[derive(Default)]
+pub(in crate::app) struct Tally {
+    waiting: usize,
+    taken: usize,
+    failed: usize,
+    first: Option<String>,
+}
+
+impl Tally {
+    /// One was answered, with why if it was refused. The notice once all have been.
+    fn heard(&mut self, refused: Option<String>) -> Option<Notice> {
+        self.waiting = self.waiting.saturating_sub(1);
+        match refused {
+            Some(why) => {
+                self.failed += 1;
+                self.first.get_or_insert(why);
+            }
+            None => self.taken += 1,
+        }
+        if self.waiting > 0 {
+            return None;
+        }
+        let why = self.first.take()?;
+        let title = match (self.taken, self.failed) {
+            (0, _) => "Failed to snooze threads".to_owned(),
+            (_, 1) => "Failed to snooze 1 thread".to_owned(),
+            (_, failed) => format!("Failed to snooze {failed} threads"),
+        };
+        Some(Notice::error(title).text(why))
+    }
+}
 
 /// The menu of a row while it is open.
 pub struct RowMenu {
@@ -179,6 +215,17 @@ impl Main {
 
     /// A time of the "Snooze" entry.
     pub fn snooze(&mut self, thread: &str, preset: &Preset, now: Millis) {
+        self.snooze_counted(thread, preset, now, None);
+    }
+
+    /// The same as one of several, whose refusals are `counted` and said once.
+    pub(in crate::app) fn snooze_counted(
+        &mut self,
+        thread: &str,
+        preset: &Preset,
+        now: Millis,
+        counted: Option<&Rc<RefCell<Tally>>>,
+    ) {
         self.close_row_menu();
         let Some(row) = self.listed(thread).map(Arc::clone) else {
             return;
@@ -190,7 +237,7 @@ impl Main {
         };
         let command = self.new_id("command");
         let payload = actions::snooze(&command, thread, &until);
-        self.send_row_action(&row, RowAction::Snooze, payload);
+        self.send_counted(&row, RowAction::Snooze, payload, counted);
     }
 
     /// The user has read that it woke: it is told as seen, which is all the word goes by.
@@ -210,6 +257,20 @@ impl Main {
     }
 
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
+        self.send_counted(row, action, payload, None);
+    }
+
+    fn send_counted(
+        &mut self,
+        row: &Arc<ThreadRow>,
+        action: RowAction,
+        payload: Value,
+        counted: Option<&Rc<RefCell<Tally>>>,
+    ) {
+        let counted = counted.map(|tally| {
+            tally.borrow_mut().waiting += 1;
+            Rc::clone(tally)
+        });
         // Where the user goes if the open thread leaves the list (`settleAndAdvance`). One of a
         // server that is not shown is not open in the window.
         let leaves = matches!(
@@ -223,7 +284,16 @@ impl Main {
         let undo = self.before_row_action(row, action, leaves);
         self.call(Call::command(payload), move |main, answer| {
             let refused = answer.err().map(|refusal| refusal.text);
-            if main.row_answered(batch, &id, action, refused) {
+            let failed = if let Some(tally) = counted {
+                let failed = refused.is_some();
+                if let Some(notice) = tally.borrow_mut().heard(refused) {
+                    main.notify(notice);
+                }
+                failed
+            } else {
+                main.row_answered(batch, &id, action, refused)
+            };
+            if failed {
                 return;
             }
             // An archived thread has no place in the list whose change could be undone.
@@ -363,5 +433,27 @@ impl Main {
                 main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Tally;
+
+    fn said(answers: &[Option<&str>]) -> Vec<bool> {
+        let mut tally = Tally {
+            waiting: answers.len(),
+            ..Tally::default()
+        };
+        { answers.iter() }
+            .map(|answer| tally.heard(answer.map(str::to_owned)).is_some())
+            .collect()
+    }
+
+    #[test]
+    fn snoozes_refused_together_are_said_once_after_the_last_answer() {
+        assert_eq!(said(&[Some("no"), Some("no")]), [false, true]);
+        assert_eq!(said(&[Some("no"), None, None]), [false, false, true]);
+        assert_eq!(said(&[None, None]), [false, false]);
     }
 }
