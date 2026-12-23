@@ -402,8 +402,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         surfaces::toggle_fill,
     ),
-    ("sidebar.toggle", Reach::Everywhere, |main, _| {
+    ("sidebar.toggle", Reach::Everywhere, |main, tx| {
         main.sidebar_hidden = !main.sidebar_hidden;
+        main.move_panels(tx);
         true
     }),
     ("layout.fill", Reach::List, tabs_view::fill),
@@ -487,7 +488,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::steer_queued(main)
     }),
     ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
-    ("threadPanel.toggle", Reach::Thread, |main, _| {
+    ("threadPanel.toggle", Reach::Thread, |main, tx| {
+        main.move_panels(tx);
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {

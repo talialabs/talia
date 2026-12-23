@@ -112,7 +112,13 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Chat width",
         Put::Forget(vec![appearance::CHAT_WIDTH]),
     );
+    list.add(
+        appearance::html_preview_width(device).is_some(),
+        "HTML preview width",
+        Put::Forget(vec![appearance::HTML_PREVIEW_WIDTH]),
+    );
     list.device("Render math", "mathRenderingEnabled");
+    list.device("Panel animations", appearance::PANEL_ANIMATION);
     let start = alerts::Preferences::default();
     list.add(
         now.alerts.mode != start.mode,

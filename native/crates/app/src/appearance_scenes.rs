@@ -1,6 +1,7 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, SEPARATE};
+use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, HTML_PREVIEW_WIDTH, SEPARATE};
+use talia_native_client::themes::Mode;
 use talia_native_client::themes::open_vsx::Extension;
 
 use crate::app::App;
@@ -10,7 +11,7 @@ use crate::app::settings::Page;
 use crate::code_blocks_scenes;
 use crate::diff_scenes;
 use crate::scenes::{self, Scene};
-use crate::{palette_scenes, settings_scenes};
+use crate::{html_scenes, palette_scenes, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance", |app| {
@@ -25,6 +26,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-theme-dark", |app| themed(app, true)),
     ("appearance-import", |app| import(app, false)),
     ("appearance-import-dark", |app| import(app, true)),
+    ("appearance-package", |app| package(app, false)),
+    ("appearance-package-dark", |app| package(app, true)),
+    ("appearance-package-remove", |app| package_asked(app, false)),
+    ("appearance-package-remove-dark", |app| {
+        package_asked(app, true)
+    }),
+    ("appearance-html-wide", |app| wide_page(app, false)),
+    ("appearance-html-wide-dark", |app| wide_page(app, true)),
     ("appearance-palette", |app| themes_of_palette(app, false)),
     ("appearance-palette-dark", |app| {
         themes_of_palette(app, true)
@@ -105,6 +114,41 @@ fn import(app: &mut App, dark: bool) {
             .to_owned(),
     );
     app.theme_paste_typed();
+}
+
+/// A package's themes on one card, its dark fan open.
+/// The same, with "Remove" pressed and one of its themes ticked.
+fn package_asked(app: &mut App, dark: bool) {
+    package(app, dark);
+    app.ask_to_remove_collection("reef");
+    app.check_leaving_theme("reef-dusk");
+}
+
+fn package(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    for (name, appearance, canvas, accent) in [
+        ("Reef Day", "light", "#eef8ff", "#0077aa"),
+        ("Reef Night", "dark", "#001828", "#22aadd"),
+        ("Reef Dusk", "dark", "#201030", "#cc66aa"),
+        ("Reef Deep", "dark", "#00140c", "#33cc88"),
+    ] {
+        app.add_theme();
+        app.theme_paste_field().replace_text(format!(
+            r##"{{"version":1,"name":"{name}","appearance":"{appearance}",
+"colors":{{"canvas":"{canvas}","accent":"{accent}"}},"collection":{{"id":"reef","label":"Reef"}}}}"##
+        ));
+        app.import_pasted_theme();
+        app.close_add_theme();
+    }
+    if let Some(main) = app.main_mut() {
+        main.open_fan("reef", Mode::Dark);
+    }
+}
+
+/// A page in a conversation that lets it be as wide as there is room.
+fn wide_page(app: &mut App, dark: bool) {
+    html_scenes::page(app, dark);
+    app.set_look(HTML_PREVIEW_WIDTH, "full".into());
 }
 
 /// The palette's list of themes.

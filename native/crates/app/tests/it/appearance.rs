@@ -605,6 +605,141 @@ fn a_pasted_theme_shows_its_colours_before_it_is_added() {
     assert!(themes::installed(main_of(&runtime).device()).is_empty());
 }
 
+/// A theme of the package "Reef", as a file the web app exports names it.
+fn reef(app: &mut App, name: &str, appearance: &str, canvas: &str) {
+    app.add_theme();
+    app.theme_paste_field().replace_text(format!(
+        r##"{{"version":1,"name":"{name}","appearance":"{appearance}",
+            "colors":{{"canvas":"{canvas}"}},"collection":{{"id":"reef","label":"Reef"}}}}"##
+    ));
+    app.import_pasted_theme();
+    app.close_add_theme();
+}
+
+#[test]
+fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
+    let mut runtime = scene("appearance");
+    reef(&mut runtime.state, "Reef Day", "light", "#f0f8ff");
+    reef(&mut runtime.state, "Reef Night", "dark", "#001020");
+    reef(&mut runtime.state, "Reef Dusk", "dark", "#201030");
+    settle(&mut runtime);
+    assert!(runtime.find("theme-card-reef-day").is_none());
+    assert!(runtime.find("theme-fan-reef-dusk-dark").is_none());
+
+    click(&mut runtime, "theme-card-collection-reef");
+    assert_eq!(worn(&runtime, Mode::Light), "reef-day");
+    assert_eq!(worn(&runtime, Mode::Dark), "reef-night");
+
+    // Over the dark circle the package's dark themes fan out, and one of them is taken.
+    let elements = runtime.elements();
+    let root = elements
+        .iter()
+        .find(|one| one.path.ends_with("theme-fan-root-reef-dark"))
+        .expect("the dark circle");
+    let [x, y, w, h] = root.rect;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_some());
+    runtime.click("theme-fan-reef-dusk-dark");
+    settle(&mut runtime);
+    assert_eq!(worn(&runtime, Mode::Dark), "reef-dusk");
+    assert_eq!(worn(&runtime, Mode::Light), "reef-day");
+    // The pointer leaves the circles and the fan is gone.
+    runtime.pointer_move(400.0, 300.0);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-dusk-dark").is_none());
+
+    // The keyboard opens it too, goes into it, and Escape brings it back to the circle.
+    let circle = "Choose dark variant, 2 options, currently Dusk";
+    runtime.focus_by_role("button", circle);
+    settle(&mut runtime);
+    runtime.focus_by_role("button", "Use Night for dark mode");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_none());
+    let elements = runtime.elements();
+    let focused = elements.iter().find(|one| one.focused).expect("a focus");
+    assert!(
+        focused.path.ends_with("theme-fan-root-reef-dark"),
+        "{}",
+        focused.path
+    );
+    // And it closes when the keyboard leaves the package's circles.
+    runtime.focus_by_role("button", "Use light variant, currently Day");
+    settle(&mut runtime);
+    runtime.focus_by_role("button", circle);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_some());
+    runtime.focus_by_role("button", "Duplicate Reef Dusk");
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_none());
+
+    click(&mut runtime, "theme-remove-collection-reef");
+    click(&mut runtime, "theme-leaving-reef-dusk");
+    click(&mut runtime, "theme-leaving-remove");
+    let left: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
+        .map(|one| one.id.clone())
+        .collect();
+    assert_eq!(left, ["reef-day", "reef-night"]);
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+}
+
+#[test]
+fn a_wide_html_preview_reaches_past_the_messages_and_goes_back() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let page = width(&runtime, "page-light");
+    let messages = width(&runtime, "composer");
+    runtime.state.set_look("htmlPreviewWidth", json!("full"));
+    settle(&mut runtime);
+    let wide = width(&runtime, "page-light");
+    // With the details' column beside it there is not much more room than that.
+    assert!(wide > page + 40.0, "{wide} {page}");
+    // The messages and the field stay as wide as they were.
+    assert!((width(&runtime, "composer") - messages).abs() < 1.0);
+    runtime.state.set_look("htmlPreviewWidth", json!("chat"));
+    settle(&mut runtime);
+    assert!((width(&runtime, "page-light") - page).abs() < 1.0);
+}
+
+#[test]
+fn panels_open_and_close_in_the_chosen_time_and_at_once_at_zero() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let open = width(&runtime, "/sidebar");
+    // One frame after the press, the sidebar is as wide as it will be, or on its way there.
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        runtime.update(|_, _| ());
+        runtime.frame(crate::FRAME);
+        let first = width(runtime, "/sidebar");
+        settle(runtime);
+        (first, width(runtime, "/sidebar"))
+    };
+
+    runtime.state.set_look("panelAnimationDurationMs", json!(0));
+    let (first, rest) = press(&mut runtime, "hide-sidebar");
+    assert!(rest < open && (first - rest).abs() < 0.5, "{first} {rest}");
+
+    runtime
+        .state
+        .set_look("panelAnimationDurationMs", json!(400));
+    let (first, rest) = press(&mut runtime, "show-sidebar");
+    assert!(
+        (rest - open).abs() < 0.5 && first < rest - 1.0,
+        "{first} {rest}"
+    );
+
+    runtime.set_system_reduced_motion(true);
+    let (first, rest) = press(&mut runtime, "hide-sidebar");
+    assert!(rest < open && (first - rest).abs() < 0.5, "{first} {rest}");
+}
+
 #[test]
 fn themes_are_searched_for_from_the_dialog_that_adds_one() {
     let mut runtime = scene("appearance");

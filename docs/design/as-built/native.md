@@ -2953,13 +2953,22 @@ answers. No test asks the real registry.
   Classic" and back (`setThemeVariant`), which is no card of its own any more.
 - The palette's list of themes has the small circles; "Add theme" shows the
   swatches of the field's theme. All of it stands still.
-- Left out: the 3 point blur of a circle (the spots are soft as they are), and
-  the fan of variants of a collection's card: themes of one package are cards
-  of their own here.
+- The themes of one package share a card (`theme_collections.rs`): pointing at a
+  circle, or reaching it with the keyboard, fans out that appearance's variants,
+  and "Remove" asks which of them go. The fan appears at once, without the web
+  app's spring. Left out: the 3 point blur of a circle (the spots are soft as
+  they are).
 
-Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
-has no surface style and animates no panel, so neither setting is shown, and no
-"HTML preview width": a page is drawn in the column.
+#### "HTML preview width" and "Panel animations"
+
+- A page in a conversation may be wider than its messages, which stay where they
+  are (`preview_lane`, compared with `chatCanvasLayout.ts`). Not while a browser
+  or device floats over the conversation; an MCP app's row is never widened.
+- The sidebar, the details column and the panes open and close on an ease-out
+  of the chosen length, at once at zero and where the system asks for less
+  movement. `Main::move_panels` is called where one of them changes
+  (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
+  of the setting.
 
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a

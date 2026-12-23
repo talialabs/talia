@@ -158,6 +158,7 @@ pub mod microphone;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
+mod motion_preview;
 pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
@@ -277,6 +278,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_collections;
 mod theme_previews;
 mod theme_search_view;
 mod themes_view;
@@ -763,6 +765,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(
             app.main()
                 .and_then(|main| themes_view::adding(app, main, dark)),
+        )
+        .children(
+            app.main()
+                .and_then(|main| theme_collections::removing(app, main, dark)),
         )
         .children(notices_view::view(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))

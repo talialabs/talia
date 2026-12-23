@@ -11,6 +11,12 @@ use crate::preferences::Device;
 pub const SEPARATE: &str = "typographyAdvanced";
 pub const CONTRAST: &str = "appearanceContrast";
 pub const CHAT_WIDTH: &str = "chatWidth";
+/// How wide an HTML preview in a conversation may grow beyond its messages; "chat" is not at all.
+pub const HTML_PREVIEW_WIDTH: &str = "htmlPreviewWidth";
+/// How long panels take to open and close, in milliseconds; zero is at once.
+pub const PANEL_ANIMATION: &str = "panelAnimationDurationMs";
+pub const PANEL_ANIMATION_RANGE: (u16, u16, u16) = (0, 400, 150);
+pub const PANEL_ANIMATION_STEP: u16 = 25;
 /// The light appearance with a black window and sidebar. The web app keeps it beside its settings
 /// (`t3code:theme-black-chrome`).
 pub const BLACK_CHROME: &str = "themeBlackChrome";
@@ -99,6 +105,35 @@ impl Width {
     }
 }
 
+/// The "HTML preview width" that was chosen; `None` is "Match chat".
+#[must_use]
+pub fn html_preview_width(device: &Device) -> Option<Width> {
+    match device.value(HTML_PREVIEW_WIDTH).as_str() {
+        Some("wide") => Some(Width::Wide),
+        Some("full") => Some(Width::Full),
+        _ => None,
+    }
+}
+
+/// Where an HTML preview lies that may be `widest` points (`resolveChatCanvasLayout`'s
+/// `htmlPreview`), in a conversation `room` points wide whose messages are at most `column` wide
+/// and keep `padding` from its sides: how far left of the messages it begins (nothing or less),
+/// and its width. `None` where it is no wider than the messages.
+#[must_use]
+pub fn preview_lane(room: f32, column: f32, widest: f32, padding: f32) -> Option<(f32, f32)> {
+    let lane = room - 2.0 * padding;
+    let chat = column.min(lane).max(0.0);
+    let width = widest.min(lane);
+    if width <= chat {
+        return None;
+    }
+    let chat_left = ((room - chat) / 2.0).max(padding);
+    let left = (chat_left + (chat - width) / 2.0)
+        .min(room - padding - width)
+        .max(padding);
+    Some((left - chat_left, width))
+}
+
 /// The size in force: what was chosen, rounded and held to its range.
 #[must_use]
 pub fn size(device: &Device, face: Face) -> u8 {
@@ -150,6 +185,17 @@ pub fn contrast(device: &Device) -> u16 {
 }
 
 #[must_use]
+pub fn panel_animation(device: &Device) -> u16 {
+    let (min, max, default) = PANEL_ANIMATION_RANGE;
+    device
+        .value(PANEL_ANIMATION)
+        .as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|n| (min..=max).contains(n))
+        .unwrap_or(default)
+}
+
+#[must_use]
 pub fn chat_width(device: &Device) -> Width {
     let value = device.value(CHAT_WIDTH);
     Width::ALL
@@ -176,6 +222,8 @@ pub fn kept(key: &str, value: Value) -> Value {
         (Some(face), _) => Value::from(face.sizes().2),
         (None, CONTRAST) => Value::from(CONTRAST_RANGE.2),
         (None, CHAT_WIDTH) => Value::from(Width::Comfortable.value()),
+        (None, HTML_PREVIEW_WIDTH) => Value::from("chat"),
+        (None, PANEL_ANIMATION) => Value::from(PANEL_ANIMATION_RANGE.2),
         (None, SEPARATE | BLACK_CHROME) => Value::from(false),
         (None, FONT_SMOOTHING) => Value::from(true),
         _ => Value::from(""),
@@ -242,6 +290,30 @@ impl Typography {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_preview_lies_where_the_web_app_puts_it() {
+        let text = include_str!("../tests/upstream/expected/preview_lane.json");
+        let cases: serde_json::Value = serde_json::from_str(text).expect("the expected lanes");
+        let cases = cases.as_array().expect("cases");
+        assert!(cases.len() > 20);
+        let points = |value: &serde_json::Value| {
+            #[expect(clippy::cast_possible_truncation, reason = "a width")]
+            let points = value.as_f64().expect("a number") as f32;
+            points
+        };
+        for case in cases {
+            let [room, column, widest, padding, offset, width] =
+                std::array::from_fn(|at| points(&case[at]));
+            let got = super::preview_lane(room, column, widest, padding);
+            // The web app gives the chat's own lane where the preview is no wider.
+            let got = got.unwrap_or((0.0, column.min(room - 2.0 * padding).max(0.0)));
+            assert!(
+                (got.0 - offset).abs() < 0.01 && (got.1 - width).abs() < 0.01,
+                "{room} {column} {widest}: {got:?}, not {offset} {width}"
+            );
+        }
+    }
+
     use serde_json::json;
 
     use super::*;

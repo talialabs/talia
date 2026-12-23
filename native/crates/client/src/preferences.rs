@@ -50,6 +50,7 @@ pub const BUILT: &[&str] = &[
     "theme",
     "setting-appearance-contrast",
     "chat-width",
+    "html-preview-width",
     "interface-font",
     "prompt-font",
     "code-font",
@@ -59,6 +60,7 @@ pub const BUILT: &[&str] = &[
     "font-smoothing",
     "effort-display",
     "math-rendering",
+    "panel-animations",
     "word-wrap",
     // General
     "thread-notifications",

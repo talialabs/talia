@@ -103,9 +103,10 @@ fn new_thread(app: &mut App, tx: &mut Tx) {
     }
 }
 
-fn sidebar(app: &mut App, _: &mut Tx) {
+fn sidebar(app: &mut App, tx: &mut Tx) {
     if let Some(main) = behind(app) {
         main.sidebar_hidden = !main.sidebar_hidden;
+        main.move_panels(tx);
     }
 }
 

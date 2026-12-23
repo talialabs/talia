@@ -231,9 +231,10 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             &icons::SIDEBAR,
             "Hide sidebar",
             true,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = true;
+                    main.move_panels(tx);
                 }
             },
         ))
@@ -274,9 +275,10 @@ fn rail(main: &Main, look: &Look) -> El {
             &icons::SIDEBAR,
             "Show sidebar",
             true,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = false;
+                    main.move_panels(tx);
                 }
             },
         ))
