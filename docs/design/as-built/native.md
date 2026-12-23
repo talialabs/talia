@@ -1094,8 +1094,17 @@ runs their logic.
 - Beside the web app: the dialog shows the whole command, a row has a switch,
   and "Turn on MCP gateway" stands where the web says to open Labs.
 - Rune's `TextArea` sends on Return unless `return_inserts_newline(true)`.
-- Missing: "Needs attention", remembered Codex approvals, a project's own
-  servers, what a managed policy locks, the confirmations after a save.
+- "Needs attention" lists the servers agents could not start, each with its
+  provider's sign-in (the session's, `provider.mcpSignIn.*`), its thread, and a
+  "Remove" that takes out the environment's server, the project's, or switches
+  the agent's own off for talia. The sidebar's Settings and the settings' own
+  navigation point at it.
+- A project's own servers have a section each. The web app shows it for the
+  project the settings are scoped to; the native settings have no such scope, so
+  every project that has servers is listed, with its folder. They are signed in,
+  signed out and removed, not added or edited, as in the web app.
+- "Added", "Saved", "Removed", "Signed in" and "Signed out" are toasts.
+- Missing: remembered Codex approvals, what a managed policy locks.
 
 ## The list of models
 

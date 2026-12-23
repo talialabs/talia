@@ -261,7 +261,14 @@ fn a_typed_value_is_in_no_text() {
     let written = format!("{call:?}");
     assert!(!written.contains("lamp-oil-7"), "{written}");
     assert!(written.contains("[private]"));
-    let callback = sign_in_complete("tracker", "http://127.0.0.1/cb?code=once-1");
+    let callback = sign_in_complete("tracker", None, "http://127.0.0.1/cb?code=once-1");
+    assert!(!format!("{callback:?}").contains("once-1"));
+    let session = Session {
+        thread: "t1".to_owned(),
+        provider_thread: "p1".to_owned(),
+    };
+    let callback =
+        session_sign_in_complete(&session, "tracker", "http://127.0.0.1/cb?code=once-1");
     assert!(!format!("{callback:?}").contains("once-1"));
 }
 
@@ -287,13 +294,110 @@ fn what_is_sent_for_each_change() {
         json!({"patch": {"setAgentMcpServerOff": {"name": "docs", "off": false}}})
     );
     assert_eq!(
-        sign_out("tracker", true).payload,
+        sign_out_removing("tracker", None).payload,
         json!({"server": "tracker", "removingFrom": null})
     );
     assert_eq!(
-        sign_out("tracker", false).payload,
+        sign_out_removing("tracker", Some("p")).payload,
+        json!({"server": "tracker", "removingFrom": "p"})
+    );
+    assert_eq!(
+        sign_out("tracker", None).payload,
         json!({"server": "tracker"})
     );
+    assert_eq!(
+        sign_out("tracker", Some("p")).payload,
+        json!({"server": "tracker", "projectId": "p"})
+    );
+    assert_eq!(
+        sign_in_start("tracker", Some("p")).payload,
+        json!({"server": "tracker", "projectId": "p"})
+    );
+    assert_eq!(
+        remove_project("p", "tracker").payload,
+        json!({"patch": {"removeProjectMcpServer": {"projectId": "p", "name": "tracker"}}})
+    );
+    assert_eq!(project_servers("p").payload, json!({"projectId": "p"}));
+}
+
+#[test]
+fn a_projects_own_servers_are_read_as_the_web_app_reads_them() {
+    let all = expected();
+    let own = &all["own"];
+    let settings = &own["settings"];
+    for case in cases(own, "ours") {
+        // What makes a name talia's decides whether an agent's server can still be turned off.
+        let failure = Failure {
+            name: text(&case["name"]),
+            instance: "codex".to_owned(),
+            provider: "Codex".to_owned(),
+            defined_by: DefinedBy::Agent,
+            project: None,
+            can_disable: true,
+            session: None,
+        };
+        let turned_off = held(settings, &failure) == Some(Held::Agent);
+        assert_eq!(json!(!turned_off), case["ours"], "{case}");
+    }
+    for case in cases(own, "projects") {
+        let project = text(&case["project"]);
+        let configs = Value::Object(project_configs(settings, &project));
+        assert_eq!(configs, case["configs"], "{project}");
+    }
+}
+
+#[test]
+fn the_failed_servers_and_what_removing_one_takes_out() {
+    let stdio = json!({"type": "stdio", "command": "x", "args": [], "env": []});
+    let http = json!({"type": "http", "url": "https://x.test", "headers": []});
+    let failed = |name: &str, defined_by: &str, project: Value, can_disable: bool| {
+        json!({"name": name, "definedBy": defined_by, "projectId": project,
+            "canDisable": can_disable})
+    };
+    let mut asks = failed("docs", "agent", Value::Null, true);
+    asks["signIn"] = json!({"threadId": "t1", "providerThreadId": "p1"});
+    let config = json!({
+        "settings": {
+            "mcpServers": {"files": {"enabled": true, "transport": stdio}},
+            "projectSettingsOverrides": {"p": {"mcpServers":
+                {"web": {"enabled": true, "transport": http}}}},
+            "disabledAgentMcpServers": ["quiet"],
+        },
+        "providers": [
+            {"instanceId": "codex", "driver": "codex", "enabled": true, "mcpStartupFailures": [
+                failed("files", "settings", Value::Null, false),
+                failed("web", "project", json!("p"), false),
+                asks,
+                failed("quiet", "agent", Value::Null, true),
+                failed("gone", "settings", Value::Null, false),
+                failed("plugin", "agent", Value::Null, false),
+            ]},
+            {"instanceId": "off", "driver": "codex", "enabled": false,
+             "mcpStartupFailures": [failed("files", "settings", Value::Null, false)]},
+        ],
+    });
+    let found = failures(&config);
+    let names: Vec<&str> = found.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["files", "web", "docs", "gone", "plugin"]);
+    assert_eq!(found[0].provider, "codex");
+    assert_eq!(found[2].session.as_ref().map(|one| one.thread.as_str()), Some("t1"));
+    let settings = &config["settings"];
+    let held: Vec<Option<Held>> = found.iter().map(|one| held(settings, one)).collect();
+    assert_eq!(
+        held,
+        [
+            Some(Held::Environment { http: false }),
+            Some(Held::Project {
+                project: "p".to_owned(),
+                http: true
+            }),
+            Some(Held::Agent),
+            None,
+            None,
+        ]
+    );
+    assert_eq!(server_shown("plugin:acme:linear"), "linear");
+    assert_eq!(server_shown("linear"), "linear");
 }
 
 #[test]
