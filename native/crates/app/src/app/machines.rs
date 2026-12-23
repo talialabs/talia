@@ -613,6 +613,7 @@ impl Main {
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.take_over_errors(&mut old.notices);
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
         self.asks = old.asks;
