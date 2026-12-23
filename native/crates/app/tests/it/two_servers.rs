@@ -1118,10 +1118,12 @@ fn a_press_beside_the_caret_lets_no_key_reach_the_other_server() {
                 two.types("half");
             }
             press_the_link(&mut two, other, secondly);
-            // Sent by the first, put away by the second.
             held(&mut two, Key::Enter, false);
-            held(&mut two, Key::Command('s'), false);
             assert_eq!([two.draft(A), two.draft(B)], ["half", "half"]);
+            // The window's key puts away what is written in the pane that was pressed.
+            held(&mut two, Key::Command('s'), false);
+            assert_eq!(two.draft(at), "half");
+            assert_eq!(two.draft(other), "");
             assert_eq!([two.talk(A), two.talk(B)], said);
             two.types("x");
             assert_eq!(two.draft(at), "half");
