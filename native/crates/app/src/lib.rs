@@ -451,6 +451,11 @@ fn host_in(
     .on_power(|app: &mut App, event, _| match event {
         PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
         PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
+            if let Some(main) = app.main_mut() {
+                main.close_microphones();
+            }
+        }
         _ => {}
     })
     // A wake is told this way where the above is not (Linux): the client's clocks know it.

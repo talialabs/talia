@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::json;
-use talia_native::app::App;
 use talia_native::app::dictation::{Book, Microphone};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::read_aloud_scenes::{Told, speaker};
@@ -369,6 +369,93 @@ fn words_for_a_thread_that_is_gone_go_nowhere_and_are_said_to() {
     assert_eq!(draft(&runtime), "");
     let said = toasted(&runtime).expect("said").0;
     assert_eq!(said, "Not added: the thread of this recording is gone.");
+}
+
+/// Words of its own in the field, then the queued message "queued" taken up to be written anew.
+fn editing(runtime: &mut Runtime<App>, thread: &str) {
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Text("mine".to_owned())));
+    settle(runtime);
+    crate::kept_words::queue(runtime, thread, &[("r1", "queued")]);
+    edit(runtime, |main| main.edit_queued("r1"));
+    assert_eq!(draft(runtime), "queued");
+}
+
+fn edit(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
+    runtime.update(|app, _| with(app.main_mut().expect("the main screen")));
+    settle(runtime);
+}
+
+#[test]
+fn words_for_a_queued_messages_edit_stay_with_it_after_the_thread_is_left() {
+    let (mut runtime, _) = ready();
+    let (first, second) = two_threads(&runtime);
+    editing(&mut runtime, &first);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away");
+    written(&mut runtime, "and more.");
+    assert_eq!(draft(&runtime), "");
+    open(&mut runtime, &first);
+    assert_eq!(main_of(&runtime).editing_queued(), Some("r1"));
+    assert_eq!(draft(&runtime), "queued and more.");
+    edit(&mut runtime, Main::cancel_queued_edit);
+    assert_eq!(draft(&runtime), "mine");
+}
+
+#[test]
+fn words_for_an_edit_that_was_closed_are_not_put_anywhere() {
+    let (mut runtime, _) = ready();
+    let (first, _) = two_threads(&runtime);
+    editing(&mut runtime, &first);
+    click(&mut runtime, "dictate");
+    edit(&mut runtime, Main::cancel_queued_edit);
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "Too late");
+    assert_eq!(draft(&runtime), "mine");
+    let said = toasted(&runtime).expect("said").0;
+    let gone = "Not added: the queued message being edited is no longer open.";
+    assert_eq!(said, gone);
+}
+
+#[test]
+fn words_begun_for_the_threads_own_message_stay_out_of_an_edit_taken_up_since() {
+    let (mut runtime, _) = ready();
+    let (first, _) = two_threads(&runtime);
+    crate::kept_words::queue(&mut runtime, &first, &[("r1", "queued")]);
+    click(&mut runtime, "dictate");
+    edit(&mut runtime, |main| main.edit_queued("r1"));
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "For me.");
+    assert_eq!(draft(&runtime), "queued");
+    edit(&mut runtime, Main::cancel_queued_edit);
+    assert_eq!(draft(&runtime), "For me.");
+}
+
+#[test]
+fn escape_drops_a_recording_that_is_off_the_screen() {
+    let (mut runtime, mic) = ready();
+    let (_, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!((mic.open.get(), cancelled(&runtime)), (0, 1));
+    assert!(runtime.find("dictation-away").is_none());
+}
+
+#[test]
+fn a_locked_screen_closes_the_microphone_and_keeps_the_words() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    edit(&mut runtime, Main::close_microphones);
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
+    written(&mut runtime, "Kept.");
+    open(&mut runtime, &first);
+    assert_eq!(draft(&runtime), "Kept.");
 }
 
 #[test]

@@ -388,6 +388,22 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     main.escape_dictation()
 }
 
+/// Escape drops a recording whose field is off the screen, once nothing on it has taken the key.
+pub fn escape_away(app: &mut App, event: &KeyEvent) -> bool {
+    let mods = event.mods;
+    if event.key != Key::Escape || mods.cmd || mods.ctrl || mods.alt || mods.shift {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let away = main.dictating_away().is_some();
+    if away {
+        main.cancel_dictation();
+    }
+    away
+}
+
 /// The settings page "Voice".
 pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
     let environment = main.environment.as_str();

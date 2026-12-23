@@ -163,6 +163,8 @@ struct Sending {
     aim: Aim,
 }
 
+const EDIT_GONE: &str = "Not added: the queued message being edited is no longer open.";
+
 fn cleanup_failed(detail: &str) -> String {
     let added = "The original transcript was added.";
     format!("Transcript cleanup failed. {detail} {added}").replace("  ", " ")
@@ -201,6 +203,8 @@ struct Run {
     left: bool,
     /// The words are for the comment on a quote, not for the message field.
     note: Option<Note>,
+    /// The queued message whose edit had the field: the words are for that edit and nothing else.
+    edit: Option<String>,
     /// The dictionary to clean the words with; none when they are not to be cleaned.
     clean: Option<Clean>,
     /// The words as they were heard, while they are being cleaned.
@@ -901,6 +905,9 @@ impl Main {
         // The words of a comment are written down: a file cannot go with them.
         let audio = (note.is_none() && self.next_attaches_audio()).then(Vec::new);
         let number = self.dictation.number();
+        let edited = note.is_none() && self.asking.is_none();
+        let edit = edited.then(|| self.editing_queued()).flatten();
+        let edit = edit.map(str::to_owned);
         self.dictation.run = Some(Run {
             number,
             thread,
@@ -916,6 +923,7 @@ impl Main {
             send: None,
             left: false,
             note,
+            edit,
             clean: None,
             raw: None,
             audio,
@@ -1147,6 +1155,7 @@ impl Main {
             self.cancel_dictation();
         }
         let thread = self.selected.clone();
+        let editing = self.editing_queued().map(str::to_owned);
         // What waits now has been seen by the one who presses: only what comes later stops it.
         let seen = self.aim().approvals;
         let Some(run) = &mut self.dictation.run else {
@@ -1154,6 +1163,7 @@ impl Main {
         };
         if run.note.is_some()
             || Some(&run.thread) != thread.as_ref()
+            || (self.asking.is_none() && run.edit != editing)
             || !matches!(run.phase, Phase::Recording | Phase::Transcribing)
         {
             return false;
@@ -1205,6 +1215,14 @@ impl Main {
         if !self.dictation.run.as_ref().is_some_and(Run::goes_on) {
             self.finish_dictation();
         }
+    }
+
+    /// The screen is locked, the machine goes to sleep, or another person has the screen: nothing
+    /// shows or stops a microphone then, so none stays open.
+    pub fn close_microphones(&mut self) {
+        self.where_dictated(Self::finish_dictation);
+        self.dictation.test = None;
+        self.close_model_test();
     }
 
     /// The server is put aside: whichever pane records stops.
@@ -1513,6 +1531,14 @@ impl Main {
             ));
             return;
         }
+        // Spoken into a queued message's edit that does not have the field now.
+        if run.edit.is_some() && !(here && self.editing_queued() == run.edit.as_deref()) {
+            self.dictated_aside(&run, transcript);
+            if run.left {
+                self.notify(Notice::error(LEFT));
+            }
+            return;
+        }
         let now = here.then(|| self.aim());
         // The field is for something else than when the recording began: an agent has asked in
         // between, or its question is gone. The words stay with what they were said for.
@@ -1527,12 +1553,19 @@ impl Main {
             }
             return;
         }
-        let (captured, current) = if here {
+        // The thread's own words may stand beside the field: a queued message was taken up since.
+        let in_field = here && self.editing_queued() == run.edit.as_deref();
+        let (captured, current) = if in_field {
             let (start, end) = self.draft.range();
             let text = self.draft.text.to_string();
             (&run.captured, Draft { text, start, end })
         } else {
-            let text = self.drafts.get(&run.thread).cloned().unwrap_or_default();
+            let kept = if here {
+                self.own_words_while_editing()
+            } else {
+                self.drafts.get(&run.thread).map(String::as_str)
+            };
+            let text = kept.unwrap_or_default().to_owned();
             let (start, end) = (text.len(), text.len());
             (&run.captured_words, Draft { text, start, end })
         };
@@ -1547,7 +1580,7 @@ impl Main {
             self.dictation.run = Some(run);
             return;
         };
-        if here {
+        if in_field {
             // Only what was said goes in: the chips beside it stay.
             self.draft
                 .set_selection(change.replaced.start, change.replaced.end);
@@ -1565,8 +1598,12 @@ impl Main {
         } else {
             let mut words = current.text;
             words.replace_range(change.replaced, &change.inserted);
-            self.drafts.insert(run.thread, words);
-            if run.left {
+            if !here {
+                self.drafts.insert(run.thread, words);
+            } else if let Some(kept) = self.kept_while_editing() {
+                *kept = words;
+            }
+            if run.left || run.send.is_some() {
                 self.notify(Notice::error(LEFT));
             }
         }
@@ -1574,6 +1611,13 @@ impl Main {
 
     /// Words whose place is not in the field now. They are never sent from here.
     fn dictated_aside(&mut self, run: &Run, transcript: &str) {
+        if let Some(edit) = &run.edit {
+            let add = |words: &str| appended(words, transcript);
+            if !self.change_queued_edit(&run.thread, edit, add) {
+                self.notify(Notice::error(EDIT_GONE));
+            }
+            return;
+        }
         if let Some((request, question)) = &run.aim.asked
             && let Some(ask) = self.asks.get_mut(request)
             && !ask.responding
@@ -1707,6 +1751,7 @@ mod tests {
             send: None,
             left: false,
             note: None,
+            edit: None,
             clean: None,
             raw: None,
             audio: None,
