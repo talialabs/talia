@@ -15,7 +15,7 @@ use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, News, Refusal};
 
 /// Sent under a name the server does not have, and being repaired. Take each out with its repair.
-const KNOWN_WRONG: [&str; 2] = ["pullRequests.diff", "vcs.cancelWorktreeSetup"];
+const KNOWN_WRONG: [&str; 1] = ["pullRequests.diff"];
 
 /// A request the scripted server was sent. `name` is a method of the RPC or, from a `/`, the
 /// path of an HTTP route; `payload` is what goes with it.
