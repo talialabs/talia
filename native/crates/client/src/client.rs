@@ -32,6 +32,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::access;
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
@@ -49,6 +50,7 @@ use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::time::Millis;
 use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
 use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
@@ -213,6 +215,11 @@ pub enum Action {
         number: u64,
         watch: Watch,
     },
+    /// A request about who has access. Answered by an [`Event::Access`].
+    Access {
+        number: u64,
+        ask: access::Ask,
+    },
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
         number: u64,
@@ -220,6 +227,12 @@ pub enum Action {
     },
     Unwatch {
         number: u64,
+    },
+    /// Follows something of a device hub. It is told as [`Event::Seen`] and given up by
+    /// [`Action::Unwatch`].
+    DeviceHub {
+        number: u64,
+        follow: crate::devices::hub::Follow,
     },
     /// Watches a device's screen. It is told and given up as a tab of the browser is.
     Screen {
@@ -272,6 +285,11 @@ pub enum Event {
     Streamed { number: u64, news: News },
     /// Of an [`Action::Watch`].
     Seen { number: u64, seen: Seen },
+    /// The answer to an [`Action::Access`].
+    Access {
+        number: u64,
+        answer: Result<access::Reply, Refusal>,
+    },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
@@ -637,6 +655,7 @@ impl Worker {
     async fn pause(&mut self, until: Option<Instant>) -> Result<connection::Event, Closed> {
         loop {
             let deadline = self.commands.iter().map(|command| command.deadline).min();
+            let settling = self.settling();
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
@@ -667,6 +686,7 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Access { number, ask } => self.access_offline(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -696,6 +716,7 @@ impl Worker {
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
                     | Action::Forward { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -703,6 +724,7 @@ impl Worker {
                 },
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
+                () = at(settling) => self.publish_shell(),
             }
         }
     }
@@ -719,6 +741,7 @@ impl Worker {
         let opened = connect(&session, &trust);
         tokio::pin!(opened);
         let opened = loop {
+            let settling = self.settling();
             tokio::select! {
                 opened = &mut opened => break opened,
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
@@ -748,6 +771,7 @@ impl Worker {
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Access { number, ask } => self.access_offline(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -777,11 +801,13 @@ impl Worker {
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
                     | Action::Forward { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
+                () = at(settling) => self.publish_shell(),
             }
         };
         let (socket, capabilities) = match opened {
@@ -852,6 +878,7 @@ impl Worker {
                 None => link.heard + PING_AFTER,
             };
             let write = self.kept.as_ref().and_then(Keeper::due);
+            let settling = self.settling();
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
@@ -889,6 +916,10 @@ impl Worker {
                     if let Some(kept) = &mut self.kept {
                         kept.write_due();
                     }
+                    Ok(())
+                }
+                () = at(settling) => {
+                    self.publish_shell();
                     Ok(())
                 }
             };
@@ -986,6 +1017,28 @@ impl Worker {
         });
     }
 
+    /// A request about who has access, beside the socket. A change is not sent without one: what a
+    /// person pressed is not done later, nor when they were told that there is no connection.
+    fn access(&self, number: u64, ask: access::Ask) {
+        let (session, trust) = (self.session.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let answer = access::ask(&session, &trust, &ask).await;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Access { number, answer });
+            wake();
+        });
+    }
+
+    fn access_offline(&self, number: u64, ask: access::Ask) {
+        if ask.changes() {
+            let answer = Err(calls::not_reached(NOT_CONNECTED));
+            self.tell(Event::Access { number, answer });
+        } else {
+            self.access(number, ask);
+        }
+    }
+
     /// The sockets of the preview browser are beside this one, which they do not need.
     fn watching(&mut self, action: Action) {
         match action {
@@ -1006,6 +1059,15 @@ impl Worker {
                 self.watches.add(number, outbox);
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(forward::run(session, trust, forward, inbox, tell));
+            }
+            Action::DeviceHub { number, follow } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(crate::devices::hub::run(
+                    session, trust, follow, inbox, tell,
+                ));
             }
             Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
@@ -1059,6 +1121,19 @@ impl Worker {
         self.run = None;
         self.publish_run();
     }
+
+    /// The list as it is now, with what is seen of it now ([`ShellFold::observe`]).
+    fn publish_shell(&mut self) {
+        self.shell.observe(wall());
+        let shell = Arc::new(self.shell.view());
+        self.publish(|view| view.shell = shell);
+    }
+
+    /// When a thread that stopped working has been waited for long enough.
+    fn settling(&self) -> Option<Instant> {
+        let left = self.shell.due()? - wall();
+        Some(Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or_default()))
+    }
 }
 
 enum Ended {
@@ -1091,6 +1166,14 @@ impl Command {
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())
     }
+}
+
+/// The time of day, as the server's dates count it.
+fn wall() -> Millis {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| {
+        Millis::try_from(since.as_millis()).unwrap_or(Millis::MAX)
+    })
 }
 
 /// Never, without a time.
@@ -1188,6 +1271,16 @@ async fn fetch(
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
+        Source::Web(address) => match http::foreign(&address, trust).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+        },
         Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),

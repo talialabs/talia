@@ -2,7 +2,7 @@
 //! checkout and branch, the lines changed there, the project's actions, and how full the agent's
 //! context is, with the provider's limits above that.
 
-use rune::{Color, El, Icon, Shadow, col, el, icon, row, text};
+use rune::{Color, El, Icon, PointerPress, Shadow, Tx, col, el, icon, row, text};
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 
@@ -56,14 +56,6 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
         color: Color::BLACK.alpha(if dark { alpha * 4.0 } else { alpha }),
         ..Shadow::default()
     };
-    let thread = main.thread_row();
-    let checkout = if thread.is_some_and(|thread| thread.worktree) {
-        "Worktree"
-    } else {
-        "Local checkout"
-    };
-    let branch = main.branch();
-    let context = main.thread().map(|thread| thread.context);
     col()
         .padding(5.0)
         .gap(6.0)
@@ -75,54 +67,220 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
         })
         .border(1.0, look.text.alpha(0.03))
         .box_shadow(soft(2.0, 8.0, 0.055))
-        .child(
-            col()
-                .padding(2.0)
+        .children(blocks(look, main, now, |rows| {
+            rows.padding(2.0)
                 .radius(10.0)
                 .fill(look.raised)
                 .box_shadow(soft(1.0, 2.0, 0.06))
-                .child(git_actions::environment(
-                    main,
-                    line(look, &icons::CLOUD, &main.environment),
-                ))
-                .children(git_actions::editors(look, main))
-                .child(line(look, &icons::FOLDER, checkout))
-                // Keys from here on: what is above a part comes and goes, and it must not move.
-                .children(branch.map(|branch| {
-                    let row = git_actions::beside(look, main, switch(look, main, branch));
-                    col().key("on-branch").child(row)
-                }))
-                // Its list opens under it.
-                .children(choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)))
-                .child(
-                    col()
-                        .key("git")
-                        .children(git_actions::under(look, main, now)),
-                )
-                .children(
-                    main.view
-                        .changes
-                        .as_ref()
-                        .map(|changes| changed(look, changes)),
-                )
-                .child(
-                    col()
-                        .key("thread-actions")
-                        .children(actions::rows(look, main)),
-                )
-                .child(
-                    col()
-                        .key("linked-issues")
-                        .children(crate::issue_links_view::card(look, main)),
-                ),
-        )
-        .children(crate::workflows_view::in_thread::section(look, main, now))
-        .children(limits::section(look, main, now))
-        .children(context.map(|context| crate::details_card_view::context(look, main, context)))
-        .children(crate::details_card_view::servers(look, main))
-        .children(crate::forks_view::lineage(look, main))
-        .children(crate::forks_view::side_chats(look, main))
+        }))
         .on_key(choose::key)
+        .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_card_menu(Some((at.x, at.y)));
+            }
+        })
+}
+
+/// The blocks that are on the card, in the chosen order. Rows that stand together share one
+/// raised box, which `tray` draws.
+fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec<El> {
+    let thread = main.thread_row();
+    let checkout = if thread.is_some_and(|thread| thread.worktree) {
+        "Worktree"
+    } else {
+        "Local checkout"
+    };
+    let branch = main.branch();
+    let git = main.card_shows("gitActions");
+    let changes = (main.view.changes.as_ref()).filter(|_| main.card_shows("changes"));
+    let opens = git_actions::opens(main) && main.card_shows("openIn");
+    let order = main.card_order();
+    // Open in shares the environment's row, and the git buttons the branch's, while the order
+    // keeps them next to each other.
+    let shown: Vec<&str> = (order.iter().copied())
+        .filter(|block| match *block {
+            "environment" => main.card_shows("environment"),
+            "workspace" => main.card_shows("workspace"),
+            "openIn" => opens,
+            "branch" => main.card_shows("branch"),
+            "git" => git || changes.is_some(),
+            "repositories" => false,
+            "scripts" => main.card_shows("scripts"),
+            _ => true,
+        })
+        .collect();
+    let follows = |block: &str, next: &str| {
+        let at = shown.iter().position(|one| *one == block);
+        at.and_then(|at| shown.get(at + 1)) == Some(&next)
+    };
+    let open_beside = shown.contains(&"environment")
+        && (follows("environment", "openIn")
+            || follows("environment", "workspace") && follows("workspace", "openIn"));
+    let git_beside = git && branch.is_some() && follows("branch", "git");
+
+    let mut parts = Vec::new();
+    let mut rows: Vec<El> = Vec::new();
+    let mut trays = 0;
+    let mut drawn_any = false;
+    // The workflows of the open thread stand under the first rows.
+    let mut workflows = crate::workflows_view::in_thread::section(look, main, now);
+    let mut flush = |parts: &mut Vec<El>, rows: &mut Vec<El>| {
+        if !rows.is_empty() {
+            let drawn = col().key(format!("tray-{trays}")).children(rows.drain(..));
+            parts.push(tray(drawn));
+            trays += 1;
+        }
+    };
+    for block in &shown {
+        let block: &'static str = block;
+        let content = match block {
+            "environment" => {
+                let line = line(look, &icons::CLOUD, &main.environment);
+                if open_beside {
+                    let mut all = vec![git_actions::environment(main, line)];
+                    all.extend(git_actions::editors(look, main));
+                    all
+                } else {
+                    vec![line]
+                }
+            }
+            "workspace" => vec![line(look, &icons::FOLDER, checkout)],
+            "openIn" if !open_beside => {
+                let mut all = vec![git_actions::open_in(look, main)];
+                all.extend(git_actions::editors(look, main));
+                all
+            }
+            // Beside the environment's row, it has none of its own.
+            "openIn" => Vec::new(),
+            "branch" => {
+                let mut all = Vec::new();
+                if let Some(branch) = branch {
+                    let branch = switch(look, main, branch);
+                    all.push(if git_beside {
+                        git_actions::beside(look, main, branch)
+                    } else {
+                        row().child(col().grow(1.0).min_w(0.0).child(branch))
+                    });
+                    // Its list opens under it.
+                    all.extend(
+                        choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)),
+                    );
+                }
+                all.extend(git_actions::pulls(look, main));
+                all.extend(crate::issue_links_view::card(look, main));
+                all
+            }
+            "git" => {
+                let mut all = Vec::new();
+                if git {
+                    if !git_beside {
+                        let words = line(look, &icons::BRANCH, "Git actions");
+                        all.push(git_actions::beside(look, main, words));
+                    }
+                    all.extend(git_actions::under(look, main, now));
+                }
+                all.extend(changes.map(|changes| changed(look, changes)));
+                all
+            }
+            "scripts" => actions::rows(look, main),
+            // What follows is not a row of the tray.
+            block => {
+                let drawn = standing(look, main, now, block);
+                if !drawn.is_empty() {
+                    flush(&mut parts, &mut rows);
+                    parts.extend(workflows.take());
+                    drawn_any = true;
+                }
+                parts.push(placed(look, main, block, drawn));
+                continue;
+            }
+        };
+        if content.is_empty() {
+            parts.push(placed(look, main, block, content));
+        } else {
+            rows.push(placed(look, main, block, content));
+        }
+    }
+    drawn_any |= !rows.is_empty();
+    flush(&mut parts, &mut rows);
+    drawn_any |= workflows.is_some();
+    parts.extend(workflows.take());
+    // A block that is left out keeps its place in the list, so that where it was drawn is
+    // forgotten.
+    let out = order.iter().filter(|block| !shown.contains(block));
+    parts.extend(out.map(|block| placed(look, main, block, Vec::new())));
+    if !drawn_any {
+        parts.push(crate::details_card_view::choose_parts(look));
+    }
+    parts
+}
+
+/// What a block that is not a row of the tray draws.
+fn standing(look: &Look, main: &Main, now: Millis, block: &str) -> Vec<El> {
+    let mut drawn = Vec::new();
+    match block {
+        "usage" if main.card_shows("usage") => {
+            drawn.extend(limits::section(look, main, now));
+        }
+        "context" if main.card_shows("context") => {
+            let context = main.thread().map(|thread| thread.context);
+            drawn.extend(context.map(|one| crate::details_card_view::context(look, main, one)));
+        }
+        "servers" if main.card_shows("servers") => {
+            drawn.extend(crate::details_card_view::servers(look, main));
+        }
+        "relationships" => {
+            if main.card_shows("lineage") {
+                drawn.extend(crate::forks_view::lineage(look, main));
+            }
+            if main.card_shows("sideChats") {
+                drawn.extend(crate::forks_view::side_chats(look, main));
+            }
+        }
+        "tasks" if main.card_shows("tasks") => {
+            drawn.extend(crate::details_card_view::tasks(look, main));
+        }
+        _ => {}
+    }
+    drawn
+}
+
+/// A block in its place: with the grip that moves it, and the line where a carried one lands. One
+/// that draws nothing takes no room.
+fn placed(look: &Look, main: &Main, block: &'static str, content: Vec<El>) -> El {
+    let holder = if content.is_empty() {
+        el().absolute(0.0, 0.0).size(0.0, 0.0)
+    } else {
+        let landing = main
+            .card_carried()
+            .filter(|(carried, over)| *over == block && carried != over);
+        let line = landing.and_then(|(carried, _)| {
+            let order = main.card_order();
+            let at = |wanted: &str| order.iter().position(|one| *one == wanted);
+            // Moved down it lands after the one it is over, moved up before it.
+            let after = at(carried) < at(block);
+            let width = main.card_block_at(block)?[2];
+            Some(
+                el().key("drop-line")
+                    .absolute_frac(0.03, if after { 1.0 } else { 0.0 })
+                    .size(width * 0.94, 2.0)
+                    .radius(1.0)
+                    .fill(look.link),
+            )
+        });
+        col()
+            .hover_group()
+            .children(content)
+            .child(crate::details_card_view::grip(look, main, block))
+            .children(line)
+    };
+    holder
+        .key(format!("block-{block}"))
+        .on_layout(move |app: &mut App, rect: [f32; 4]| {
+            if let Some(main) = app.main_mut() {
+                main.card_block_drawn(block, rect);
+            }
+        })
 }
 
 /// The branch's row, which switches branches where there is a folder to do it in.

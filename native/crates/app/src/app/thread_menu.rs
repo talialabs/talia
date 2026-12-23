@@ -349,7 +349,7 @@ impl Main {
 
     /// "Auto-settle behavior": follow the settings, or never.
     pub fn set_auto_settle(&mut self, thread: &str, enabled: bool) {
-        self.thread_menu.menu = None;
+        self.close_title_menu();
         if !self.thread_menu.busy.insert(thread.to_owned()) {
             return;
         }

@@ -1,33 +1,51 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: what is drawn.
 
-use rune::{Color, El, Icon, Mods, Shadow, Tx, col, el, icon, row, text};
-use rune_kit::Spinner;
+use rune::{
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Shadow, Tx, col, el, icon, row, text,
+};
+use rune_kit::{Menu, MenuItem, Spinner};
 use talia_native_client::browser::LocalServer;
-use talia_native_client::details_card::{segments, tokens};
+use talia_native_client::details_card::tasks::{Progress, Step};
+use talia_native_client::details_card::{items, segments, tokens};
+use talia_native_client::time::duration;
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::details_card::{PAGE, SERVERS};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
-use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
-/// A section of the card: its heading, which closes it, and what it holds.
-fn section(look: &Look, main: &Main, title: &'static str, summary: String, body: Vec<El>) -> El {
+/// A section of the card: its heading, which closes it, what stands beside the heading, and
+/// what it holds.
+fn section(
+    look: &Look,
+    main: &Main,
+    title: &'static str,
+    summary: String,
+    action: Option<El>,
+    body: Vec<El>,
+) -> El {
     let closed = main.section_closed(title);
     let alpha = if look.kit.dark { 0.24 } else { 0.06 };
     let head = row()
         .key("section-heading")
         .role("button")
         .focusable(true)
-        .label(format!("{title}, {summary}"))
+        .label(if summary.is_empty() {
+            title.to_owned()
+        } else {
+            format!("{title}, {summary}")
+        })
         .expanded(!closed)
         .h(28.0)
         .pl(12.0)
         .pr(8.0)
         .items_center()
         .radius(7.0)
+        .grow(1.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -55,7 +73,7 @@ fn section(look: &Look, main: &Main, title: &'static str, summary: String, body:
         .role("group")
         .label(title)
         .gap(4.0)
-        .child(head)
+        .child(row().items_center().child(head).children(action))
         .children(body)
 }
 
@@ -78,7 +96,252 @@ pub fn servers(look: &Look, main: &Main) -> Option<El> {
         rows.push(more(look, hidden.min(PAGE), hidden == 0));
     }
     let summary = format!("{} running", listed.len());
-    Some(section(look, main, SERVERS, summary, rows))
+    Some(section(look, main, SERVERS, summary, None, rows))
+}
+
+/// The agent's latest task list: the step it is on, or all of them.
+pub fn tasks(look: &Look, main: &Main) -> Option<El> {
+    let steps = main.tasks()?;
+    let listed = main.tasks_listed();
+    let done = { steps.iter() }
+        .filter(|step| step.status == Progress::Completed)
+        .count();
+    let current = [Progress::Running, Progress::Pending]
+        .iter()
+        .find_map(|wanted| steps.iter().find(|step| step.status == *wanted));
+    let rows: Vec<El> = if listed {
+        steps.iter().map(|step| step_row(look, step)).collect()
+    } else if let Some(step) = current {
+        vec![step_row(look, step)]
+    } else {
+        vec![
+            row()
+                .px(10.0)
+                .py(4.0)
+                .child(text("All done").font(TINY).color(look.faint)),
+        ]
+    };
+    let body = col()
+        .key("tasks-list")
+        .role("list")
+        .max_h(192.0)
+        .scroll(crate::issues_view::scrolls())
+        .children(rows);
+    let count = format!("{done}/{}", steps.len());
+    let words = if listed { "Collapse" } else { "Expand" };
+    let ink = if done == steps.len() {
+        look.done
+    } else {
+        look.muted
+    };
+    let sign = if listed {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    let more = row()
+        .key("tasks-all")
+        .role("button")
+        .focusable(true)
+        .label(format!(
+            "{words} tasks, {done} of {} completed",
+            steps.len()
+        ))
+        .expanded(listed)
+        .h(28.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(text(count).font(TINY_MEDIUM).color(ink))
+        .child(icon(sign, 12.0).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_tasks();
+            }
+        });
+    Some(section(
+        look,
+        main,
+        "Tasks",
+        String::new(),
+        Some(more),
+        vec![body],
+    ))
+}
+
+fn step_row(look: &Look, step: &Step) -> El {
+    let (sign, sign_ink, ink) = match step.status {
+        Progress::Completed => (&icons::CHECK, look.done, look.faint),
+        Progress::Running => (&icons::CIRCLE_DOT, look.link, look.text),
+        Progress::Pending => (&icons::CIRCLE, look.faint, look.muted),
+    };
+    let took = step
+        .duration_ms
+        .map(|took| duration(i64::try_from(took).unwrap_or(i64::MAX)));
+    let name = format!("{}: {}", step.status.label(), step.text);
+    row()
+        .key(format!("task:{}", step.id))
+        .role("listitem")
+        .label(
+            took.as_ref()
+                .map_or_else(|| name.clone(), |took| format!("{name}, {took}")),
+        )
+        .px(10.0)
+        .py(4.0)
+        .gap(8.0)
+        .items_start()
+        .child(
+            el().size(14.0, 16.0)
+                .center()
+                .child(icon(sign, 14.0).color(sign_ink)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(step.text.clone()).font(TINY).color(ink).wrap()),
+        )
+        .children(took.map(|took| text(took).font(TINY).color(look.faint)))
+}
+
+/// The grip in a block's left margin, which moves it: dragged, or picked up by Space or Enter,
+/// moved by the arrows and put down again. Escape puts it back.
+pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
+    let name = items::BLOCKS
+        .iter()
+        .find(|(id, _)| *id == block)
+        .map_or(block, |(_, name)| *name);
+    let carried = main.card_carried().filter(|(one, _)| *one == block);
+    let label = match carried {
+        Some((_, over)) if over != block => {
+            let under = items::BLOCKS.iter().find(|(id, _)| *id == over);
+            format!(
+                "Move {name}, over {}",
+                under.map_or(over, |(_, name)| *name)
+            )
+        }
+        Some(_) => format!("Move {name}, picked up"),
+        None => format!("Move {name}"),
+    };
+    let grip = el()
+        .key("grip")
+        .absolute(0.0, 1.0)
+        .size(10.0, 26.0)
+        .center()
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .cursor(Cursor::Grab)
+        .child(icon(&icons::GRIP, 11.0).color(look.muted))
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            match drag.phase {
+                Phase::Down => main.pick_up_block(block),
+                Phase::Move => {
+                    if let Some([_, top, _, _]) = main.card_block_at(block) {
+                        main.carry_block_to(top + 1.0 + drag.start_y + drag.dy);
+                    }
+                }
+                Phase::Up => main.put_down_block(!drag.cancelled()),
+            }
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            let carried = main.card_carried().is_some_and(|(one, _)| one == block);
+            let space = matches!(&event.key, Key::Text(text) if text == " ");
+            match event.key {
+                Key::Up | Key::Down if carried => {
+                    main.carry_block_on(event.key == Key::Down);
+                }
+                Key::Escape if carried => main.put_down_block(false),
+                _ if (space || event.key == Key::Enter) && !tx.key_repeat() => {
+                    if carried {
+                        main.put_down_block(true);
+                    } else {
+                        main.pick_up_block(block);
+                    }
+                }
+                _ => return false,
+            }
+            true
+        });
+    if carried.is_some() {
+        grip
+    } else {
+        grip.group_opacity(0.0, 1.0)
+    }
+}
+
+/// What a card with nothing on it offers.
+pub fn choose_parts(look: &Look) -> El {
+    let words = "Choose what to show";
+    row()
+        .key("card-choose")
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .h(28.0)
+        .px(10.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::SLIDERS, 14.0).color(look.muted))
+        .child(text(words).font(SMALL_MEDIUM).color(look.text))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_card_menu(None);
+            }
+        })
+}
+
+/// The menu that chooses what the card shows (`ThreadDetailsItemsMenu.tsx`). Opened by the card's
+/// own button it stands where that button is: at the top of the right column.
+pub fn menu(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut Vec<El>) {
+    let Some(at) = main.card_menu() else {
+        return;
+    };
+    let (x, y) = at.unwrap_or((window.0 - 260.0, 90.0));
+    let mut menu = Menu::new("card-items")
+        .label("Thread details")
+        .at(x, y)
+        .open(true)
+        .focus_return(composer::FIELD)
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_card_menu();
+            }
+        })
+        .group_label("Show in thread details");
+    for (id, label, shown) in main.card_items() {
+        let item = MenuItem::new(label)
+            .key(format!("card-item-{id}"))
+            .checked(shown)
+            .close_on_select(false)
+            .on_select(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    let shown = main.card_shows(id);
+                    main.show_on_card(id, !shown);
+                }
+            });
+        menu = menu.item(item);
+    }
+    let reset = MenuItem::new("Reset to default")
+        .key("card-items-reset")
+        .aria_disabled(main.card_is_first())
+        .on_select(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.reset_card();
+                main.close_card_menu();
+            }
+        });
+    menu.separator()
+        .item(reset)
+        .build_overlay(&app.look(dark).kit, layer);
 }
 
 /// Nothing can be opened or stopped while it is not known what this device may do.

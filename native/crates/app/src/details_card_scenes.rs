@@ -5,6 +5,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::details_card::tasks::{Progress, Step};
+use talia_native_client::thread::RunStatus;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, News};
 
@@ -17,6 +19,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-servers-forwarded", |app| forwarded(app, false)),
     ("details-context", |app| context(app, false)),
     ("details-context-dark", |app| context(app, true)),
+    ("details-tasks", |app| tasks(app, false)),
+    ("details-tasks-dark", |app| tasks(app, true)),
+    ("details-menu", |app| menu(app, false)),
+    ("details-menu-dark", |app| menu(app, true)),
 ];
 
 /// The number of the newest action that `wanted` knows.
@@ -124,5 +130,33 @@ pub fn context(app: &mut App, dark: bool) {
     }
     if !main.breakdown_shown() {
         main.toggle_breakdown();
+    }
+}
+
+/// The agent's task list, turned on: one step done, one under way, one to come.
+pub fn tasks(app: &mut App, dark: bool) {
+    let mut thread = scenes::thread_of(Vec::new(), &[("r1", RunStatus::Running)]);
+    let step = |id: &str, text: &str, status, duration_ms| Step {
+        id: id.into(),
+        text: text.into(),
+        status,
+        duration_ms,
+    };
+    thread.tasks = Some(Arc::from([
+        step("s1", "Read the logbook", Progress::Completed, Some(42_000)),
+        step("s2", "Paint the door", Progress::Running, None),
+        step("s3", "Trim the wick", Progress::Pending, None),
+    ]));
+    scenes::show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.show_on_card("tasks", true);
+    }
+}
+
+/// The menu that chooses what the card shows.
+pub fn menu(app: &mut App, dark: bool) {
+    servers(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_card_menu(None);
     }
 }

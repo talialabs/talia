@@ -192,15 +192,6 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .child(if shown { face.fill(look.panel) } else { face })
 }
 
-/// Whether [`entries`] has any.
-pub(crate) fn has_entries(main: &Main) -> bool {
-    main.tab_menu().is_some_and(|(tab, _)| {
-        tab.is_ghost()
-            || main.can_close_tab(&tab.id)
-            || main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1)
-    })
-}
-
 /// What the menu of a thread begins with when it is its tab's.
 pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {

@@ -8,7 +8,8 @@ use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::details_card::forward::{self, Forward, Told, Why};
-use talia_native_client::details_card::{self, PREVIEW, TERMINAL, forwarded_url};
+use talia_native_client::details_card::tasks::Step;
+use talia_native_client::details_card::{self, PREVIEW, TERMINAL, forwarded_url, items};
 use talia_native_client::places::actions::address;
 use talia_native_client::{Action, Refusal, usage};
 
@@ -23,6 +24,9 @@ pub const PAGE: usize = 4;
 pub const SERVERS: &str = "Servers";
 /// Whether the context's parts are listed. The web app's key, kept as it keeps it: absent is closed.
 const BREAKDOWN: &str = "thread-details:collapsed:Context breakdown";
+
+/// The items the web app has and this card does not have yet: the menu does not offer them.
+const UNBUILT: [&str; 3] = ["repositories", "automations", "machineLoad"];
 
 /// A port that is forwarded, or about to be.
 #[derive(Debug)]
@@ -59,13 +63,167 @@ pub struct State {
     to_open: Vec<String>,
     /// The forwards of the servers that are not shown.
     pub(super) elsewhere: Vec<super::forwards::Elsewhere>,
+    /// Whether the menu that chooses the card's parts is open, and where it was asked for.
+    menu: Option<Option<(f32, f32)>>,
+    /// The thread whose tasks are listed in full.
+    tasks_open: Option<String>,
+    /// Where each block was last drawn; one that draws nothing has no height.
+    drawn: BTreeMap<&'static str, [f32; 4]>,
+    /// A block that is picked up, and the one it is over.
+    carried: Option<(&'static str, &'static str)>,
 }
 
 impl Main {
-    /// The card lists this thread's servers, so their list is followed.
+    /// The card lists this thread's servers, or the palette may, so their list is followed.
     #[must_use]
     pub(super) fn wants_servers(&self) -> bool {
-        !self.details_hidden && self.thread_row().is_some()
+        let listed = !self.details_hidden && self.card_shows("servers");
+        self.palette().is_some() || listed && self.thread_row().is_some()
+    }
+
+    /// Whether the card has this item.
+    #[must_use]
+    pub fn card_shows(&self, id: &str) -> bool {
+        items::visible(&self.device().value(items::SHOWN), id)
+    }
+
+    /// What the menu offers: each item's id, its name, and whether it is on the card.
+    #[must_use]
+    pub fn card_items(&self) -> Vec<(&'static str, &'static str, bool)> {
+        let offered = items::ITEMS.iter().filter(|(id, ..)| !UNBUILT.contains(id));
+        offered
+            .map(|(id, label, _)| (*id, *label, self.card_shows(id)))
+            .collect()
+    }
+
+    pub fn show_on_card(&mut self, id: &str, shown: bool) {
+        let next = items::set(&self.device().value(items::SHOWN), id, shown);
+        let empty = next.as_object().is_some_and(serde_json::Map::is_empty);
+        self.keep_preference(items::SHOWN, if empty { Value::Null } else { next });
+        // What is shown now may want the server's list.
+        self.sync_browser();
+        self.sync_details_card();
+    }
+
+    /// The card's blocks, in the order they stand in.
+    #[must_use]
+    pub fn card_order(&self) -> Vec<&'static str> {
+        items::order(&self.device().value(items::ORDER))
+    }
+
+    /// Moves a block to where `target` stands.
+    pub fn move_card_block(&mut self, id: &str, target: &str) {
+        let next = items::moved(&self.card_order(), id, target);
+        let first = next.as_array().is_some_and(Vec::is_empty);
+        self.keep_preference(items::ORDER, if first { Value::Null } else { next });
+    }
+
+    /// A block was drawn at `rect`.
+    pub fn card_block_drawn(&mut self, block: &'static str, rect: [f32; 4]) {
+        self.details_card.drawn.insert(block, rect);
+    }
+
+    /// The block that is picked up, and the one it is over.
+    #[must_use]
+    pub fn card_carried(&self) -> Option<(&'static str, &'static str)> {
+        self.details_card.carried
+    }
+
+    /// Where a block was last drawn.
+    #[must_use]
+    pub fn card_block_at(&self, block: &str) -> Option<[f32; 4]> {
+        self.details_card.drawn.get(block).copied()
+    }
+
+    pub fn pick_up_block(&mut self, block: &'static str) {
+        self.details_card.carried = Some((block, block));
+    }
+
+    /// The pointer that carries a block is at `y`.
+    pub fn carry_block_to(&mut self, y: f32) {
+        let under = self.card_order().into_iter().find(|block| {
+            self.card_block_at(block)
+                .is_some_and(|[_, top, _, height]| y >= top && y < top + height)
+        });
+        if let (Some((_, over)), Some(under)) = (&mut self.details_card.carried, under) {
+            *over = under;
+        }
+    }
+
+    /// Down or up among the blocks that draw something.
+    pub fn carry_block_on(&mut self, down: bool) {
+        let shown: Vec<&'static str> = { self.card_order().into_iter() }
+            .filter(|block| self.card_block_at(block).is_some_and(|rect| rect[3] > 0.0))
+            .collect();
+        let Some((_, over)) = self.details_card.carried else {
+            return;
+        };
+        let Some(at) = shown.iter().position(|block| *block == over) else {
+            return;
+        };
+        let next = if down { at + 1 } else { at.saturating_sub(1) };
+        if let Some(next) = shown.get(next)
+            && let Some((_, over)) = &mut self.details_card.carried
+        {
+            *over = next;
+        }
+    }
+
+    /// Puts the carried block where it is, or back.
+    pub fn put_down_block(&mut self, moved: bool) {
+        if let Some((block, over)) = self.details_card.carried.take()
+            && moved
+            && block != over
+        {
+            self.move_card_block(block, over);
+        }
+    }
+
+    /// Nothing on the card was changed from how it starts.
+    #[must_use]
+    pub fn card_is_first(&self) -> bool {
+        items::is_default(&self.device().value(items::SHOWN))
+            && items::is_first_order(&self.card_order())
+    }
+
+    pub fn reset_card(&mut self) {
+        self.keep_preference(items::SHOWN, Value::Null);
+        self.keep_preference(items::ORDER, Value::Null);
+        self.sync_browser();
+        self.sync_details_card();
+    }
+
+    /// Whether the menu of the card's items is open, and where the pointer asked for it.
+    #[must_use]
+    pub fn card_menu(&self) -> Option<Option<(f32, f32)>> {
+        self.details_card.menu
+    }
+
+    pub fn open_card_menu(&mut self, at: Option<(f32, f32)>) {
+        self.details_card.menu = Some(at);
+    }
+
+    pub fn close_card_menu(&mut self) {
+        self.details_card.menu = None;
+    }
+
+    /// The steps of the agent's task list in the open thread.
+    #[must_use]
+    pub fn tasks(&self) -> Option<&[Step]> {
+        self.thread()?.tasks.as_deref()
+    }
+
+    #[must_use]
+    pub fn tasks_listed(&self) -> bool {
+        self.thread_id().is_some() && self.details_card.tasks_open.as_deref() == self.thread_id()
+    }
+
+    pub fn toggle_tasks(&mut self) {
+        self.details_card.tasks_open = if self.tasks_listed() {
+            None
+        } else {
+            self.thread_id().map(str::to_owned)
+        };
     }
 
     /// The servers that a terminal or the agent of the open thread started.
@@ -154,7 +312,7 @@ impl Main {
         WATCHES + self.details_card.watches
     }
 
-    fn may(&self, scope: &str) -> bool {
+    fn card_may(&self, scope: &str) -> bool {
         let session = self.details_card.session.as_ref();
         session.is_some_and(|session| details_card::may(session, scope))
     }
@@ -162,20 +320,20 @@ impl Main {
     /// The session may open pages in the server's browser.
     #[must_use]
     pub fn may_open_servers(&self) -> bool {
-        self.may(PREVIEW)
+        self.card_may(PREVIEW)
     }
 
     /// The server can end this one, and the session may ask it to.
     #[must_use]
     pub fn may_stop_server(&self, server: &LocalServer) -> bool {
         server.pid.is_some()
-            && self.may(TERMINAL)
+            && self.card_may(TERMINAL)
             && details_card::can_stop(self.server_config().value())
     }
 
     /// The server lets this session reach its ports.
     fn may_forward_ports(&self) -> bool {
-        self.may(TERMINAL) && details_card::may_forward(self.server_config().value())
+        self.card_may(TERMINAL) && details_card::may_forward(self.server_config().value())
     }
 
     /// A port can be forwarded: the server lets, and it runs on another machine.

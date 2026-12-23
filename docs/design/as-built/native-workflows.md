@@ -18,6 +18,20 @@ switched on.
   has its phases and agents, their threads open from there, and it can be stopped
   (`client/src/workflows/tool.rs`, `workflows_view/in_thread.rs`).
 
+- What a run links to (issue, pull request, thread) opens in the app's own view in the place of
+  the run or the question, from a chip or with L. A question's choices stay below it; Escape and
+  "Back to …" put it away; moving to another row shows that run's subject or closes it
+  (`app/workflows/beside.rs`, `workflows_view/beside.rs`). A thread is read and written to as a
+  side chat is; other kinds of link open in the browser.
+- In the editor, the lines the listed problems name are underlined and marked beside the number,
+  and a press on such a problem goes there. The web app marks only what the last save found, and
+  its list is not pressable.
+- A workflow's own thread opens with its plan in place of the script: phases, agents and the
+  script, folded after 10 lines (`app/workflows/opening.rs`). The thread above is followed for the
+  agents. No hover card on an agent.
+- A kind picked under "Needs you" that no question has any more still narrows, as on the web: the
+  list says how many wait outside the filter and offers "Show all".
+
 Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure rules),
 `app/src/app/workflows.rs` and `workflows/` (state), `app/src/workflows_view.rs` and
 `workflows_view/`.
@@ -28,12 +42,17 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 - The question before quitting or closing names each unsaved file and its server, and brings the
   window back first (not tried on a hidden window: headless has none).
 
+## Other servers
+
+The header of the runs has an "Environment" picker once another connected server has workflows on.
+Choosing one brings that server to the front with its workflows page (the app shows one server at a
+time), so a run's threads open where they live. The page that is left stops following its list.
+
 ## What is missing
 
-- The linked item beside a run.
-- Runs of linked environments, and opening their threads.
-- Markers at the lines of a definition's problems; they are listed with their line numbers.
-- The opening block that stands in place of the script in a workflow's own thread.
+- "All servers" in the definitions view, and picking a server there.
+- The way to the page is offered only when the server in front has workflows on (the web app offers
+  it when any connected one has).
 
 ## Tests
 

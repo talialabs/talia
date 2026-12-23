@@ -370,12 +370,18 @@ fn a_forward_whose_server_has_ended_is_stopped_from_the_palette() {
 
 /// Says these are the thread's servers now, as the stream of them does.
 fn servers_now(runtime: &mut Runtime<App>, ports: &[u16]) {
-    let followed = actions(runtime).iter().find_map(|action| match action {
-        Action::Follow { number, follow } if follow.method == "subscribeDiscoveredLocalServers" => {
-            Some(*number)
-        }
-        _ => None,
-    });
+    // The newest: the list is followed anew once something shows it again.
+    let followed = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Follow { number, follow }
+                if follow.method == "subscribeDiscoveredLocalServers" =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
     let number = followed.expect("the servers followed");
     let server = |port: &u16| {
         json!({"host": "localhost", "port": port, "url": format!("http://localhost:{port}/"),
@@ -545,4 +551,143 @@ fn a_put_aside_servers_forward_is_listed_and_stopped_from_the_palette() {
         a.kill().await;
         b.kill().await;
     });
+}
+
+/// Where the element keyed so is drawn.
+fn drawn_at(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let ends = format!("/{key}");
+    let found = runtime.elements().into_iter().find(|element| {
+        let own = element.key.as_deref();
+        own.is_some_and(|own| own == key || own.ends_with(&ends))
+    });
+    found.unwrap_or_else(|| panic!("{key} is drawn")).rect
+}
+
+/// Right-clicks the card, which opens the menu of its parts.
+fn card_menu(runtime: &mut Runtime<App>) {
+    let [x, y, w, _] = drawn_at(runtime, "details");
+    runtime.secondary_down(x + w / 2.0, y + 20.0);
+    runtime.secondary_up(x + w / 2.0, y + 20.0);
+    settle(runtime);
+}
+
+#[test]
+fn the_menu_chooses_what_the_card_shows_and_puts_it_back() {
+    let mut runtime = scene("details-servers");
+    card_menu(&mut runtime);
+    assert!(runtime.find("card-item-servers").is_some());
+    // What is not built is not offered.
+    assert!(runtime.find("card-item-repositories").is_none());
+    press(&mut runtime, "card-item-servers");
+    assert!(
+        !has(&runtime, "Servers, 5 running"),
+        "{:?}",
+        names(&runtime)
+    );
+    // The menu stays open for the next choice.
+    press(&mut runtime, "card-item-gitActions");
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.card_shows("gitActions"));
+    press(&mut runtime, "card-items-reset");
+    servers_now(&mut runtime, &[3000]);
+    assert!(has(&runtime, "Servers, 1 running"), "{:?}", names(&runtime));
+    assert!(runtime.find("card-item-servers").is_none(), "it closed");
+    let main = runtime.state.main().expect("the main screen");
+    assert!(!main.card_shows("gitActions"));
+}
+
+#[test]
+fn a_card_with_nothing_on_it_offers_to_choose() {
+    let mut runtime = scene("details-servers");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for (id, _, _) in main.card_items() {
+            main.show_on_card(id, false);
+        }
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "card-choose");
+    press(&mut runtime, "card-item-servers");
+    servers_now(&mut runtime, &[3000]);
+    assert!(has(&runtime, "Servers, 1 running"), "{:?}", names(&runtime));
+}
+
+#[test]
+fn a_moved_part_stands_where_it_was_put() {
+    let mut runtime = scene("details-context");
+    let top = |runtime: &Runtime<App>, key: &str| drawn_at(runtime, key)[1];
+    assert!(top(&runtime, "context-parts") > top(&runtime, "block-workspace"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.move_card_block("context", "environment");
+    });
+    settle(&mut runtime);
+    assert!(top(&runtime, "context-parts") < top(&runtime, "block-environment"));
+}
+
+#[test]
+fn the_agents_tasks_show_the_step_under_way_and_all_of_them_when_asked() {
+    let mut runtime = scene("details-tasks");
+    let current = "Running: Paint the door";
+    assert!(has(&runtime, current), "{:?}", names(&runtime));
+    assert!(!has(&runtime, "Completed: Read the logbook, 42s"));
+    press(&mut runtime, "tasks-all");
+    for wanted in [
+        "Collapse tasks, 1 of 3 completed",
+        "Completed: Read the logbook, 42s",
+        current,
+        "Pending: Trim the wick",
+    ] {
+        assert!(has(&runtime, wanted), "{wanted}: {:?}", names(&runtime));
+    }
+    press(&mut runtime, "tasks-all");
+    assert!(!has(&runtime, "Pending: Trim the wick"));
+}
+
+/// The blocks in their order.
+fn order(runtime: &Runtime<App>) -> Vec<&'static str> {
+    runtime.state.main().expect("the main screen").card_order()
+}
+
+#[test]
+fn a_part_is_dragged_by_its_grip_to_another_place() {
+    let mut runtime = scene("details-context");
+    let (from_x, from_y) = runtime.find("block-context/grip").expect("the grip");
+    let [_, top, _, _] = drawn_at(&runtime, "block-environment");
+    runtime.pointer_down(from_x, from_y);
+    runtime.pointer_move(from_x, from_y - 8.0);
+    runtime.pointer_move(from_x, top + 5.0);
+    settle(&mut runtime);
+    assert!(drawn_at(&runtime, "drop-line")[1] <= top + 1.0);
+    runtime.pointer_up(from_x, top + 5.0);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime)[..2], ["context", "environment"]);
+    assert!(drawn_at(&runtime, "context-parts")[1] < drawn_at(&runtime, "block-environment")[1]);
+}
+
+#[test]
+fn a_part_is_moved_by_the_keys_and_put_back_by_escape() {
+    let mut runtime = scene("details-context");
+    let before = order(&runtime);
+    let carried = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.card_carried()
+    };
+    // A press without a move puts the focus on the grip and moves nothing.
+    press(&mut runtime, "block-workspace/grip");
+    assert_eq!(order(&runtime), before);
+    runtime.key(KeyEvent::from(Key::Enter));
+    runtime.key(KeyEvent::from(Key::Up));
+    settle(&mut runtime);
+    assert_eq!(carried(&runtime), Some(("workspace", "environment")));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(carried(&runtime), None);
+    assert_eq!(order(&runtime), before);
+
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    runtime.key(KeyEvent::from(Key::Up));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(order(&runtime)[..2], ["workspace", "environment"]);
 }

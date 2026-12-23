@@ -7,6 +7,7 @@ use crate::wire::ContextUsage;
 
 pub mod forward;
 pub mod items;
+pub mod tasks;
 
 /// The permission to open pages in the server's browser.
 pub const PREVIEW: &str = "preview:operate";
