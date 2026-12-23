@@ -477,7 +477,7 @@ fn a_draft_comes_back_with_its_verdict_and_a_failed_write_is_tried_again() {
     typed(&mut runtime, "pull-draft", ".");
     let kept = store.pull_drafts("env");
     let kept = kept.values().next().expect("a draft");
-    assert_eq!(kept.text, "Not yet.");
+    assert_eq!(kept.summary, "Not yet.");
     assert_eq!(kept.mode.as_deref(), Some("request-changes"));
     #[cfg(unix)]
     {
@@ -491,6 +491,66 @@ fn a_draft_comes_back_with_its_verdict_and_a_failed_write_is_tried_again() {
     }
     store.forget_pull_drafts("env").expect("removed");
     assert!(store.pull_drafts("env").is_empty());
+}
+
+#[test]
+fn a_comment_and_a_review_summary_are_two_drafts() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "A remark");
+    reach(&mut runtime, "pull-mode:approve");
+    typed(&mut runtime, "pull-draft", "A verdict");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "A verdict");
+    // Back at "Comment" a started summary is what is shown, and goes as a review.
+    reach(&mut runtime, "pull-mode:comment");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "A verdict");
+    assert!(runtime.find("pull-comment-close").is_none());
+    reach(&mut runtime, "pull-send");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    let sent = asked(&runtime, "pullRequests.submitReview");
+    assert_eq!(sent[0]["verdict"], "comment");
+    assert_eq!(sent[0]["body"], "A verdict");
+    answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "A remark");
+}
+
+#[test]
+fn close_with_comment_takes_two_presses_and_comments_first() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "Superseded");
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    // Other words are another question.
+    typed(&mut runtime, "pull-draft", ".");
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    reach(&mut runtime, "pull-comment-close");
+    let sent = asked(&runtime, "pullRequests.comment");
+    assert_eq!(sent[0]["body"], "Superseded.");
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
+    assert_eq!(
+        asked(&runtime, "pullRequests.runAction")[0]["action"],
+        "close"
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.pull_sending(), "busy until the second answer");
+    answered(&mut runtime, "pullRequests.runAction", Err(lost()));
+    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
+}
+
+#[test]
+fn a_comment_the_host_refuses_closes_nothing() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "No");
+    reach(&mut runtime, "pull-comment-close");
+    reach(&mut runtime, "pull-comment-close");
+    answered(&mut runtime, "pullRequests.comment", Err(lost()));
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "No");
 }
 
 #[test]
@@ -529,4 +589,86 @@ fn what_was_written_is_there_after_a_quit() {
     let mut runtime = scene("pull-talk");
     load(&mut runtime);
     assert_eq!(main_of(&runtime).pull_draft().text, "Half a thought");
+}
+
+#[test]
+fn labels_go_when_the_list_closes_and_only_what_differs() {
+    let mut runtime = scene("pull-labels");
+    reach(&mut runtime, "pick-label:lamp");
+    reach(&mut runtime, "pick-label:bug");
+    assert!(asked(&runtime, "pullRequests.setLabels").is_empty());
+    reach(&mut runtime, "pull-labels");
+    assert!(runtime.find("pick-menu").is_none());
+    // Adding goes first, and taking off once it is done.
+    let sent = asked(&runtime, "pullRequests.setLabels");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (&sent[0]["labels"], &sent[0]["applied"]),
+        (&json!(["lamp"]), &json!(true))
+    );
+    answered(&mut runtime, "pullRequests.setLabels", Ok(Value::Null));
+    let sent = asked(&runtime, "pullRequests.setLabels");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(
+        (&sent[1]["labels"], &sent[1]["applied"]),
+        (&json!(["bug"]), &json!(false))
+    );
+    answered(&mut runtime, "pullRequests.setLabels", Err(lost()));
+    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
+}
+
+#[test]
+fn reviewers_are_asked_only_by_the_button_that_names_them() {
+    // Closing the list, and Return in the search, ask nobody.
+    let mut runtime = scene("pull-reviewers");
+    reach(&mut runtime, "pick-person:user:U1");
+    typed(&mut runtime, "pick-search", "ju");
+    returns(&mut runtime, command());
+    reach(&mut runtime, "pull-reviewers");
+    assert!(runtime.find("pick-menu").is_none());
+    assert!(asked(&runtime, "pullRequests.requestReviewers").is_empty());
+
+    let mut runtime = scene("pull-reviewers");
+    reach(&mut runtime, "pick-person:user:U1");
+    reach(&mut runtime, "pick-person:user:U2");
+    typed(&mut runtime, "pick-search", "ju");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let words = main.pull_reviewer_words().expect("somebody is picked");
+    assert!(words.starts_with("Ask "), "{words}");
+    assert!(words.contains("take back the request to "), "{words}");
+    assert!(asked(&runtime, "pullRequests.requestReviewers").is_empty());
+    reach(&mut runtime, "pick-send");
+    let sent = asked(&runtime, "pullRequests.requestReviewers");
+    assert_eq!(sent[0]["reviewers"], json!([{"id": "U2", "kind": "user"}]));
+    assert_eq!(sent[0]["requested"], false);
+    answered(
+        &mut runtime,
+        "pullRequests.requestReviewers",
+        Ok(Value::Null),
+    );
+    let sent = asked(&runtime, "pullRequests.requestReviewers");
+    assert_eq!(sent[1]["reviewers"], json!([{"id": "U1", "kind": "user"}]));
+    assert_eq!(sent[1]["requested"], true);
+}
+
+#[test]
+fn a_title_and_a_description_stay_open_until_the_host_has_them() {
+    let runtime = scene("pull-talk");
+    assert!(runtime.find("pull-title-edit").is_none());
+    let mut runtime = scene("pull-rewrite");
+    typed(&mut runtime, "pull-title-field", " again");
+    reach(&mut runtime, "pull-title-save");
+    let sent = asked(&runtime, "pullRequests.update");
+    assert_eq!(sent.len(), 1);
+    assert!(
+        sent[0]["title"]
+            .as_str()
+            .expect("a title")
+            .contains(" again")
+    );
+    assert!(sent[0].get("body").is_none());
+    answered(&mut runtime, "pullRequests.update", Err(lost()));
+    assert!(runtime.find("pull-title-field").is_some());
+    reach(&mut runtime, "pull-body-cancel");
+    assert!(runtime.find("pull-body-field").is_none());
 }
