@@ -28,6 +28,8 @@
 # A scripted step that failed is walked once more, alone, and the end says how that went;
 # the verdict stays what the walks gave.
 #
+# It does not start when the user has fewer than about 40 free inotify instances.
+#
 # The last line is ACCEPTED or REFUSED and the exit code says the same.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -55,6 +57,19 @@ done
 if [ -n "$real" ] && [ -z "${TALIA_REAL_CLAUDE_CONFIG_DIR:-}" ]; then
   echo "the real agent needs TALIA_REAL_CLAUDE_CONFIG_DIR; --scripted-only goes without it" >&2
   exit 2
+fi
+
+# Servers watch folders, and all of a user's processes share the kernel's inotify
+# instances. With none left, steps fail for no fault of the package.
+limit=/proc/sys/fs/inotify/max_user_instances
+if [ -r "$limit" ]; then
+  max=$(cat "$limit")
+  used=$({ find /proc/[0-9]*/fd -lname 'anon_inode:inotify' 2>/dev/null || true; } | wc -l)
+  echo "inotify instances: $used of $max in use"
+  if [ $((max - used)) -lt 40 ]; then
+    echo "only $((max - used)) of $max inotify instances are free, and the walks need about 40: stop other servers and agents, or raise fs.inotify.max_user_instances" >&2
+    exit 2
+  fi
 fi
 
 # Not directly in /tmp, where others tidy up too.

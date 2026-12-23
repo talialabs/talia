@@ -58,7 +58,7 @@ const NOT_HERE: &str = "The app does not find the data of the server shown on th
 const TOO_MUCH: &str = "The app has too much waiting to be opened already.";
 const NOT_CONNECTED: &str = "The desktop app's primary local environment is not connected.";
 const NOT_ADDED: &str = "Failed to add project";
-const NO_THREAD: &str = "T3 Code could not open a new thread for the project.";
+const NO_THREAD: &str = "talia could not open a new thread for the project.";
 /// What `talia app` is told where the window has to ask the person first.
 const ASKS: &str = "The app asks in its window first: something written there is not saved.";
 
@@ -564,11 +564,22 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         }
         main.outside.asked.tick(now, tx, ASKED);
     }
+    // A question of a server without the keyboard can be answered where it stands.
+    for (_, main) in app.machines.parked_mut() {
+        main.outside.now = now;
+        main.outside.asked.tick(now, tx, ASKED);
+    }
     changed
 }
 
 fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
-    match app.main_mut().and_then(|main| main.outside.agreed.take()) {
+    // The question is answered on any server on the window, with the keyboard or without it.
+    let agreed = app.main_mut().and_then(|main| main.outside.agreed.take());
+    let agreed = agreed.or_else(|| {
+        let mut parked = app.machines.parked_mut();
+        parked.find_map(|(_, main)| main.outside.agreed.take())
+    });
+    match agreed {
         Some(Again::Open(what)) => app.outside.queue.push_front(Pending {
             what,
             until: None,
@@ -582,9 +593,26 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     }
     // What the command no longer waits for is not opened later.
     app.outside.queue.retain(|pending| !pending.gone());
-    let (mut changed, awaited_due) = app
+    let (mut changed, mut awaited_due) = app
         .main_mut()
         .map_or((false, None), |main| main.awaited_tick(now));
+    // A folder opened on a server that has lost the keyboard since comes up there, and takes it.
+    let mut listed = None;
+    for (server, main) in app.machines.parked_mut() {
+        if main.awaited_is_listed() {
+            listed = Some(server.to_owned());
+            continue;
+        }
+        let (done, due) = main.awaited_tick(now);
+        changed |= done;
+        awaited_due = awaited_due.into_iter().chain(due).min();
+    }
+    if let Some(server) = listed {
+        app.open_there(&server, tx, |main| {
+            main.open_awaited();
+        });
+        changed = true;
+    }
     let wake = |tx: &mut Tx, due: Option<Millis>| {
         if let Some(due) = due.into_iter().chain(awaited_due).min() {
             tx.wake_at_unix_key(WAKE, due);
@@ -870,7 +898,7 @@ impl Main {
         }
         // The server would look for another from where it runs.
         if !Path::new(root).is_absolute() {
-            let why = "T3 Code could not add the project.";
+            let why = "talia could not add the project.";
             answer.refuse(Code::ProjectCreateFailed, why);
             return;
         }
@@ -1227,11 +1255,15 @@ impl Main {
         (true, None)
     }
 
+    /// Whether the project that something waits for is there now.
+    fn awaited_is_listed(&self) -> bool {
+        self.outside.awaited.as_ref().is_some_and(|awaited| {
+            { self.view.shell.projects.iter() }.any(|one| one.id == awaited.project)
+        })
+    }
+
     fn open_awaited(&mut self) -> bool {
-        let Some(awaited) = &self.outside.awaited else {
-            return false;
-        };
-        if !{ self.view.shell.projects.iter() }.any(|one| one.id == awaited.project) {
+        if !self.awaited_is_listed() {
             return false;
         }
         let Some(Awaited { project, then, .. }) = self.outside.awaited.take() else {

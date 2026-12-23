@@ -71,6 +71,24 @@ impl Main {
             return;
         }
         let payload = banners::force_stop(&thread, &stop.run);
+        self.send_force_stop(thread, payload);
+    }
+
+    /// Force stop from the list of a machine's heaviest agents, whatever run the thread is on.
+    pub(crate) fn force_stop_agent(&mut self, thread: &str) {
+        if !self.can_force_stop() || self.turns.banners.forcing.is_some() {
+            return;
+        }
+        let payload = serde_json::json!({"threadId": thread});
+        self.send_force_stop(thread.to_owned(), payload);
+    }
+
+    #[must_use]
+    pub(crate) fn forcing_agent(&self, thread: &str) -> bool {
+        self.turns.banners.forcing.as_deref() == Some(thread)
+    }
+
+    fn send_force_stop(&mut self, thread: String, payload: serde_json::Value) {
         self.turns.banners.forcing = Some(thread);
         self.call(Call::change(FORCE_STOP, payload), |main, answer| {
             main.turns.banners.forcing = None;
