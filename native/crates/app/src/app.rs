@@ -15,6 +15,7 @@ pub mod browser;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
+pub mod context;
 pub mod commits;
 pub mod conversation;
 pub mod details_card;
@@ -264,6 +265,7 @@ pub struct Main {
     pub dictation: dictation::State,
     pub changes: changes::State,
     pub(crate) review: review::State,
+    pub(crate) context: context::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
     pub places: places::State,
@@ -930,6 +932,7 @@ impl Main {
             dictation: dictation::State::default(),
             changes: changes::State::default(),
             review: review::State::default(),
+            context: context::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
             places: places::State::default(),

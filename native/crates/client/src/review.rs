@@ -238,7 +238,7 @@ fn cut(text: &str, max: usize) -> &str {
 }
 
 /// `clampReviewCommentText`.
-fn clamped(text: &str, max: usize) -> String {
+pub(crate) fn clamped(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.to_owned();
     }
@@ -247,7 +247,7 @@ fn clamped(text: &str, max: usize) -> String {
 }
 
 /// `sanitizeComposerContextLabel`: one line, without what would end a Markdown link's words.
-fn one_line(label: &str, otherwise: &str) -> String {
+pub(crate) fn one_line(label: &str, otherwise: &str) -> String {
     let plain: String = label
         .chars()
         .map(|c| {

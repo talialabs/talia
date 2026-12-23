@@ -796,6 +796,39 @@ impl Main {
         }
     }
 
+    /// What is selected in a terminal of the open thread.
+    pub(super) fn terminal_selected(&self, terminal: &str) -> Option<String> {
+        self.terminal(terminal)?.vt.selected()
+    }
+
+    /// The first and last line of the selection that hold text ([`Vt::selected_lines`]).
+    pub(super) fn terminal_selected_lines(&self, terminal: &str) -> Option<(u64, u64)> {
+        self.terminal(terminal)?.vt.selected_lines()
+    }
+
+    fn redraw_terminal(&mut self, terminal: &str, change: impl FnOnce(&mut Vt)) {
+        if let Some(id) = self.term_id(terminal)
+            && let Some(term) = self.term_mut(&id)
+        {
+            change(&mut term.vt);
+            term.redraw();
+        }
+    }
+
+    pub(super) fn terminal_unselect(&mut self, terminal: &str) {
+        self.redraw_terminal(terminal, Vt::clear_selection);
+    }
+
+    /// "Select all".
+    pub fn terminal_select_all(&mut self, terminal: &str) {
+        self.redraw_terminal(terminal, Vt::select_all);
+    }
+
+    /// "Jump to latest".
+    pub fn terminal_to_end(&mut self, terminal: &str) {
+        self.redraw_terminal(terminal, Vt::scroll_to_end);
+    }
+
     /// ⌘J: the thread's terminal is shown or put away; there is one afterwards. Returns the
     /// terminal that has the keyboard now.
     pub fn toggle_terminal(&mut self) -> Option<String> {

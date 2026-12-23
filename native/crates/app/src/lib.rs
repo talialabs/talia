@@ -42,6 +42,7 @@ mod code_blocks_scenes;
 mod code_blocks_view;
 pub mod compaction;
 pub mod composer;
+mod context_view;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
@@ -307,6 +308,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
+    context_view::terminal_menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }

@@ -4,7 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
+    Color, Cursor, Drag, El, KeyEvent, Phase, PointerPress, TextStyle, Tx, WheelEvent, col, el,
+    row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
@@ -242,6 +243,14 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             }
         })
         .focusable(true)
+        .on_secondary_press({
+            let of = terminal.to_owned();
+            move |app: &mut App, at: PointerPress, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_terminal_menu(&of, at);
+                }
+            }
+        })
         .on_wheel({
             let screen = screen.clone();
             move |app: &mut App, event: WheelEvent, _: &mut Tx| {
@@ -265,17 +274,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                     true
                 }
                 Pressed::Paste => {
-                    let of = keys.clone();
-                    // Terminals are numbered in each thread: the same number is another shell
-                    // of another thread or server.
-                    let from = app.place();
-                    tx.read_clipboard(move |app: &mut App, content, _| {
-                        if app.place() == from
-                            && let Some(main) = app.main_mut()
-                        {
-                            main.terminal_paste(&of, content.text());
-                        }
-                    });
+                    paste(app, tx, keys.clone());
                     true
                 }
             }
@@ -298,6 +297,20 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .child(probe)
         .child(grid)
         .children(problem)
+}
+
+/// Reads the clipboard and gives it to a terminal.
+pub(crate) fn paste(app: &mut App, tx: &mut Tx, of: String) {
+    // Terminals are numbered in each thread: the same number is another shell of another thread or
+    // server.
+    let from = app.place();
+    tx.read_clipboard(move |app: &mut App, content, _| {
+        if app.place() == from
+            && let Some(main) = app.main_mut()
+        {
+            main.terminal_paste(&of, content.text());
+        }
+    });
 }
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.

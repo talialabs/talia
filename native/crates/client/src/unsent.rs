@@ -16,6 +16,7 @@ use std::sync::Arc;
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
+use crate::context;
 use crate::places::files::{File, Upload};
 use crate::review::Record;
 use crate::send::Picture;
@@ -43,6 +44,8 @@ pub struct Unsent {
     pub sending: Vec<Message>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
+    /// What else they link to (`context.rs`).
+    pub added: Vec<context::Record>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -338,6 +341,9 @@ impl Shelf {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
         }
+        if !draft.added.is_empty() {
+            value.insert("added".into(), serde_json::to_value(&draft.added)?);
+        }
         Ok(value.into())
     }
 
@@ -409,6 +415,9 @@ impl Shelf {
             sending: sending.map(|one| self.read_message(one)).collect(),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
+                .collect(),
+            added: { value["added"].as_array().into_iter().flatten() }
+                .filter_map(|one| context::Record::deserialize(one).ok())
                 .collect(),
         })
     }
@@ -570,6 +579,8 @@ mod tests {
             start_index: 3,
             ..Record::default()
         });
+        one.added
+            .extend(context::terminal("a", "term-1", "Terminal 1", (1, 2), "tide"));
         let two = Unsent {
             thread: "two".into(),
             new: Some(New {

@@ -225,6 +225,7 @@ impl Main {
                 .map(|message| message.text.as_str())
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
+            one.added = self.linked_context(&texts);
         }
         for one in &self.unsent.waiting {
             all.insert(one.thread.clone(), one.clone());
@@ -236,6 +237,7 @@ impl Main {
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
         self.restore_line_comments(&thread, one.comments);
+        self.restore_context(one.added);
         // What was on its way may have arrived.
         if !one.sending.is_empty() {
             self.say_not_sent(&thread, CLOSED, true);

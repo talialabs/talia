@@ -372,6 +372,49 @@ impl Vt {
         (!text.is_empty()).then_some(text)
     }
 
+    /// The numbers of the first and last row of the selection that hold text, from 1 at the
+    /// oldest line that is kept ([`crate::context::line_range`]).
+    #[must_use]
+    pub fn selected_lines(&self) -> Option<(u64, u64)> {
+        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
+        let (start, end) = (range.start, range.end);
+        let columns = usize::from(self.size.cols);
+        let rows: Vec<String> = (start.line.0..=end.line.0)
+            .map(|line| {
+                let line = Line(line);
+                let from = if line == start.line {
+                    start.column
+                } else {
+                    Column(0)
+                };
+                let to = if line == end.line {
+                    end.column
+                } else {
+                    Column(columns - 1)
+                };
+                let text = self.term.bounds_to_string(Point::new(line, from), Point::new(line, to));
+                text.trim_end_matches('\n').trim_end().to_owned()
+            })
+            .collect();
+        let above = i64::try_from(self.term.grid().history_size()).unwrap_or_default();
+        let first = u64::try_from(above + i64::from(start.line.0)).unwrap_or_default();
+        let rows = rows.iter().map(String::as_str);
+        Some(crate::context::line_range(first, rows))
+    }
+
+    /// Selects all that is kept.
+    pub fn select_all(&mut self) {
+        let above = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
+        let top = Point::new(Line(-above), Column(0));
+        let end = Point::new(
+            Line(i32::from(self.size.rows) - 1),
+            Column(usize::from(self.size.cols) - 1),
+        );
+        let mut selection = Selection::new(SelectionType::Simple, top, Side::Left);
+        selection.update(end, Side::Right);
+        self.term.selection = Some(selection);
+    }
+
     #[must_use]
     pub fn screen(&self) -> Screen {
         let content = self.term.renderable_content();
@@ -657,6 +700,24 @@ mod tests {
         assert_eq!(screen.rows[1].runs[1].bg, Color::Indexed(200));
         let cursor = screen.cursor.expect("a cursor");
         assert_eq!((cursor.col, cursor.row, cursor.shape), (2, 1, Shape::Block));
+    }
+
+    #[test]
+    fn a_selection_knows_which_rows_of_all_that_is_kept_it_covers() {
+        let mut vt = vt("1\r\n2\r\n3\r\n4\r\n5\r\n\r\n7");
+        assert_eq!(vt.selected_lines(), None);
+        // Four rows are in sight, the third to the sixth line are above them.
+        vt.select(0, 1, false, Select::Letters);
+        vt.select_to(19, 3, true);
+        assert_eq!(vt.selected().as_deref(), Some("5\n\n7"));
+        assert_eq!(vt.selected_lines(), Some((5, 7)));
+        // Blank rows at either end count for nothing.
+        vt.select(0, 2, false, Select::Letters);
+        vt.select_to(19, 3, true);
+        assert_eq!(vt.selected_lines(), Some((7, 7)));
+        vt.select_all();
+        assert_eq!(vt.selected().as_deref(), Some("1\n2\n3\n4\n5\n\n7"));
+        assert_eq!(vt.selected_lines(), Some((1, 7)));
     }
 
     #[test]

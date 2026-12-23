@@ -24,6 +24,7 @@ pub mod code_blocks;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+pub mod context;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;

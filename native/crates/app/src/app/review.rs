@@ -172,7 +172,7 @@ impl Main {
             &writing.excerpt,
             &writing.text.text,
         );
-        self.insert_chip(&record);
+        self.insert_reference(record.link(), &record.label);
         let added = self.review.added.entry(writing.thread.clone()).or_default();
         added.push(record.context_id.clone());
         let records = self.review.records.entry(writing.thread).or_default();
@@ -211,7 +211,8 @@ impl Main {
         self.review.records.remove(thread);
     }
 
-    fn insert_chip(&mut self, record: &Record) {
+    /// A link to what goes with the words, as a chip behind the selection.
+    pub(super) fn insert_reference(&mut self, link: String, label: &str) {
         let (_, end) = self.draft.range();
         self.draft.set_selection(end, end);
         let before = &self.draft.text[..end];
@@ -219,7 +220,7 @@ impl Main {
             self.draft.insert(" ");
         }
         self.draft
-            .insert_pill(record.link(), &quotes::chip(&record.label));
+            .insert_pill(link, &quotes::chip(label));
         self.draft.insert(" ");
     }
 

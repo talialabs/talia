@@ -556,6 +556,7 @@ impl Main {
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
+        self.context = old.context;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
