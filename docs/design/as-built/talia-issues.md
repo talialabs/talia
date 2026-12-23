@@ -1,7 +1,7 @@
 # talia-issues
 
-Issues on GitHub, GitLab, Forgejo and Gitea, Azure DevOps, Linear and Jira, and the threads that
-work on them.
+Issues on GitHub, GitLab, Forgejo and Gitea, Azure DevOps, GitCafe, TanStack Source, Linear and
+Jira, and the threads that work on them.
 
 ## What exists
 
@@ -32,6 +32,11 @@ work on them.
   starts with `@` through stdin, as `az` would otherwise read the file it names. Which states are
   closed is kept 10 minutes, and a refresh reads it anew. It creates work items, comments, changes
   title, description, tags and assignee, sets a state and reacts to comments.
+- GitCafe (read-only) and TanStack Source (read and write) over their REST APIs (`hosted/`). Their
+  logins are in `hosted/login.rs`: a token saved in Settings, else `CAFE_TOKEN` or `SRC_TOKEN` (only
+  for the host `CAFE_HOST` or `SRC_HOST` names), else what `cafe` or `src` hands over. A token goes
+  to that host's own names and no other (`hosted/api.rs`), and a redirect is followed only within
+  the same API. A CLI's login is held 5 minutes and forgotten when the host refuses it.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
@@ -43,6 +48,10 @@ scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's sce
 `issues-refresh-reads-new-azure-state` drives the Azure list. The walk's `the issues of Forgejo`
 runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment.
 
+`upstream/hosted.mjs` runs upstream's trackers, API clients and logins for GitCafe and TanStack
+Source over made-up hosts and CLIs; the replay compares the answers, each request with its token,
+and each CLI run. There is no walk step: both are only reached over https.
+
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
 offered with the `issues.*` calls as `talia_kernel::IssueActions`. A link reads the title alone
 where the tracker can (`IssueTracker::link`, GitHub). `tests/upstream/agent.mjs` and
@@ -50,10 +59,10 @@ where the tracker can (`IssueTracker::link`, GitHub). `tests/upstream/agent.mjs`
 
 ## Missing, against upstream
 
-- GitCafe and TanStack Source have their own tracker in their host's package; a project there is
-  listed as one whose issues cannot be browsed yet. Each would sit beside `gitlab/`;
-  `IssueTracker` already gets the project's checkout and can read several issues at once. Both
-  read a stored login too (their `*Credentials.ts`).
+- A secret reference saved as a GitCafe or TanStack Source token is not read (no secret providers
+  here): it is reported as a credential that could not be read, as upstream does with a locked one.
+- TanStack Source's sign-in with a code in Settings is not used for issues; upstream's issue
+  tracker does not use it either.
 - For the agents' tools: resolving a Linear or Jira URL follows `resolveUrl` but is not replayed
   against upstream.
 - Nothing refreshes a link's title after it is made. Upstream does not either.

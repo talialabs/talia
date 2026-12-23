@@ -1,0 +1,157 @@
+//! The requests to `GitCafe`'s and TanStack Source's APIs (`GitCafeApi.ts`,
+//! `TanStackSourceApi.ts`). The token goes to the forge's own hosts and no
+//! other, and a redirect is followed only within the same API.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+use talia_prims::js::{slice, utf16_len};
+use url::Url;
+
+use super::Forge;
+use super::login::Logins;
+use crate::http::{Http, HttpRequest, HttpResponse};
+use crate::secrets::Token;
+use crate::tracker::{Reason, TrackerError};
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_REDIRECTS: usize = 3;
+const MAX_PROBLEM_TEXT: usize = 300;
+
+pub(super) struct Api {
+    pub http: Arc<dyn Http>,
+    pub logins: Logins,
+}
+
+/// A problem's text on one line, not too long; `None` when it says nothing.
+fn bounded(text: &str) -> Option<String> {
+    let line: Vec<&str> = text
+        .split(talia_prims::js::is_js_whitespace)
+        .filter(|word| !word.is_empty())
+        .collect();
+    let line = line.join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    Some(match utf16_len(&line) > MAX_PROBLEM_TEXT {
+        true => format!("{}…", slice(&line, 0, Some(MAX_PROBLEM_TEXT as i64))),
+        false => line,
+    })
+}
+
+/// What a refusal says of itself: the first of these fields it has.
+fn problem(body: &[u8], fields: [&str; 2]) -> Option<String> {
+    let problem: Value = serde_json::from_slice(body).ok()?;
+    let problem = problem.as_object()?;
+    // Upstream reads neither when one of them is no text.
+    let texts = fields.map(|field| problem.get(field));
+    if texts.iter().flatten().any(|text| !text.is_string()) {
+        return None;
+    }
+    let first = texts.into_iter().flatten().next()?;
+    bounded(first.as_str()?)
+}
+
+/// Where a redirect leads, when it may be followed.
+fn redirect(method: &str, from: &Url, answer: &HttpResponse, below: &str) -> Option<Url> {
+    if !matches!(answer.status, 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+    // 307 and 308 keep the method and body; the others only safely repeat a
+    // read.
+    if method != "GET" && !matches!(answer.status, 307 | 308) {
+        return None;
+    }
+    let target = from.join(answer.header("location")?).ok()?;
+    let within = target.origin() == from.origin()
+        && target.username().is_empty()
+        && target.password().is_none()
+        && target.path().starts_with(below);
+    within.then_some(target)
+}
+
+impl Api {
+    /// The body of a successful answer. `path` is below the API's root and
+    /// starts with `/`.
+    pub(super) async fn request(
+        &self,
+        forge: Forge,
+        host: &str,
+        method: &'static str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<String, TrackerError> {
+        let Some(own) = forge.host(host) else {
+            let product = forge.label();
+            let hosts = forge.hosts().join(" and ");
+            return Err(TrackerError::failed(format!(
+                "{product} lives on {hosts}, not {host}."
+            )));
+        };
+        let login = self.logins.get(forge, own).await;
+        let login = login.map_err(|error| TrackerError {
+            reason: error.reason,
+            detail: error.message,
+            retry_at: None,
+        })?;
+        let (root, below) = match forge {
+            Forge::GitCafe => ("/api", "/api/"),
+            Forge::TanStackSource => ("/api/v1", "/api/v1/"),
+        };
+        let unreachable = || TrackerError::failed(format!("Could not reach {}.", forge.label()));
+        let mut url =
+            Url::parse(&format!("https://{own}{root}{path}")).map_err(|_| unreachable())?;
+        let mut hops = 0;
+        let answer = loop {
+            let request = HttpRequest {
+                method,
+                url: url.to_string(),
+                authorization: Token::new(format!("Bearer {}", login.token.expose())),
+                body: body.cloned(),
+                timeout: TIMEOUT,
+                agent: Some("talia"),
+                follow: false,
+            };
+            let answer = self.http.send(request).await.map_err(|_| unreachable())?;
+            match redirect(method, &url, &answer, below).filter(|_| hops < MAX_REDIRECTS) {
+                Some(next) => url = next,
+                None => break answer,
+            }
+            hops += 1;
+        };
+        if (200..300).contains(&answer.status) {
+            return Ok(String::from_utf8_lossy(&answer.body).into_owned());
+        }
+        if answer.status == 401 {
+            self.logins.invalidate(forge, own, &login);
+        }
+        let reason = match answer.status {
+            401 => Reason::Unauthenticated,
+            429 => Reason::RateLimited,
+            404 => Reason::NotFound,
+            _ => Reason::Failed,
+        };
+        let fields = match forge {
+            Forge::GitCafe => ["detail", "title"],
+            Forge::TanStackSource => ["error", "message"],
+        };
+        let detail = problem(&answer.body, fields)
+            .unwrap_or_else(|| format!("{} answered HTTP {}.", forge.label(), answer.status));
+        let retry_at = (forge == Forge::TanStackSource && answer.status == 429)
+            .then(|| answer.header("retry-after"))
+            .flatten()
+            .and_then(|seconds| seconds.trim().parse::<f64>().ok())
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .map(|seconds| {
+                let now = self.logins.now();
+                now.saturating_add((seconds * 1_000.0) as i64)
+            });
+        Err(TrackerError {
+            reason,
+            // What a host says is not trusted with its own token.
+            detail: detail.replace(login.token.expose(), "[redacted]"),
+            retry_at,
+        })
+    }
+}

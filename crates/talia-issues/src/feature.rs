@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts_rpc::ThreadIssueKey;
-use talia_kernel::{Env, IssueActions, OrchestrationRegistry};
+use talia_kernel::{Env, IssueActions, OrchestrationRegistry, SettingsReader};
 use talia_pull_requests::GitHubClient;
 use talia_settings::SecretFiles;
 use talia_shell::ProjectShells;
@@ -21,7 +21,9 @@ use crate::http::Network;
 use crate::links::{self, IssueCommands, linked_threads};
 use crate::secrets::Credentials;
 use crate::service::IssueService;
-use crate::{azure_issues, forgejo_issues, host_trackers, standalone_trackers};
+use crate::{
+    HostSettings, azure_issues, forgejo_issues, host_trackers, hosted_trackers, standalone_trackers,
+};
 
 /// The `issues.*` and `issueTrackers.*` calls and the two commands that link an
 /// issue to a thread.
@@ -38,6 +40,19 @@ type Lazy = Arc<LazyLock<Built, Box<dyn FnOnce() -> Built + Send>>>;
 
 fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
     serde_json::from_value(payload).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+/// The hosts' logins as Settings have them, their secrets filled in.
+struct Hosts(Arc<dyn SettingsReader>);
+
+impl HostSettings for Hosts {
+    fn host(&self, kind: &str) -> (Value, Value) {
+        let settings = self.0.current();
+        (
+            serde_json::to_value(settings.source_control_hosts.get(kind)).unwrap_or_default(),
+            serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
+        )
+    }
 }
 
 /// What the agents' issue tools ask.
@@ -123,6 +138,7 @@ impl Feature for IssuesFeature {
         let env = app.needs::<Env>();
         let store = app.needs::<Store>();
         let options = app.needs::<ServerOptions>();
+        let settings = app.needs::<dyn SettingsReader>();
         let kept = store.clone();
         let built: Lazy = Arc::new(LazyLock::new(Box::new(move || {
             let env = env.get();
@@ -139,7 +155,14 @@ impl Feature for IssuesFeature {
             let mut hosts = vec![github_issues(Arc::clone(github.get()))];
             let tools = Arc::new(Processes) as Arc<dyn Tools>;
             hosts.extend(host_trackers(&tools));
-            hosts.push(azure_issues(tools, Arc::clone(&env.clock)));
+            hosts.push(azure_issues(Arc::clone(&tools), Arc::clone(&env.clock)));
+            hosts.extend(hosted_trackers(
+                Network::shared(),
+                tools,
+                Arc::new(Hosts(Arc::clone(settings.get()))),
+                Arc::clone(&env.clock),
+                options.get().cwd.to_string_lossy().into_owned(),
+            ));
             let variables = std::env::vars_os()
                 .filter_map(|(name, value)| {
                     Some((name.into_string().ok()?, value.into_string().ok()?))
