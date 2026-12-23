@@ -858,6 +858,20 @@ fn add_and_move(below: &str) {
         })
     });
 
+    // The project's page in the settings asks the same, over the settings.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_settings(talia_native::app::settings::Page::Projects);
+        main.open_project_page(talia_native_testing::PROJECT);
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_into_view("project-add-elsewhere"));
+    settle(&mut runtime);
+    press(&mut runtime, "project-add-elsewhere");
+    press(&mut runtime, "add-cancel");
+    assert!(runtime.find("add-cancel").is_none(), "over the settings");
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
+
     runtime.update(|app, _| app.main_mut().expect("the screen").ask_move("one"));
     let machine = format!("handoff-machine:{tower}");
     let add = format!("handoff-add:one:{tower}");
