@@ -5,7 +5,7 @@ use rune::{Color, El, Key, KeyEvent, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::project_setup_view::icon;
 
 pub fn dialog(look: &Look, main: &Main) -> Option<El> {

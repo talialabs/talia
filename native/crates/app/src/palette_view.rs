@@ -11,7 +11,7 @@ use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
-use crate::{composer, find_view, icons, sidebar};
+use crate::{composer, find_view, icons};
 
 const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;

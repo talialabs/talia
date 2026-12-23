@@ -2,7 +2,6 @@
 
 use crate::app::notices::Notice;
 use talia_native_client::places::clones::{self, Phase, ProjectClone};
-use talia_native_client::places::projects;
 use talia_native_client::places::removal::{Removal, removal};
 use talia_native_client::time::Millis;
 use talia_native_client::wire;

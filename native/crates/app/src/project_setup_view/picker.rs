@@ -85,7 +85,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     look,
                     "icon-save",
                     "Save",
-                    ButtonVariant::Primary,
+                    ButtonVariant::Contrast,
                     blocked,
                     Main::save_icon,
                 )),

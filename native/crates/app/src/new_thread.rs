@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, project_setup_view, sidebar, starts_view, tabs_view};
+use crate::{composer, icons, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;

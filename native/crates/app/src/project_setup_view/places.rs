@@ -304,7 +304,7 @@ pub(super) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         look,
         "folder-add",
         "Add folder",
-        ButtonVariant::Primary,
+        ButtonVariant::Contrast,
         adding.folder().is_none() || main.project_places().saving,
         Main::add_written_folder,
     );

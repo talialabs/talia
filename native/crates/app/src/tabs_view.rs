@@ -7,7 +7,7 @@ use talia_native_client::tabs::{Direction, Tab};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, project_setup_view, sidebar};
+use crate::{composer, icons, project_setup_view};
 
 /// The list of a new tab, which has the keyboard when it opens.
 const NEW_TAB: &str = "new-tab-list";

@@ -11,7 +11,7 @@ use crate::app::find::Found;
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
-use crate::{icons, sidebar};
+use crate::icons;
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -365,7 +365,10 @@ fn result(look: &Look, app: &App, found: &Found, query: &str, lit: bool, next: b
         .gap(6.0)
         .items_center()
         .radius(8.0)
-        .child(icon::of(look, main, &thread.project_id, 16.0))
+        .children(
+            app.main()
+                .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
+        )
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
