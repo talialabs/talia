@@ -10,13 +10,15 @@ use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::trackers_writing_view;
 
-pub fn page(look: &Look, main: &Main) -> El {
+pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("source-control")
         .gap(12.0)
         .child(tools(look, main))
         .child(accounts(look, main))
+        .children(trackers_writing_view::settings(look, main, layer))
 }
 
 fn title(look: &Look, name: &str, actions: Vec<El>) -> El {

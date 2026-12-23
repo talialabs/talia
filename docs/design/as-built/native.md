@@ -1769,6 +1769,9 @@ only, in the web too, so there is nothing to store for them.
 
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 
+In progress: merge method, agent credits, writing style, writer model and review guides are written
+(`trackers_writing_view.rs`, entries in `client/src/preferences.rs`), not yet compiled or tested.
+
 - GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
 - Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
 - Writing style for commits and pull requests (`sourceControlWritingStyle`: mode, custom
