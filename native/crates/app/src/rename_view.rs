@@ -21,7 +21,7 @@ pub(crate) fn dialog(app: &App, dark: bool, layer: &mut Vec<El>) {
     };
     let look = &app.look(dark);
     let off = shown.saving || shown.blocked.is_some();
-    let field = TextInput::new(shown.text)
+    let field = TextInput::new(&shown.text)
         .label("Name")
         .placeholder("Machine name")
         .width(None)

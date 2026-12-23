@@ -933,6 +933,20 @@ fn an_environment_is_renamed_and_the_app_says_the_new_name() {
 }
 
 #[test]
+fn a_name_that_was_not_typed_follows_a_rename_made_elsewhere() {
+    let mut runtime = scene("rename-environment");
+    named(&mut runtime, "Elsewhere");
+    // What was drawn is the new name, and there is nothing to save.
+    assert!(!can_save(&runtime));
+    write_name(&mut runtime, " two");
+    runtime.click("rename-save");
+    settle(&mut runtime);
+    let asked = calls(&runtime, "server.updateSettings");
+    let patch = json!({"patch": {"environmentName": "Elsewhere two"}});
+    assert_eq!(asked.last().expect("asked").1, patch);
+}
+
+#[test]
 fn a_refused_name_stays_in_the_dialog_and_cancel_closes_it() {
     let mut runtime = scene("rename-environment");
     write_name(&mut runtime, "!");
