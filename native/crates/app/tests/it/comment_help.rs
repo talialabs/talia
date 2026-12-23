@@ -394,3 +394,90 @@ fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["body"], "Done.");
 }
+
+/// The pointer's press and its release on a control, with a frame between them as in a window.
+fn clicked(runtime: &mut Runtime<App>, key: &str) {
+    // The middle of it.
+    let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    runtime.pointer_down(x, y);
+    settle(runtime);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+/// What the host answers for a list after `sigil`, and the row that is clicked.
+fn offered(sigil: &str) -> (Value, &'static str) {
+    let mut options = comment_help_scenes::options();
+    if sigil == "!" {
+        options["references"] = json!([{"reference": "!5", "kind": "change-request",
+            "number": 5, "title": "Trim the wick", "state": "open"}]);
+    }
+    let token = match sigil {
+        "@" => "@oskar",
+        "!" => "!5",
+        _ => "#12",
+    };
+    (options, token)
+}
+
+/// The list after `sigil` in a field, and a click on one row of it.
+fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
+    let mut runtime = scene(scene_name);
+    if field == Field::Reply {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let pane = main.pane_of("t3").unwrap_or_else(|| main.pane());
+        main.in_pane(pane, |main| main.toggle_pull_reply("t1"));
+        settle(&mut runtime);
+    }
+    let words = format!("See {sigil}");
+    typed(&mut runtime, key, &words);
+    let (options, token) = offered(sigil);
+    answered(&mut runtime, options);
+    let context = format!("{scene_name} {key} {sigil}");
+    let row = format!("comment-suggestion:{token}");
+    assert!(runtime.find(&row).is_some(), "{context}: no list");
+    let sent = crate::window::actions(&runtime).len();
+    clicked(&mut runtime, &row);
+    let text = |runtime: &Runtime<App>| {
+        let edit = main_of(runtime).help_edit(field).expect("the field");
+        (edit.text.to_string(), edit.range())
+    };
+    let put = format!("See {token} ");
+    assert_eq!(
+        text(&runtime),
+        (put.clone(), (put.len(), put.len())),
+        "{context}"
+    );
+    assert!(runtime.find(&row).is_none(), "{context}: the list stays");
+    assert_eq!(
+        crate::window::actions(&runtime).len(),
+        sent,
+        "{context}: sent"
+    );
+    // The keyboard is still the field's, with the caret behind the word.
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(text(&runtime).0, format!("{put}x"), "{context}: typing");
+}
+
+#[test]
+fn a_click_on_a_row_puts_the_word_into_the_comment_and_the_reply() {
+    for (scene_name, sigil) in ["pull-help", "pull-help-right"]
+        .into_iter()
+        .flat_map(|scene_name| ["@", "#", "!"].map(|sigil| (scene_name, sigil)))
+    {
+        a_click_puts_it_in(scene_name, Field::Draft, "pull-draft", sigil);
+        a_click_puts_it_in(scene_name, Field::Reply, "pull-reply", sigil);
+    }
+}
+
+#[test]
+fn a_click_on_a_row_puts_the_word_into_a_comment_on_a_line() {
+    for scene_name in ["pull-help-lines", "pull-help-right-lines"] {
+        for sigil in ["@", "#", "!"] {
+            a_click_puts_it_in(scene_name, Field::Line, "pull-line-comment", sigil);
+        }
+    }
+}
