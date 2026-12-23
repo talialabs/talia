@@ -259,6 +259,7 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
                 })
                 .collect(),
             extra_roots: read(workspace["extraRoots"].clone()),
+            nested_roots: Vec::new(),
         }),
         environment: BTreeMap::new(),
     }

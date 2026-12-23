@@ -458,7 +458,9 @@ installs of the development tools.)
   only to what you fetched yourself.
 - **A tracked folder that is a link lying where the agent may write** (in its own folder, in the folder
   of its task or in another tracked folder) is not granted to it: the agent has to ask before it writes
-  where the link leads, also when you made the link. Upstream grants whatever it leads to.
+  where the link leads, also when you made the link. Upstream grants whatever it leads to. A link of yours
+  to a folder inside another tracked one is not granted under its own name either, so some agents ask
+  there; and a link that an agent of another project made is followed.
 - **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
   is for. When it had to make the thread's worktree again and other files were in the way, such as
   an `.env` or new files, it does not delete what may be the only copy. The thread then says where

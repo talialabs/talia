@@ -50,6 +50,27 @@ fn answers_reach_codex_as_upstream_sends_them() {
     compare(&fixture["answers"], |it| approvals::answers(it, questions));
 }
 
+/// Codex protects `.git` only at the top of a root it is named.
+#[test]
+fn a_folder_inside_another_root_is_a_root_of_its_own() {
+    let policy = RuntimePolicy {
+        runtime_mode: RuntimeMode::AutoAcceptEdits,
+        interaction_mode: ProviderInteractionMode::Default,
+        cwd: None,
+        approval_policy: None,
+        sandbox_policy: None,
+        max_runtime_mode: None,
+        workspace: Some(Workspace {
+            folders: Vec::new(),
+            extra_roots: vec!["/a".to_owned()],
+            nested_roots: vec!["/a/b".to_owned()],
+        }),
+        environment: BTreeMap::new(),
+    };
+    let sandbox = params::permissions(&policy).sandbox;
+    assert_eq!(sandbox["writableRoots"], json!(["/a", "/a/b"]));
+}
+
 #[test]
 fn runtime_modes_become_upstreams_permissions() {
     compare(&fixture()["policies"], |it| {
@@ -64,6 +85,7 @@ fn runtime_modes_become_upstreams_permissions() {
             workspace: roots.map(|roots| Workspace {
                 folders: Vec::new(),
                 extra_roots: serde_json::from_value(roots.clone()).unwrap(),
+                nested_roots: Vec::new(),
             }),
             environment: BTreeMap::new(),
         };

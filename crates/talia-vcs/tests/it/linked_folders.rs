@@ -64,10 +64,12 @@ async fn a_folder_inside_a_granted_one_that_now_leads_outside_is_not_granted() -
     let before = told(&server, None).await?;
     // Writable with `a`, and a name the agent could make a link meanwhile.
     assert_eq!(before.extra_roots, roots(&server, &["a"]));
+    assert_eq!(before.nested_roots, roots(&server, &["a/b"]));
 
     replace(&server, "a/b", "home")?;
     let after = told(&server, None).await?;
     assert_eq!(after.extra_roots, roots(&server, &["a"]));
+    assert_eq!(after.nested_roots, Vec::<String>::new());
     assert_eq!(after.folders.len(), 2);
     Ok(())
 }
@@ -91,6 +93,34 @@ async fn a_folder_a_person_tracked_outside_keeps_both_of_its_names() -> Result<(
     // A folder that now holds the person's link says nothing about who made it.
     replace(&server, "shop/notes", "")?;
     assert_eq!(told(&server, None).await?.extra_roots, granted);
+    Ok(())
+}
+
+/// `alias` is the person's own link, so where it leads is known to be writable
+/// only after the folders without a link: the second look.
+#[tokio::test]
+async fn a_folder_inside_a_linked_one_that_now_leads_outside_is_not_granted() -> Result<()> {
+    let server = shop(
+        "mkdir -p data/b home; ln -s data alias",
+        &["alias", "data/b"],
+    )
+    .await?;
+    let granted = roots(&server, &["alias", "data"]);
+    assert_eq!(told(&server, None).await?.extra_roots, granted);
+
+    replace(&server, "data/b", "home")?;
+    assert_eq!(told(&server, None).await?.extra_roots, granted);
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_link_of_a_chain_counts() -> Result<()> {
+    let setup = "mkdir data more; ln -s data two; ln -s two one; \
+         ln -s ../more shop/mid; ln -s shop/mid far";
+    let server = shop(setup, &["one", "far"]).await?;
+    let told = told(&server, None).await?;
+    // `far` goes through a link that the agent may change.
+    assert_eq!(told.extra_roots, roots(&server, &["one", "data"]));
     Ok(())
 }
 
