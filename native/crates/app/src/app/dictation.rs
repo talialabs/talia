@@ -11,8 +11,11 @@ use serde_json::Value;
 use talia_native_client::client::Client;
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
-    Options, VoiceDevice, Way, change, hints, project_words,
+    Options, VoiceDevice, Way, change, hints,
+    order::{preferred_id, remember},
+    project_words,
 };
+use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, Session, sign_in};
 
@@ -21,12 +24,15 @@ use super::quotes::written_before;
 use super::settings::Page;
 use super::{App, Main, Server};
 use crate::microphone::{Hear, Opened, REFUSED, Recording};
+use crate::speaker::Speaker;
 
 mod comment;
 mod key_form;
+mod mic_test;
 
 use comment::{Note, Then};
 pub use key_form::KeyForm;
+pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
 
 /// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
 /// and nothing else records.
@@ -35,11 +41,10 @@ pub type Microphone = Rc<dyn Fn(Option<&str>, Hear, Option<Waker>) -> Result<Ope
 /// The microphones of this machine. Only the app itself asks the system.
 pub type Microphones = Rc<dyn Fn() -> Vec<ChosenMicrophone>>;
 
-/// Which of the two lists of this device is open on the settings page.
+/// Which list of this device is open on the settings page.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
     Language,
-    Microphone,
 }
 
 const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
@@ -69,6 +74,9 @@ pub struct State {
     found: Vec<ChosenMicrophone>,
     device: VoiceDevice,
     picking: Option<Pick>,
+    /// What plays the test of a microphone back.
+    speaker: Option<Rc<dyn Speaker>>,
+    test: Option<MicTest>,
     key_form: Option<KeyForm>,
     /// A key was saved for the first time: its provider is to be chosen.
     enable: Option<Way>,
@@ -218,6 +226,11 @@ impl State {
         self.device = device;
     }
 
+    /// What plays the test of a microphone back, for the app, scenes and tests.
+    pub fn set_speaker(&mut self, speaker: Option<Rc<dyn Speaker>>) {
+        self.speaker = speaker;
+    }
+
     /// The thread of the recording, or of the message its words are about to go in.
     fn thread(&self) -> Option<&str> {
         let run = self.run.as_ref().map(|run| run.thread.as_str());
@@ -257,23 +270,14 @@ impl App {
 }
 
 impl App {
-    /// The language and microphone of this device, for every server.
+    /// The language and microphones of this device, for every server.
     pub fn choose_voice_device(&mut self, change: impl FnOnce(&mut VoiceDevice)) {
-        let mut device = self.store.voice_device();
-        change(&mut device);
-        let kept = self.store.keep_voice_device(&device);
-        for main in self.machines.every_parked() {
-            main.dictation.device = device.clone();
-        }
+        let (device, kept) = self.store.change_voice_device(change);
         let Some(main) = self.main_mut() else {
             return;
         };
         main.dictation.picking = None;
-        // What could not be kept holds until the app is closed.
-        main.dictation.device = device;
-        if let Err(error) = kept {
-            main.notify(Notice::error(format!("Voice choice not saved: {error}")));
-        }
+        main.voice_device_is(device, kept);
     }
 }
 
@@ -287,6 +291,48 @@ impl Main {
     #[must_use]
     pub fn microphones(&self) -> &[ChosenMicrophone] {
         &self.dictation.found
+    }
+
+    /// What could not be kept holds until the app is closed.
+    fn voice_device_is(&mut self, device: VoiceDevice, kept: std::io::Result<()>) {
+        self.dictation.device = device;
+        if let Err(error) = kept {
+            self.notify(Notice::error(format!("Voice choice not saved: {error}")));
+        }
+    }
+
+    /// Another window or app has chosen.
+    pub(super) fn take_up_voice_device(&mut self, store: &Store) {
+        self.dictation.device = store.voice_device();
+    }
+
+    /// Asks the machine which microphones are there, and puts those never seen into the order
+    /// (`rememberMicrophones`).
+    pub fn look_for_microphones(&mut self) {
+        let Some(list) = self.dictation.list.clone() else {
+            return;
+        };
+        let found = list();
+        if remember(&self.dictation.device.order(), &found).is_some() {
+            let change = |device: &mut VoiceDevice| {
+                if let Some(order) = remember(&device.order(), &found) {
+                    device.set_order(order);
+                }
+            };
+            if let Some(store) = self.choices_store() {
+                let (device, kept) = store.change_voice_device(change);
+                self.voice_device_is(device, kept);
+            } else {
+                change(&mut self.dictation.device);
+            }
+        }
+        self.dictation.found = found;
+    }
+
+    /// The input to record from; none for the system's default.
+    fn recorded_from(&self) -> Option<String> {
+        let order = self.dictation.device.order();
+        preferred_id(&order, &self.dictation.found).map(str::to_owned)
     }
 
     #[must_use]
@@ -394,10 +440,8 @@ impl Main {
         self.dictation.deleting = None;
         self.dictation.asked = None;
         self.dictation.picking = None;
-        if self.settings_page() == Some(Page::Voice)
-            && let Some(list) = &self.dictation.list
-        {
-            self.dictation.found = list();
+        if self.settings_page() == Some(Page::Voice) {
+            self.look_for_microphones();
         }
         if self.settings.config().loaded() {
             self.watch_voice();
@@ -636,9 +680,9 @@ impl Main {
             let mut sound = heard.lock().unwrap_or_else(PoisonError::into_inner);
             sound.extend_from_slice(more);
         });
-        let device = self.dictation.device.microphone.as_ref();
-        let device = device.map(|chosen| chosen.id.as_str());
-        let opened = source(device, hear, self.dictation.waker.clone());
+        self.look_for_microphones();
+        let device = self.recorded_from();
+        let opened = source(device.as_deref(), hear, self.dictation.waker.clone());
         let Some(run) = &mut self.dictation.run else {
             return;
         };
@@ -839,6 +883,7 @@ impl Main {
     pub(super) fn dictation_parks(&mut self) {
         self.where_dictated(Self::dictation_leaves);
         self.dictation.key_form = None;
+        self.dictation.test = None;
     }
 
     /// The screen of the same server takes the place of `old`: what was still being written down
@@ -1108,18 +1153,20 @@ impl Main {
     /// When the note of a silent recording goes.
     #[must_use]
     pub(super) fn dictation_changes_at(&self) -> Option<Millis> {
-        match self.dictation.run.as_ref()?.phase {
-            Phase::Silent { until } => until,
+        let silent = match self.dictation.run.as_ref().map(|run| &run.phase) {
+            Some(&Phase::Silent { until }) => until,
             _ => None,
-        }
+        };
+        silent.into_iter().chain(self.mic_test_changes_at()).min()
     }
 
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
     /// sight, a dictated message goes, a note leaves. True when something changed.
     pub fn tick_dictation(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let forgot = self.forget_typed_key();
+        let tested = self.tick_mic_test(now);
         let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
-        forgot || changed.unwrap_or(false)
+        forgot || tested || changed.unwrap_or(false)
     }
 
     fn dictation_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {

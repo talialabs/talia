@@ -5,6 +5,7 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use super::order::{Entry, order};
 use crate::store::Store;
 
 const FILE: &str = "voice-device.json";
@@ -86,8 +87,34 @@ pub struct ChosenMicrophone {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct VoiceDevice {
     pub language: String,
-    /// None: whatever the system records with.
+    /// The one microphone chosen before there was an order of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub microphone: Option<ChosenMicrophone>,
+    /// The order they are preferred in, as it was saved (`voiceMicrophones`).
+    #[serde(default)]
+    pub microphones: Vec<Entry>,
+}
+
+impl VoiceDevice {
+    /// The microphones, preferred first.
+    #[must_use]
+    pub fn order(&self) -> Vec<Entry> {
+        let legacy = self.microphone.as_ref();
+        let mut order = order(&self.microphones, legacy.map(|one| one.id.as_str()));
+        // The one chosen before keeps the name it had.
+        if self.microphones.is_empty()
+            && let Some(Entry::Device { label, .. }) = order.first_mut()
+            && let Some(legacy) = legacy
+        {
+            label.clone_from(&legacy.name);
+        }
+        order
+    }
+
+    pub fn set_order(&mut self, order: Vec<Entry>) {
+        self.microphones = order;
+        self.microphone = None;
+    }
 }
 
 impl Default for VoiceDevice {
@@ -95,6 +122,7 @@ impl Default for VoiceDevice {
         Self {
             language: AUTO.to_owned(),
             microphone: None,
+            microphones: Vec::new(),
         }
     }
 }
@@ -107,11 +135,20 @@ impl Store {
         kept.unwrap_or_default()
     }
 
-    /// # Errors
-    /// When the file cannot be written.
-    pub fn keep_voice_device(&self, device: &VoiceDevice) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(FILE), serde_json::to_string(device)?)
+    /// Changes what is kept, over what another window or app has written. What it then is, and
+    /// whether it could be kept.
+    pub fn change_voice_device(
+        &self,
+        change: impl FnOnce(&mut VoiceDevice),
+    ) -> (VoiceDevice, io::Result<()>) {
+        let held = self.hold_choices();
+        let mut device = self.voice_device();
+        change(&mut device);
+        let kept = held.and_then(|_held| {
+            let text = serde_json::to_string(&device)?;
+            self.put_choice(FILE, text.as_bytes())
+        });
+        (device, kept)
     }
 }
 

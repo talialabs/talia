@@ -11,6 +11,7 @@ mod device;
 mod insert;
 mod keys;
 mod models;
+pub mod order;
 mod pcm;
 mod upload;
 

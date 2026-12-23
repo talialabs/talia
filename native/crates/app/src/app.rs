@@ -763,6 +763,7 @@ impl App {
             self.store.voice_device(),
         );
         let reading = self.store.read_aloud();
+        main.dictation.set_speaker(self.speaker.clone());
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.watch_config();
