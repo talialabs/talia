@@ -640,6 +640,8 @@ pub enum DeltaTarget {
 pub struct Run {
     pub id: String,
     pub ordinal: i64,
+    /// The node under which the turn's own items stand.
+    pub root_node_id: Option<String>,
     pub provider_thread_id: Option<String>,
     pub status: String,
     pub active_attempt_id: Option<String>,
@@ -816,6 +818,8 @@ pub struct TurnItem {
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
+    /// The plan a `todo_list` item shows.
+    pub plan_id: Option<String>,
 }
 
 /// The other end of a fork: a turn of a thread, or the agent's own conversation.
@@ -897,8 +901,11 @@ pub struct Failure {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Step {
+    pub id: String,
     pub text: String,
     pub status: String,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: Option<u64>,
 }
 
 #[cfg(test)]

@@ -910,6 +910,7 @@ mod tests {
             origins: Arc::default(),
             stop: None,
             tasks: None,
+            task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
             id: "t".into(),

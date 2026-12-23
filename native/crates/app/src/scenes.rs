@@ -122,6 +122,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
+    crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -1318,6 +1319,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
     }
