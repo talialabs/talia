@@ -888,11 +888,13 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
 
 /// A project with an ignored file, whose remote looks like a hosted one and is, to `there`,
 /// a repository on this disk.
-fn cloneable(home: &Home, there: &Home) {
+fn cloneable(home: &Home, there: &Home, below: &str) {
     let folder = home.path().join("project");
+    let inside = folder.join(below);
+    std::fs::create_dir_all(&inside).expect("the folder");
     let at = home.path().join("lighthouse.git").display().to_string();
     std::fs::write(folder.join(".gitignore"), ".env\n").expect("a file");
-    std::fs::write(folder.join("lamp.txt"), "off\n").expect("a file");
+    std::fs::write(inside.join("lamp.txt"), "off\n").expect("a file");
     git(&folder, &["init", "--quiet", "--initial-branch=main"]);
     git(&folder, &["add", "."]);
     git(&folder, &["commit", "--quiet", "--message=Start"]);
@@ -903,23 +905,39 @@ fn cloneable(home: &Home, there: &Home) {
     let own = there.path().join("home");
     std::fs::create_dir_all(&own).expect("its home");
     std::fs::write(own.join(".gitconfig"), config).expect("its git configuration");
-    std::fs::write(folder.join(".env"), "LAMP_KEY=not-a-real-key\n").expect("a file");
+    std::fs::write(inside.join(".env"), "LAMP_KEY=not-a-real-key\n").expect("a file");
 }
 
 #[test]
 fn a_thread_moves_to_a_server_without_its_project_which_is_cloned_there_first() {
+    add_and_move("");
+}
+
+#[test]
+fn a_project_below_its_repositorys_top_gets_its_ignored_files_there() {
+    add_and_move("harbour");
+}
+
+/// A move from a project `below` the top of its repository to a machine that does not have it.
+fn add_and_move(below: &str) {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let (here, there) = (Home::new(), Home::new());
     for (home, name) in [(&here, "Desk"), (&there, "Tower")] {
         named(home, name);
     }
-    cloneable(&here, &there);
+    cloneable(&here, &there, below);
     let (from, to, links) = tokio.block_on(async {
         let from = Server::start(&here, 0).await;
         let to = Server::start(&there, 0).await;
         let mine = from.pair().await;
         let theirs = to.pair().await;
         from.create_project(&here, &mine).await;
+        if !below.is_empty() {
+            let root = here.path().join("project").join(below);
+            let update = json!({"type": "project.update", "commandId": "command-below",
+                "projectId": talia_native_testing::PROJECT, "workspaceRoot": root.display().to_string()});
+            call(&mine, "projects.mutate", &update).await;
+        }
         from.create_thread(&mine, "one", "The lamp").await;
         let code = to.new_pairing_url(&theirs).await;
         let (_, code) = code.split_once("#token=").expect("a code");
@@ -999,6 +1017,7 @@ fn a_thread_moves_to_a_server_without_its_project_which_is_cloned_there_first() 
     let project = main.view.shell.projects.first().expect("the project");
     let folder = std::path::PathBuf::from(&project.workspace_root);
     assert!(folder.starts_with(there.path()), "{folder:?}");
+    assert!(folder.ends_with(below), "{folder:?}");
     let env = std::fs::read_to_string(folder.join(".env")).expect("the ignored file");
     assert_eq!(env, "LAMP_KEY=not-a-real-key\n");
     drop(runtime);

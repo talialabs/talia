@@ -183,9 +183,17 @@ fn files(look: &Look, form: &Form) -> El {
             listing.files.len()
         );
     }
+    let (ticked, of) = (form.selected.len(), listing.files.len());
+    let ticked = format!("{ticked} of {of} ticked");
     let body = col()
         .gap(6.0)
-        .child(row().child(toggle))
+        .child(
+            row()
+                .gap(8.0)
+                .child(toggle)
+                .child(el().grow(1.0))
+                .child(said(ticked, look.muted)),
+        )
         .child(list)
         .child(said(about, look.muted));
     part(look, "add-files", name, body)

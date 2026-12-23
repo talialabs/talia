@@ -35,7 +35,12 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   of every move, link, forget, answer on a card and taking over still under way that no answer
   will come, and keeps the staying warnings.
 
-Missing: "Add project and move", "Link and move" (getting the pairing code from a machine the app
+- A project on a second machine: "Add to another machine…" in the project settings, and "Add
+  project and move" from the question and the card. It clones there and copies the ticked ignored
+  files. A thread is not moved when one of them could not be copied.
+
+Missing: the web's draft thread on that machine and held sends while files are copied, finding a
+file in a list that was cut short, "Link and move" (getting the pairing code from a machine the app
 is paired with, so the card lists only linked machines), linking back, linking several at once,
 linking through another link, picking a project where the server offers none, taking unsent drafts
 along, reading a moved thread over the link without being paired, following a moved thread by

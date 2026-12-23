@@ -1227,6 +1227,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.handoff.connections += 1;
         }
         self.forget_started();
         self.bring_back_waiting();

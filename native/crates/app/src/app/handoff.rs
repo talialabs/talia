@@ -64,6 +64,9 @@ pub struct State {
     pub add: Option<second_machine::Form>,
     /// The jobs of it that this screen is part of, and the answers that have come for them.
     pub(super) jobs: HashSet<u64>,
+    /// Counts the connections made anew, and which of them the list of clones is from.
+    pub(super) connections: u64,
+    pub(super) clones_heard: u64,
     pub(super) answers: Vec<second_machine::Answer>,
 }
 

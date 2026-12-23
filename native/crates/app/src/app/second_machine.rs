@@ -14,6 +14,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::{Phase, ProjectClone};
 use talia_native_client::second_machine::{self as add, Listing, Protocol};
 use talia_native_client::shell::ShellView;
+use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::notices::Notice;
@@ -21,6 +22,9 @@ use super::{App, Main};
 
 /// Of a clone or a copy that was asked for and never answered.
 const LOOK: &str = "No answer came; it may have been done. Look at that machine once connected.";
+
+/// How long a project may take to say which repository it is, once its clone is off the list.
+const NAMING: Millis = 15_000;
 
 /// What goes on once the project is there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,12 +93,16 @@ pub(crate) struct Answer {
 
 enum Stage {
     Reading,
-    /// With the clones listed there before the clone was asked for.
-    Starting(Vec<(String, Option<String>)>),
+    /// With the clones listed there before the clone was asked for, and the connection.
+    Starting(Vec<(String, Option<String>)>, u64),
     /// With the clones listed there before it was asked for.
     Cloning {
         earlier: Vec<(String, Option<String>)>,
         seen: bool,
+        /// How often that machine had been connected to anew when the clone was asked for.
+        connection: u64,
+        /// Since when the clone is off the list of a newer connection.
+        gone: Option<Millis>,
     },
     Writing,
 }
@@ -519,7 +527,7 @@ impl App {
                 }
                 self.start_clone(job)
             }
-            Stage::Starting(earlier) => {
+            Stage::Starting(earlier, connection) => {
                 let Some(one) = there.into_iter().next() else {
                     return Step::Wait;
                 };
@@ -533,10 +541,11 @@ impl App {
                         };
                         project.clone_into(&mut job.project);
                         folder.clone_into(&mut job.folder);
-                        let earlier = std::mem::take(earlier);
                         job.stage = Stage::Cloning {
-                            earlier,
+                            earlier: std::mem::take(earlier),
                             seen: false,
+                            connection: *connection,
+                            gone: None,
                         };
                         Step::Again
                     }
@@ -588,6 +597,7 @@ impl App {
         let earlier = { main.places.clones.iter() }
             .map(|one| (one.project_id.clone(), one.started_at.clone()))
             .collect();
+        let connection = main.handoff.connections;
         main.call(call, move |main, answer| {
             main.handoff.answers.push(Answer {
                 job: number,
@@ -595,12 +605,19 @@ impl App {
                 answer,
             });
         });
-        job.stage = Stage::Starting(earlier);
+        job.stage = Stage::Starting(earlier, connection);
         Step::Again
     }
 
     fn watch_clone(&mut self, job: &mut Job, about: &str) -> Step {
-        let Stage::Cloning { earlier, seen } = &mut job.stage else {
+        let now = self.time();
+        let Stage::Cloning {
+            earlier,
+            seen,
+            connection,
+            gone,
+        } = &mut job.stage
+        else {
             return Step::Wait;
         };
         let Some(main) = self.screen_of(&job.target) else {
@@ -612,10 +629,35 @@ impl App {
                     .any(|(id, at)| *id == one.project_id && *at == one.started_at)
         };
         let Some(clone) = main.places.clones.iter().find(new) else {
-            if !*seen {
+            // A finished clone is listed only for a while: after a break its project says more.
+            let again = main.handoff.connections;
+            if again == *connection {
+                if !*seen {
+                    return Step::Wait;
+                }
+                self.give_up(job, about, "The clone was removed there.");
+                return Step::Over;
+            }
+            let heard = main.handoff.clones_heard == again
+                && matches!(main.view.connection, Connection::Connected { .. })
+                && main.view.shell.loaded
+                && !main.view.shell.copied;
+            if !heard {
                 return Step::Wait;
             }
-            self.give_up(job, about, "The clone was removed there.");
+            let mut projects = main.view.shell.projects.iter();
+            let project = projects.find(|one| one.id == job.project);
+            if project.is_some_and(|one| one.repository_identity.is_some()) {
+                self.write_files(job);
+                return Step::Again;
+            }
+            let since = *gone.get_or_insert(now);
+            if now - since < NAMING {
+                return Step::Wait;
+            }
+            let words = "It is not known whether the clone finished. No files were copied. Look \
+                         at that machine.";
+            self.give_up(job, about, words);
             return Step::Over;
         };
         *seen = true;
@@ -625,11 +667,14 @@ impl App {
                 self.write_files(job);
                 Step::Again
             }
-            // A clone can be tried again from its project; only a move cannot wait for that.
-            Phase::Failed | Phase::Cancelled if job.then.is_none() => Step::Wait,
             Phase::Failed | Phase::Cancelled => {
                 let why = clone.error.clone();
                 let why = why.unwrap_or_else(|| "The clone was cancelled.".to_owned());
+                let why = if job.files.is_empty() {
+                    why
+                } else {
+                    format!("{why} No files were copied.")
+                };
                 self.give_up(job, about, &why);
                 Step::Over
             }
@@ -640,15 +685,16 @@ impl App {
         job.stage = Stage::Writing;
         job.left = 0;
         let number = job.number;
+        // The project there is the folder of the clone that the source's is in the repository.
+        let folder = if job.subdirectory.is_empty() {
+            job.folder.clone()
+        } else {
+            format!("{}/{}", job.folder, job.subdirectory)
+        };
         let calls: Vec<_> = { job.files.iter_mut().enumerate() }
             .filter_map(|(index, (path, text))| {
                 let text = text.take()?;
-                let path = if job.subdirectory.is_empty() {
-                    path.clone()
-                } else {
-                    format!("{}/{path}", job.subdirectory)
-                };
-                Some((index, add::write_file(&job.folder, &path, &text)))
+                Some((index, add::write_file(&folder, path, &text)))
             })
             .collect();
         let Some(main) = self.screen_of(&job.target) else {
@@ -670,14 +716,23 @@ impl App {
         if let Some(main) = self.screen_of(&job.target) {
             main.handoff.jobs.remove(&job.number);
         }
+        // A move makes this copy read-only: not while the one there lacks a file.
+        let stays = !job.failed.is_empty() && job.then.is_some();
+        let count = job.failed.len();
+        let files = if count == 1 { "file" } else { "files" };
+        let mut words = job.failed.join("\n");
+        if stays {
+            words = format!(
+                "The project is on {}, without these files. The thread stayed here.\n{words}",
+                job.label
+            );
+        }
         if job.failed.is_empty() {
             let about = format!("Added “{}” to {}", job.title, job.label);
             self.say_adding(Notice::success(about));
         } else {
-            let count = job.failed.len();
-            let files = if count == 1 { "file" } else { "files" };
             let about = format!("Could not copy {count} {files} to {}", job.label);
-            self.say_adding(Notice::error(about).text(job.failed.join("\n")).stays());
+            self.say_adding(Notice::error(about).text(words.clone()).stays());
         }
         let target = job.target.clone();
         let project = job.project.clone();
@@ -686,14 +741,19 @@ impl App {
         };
         main.handoff.jobs.remove(&job.number);
         match &job.then {
-            Some(Then::Move { thread }) => {
-                main.move_to(thread, &target, &job.label, Some(&project))
+            Some(Then::Move { thread }) if !stays => {
+                main.move_to(thread, &target, &job.label, Some(&project));
             }
-            Some(Then::Card { item, thread }) => {
+            Some(Then::Card { item, thread }) if !stays => {
                 main.card_adding(item, false, None);
                 main.move_added(item, thread, &target, &project);
             }
-            None => {}
+            Some(Then::Card { item, thread }) => {
+                // The list from before says the project is not there.
+                main.ask_card_machines(item, thread);
+                main.card_adding(item, false, Some(words));
+            }
+            Some(Then::Move { .. }) | None => {}
         }
     }
 }
@@ -702,4 +762,98 @@ enum Step {
     Wait,
     Again,
     Over,
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::client::Action;
+    use talia_native_client::{Store, View};
+
+    use super::*;
+    use crate::app::Server;
+
+    fn sent(main: &Main, method: &str) -> usize {
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scene has no server");
+        };
+        let calls = actions.iter();
+        calls
+            .filter(|one| matches!(one, Action::Call { call, .. } if call.method == method))
+            .count()
+    }
+
+    /// A job that waits for the clone of a project that the other machine never lists.
+    fn waiting(name: &str, then: Option<Then>) -> (App, Job) {
+        let folder = std::env::temp_dir().join(name);
+        let mut app = App::new(Store::new(folder), || 0);
+        // The other machine's screen, put aside, then the thread with the agent's ask.
+        crate::handoff_scenes::offered(&mut app, false);
+        app.machines.current = Some("env-reef".into());
+        app.park();
+        app.machines.current = Some("env-desk".into());
+        crate::handoff_scenes::asked(&mut app, false);
+        let job = Job {
+            number: 7,
+            source: "env-desk".into(),
+            target: "env-reef".into(),
+            label: "Reef".into(),
+            title: "Lighthouse".into(),
+            cwd: "/here".into(),
+            subdirectory: String::new(),
+            url: String::new(),
+            destination: String::new(),
+            stage: Stage::Cloning {
+                earlier: Vec::new(),
+                seen: false,
+                connection: 0,
+                gone: None,
+            },
+            files: vec![(".env".into(), Some("KEY=1".into()))],
+            failed: Vec::new(),
+            left: 0,
+            project: "gone".into(),
+            folder: "/there".into(),
+            then,
+        };
+        app.main_mut().expect("the screen").handoff.jobs.insert(7);
+        let there = app.machines.parked_main("env-reef").expect("Reef");
+        there.handoff.jobs.insert(7);
+        (app, job)
+    }
+
+    #[test]
+    fn a_move_stays_here_when_a_file_could_not_be_copied() {
+        let then = Then::Card {
+            item: "move".into(),
+            thread: "t1".into(),
+        };
+        let (mut app, mut job) = waiting("talia-native-add-failed", Some(then));
+        job.failed.push(".env: no room".into());
+        app.finish(&job);
+        let main = app.main().expect("the screen");
+        assert_eq!(sent(main, "threadHandoff.start"), 0);
+        let card = main.move_card("move").expect("the card");
+        let why = card.error.as_deref().expect("why");
+        assert!(why.contains("The thread stayed here."), "{why}");
+        assert!(why.contains(".env: no room"), "{why}");
+        assert!(!card.busy && card.targets.is_none());
+    }
+
+    #[test]
+    fn a_clone_that_left_the_list_during_a_break_is_judged_by_its_project() {
+        let (mut app, mut job) = waiting("talia-native-add-break", None);
+        assert!(matches!(app.watch_clone(&mut job, "About"), Step::Wait));
+        let there = app.machines.parked_main("env-reef").expect("Reef");
+        there.handoff.connections = 1;
+        // Its list of this connection has not come.
+        assert!(matches!(app.watch_clone(&mut job, "About"), Step::Wait));
+        let there = app.machines.parked_main("env-reef").expect("Reef");
+        there.cloned(&[serde_json::json!([])]);
+        let view: &View = &there.view;
+        assert!(view.shell.loaded);
+        // The project may not have said which repository it is yet.
+        assert!(matches!(app.watch_clone(&mut job, "About"), Step::Wait));
+        app.clock = || NAMING;
+        assert!(matches!(app.watch_clone(&mut job, "About"), Step::Over));
+    }
 }
