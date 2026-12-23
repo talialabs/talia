@@ -477,7 +477,12 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   draws it in every list), what new threads start with, its folders, the approval
   of its worktree commands and its removal. The sidebar's gear and the palette's
   "Project settings" open it; the old dialog is only the question before a
-  removal. Missing: grouping checkouts of one repository (lists show each), pin
+  removal. The question and the Danger row say when the server's settings delete
+  worktrees with their threads (the web app does not). A press on Approve or
+  Revoke counts only 500 ms after the commands came, and after an answer that did
+  not arrive they are read again. Every page that changes a project's entry of
+  `projectSettingsOverrides` holds it with `hold_project_entry`, since the server
+  replaces it whole. Missing: grouping checkouts of one repository (lists show each), pin
   and archive of a project, the project's actions, the dialog that asks for an
   approval when a start is refused, and thumbnails in the icon's file list. The
   Lucide drawings are generated (`client/tests/upstream/project_icons.mjs`).
