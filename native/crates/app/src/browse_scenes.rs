@@ -8,8 +8,8 @@ use crate::app::{App, Main, Server};
 use crate::scenes::{NOW, Scene, tools};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
-    ("files", |app| files(app, false)),
-    ("files-dark", |app| files(app, true)),
+    ("project-files", |app| files(app, false)),
+    ("project-files-dark", |app| files(app, true)),
     ("file-picker", |app| picker(app, false)),
     ("file-picker-dark", |app| picker(app, true)),
     ("content-search", |app| contents(app, false)),

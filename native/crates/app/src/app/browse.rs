@@ -22,6 +22,11 @@ use super::right::Surface;
 pub const WAKE: WakeKey = WakeKey::new(70);
 /// How long the typing rests before it is asked (`PROJECT_PATH_SEARCH_DEBOUNCE_MS`).
 const WAIT: Millis = 120;
+/// "Expand all" opens nothing this many folders down. No project is this deep; a link to a folder
+/// above itself is. (The server lists no such link, and the web app has no end of its own.)
+const DEEPEST: usize = 64;
+/// Nor does it list more folders than this.
+const MOST_LISTED: usize = 10_000;
 
 #[derive(Default)]
 pub struct State {
@@ -187,7 +192,9 @@ impl Tree {
     /// Every folder that expanding all opens: all that are known but the ignored ones.
     fn expandable(&self) -> impl Iterator<Item = &Entry> {
         let all = self.folders.values().flatten();
-        all.filter(|entry| entry.folder && !entry.ignored)
+        all.filter(|entry| {
+            entry.folder && !entry.ignored && entry.path.matches('/').count() < DEEPEST
+        })
     }
 
     /// None where there is no folder to open.
@@ -485,7 +492,7 @@ impl Main {
             Ok(value) => {
                 tree.listed(folder, calls::listed(&value, folder));
                 let mut ask: Vec<String> = tree.open_only_child(folder).into_iter().collect();
-                if tree.expand_all {
+                if tree.expand_all && tree.folders.len() < MOST_LISTED {
                     let all: Vec<String> =
                         tree.expandable().map(|entry| entry.path.clone()).collect();
                     tree.open.extend(all);

@@ -209,6 +209,12 @@ fn defaults() -> Vec<Rule> {
         ),
         rule("ctrl+tab", "thread.next", Some(is("isDesktop"))),
         rule("ctrl+shift+tab", "thread.previous", Some(is("isDesktop"))),
+        rule("mod+p", "filePicker.toggle", Some(not("terminalFocus"))),
+        rule(
+            "mod+shift+f",
+            "projectSearch.toggle",
+            Some(not("terminalFocus")),
+        ),
         rule("mod+shift+s", "thread.settle", Some(not("terminalFocus"))),
         rule("mod+shift+p", "thread.pin", Some(not("terminalFocus"))),
         rule(

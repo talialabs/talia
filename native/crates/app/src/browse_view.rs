@@ -193,7 +193,6 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
     }
     let (path, folder) = (one.path.clone(), one.folder);
     let shown = row()
-        .key("line")
         .role("treeitem")
         .focusable(true)
         .label(label)

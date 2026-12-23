@@ -60,7 +60,12 @@ fn command(runtime: &mut Runtime<App>, letter: char, shift: bool) {
 }
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
-    assert!(runtime.find(key).is_some(), "no {key}");
+    let all: Vec<String> = runtime
+        .elements()
+        .iter()
+        .map(|one| one.path.clone())
+        .collect();
+    assert!(runtime.find(key).is_some(), "no {key} DEBUG {all:#?}");
     runtime.click(key);
     settle(runtime);
 }
@@ -111,7 +116,7 @@ fn open_file(runtime: &Runtime<App>) -> Option<String> {
 
 #[test]
 fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
-    let mut runtime = timed("files");
+    let mut runtime = timed("project-files");
     assert!(shows(&runtime, "signal"), "{:?}", labels(&runtime));
     let listed = |runtime: &Runtime<App>| -> Vec<String> {
         let calls = asked(runtime, "projects.listEntries");
@@ -124,7 +129,7 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     // Git's marks: of the file, and of the folders above it.
     assert!(shows(&runtime, "src, has changes"));
     assert!(shows(&runtime, "docs, has changes"));
-    click(&mut runtime, "src/signal/line");
+    click(&mut runtime, "src/signal");
     assert_eq!(listed(&runtime), ["", "src", "src/signal"]);
     answer(
         &mut runtime,
@@ -137,7 +142,7 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
         labels(&runtime)
     );
 
-    click(&mut runtime, "src/signal/horn.rs/line");
+    click(&mut runtime, "src/signal/horn.rs");
     assert_eq!(open_file(&runtime).as_deref(), Some("src/signal/horn.rs"));
     let main = main_of(&runtime);
     assert!(main.is_preview("file:src/signal/horn.rs"));
@@ -155,16 +160,16 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     let tabs = main_of(&runtime).panel_tabs().expect("a panel").0;
     assert_eq!(tabs, [Surface::File("src/lamp.rs".into())]);
     // Too narrow for both: the tree comes in place of the file.
-    assert!(runtime.find("src/lamp.rs/line").is_none());
+    assert!(runtime.find("src/lamp.rs").is_none());
     click(&mut runtime, "file-back");
-    assert!(runtime.find("src/lamp.rs/line").is_some());
+    assert!(runtime.find("src/lamp.rs").is_some());
     click(&mut runtime, "file-back");
-    assert!(runtime.find("src/lamp.rs/line").is_none());
+    assert!(runtime.find("src/lamp.rs").is_none());
 }
 
 #[test]
 fn the_filter_shows_what_the_server_finds_with_the_folders_above() {
-    let mut runtime = timed("files");
+    let mut runtime = timed("project-files");
     click(&mut runtime, "files-filter");
     enter_slowly(&mut runtime, "horn");
     assert!(asked(&runtime, "projects.searchEntries").is_empty());
@@ -183,7 +188,7 @@ fn the_filter_shows_what_the_server_finds_with_the_folders_above() {
         &runtime,
         "More matches available. Refine your search."
     ));
-    assert!(runtime.find("Cargo.toml/line").is_none());
+    assert!(runtime.find("Cargo.toml").is_none());
     press(&mut runtime, Key::Enter);
     assert_eq!(open_file(&runtime).as_deref(), Some("deep/down/horn.txt"));
 }
@@ -196,7 +201,7 @@ fn enter_slowly(runtime: &mut Runtime<App>, text: &str) {
 
 #[test]
 fn command_p_finds_a_file_by_its_name_and_return_opens_it() {
-    let mut runtime = timed("files");
+    let mut runtime = timed("project-files");
     command(&mut runtime, 'p', false);
     assert!(runtime.find("file-picker").is_some());
     // The files there are, before anything is typed.
@@ -231,7 +236,7 @@ fn command_p_finds_a_file_by_its_name_and_return_opens_it() {
 
 #[test]
 fn command_shift_f_searches_the_contents_and_opens_at_the_line() {
-    let mut runtime = timed("files");
+    let mut runtime = timed("project-files");
     command(&mut runtime, 'f', true);
     assert!(shows(&runtime, "Type to search across your project."));
     enter_slowly(&mut runtime, "lamp ");
@@ -311,11 +316,12 @@ fn a_file_no_message_names_is_found_by_name_and_by_content_on_a_real_server() {
     // The tree: the folders of the project, read as they are opened.
     runtime.update(|app, _| app.main_mut().expect("the main screen").open_files());
     until(&mut runtime, "the listing", |runtime| {
-        runtime.find("README.md/line").is_some()
+        runtime.find("README.md").is_some()
     });
-    runtime.click("src/deep/line");
+    // The only folder in `src` opens with it.
+    runtime.click("src");
     until(&mut runtime, "the folder's file", |runtime| {
-        runtime.find("src/deep/quiet_corner.rs/line").is_some()
+        runtime.find("src/deep/quiet_corner.rs").is_some()
     });
 
     // By name.
@@ -365,4 +371,38 @@ fn a_mention_added_to_the_message_leaves_its_quotes_as_they_are() {
     assert!(words.starts_with(before.trim_end()), "{words}");
     assert!(words.ends_with("lamp.rs](src/lamp.rs) "), "{words}");
     assert_eq!(main.draft.pills().count(), 1);
+}
+
+#[test]
+fn expanding_all_ends_at_a_link_to_a_folder_above() {
+    let mut runtime = timed("project-files");
+    click(&mut runtime, "files-all");
+    let mut answered = Vec::new();
+    let mut deepest = 0;
+    // Every folder holds `up`, which leads to the folder above it, without end.
+    while let Some((number, payload)) = { asked(&runtime, "projects.listEntries").into_iter() }
+        .find(|(number, _)| !answered.contains(number))
+    {
+        answered.push(number);
+        assert!(answered.len() < 500, "still asking at {payload}");
+        let folder = payload["directoryPath"].as_str().unwrap().to_owned();
+        let below = if folder.is_empty() {
+            "up".to_owned()
+        } else {
+            format!("{folder}/up")
+        };
+        deepest = deepest.max(below.matches('/').count());
+        let value = json!({"entries": [{"path": below, "kind": "directory"}], "truncated": false});
+        runtime.update(move |app, _| {
+            app.main_mut()
+                .expect("the main screen")
+                .heard(Event::Answered {
+                    number,
+                    answer: Ok(value),
+                });
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(deepest, 64);
+    assert!(shows(&runtime, "Collapse all folders"));
 }

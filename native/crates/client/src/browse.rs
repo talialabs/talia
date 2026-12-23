@@ -652,30 +652,4 @@ mod tests {
         assert!(fill(Full, &half, b"words").is_err());
         assert!(!half.exists());
     }
-
-    #[test]
-    fn zz_measure() {
-        let mut all: Vec<(String, Vec<Value>)> = vec![(
-            String::new(),
-            (0..100).map(|n| folder(&format!("folder{n}"))).collect(),
-        )];
-        for n in 0..100 {
-            let at = format!("folder{n}");
-            let files = (0..50)
-                .map(|k| file(&format!("{at}/some_file_{k}.rs")))
-                .collect();
-            all.push((at, files));
-        }
-        let tree: HashMap<String, Vec<Entry>> = all
-            .iter()
-            .map(|(at, list)| (at.clone(), listed(&json!({"entries": list}), at)))
-            .collect();
-        let open: BTreeSet<String> = (0..100).map(|n| format!("folder{n}")).collect();
-        let start = std::time::Instant::now();
-        let count = lines(&tree, &open).len();
-        println!("lines {count} {:?}", start.elapsed());
-        let start = std::time::Instant::now();
-        let count = filtered(tree.values().flatten(), "file_1", &BTreeSet::new()).len();
-        println!("filtered {count} {:?}", start.elapsed());
-    }
 }
