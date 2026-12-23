@@ -67,7 +67,6 @@ mod talk;
 mod tool;
 mod viewed;
 mod viewed_here;
-mod viewed_kept;
 mod watch;
 
 pub use activity::reactions;

@@ -47,6 +47,14 @@ pub(crate) fn node() -> OsString {
 
 /// A server with `file` linked as the model `echo` or `lost`.
 async fn setup(name: &str, file: &[u8]) -> anyhow::Result<Setup> {
+    setup_with(name, file, |speech| speech).await
+}
+
+async fn setup_with(
+    name: &str,
+    file: &[u8],
+    also: impl FnOnce(SpeechFeature) -> SpeechFeature,
+) -> anyhow::Result<Setup> {
     let engine = tempfile::tempdir()?;
     let package = engine.path().join("node_modules/transcribe-cpp");
     std::fs::create_dir_all(package.join("dist"))?;
@@ -68,7 +76,7 @@ async fn setup(name: &str, file: &[u8]) -> anyhow::Result<Setup> {
         clock: Arc::new(clock.clone()),
         ..talia_kernel::testing::env()
     };
-    let server = Server::of(speech, env)?;
+    let server = Server::of(also(speech), env)?;
     let body = json!({ "path": elsewhere });
     let (status, body) = call(
         &server,
@@ -125,7 +133,7 @@ fn gone(process: &str) -> bool {
     })
 }
 
-async fn until_gone(process: &str) -> anyhow::Result<()> {
+pub(crate) async fn until_gone(process: &str) -> anyhow::Result<()> {
     for _ in 0..1_000_000 {
         if gone(process) {
             return Ok(());
@@ -135,7 +143,7 @@ async fn until_gone(process: &str) -> anyhow::Result<()> {
     anyhow::bail!("process {process} is still there")
 }
 
-fn floats(samples: usize) -> Vec<u8> {
+pub(crate) fn floats(samples: usize) -> Vec<u8> {
     0.5_f32.to_le_bytes().repeat(samples)
 }
 
@@ -171,6 +179,31 @@ async fn a_recording_is_written_down() -> anyhow::Result<()> {
     until_gone(&process).await
 }
 
+/// With an `ffmpeg`, a model here takes M4A.
+#[tokio::test]
+async fn a_recording_in_m4a_is_decoded() -> anyhow::Result<()> {
+    let tools = tempfile::tempdir()?;
+    let program = tools.path().join("ffmpeg");
+    // Written by a process of its own, so that it can be run.
+    let copied = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"cp "$1" "$0" && chmod 700 "$0""#])
+        .arg(&program)
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/it/ffmpeg.sh"))
+        .status()?;
+    anyhow::ensure!(copied.success(), "not copied");
+    let Setup {
+        server,
+        engine: _engine,
+        ..
+    } = setup_with("echo", ECHO, |speech| speech.with_decoder(program)).await?;
+    let m4a = b"\0\0\0\x18ftypM4A words";
+    let (status, body) = transcribe(&server, 0x4000_0000, m4a).await?;
+    assert_eq!(status, 200, "{body}");
+    let text = body["text"].as_str().unwrap_or_default();
+    assert!(text.contains(" 2 samples"), "{text}");
+    Ok(())
+}
+
 #[tokio::test]
 async fn what_is_no_recording_is_refused() -> anyhow::Result<()> {
     let Setup {
@@ -203,6 +236,69 @@ async fn a_graphics_device_that_fails_is_given_up_for_the_cpu() -> anyhow::Resul
     let (_, body) = transcribe(&server, 0, &floats(10)).await?;
     let second = body["text"].as_str().unwrap_or_default();
     assert_eq!(process_of(second), process_of(&first));
+    Ok(())
+}
+
+/// What the status says about graphics devices.
+async fn graphics(server: &Server) -> anyhow::Result<(Value, Value)> {
+    let (status, body) = call(server, "GET", "/api/voice/status", "full", None).await?;
+    assert_eq!(status, 200, "{body}");
+    Ok((body["gpuDevices"].clone(), body["benchmarkTier"].clone()))
+}
+
+async fn accelerate(server: &Server, choice: &str) -> anyhow::Result<Value> {
+    let body = Some(json!({ "acceleration": choice }));
+    let path = "/api/voice/acceleration";
+    let (status, body) = call(server, "POST", path, "full", body).await?;
+    assert_eq!(status, 200, "{body}");
+    Ok(body["benchmarkTier"].clone())
+}
+
+/// The devices are listed as upstream lists them (`../upstream/devices.json`),
+/// and one of them can be chosen.
+#[tokio::test]
+async fn graphics_devices_are_listed_and_one_can_be_chosen() -> anyhow::Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/devices.json"))?;
+    let Setup { server, engine, .. } = setup("echo", ECHO).await?;
+    let beside = engine
+        .path()
+        .join("node_modules/transcribe-cpp/dist/devices.json");
+    std::fs::write(&beside, include_str!("../upstream/device-cases.json"))?;
+    assert_eq!(
+        graphics(&server).await?,
+        (recorded.clone(), "accelerated".into())
+    );
+    // Asked once.
+    std::fs::remove_file(&beside)?;
+    assert_eq!(graphics(&server).await?.0, recorded);
+    std::fs::write(&beside, include_str!("../upstream/device-cases.json"))?;
+
+    assert_eq!(accelerate(&server, "cpu").await?, "cpu");
+    let chosen = format!("gpu:{}", recorded[1]["id"].as_str().unwrap_or_default());
+    assert_eq!(accelerate(&server, &chosen).await?, "accelerated");
+    let (status, body) = transcribe(&server, 0, &floats(10)).await?;
+    assert_eq!(status, 200, "{body}");
+    let text = body["text"].as_str().unwrap_or_default();
+    assert!(text.contains("on made-up-gpu"), "{text}");
+    // One that is not there is not replaced by another.
+    accelerate(&server, "gpu:gone").await?;
+    let (status, body) = transcribe(&server, 0, &floats(10)).await?;
+    assert_ne!(status, 200, "{body}");
+    Ok(())
+}
+
+/// `auto` that came to the CPU says so.
+#[tokio::test]
+async fn a_model_that_auto_moved_to_the_cpu_is_measured_there() -> anyhow::Result<()> {
+    let Setup { server, engine, .. } = setup("lost", LOST).await?;
+    let beside = engine
+        .path()
+        .join("node_modules/transcribe-cpp/dist/devices.json");
+    std::fs::write(&beside, include_str!("../upstream/device-cases.json"))?;
+    assert_eq!(graphics(&server).await?.1, "accelerated");
+    let (status, body) = transcribe(&server, 0, &floats(10)).await?;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(graphics(&server).await?.1, "cpu");
     Ok(())
 }
 

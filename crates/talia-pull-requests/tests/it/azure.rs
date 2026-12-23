@@ -22,6 +22,7 @@ use talia_shell::ProjectShells;
 
 use crate::fake::Fake;
 use crate::list::Projects;
+use crate::ticks::Ticks;
 
 const REMOTE: &str = "https://dev.azure.com/acme/platform/_git/web";
 const SSH_REMOTE: &str = "git@ssh.dev.azure.com:v3/acme/platform/web";
@@ -184,6 +185,11 @@ impl Home {
     }
 
     fn listing(&self) -> anyhow::Result<Arc<Listing>> {
+        Ok(Arc::new(self.listing_of()?))
+    }
+
+    /// The same, before it is shared.
+    fn listing_of(&self) -> anyhow::Result<Listing> {
         let project = serde_json::from_value(json!({
             "id": "app",
             "title": "app",
@@ -213,7 +219,7 @@ impl Home {
             Arc::new(SystemClock::new()),
         )
         .with_azure(self.env.clone());
-        Ok(Arc::new(listing))
+        Ok(listing)
     }
 
     fn lookup(&self) -> BranchLookup {
@@ -222,8 +228,8 @@ impl Home {
     }
 }
 
-/// Upstream's answer as these pages give it: they keep no marks of viewed files
-/// and keep why something failed in the log.
+/// Upstream's answer as these pages give it: they keep why something failed in
+/// the log.
 fn expected(method: &str, mut answer: Value, cwd: &str) -> Value {
     // The recording may hold both, one of them empty.
     let empty = match answer["error"].is_null() {
@@ -241,9 +247,6 @@ fn expected(method: &str, mut answer: Value, cwd: &str) -> Value {
     };
     if method == "detail" {
         ok["workspaceRoot"] = json!(cwd);
-        if let Some(capabilities) = ok["capabilities"].as_object_mut() {
-            capabilities.shift_remove("viewedFiles");
-        }
     }
     // Upstream's schema of the wire drops what the provider says beside them.
     if method == "diffFileContents"
@@ -252,6 +255,19 @@ fn expected(method: &str, mut answer: Value, cwd: &str) -> Value {
         ok.shift_remove("binary");
     }
     answer
+}
+
+#[tokio::test]
+async fn files_ticked_as_viewed_on_azure_are_kept_as_upstream_keeps_them() -> anyhow::Result<()> {
+    for case in recorded()?["viewed"].as_array().unwrap() {
+        let ticks = Ticks::seeded(case).await?;
+        let home = home(REMOTE, true).await?;
+        home.replay(std::slice::from_ref(case))?;
+        let listing = home.listing_of()?.with_store(ticks.store.clone());
+        ticks.take(&listing, case).await?;
+        ticks.store.close().await;
+    }
+    Ok(())
 }
 
 /// The times of reading differ from run to run.

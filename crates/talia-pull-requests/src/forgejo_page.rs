@@ -530,6 +530,19 @@ async fn slice(
     })
 }
 
+/// The patch of a pull request, whose `index` lines say the head's blobs
+/// (`getFileRevisions`).
+pub(crate) async fn patch(
+    gt: &ForgejoCli,
+    repository: &Repository,
+    number: u64,
+) -> Result<String, ForgejoError> {
+    let forge = Forge::new(gt, repository).await?;
+    let path = format!("{}.diff", forge.pull(number));
+    let reply = gt.api(forge.cwd, &forge.target, "GET", &path, None).await?;
+    Ok(reply.body)
+}
+
 impl Listing {
     pub(crate) async fn forgejo_viewer(
         &self,
