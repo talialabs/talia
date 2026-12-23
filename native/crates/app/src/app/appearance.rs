@@ -16,6 +16,7 @@ pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Open {
     Width,
+    PreviewWidth,
     Family(Face),
     Size(Face),
 }

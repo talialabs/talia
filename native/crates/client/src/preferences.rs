@@ -45,6 +45,7 @@ pub const BUILT: &[&str] = &[
     "theme",
     "setting-appearance-contrast",
     "chat-width",
+    "html-preview-width",
     "interface-font",
     "prompt-font",
     "code-font",

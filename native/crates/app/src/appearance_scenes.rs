@@ -1,13 +1,13 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{CONTRAST, Face, SEPARATE};
+use talia_native_client::appearance::{CONTRAST, Face, HTML_PREVIEW_WIDTH, SEPARATE};
 use talia_native_client::themes::Mode;
 
 use crate::app::App;
 use crate::app::palette::Page as Palette;
 use crate::app::settings::Page;
 use crate::scenes::{self, Scene};
-use crate::{palette_scenes, settings_scenes};
+use crate::{html_scenes, palette_scenes, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance", |app| {
@@ -24,6 +24,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-import-dark", |app| import(app, true)),
     ("appearance-package", |app| package(app, false)),
     ("appearance-package-dark", |app| package(app, true)),
+    ("appearance-html-wide", |app| wide_page(app, false)),
+    ("appearance-html-wide-dark", |app| wide_page(app, true)),
     ("appearance-palette", |app| themes_of_palette(app, false)),
     ("appearance-palette-dark", |app| {
         themes_of_palette(app, true)
@@ -97,6 +99,12 @@ fn package(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.open_fan("reef", Mode::Dark);
     }
+}
+
+/// A page in a conversation that lets it be as wide as there is room.
+fn wide_page(app: &mut App, dark: bool) {
+    html_scenes::page(app, dark);
+    app.set_look(HTML_PREVIEW_WIDTH, "full".into());
 }
 
 /// The palette's list of themes.

@@ -6,7 +6,8 @@ use rune::{El, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
-    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, Face, SEPARATE, Width,
+    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, Face, HTML_PREVIEW_WIDTH, SEPARATE,
+    Width,
 };
 use talia_native_client::preferences::Device;
 
@@ -35,6 +36,12 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                     contrast(look, main),
                 ),
                 marked(look, main, "chat-width", width(look, main, layer)),
+                marked(
+                    look,
+                    main,
+                    "html-preview-width",
+                    preview_width(look, main, layer),
+                ),
             ],
         ));
     // A search can lead to a font that only shows with fonts of their own.
@@ -206,6 +213,48 @@ fn width(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         look,
         "Chat width",
         "Set how wide messages and the composer can grow on large screens.",
+        reset,
+        vec![control],
+    )
+}
+
+fn preview_width(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let current = appearance::html_preview_width(main.device());
+    let (value, name) = match current {
+        Some(width) => (width.value(), width_name(width)),
+        None => ("chat", "Match chat"),
+    };
+    let options = vec![
+        SelectOption::new("chat", "Match chat (default)"),
+        SelectOption::new(Width::Wide.value(), width_name(Width::Wide)),
+        SelectOption::new(Width::Full.value(), width_name(Width::Full)),
+    ];
+    let reset = current.map(|_| {
+        back(
+            look,
+            "html-preview-width",
+            "Reset HTML preview width to default",
+            |app| {
+                app.set_look(HTML_PREVIEW_WIDTH, Value::Null);
+            },
+        )
+    });
+    let control = select(
+        look,
+        main,
+        layer,
+        (
+            Open::PreviewWidth,
+            "html-preview-width".to_owned(),
+            "HTML preview width",
+        ),
+        (options, value.to_owned(), Some(name.to_owned())),
+        |app, id| app.set_look(HTML_PREVIEW_WIDTH, id.into()),
+    );
+    setting(
+        look,
+        "HTML preview width",
+        "Let HTML previews in a chat grow wider than its messages, which stay centered.",
         reset,
         vec![control],
     )

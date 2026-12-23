@@ -547,3 +547,22 @@ fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
     assert_eq!(left, ["reef-day", "reef-night"]);
     assert_eq!(worn(&runtime, Mode::Dark), "");
 }
+
+#[test]
+fn a_wide_html_preview_reaches_past_the_messages_and_goes_back() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let page = width(&runtime, "page-light");
+    let messages = width(&runtime, "composer");
+    runtime.state.set_look("htmlPreviewWidth", json!("full"));
+    settle(&mut runtime);
+    let wide = width(&runtime, "page-light");
+    assert!(wide > page + 100.0, "{wide} {page}");
+    // The messages and the field stay as wide as they were.
+    assert!((width(&runtime, "composer") - messages).abs() < 1.0);
+    runtime.state.set_look("htmlPreviewWidth", json!("chat"));
+    settle(&mut runtime);
+    assert!((width(&runtime, "page-light") - page).abs() < 1.0);
+}
