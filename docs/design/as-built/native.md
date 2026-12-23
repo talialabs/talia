@@ -460,9 +460,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   missing last one and a byte order mark stay.
 - Unlike the web app, autosave asks when the file changed on disk meanwhile
   ("Keep mine" / "Take the file's"): the file is read before each write and an
-  agent's change is never overwritten silently. `projects.writeFile` takes no
-  expected version, so a change between that read and the write (one round
-  trip) is not seen.
+  agent's change is never overwritten silently. The write also names what was
+  read (`expected`, talia's own field of `projects.writeFile`, server from
+  cbf148f38), so that server refuses a change made between the two, and it is
+  compared and asked. Known gap: an older or upstream server ignores the field,
+  and there a change within that one round trip is not seen.
 - Unsaved text stays in memory through a closed tab, another thread, a lost
   connection, another server and pairing again (`app/file_tools/edit.rs`,
   `take_over_files`). A server that is put aside is still written to

@@ -3,14 +3,14 @@
 //!
 //! The web app writes over whatever is there. Here the file is read before every write, and when
 //! it is not the one that was read before, nothing is written until the person has chosen.
-//! `projects.writeFile` takes no expected version, so a change between that read and the write
-//! is not seen.
+//! The write names the text that was read, so that talia's server refuses a file that changed
+//! between the two; a server that does not know the field writes over such a change.
 
 use rune::{TextEdit, Tx, WakeKey};
 use serde_json::Value;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::file_tools::save::{Effect, Save};
-use talia_native_client::file_tools::{self, Form, text};
+use talia_native_client::file_tools::{self, FILE_CHANGED, Form, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
@@ -66,6 +66,8 @@ pub struct Editing {
     failure: Option<u64>,
     /// Its lines are indented with tabs, so Tab types one.
     tabs: bool,
+    /// The server refused the last write as changed, and it is being compared again.
+    turned_away: bool,
 }
 
 fn indented_with_tabs(contents: &str) -> bool {
@@ -94,6 +96,7 @@ impl Editing {
             seen: shown,
             failure: None,
             tabs: indented_with_tabs(contents),
+            turned_away: false,
         }
     }
 
@@ -453,6 +456,7 @@ impl Main {
                 editing.save.refuse(now);
             }
             (editing.failure, editing.retry) = (None, None);
+            editing.turned_away = false;
             self.file_tools.editing.insert(key, editing);
         }
     }
@@ -523,6 +527,10 @@ impl Main {
             editing.expected = Expected::Text(sent.clone());
             editing.sent = None;
         }
+        // What the write may go over: all of what was just read.
+        let read = { answer.as_ref().ok() }
+            .and_then(file_link::contents)
+            .and_then(|(disk, cut)| (!cut).then(|| disk.to_owned()));
         let found = match answer {
             Ok(value) => match file_link::contents(&value) {
                 Some((disk, false)) if disk == contents => {
@@ -547,7 +555,7 @@ impl Main {
         };
         match found {
             None => {
-                let call = file_tools::write(&key.0, &key.1, &contents);
+                let call = file_tools::write(&key.0, &key.1, &contents, read.as_deref());
                 self.send_file_write(key, contents, call);
             }
             // Nothing the person did would be lost: the text is as it was read.
@@ -560,6 +568,7 @@ impl Main {
                 self.saving(&key, effects);
             }
             Some(found) => {
+                editing.turned_away = false;
                 editing.conflict = Some(found);
                 let effects = editing.save.refuse(now);
                 // The question stands over the editor. A file that is left has none.
@@ -602,7 +611,14 @@ impl Main {
             return;
         };
         let effects = match answer {
+            // Changed between the read and the write: compared again, which asks. Once only,
+            // so that a server that goes on refusing is a write that failed.
+            Err(refusal) if refusal.tag == FILE_CHANGED && !editing.turned_away => {
+                editing.turned_away = true;
+                return self.compare_and_write(key, contents);
+            }
             Ok(()) => {
+                editing.turned_away = false;
                 editing.base.clone_from(&contents);
                 editing.expected = Expected::Text(contents.clone());
                 (editing.sent, editing.retry) = (None, None);
@@ -828,6 +844,44 @@ mod unsaved_text {
         main.files_tick(100_000, &mut tx);
         assert!(main.editing(PATH).expect("the editor").is_unsaved());
         assert!(asked(main, "projects.readFile") != before || main.notice.is_some());
+    }
+
+    #[test]
+    fn a_write_the_server_turns_away_is_compared_again_and_asked_about() {
+        let changed = || Refusal {
+            tag: FILE_CHANGED.to_owned(),
+            text: "It has changed since it was read. Nothing was written.".to_owned(),
+        };
+        let expected = |main: &Main| {
+            let (_, payload) = asked(main, "projects.writeFile").expect("a write");
+            payload["expected"].clone()
+        };
+        let hash = |of: &str| file_tools::write("", "", "", Some(of));
+        let hash = |of: &str| hash(of).payload["expected"].clone();
+        let mut app = opened("one\n");
+        let main = app.main_mut().expect("the main screen");
+        types(main, "one two\n");
+        main.write_file_now(PATH);
+        read(main, "one\n");
+        assert_eq!(expected(main), hash("one\n"));
+        // It changed between the read and the write.
+        write(main, Err(changed()));
+        read(main, "agent\n");
+        assert!(main.editing(PATH).expect("the editor").conflict().is_some());
+        main.keep_my_file(PATH);
+        read(main, "agent\n");
+        // What the person was shown is what may be written over.
+        assert_eq!(expected(main), hash("agent\n"));
+        // A server that goes on refusing a file that reads the same is not asked for ever.
+        write(main, Err(changed()));
+        read(main, "agent\n");
+        let (last, _) = asked(main, "projects.writeFile").expect("a write");
+        write(main, Err(changed()));
+        assert_eq!(
+            asked(main, "projects.writeFile").map(|one| one.0),
+            Some(last)
+        );
+        assert!(main.editing(PATH).expect("the editor").has_failed());
     }
 
     #[test]
