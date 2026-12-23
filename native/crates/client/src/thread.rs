@@ -5,7 +5,7 @@ pub mod agent_model;
 pub mod panel;
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -98,6 +98,9 @@ pub struct RunTimes {
     pub status: RunStatus,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
+    /// the run: that of a stopped subagent stands in a turn that goes on to its end.
+    pub stop_asked: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -1574,6 +1577,14 @@ impl ThreadFold {
             Some(of) => named(item, of),
             None => Some(self.with_tail(item)),
         };
+        let stops: HashSet<&str> = (self.entries.iter())
+            .filter(|entry| {
+                let kind = entry.wire.kind.as_str();
+                matches!(kind, "run_interrupt_request" | "run_interrupt_result")
+                    && self.is_visible(entry, starting)
+            })
+            .filter_map(|entry| entry.wire.run.as_deref())
+            .collect();
         let items = (self.entries.iter())
             .filter(|entry| self.is_visible(entry, starting))
             .flat_map(|entry| {
@@ -1585,6 +1596,7 @@ impl ThreadFold {
             items: once(items).into(),
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
+                    stop_asked: stops.contains(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1931,6 +1943,7 @@ fn run_times(run: &Run) -> RunTimes {
         status: run_status(run),
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
+        stop_asked: false,
         retry_preparation: false,
     }
 }

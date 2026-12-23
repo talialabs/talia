@@ -28,6 +28,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
+use crate::checkout_cache::{CheckoutCache, Creation};
 use crate::core::{Exec, Lines};
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, GitFailureReason, Result};
@@ -79,6 +80,9 @@ pub struct WorktreeSettings {
     pub submodules: Option<SubmoduleMode>,
     /// Wait out the checkout's second so the returned index is not racy.
     pub refresh_index_before_returning: bool,
+    /// The `fastWorktreeCheckout` setting: the cache to clone from, where it
+    /// is on and the platform can.
+    pub checkout_cache: Option<CheckoutCache>,
 }
 
 /// What a caller can show while a worktree is made.
@@ -142,6 +146,8 @@ struct BranchBase {
 struct Made {
     branch: bool,
     claimed: bool,
+    /// Its removal was tried and failed, so what is left stays locked.
+    stays_locked: bool,
 }
 
 pub(crate) fn refuse_option_like(operation: &'static str, cwd: &Path, name: &str) -> Result<()> {
@@ -656,6 +662,7 @@ impl GitDriver {
             lock_reason: lock_reason.as_deref(),
             workers,
             progress,
+            cache: settings.checkout_cache.as_ref(),
         };
         let result = self.check_out(checkout, &mut made).await;
         if let (Ok(path), Some(then)) = (&result, then) {
@@ -674,6 +681,7 @@ impl GitDriver {
                 }
                 _ => Ok(()),
             };
+            made.stays_locked |= released.is_err();
             let deleted = match released {
                 Ok(()) => cleanup.delete_local_branch(cwd, branch, true).await,
                 failed => failed,
@@ -683,6 +691,7 @@ impl GitDriver {
             }
         }
         if let Some(reason) = &lock_reason
+            && !made.stays_locked
             && let Err(error) = cleanup.release_registration(cwd, reason, false).await
         {
             tracing::warn!(%error, "could not unlock a created worktree");
@@ -725,6 +734,17 @@ impl GitDriver {
         })
     }
 
+    /// Returns once no worktree of `branch` of the repository at `cwd` is being
+    /// made through this driver or a clone of it.
+    pub async fn creation_over(&self, cwd: &Path, branch: &str) {
+        let Ok(common) = self.common_dir(cwd).await else {
+            return;
+        };
+        let common = common.map_or_else(|| "null".to_owned(), |p| p.to_string_lossy().into_owned());
+        let key = format!("{common}\0{branch}");
+        drop(self.creation_locks.lock(key.as_ref()).await);
+    }
+
     /// The part held under the creation lock: the branch and the checkout.
     async fn check_out(&self, checkout: Checkout<'_>, made: &mut Made) -> Result<PathBuf> {
         let Checkout {
@@ -735,6 +755,7 @@ impl GitDriver {
             lock_reason,
             workers,
             progress,
+            cache,
         } = checkout;
         let cwd = request.cwd.as_path();
         if let Some(branch) = new_branch {
@@ -771,6 +792,23 @@ impl GitDriver {
             }
         }
         let checkout_ref = new_branch.unwrap_or(&request.ref_name);
+        // The cache clones a full checkout, so a sparse worktree uses git's.
+        let cache = cache.filter(|_| sparse.is_none());
+        let generation = cache.map(CheckoutCache::generation);
+        let cloned = match cache {
+            Some(cache) => {
+                let creation = Creation {
+                    cwd,
+                    worktree: &path,
+                    ref_name: checkout_ref,
+                    workers: &workers,
+                    lock_reason,
+                };
+                cache.create(self, creation).await?
+            }
+            None => false,
+        };
+        let cache_workers = workers.clone();
         let workers = format!("checkout.workers={workers}");
 
         let mut args: Vec<std::ffi::OsString> =
@@ -785,14 +823,16 @@ impl GitDriver {
         args.push(path.clone().into_os_string());
         args.push(checkout_ref.into());
         let watch = progress.filter(|_| sparse.is_none());
-        self.run_checkout(
-            "GitVcsDriver.createWorktree",
-            cwd,
-            args,
-            "git worktree add failed",
-            watch,
-        )
-        .await?;
+        if !cloned {
+            self.run_checkout(
+                "GitVcsDriver.createWorktree",
+                cwd,
+                args,
+                "git worktree add failed",
+                watch,
+            )
+            .await?;
+        }
 
         if let Some(patterns) = &sparse {
             let filled = async {
@@ -831,10 +871,14 @@ impl GitDriver {
                     }
                 };
                 if let Err(failed) = removed {
+                    made.stays_locked = true;
                     tracing::warn!(error = %failed, "could not remove an empty worktree");
                 }
                 return Err(error);
             }
+        }
+        if let (Some(cache), Some(generation)) = (cache, generation) {
+            cache.schedule(self, &path, generation, &cache_workers);
         }
         if let Some(progress) = progress {
             progress(WorktreeEvent::Claimed(&path.to_string_lossy()));
@@ -887,4 +931,5 @@ struct Checkout<'a> {
     lock_reason: Option<&'a str>,
     workers: String,
     progress: Option<&'a WorktreeProgress>,
+    cache: Option<&'a CheckoutCache>,
 }
