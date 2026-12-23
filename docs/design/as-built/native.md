@@ -3435,3 +3435,11 @@ changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titl
 read again on the next connection. Sent before the folder of a project of several was read, the new
 worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
 `worktreeLaunchWithoutBaseRef`).
+
+## The subagents in the card's "Lineage"
+
+As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
+a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`). The rows are those of
+the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
+so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
+row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
