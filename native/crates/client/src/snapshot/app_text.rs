@@ -231,7 +231,7 @@ fn in_image(bounds: Option<Rect>, source: Rect, image: (u32, u32)) -> Option<Bou
     let top = round((bounds.y - source.y) * down).max(0.0);
     let right = round((bounds.x + bounds.width - source.x) * across).min(wide);
     let bottom = round((bounds.y + bounds.height - source.y) * down).min(high);
-    (right > left && bottom > top).then(|| Bounds {
+    (right > left && bottom > top).then_some(Bounds {
         x: left as u64,
         y: top as u64,
         width: (right - left) as u64,
