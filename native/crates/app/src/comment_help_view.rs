@@ -112,7 +112,7 @@ pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> 
 }
 
 /// The field `area`, which has the key `key`, with what helps with writing in it.
-pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: TextArea) -> El {
+pub fn field(look: &Look, main: &Main, field: Field, key: &str, area: TextArea) -> El {
     helped(look, main, field, key, area, None)
 }
 
@@ -122,7 +122,7 @@ pub fn sending_field(
     look: &Look,
     main: &Main,
     field: Field,
-    key: &'static str,
+    key: &str,
     area: TextArea,
     send: impl Fn(&mut App) + 'static,
 ) -> El {
@@ -136,7 +136,7 @@ fn helped(
     look: &Look,
     main: &Main,
     field: Field,
-    key: &'static str,
+    key: &str,
     area: TextArea,
     send: Option<Send>,
 ) -> El {
@@ -149,16 +149,21 @@ fn helped(
             }
         })
         .build(&look.kit)
-        .key(key);
-    let over = anchor(field);
+        .key(key.to_owned());
+    // Two fields of the guide can be open: the list hangs on the one with the caret.
+    let over = pane_view::way_back(main, &format!("comment-help:{key}"));
+    let hung = over.clone();
     col()
         // With the pane: two pull requests side by side have the same field.
-        .key(pane_view::way_back(main, &over))
+        .key(over)
         .w_full()
         .on_focus_within_change(move |app: &mut App, on: bool, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.help_focus(field, on, now);
+                if on {
+                    main.help_hang(&hung);
+                }
             }
         })
         // Before the field's own keys: Escape closes the list and leaves the field.
@@ -182,25 +187,12 @@ fn helped(
         )
 }
 
-/// What the list of a field hangs on: the field with its words.
-fn anchor(field: Field) -> String {
-    format!("comment-help:{field:?}")
-}
-
 /// The open list, under the field that has the caret. It is mounted at the window's root: inside
 /// the page, what comes after the field would be painted over it and would take its presses.
 pub(crate) fn overlay(look: &Look, main: &Main) -> Option<El> {
-    let fields = [
-        Field::Line,
-        Field::Draft,
-        Field::Reply,
-        Field::Rewrite,
-        Field::Gone,
-        Field::Body,
-    ];
-    let (field, list) =
-        { fields.into_iter() }.find_map(|field| main.help_list(field).map(|list| (field, list)))?;
-    Some(suggestions(look, main, field, &list, &anchor(field)))
+    let field = main.help_focused_field()?;
+    let list = main.help_list(field)?;
+    Some(suggestions(look, main, field, &list, main.help_hung_on()))
 }
 
 /// What an empty list says.
@@ -303,12 +295,7 @@ fn suggestions(look: &Look, main: &Main, field: Field, list: &List, over: &str) 
     let width = if list.trigger.mention() { 280.0 } else { 380.0 };
     col()
         .key("comment-suggestions")
-        .anchored_fit(
-            pane_view::way_back(main, over),
-            rune::Side::Bottom,
-            rune::Align::Start,
-            4.0,
-        )
+        .anchored_fit(over, rune::Side::Bottom, rune::Align::Start, 4.0)
         .w(width)
         .padding(4.0)
         .radius(12.0)

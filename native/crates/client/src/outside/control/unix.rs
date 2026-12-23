@@ -159,7 +159,7 @@ fn listen_as(address: Address, user: u32) -> io::Result<Control> {
 }
 
 /// The folder, made this user's own.
-fn prepare(directory: &Path, user: u32) -> io::Result<()> {
+pub(crate) fn prepare(directory: &Path, user: u32) -> io::Result<()> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)

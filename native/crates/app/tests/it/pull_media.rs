@@ -3,9 +3,9 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN};
+use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN, key};
 use talia_native::viewer_scenes::serve;
-use talia_native_client::attached::Source;
+use talia_native_client::attached::{File, MOVED, Source};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::pulls::{asked, press, says};
@@ -34,7 +34,12 @@ fn answer(runtime: &mut Runtime<App>) {
 fn from_web(runtime: &Runtime<App>) -> Vec<String> {
     let fetches = actions(runtime).iter().filter_map(|action| match action {
         Action::Fetch {
-            source: Source::Web(address),
+            source:
+                Source::Media {
+                    address,
+                    served: false,
+                    kind: false,
+                },
             ..
         } => Some(address.clone()),
         _ => None,
@@ -123,4 +128,126 @@ fn a_picture_the_server_cannot_get_is_got_where_it_is() {
         "{:?}",
         from_web(&runtime)
     );
+}
+
+fn tell(runtime: &mut Runtime<App>, event: Event) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(event);
+    settle(runtime);
+}
+
+/// Each asking for a picture's bytes, as its number, where it is asked and whether by the type.
+fn got(runtime: &Runtime<App>) -> Vec<(u64, String, bool, bool)> {
+    let fetches = actions(runtime).iter().filter_map(|action| match action {
+        Action::Fetch {
+            number,
+            source:
+                Source::Media {
+                    address,
+                    served,
+                    kind,
+                },
+            ..
+        } => Some((*number, address.clone(), *served, *kind)),
+        _ => None,
+    });
+    fetches.collect()
+}
+
+/// Says where the server gives out every picture that was asked of it.
+fn given(runtime: &mut Runtime<App>) {
+    let numbers: Vec<u64> = actions(runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "assets.createUrl" => Some(*number),
+            _ => None,
+        })
+        .collect();
+    for number in numbers {
+        let answer = Ok(json!({"relativeUrl": "/api/assets/t/lamp.png"}));
+        tell(runtime, Event::Answered { number, answer });
+    }
+}
+
+fn refuse(runtime: &mut Runtime<App>, number: u64, tag: &str) {
+    let file = Err(Refusal {
+        tag: tag.to_owned(),
+        text: "No.".to_owned(),
+    });
+    tell(runtime, Event::Fetched { number, file });
+}
+
+fn raw() -> String {
+    format!("https://raw.githubusercontent.com/Harbour/Lighthouse/{HEAD}/art/lamp.png")
+}
+
+#[test]
+fn a_picture_of_a_host_the_server_has_no_login_for_is_got_from_the_web() {
+    let mut runtime = scene("pull-media-coming");
+    settle(&mut runtime);
+    given(&mut runtime);
+    let served = got(&runtime);
+    let (number, ..) = *served.iter().find(|one| one.2).expect("from the server");
+    refuse(&mut runtime, number, MOVED);
+    let web = got(&runtime);
+    assert!(
+        web.iter()
+            .any(|(_, address, served, _)| !served && *address == raw()),
+        "{web:?}"
+    );
+}
+
+#[test]
+fn a_picture_that_failed_is_not_asked_again_until_it_is_pressed() {
+    let mut runtime = scene("pull-media-coming");
+    settle(&mut runtime);
+    given(&mut runtime);
+    let first = got(&runtime);
+    let served = first.iter().filter(|one| one.2);
+    let numbers: Vec<u64> = served.map(|one| one.0).collect();
+    assert!(!numbers.is_empty());
+    for number in &numbers {
+        refuse(&mut runtime, *number, "");
+    }
+    assert!(says(&runtime, "This image could not be loaded. Try again"));
+    for _ in 0..3 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(got(&runtime).len(), first.len());
+    press(&mut runtime, "failed");
+    given(&mut runtime);
+    assert!(got(&runtime).len() > first.len());
+    assert!(says(&runtime, "Loading image\u{2026}"));
+}
+
+#[test]
+fn an_attachment_that_may_be_a_video_is_asked_by_its_type_first() {
+    let mut runtime = scene("pull-media-coming");
+    settle(&mut runtime);
+    let clip = "https://pictures.invalid/clip";
+    for (name, kind, whole) in [("a", "video/mp4", false), ("b", "image/png", true)] {
+        let source = format!("{clip}-{name}");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let wanted = key(main, &source);
+        main.see_pull_pictures(name, &[wanted], std::slice::from_ref(&source));
+        settle(&mut runtime);
+        let asked: Vec<_> = got(&runtime)
+            .into_iter()
+            .filter(|one| one.1 == source)
+            .collect();
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].3, "by its type");
+        let file = Ok(File {
+            bytes: kind.as_bytes().into(),
+            decoded: None,
+        });
+        let number = asked[0].0;
+        tell(&mut runtime, Event::Fetched { number, file });
+        let after = got(&runtime);
+        let fetched = after.iter().any(|one| one.1 == source && !one.3);
+        assert_eq!(fetched, whole, "{kind}");
+    }
 }

@@ -33,7 +33,6 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
-use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
@@ -124,6 +123,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
+    crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -143,6 +143,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::comment_help_scenes::ALL,
     crate::pull_comment_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
     crate::pull_media_scenes::ALL,
     crate::navigate_scenes::ALL,
@@ -551,6 +552,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
     }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -689,12 +694,6 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
-    ("browser-draw", |app| {
-        browser_draw_scenes::drawing(app, false)
-    }),
-    ("browser-draw-dark", |app| {
-        browser_draw_scenes::drawing(app, true)
-    }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)
     }),
@@ -1339,6 +1338,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
     }

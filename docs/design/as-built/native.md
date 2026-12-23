@@ -197,6 +197,12 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
   server no longer has is left out when the app starts again.
+- A scrollbar where there is history; a middle click on Linux pastes the
+  terminal's selection; Ctrl+C off a Mac copies a selection and lets go of it (on
+  a Mac it stays the shell's); the tab's words say "Process running", "Last
+  command failed" or "Idle". "Add to chat" leaves out concealed text (SGR 8),
+  unlike a copy.
+- Not there: a blinking cursor; scrolling on while a drag rests past an edge.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -987,8 +993,37 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: merging, arming or rebasing a whole stack. A layer offers only
-  switching its auto-merge off, by the stack's number, and nothing while queued.
+- A layer of a stack offers on its own only switching auto-merge off, by the
+  stack's number, and nothing while queued; the rest is done to the whole stack.
+
+The whole stack (`pull-stack`): `client/src/pull_stack.rs` (held against the
+web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
+`pull_stack_view.rs`, a card on the page of any of its layers; scenes
+`pull-stack*`.
+
+- The layers, the top one first, and "Merge stack": asks, naming every layer it
+  lands with the commit sent for it, the base, the method and what stays open
+  above. No button of the question answers within a double click; Return says no.
+- After the yes the pull request and the stack are read once more. Where either
+  differs from what was asked about, nothing is sent; where only the stack
+  changed, the question comes again. Upstream sends at once and leaves this to
+  the server, which checks the heads but not the base.
+- One request, never sent again by itself. Then each layer is said to be merged,
+  not merged or unknown, from the stack as read afterwards; what was not read is
+  unknown, also after a refusal.
+- While a request is on its way, or after an answer that leaves it open, nothing
+  is written to any pull request of that stack, on whichever page or project,
+  until the result is dismissed or a read shows it all done. It is kept by the
+  stack's address in `pull-stacks.json`, over a new pairing and a quit. Upstream
+  dims only the menu that sent it.
+- The question names the failing or running checks of this page's pull request,
+  says that the other layers' checks were not read, and marks a layer whose head
+  moved since it was last seen. An arming says that later commits are merged too.
+- A layer that is closed, a draft or without a commit, and commits on this page
+  that were not seen, dim the button and say why.
+- "Rebase stack" goes the same way: the question says the branches are rebased
+  from the bottom up and that a failing layer leaves the earlier ones rebased;
+  each layer is then said to have a new head, not to, or to be unknown.
 
 The rest of the web's menu is a row on the page (`pull-branch`): copy link,
 number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
@@ -1185,6 +1220,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the field draws no bold, lists or code boxes, so the fences are
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
+
+Words in a line over the message field stand in a column, not a row: a row keeps them on one line and they run out of a narrow pane (217: the composer's notice, the warning over a link's words, "Asking <machine>…", the error of a question).
 
 ## A pasted key
 
@@ -1413,6 +1450,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope
   picker has no counterpart here.
+- A new thread that waits for its machine to be chosen is looked at in the same
+  press, by Return and by the button alike (`composer::sends`), not left to the
+  next wake of the window. B3-19 (Return sent nothing) is not reproduced without
+  a screen: the tests of it passed before this too.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -1625,10 +1666,19 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   named in a secret vault (a saved one is replaced, and the dialog says so),
   OpenRouter's sign-in and model picker. Tried against talia's server with
   made-up keys; the refusals and the policy only with stand-ins.
-- Not built: the rest of the web's voice settings (dictionary, cleanup,
-  translation to English), linking a model file, searching and sorting
-  the models, their benchmarks, the web's setup window, the level line over the
-  field, the shortcut, the button's context menu.
+- The server's engine (`app/dictation/engines.rs`, `voice_engines_view.rs`):
+  streaming, hardware, unloading, "Unload now", a model file already there, and
+  "Test model", which records, shows the words and stops by itself after a
+  minute. Leaving the page or the server closes its microphone.
+- The model browser (`client/src/dictation/browser.rs`, `voice_models_view.rs`)
+  is held to the web's own code over talia's catalog: search, languages, four
+  orders, "Downloaded only", badges, the server's benchmarks. The person's own
+  language is the system locale's. The choices are forgotten with the page.
+  Differs: a download is a line of percent, not a bar; badges have no icons.
+  "Model memory" is asked for while the page is open (no Advanced fold here).
+  All of it was tried against a scripted server only.
+- Not built: the web's setup window, the level line over the field, the
+  shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
 
@@ -1643,7 +1693,7 @@ heard. The draft is the one of when the recording began, as are the consent, ins
 cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
 its model and effort are a setting of the server, shown locked to a connection that may not change
 settings.
-Missing: raw audio, the model test and the engine rows.
+Missing: raw audio.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
 project picked in the page's head the "Project dictionary": it shows the server's list until the
@@ -1879,7 +1929,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the letters for whatever has the caret, and the two go together: a press in a pane takes the
   caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
   the right button), and before a key the pane with the caret becomes the front one
-  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  (`follow_caret`), except where the front one only shows more of that thread, such as its files
+  (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
@@ -3163,7 +3214,11 @@ their words, order and keys: new thread without a project, choose workspace (a n
 file, search project contents, pull requests, workflows, copy (what is in front, and the thread's
 link), prompt links, link a pull request, linked items, restart agent session, snooze and wake,
 regenerate title, continue on another machine, "Copy other", "Open beside…", "Layout…", the focus
-of the window's next and previous part, pin project, every setting as a row. In a split window an
+of the window's next and previous part, pin project, every setting as a row, find in the thread,
+subagents, split terminal, new project, the boring sidebar, "Use talia in another app (MCP)" (its
+window opens over Settings › Access) and the entries of the thread's own menu (new thread on the
+branch, move to project, turn into project, groups, auto-settle). A row the web app greys stays in
+the list and does nothing (`Command::Off`). In a split window an
 entry acts on the pane with the keyboard. `app/tests/it/palette_rest.rs` holds every entry of the
 web app as present or named as absent.
 
@@ -3174,13 +3229,10 @@ the address.
 
 Absent, each a row of its own (files under `apps/web/src`):
 
-- Find on a browser page (`preview.find`).
-- Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
-- New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
-  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
-- Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
-- Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
+- Find on a browser page: the web app has it only for the desktop app's own web view.
+- Pop out into a window (`threadActionMenu.logic.ts`): the app has no second window.
+- Share with a guest, triage, custom frontend, design system.
+- App icon (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
 ## Links of answers
@@ -3516,17 +3568,24 @@ What a person must try on a real Mac, in this order:
 
 ## Marking a page
 
-A button in the page's bar starts it, as the web app's annotation in its desktop
-window. The server runs talia's own script (`talia-preview/data/pick_element.js`,
-after upstream's `PickPreload.ts`) in an isolated world of the page: a press
-selects an element, Shift adds, a second press takes one away, and each has an
-outline and a label. The app draws the rest over the page: the tools (Select,
-Region, Draw, Erase; V R D E), boxes and lines, and the panel with the comment.
-"Add to message" (Return) and "Send" (⌘Return) ask the page for the selection;
-the chip, the record (`client/src/browser_draw/picked.rs`) and a picture cut to
-what is marked go into the message. Escape ends it and the page is as before.
-Everything the page says is text of an untrusted page: cut to upstream's limits,
-file-opening tokens cut out of its addresses, and only quoted.
+One button in the page's bar, "Annotate preview", as the web app's annotation in
+its desktop window. The server runs talia's own script
+(`talia-preview/data/pick_element.js`, after upstream's `PickPreload.ts`) in an
+isolated world of the page: a press selects an element, Shift adds, a second
+press takes one away, and each has an outline and a label. The app draws the
+rest over the page: the tools (Select, Region, Draw, Erase; V R D E), boxes and
+lines, and the panel with the comment, which stands beside what is marked
+(`client/src/browser_draw/place.rs`, checked against upstream's own code) and
+takes the keyboard as the first thing is chosen. "Add to message" (Return) and
+"Send" (⌘Return) ask the page for the selection; the chip, the record
+(`client/src/browser_draw/picked.rs`) and a picture cut to what is marked go
+into the message. Escape ends it and the page is as before. Where the page is not
+the person's (the agent or another viewer holds it), or the server cannot pick,
+only boxes and lines are marked, and taking control adds "Select". Where the
+page, the control of it or the connection goes, the marking ends and says so; the
+comment stays with the tab. Everything the page says is text of an untrusted
+page: cut to upstream's limits, file-opening tokens cut out of its addresses, and
+only quoted.
 
 The component's name and file and line come from react-grab
 (`data/react_grab.js`), which the top frame of a preview tab of this machine, its
@@ -3545,11 +3604,14 @@ Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
 look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A
 server that does not say `picking` with `many` is called too old.
 
-Differs from upstream: the panel stands at the bottom of the page and not beside
-the selection, and the comment does not take the keyboard by itself; a box's
-selection and the styles and selectors of an element are computed by the script
-and not by react-grab. The older "Draw on the page" button, which draws on a
-still picture, is still there. Missing: speaking the comment.
+A chip's card, in the message field and under a sent message
+(`app/annotation_card.rs`, `client/browser_draw/card.rs`), shows the picture, the
+page, the comment and what was marked, and unfolds every word of the page that
+goes to the agent. The web app's popover has no such fold.
+
+Differs from upstream: a box's selection and the styles and selectors of an
+element are computed by the script and not by react-grab; the panel is not moved
+when only the page scrolls, and is not dragged. Missing: speaking the comment.
 
 ## The review guide of a pull request
 
@@ -3563,13 +3625,23 @@ A question of a stop is a button, and so is "Ask about this stop": the words and
 chips go into the composer of the thread beside, else of a new thread that keeps the guide
 beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 
+Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
+lines opens a field, for a comment of the review or a question to an agent with the lines quoted
+(`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same. Each of these
+diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
+alone, so two diffs of one stop would otherwise share entries.
+
+By the width of the tab, as in the web app: below 896 points the list of stops is folded behind
+"Stop N of M", from 1440 the notes stand in a column beside, below 480 the keys and a folded
+file's note are left out.
+
 Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Commenting on an excerpt's lines and asking about them.
-- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
-- At most 200 lines of one excerpt are drawn.
+- Unchanged lines around an excerpt cannot be expanded, and long lines scroll sideways.
+- A wide tab's content is not centred.
 
 ## A sign-in that asks in a terminal
 
@@ -3640,3 +3712,18 @@ are left out of the thread (`client/src/thread/limit.rs`, compared with upstream
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
 them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
 turn says "Limited at" (and "Failed after") where this app says "Worked for".
+
+## The task line over the message field
+
+The web app's `ComposerTaskStatus`: "Tasks", the step under way, a bar per step (one bar past
+twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_view.rs`).
+
+- Which list and when (`client/thread/task_line.rs`): the last `todo_list` item of the thread's
+  run at work, else of its latest run. While that run is at work the line stays, "All completed"
+  included. Once it is over, it stays only with a step left and no message on its way.
+  `tests/upstream/composer_tasks.mjs` records the web app's own answers.
+- It reads the turn's item, as the web app does, not the plan the details card reads: the card
+  takes the newest list of the whole thread and shows a step of an ended run as not started.
+- Open or closed is a pane's, by plan, and another thread starts closed.
+- Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
+  enter the rule for a run that a usage limit stopped.

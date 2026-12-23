@@ -6,13 +6,13 @@ use talia_native::app::App;
 use talia_native::app::pull_code::Tab;
 use talia_native::pull_guide_scenes::{failed, writing};
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
-use talia_native::{issues_scenes, pull_code_scenes, pull_guide_scenes};
+use talia_native::{comment_help_scenes, issues_scenes, pull_code_scenes, pull_guide_scenes};
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::beside;
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
-use crate::{scene_timed, settle};
+use crate::{scene_in, scene_timed, settle};
 
 const READ: &str = "pullRequests.reviewGuide";
 const WRITE: &str = "pullRequests.generateReviewGuide";
@@ -177,7 +177,8 @@ fn an_older_guide_says_so_and_can_be_rewritten() {
 fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     let mut runtime = timed("pull-guide");
     assert!(says(&runtime, "Stop 1 of 2"));
-    assert!(says(&runtime, "0 of 2 read"));
+    // The list of stops is folded away in a panel this narrow.
+    assert!(runtime.find("pull-stop:1").is_none());
     assert!(says(&runtime, "A risk to judge"));
     // Each line of the excerpt is read whole, and the letters of the notes stand under theirs.
     assert!(says(&runtime, "added line 2:   private on = this.read();"));
@@ -189,7 +190,6 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert!(says(&runtime, "What if the write fails?"));
     reach(&mut runtime, "pull-stop-on");
     assert!(says(&runtime, "Stop 2 of 2"));
-    assert!(says(&runtime, "1 of 2 read"));
     assert!(says(&runtime, "added line 1: # The keeper"));
     assert!(says(&runtime, "added line 2: The lamp keeps its state."));
     assert!(!says(&runtime, "added line 2:   private on = this.read();"));
@@ -199,11 +199,64 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert!(says(&runtime, "Stop 2 of 2"));
     typed(&mut runtime, "k");
     assert!(says(&runtime, "Stop 1 of 2"));
+    reach(&mut runtime, "pull-stop-list");
+    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
     reach(&mut runtime, "pull-stop:1");
+    // Choosing a stop closes the list again.
+    assert!(runtime.find("pull-stop:1").is_none());
     reach(&mut runtime, "pull-stop-finish");
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Summary);
     reach(&mut runtime, "pull-tab-guide");
-    assert!(says(&runtime, "2 of 2 read"));
+    reach(&mut runtime, "pull-stop-list");
+    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
+}
+
+#[test]
+fn a_wide_tab_keeps_the_stops_beside_and_the_notes_in_a_column() {
+    let mut runtime = scene_in("pull-guide", (3600.0, 900.0), || talia_native::scenes::NOW);
+    assert!(says(&runtime, "0 of 2 read"));
+    assert!(runtime.find("pull-stop-list").is_none());
+    assert!(runtime.find("pull-notes-beside").is_some());
+    reach(&mut runtime, "pull-stop:1");
+    assert!(says(&runtime, "1 of 2 read"));
+    assert!(says(&runtime, "Stop 2 of 2"));
+    typed(&mut runtime, "k");
+    assert!(says(&runtime, "Stop 1 of 2"));
+}
+
+#[test]
+fn the_field_under_lines_of_the_guide_completes_a_login() {
+    let mut runtime = timed("pull-guide");
+    let mut detail = pull_code_scenes::lines_detail();
+    detail["capabilities"]["mentions"] = true.into();
+    runtime.update(|app, _| {
+        pull_guide_scenes::open(app, false, &detail);
+        if let Some(main) = app.main_mut() {
+            pull_guide_scenes::read(main);
+        }
+    });
+    settle(&mut runtime);
+    let long = { runtime.elements().into_iter() }
+        .filter_map(|one| one.accessible_name)
+        .find(|name| name.starts_with("added line 4: "))
+        .expect("the line");
+    choose(&mut runtime, &long);
+    write(&mut runtime, "@");
+    answered(
+        &mut runtime,
+        "pullRequests.filterOptions",
+        Ok(comment_help_scenes::options()),
+    );
+    assert!(runtime.find("comment-suggestion:@mira").is_some());
+    // Return puts the login in; nothing is added or sent by it.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(waiting(&runtime).is_empty());
+    reach(&mut runtime, "pull-guide-add");
+    assert_eq!(
+        waiting(&runtime),
+        [("src/lamp.ts:4".to_owned(), "@mira".to_owned())]
+    );
 }
 
 #[test]

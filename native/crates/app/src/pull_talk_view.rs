@@ -365,7 +365,9 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             Button::new(words)
                 .variant(ButtonVariant::Neutral)
                 .disabled(
-                    busy || preparing || (!dictated && main.pull_draft().text.trim().is_empty()),
+                    busy || preparing
+                        || (!dictated && main.pull_draft().text.trim().is_empty())
+                        || main.pull_stack_held(),
                 )
                 .on_press(move |app: &mut App| {
                     let now = app.time();

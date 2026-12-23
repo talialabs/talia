@@ -5,6 +5,7 @@
 //! app's own answers.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -26,6 +27,26 @@ const LINE_PICTURES: [&str; 9] = [
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".heif", ".svg",
 ];
 const LINE_VIDEOS: [&str; 5] = [".mp4", ".webm", ".mov", ".m4v", ".ogv"];
+/// Pictures a browser may draw and talia cannot: they are not got, their links are shown.
+const UNDRAWN: [&str; 6] = [".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff"];
+/// Sets apart the places of one picture that lead to different places.
+const PLACE: &str = "#talia-place-";
+
+/// Whether a picture by this address can be drawn, as far as its ending tells.
+#[must_use]
+pub fn drawable(address: &str) -> bool {
+    let path = address.split(['?', '#']).next().unwrap_or_default();
+    let path = path.to_ascii_lowercase();
+    !UNDRAWN.iter().any(|ending| path.ends_with(ending))
+}
+
+/// The source of a picture as [`placed`] wrote it.
+#[must_use]
+pub fn source_of(written: &str) -> &str {
+    written
+        .rsplit_once(PLACE)
+        .map_or(written, |(source, _)| source)
+}
 
 /// `isWorkspaceImagePreviewPath`: a file of the diff that is shown as a picture.
 #[must_use]
@@ -265,7 +286,13 @@ fn tags(html: &str, offset: usize, found: &mut Vec<(Range<usize>, String)>) {
         }
         let alt = attribute(tag, "alt").unwrap_or_default();
         let alt = alt.replace(['[', ']', '\n'], " ");
-        found.push((offset + at..offset + end, format!("![{alt}](<{source}>)")));
+        let written = if drawable(source) {
+            format!("![{alt}](<{source}>)")
+        } else {
+            let words = if alt.trim().is_empty() { source } else { &alt };
+            format!("[{words}](<{source}>)")
+        };
+        found.push((offset + at..offset + end, written));
         from = end;
     }
 }
@@ -289,7 +316,7 @@ enum Lone {
 fn lone_kind(address: &str) -> Option<Lone> {
     let url = Url::parse(address).ok()?;
     let path = url.path().to_ascii_lowercase();
-    if LINE_VIDEOS.iter().any(|ending| path.ends_with(ending)) {
+    if LINE_VIDEOS.iter().any(|ending| path.ends_with(ending)) || !drawable(address) {
         return None;
     }
     if LINE_PICTURES.iter().any(|ending| path.ends_with(ending)) {
@@ -360,34 +387,109 @@ fn places(text: &str) -> Places<'_> {
     found
 }
 
-/// The pictures of `text` that stand in a link, each with where it leads: a press follows that and
-/// does not open the picture.
+/// `text` (as [`shown`] writes it) ready to be drawn, with where a press on each linked picture
+/// leads, by the picture as the text now writes it. A picture that is named twice and leads
+/// elsewhere the second time is set apart there, so that each place keeps its own link. One that
+/// cannot be drawn becomes its link.
 #[must_use]
-pub fn linked(text: &str) -> Vec<(String, String)> {
-    let mut found = Vec::new();
-    let mut link = None;
-    for event in Parser::new_ext(text, Options::all()) {
+pub fn placed(text: &str) -> (Cow<'_, str>, HashMap<String, String>) {
+    let mut links = HashMap::new();
+    let mut first: HashMap<String, Option<String>> = HashMap::new();
+    let mut changes: Vec<(Range<usize>, String)> = Vec::new();
+    let mut link: Option<String> = None;
+    let mut undrawn: Option<(Range<usize>, String, String)> = None;
+    for (index, (event, range)) in Parser::new_ext(text, Options::all())
+        .into_offset_iter()
+        .enumerate()
+    {
         match event {
             Event::Start(Tag::Link { dest_url, .. }) => link = Some(dest_url.to_string()),
             Event::End(TagEnd::Link) => link = None,
             Event::Start(Tag::Image { dest_url, .. }) => {
-                if let Some(link) = &link {
-                    found.push((dest_url.to_string(), link.clone()));
+                let source = dest_url.to_string();
+                if !drawable(&source) {
+                    undrawn = Some((range, source, String::new()));
+                    continue;
                 }
+                let before = first.entry(source.clone()).or_insert_with(|| link.clone());
+                let mut written = source.clone();
+                if *before != link
+                    && let Some(at) = text[range.clone()].rfind("](")
+                {
+                    written = format!("{source}{PLACE}{index}");
+                    changes.push((range.start + at + 2..range.end - 1, format!("<{written}>")));
+                }
+                if let Some(link) = &link {
+                    links.insert(written, link.clone());
+                }
+            }
+            Event::Text(words) | Event::Code(words) => {
+                if let Some((_, _, alt)) = &mut undrawn {
+                    alt.push_str(&words);
+                }
+            }
+            Event::End(TagEnd::Image) => {
+                let Some((range, source, alt)) = undrawn.take() else {
+                    continue;
+                };
+                let alt = alt.replace(['[', ']', '\n'], " ");
+                let words = if alt.trim().is_empty() {
+                    source.as_str()
+                } else {
+                    &alt
+                };
+                // A link holds no other link.
+                let written = if link.is_some() {
+                    words.to_owned()
+                } else {
+                    format!("[{words}](<{source}>)")
+                };
+                changes.push((range, written));
             }
             _ => {}
         }
     }
-    found
+    (rewritten(text, changes), links)
+}
+
+/// `text` with each range written as its words.
+fn rewritten(text: &str, mut changes: Vec<(Range<usize>, String)>) -> Cow<'_, str> {
+    if changes.is_empty() {
+        return Cow::Borrowed(text);
+    }
+    changes.sort_by_key(|(range, _)| range.start);
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (range, words) in changes {
+        if range.start < done {
+            continue;
+        }
+        out.push_str(&text[done..range.start]);
+        out.push_str(&words);
+        done = range.end;
+    }
+    out.push_str(&text[done..]);
+    Cow::Owned(out)
+}
+
+/// The lone addresses of `text` that may be a video: only their type tells.
+#[must_use]
+pub fn unknown(text: &str) -> Vec<String> {
+    let lines = places(text).lines.into_iter();
+    lines
+        .filter(|line| line.unknown)
+        .map(|line| line.address.to_owned())
+        .collect()
 }
 
 /// The sources of every picture `text` may show, as [`shown`] writes them.
 #[must_use]
 pub fn sources(text: &str) -> Vec<String> {
     let mut found = pictures::sources(&shown(text, |_| false));
-    for line in places(text).lines {
-        if line.unknown && !found.iter().any(|one| one == line.address) {
-            found.push(line.address.to_owned());
+    found.retain(|source| drawable(source));
+    for address in unknown(text) {
+        if !found.contains(&address) {
+            found.push(address);
         }
     }
     found
@@ -407,22 +509,7 @@ pub fn shown(text: &str, is_picture: impl Fn(&str) -> bool) -> Cow<'_, str> {
             changes.push((line.at, format!("![](<{}>)", line.address)));
         }
     }
-    if changes.is_empty() {
-        return Cow::Borrowed(text);
-    }
-    changes.sort_by_key(|(range, _)| range.start);
-    let mut out = String::with_capacity(text.len());
-    let mut done = 0;
-    for (range, words) in changes {
-        if range.start < done {
-            continue;
-        }
-        out.push_str(&text[done..range.start]);
-        out.push_str(&words);
-        done = range.end;
-    }
-    out.push_str(&text[done..]);
-    Cow::Owned(out)
+    rewritten(text, changes)
 }
 
 #[cfg(test)]
@@ -459,15 +546,47 @@ mod tests {
     }
 
     #[test]
-    fn pull_media_a_picture_in_a_link_keeps_it() {
-        let text = "[![badge](https://x.invalid/b.svg)](https://x.invalid/run) ![free](a.png)";
+    fn pull_media_each_place_of_a_picture_keeps_its_own_link() {
+        let text = "[![badge](https://x.invalid/b.svg)](https://x.invalid/one) \
+            [![badge](https://x.invalid/b.svg)](https://x.invalid/two) ![free](https://x.invalid/b.svg)";
+        let (written, links) = placed(text);
+        let images = pictures::sources(&written);
+        assert_eq!(images.len(), 3, "{written}");
+        let leads: Vec<Option<&str>> = (images.iter())
+            .map(|one| links.get(one).map(String::as_str))
+            .collect();
         assert_eq!(
-            linked(text),
-            [(
-                "https://x.invalid/b.svg".to_owned(),
-                "https://x.invalid/run".to_owned()
-            )]
+            leads,
+            [
+                Some("https://x.invalid/one"),
+                Some("https://x.invalid/two"),
+                None
+            ]
         );
+        for one in &images {
+            assert_eq!(source_of(one), "https://x.invalid/b.svg");
+        }
+    }
+
+    #[test]
+    fn pull_media_what_cannot_be_drawn_is_a_link() {
+        let text = "![a](https://x.invalid/a.avif) \
+            [![b](https://x.invalid/b.HEIC?x=1)](https://x.invalid/run)\n\n\
+            <img src=\"https://x.invalid/c.tiff\">\n\n\
+            https://x.invalid/d.bmp";
+        assert!(sources(text).is_empty(), "{:?}", sources(text));
+        let shown = shown(text, |_| true);
+        let (written, links) = placed(&shown);
+        assert!(links.is_empty());
+        assert!(pictures::sources(&written).is_empty(), "{written}");
+        for link in [
+            "[a](<https://x.invalid/a.avif>)",
+            "[b](https://x.invalid/run)",
+            "[https://x.invalid/c.tiff](<https://x.invalid/c.tiff>)",
+            "\nhttps://x.invalid/d.bmp",
+        ] {
+            assert!(written.contains(link), "{link}: {written}");
+        }
     }
 
     #[test]

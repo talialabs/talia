@@ -408,3 +408,83 @@ fn a_session_that_may_not_is_told_why_and_asked_in_words_that_hold() {
     assert!(said.contains("Remove Small?"), "{said}");
     assert!(said.contains("A file that was linked from disk stays there"));
 }
+
+fn labels(runtime: &Runtime<App>, key: &str) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.key.as_deref() == Some(key) && !one.exiting)
+        .filter_map(|one| one.label)
+        .collect()
+}
+
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    click(runtime, key);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// Which of the two models are listed: the chosen one has "Delete", the other "Download".
+fn shown(runtime: &Runtime<App>) -> (bool, bool) {
+    let small = runtime.find("model-delete").is_some();
+    (small, runtime.find("model-download").is_some())
+}
+
+#[test]
+fn a_row_says_what_its_model_was_measured_at_and_is_good_for() {
+    let (_home, runtime) = resting();
+    let mut facts = labels(&runtime, "model-facts");
+    facts.sort();
+    assert_eq!(
+        facts,
+        [
+            "English: B (4% error) · Speed: 12 s / 30 s · 3 languages · 200 MB",
+            "English: B (8.25% error) · Speed: 3 s / 30 s · 2 languages · 200 MB",
+        ]
+    );
+    let roles = labels(&runtime, "model-role");
+    let first = |one: &&String| one.starts_with("Recommended: ");
+    assert_eq!(roles.iter().filter(first).count(), 1, "{roles:?}");
+    assert_eq!(labels(&runtime, "model-streams").len(), 1);
+}
+
+#[test]
+fn the_search_narrows_the_models_and_escape_empties_it() {
+    let (_home, mut runtime) = resting();
+    assert_eq!(shown(&runtime), (true, true));
+    typed(&mut runtime, "speech-model-search", "lar");
+    assert_eq!(shown(&runtime), (false, true));
+    typed(&mut runtime, "speech-model-search", "zzz");
+    assert_eq!(shown(&runtime), (false, false));
+    assert!(runtime.find("speech-models-none").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (true, true));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
+}
+
+#[test]
+fn the_models_are_chosen_by_every_picked_language_and_by_what_is_downloaded() {
+    let (_home, mut runtime) = resting();
+    click(&mut runtime, "speech-language-filter");
+    // German beside the person's own English: only one model speaks both.
+    click(&mut runtime, "speech-languages:de");
+    assert_eq!(shown(&runtime), (false, true));
+    click(&mut runtime, "speech-languages:all");
+    assert_eq!(shown(&runtime), (true, true));
+    // With no language picked nothing is recommended.
+    assert!(labels(&runtime, "model-role").is_empty());
+    click(&mut runtime, "speech-language-filter");
+    click(&mut runtime, "speech-sort");
+    click(&mut runtime, "speech-sort:downloaded");
+    assert_eq!(shown(&runtime), (true, false));
+}
+
+#[test]
+fn a_model_that_is_being_tried_is_not_searched_away() {
+    let (_home, mut runtime, mic) = trying();
+    click(&mut runtime, "model-test");
+    assert_eq!(mic.0.get(), 1);
+    typed(&mut runtime, "speech-model-search", "zzz");
+    assert!(runtime.find("model-test-stop").is_some());
+}
