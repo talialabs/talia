@@ -20,6 +20,9 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
     if let Deciding::Answered(choice) = state {
         return answered(look, choice);
     }
+    if state == Deciding::Closed {
+        return closed(look);
+    }
     let locked = matches!(state, Deciding::Sending(_));
     let armed = match state {
         Deciding::Armed(choice) | Deciding::NeedsReason(choice) => Some(choice),
@@ -67,14 +70,14 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
             tile.focusable(true)
                 .hover_fill(look.hover)
                 .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
+                    if let Some(main) = pressed(app) {
                         main.answer_workflow_question(&question, &choice);
                     }
                 })
         })
         .collect::<Vec<_>>();
     col()
-        .key("workflow-answer")
+        .key(format!("workflow-answer-{key}-{}", question.asked))
         .role("group")
         .label("Your answer")
         .pt(12.0)
@@ -163,7 +166,7 @@ pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &A
             )
         });
     col()
-        .key("workflow-preview")
+        .key(format!("workflow-preview-{key}-{}", question.asked))
         .gap(8.0)
         .pt(4.0)
         .child(row().gap(8.0).flex_wrap().items_start().children(choices))
@@ -190,7 +193,7 @@ fn choice_button(
         .control_size(ControlSize::Small)
         .disabled(locked)
         .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = pressed(app) {
                 main.answer_workflow_question(&question, &choice_);
             }
         })
@@ -221,12 +224,32 @@ fn reason_field(
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .on_submit(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = pressed(app) {
                 main.send_armed(&question);
             }
         })
         .build(&look.kit)
         .key("workflow-reason")
+}
+
+/// The screen, told what time it is: a choice is taken only once its question has stood a while.
+pub(super) fn pressed(app: &mut App) -> Option<&mut Main> {
+    let now = app.time();
+    let main = app.main_mut()?;
+    main.note_time(now);
+    Some(main)
+}
+
+fn closed(look: &Look) -> El {
+    el().key("workflow-closed").role("status").child(
+        text(
+            "This question was closed somewhere else, so nothing here can answer it. Press J for \
+             the next one.",
+        )
+        .font(SMALL)
+        .color(look.muted)
+        .wrap(),
+    )
 }
 
 /// The key that picks a choice.
@@ -263,7 +286,11 @@ fn status(look: &Look, state: Deciding) -> Option<El> {
             look.text,
         ),
         Deciding::Armed(choice) => (format!("Press Enter to answer {choice}."), look.text),
-        Deciding::Open | Deciding::Answered(_) => return None,
+        Deciding::Unanswered => (
+            "No answer came; it may have been done.".to_owned(),
+            look.failed,
+        ),
+        Deciding::Open | Deciding::Answered(_) | Deciding::Closed => return None,
     };
     let cancel = matches!(state, Deciding::Armed(_) | Deciding::NeedsReason(_))
         .then(|| small_button(look, "workflow-disarm", "Cancel", |main| main.disarm()));

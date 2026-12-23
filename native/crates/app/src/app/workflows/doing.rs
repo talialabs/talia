@@ -6,12 +6,19 @@ use std::collections::{HashMap, HashSet};
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::time::Millis;
 use talia_native_client::workflows;
 use talia_native_client::workflows::list::{self, Choice, Row};
 use talia_native_client::workflows::{Question, Snapshot};
 
-use super::Scope;
+use super::{Scope, UNANSWERED, unanswered};
 use crate::app::Main;
+use crate::app::notices::Notice;
+use crate::app::pages::Page;
+
+/// No choice is taken this soon after a question came into place by itself: a press meant for
+/// what was there before, such as the second of a double click, is not an answer to it.
+const TOO_SOON: Millis = 400;
 
 #[derive(Default)]
 pub struct State {
@@ -32,6 +39,14 @@ pub struct State {
     answered: HashMap<String, (Row, String)>,
     /// The choice picked but not yet sent.
     armed: Option<Armed>,
+    /// Answers that got no answer: they may have been taken.
+    unanswered: HashSet<String>,
+    /// The picked question as it was last listed: closed somewhere else, it keeps its place.
+    held: Option<Row>,
+    /// The questions whose choices are on screen, and when each was asked.
+    offered: Vec<(String, Millis)>,
+    /// When a question that a person did not ask for came into place.
+    fresh: HashMap<String, Millis>,
 }
 
 struct Armed {
@@ -48,6 +63,10 @@ pub enum Deciding<'a> {
     Armed(&'a str),
     /// This choice needs a reason first.
     NeedsReason(&'a str),
+    /// No answer came: it may have been taken.
+    Unanswered,
+    /// The question was closed somewhere else.
+    Closed,
     Sending(&'a str),
     Refused(&'a str),
     Answered(&'a str),
@@ -55,7 +74,9 @@ pub enum Deciding<'a> {
 
 impl State {
     pub(super) fn answered_rows(&self) -> impl Iterator<Item = &Row> {
-        self.answered.values().map(|(row, _)| row)
+        let held = self.held.as_ref();
+        (self.answered.values().map(|(row, _)| row))
+            .chain(held.filter(|row| !self.answered.contains_key(&row.key)))
     }
 
     /// The page is left: what was only said on it is forgotten.
@@ -65,6 +86,13 @@ impl State {
         self.refused.clear();
         self.answered.clear();
         self.armed = None;
+        self.unanswered.clear();
+        self.held = None;
+    }
+
+    /// Another list is shown: what was held in place in the last one is let go.
+    pub(super) fn let_go(&mut self) {
+        self.held = None;
     }
 
     /// A run may ask a question of the same name again: that one is open.
@@ -149,11 +177,76 @@ impl Main {
                 // What changed comes over the stream.
                 Ok(_) => main.read_run(),
                 Err(refusal) => {
-                    main.workflows.doing.problem =
-                        Some((run_id, format!("{failed}: {}", refusal.text)));
+                    let problem = if unanswered(&refusal) {
+                        main.read_run();
+                        UNANSWERED.to_owned()
+                    } else {
+                        format!("{failed}: {}", refusal.text)
+                    };
+                    if !main.run_in_view(&run_id) {
+                        let title = format!("{failed} {run_id}");
+                        main.notify(Notice::error(title).text(problem.clone()));
+                    }
+                    main.workflows.doing.problem = Some((run_id, problem));
                 }
             }
         });
+    }
+
+    /// The held question is no longer among the open ones.
+    fn closed_elsewhere(&self, key: &str) -> bool {
+        self.workflows_scope() == Scope::NeedsYou
+            && (self.workflows.doing.held.as_ref()).is_some_and(|row| row.key == key)
+            && (self.workflows())
+                .is_some_and(|all| all.questions.iter().all(|question| question.key() != key))
+    }
+
+    /// Holds the place of the picked question, if a question is what is picked.
+    pub(super) fn hold_question(&mut self) {
+        let held = (self.workflows_scope() == Scope::NeedsYou)
+            .then(|| self.picked_workflow_row())
+            .flatten()
+            .filter(|row| row.ask.as_ref().is_some_and(|ask| ask.key() == row.key));
+        self.workflows.doing.held = held;
+    }
+
+    /// Takes note of the questions whose choices are on screen now. One that the person did not
+    /// ask for is not answered at once.
+    pub(super) fn offer_questions(&mut self, unasked: bool) {
+        let asks = |ask: &Question| (ask.key(), ask.asked);
+        let picked = self.picked_workflow_row().and_then(|row| row.ask);
+        let offered: Vec<_> = match picked {
+            Some(ask) if !self.workflow_run_open() => vec![asks(&ask)],
+            _ => {
+                let shown = self.shown_workflow_run().unwrap_or_default();
+                (self.workflows().into_iter())
+                    .flat_map(|all| &all.questions)
+                    .filter(|ask| ask.run_id == shown)
+                    .map(|ask| asks(ask))
+                    .collect()
+            }
+        };
+        if unasked {
+            let now = self.time_noted();
+            let doing = &mut self.workflows.doing;
+            for one in &offered {
+                if !doing.offered.contains(one) {
+                    doing.fresh.insert(one.0.clone(), now);
+                    doing.armed = None;
+                }
+            }
+        }
+        self.workflows.doing.offered = offered;
+    }
+
+    /// The question takes no choice yet, or none any more.
+    fn takes_no_choice(&self, key: &str) -> bool {
+        let doing = &self.workflows.doing;
+        let now = self.time_noted();
+        doing.sending.contains_key(key)
+            || doing.answered.contains_key(key)
+            || self.closed_elsewhere(key)
+            || (doing.fresh.get(key)).is_some_and(|since| now - since < TOO_SOON)
     }
 
     #[must_use]
@@ -163,6 +256,10 @@ impl Main {
             Deciding::Answered(choice)
         } else if let Some(choice) = doing.sending.get(key) {
             Deciding::Sending(choice)
+        } else if self.closed_elsewhere(key) {
+            Deciding::Closed
+        } else if doing.unanswered.contains(key) {
+            Deciding::Unanswered
         } else if let Some(problem) = doing.refused.get(key) {
             Deciding::Refused(problem)
         } else if let Some(armed) = &doing.armed
@@ -206,11 +303,12 @@ impl Main {
     /// Picks a choice without sending it, so that a stray key never answers.
     pub fn arm_choice(&mut self, question: &Question, choice: &Choice) {
         let key = question.key();
-        let doing = &mut self.workflows.doing;
-        if doing.sending.contains_key(&key) || doing.answered.contains_key(&key) {
+        if self.takes_no_choice(&key) {
             return;
         }
+        let doing = &mut self.workflows.doing;
         doing.refused.remove(&key);
+        doing.unanswered.remove(&key);
         doing.armed = Some(Armed {
             question: key,
             choice: choice.value.clone(),
@@ -236,16 +334,17 @@ impl Main {
     /// Answers a question with one of its choices. One that needs a reason waits for it.
     pub fn answer_workflow_question(&mut self, question: &Question, choice: &Choice) {
         let key = question.key();
-        let doing = &mut self.workflows.doing;
-        if doing.sending.contains_key(&key) || doing.answered.contains_key(&key) {
+        if self.takes_no_choice(&key) {
             return;
         }
+        let doing = &mut self.workflows.doing;
         let reason = doing
             .reasons
             .get(&key)
             .map(|field| field.text.trim().to_owned())
             .unwrap_or_default();
         doing.refused.remove(&key);
+        doing.unanswered.remove(&key);
         if choice.require_reason && reason.is_empty() {
             self.arm_choice(question, choice);
             return;
@@ -256,6 +355,7 @@ impl Main {
         let chosen = choice.value.clone();
         // As it is listed, before the server drops it from the list.
         let row = self.workflow_question_row(&key);
+        let (name, run) = (question.name.clone(), question.run_id.clone());
         self.call(
             Call::change(workflows::ANSWER, payload),
             move |main, answer| {
@@ -273,11 +373,33 @@ impl Main {
                         main.read_run();
                     }
                     Err(refusal) => {
-                        main.workflows.doing.refused.insert(key, refusal.text);
+                        let in_view = main.run_in_view(&run);
+                        let why = if unanswered(&refusal) {
+                            main.workflows.doing.unanswered.insert(key);
+                            main.read_run();
+                            UNANSWERED.to_owned()
+                        } else {
+                            main.workflows
+                                .doing
+                                .refused
+                                .insert(key, refusal.text.clone());
+                            refusal.text
+                        };
+                        if !in_view {
+                            let title = format!("The answer to {name} may not have been taken");
+                            main.notify(Notice::error(title).text(why));
+                        }
                     }
                 }
             },
         );
+    }
+
+    /// The run is the one in front of the user.
+    fn run_in_view(&self, run_id: &str) -> bool {
+        self.page() == Some(Page::Workflows)
+            && !self.definitions_shown()
+            && self.shown_workflow_run().as_deref() == Some(run_id)
     }
 
     /// Under "Needs you", which is worked through, the next open question after an answered one.
@@ -302,6 +424,9 @@ impl Main {
         if let Some(next) = next {
             let (key, run) = (next.key.clone(), next.run_id.clone());
             self.pick_workflow_row(&key, &run);
+            // The person pressed for the last one, not for this.
+            let now = self.time_noted();
+            self.workflows.doing.fresh.insert(key, now);
         }
     }
 }

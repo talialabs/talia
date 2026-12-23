@@ -1,12 +1,17 @@
 //! The files that define the server's workflows: their list, one in an editor, saving and
 //! deleting. A draft stays when the page is left, so nothing written is lost.
 
+use std::collections::HashMap;
+
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::workflows::definitions::{self, Files, Problem};
 
+use super::{UNANSWERED, unanswered};
 use crate::app::Main;
+use crate::app::notices::Notice;
+use crate::app::pages::Page;
 
 #[derive(Default)]
 pub struct State {
@@ -28,6 +33,16 @@ pub struct State {
     delete_said: Option<Deleted>,
     /// Where a person wants to go while their draft is unsaved.
     leaving: Option<Leave>,
+    /// How often a file was opened: an answer is for the opening it was asked from.
+    opens: u64,
+    /// By name: the save or delete that has no answer yet. One at a time for a file.
+    out: HashMap<String, Out>,
+}
+
+enum Out {
+    /// The text it writes, and the change on disk that had been shown.
+    Save(String, Option<u64>),
+    Delete,
 }
 
 impl State {
@@ -36,10 +51,29 @@ impl State {
         self.deleting = false;
         self.leaving = None;
     }
+
+    /// What a person was writing on the screen this one takes the place of. The files are read
+    /// again, and what had no answer may or may not have been done.
+    pub(super) fn take_over(&mut self, old: State) {
+        self.shown = old.shown;
+        self.naming = old.naming;
+        self.open = old.open;
+        self.editor = old.editor;
+        self.opens = old.opens;
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        match old.out.into_iter().find(|(name, _)| *name == open.name) {
+            Some((_, Out::Save(sent, overwrote))) => open.unanswered = Some((sent, overwrote)),
+            Some((name, Out::Delete)) => self.delete_said = Some(Deleted::unanswered(name)),
+            None => {}
+        }
+    }
 }
 
 /// The file in the editor.
 pub struct Open {
+    id: u64,
     pub name: String,
     /// The text the draft started from.
     base: String,
@@ -53,15 +87,15 @@ pub struct Open {
     /// The last save wrote the file, so its problems are why it does not run.
     pub written: bool,
     pub failure: Option<String>,
-    /// The text a save under way is writing.
-    saving: Option<String>,
+    /// The text of a save that got no answer, and the change on disk it was sent over.
+    unanswered: Option<(String, Option<u64>)>,
     saved: bool,
-    removing: bool,
 }
 
 impl Open {
     fn new(name: &str, source: &str) -> Self {
         Self {
+            id: 0,
             name: name.to_owned(),
             base: source.to_owned(),
             seen: source.to_owned(),
@@ -70,10 +104,15 @@ impl Open {
             problems: Vec::new(),
             written: false,
             failure: None,
-            saving: None,
+            unanswered: None,
             saved: false,
-            removing: false,
         }
+    }
+
+    /// The last save got no answer.
+    #[must_use]
+    pub fn unanswered(&self) -> bool {
+        self.unanswered.is_some()
     }
 }
 
@@ -83,6 +122,19 @@ pub struct Deleted {
     pub at: Option<String>,
     pub problems: Vec<Problem>,
     pub gone: bool,
+    /// No answer came: it may have been done.
+    pub unanswered: bool,
+}
+
+impl Deleted {
+    fn unanswered(name: String) -> Self {
+        Self {
+            at: Some(name),
+            problems: Vec::new(),
+            gone: false,
+            unanswered: true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,20 +242,40 @@ impl Main {
         state.error = None;
         if let Some(open) = &mut state.open {
             let source = files.file(&open.name).map_or("", |file| &file.source);
+            // A save that did not say it landed, and the disk holds what it wrote, or what is
+            // in the editor: there is nothing to warn of.
+            let typed = (state.editor.as_ref()).is_some_and(|editor| same(&editor.text, source));
+            let sent = open.unanswered.as_ref();
+            if sent.is_some_and(|(sent, _)| same(sent, source))
+                || typed && (sent.is_some() || open.failure.is_some())
+            {
+                let overwrote = open.unanswered.take().and_then(|(_, overwrote)| overwrote);
+                if typed || open.stale == overwrote {
+                    open.stale = None;
+                }
+                open.failure = None;
+                open.saved = true;
+                source.clone_into(&mut open.base);
+                source.clone_into(&mut open.seen);
+            }
             if source != open.seen {
                 source.clone_into(&mut open.seen);
                 let dirty =
                     (state.editor.as_ref()).is_some_and(|editor| !same(&editor.text, &open.base));
                 // A change that lands while a save is out is never the save's own unless it is
                 // the saved text itself (`diskChange`).
-                let changed = match &open.saving {
-                    Some(saving) => saving != source,
-                    None if open.base == source => {
-                        open.stale = None;
+                let changed = match state.out.get(&open.name) {
+                    Some(Out::Save(saving, _)) => saving != source,
+                    _ if open.base == source => {
+                        // With nothing left to save, the warning of a change that a save has
+                        // since replaced is all that is left of that change.
+                        if dirty {
+                            open.stale = None;
+                        }
                         false
                     }
-                    None if dirty => true,
-                    None => {
+                    _ if dirty => true,
+                    _ => {
                         source.clone_into(&mut open.base);
                         state.editor = Some(TextEdit::new(source));
                         open.problems.clear();
@@ -227,7 +299,21 @@ impl Main {
                 open.problems.clear();
             }
         }
+        // A delete that did not say it was done, and the file is gone.
+        let gone = (state.delete_said.as_ref()).is_some_and(|said| {
+            said.unanswered
+                && said
+                    .at
+                    .as_deref()
+                    .is_some_and(|at| files.file(at).is_none())
+        });
         state.files = Some(files);
+        if gone && !self.definition_dirty() {
+            let state = &mut self.workflows.files;
+            state.open = None;
+            state.editor = None;
+            state.delete_said = None;
+        }
     }
 
     pub fn open_definition(&mut self, name: &str) {
@@ -238,7 +324,10 @@ impl Main {
             // A file the folder does not have yet exists once it is saved.
             None => (String::new(), definitions::TEMPLATE.to_owned()),
         };
-        state.open = Some(Open::new(name, &source));
+        state.opens += 1;
+        let mut open = Open::new(name, &source);
+        open.id = state.opens;
+        state.open = Some(open);
         state.editor = Some(TextEdit::new(&draft));
         state.delete_said = None;
         state.naming = None;
@@ -282,16 +371,25 @@ impl Main {
         }
     }
 
+    fn out_for_open(&self) -> Option<&Out> {
+        let open = self.definition_file()?;
+        self.workflows.files.out.get(&open.name)
+    }
+
     #[must_use]
     pub fn definition_saving(&self) -> bool {
-        self.definition_file()
-            .is_some_and(|open| open.saving.is_some())
+        matches!(self.out_for_open(), Some(Out::Save(..)))
     }
 
     #[must_use]
     pub fn definition_busy(&self) -> bool {
-        self.definition_file()
-            .is_some_and(|open| open.saving.is_some() || open.removing)
+        self.out_for_open().is_some()
+    }
+
+    /// The files are being read: what is on disk is not known until they are.
+    #[must_use]
+    pub fn definitions_reading(&self) -> bool {
+        self.workflows.files.reading.is_some()
     }
 
     /// The file changed on disk under the draft.
@@ -305,7 +403,7 @@ impl Main {
     #[must_use]
     pub fn definition_status(&self) -> Option<&'static str> {
         let open = self.definition_file()?;
-        if open.saving.is_some() {
+        if self.definition_saving() {
             return Some("Checking…");
         }
         if self.definition_dirty() {
@@ -318,8 +416,20 @@ impl Main {
             .then_some("Saved and running")
     }
 
+    /// The open file of this opening is in front of the user.
+    fn definition_in_view(&self, id: u64) -> bool {
+        self.page() == Some(Page::Workflows)
+            && self.workflows.files.shown
+            && self.definition_file().is_some_and(|open| open.id == id)
+    }
+
     pub fn save_definition(&mut self) {
-        if !self.definition_dirty() || self.definition_busy() {
+        if !self.definition_dirty() || self.definition_busy() || self.definitions_reading() {
+            return;
+        }
+        // What the files hold is not known after a read that failed: they are read first.
+        if self.definitions_error().is_some() {
+            self.read_definitions();
             return;
         }
         let state = &mut self.workflows.files;
@@ -327,19 +437,35 @@ impl Main {
             return;
         };
         let source = editor.text.clone();
-        open.saving = Some(source.clone());
         open.failure = None;
+        open.unanswered = None;
         // Saving over a change on disk that was already shown is a choice.
         let overwrote = open.stale;
-        let name = open.name.clone();
+        let (id, name) = (open.id, open.name.clone());
         let call = Call::change(definitions::SAVE, definitions::save(&name, &source));
+        state
+            .out
+            .insert(name.clone(), Out::Save(source.clone(), overwrote));
         self.call(call, move |main, answer| {
+            main.workflows.files.out.remove(&name);
+            let in_view = main.definition_in_view(id);
             let open = main.workflows.files.open.as_mut();
-            if let Some(open) = open.filter(|open| open.name == name) {
-                open.saving = None;
-                match answer {
-                    Ok(value) => {
-                        let (changed, problems) = definitions::change(&value);
+            let open = open.filter(|open| open.id == id);
+            // What a person has to hear of wherever they are.
+            let mut said = None;
+            match answer {
+                Ok(value) => {
+                    let (changed, problems) = definitions::change(&value);
+                    if !problems.is_empty() {
+                        let title = if changed {
+                            "was saved, but it does not run yet"
+                        } else {
+                            "was not saved"
+                        };
+                        let why = problems.iter().map(Problem::said).collect::<Vec<_>>();
+                        said = Some((title, why.join("\n")));
+                    }
+                    if let Some(open) = open {
                         open.problems = problems;
                         open.written = changed;
                         if changed {
@@ -350,8 +476,22 @@ impl Main {
                             }
                         }
                     }
-                    Err(refusal) => open.failure = Some(refusal.text),
                 }
+                Err(refusal) if unanswered(&refusal) => {
+                    said = Some(("may or may not have been saved", UNANSWERED.to_owned()));
+                    if let Some(open) = open {
+                        open.unanswered = Some((source, overwrote));
+                    }
+                }
+                Err(refusal) => {
+                    said = Some(("could not be saved", refusal.text.clone()));
+                    if let Some(open) = open {
+                        open.failure = Some(refusal.text);
+                    }
+                }
+            }
+            if let Some((title, why)) = said.filter(|_| !in_view) {
+                main.notify(Notice::error(format!("{name} {title}")).text(why));
             }
             main.read_definitions();
         });
@@ -363,9 +503,10 @@ impl Main {
         let Some(open) = &mut state.open else {
             return;
         };
-        let seen = open.seen.clone();
+        let (id, seen) = (open.id, open.seen.clone());
         state.editor = Some(TextEdit::new(&seen));
         *open = Open::new(&open.name, &seen);
+        open.id = id;
     }
 
     /// The name of the file whose deletion is asked about.
@@ -387,36 +528,54 @@ impl Main {
         if !std::mem::take(&mut state.deleting) || !yes {
             return;
         }
-        let Some(open) = &mut state.open else {
+        let Some(open) = &state.open else {
             return;
         };
-        open.removing = true;
-        let name = open.name.clone();
+        let (id, name) = (open.id, open.name.clone());
+        if state.out.contains_key(&name) {
+            return;
+        }
+        state.out.insert(name.clone(), Out::Delete);
         state.delete_said = None;
         let call = Call::change(definitions::DELETE, definitions::delete(&name));
         self.call(call, move |main, answer| {
+            main.workflows.files.out.remove(&name);
+            let in_view = main.definition_in_view(id);
+            let clean = !main.definition_dirty();
             let state = &mut main.workflows.files;
-            if let Some(open) = &mut state.open
-                && open.name == name
-            {
-                open.removing = false;
-            }
+            let mut said = None;
             match answer {
                 Ok(value) => {
                     let (gone, problems) = definitions::change(&value);
                     if !problems.is_empty() {
+                        let why = problems.iter().map(Problem::said).collect::<Vec<_>>();
+                        let title = if gone {
+                            "was deleted, but what runs has not caught up"
+                        } else {
+                            "was not deleted"
+                        };
+                        said = Some((title, why.join("\n")));
                         state.delete_said = Some(Deleted {
                             at: (!gone).then(|| name.clone()),
                             problems,
                             gone,
+                            unanswered: false,
                         });
                     }
-                    if gone && state.open.as_ref().is_some_and(|open| open.name == name) {
+                    // A draft written since in another opening of the name stays.
+                    let closes = (state.open.as_ref())
+                        .is_some_and(|open| open.id == id || open.name == name && clean);
+                    if gone && closes {
                         state.open = None;
                         state.editor = None;
                     }
                 }
+                Err(refusal) if unanswered(&refusal) => {
+                    said = Some(("may or may not have been deleted", UNANSWERED.to_owned()));
+                    state.delete_said = Some(Deleted::unanswered(name.clone()));
+                }
                 Err(refusal) => {
+                    said = Some(("was not deleted", refusal.text.clone()));
                     state.delete_said = Some(Deleted {
                         at: Some(name.clone()),
                         problems: vec![Problem {
@@ -424,8 +583,12 @@ impl Main {
                             line: None,
                         }],
                         gone: false,
+                        unanswered: false,
                     });
                 }
+            }
+            if let Some((title, why)) = said.filter(|_| !in_view) {
+                main.notify(Notice::error(format!("{name} {title}")).text(why));
             }
             main.read_definitions();
         });

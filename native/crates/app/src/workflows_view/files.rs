@@ -82,7 +82,7 @@ pub(super) fn header(look: &Look, main: &Main) -> Vec<El> {
         "definition-save",
         "Save",
         ButtonVariant::Contrast,
-        busy || !main.definition_dirty(),
+        busy || main.definitions_reading() || !main.definition_dirty(),
         |main| main.save_definition(),
     ));
     parts
@@ -141,7 +141,9 @@ fn strips(look: &Look, main: &Main, files: &Files) -> Vec<El> {
         )
     }));
     if let Some(said) = main.delete_said() {
-        let title = if said.gone {
+        let title = if said.unanswered {
+            "No answer came; it may have been done."
+        } else if said.gone {
             "Deleted, but what runs has not caught up yet."
         } else {
             "Not deleted. Nothing changed on the server."
@@ -353,6 +355,14 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
             "Not saved. Nothing changed on the server."
         };
         above.push(problems(look, "definition-problems", title, &open.problems));
+    }
+    if open.unanswered() {
+        above.push(problems(
+            look,
+            "definition-unanswered",
+            "No answer came; it may have been done.",
+            &[],
+        ));
     }
     if let Some(failure) = &open.failure {
         let failure = Problem {

@@ -76,7 +76,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
+use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::offline::sweep_later as sweep_copies;
@@ -116,6 +116,8 @@ pub struct App {
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
+    /// The app or its window is asked to go while a draft is unsaved.
+    parting: Option<Parting>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
@@ -384,6 +386,7 @@ impl App {
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
+            parting: None,
             store,
             waker: None,
             machines: machines::State::default(),
@@ -561,6 +564,67 @@ impl App {
             },
         }
         true
+    }
+}
+
+/// What is about to go while something is unsaved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parting {
+    /// The app.
+    Quit,
+    /// Its window.
+    Close,
+}
+
+/// A quit waits for the person's word while a definition file is not saved.
+pub fn quit_requested(app: &mut App, _tx: &mut Tx) -> QuitResponse {
+    if app.ask_before(Parting::Quit) {
+        QuitResponse::Defer
+    } else {
+        QuitResponse::Quit
+    }
+}
+
+/// So does closing the window.
+pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
+    if app.ask_before(Parting::Close) {
+        CloseResponse::Defer
+    } else {
+        CloseResponse::Close
+    }
+}
+
+impl App {
+    /// True when the person is asked: some server's screen, shown or not, holds a draft.
+    fn ask_before(&mut self, parting: Parting) -> bool {
+        let mut unsaved = self.main().is_some_and(Main::definition_dirty);
+        unsaved |= self
+            .machines
+            .every_parked()
+            .any(|main| main.definition_dirty());
+        if unsaved {
+            self.parting = Some(parting);
+        }
+        unsaved
+    }
+
+    #[must_use]
+    pub fn parting(&self) -> Option<Parting> {
+        self.parting
+    }
+
+    /// The dialog is put away, and everything stays.
+    pub(crate) fn keep_on(&mut self) {
+        self.parting = None;
+    }
+
+    pub fn answer_parting(&mut self, yes: bool, tx: &mut Tx) {
+        match self.parting.take() {
+            Some(Parting::Quit) if yes => tx.quit(),
+            Some(Parting::Close) if yes => tx.close_window(),
+            Some(Parting::Quit) => tx.cancel_quit(),
+            Some(Parting::Close) | None => {}
+        }
     }
 }
 

@@ -18,7 +18,7 @@ fn question(main: &Main) -> Option<Arc<Question>> {
     let question = main.picked_workflow_row()?.ask?;
     let open = !matches!(
         main.deciding(&question.key()),
-        Deciding::Answered(_) | Deciding::Sending(_)
+        Deciding::Answered(_) | Deciding::Sending(_) | Deciding::Closed
     );
     open.then_some(question)
 }
@@ -37,7 +37,8 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if mods.cmd || mods.ctrl || mods.alt || mods.logo {
         return false;
     }
-    let Some(main) = app.main_mut().filter(|main| listening(main)) else {
+    // A choice is taken only once its question has stood a while.
+    let Some(main) = super::asks::pressed(app).filter(|main| listening(main)) else {
         return false;
     };
     // A field keeps its keys; Escape gives the list its own back.

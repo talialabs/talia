@@ -13,7 +13,7 @@ use serde_json::Value;
 use talia_native_client::time::{Millis, age_changes_in};
 use talia_native_client::workflows::list::{self, Row};
 use talia_native_client::workflows::{self, Detail, Snapshot};
-use talia_native_client::{Call, Follow, News};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
 use super::Main;
 use super::pages::Page;
@@ -75,6 +75,22 @@ impl Default for State {
     }
 }
 
+/// What is said of a change that was sent and got no answer.
+const UNANSWERED: &str = "No answer came; it may have been done";
+
+/// The change may have been made: it left, and no answer came back.
+fn unanswered(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && !refusal.never_sent()
+}
+
+impl State {
+    /// What was written on the screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: State) {
+        self.files.take_over(old.files);
+        self.doing.reasons = old.doing.reasons;
+    }
+}
+
 impl Main {
     /// Workflows can be used: the server has them switched on.
     #[must_use]
@@ -118,6 +134,7 @@ impl Main {
 
     /// Values of the stream. Scenes give their own.
     pub fn set_workflows(&mut self, values: &[Value]) {
+        let first = self.workflows.snapshot.is_none();
         let snapshot = self.workflows.snapshot.get_or_insert_default();
         for value in values {
             snapshot.apply(value);
@@ -125,6 +142,7 @@ impl Main {
         self.workflows.lost = None;
         self.workflows.doing.follow(snapshot);
         self.keep_pick();
+        self.offer_questions(!first);
         self.follow_definitions();
         // Steps do not move a run's time, so a run under way is read again on any change. The
         // steps held may still be those of the run shown before: then this one is not read yet.
@@ -228,6 +246,7 @@ impl Main {
             self.workflows.run_open = false;
         }
         self.workflows.picked = next;
+        self.hold_question();
     }
 
     pub fn set_workflows_scope(&mut self, scope: Scope) {
@@ -235,7 +254,9 @@ impl Main {
             return;
         }
         self.workflows.scope = scope;
+        self.workflows.doing.let_go();
         self.keep_pick();
+        self.offer_questions(false);
         self.read_run();
     }
 
@@ -244,6 +265,8 @@ impl Main {
         self.workflows.step = None;
         self.workflows.run_open = false;
         self.disarm();
+        self.hold_question();
+        self.offer_questions(false);
         self.read_run();
     }
 
@@ -254,7 +277,7 @@ impl Main {
         // "Needs you" passes over what was answered; "All runs" stops at every row.
         let all = self.workflows.scope == Scope::All;
         let next = list::step(&rows, from, forward, |key| {
-            all || !matches!(self.deciding(key), Deciding::Answered(_))
+            all || !matches!(self.deciding(key), Deciding::Answered(_) | Deciding::Closed)
         })
         .map(|row| (row.key.clone(), row.run_id.clone()));
         if let Some((key, run)) = next
@@ -279,6 +302,7 @@ impl Main {
     /// Shows the run of the picked question, or goes back to the question.
     pub fn show_workflow_run(&mut self, open: bool) {
         self.workflows.run_open = open;
+        self.offer_questions(false);
     }
 
     #[must_use]

@@ -5,7 +5,9 @@ use std::collections::{HashMap, HashSet};
 use talia_native_client::Call;
 use talia_native_client::workflows::tool;
 
+use super::{UNANSWERED, unanswered};
 use crate::app::Main;
+use crate::app::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
@@ -61,7 +63,12 @@ impl Main {
         self.call(call, |main, answer| {
             main.workflows.in_thread.stopping = None;
             if let Err(refusal) = answer {
-                main.notice = Some(format!("Could not stop workflow: {}", refusal.text));
+                let why = if unanswered(&refusal) {
+                    UNANSWERED.to_owned()
+                } else {
+                    refusal.text
+                };
+                main.notify(Notice::error("Could not stop workflow").text(why));
             }
         });
     }

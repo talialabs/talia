@@ -299,6 +299,7 @@ impl Main {
         self.threads.take_over(old.threads);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
+        self.workflows.take_over(old.workflows);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);

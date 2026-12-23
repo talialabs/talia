@@ -16,7 +16,7 @@ use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
 
 use crate::app::workflows::{Deciding, Scope};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, Parting, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::sign_in_view::{button, over_window, strong, words};
@@ -127,6 +127,68 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             |main| main.answer_leave_definition(true),
         )
     })
+}
+
+/// Before the app or its window goes with a definition file that is not saved.
+pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
+    let parting = app.parting()?;
+    let (title, about) = (
+        match parting {
+            Parting::Quit => "Quit without saving?",
+            Parting::Close => "Close without saving?",
+        },
+        "A workflow file has changes that are not saved. They are lost.",
+    );
+    let choice = |key: &str, label: &str, variant: ButtonVariant, yes: bool| {
+        Button::new(label.to_owned())
+            .variant(variant)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut App, tx: &mut Tx| app.answer_parting(yes, tx))
+            .build(&look.kit)
+            .key(key.to_owned())
+    };
+    let card = col()
+        .key("leave-app")
+        .role("dialog")
+        .label(title)
+        .w(400.0_f32.min(window.0 - 32.0))
+        .padding(20.0)
+        .gap(14.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, App::keep_on)
+        .child(strong(look, title.to_owned()))
+        .child(words(look, about))
+        .child(
+            row()
+                .gap(8.0)
+                .justify_end()
+                .child(choice(
+                    "parting-no",
+                    "Cancel",
+                    ButtonVariant::Neutral,
+                    false,
+                ))
+                .child(choice(
+                    "parting-yes",
+                    "Confirm",
+                    ButtonVariant::Danger,
+                    true,
+                )),
+        );
+    Some(
+        col()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
 }
 
 /// A question with "Cancel" and "Confirm" (`ConfirmDialogHost`). The words are the dialog's name,
@@ -342,8 +404,9 @@ fn list_column(
     } else {
         let lines = rows.iter().map(|row| {
             let node = nodes.iter().find_map(|node| node.find(&row.run_id));
-            let answered = match main.deciding(&row.key) {
-                Deciding::Answered(choice) => Some(choice),
+            let done = match main.deciding(&row.key) {
+                Deciding::Answered(choice) => Some(format!("Answered {choice}")),
+                Deciding::Closed => Some("Closed elsewhere".to_owned()),
                 _ => None,
             };
             line(
@@ -352,7 +415,7 @@ fn list_column(
                 node,
                 snapshot,
                 picked == Some(&*row.key),
-                answered,
+                done,
                 app.now,
             )
         });
@@ -373,7 +436,12 @@ fn list_column(
     let count = rows.len();
     let answered = rows
         .iter()
-        .filter(|row| matches!(main.deciding(&row.key), Deciding::Answered(_)))
+        .filter(|row| {
+            matches!(
+                main.deciding(&row.key),
+                Deciding::Answered(_) | Deciding::Closed
+            )
+        })
         .count();
     let tally = if all {
         let runs = if count == 1 { "run" } else { "runs" };
@@ -497,17 +565,14 @@ fn line(
     node: Option<&Node>,
     snapshot: &Snapshot,
     picked: bool,
-    answered: Option<&str>,
+    done: Option<String>,
     now: Millis,
 ) -> El {
     let title = row_.title();
     let (words, color, since, stalled) = match (&row_.ask, node) {
-        (Some(ask), _) if answered.is_some() => (
-            format!("Answered {}", answered.unwrap_or_default()),
-            look.muted,
-            ask.asked,
-            false,
-        ),
+        (Some(ask), _) if done.is_some() => {
+            (done.unwrap_or_default(), look.muted, ask.asked, false)
+        }
         (Some(ask), _) => (
             kind_label(snapshot, ask.kind.as_deref()),
             look.waiting,

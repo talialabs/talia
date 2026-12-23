@@ -1,18 +1,20 @@
 //! The workflows page: the list, a run and its steps, a question, and following what goes on.
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
+use rune::{CloseResponse, Env, Key, KeyEvent, Mods, QuitResponse, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::pages::Page;
+use talia_native::app::{App, close_requested, quit_requested};
 use talia_native::workflows_scenes::{files, list, release, ship};
-use talia_native::{SIZE, host_with};
-use talia_native_client::{Action, Event, News, Refusal, Store, settings};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store, settings};
 use talia_native_testing::{Home, Server, call};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, scene_timed, settle};
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
@@ -23,6 +25,14 @@ fn said(runtime: &Runtime<App>) -> String {
     let words = (runtime.elements().into_iter())
         .filter_map(|element| element.text.or(element.accessible_name));
     words.collect::<Vec<_>>().join("\n")
+}
+
+/// Answers the latest read of the definition files.
+fn answer_read(runtime: &mut Runtime<App>, files: Value) {
+    let (number, _) = calls(runtime, "workflows.getDefinition")
+        .pop()
+        .expect("read");
+    answered(runtime, number, files);
 }
 
 fn follows(runtime: &Runtime<App>) -> Vec<u64> {
@@ -333,6 +343,8 @@ fn a_definition_is_edited_saved_and_refused() {
         json!({"changed": false,
             "problems": [{"message": "not a workflow", "file": "ship.ts", "line": 3}]}),
     );
+    // What is on disk is read again, and Save waits for it.
+    answer_read(&mut runtime, files());
     let words = said(&runtime);
     assert!(
         words.contains("Not saved. Nothing changed on the server."),
@@ -579,10 +591,9 @@ fn a_threads_own_workflow_unfolds_stops_and_opens_its_agents() {
         json!({"threadId": thread, "subagentId": "node:review"})
     );
     refused(&mut runtime, number, "it is not running");
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("Could not stop workflow: it is not running")
-    );
+    let words = said(&runtime);
+    assert!(words.contains("Could not stop workflow"), "{words}");
+    assert!(words.contains("it is not running"), "{words}");
 
     click(&mut runtime, "thread-workflow-agent-node:review-0");
     assert_eq!(main_of(&runtime).thread_id(), Some("thread-sources"));
@@ -656,7 +667,7 @@ fn the_keys_move_through_the_questions_and_answer_only_on_return() {
     let mut runtime = scene("workflows");
     click(&mut runtime, "workflows-needs-you");
     let mut other = list()["questions"][0].clone();
-    other["runId"] = "r-nightly".into();
+    other["runId"] = "r-ship".into();
     told(
         &mut runtime,
         json!({"_tag": "changed", "runs": [], "removed": [],
@@ -688,4 +699,289 @@ fn the_keys_move_through_the_questions_and_answer_only_on_return() {
     typed(&mut runtime, "1");
     press(&mut runtime, Key::Enter);
     assert!(said(&runtime).contains("Sending"), "{}", said(&runtime));
+}
+
+/// The calls that got no answer because the connection went.
+fn unanswered(runtime: &mut Runtime<App>, number: u64) {
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "the connection was lost".to_owned(),
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Err(refusal),
+    });
+    settle(runtime);
+}
+
+/// `ship.ts` in the editor with the files read, and its text as it is on disk.
+fn editing() -> (Runtime<App>, String) {
+    let mut runtime = scene("workflows");
+    click(&mut runtime, "workflows-definitions");
+    answer_read(&mut runtime, files());
+    click(&mut runtime, "definition-ship.ts");
+    let source = files()["files"][0]["source"].as_str().map(str::to_owned);
+    (runtime, source.expect("a source"))
+}
+
+fn draft(runtime: &Runtime<App>) -> String {
+    let editor = main_of(runtime).definition_editor();
+    editor.expect("an editor").text.clone()
+}
+
+fn write_more(runtime: &mut Runtime<App>, text: &str) {
+    runtime.click("definition-editor");
+    type_in(runtime, text);
+}
+
+/// Saves, and gives the call's number and the text it writes.
+fn save(runtime: &mut Runtime<App>) -> (u64, String) {
+    click(runtime, "definition-save");
+    let (number, payload) = calls(runtime, "workflows.saveDefinition")
+        .pop()
+        .expect("saved");
+    let source = payload["source"].as_str().expect("a source").to_owned();
+    (number, source)
+}
+
+/// The files with another text in `ship.ts`.
+fn on_disk(source: &str) -> Value {
+    let mut files = files();
+    files["files"][0]["source"] = source.into();
+    files
+}
+
+fn changed() -> Value {
+    json!({"changed": true, "problems": []})
+}
+
+#[test]
+fn the_app_does_not_go_while_a_draft_is_unsaved_without_being_asked() {
+    let (mut runtime, _) = editing();
+    let quit = |runtime: &mut Runtime<App>| {
+        let mut said = None;
+        runtime.update(|app, tx| said = Some(quit_requested(app, tx)));
+        settle(runtime);
+        said.expect("asked")
+    };
+    let close = |runtime: &mut Runtime<App>| {
+        let mut said = None;
+        runtime.update(|app, tx| said = Some(close_requested(app, tx)));
+        settle(runtime);
+        said.expect("asked")
+    };
+    assert_eq!(quit(&mut runtime), QuitResponse::Quit);
+    assert_eq!(close(&mut runtime), CloseResponse::Close);
+    write_more(&mut runtime, "x");
+    assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+    assert!(said(&runtime).contains("Quit without saving?"));
+    click(&mut runtime, "parting-no");
+    assert!(runtime.find("parting-yes").is_none());
+    assert_eq!(close(&mut runtime), CloseResponse::Defer);
+    assert!(said(&runtime).contains("Close without saving?"));
+    assert!(draft(&runtime).contains('x'));
+}
+
+#[test]
+fn a_late_save_or_delete_is_not_taken_for_a_later_opening_of_the_file() {
+    let (mut runtime, source) = editing();
+    write_more(&mut runtime, "// ");
+    let (number, sent) = save(&mut runtime);
+    click(&mut runtime, "definitions-crumb");
+    click(&mut runtime, "definition-leave-yes");
+    click(&mut runtime, "definition-ship.ts");
+    // One save of a file at a time.
+    write_more(&mut runtime, "y");
+    click(&mut runtime, "definition-save");
+    assert_eq!(calls(&runtime, "workflows.saveDefinition").len(), 1);
+    answered(&mut runtime, number, changed());
+    answer_read(&mut runtime, on_disk(&sent));
+    let words = said(&runtime);
+    assert!(words.contains("The file changed on disk"), "{words}");
+
+    // And a delete asked before closes nothing that was written since.
+    let (mut runtime, _) = editing();
+    click(&mut runtime, "definition-delete");
+    click(&mut runtime, "definition-delete-yes");
+    let (number, _) = calls(&runtime, "workflows.deleteDefinition")
+        .pop()
+        .expect("asked");
+    click(&mut runtime, "definitions-crumb");
+    click(&mut runtime, "definition-ship.ts");
+    write_more(&mut runtime, "kept");
+    answered(&mut runtime, number, changed());
+    assert!(draft(&runtime).contains("kept"), "{source}");
+}
+
+#[test]
+fn a_save_waits_for_the_files_to_be_read() {
+    let (mut runtime, _) = editing();
+    write_more(&mut runtime, "// ");
+    click(&mut runtime, "page-back");
+    click(&mut runtime, "open-workflows");
+    click(&mut runtime, "definition-save");
+    assert!(calls(&runtime, "workflows.saveDefinition").is_empty());
+    answer_read(&mut runtime, on_disk("// elsewhere\n"));
+    assert!(said(&runtime).contains("The file changed on disk"));
+    save(&mut runtime);
+}
+
+#[test]
+fn a_change_read_while_a_save_was_out_is_still_said_after_it() {
+    let (mut runtime, _) = editing();
+    write_more(&mut runtime, "// ");
+    let (number, sent) = save(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_definitions(&on_disk("// elsewhere\n"));
+    settle(&mut runtime);
+    answered(&mut runtime, number, changed());
+    answer_read(&mut runtime, on_disk(&sent));
+    let words = said(&runtime);
+    assert!(words.contains("The file changed on disk"), "{words}");
+}
+
+#[test]
+fn a_change_with_no_answer_is_not_said_to_have_failed() {
+    let (mut runtime, _) = editing();
+    write_more(&mut runtime, "// ");
+    let (number, sent) = save(&mut runtime);
+    unanswered(&mut runtime, number);
+    let words = said(&runtime);
+    assert!(
+        words.contains("No answer came; it may have been done"),
+        "{words}"
+    );
+    assert!(!words.contains("Could not save"), "{words}");
+    // It did land: nothing is left to warn of.
+    answer_read(&mut runtime, on_disk(&sent));
+    let words = said(&runtime);
+    assert!(!words.contains("No answer came"), "{words}");
+    assert!(!words.contains("changed on disk"), "{words}");
+    assert!(!words.contains("Unsaved changes"), "{words}");
+
+    let mut runtime = scene("workflows-question");
+    click(&mut runtime, "workflow-choice-Ship");
+    let (number, _) = calls(&runtime, "workflows.answer").pop().expect("sent");
+    unanswered(&mut runtime, number);
+    let words = said(&runtime);
+    assert!(
+        words.contains("No answer came; it may have been done"),
+        "{words}"
+    );
+    assert!(!words.contains("Nothing changed"), "{words}");
+}
+
+#[test]
+fn a_refusal_is_heard_after_the_file_was_left() {
+    let (mut runtime, _) = editing();
+    write_more(&mut runtime, "// ");
+    let (number, _) = save(&mut runtime);
+    click(&mut runtime, "definitions-crumb");
+    click(&mut runtime, "definition-leave-yes");
+    refused(&mut runtime, number, "the disk is full");
+    let words = said(&runtime);
+    assert!(words.contains("ship.ts could not be saved"), "{words}");
+    assert!(words.contains("the disk is full"), "{words}");
+}
+
+/// The clock of the test below.
+static LATER: AtomicI64 = AtomicI64::new(0);
+
+/// Two questions under "Needs you", the older one picked.
+fn two_questions(runtime: &mut Runtime<App>) {
+    click(runtime, "workflows-needs-you");
+    let mut other = list()["questions"][0].clone();
+    other["runId"] = "r-ship".into();
+    told(
+        runtime,
+        json!({"_tag": "changed", "runs": [], "removed": [],
+        "questions": [other], "closed": []}),
+    );
+}
+
+#[test]
+fn a_question_that_came_into_place_by_itself_is_not_answered_at_once() {
+    let mut runtime = scene_timed("workflows", || scenes::NOW + LATER.load(SeqCst));
+    two_questions(&mut runtime);
+    click(&mut runtime, "workflow-choice-Ship");
+    let (number, _) = calls(&runtime, "workflows.answer").pop().expect("sent");
+    answered(&mut runtime, number, json!({}));
+    // The second press of a double click.
+    click(&mut runtime, "workflow-choice-Ship");
+    assert_eq!(calls(&runtime, "workflows.answer").len(), 1);
+    LATER.store(500, SeqCst);
+    click(&mut runtime, "workflow-choice-Ship");
+    let (_, payload) = calls(&runtime, "workflows.answer").pop().expect("sent");
+    assert_eq!(payload["runId"], "r-ship");
+}
+
+#[test]
+fn a_question_closed_elsewhere_keeps_its_place_and_takes_no_answer() {
+    let mut runtime = scene("workflows");
+    two_questions(&mut runtime);
+    told(
+        &mut runtime,
+        json!({"_tag": "changed", "runs": [], "removed": [], "questions": [],
+        "closed": [{"runId": "r-release", "name": "ship"}]}),
+    );
+    let words = said(&runtime);
+    assert!(words.contains("closed somewhere else"), "{words}");
+    assert!(words.contains("Closed elsewhere"), "{words}");
+    assert!(words.contains("1 waiting"), "{words}");
+    assert!(runtime.find("workflow-choice-Ship").is_none());
+    typed(&mut runtime, "1");
+    press(&mut runtime, Key::Enter);
+    assert!(calls(&runtime, "workflows.answer").is_empty());
+    typed(&mut runtime, "j");
+    assert!(runtime.find("workflow-choice-Ship").is_some());
+    assert!(!said(&runtime).contains("Closed elsewhere"));
+}
+
+#[test]
+fn pairing_again_keeps_a_definition_being_written() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, first, second) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let on = settings::patch("workflowsEnabled", true.into());
+        call(&session, settings::UPDATE, &on).await;
+        let first = server.new_pairing_url(&session).await;
+        let second = server.new_pairing_url(&session).await;
+        (server, first, second)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &first);
+    let shows = |key: &'static str| move |runtime: &Runtime<App>| runtime.find(key).is_some();
+    until(&mut runtime, "the button", shows("open-workflows"));
+    runtime.click("open-workflows");
+    until(&mut runtime, "the page", shows("workflows-definitions"));
+    runtime.click("workflows-definitions");
+    until(&mut runtime, "the files", shows("definition-new"));
+    runtime.click("definition-new");
+    until(&mut runtime, "the name's field", shows("definition-name"));
+    runtime.click("definition-name");
+    enter(&mut runtime, "tides");
+    until(&mut runtime, "the editor", shows("definition-editor"));
+    runtime.click("definition-editor");
+    type_in(&mut runtime, "// half written");
+    let written = draft(&runtime);
+    assert!(written.contains("half written"), "{written}");
+
+    runtime.click("environments");
+    until(&mut runtime, "the menu", shows("add-environment"));
+    runtime.click("add-environment");
+    until(&mut runtime, "the form", shows("link"));
+    runtime.click("link");
+    enter(&mut runtime, &second);
+    until(&mut runtime, "the server again", shows("open-workflows"));
+    runtime.click("open-workflows");
+    until(&mut runtime, "the draft", shows("definition-editor"));
+    assert_eq!(draft(&runtime), written);
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

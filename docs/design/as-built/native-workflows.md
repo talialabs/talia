@@ -10,7 +10,10 @@ switched on.
 - Resume a paused run, stop one after a question, answer what a run asks, with the reason a choice
   needs.
 - The definition files: list, a code editor, new, save, delete. Ctrl/⌘ S saves. A draft stays when
-  the page is left.
+  the page is left and when the server is paired again; the app and its window ask before they go
+  with one unsaved. A change that got no answer is said to be unknown, not to have failed.
+- The page's keys (J, K, 1 to 9, Return, R, O, /, Escape). No choice is taken within 400 ms of a
+  question coming into place by itself; one closed somewhere else keeps its place and says so.
 - In a thread whose agent runs a workflow of its own (Claude's `Workflow` tool), the details card
   has its phases and agents, their threads open from there, and it can be stopped
   (`client/src/workflows/tool.rs`, `workflows_view/in_thread.rs`).
@@ -21,10 +24,8 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 
 ## What is missing
 
-- The keys of the web page (J and K, a number to pick a choice).
 - The linked item beside a run, and filters by workflow, kind and order.
 - The narrow window, where the web shows the list or the run, not both.
-- A question closed somewhere else does not stay with a word about it; the list moves on.
 - Runs of linked environments, and opening their threads.
 - Markers at the lines of a definition's problems; they are listed with their line numbers.
 - The opening block that stands in place of the script in a workflow's own thread.
