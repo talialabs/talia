@@ -60,64 +60,52 @@ fn resumed() -> Result<Subagent> {
     }))?)
 }
 
-/// A provider's subagent that works again makes its settled thread active,
-/// unless it was settled after the work started.
+/// A resumed subagent's thread is unsettled by what stores the adapter's event
+/// (`talia-run`, as upstream's ingestor), under that run. A second writer here
+/// would win now and then, and its event would name no run.
 #[tokio::test]
-async fn a_resumed_native_subagent_unsettles_its_thread() -> Result<()> {
+async fn a_resumed_native_subagent_is_not_unsettled_here() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
-    for (settled_at, unsettled) in [
-        ("2026-01-01T00:00:00.000Z", true),
-        ("2026-01-03T00:00:00.000Z", false),
-    ] {
-        let mut reads = WithEffects::default();
-        let thread = child(settled_at)?;
-        reads
-            .reads
-            .threads
-            .insert(thread.id.clone(), ThreadRecords::of(thread));
-        let sink = FakeSink::default();
-        let service = Settlement::new(Services {
-            store: Need::ready(Arc::new(store.clone())),
-            env: Need::ready(Arc::new(Env {
-                clock: Arc::new(ManualClock::at(0)),
-                uuids: Arc::new(CountingUuids::default()),
-            })),
-            reads: Need::ready(Arc::new(reads)),
-            sink: Need::ready(Arc::new(sink.clone())),
-            dispatcher: Need::ready(Arc::new(Recorded::default())),
-            settings: Need::ready(Arc::new(Settings::new(&json!({}))?)),
-            projects: Want::absent(),
-            terminals: Want::absent(),
-            shells: Want::absent(),
-            pull_requests: Want::absent(),
-            scripts: Want::absent(),
-            imported: Want::absent(),
-        });
-        let draft = EventDraft::new(
-            "thread:example".to_owned().try_into()?,
-            Timestamp::UNIX_EPOCH,
-            EventBody::SubagentUpdated(Box::new(resumed()?)),
-        );
-        let stored = StoredEvent {
-            sequence: 1,
-            command_id: None,
-            event: draft.with_id("event:1".to_owned().try_into()?),
-        };
-        ensure!(service.wants(&stored));
-        service
-            .handle(&stored)
-            .await
-            .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let events = sink.events();
-        ensure!(events.len() == usize::from(unsettled), "{settled_at}");
-        for event in events {
-            let EventBody::ThreadUnsettled(thread) = &event.event.body else {
-                anyhow::bail!("another event");
-            };
-            ensure!(thread.settled_override.is_none() && thread.settled_at.is_none());
-            ensure!(thread.unsettled_at == Some(Some(Timestamp::UNIX_EPOCH)));
-        }
-    }
+    let mut reads = WithEffects::default();
+    let thread = child("2026-01-01T00:00:00.000Z")?;
+    reads
+        .reads
+        .threads
+        .insert(thread.id.clone(), ThreadRecords::of(thread));
+    let sink = FakeSink::default();
+    let service = Settlement::new(Services {
+        store: Need::ready(Arc::new(store.clone())),
+        env: Need::ready(Arc::new(Env {
+            clock: Arc::new(ManualClock::at(0)),
+            uuids: Arc::new(CountingUuids::default()),
+        })),
+        reads: Need::ready(Arc::new(reads)),
+        sink: Need::ready(Arc::new(sink.clone())),
+        dispatcher: Need::ready(Arc::new(Recorded::default())),
+        settings: Need::ready(Arc::new(Settings::new(&json!({}))?)),
+        projects: Want::absent(),
+        terminals: Want::absent(),
+        shells: Want::absent(),
+        pull_requests: Want::absent(),
+        scripts: Want::absent(),
+        imported: Want::absent(),
+    });
+    let draft = EventDraft::new(
+        "thread:example".to_owned().try_into()?,
+        Timestamp::UNIX_EPOCH,
+        EventBody::SubagentUpdated(Box::new(resumed()?)),
+    );
+    let stored = StoredEvent {
+        sequence: 1,
+        command_id: None,
+        event: draft.with_id("event:1".to_owned().try_into()?),
+    };
+    ensure!(service.wants(&stored));
+    service
+        .handle(&stored)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    ensure!(sink.events().is_empty());
     Ok(())
 }

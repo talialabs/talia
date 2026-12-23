@@ -133,8 +133,6 @@ shown.
     is shown, no subagent is made of it (`child_frame`).
   - Kiro's subagents go idle at the end of a turn, where upstream leaves them
     running.
-  - Talia's ingestion does not unsettle a settled subagent thread whose work is
-    resumed.
 - No watch for an agent that has gone silent (upstream has one for Antigravity).
 - Prompt suggestions are not asked for (of an agent of
   version 2 upstream asks when the setting is on). A question that
