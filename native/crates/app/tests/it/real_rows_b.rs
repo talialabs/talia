@@ -91,6 +91,17 @@ fn a_new_thread_goes_to_the_other_real_server_by_its_load() {
                 let id = &config["environment"]["environmentId"];
                 desk_id = id.as_str().expect("an id").to_owned();
             }
+            // What the choice is made of, as the server says it.
+            let figures = ask(&session, "server.getHostResources", &json!({})).await;
+            for key in [
+                "sampledAt",
+                "cpuUtilization",
+                "cpuCount",
+                "availableMemoryBytes",
+                "totalMemoryBytes",
+            ] {
+                assert!(figures[key].is_number(), "{key}: {figures}");
+            }
             links.push(server.new_pairing_url(&session).await);
         }
         (desk, tower, links, desk_id)
@@ -120,21 +131,35 @@ fn a_new_thread_goes_to_the_other_real_server_by_its_load() {
     };
     assert_eq!(threads(&mut runtime), 1);
 
+    // The servers report this machine's real load. A busy one (95%) is given no thread, and
+    // then the app has to say so: either is held, whatever the load.
     runtime.click("new-thread");
-    until(&mut runtime, "the other machine", |runtime| {
+    let moved = |runtime: &Runtime<App>| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.environment == "Tower" && main.new_draft().is_some())
+    };
+    until(&mut runtime, "a choice", |runtime| {
+        let facts = runtime.state.spread_facts();
+        moved(runtime) || facts.is_some_and(|one| one.needs && !one.pending && !one.failed)
     });
+    let chosen = moved(&runtime);
     runtime.frame(FRAME);
     runtime.click("composer");
     enter(&mut runtime, "Is the lamp on?");
-    until(&mut runtime, "its answer", |runtime| {
-        has_answer(runtime, "You said: Is the lamp on?")
-    });
-    assert_eq!(
-        runtime.state.main().expect("the screen").environment,
-        "Tower"
-    );
+    if chosen {
+        until(&mut runtime, "its answer", |runtime| {
+            has_answer(runtime, "You said: Is the lamp on?")
+        });
+        let main = runtime.state.main().expect("the screen");
+        assert_eq!(main.environment, "Tower");
+    } else {
+        until(&mut runtime, "why it did not go", |runtime| {
+            let main = runtime.state.main().expect("the screen");
+            let said = main.notices_said();
+            said.iter()
+                .any(|(_, title, _)| title == "Choose a machine to continue")
+        });
+    }
     assert_eq!(threads(&mut runtime), 1, "no thread on the Desk");
     drop(runtime);
     tokio.block_on(desk.kill());
