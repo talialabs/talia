@@ -25,7 +25,8 @@ fn json<T: Serialize>(value: &T) -> String {
     text
 }
 
-/// What a device, an agent, a workflow or the maker of an entry wrote, safe for a terminal: a control
+/// What a device, another environment, an agent, a workflow or the maker of an
+/// entry wrote, safe for a terminal: a control
 /// character could clear it, or draw entries that are not there. (Upstream
 /// prints them as they are; `--json` escapes them.)
 pub(crate) fn plain(text: &str) -> String {

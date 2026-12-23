@@ -293,7 +293,9 @@ in what both work with:
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
-  data folder, and `--fix` does it while talia is stopped.
+  data folder, and `--fix` does it while talia is stopped. `talia environment link <address>
+  --pairing-code <code>` (the code from `talia pair` there), `list` and `unlink <id>` manage the
+  machines agents here may work in; `--from <file>` links several.
 
 ## What agents get
 
