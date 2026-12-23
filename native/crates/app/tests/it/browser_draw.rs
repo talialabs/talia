@@ -9,7 +9,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server as Talia};
 
-use crate::browser_pick::{drag, press, say, start};
+use crate::browser_pick::{drag, press, say, shows, start};
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, settle};
 
@@ -101,12 +101,7 @@ fn the_comment_stays_where_the_marking_is_lost() {
 
     agent_takes(&mut runtime);
     assert!(!main(&runtime).picking_element());
-    let said = main(&runtime).notice.as_ref().map(|one| format!("{one:?}"));
-    assert!(
-        said.as_ref()
-            .is_some_and(|said| said.contains("your comment is kept")),
-        "{said:?}"
-    );
+    assert!(shows(&runtime, "your comment is kept"));
     assert_eq!(comment(&runtime).as_deref(), Some("Higher"));
 }
 

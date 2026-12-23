@@ -62,7 +62,7 @@ fn picking(runtime: &Runtime<App>) -> bool {
         .is_some_and(talia_native::app::Main::picking_element)
 }
 
-fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().into_iter().any(|element| {
         [element.text.as_deref(), element.label.as_deref()]
             .into_iter()
