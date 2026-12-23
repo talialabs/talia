@@ -131,7 +131,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => updates_view::page(look, app, main, &mut layer),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
-        Page::Links => crate::handoff_view::page(look, main, app.now),
+        Page::Links => crate::links_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())

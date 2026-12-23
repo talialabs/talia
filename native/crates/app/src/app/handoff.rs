@@ -9,11 +9,13 @@ use talia_native_client::handoff::{self, Handoff, Link, Target};
 use talia_native_client::shell::ThreadRow;
 
 use super::settings::Page;
-use super::{App, Main};
+use super::{App, Main, links};
 
 #[derive(Default)]
 pub struct State {
     pub dialog: Option<Dialog>,
+    /// Linking one and forgetting one.
+    pub link: links::State,
     /// The linked machines as last listed, or why they could not be.
     pub links: Option<Result<Vec<Link>, String>>,
     /// Which question or list an answer belongs to.
@@ -231,12 +233,12 @@ impl Main {
 
     /// Asks which machines are linked. Every time the page is shown: asking probes them.
     pub(super) fn links_opened(&mut self) {
+        self.links_left();
         if self.settings_page() != Some(Page::Links) {
             return;
         }
         self.handoff.listed += 1;
         let number = self.handoff.listed;
-        self.handoff.links = None;
         self.call(handoff::list(), move |main, answer| {
             if main.handoff.listed != number {
                 return;

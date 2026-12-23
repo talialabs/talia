@@ -1,0 +1,215 @@
+//! Linking this server with another machine and forgetting one, from the settings. The pairing
+//! code lives in the open dialog only: it leaves the field when it is sent.
+
+use std::collections::HashSet;
+
+use rune::TextEdit;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::links;
+use talia_native_client::{NOT_REACHED, Refusal};
+
+use super::Main;
+use super::notices::Notice;
+use super::settings::Page;
+
+/// An answer that comes sooner is the second press of a double click, which has not read the
+/// question.
+const DOUBLE_CLICK: f64 = 500.0;
+
+const NO_ANSWER: &str = "No answer came; it may have been done.";
+
+#[derive(Default)]
+pub struct State {
+    pub form: Option<Form>,
+    pub question: Option<Question>,
+    /// Machines being forgotten.
+    pub forgetting: HashSet<String>,
+    number: u64,
+}
+
+/// The dialog "Link another machine". No `Debug`: it holds the code.
+pub struct Form {
+    pub address: TextEdit,
+    pub code: TextEdit,
+    pub access: &'static str,
+    pub busy: bool,
+    /// The address the code was typed for.
+    typed_for: String,
+    number: u64,
+}
+
+impl Form {
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        !self.busy && !self.address.text.trim().is_empty() && !self.code.text.trim().is_empty()
+    }
+}
+
+/// "Forget …?"
+pub struct Question {
+    pub environment_id: String,
+    pub label: String,
+    /// When its card came up, by the window's clock.
+    shown: Option<f64>,
+}
+
+fn words(refusal: &Refusal) -> String {
+    if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+        NO_ANSWER.to_owned()
+    } else {
+        refusal_words(refusal)
+    }
+}
+
+impl Main {
+    pub fn ask_link(&mut self) {
+        self.handoff.link.number += 1;
+        self.handoff.link.form = Some(Form {
+            address: TextEdit::default(),
+            code: TextEdit::default(),
+            access: links::DEFAULT_ACCESS,
+            busy: false,
+            typed_for: String::new(),
+            number: self.handoff.link.number,
+        });
+    }
+
+    /// Not while the link is under way: its answer is waited for.
+    pub fn close_link(&mut self) {
+        if self
+            .handoff
+            .link
+            .form
+            .as_ref()
+            .is_some_and(|form| !form.busy)
+        {
+            self.handoff.link.form = None;
+        }
+    }
+
+    /// A code is for one machine: another address takes it away.
+    pub fn link_address_changed(&mut self) {
+        if let Some(form) = &mut self.handoff.link.form
+            && form.typed_for != form.address.text.trim()
+        {
+            form.typed_for = form.address.text.trim().to_owned();
+            if !form.code.text.is_empty() {
+                form.code = TextEdit::default();
+            }
+        }
+    }
+
+    pub fn pick_link_access(&mut self, access: &'static str) {
+        if let Some(form) = &mut self.handoff.link.form {
+            form.access = access;
+        }
+    }
+
+    pub fn send_link(&mut self) {
+        let Some(form) = &mut self.handoff.link.form else {
+            return;
+        };
+        if !form.ready() {
+            return;
+        }
+        let call = links::link(&form.address.text, &form.code.text, form.access);
+        form.code = TextEdit::default();
+        form.busy = true;
+        let number = form.number;
+        self.call(call, move |main, answer| {
+            let open = { main.handoff.link.form.as_mut() }.filter(|form| form.number == number);
+            match answer {
+                Ok(link) => {
+                    if open.is_some() {
+                        main.handoff.link.form = None;
+                    }
+                    let label = link["label"].as_str().unwrap_or("the machine");
+                    main.notify(Notice::success(format!("Linked {label}")));
+                }
+                Err(refusal) => {
+                    if let Some(form) = open {
+                        form.busy = false;
+                    }
+                    main.notify(
+                        Notice::error("Could not link the environment").text(words(&refusal)),
+                    );
+                }
+            }
+            main.links_opened();
+        });
+    }
+
+    pub fn ask_forget(&mut self, environment_id: &str) {
+        let Some(Ok(listed)) = &self.handoff.links else {
+            return;
+        };
+        let Some(link) = listed
+            .iter()
+            .find(|one| one.environment_id == environment_id)
+        else {
+            return;
+        };
+        self.handoff.link.question = Some(Question {
+            environment_id: link.environment_id.clone(),
+            label: link.label.clone(),
+            shown: None,
+        });
+    }
+
+    pub fn keep_link(&mut self) {
+        self.handoff.link.question = None;
+    }
+
+    pub fn forget_shown(&mut self, clock: f64) {
+        if let Some(question) = &mut self.handoff.link.question {
+            question.shown = Some(clock);
+        }
+    }
+
+    /// The yes of the question about `environment_id`, once a double click would be over.
+    pub fn forget(&mut self, environment_id: &str, clock: f64, double_click: f64) {
+        let read = self.handoff.link.question.as_ref().is_some_and(|question| {
+            question.environment_id == environment_id && { question.shown }
+                .is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
+        });
+        if !read {
+            return;
+        }
+        let Some(Question {
+            environment_id,
+            label,
+            ..
+        }) = self.handoff.link.question.take()
+        else {
+            return;
+        };
+        self.handoff.link.forgetting.insert(environment_id.clone());
+        let call = links::unlink(&environment_id);
+        self.call(call, move |main, answer| {
+            main.handoff.link.forgetting.remove(&environment_id);
+            match answer {
+                Ok(answer) if links::left_there(&answer) => {
+                    main.notify(
+                        Notice::warning(format!("{label} did not answer")).text(format!(
+                            "Revoke the connection in {label}'s Sharing & access to end the \
+                             session there too."
+                        )),
+                    );
+                }
+                Ok(_) => {}
+                Err(refusal) => {
+                    main.notify(Notice::error("Could not forget the link").text(words(&refusal)));
+                }
+            }
+            main.links_opened();
+        });
+    }
+
+    /// The settings page was left: what was typed there goes.
+    pub(super) fn links_left(&mut self) {
+        if self.settings_page() != Some(Page::Links) {
+            self.handoff.link.form = None;
+            self.handoff.link.question = None;
+        }
+    }
+}

@@ -28,13 +28,33 @@ impl Refusal {
 }
 
 /// One request with one answer.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Call {
     pub method: &'static str,
     pub payload: Value,
     /// Sent again when the connection broke before the answer.
     pub(super) again: bool,
     pub(super) timeout: Duration,
+}
+
+/// Fields of a payload that let their holder in, and so are never written out.
+const SECRET: [&str; 1] = ["pairingCode"];
+
+impl std::fmt::Debug for Call {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut payload = self.payload.clone();
+        for field in SECRET {
+            if let Some(value) = payload.get_mut(field) {
+                *value = json!("<hidden>");
+            }
+        }
+        out.debug_struct("Call")
+            .field("method", &self.method)
+            .field("payload", &payload)
+            .field("again", &self.again)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 impl Call {

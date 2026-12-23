@@ -33,6 +33,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod links;
 pub mod machines;
 mod message;
 pub mod notices;

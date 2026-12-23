@@ -47,6 +47,7 @@ pub mod issues;
 mod js;
 pub mod keyboard;
 pub mod limits;
+pub mod links;
 pub mod machines;
 pub mod model_names;
 pub mod notices;

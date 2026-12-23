@@ -1,15 +1,15 @@
-//! Moving a thread to a linked machine (`ThreadHandoffDialog`, `ThreadHandoffBanner`) and the
-//! settings page of the linked machines (`LinkedEnvironmentsSettings`).
+//! Moving a thread to a linked machine (`ThreadHandoffDialog`, `ThreadHandoffBanner`).
 
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, MenuItem};
-use talia_native_client::handoff::{Handoff, Health, Link, Target};
+use talia_native_client::handoff::{Handoff, Target};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::handoff::Dialog;
+use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::composer;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 
 type Press = Box<dyn Fn(&mut Main)>;
 type Pressed = Box<dyn Fn(&mut App, &mut Tx)>;
@@ -30,7 +30,7 @@ pub fn menu_item(main: &Main, row: &ThreadRow) -> Option<MenuItem> {
     Some(item)
 }
 
-fn said(words: impl Into<String>, color: Color) -> El {
+pub(crate) fn said(words: impl Into<String>, color: Color) -> El {
     text(words.into()).font(TINY.lh(16.0)).color(color).wrap()
 }
 
@@ -155,7 +155,9 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
 
 /// The question of where the thread goes on.
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
-    let dialog = main.handoff.dialog.as_ref()?;
+    let Some(dialog) = main.handoff.dialog.as_ref() else {
+        return crate::links_view::dialog(app, main, dark);
+    };
     let look = app.look(dark);
     let targets = match &dialog.targets {
         None => col()
@@ -168,11 +170,23 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .role("alert")
             .label(why.clone())
             .child(said(why.clone(), look.failed)),
-        Some(Ok(targets)) if targets.is_empty() => col().key("handoff-none").child(said(
-            "This machine has no linked machines. Link one with “talia environment link” on \
-             the server, or in the web app.",
-            look.muted,
-        )),
+        Some(Ok(targets)) if targets.is_empty() => col()
+            .key("handoff-none")
+            .gap(8.0)
+            .items_start()
+            .child(said("This machine has no linked machines.", look.muted))
+            .child(
+                Button::new("Link a machine")
+                    .variant(ButtonVariant::Neutral)
+                    .on_press(|app: &mut App| {
+                        act(app, |main| {
+                            main.close_move_question();
+                            main.open_settings(Page::Links);
+                        });
+                    })
+                    .build(&look.kit)
+                    .key("handoff-link"),
+            ),
         Some(Ok(targets)) => col()
             .key("handoff-machines")
             .role("radiogroup")
@@ -358,62 +372,5 @@ fn words(app: &App, handoff: &Handoff) -> (String, Option<String>) {
             format!("Could not move to {machine}"),
             handoff.last_error.clone(),
         ),
-    }
-}
-
-fn link(look: &Look, link: &Link, health: &Health) -> El {
-    let dot = match health {
-        Health::Reachable(None) => look.done,
-        Health::Reachable(Some(_)) => look.waiting,
-        Health::Expired | Health::Failing(_) => look.failed,
-        Health::Unreachable(_) => look.faint,
-    };
-    let status = health.words();
-    let access = link.access_words();
-    let urls = link.urls.join(", ");
-    col()
-        .key(format!("linked:{}", link.environment_id))
-        .role("group")
-        .label(format!("{} ({access}): {status}", link.label))
-        .px(16.0)
-        .py(12.0)
-        .gap(3.0)
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(el().size(8.0, 8.0).radius(4.0).fill(dot))
-                .child(
-                    text(link.label.clone())
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .truncate(),
-                ),
-        )
-        .child(said(format!("{status} · {access}"), look.muted))
-        .child(text(urls).font(TINY).color(look.faint).truncate())
-}
-
-/// The settings page "Linked machines".
-pub fn page(look: &Look, main: &Main, now: i64) -> El {
-    let note = |words: &str| text(words.to_owned()).font(SMALL).color(look.muted).wrap();
-    match &main.handoff.links {
-        None => note("Loading linked machines…").role("status"),
-        Some(Err(why)) => text(why.clone())
-            .role("alert")
-            .font(SMALL)
-            .color(look.failed)
-            .wrap(),
-        Some(Ok(links)) if links.is_empty() => note(
-            "No linked machines. Link another machine with “talia environment link” on the \
-             server, or in the web app, so that threads can move there.",
-        ),
-        Some(Ok(links)) => {
-            let rows = links
-                .iter()
-                .map(|one| link(look, one, &one.health(now)))
-                .collect();
-            crate::settings_page::card(look, rows)
-        }
     }
 }

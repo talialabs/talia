@@ -220,6 +220,7 @@ impl Main {
         self.unmark_setting();
         self.settings.page = None;
         self.settings.choosing = None;
+        self.links_left();
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_archive();
