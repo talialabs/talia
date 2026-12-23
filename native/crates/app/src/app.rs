@@ -691,6 +691,7 @@ impl App {
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
             .chain(note)
+            .chain(main.access_changes_at(self.now))
             .min()
     }
 
@@ -835,6 +836,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
         main.note_ways_time(heard);
+        main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
         changed |= main.follow_suggestion();
@@ -917,6 +919,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
+        changed |= main.access_tick(now);
         if let Some(due) = main.browse_tick(now) {
             tx.wake_at_unix_key(browse::WAKE, due);
         }
@@ -1221,6 +1224,7 @@ impl Main {
             }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
+            Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.

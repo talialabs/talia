@@ -156,6 +156,30 @@ pub(crate) async fn own_file(
     Ok(ask(origin, trust, request, String::new()).await?.to_vec())
 }
 
+/// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
+pub(crate) async fn own_json(
+    session: &Session,
+    trust: &Trust,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<Bytes, HttpError> {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    let (request, body) = match body {
+        Some(body) => (
+            request
+                .method(Method::POST)
+                .header(header::CONTENT_TYPE, "application/json"),
+            body.to_string(),
+        ),
+        None => (request, String::new()),
+    };
+    // With the length even of nothing: a `POST` without one is waited for.
+    let request = request.header(header::CONTENT_LENGTH, body.len());
+    ask(&session.origin, trust, request, body).await
+}
+
 /// As long as a large attachment may take over a slow link.
 const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
 
