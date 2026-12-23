@@ -3528,3 +3528,16 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
   says it of its primary server; here each server's notice is on that server's screen.
 
 Tried with the scripted server only.
+
+## The list of pull requests: where each one stands, and stacks
+
+- `pulls_stack_view::standing` says the first that is so of the web app's words (`PullRequestRow.tsx`). The words on
+  checks open the checks, read anew with `pullRequests.detail`.
+- `client/src/pull_stack.rs` folds the layers of one stack in one group into a row, and is held against upstream's
+  `clusterPullRequestStacks` and `chainLinks` (`pull_list.mjs`). The row speaks for its worst layer. A stack unfolds
+  by itself once when one of its layers is chosen (`Main::follow_pull_rows`).
+- A layer that stands alone in its group has the mark "1/3", under which `pullRequests.stack` is listed; an answer
+  stays while it is asked again, and says so when it may be old.
+
+Not as in the web app: the size has no breakdown on hover, the number no menu of its own, and a stack kept on a
+thread's link is not shown before the host answers.

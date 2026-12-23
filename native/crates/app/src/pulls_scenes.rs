@@ -208,8 +208,8 @@ pub fn page(app: &mut App, dark: bool) {
 }
 
 /// The page with a stack folded into one row, or with its layers under it.
-pub fn stack(app: &mut App, unfolded: bool) {
-    scenes::tools(app, false);
+pub fn stack(app: &mut App, unfolded: bool, dark: bool) {
+    scenes::tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.open_page(Page::Pulls);
     answer_with(main, stacked);

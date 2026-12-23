@@ -807,7 +807,14 @@ pub(crate) struct Lines<'a> {
 pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
     let one = said.of;
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
-    let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
+    let whole = |words: String| text(words).font(TINY).color(look.muted).nowrap();
+    let small = |words: String| whole(words).truncate();
+    // In a narrow window the repository and the branch give way first.
+    let author = if author.chars().count() > 16 {
+        small(author.to_owned())
+    } else {
+        whole(author.to_owned())
+    };
     let labels = { said.labels.into_iter() }.take(3).map(|label| {
         row()
             .gap(4.0)
@@ -831,13 +838,13 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
     let second = row()
         .gap(8.0)
         .items_center()
-        .child(small(author.to_owned()))
+        .child(author)
         .child(small(one.repository.clone()))
         .child(small(format!("{} → {}", one.head_branch, one.base_branch)).min_w(0.0))
         .children(labels)
         .child(col().grow(1.0))
         .children(said.state)
-        .child(small(said.time));
+        .child(whole(said.time));
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -873,7 +880,7 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El
             number: text(format!("#{}", one.number))
                 .font(TINY)
                 .color(look.muted)
-                .truncate(),
+                .nowrap(),
             marks,
             labels: one.labels.iter().collect(),
             state: pulls_stack_view::standing(look, main, one, "", ""),
