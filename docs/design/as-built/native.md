@@ -2304,9 +2304,14 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   (`diagnostics_tick`, from the frame).
 - `client/tests/upstream/diagnostics.mjs` records the web app's figures, names, folded trees and
   background-activity patches; the Rust is compared with them.
+- The database notice (`upkeep_view/database.rs`, `app/upkeep/database.rs`,
+  `client/upkeep/database.rs`): a database from before it shrank on its own, with a gibibyte or more
+  that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
+  command is there to copy. Unlike the web app it names only the machine shown (the web lists all
+  connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
 - Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the database notice, the web's
-  feedback row (it goes to another team). "Start from remote" is also still on the Threads page,
+  reads only the machine's rules), the web's feedback row (it goes to another team). "Start from
+  remote" is also still on the Threads page,
   which has the project picker; take it from there when Worktrees has one.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
