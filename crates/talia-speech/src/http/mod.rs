@@ -30,10 +30,11 @@ use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::cloud::sign_in::SignIns;
 use crate::engine::install::{self, Archive, Engine, Installer};
-use crate::engine::node::Node;
+use crate::engine::node::{Found, Node};
 use crate::fetch::Fetcher;
 use crate::local::{self, LocalModels, Runtime};
 use crate::platform;
+use crate::reading::Readers;
 use crate::recognizer::Recognizer;
 use crate::slot::Slot;
 use crate::store::{Corrupt, Store};
@@ -67,6 +68,8 @@ pub(crate) struct Speech {
     /// A test's packages of the dictation engine.
     pub(crate) packages: Option<Vec<Archive>>,
     pub recognizer: Arc<Recognizer>,
+    /// The models that read aloud, at work.
+    pub readers: Arc<Readers>,
     /// When the model that finds silence may be asked for again.
     pub silence_retry: AtomicI64,
     pub node: Node,
@@ -255,6 +258,10 @@ impl Speech {
 
     /// The Node.js that runs a model here, or why there is none.
     pub(crate) async fn node_program(&self) -> Result<std::ffi::OsString, String> {
+        Ok(self.checked_node().await?.program)
+    }
+
+    async fn checked_node(&self) -> Result<Found, String> {
         let folder = &self.options.get().state_dir;
         self.node.check(self.env.get().clock.as_ref(), folder).await
     }
@@ -273,28 +280,23 @@ impl Speech {
 
     /// The library local models read aloud on, where there is one.
     pub(crate) fn runtime(&self) -> Option<Runtime> {
-        local::unsupported_platform().is_none().then_some(())?;
-        let library = install::library(platform::os(), platform::arch())?;
-        let archives = vec![library.archive];
+        let library = platform::reading_library()?;
         let engine = Engine::new(
             &self.options.get().state_dir,
-            reading_folder(&archives),
-            archives,
+            reading_folder(&library.archives),
+            library.archives,
             Arc::clone(&self.env.get().uuids),
         );
         Some(Runtime {
             engine,
             library: library.path,
+            backend: library.backend,
         })
     }
 
-    /// Why no local model reads aloud yet: nothing runs the library. A test
-    /// that says its engine is there gets to the routes behind this.
-    pub(crate) fn unwritten(&self) -> Option<&'static str> {
-        (!self.engine).then_some("Local speech models cannot read aloud here yet.")
-    }
-
-    /// Why no local model can read aloud here, if none can.
+    /// Why no local model can read aloud here, if none can: the machine, as
+    /// upstream says, the Node.js to run a model with, or its glibc, which
+    /// upstream checks too.
     pub(crate) async fn silent_reason(&self) -> Option<String> {
         if let Some(reason) = local::unsupported_platform() {
             return Some(reason);
@@ -302,8 +304,13 @@ impl Speech {
         if self.engine {
             return None;
         }
-        let unfit = self.node_program().await.err();
-        unfit.map(|reason| format!("Local speech models cannot run here: {reason}."))
+        match self.checked_node().await {
+            Ok(node) => {
+                let minimum = platform::reading_library()?.minimum_glibc;
+                platform::glibc_too_old(node.glibc.as_deref(), minimum)
+            }
+            Err(unfit) => Some(format!("Local speech models cannot run here: {unfit}.")),
+        }
     }
 
     fn trace_id(&self) -> String {
