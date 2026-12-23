@@ -4907,7 +4907,6 @@ dependencies = [
  "futures-util",
  "notify",
  "regex",
- "rustix",
  "serde",
  "serde_json",
  "sha2",

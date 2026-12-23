@@ -286,6 +286,7 @@ impl GitDriver {
                 None => None,
             },
             on_spawn: None,
+            ends_group: false,
         };
         let output = process::run(spec).await.map_err(|failure| match failure {
             RunError::Spawn(_) => error("Failed to spawn Git process.".into()),

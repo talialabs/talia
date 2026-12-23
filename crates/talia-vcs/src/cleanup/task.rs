@@ -257,7 +257,8 @@ impl Services {
             return Err(kept(OUTSIDE));
         }
         let is_deleted = request.threads.is_empty();
-        // A restore does not run the command that made the folder what it was.
+        // A restore runs that command again, but not for everyone, and only while
+        // it is approved as it is written. Then plain checkouts would come back.
         if !is_deleted && self.is_laid_out(&folder) {
             return Err(kept("project lays out its worktree folders by a command"));
         }

@@ -7,6 +7,7 @@ mod cleanup_tasks;
 mod fixture;
 mod guard;
 mod handoff;
+mod layouts;
 mod losses;
 mod neighbours;
 mod repositories;

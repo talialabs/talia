@@ -70,6 +70,9 @@ pub struct Spec<'a> {
     pub on_stdout: Option<ChunkSink<'a>>,
     pub on_stderr: Option<ChunkSink<'a>>,
     pub on_spawn: Option<&'a mut (dyn FnMut() + Send)>,
+    /// Also after a good end, what the child started and left running is ended
+    /// before `run` returns.
+    pub ends_group: bool,
 }
 
 #[derive(Debug, Default)]
@@ -363,12 +366,12 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
     };
 
     match (&finished, pid) {
-        (Ok(_), _) => guard.0 = None,
-        (Err(_), Some(pid)) => {
+        (Ok(_), _) if !spec.ends_group => guard.0 = None,
+        (_, Some(pid)) => {
             terminate(&mut child, pid).await;
             guard.0 = None;
         }
-        (Err(_), None) => {}
+        (_, None) => {}
     }
     finished
 }
