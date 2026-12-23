@@ -11,6 +11,7 @@ mod downloads;
 mod engine;
 mod keys;
 mod masking;
+mod motion;
 pub mod pdf;
 pub mod profiles;
 mod recording;
@@ -137,6 +138,10 @@ struct Adopted {
 
 /// How long a browser just started has to answer.
 const ANSWER_LIMIT: Duration = Duration::from_secs(10);
+
+/// Upstream's `BADGE_STUB` (`preview/ServerBrowserContexts.ts`).
+const BADGE_STUB: &str = r#"if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();"#;
+
 /// How many tabs one agent session, and the whole server, may have open
 /// before an agent's next one, or a pop-up, is refused.
 const AGENT_TAB_LIMIT: usize = 8;
@@ -359,6 +364,21 @@ impl ServerBrowser {
         match event.method.as_str() {
             "Target.targetCreated" if event.params["targetInfo"]["type"] == "page" => {
                 self.window_opened(&browser, &event.params["targetInfo"]);
+            }
+            "Target.attachedToTarget" if event.params["targetInfo"]["type"] == "service_worker" => {
+                let session = event.params["sessionId"].as_str().unwrap_or_default();
+                // The headless shell serves no badges to service workers and
+                // kills one that asks for one (upstream's `stubWorkerBadges`).
+                drop(browser.connection.send(
+                    session,
+                    "Runtime.evaluate",
+                    json!({ "expression": BADGE_STUB }),
+                ));
+                drop(browser.connection.send(
+                    session,
+                    "Runtime.runIfWaitingForDebugger",
+                    json!({}),
+                ));
             }
             "Target.targetInfoChanged" => {
                 self.window_shows(&browser, &event.params["targetInfo"]);
@@ -717,6 +737,22 @@ impl ServerBrowser {
         );
         // The lock is held: a browser that says nothing must not keep it.
         timeout(&*self.clock, ANSWER_LIMIT, discovering)
+            .await
+            .ok_or_else(|| failed("the browser does not answer"))?
+            .map_err(failed)?;
+        // Service workers wait until they are told to go on, to be made safe
+        // first: see `hear`.
+        let attaching = browser.connection.send(
+            BROWSER,
+            "Target.setAutoAttach",
+            json!({
+                "autoAttach": true,
+                "waitForDebuggerOnStart": true,
+                "flatten": true,
+                "filter": [{ "type": "service_worker" }],
+            }),
+        );
+        timeout(&*self.clock, ANSWER_LIMIT, attaching)
             .await
             .ok_or_else(|| failed("the browser does not answer"))?
             .map_err(failed)?;
