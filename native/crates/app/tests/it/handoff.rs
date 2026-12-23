@@ -432,8 +432,8 @@ fn a_menu_gives_way_to_the_question_of_a_move_pressed_or_keyed() {
 fn a_thread_that_left_takes_no_message() {
     let mut runtime = scene("handoff-moved");
     assert!(says(&runtime, "This thread continues on Tower"));
-    // The app is not paired with that machine, so there is nothing to open.
-    assert!(runtime.find("handoff-open:h1").is_none());
+    // The app is not paired with that machine: "Open on" reads it through this server.
+    assert!(runtime.find("handoff-open:h1").is_some());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         assert!(main.handoff_closes_composer());
@@ -689,7 +689,7 @@ fn repository(home: &Home) {
     ]);
 }
 
-fn named(home: &Home, name: &str) {
+pub(crate) fn named(home: &Home, name: &str) {
     let path = home.path().join("base/userdata/settings.json");
     let kept = std::fs::read_to_string(&path).expect("the settings");
     let mut settings: Value = serde_json::from_str(&kept).expect("JSON");
