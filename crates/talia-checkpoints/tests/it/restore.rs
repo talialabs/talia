@@ -223,7 +223,7 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     assert_eq!(read("sub/mine.txt"), "mine\n");
     let snapshot = snapshot_of(&checkpoint);
     let gone = format!(
-        "! git rev-parse -q --verify {snapshot}; ! git -C sub rev-parse -q --verify {snapshot}"
+        "test -z \"$(git rev-parse -q --verify {snapshot}; git -C sub rev-parse -q --verify {snapshot})\""
     );
     place.sh("repo", &gone);
 
@@ -542,7 +542,7 @@ async fn a_snapshot_never_takes_the_name_of_one_that_is_left() {
     let names = std::fs::read_to_string(names).unwrap();
     assert!(names.contains(&format!("{first}-4\n")), "{names}");
     place.drop_marks(&place.repo());
-    let gone = "! git for-each-ref | grep pre-rewind; ! git -C sub for-each-ref | grep pre-rewind";
+    let gone = "! (git for-each-ref; git -C sub for-each-ref) | grep pre-rewind";
     place.sh("repo", gone);
 }
 
@@ -616,7 +616,7 @@ async fn one_that_is_cancelled_while_it_saves_a_submodule_leaves_nothing() {
     });
     done.unwrap_err();
     let same = "test \"$(cat a.txt sub/x.txt | uniq)\" = 'by hand'
-        ! git for-each-ref | grep pre-rewind; ! git -C sub for-each-ref | grep pre-rewind";
+        ! (git for-each-ref; git -C sub for-each-ref) | grep pre-rewind";
     place.sh("repo", same);
 }
 

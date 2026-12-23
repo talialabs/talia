@@ -420,6 +420,11 @@ async fn a_folder_that_is_made_anew_goes_back_alone() {
         three.place.sh(name, "echo since > a.txt");
     }
     let two = three.place.root.join("two");
+    // The server can also have stopped before this went.
+    let begun = talia_git::begun_ref(three.folders[1].1.r#ref.as_str(), UNDO);
+    three
+        .place
+        .sh("two", &format!("git update-ref {begun} HEAD"));
     for _ in 0..2 {
         let forgotten = { &three.checkpoints }.forget_restore(UNDO, &three.folders[1].0, &two);
         forgotten.await.unwrap();
@@ -433,6 +438,28 @@ async fn a_folder_that_is_made_anew_goes_back_alone() {
     for name in NAMES {
         assert_eq!(three.marks(name), 1, "{name}");
     }
+}
+
+/// It is marked in one step: a third time would discard what was done since.
+#[tokio::test]
+async fn a_folder_that_is_made_anew_does_not_go_back_twice_after_a_kill() {
+    let is_marked = "[ -e {root}/hang ] && git -C {root}/two for-each-ref | grep -q -- -done-";
+    let script = format!(
+        "case \"$* \" in *\"/two \"*\" update-ref --stdin \"*) if {is_marked}; then rm {{root}}/hang; exec sleep 600; fi;; esac"
+    );
+    let three = Arc::new(Three::new(&script).await);
+    assert!(three.undo().await.unwrap());
+    let two = three.place.root.join("two");
+    let forgotten = { &three.checkpoints }.forget_restore(UNDO, &three.folders[1].0, &two);
+    forgotten.await.unwrap();
+    three
+        .place
+        .sh("two", "git reset -q --hard; git clean -qfd; touch ../hang");
+    kill(&three).await;
+    assert_eq!(three.a_txt("two"), "turn\n");
+    three.place.sh("two", "echo since > a.txt");
+    assert!(!three.undo().await.unwrap());
+    assert_eq!(three.a_txt("two"), "since\n");
 }
 
 /// The second attempt has saved what somebody did since, which is not how the
