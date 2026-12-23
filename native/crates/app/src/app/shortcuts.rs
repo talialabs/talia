@@ -323,12 +323,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
-    ("terminal.close", Reach::Thread, |main, _| {
-        let open = main.held().map(|held| held.surface.id());
-        if let Some(id) = &open {
-            main.close_surface(id);
+    ("terminal.close", Reach::Thread, |main, tx| {
+        let terminal = main.shown_terminal();
+        if let Some(terminal) = &terminal {
+            main.close_terminal(terminal);
+            composer::focus(main, tx);
         }
-        open.is_some()
+        terminal.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
@@ -340,6 +341,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("terminal.previous", Reach::Thread, |main, tx| {
         commands::step_terminal(main, tx, true)
+    }),
+    ("terminal.split", Reach::Thread, |main, tx| {
+        split(main, tx, false)
+    }),
+    ("terminal.splitVertical", Reach::Thread, |main, tx| {
+        split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
         if main.toggle_terminal() {
@@ -419,14 +426,20 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The right panel cannot be maximized, and a terminal cannot be split.
+    // The right panel cannot be maximized.
     "rightPanel.toggleMaximized",
-    "terminal.split",
-    "terminal.splitVertical",
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
 ];
+
+fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
+    if main.split_terminal(vertical).is_some() {
+        composer::focus(main, tx);
+    }
+    // Also at the limit the keys are the app's, as in the web app.
+    main.held_terminal().is_some()
+}
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
@@ -652,10 +665,9 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
-        let terminal = terminal_view::key("");
         Context {
             mac,
-            terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
+            terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             // The key of the element with the focus is the one inside the field.
             composer_focus: tx.focus_within(composer::FIELD),

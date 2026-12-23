@@ -63,7 +63,7 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
 }
 
 /// With ⌘ or another of the keys, a web page goes to the browser.
-fn press(app: &mut App, url: &str, tx: &mut Tx) {
+pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };

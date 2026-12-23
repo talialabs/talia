@@ -248,7 +248,7 @@ impl Main {
     pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
         if let Some(terminal) = id.strip_prefix("terminal:") {
             self.drop_terminal_tab(thread, id);
-            self.closed_terminal(thread, terminal);
+            self.closed_terminal_tab(thread, terminal);
             return;
         }
         let Some(tabs) = self.right.threads.get_mut(thread) else {

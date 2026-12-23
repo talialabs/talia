@@ -523,6 +523,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
+    ("terminal-split", |app| {
+        terminal_scenes::split(app, false, false)
+    }),
+    ("terminal-split-dark", |app| {
+        terminal_scenes::split(app, true, false)
+    }),
+    ("terminal-stacked", |app| {
+        terminal_scenes::split(app, false, true)
+    }),
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),

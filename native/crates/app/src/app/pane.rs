@@ -301,8 +301,9 @@ impl Main {
     /// The terminal that pane shows.
     #[must_use]
     pub fn keyboard_terminal(&self) -> Option<&str> {
-        match &self.panes.all[self.panes.front].held.as_ref()?.surface {
-            Surface::Terminal(terminal) => Some(terminal),
+        let held = self.panes.all[self.panes.front].held.as_ref()?;
+        match &held.surface {
+            Surface::Terminal(tab) => Some(self.active_in(&held.thread, tab)),
             _ => None,
         }
     }
