@@ -670,9 +670,7 @@ impl Main {
                 base: None,
                 plain_base: None,
                 from_origin,
-                repositories: several
-                    .then(|| self.sent_repositories(&project))
-                    .flatten(),
+                repositories: several.then(|| self.sent_repositories(&project)).flatten(),
             })
         } else if several {
             talia_native_client::starts::repositories::workspace(

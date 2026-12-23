@@ -1023,8 +1023,7 @@ fn a_new_thread_of_several_repositories_has_its_chooser_after_a_restart() {
     until(&mut runtime, "the draft", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| {
-            main.new_draft().is_some()
-                && matches!(main.view.connection, Connection::Waiting { .. })
+            main.new_draft().is_some() && matches!(main.view.connection, Connection::Waiting { .. })
         })
     });
     let _server = tokio.block_on(Talia::start(&home, port));
@@ -1127,7 +1126,11 @@ fn what_a_new_thread_asks_of_its_folder_is_asked_when_the_server_can_answer() {
     type_in(&mut runtime, "Trim the wick");
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
-    heard(&mut runtime, "workspace.layoutCommands", Ok(json!({"commands": []})));
+    heard(
+        &mut runtime,
+        "workspace.layoutCommands",
+        Ok(json!({"commands": []})),
+    );
     let launches = sent(&runtime, "orchestration.launchThread");
     let strategy = &launches.last().expect("a launch").1["workspaceStrategy"];
     assert_eq!(strategy["type"], "worktree", "{strategy}");
