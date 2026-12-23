@@ -19,7 +19,7 @@ use talia_kernel::{Env, SettingsReader};
 use talia_model::ServerSettings;
 use talia_prims::collate::locale_compare;
 use talia_prims::timeout;
-use talia_provider::{McpServer, McpTools};
+use talia_provider::{McpServer, McpTools, Secret};
 use url::Url;
 
 use crate::agent_tools;
@@ -88,6 +88,27 @@ pub(crate) async fn rpc(list: Arc<GatewayList>, request: RpcRequest) -> Result<V
     serde_json::to_value(answer).map_err(invalid)
 }
 
+/// The headers of an MCP request to a server a grant is held for: the
+/// configured ones and the token.
+fn signed_in(configured: &[McpServerVariable], token: &Secret) -> Option<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    for variable in configured {
+        if variable.value_redacted == Some(true) && variable.value.is_empty() {
+            continue;
+        }
+        let name = HeaderName::from_bytes(variable.name.as_bytes());
+        let value = HeaderValue::from_str(&variable.value);
+        if let (Ok(name), Ok(value)) = (name, value) {
+            headers.insert(name, value);
+        }
+    }
+    let bearer = format!("Bearer {}", token.reveal());
+    let mut authorization = HeaderValue::from_str(&bearer).ok()?;
+    authorization.set_sensitive(true);
+    headers.insert(AUTHORIZATION, authorization);
+    Some(headers)
+}
+
 /// `mcpGateway.serverIcons`: the icons of the environment's servers, without the
 /// status checks the list makes.
 pub(crate) async fn icons_rpc(
@@ -105,13 +126,11 @@ impl GatewayList {
             None => Vec::new(),
         };
         let found = stream::iter(configured.into_iter().map(|server| async move {
-            if matches!(
-                server.expanded.transport,
-                McpServerTransport::McpHttpTransport(_)
-            ) {
-                self.kept(&server.expanded).await;
-            }
-            let icon = self.icon(&server.expanded).await?;
+            let token = match server.expanded.transport {
+                McpServerTransport::McpHttpTransport(_) => self.kept(&server.expanded).await.2,
+                McpServerTransport::McpStdioTransport(_) => None,
+            };
+            let icon = self.icon(&server.expanded, token).await?;
             let name = TrimmedNonEmptyString::try_from(server.saved.name).ok()?;
             Some((name, icon))
         }))
@@ -126,16 +145,17 @@ impl GatewayList {
     /// that is held is asked for its token, which renews it when due and keeps
     /// it renewed from then on: after a restart nothing else does until an agent
     /// calls the server (`iconOf`).
-    async fn kept(&self, server: &McpServer) -> (bool, bool) {
+    async fn kept(&self, server: &McpServer) -> (bool, bool, Option<Secret>) {
         let Some(sign_ins) = self.sign_ins.get() else {
-            return (false, false);
+            return (false, false, None);
         };
         if !sign_ins.holds_token(server).await {
-            return (false, false);
+            return (false, false, None);
         }
-        sign_ins.access_token(server, None).await;
+        let token = sign_ins.access_token(server, None).await;
         // The server can turn out to have revoked it.
-        (true, sign_ins.holds_token(server).await)
+        let holds = sign_ins.holds_token(server).await;
+        (true, holds, token.filter(|_| holds))
     }
 
     /// Asks a server no grant is held for what sign-in it takes. One that does
@@ -164,44 +184,16 @@ impl GatewayList {
         Offer::Unanswered(how)
     }
 
-    async fn icon(&self, server: &McpServer) -> Option<String> {
+    /// `token` is the one of the grant held for the server, if one is: with it
+    /// the server is asked for the icon it advertises (`iconOf`).
+    async fn icon(&self, server: &McpServer, token: Option<Secret>) -> Option<String> {
         let McpServerTransport::McpHttpTransport(http) = &server.transport else {
             return None;
         };
         let clock = Arc::clone(&self.env.get().clock);
         let url = http.url.to_string();
-        let signed_in = self.signed_in(server, &http.headers).await;
+        let signed_in = token.and_then(|token| signed_in(&http.headers, &token));
         self.icons.of(&url, signed_in, &self.outbound, &clock).await
-    }
-
-    /// The headers of an MCP request to a server a grant is held for: the
-    /// configured ones and the token (`iconOf`).
-    async fn signed_in(
-        &self,
-        server: &McpServer,
-        configured: &[McpServerVariable],
-    ) -> Option<HeaderMap> {
-        let sign_ins = self.sign_ins.get()?;
-        if !sign_ins.holds_token(server).await {
-            return None;
-        }
-        let token = sign_ins.access_token(server, None).await?;
-        let mut headers = HeaderMap::new();
-        for variable in configured {
-            if variable.value_redacted == Some(true) && variable.value.is_empty() {
-                continue;
-            }
-            let name = HeaderName::from_bytes(variable.name.as_bytes());
-            let value = HeaderValue::from_str(&variable.value);
-            if let (Ok(name), Ok(value)) = (name, value) {
-                headers.insert(name, value);
-            }
-        }
-        let bearer = format!("Bearer {}", token.reveal());
-        let mut authorization = HeaderValue::from_str(&bearer).ok()?;
-        authorization.set_sensitive(true);
-        headers.insert(AUTHORIZATION, authorization);
-        Some(headers)
     }
 
     async fn servers(&self, input: McpGatewayServersInput) -> McpGatewayServers {
@@ -316,9 +308,9 @@ impl GatewayList {
         let unavailable = unavailable(&server.expanded, switched_on, enabled);
         // A grant that is held is a sign-in, through any outage; only without
         // one is the server asked.
-        let (held, holds) = match &url {
+        let (held, holds, token) = match &url {
             Some(_) => self.kept(&server.expanded).await,
-            None => (false, false),
+            None => (false, false, None),
         };
         let mut reach = None;
         let sign_in = if holds {
@@ -337,7 +329,7 @@ impl GatewayList {
         } else {
             McpGatewayServerSignIn::NoSignIn
         };
-        let icon = self.icon(&server.expanded).await;
+        let icon = self.icon(&server.expanded, token).await;
         Some(McpGatewayServer {
             name,
             summary: agent_tools::summary(&server.saved.transport),
