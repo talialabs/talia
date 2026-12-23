@@ -10,6 +10,16 @@ use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
 
+/// Scrolls the pull request's page until the control is in sight, and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let (_, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    if !(100.0..750.0).contains(&y) {
+        runtime.wheel(1100.0, 450.0, 450.0 - y);
+        settle(runtime);
+    }
+    press(runtime, key);
+}
+
 fn top(runtime: &Runtime<App>, key: &str) -> f32 {
     runtime.find(key).unwrap_or_else(|| panic!("no {key}")).1
 }
@@ -19,10 +29,10 @@ fn a_long_comment_shows_its_start_until_asked_for() {
     let mut runtime = scene("pull-comments");
     assert!(says(&runtime, "step 1 of the night run"));
     assert!(!says(&runtime, "step 30 of the night run"));
-    press(&mut runtime, "pull-full:c1");
+    reach(&mut runtime, "pull-full:c1");
     assert!(says(&runtime, "step 30 of the night run"));
     assert!(says(&runtime, "Show less"));
-    press(&mut runtime, "pull-full:c1");
+    reach(&mut runtime, "pull-full:c1");
     assert!(!says(&runtime, "step 30 of the night run"));
     assert!(runtime.find("pull-full:n1").is_none(), "a short one");
 }
@@ -34,9 +44,9 @@ fn a_review_is_one_line_until_opened() {
     assert!(says(&runtime, "oskar approved"));
     assert!(says(&runtime, "The lamp still flickers."));
     assert!(runtime.find("pull-entry-body:r1").is_none());
-    press(&mut runtime, "pull-entry:r1");
+    reach(&mut runtime, "pull-entry:r1");
     assert!(runtime.find("pull-entry-body:r1").is_some());
-    press(&mut runtime, "pull-entry:r1");
+    reach(&mut runtime, "pull-entry:r1");
     assert!(runtime.find("pull-entry-body:r1").is_none());
     // An approval without words has nothing to open or to fix.
     assert!(runtime.find("pull-fix:r2").is_none());
@@ -63,7 +73,7 @@ fn fix_writes_the_task_into_a_message_and_sends_nothing() {
         ),
     ] {
         let mut runtime = scene("pull-comments");
-        press(&mut runtime, key);
+        reach(&mut runtime, key);
         settle(&mut runtime);
         let draft = main_of(&runtime).draft_words();
         assert!(draft.contains(words), "{draft:?}");
@@ -74,16 +84,17 @@ fn fix_writes_the_task_into_a_message_and_sends_nothing() {
 #[test]
 fn a_long_description_is_cut_folds_and_shows_its_pictures() {
     let mut runtime = scene("pull-description");
-    assert!(says(&runtime, "night 1"));
+    // The pictures take most of the room a cut one has.
+    assert!(says(&runtime, "trim the wick"));
     assert!(!says(&runtime, "night 30"));
-    press(&mut runtime, "pull-body-more");
+    reach(&mut runtime, "pull-body-more");
     assert!(says(&runtime, "night 30"));
     assert!(says(&runtime, "Attachments 2"));
     assert!(runtime.find("pull-attachment:1").is_some());
-    press(&mut runtime, "pull-body-fold");
-    assert!(!says(&runtime, "night 1"));
+    reach(&mut runtime, "pull-body-fold");
+    assert!(!says(&runtime, "trim the wick"));
     assert!(runtime.find("pull-attachment:1").is_some(), "its own part");
-    press(&mut runtime, "pull-attachments-fold");
+    reach(&mut runtime, "pull-attachments-fold");
     assert!(runtime.find("pull-attachment:1").is_none());
 }
 

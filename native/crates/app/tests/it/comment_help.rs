@@ -443,6 +443,18 @@ fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
         settle(&mut runtime);
     }
     let words = format!("See {sigil}");
+    // Down the page until the field is there.
+    for _ in 0..40 {
+        if runtime.find(key).is_some() {
+            break;
+        }
+        runtime.wheel(1100.0, 450.0, -300.0);
+        settle(&mut runtime);
+    }
+    assert!(
+        runtime.find(key).is_some(),
+        "{scene_name} {key} {sigil}: no field"
+    );
     typed(&mut runtime, key, &words);
     let (options, token) = offered(sigil);
     answered(&mut runtime, options);
