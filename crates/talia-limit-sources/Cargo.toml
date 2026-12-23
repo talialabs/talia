@@ -9,14 +9,14 @@ license.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+flate2.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
 hyper = { workspace = true }
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 regex.workspace = true
 ring.workspace = true
 rustls.workspace = true
+rustls-webpki.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
@@ -24,8 +24,10 @@ talia-codex = { path = "../talia-codex" }
 talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-providers = { path = "../talia-providers" }
+talia-tls = { path = "../talia-tls" }
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true

@@ -6,18 +6,16 @@ pub type Millis = i64;
 /// Reads a time as the server writes it.
 #[must_use]
 pub fn millis(text: &str) -> Option<Millis> {
-    match text.parse::<jiff::Timestamp>() {
-        Ok(time) => Some(time.as_millisecond()),
-        Err(_) => past_the_last(text),
+    if let Ok(time) = text.parse::<jiff::Timestamp>() {
+        return Some(time.as_millisecond());
     }
-}
-
-/// jiff's instants end at 9999-12-30T22:00Z, and a thread that is snoozed indefinitely sleeps until
-/// 9999-12-31T23:59:59Z.
-fn past_the_last(text: &str) -> Option<Millis> {
-    let time: jiff::civil::DateTime = text.strip_suffix('Z')?.parse().ok()?;
-    let start = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
-    time.duration_since(start).as_millis().try_into().ok()
+    // jiff's instants stop a day before the year 9999 does, and "Indefinitely" is its last second.
+    let pieces = jiff::fmt::temporal::Pieces::parse(text).ok()?;
+    let offset = pieces.to_numeric_offset()?;
+    let written = pieces.date().to_datetime(pieces.time()?);
+    let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+    let there = Millis::try_from(written.duration_since(epoch).as_millis()).ok()?;
+    Some(there - Millis::from(offset.seconds()) * SECOND)
 }
 
 pub(crate) fn optional(text: Option<&String>) -> Option<Millis> {
@@ -144,16 +142,6 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_an_indefinite_snooze_is_a_time() {
-        assert_eq!(
-            millis("9999-12-31T23:59:59.000Z"),
-            Some(253_402_300_799_000)
-        );
-        assert_eq!(millis("soon"), None);
-        assert_eq!(millis("2026-13-01T00:00:00Z"), None);
-    }
-
-    #[test]
     fn ages_and_durations_read_as_in_the_web_app() {
         let ages = [0, 59_999, 60_000, 3_600_000, 86_400_000 * 3];
         assert_eq!(
@@ -172,5 +160,20 @@ mod tests {
     fn a_time_of_the_wire_is_read() {
         assert_eq!(millis("1970-01-01T00:00:01.500Z"), Some(1_500));
         assert_eq!(millis("yesterday"), None);
+        // The last times there are, past what jiff takes for an instant (as `Date.parse` has them).
+        assert_eq!(
+            millis("9999-12-31T23:59:59.000Z"),
+            Some(253_402_300_799_000)
+        );
+        assert_eq!(
+            millis("9999-12-31T23:59:59.999Z"),
+            Some(253_402_300_799_999)
+        );
+        assert_eq!(
+            millis("9999-12-31T23:30:00+01:00"),
+            Some(253_402_295_400_000)
+        );
+        assert_eq!(millis("9999-12-31T23:59:59"), None);
+        assert_eq!(millis("9999-12-32T00:00:00Z"), None);
     }
 }

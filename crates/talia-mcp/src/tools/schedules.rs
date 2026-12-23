@@ -665,7 +665,8 @@ impl ScheduleTool {
         });
         if let Some(thread) = &ran.thread_id {
             let environment = self.services.environment_id().await?;
-            result["link"] = links::thread_link(environment, thread.as_str(), "").into();
+            let link = links::thread_link_for(caller, environment, thread.as_str(), "");
+            result["link"] = link.into();
         }
         if task["lastRunQueued"] == true {
             result["lastRunQueued"] = true.into();

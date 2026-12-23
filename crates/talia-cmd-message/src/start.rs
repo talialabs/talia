@@ -525,5 +525,6 @@ fn preparation_item(
         exit_code: None,
         monitor: None,
         completion_wake: None,
+        failed_test_count: None,
     }))
 }

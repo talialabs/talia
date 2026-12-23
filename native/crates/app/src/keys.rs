@@ -30,9 +30,14 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    // The command palette has the keyboard to itself.
+    if app.main().is_some_and(|main| main.palette().is_some()) {
+        return shortcuts::press(app, event, tx, false);
+    }
     ask::key(app, event, tx)
         || right_panel::key(app, event, tx)
         || git_actions::key(app, event)
+        || crate::app::window_frame::key(app, event)
         || approval(app, event, tx)
         || shortcuts::press(app, event, tx, false)
 }

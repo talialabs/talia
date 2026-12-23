@@ -5,12 +5,12 @@
 use std::sync::Arc;
 
 use rune::{
-    Cycle, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
-    icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon,
+    memo, row, text,
 };
 use rune_kit::TextInput;
-use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::glance::{self, Link, Mark, Shown};
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
@@ -19,6 +19,7 @@ use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::environments;
 use crate::find_view;
+use crate::glance_view;
 use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -37,15 +38,6 @@ const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
 /// An open shelf shows this much of itself and scrolls.
 const SHELF: f32 = 4.0 * PITCH;
-
-/// Ten steps a second are enough for a sign that something runs, and leave the machine alone.
-const PULSE: Cycle = Cycle {
-    period: 2.0,
-    phase: 0.0,
-    stops: &[(0.0, 1.0), (0.5, 0.4), (1.0, 1.0)],
-    still: 1.0,
-    fps: 10.0,
-};
 
 type Threads = Arc<[Arc<ThreadRow>]>;
 
@@ -77,7 +69,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         cards("threads", listed, dark)
     };
     let shelves = (!searching).then(|| {
-        col().px(8.0).children(
+        col().key("shelves").px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
                 (Shelf::Snoozed, Section::Snoozed),
@@ -112,9 +104,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(connection(look, &main.view.connection))
-        .child(environments::switcher(app, main, dark))
-        .child(pages_view::footer(look, main))
+        .child(environments::switcher(app, main, dark).key("machines"))
+        .child(pages_view::footer(look, main).key("footer"))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -281,6 +272,9 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 let look = app.look(dark);
                 let chosen = main.thread_id() == Some(&thread.id);
+                let shown = glance::shown(thread, Link::of(&main.view.connection));
+                // How long the word of the row has been so.
+                let counted = shown.since.map(|since| working(app.now - since));
                 let when = if main.is_deleting(&thread.id) {
                     DELETING.to_owned()
                 } else {
@@ -293,10 +287,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &thread.project,
                         &thread.provider,
                         &when,
+                        &counted,
                         &main.environment,
                     ),
                     (
-                        thread.shown_state() as u8,
+                        (shown.mark.map(|mark| mark as u8), shown.recedes),
                         thread.section as u8,
                         thread.pinned,
                         (thread.settled, thread.retitling, snoozable),
@@ -316,13 +311,15 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, &when, chosen, title))
+                            .child(slim(look, thread, shown, &when, chosen, title))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
                             &main.environment,
                             thread,
+                            shown,
                             &when,
+                            app.now,
                             chosen,
                             title,
                             snoozable,
@@ -340,14 +337,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
 /// What a row says while its thread is being deleted.
 const DELETING: &str = "Deleting…";
 
-/// What the corner of a card counts: how long the turn has run, how long a snoozed thread sleeps,
-/// or how old the newest thing is.
+/// How long a snoozed thread sleeps, or how old the newest thing of a row is, which stands in the
+/// corner where no word does.
 fn when(thread: &ThreadRow, now: Millis) -> String {
-    if let Some(snooze) = &thread.snooze {
-        return wake_label(snooze.until, now);
-    }
-    match thread.since {
-        Some(since) => working(now - since),
+    match &thread.snooze {
+        Some(snooze) => wake_label(snooze.until, now),
         None => age(thread.at, now),
     }
 }
@@ -432,7 +426,7 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
     }
 }
 
-fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
+fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool) -> El {
     let id = thread.id.clone();
     let (fill, hover) = if chosen {
         (look.card, look.card)
@@ -445,7 +439,7 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
         .label(format!(
             "{}, {}",
             thread.title,
-            spoken(thread.shown_state())
+            shown.mark.map_or("idle", Mark::spoken)
         ))
         .focus_selected(chosen)
         .hover_group()
@@ -517,22 +511,20 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         })
 }
 
+#[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
     environment: &str,
     thread: &ThreadRow,
+    shown: Shown,
     when: &str,
+    now: Millis,
     chosen: bool,
     field: Option<El>,
     snoozable: bool,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
-    let receded = !chosen
-        && !matches!(thread.shown_state(), ThreadState::NeedsInput)
-        && !matches!(
-            thread.shown_state(),
-            ThreadState::Completed | ThreadState::Failed
-        );
+    let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
         (BODY, look.title.alpha(0.75))
     } else {
@@ -555,14 +547,18 @@ fn card(
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
         // Over how the thread is doing: it is on its way out.
         .child(
-            corner(
+            glance_view::corner(
                 look,
                 if when == DELETING {
-                    ThreadState::Idle
+                    Shown {
+                        mark: None,
+                        ..shown
+                    }
                 } else {
-                    thread.shown_state()
+                    shown
                 },
                 when,
+                now,
             )
             .group_opacity(1.0, 0.0),
         );
@@ -615,7 +611,7 @@ fn card(
                 )
                 .child(agent),
         );
-    surface(look, body, thread, chosen)
+    surface(look, body, thread, shown, chosen)
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
@@ -709,7 +705,14 @@ fn unpin(look: &Look, thread: &str) -> El {
         })
 }
 
-fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool, field: Option<El>) -> El {
+fn slim(
+    look: &Look,
+    thread: &ThreadRow,
+    shown: Shown,
+    when: &str,
+    chosen: bool,
+    field: Option<El>,
+) -> El {
     let (font, ink) = if chosen {
         (TITLE, look.title)
     } else {
@@ -752,34 +755,7 @@ fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool, field: Option
                 None => text(when).font(TINY).color(look.faint),
             },
         );
-    surface(look, line, thread, chosen)
-}
-
-/// The status, where one is due, in place of the age.
-fn corner(look: &Look, state: ThreadState, when: &str) -> El {
-    let (color, sign, words) = match state {
-        ThreadState::NeedsApproval => (look.waiting, &icons::APPROVAL, "Approval"),
-        ThreadState::NeedsInput => (look.working, &icons::NOTICE, "Input"),
-        ThreadState::Working => (look.working, &icons::RUNNING, "Working"),
-        ThreadState::Starting => (look.working, &icons::RUNNING, "Setting up"),
-        ThreadState::Failed => (look.failed, &icons::FAILED, "Failed"),
-        ThreadState::Woke => (look.working, &icons::ALARM, "Woke"),
-        ThreadState::Completed => (look.done, &icons::DONE, "Done"),
-        ThreadState::Idle => return text(when).font(TINY).color(look.faint),
-    };
-    let sign = icon(sign, 14.0).color(color);
-    row()
-        .gap(4.0)
-        .items_center()
-        .child(if state == ThreadState::Working {
-            sign.cycle(PULSE)
-        } else {
-            sign
-        })
-        .child(text(words).font(TINY_MEDIUM).color(color))
-        .children(
-            (state == ThreadState::Working).then(|| text(when).font(TINY_MEDIUM).color(color)),
-        )
+    surface(look, line, thread, shown, chosen)
 }
 
 /// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
@@ -825,81 +801,6 @@ fn colour(name: &str) -> usize {
     let seed = if name.is_empty() { "project" } else { &name };
     seed.chars()
         .fold(0, |index, letter| (index * 31 + letter as usize) % 18)
-}
-
-fn spoken(state: ThreadState) -> &'static str {
-    match state {
-        ThreadState::NeedsApproval => "pending approval",
-        ThreadState::NeedsInput => "awaiting input",
-        ThreadState::Working => "working",
-        ThreadState::Starting => "connecting",
-        ThreadState::Failed => "failed",
-        ThreadState::Woke => "woke from snooze",
-        ThreadState::Completed => "completed",
-        ThreadState::Idle => "idle",
-    }
-}
-
-/// Says something only when the connection is not as it should be.
-fn connection(look: &Look, state: &Connection) -> El {
-    let line = |words: &str, reason: &str, button: Option<El>| {
-        col()
-            .key("connection")
-            .role("status")
-            .mx(8.0)
-            .mb(8.0)
-            .padding(10.0)
-            .gap(6.0)
-            .radius(8.0)
-            .fill(look.raised)
-            .child(
-                row()
-                    .gap(6.0)
-                    .items_center()
-                    .child(icon(&icons::CLOUD, 16.0).color(look.muted))
-                    .child(text(words).font(SMALL_MEDIUM).color(look.text)),
-            )
-            .children(
-                (!reason.is_empty())
-                    .then(|| text(reason).font(TINY).color(look.muted).wrap_anywhere()),
-            )
-            .children(button)
-    };
-    match state {
-        Connection::Connected { .. } => el(),
-        Connection::Connecting { failures: 0 } => line("Connecting…", "", None),
-        Connection::Connecting { .. } => line("Reconnecting…", "", None),
-        // Waiting may never end: a server that moved, or a certificate that stays wrong.
-        Connection::Waiting { reason, .. } => line(
-            "Not connected",
-            reason,
-            Some(
-                row()
-                    .gap(6.0)
-                    .child(button(look, "retry", "Try now", |app, _| {
-                        if let Some(main) = app.main_mut() {
-                            main.act(talia_native_client::Action::RetryNow);
-                        }
-                    }))
-                    .child(button(look, "pair-again", "Pair again", |app, _| {
-                        app.add_machine();
-                    })),
-            ),
-        ),
-        Connection::Blocked { reason, pair_again } => line(
-            "Not connected",
-            reason,
-            Some(if *pair_again {
-                button(look, "pair-again", "Pair again", |app, _| app.add_machine())
-            } else {
-                button(look, "retry", "Try now", |app, _| {
-                    if let Some(main) = app.main_mut() {
-                        main.act(talia_native_client::Action::RetryNow);
-                    }
-                })
-            }),
-        ),
-    }
 }
 
 /// A plain button of this app.

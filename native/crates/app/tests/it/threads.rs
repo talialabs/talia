@@ -263,7 +263,7 @@ fn a_thread_is_started_on_the_real_server() {
     tokio.block_on(server.kill());
 }
 
-fn git(folder: &Path, args: &[&str]) {
+pub(crate) fn git(folder: &Path, args: &[&str]) {
     let done = Command::new("git")
         .arg("-C")
         .arg(folder)
@@ -462,7 +462,7 @@ fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     found.expect("the thread's row").rect
 }
 
-fn right_click(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn right_click(runtime: &mut Runtime<App>, thread: &str) {
     let [x, y, w, h] = row_of(runtime, thread);
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
@@ -470,7 +470,7 @@ fn right_click(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 /// Presses the entry of the open menu that says `words`.
-fn choose(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn choose(runtime: &mut Runtime<App>, words: &str) {
     let found = runtime.elements().iter().find_map(|one| {
         let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
         entry.then(|| one.path.clone())
@@ -811,6 +811,51 @@ fn the_menu_of_a_row_works_on_the_real_server() {
     tokio.block_on(server.kill());
 }
 
+/// Where in the window's tree the element of that name is.
+fn place_of(runtime: &Runtime<App>, name: &str) -> String {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        one.path.rsplit('/').next() == Some(name) || one.accessible_name.as_deref() == Some(name)
+    });
+    found
+        .unwrap_or_else(|| panic!("no {name}"))
+        .path
+        .to_string()
+}
+
+/// The server's news: the thread's turn begins or ends, and what stands beside it comes or goes.
+fn news(runtime: &mut Runtime<App>, section: Section) {
+    t3_is(runtime, move |mut row| {
+        row.section = section;
+        // Has an entry of its own in the menu.
+        row.can_mark_unread = !row.can_mark_unread;
+        row
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.details_hidden = !main.details_hidden;
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_open_menu_and_its_question_stay_while_the_row_moves() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    let menu = place_of(&runtime, "Delete…");
+    news(&mut runtime, Section::Working);
+    assert_eq!(place_of(&runtime, "Delete…"), menu);
+    choose(&mut runtime, "Delete…");
+    wait_out_a_double_click(&mut runtime);
+    // Drawn anew, the question would not take an answer for half a second.
+    let question = place_of(&runtime, "delete-confirm");
+    news(&mut runtime, Section::Active);
+    assert_eq!(place_of(&runtime, "delete-confirm"), question);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), 1);
+}
+
 /// Presses at a point of the window.
 fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
     runtime.pointer_down(x, y);
@@ -819,7 +864,7 @@ fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
 }
 
 /// Lets the time of a double click pass, after which a question takes an answer.
-fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
+pub(crate) fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
     for _ in 0..8 {
         runtime.frame(0.1);
     }
@@ -1026,7 +1071,9 @@ fn delete_with_its_worktree(remove: bool) {
     until(&mut runtime, "an answer in the worktree", answered);
     until(&mut runtime, "the thread in the list", |runtime| {
         let main = runtime.state.main().expect("the main screen");
-        main.new_draft().is_none() && row(runtime).is_some_and(|row| row.worktree)
+        // The list hears later than the thread that the turn is over, and then the row moves.
+        let rests = |row: &ThreadRow| row.worktree && row.section == Section::Active;
+        main.new_draft().is_none() && row(runtime).is_some_and(rests)
     });
     settle(&mut runtime);
     let thread = row(&runtime).expect("the thread").clone();
@@ -1300,7 +1347,14 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     });
     settle(&mut runtime);
     assert_eq!(aside(&runtime), Some(Section::Unlisted));
-    assert!(!said(&runtime, "An aside"), "it is in no list");
+    assert!(
+        runtime.find("thread-aside/card").is_none(),
+        "it has no row of its own"
+    );
+    assert!(
+        runtime.find("side-thread-aside").is_some(),
+        "the card lists it"
+    );
 
     // It waits for an approval: the thread it was made from says so and leads to it.
     let message = json!({
@@ -1338,7 +1392,9 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
         !marked(runtime)
     });
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).thread_id(), Some("thread-aside"));
+    // It opened beside its thread, as in the web app.
+    assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert!(runtime.find("side-field-thread-aside").is_some());
     assert!(runtime.find("thread-aside/card").is_none());
     let [x, y, w, h] = row_of(&runtime, &id);
     press_at(&mut runtime, x + w / 2.0, y + h / 2.0);

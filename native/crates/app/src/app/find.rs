@@ -23,7 +23,7 @@ pub(super) struct Searcher {
     /// What the field held when it was last looked at.
     pub query: String,
     /// When it is to be sent.
-    due: Option<Millis>,
+    pub(super) due: Option<Millis>,
     /// The newest answer, and the query it answers.
     answer: Option<(String, Arc<[Match]>)>,
     /// The query the server refused or did not answer.
@@ -46,7 +46,7 @@ impl Searcher {
     }
 
     /// The query to send now, if the field has rested.
-    fn take_due(&mut self, now: Millis) -> Option<String> {
+    pub(super) fn take_due(&mut self, now: Millis) -> Option<String> {
         if self.due.is_some_and(|due| due <= now) {
             self.due = None;
             return Some(self.query.clone());
@@ -54,7 +54,7 @@ impl Searcher {
         None
     }
 
-    fn answered(&mut self, query: String, answer: Result<Value, Refusal>) {
+    pub(super) fn answered(&mut self, query: String, answer: Result<Value, Refusal>) {
         match answer {
             Ok(answer) => {
                 self.failed = None;

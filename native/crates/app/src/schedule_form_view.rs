@@ -68,7 +68,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
         .child(text(title).role("heading").font(TITLE).color(look.title))
         .child(fields)
         .children(problem.map(|problem| alert(look, problem)))
-        .child(footer(look, editor, gone));
+        .child(footer(look, editor, gone).key("task-form-foot"));
     let mut all = vec![over_window(
         look,
         "task-form",
@@ -161,6 +161,7 @@ fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &
 
 fn prompt(look: &Look, editor: &Editor) -> El {
     TextArea::new(editor.field(Field::Prompt))
+        .spellcheck(true)
         .label("Prompt")
         .placeholder("What should the agent do each time this runs?")
         .width(None)

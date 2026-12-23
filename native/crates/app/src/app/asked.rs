@@ -22,7 +22,8 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let thread = { self.side_asking(request) }.or_else(|| self.thread_id().map(str::to_owned));
+        let Some(thread) = thread else {
             return;
         };
         let card = self.cards.entry(request.to_owned()).or_default();

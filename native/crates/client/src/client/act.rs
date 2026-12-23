@@ -34,11 +34,17 @@ impl Worker {
                 self.give_up();
                 Err(Ended::Closed)
             }
+            Action::Keep(done) => {
+                self.keep_now(done);
+                Ok(())
+            }
             Action::Open(thread) => {
                 for request in self.open(thread) {
                     link.interrupt(request).await?;
                 }
+                // Asked for first: reading the copy must not hold the answer back.
                 self.subscribe_thread(link).await?;
+                self.show_kept_thread().await;
                 self.subscribe_vcs(link).await
             }
             Action::Send { thread, message } => {
@@ -100,15 +106,6 @@ impl Worker {
                 self.call(link, "terminal.close", run.close(), Origin::Other)
                     .await
             }
-            Action::SaveScripts { project, scripts } => {
-                let id = commands::id("command", random());
-                let payload = json!({
-                    "type": "project.update", "commandId": id, "projectId": project,
-                    "scripts": scripts,
-                });
-                self.call(link, "projects.mutate", payload, Origin::Other)
-                    .await
-            }
             Action::Details { item, open: true } => {
                 self.details.open(item);
                 self.publish_details();
@@ -157,6 +154,15 @@ impl Worker {
                 decode,
             } => {
                 self.get(number, source, decode);
+                Ok(())
+            }
+            Action::Save {
+                number,
+                folder,
+                name,
+                bytes,
+            } => {
+                self.save(number, folder, name, bytes);
                 Ok(())
             }
             Action::Upload {
@@ -270,6 +276,9 @@ impl Worker {
             return Vec::new();
         }
         let ends = self.details.clear();
+        if let Some(kept) = &mut self.kept {
+            kept.opened(thread.as_deref());
+        }
         self.thread = thread.map(ThreadFold::new);
         self.publish_thread();
         self.publish_details();

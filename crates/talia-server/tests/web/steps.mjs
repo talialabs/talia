@@ -459,6 +459,34 @@ async function title({ page, sandbox, shoot }) {
   await shoot("title");
 }
 
+/** A thread that starts with a link is titled with what the linked pull request says. */
+async function titleOfALink(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const github = join(sandbox.dir, "github-title");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  const body = { title: "The gate drops its token", body: "After an hour." };
+  const refuse = { "GET /repos/acme/walk/issues/7": { status: 200, body } };
+  writeFileSync(join(github, "github.json"), JSON.stringify({ refuse }));
+  const close = await serveGitHub(socket, github);
+  try {
+    // The server asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "Take over https://github.com/acme/walk/pull/7");
+    await said(page, HELLO).waitFor();
+    // The fake agent names the thread after what it was told of the link.
+    await page.getByText(`About ${body.title}`, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("title-of-a-link");
+  } finally {
+    close();
+  }
+}
+
 /** The agent uses a tool of the server's own: what it sends stands in the thread. */
 async function sendToUser({ page, settle, shoot }) {
   const sentence = "The walk sends its regards.";
@@ -3002,6 +3030,52 @@ async function telemetryExport(walk) {
     await page.goto(origin);
     collector.closeAllConnections();
     collector.close();
+  }
+}
+
+/** With `NODE_USE_ENV_PROXY` in its environment, the server's requests go to the proxy named there. */
+async function companyProxy(walk) {
+  // A stand-in for the proxy. Nothing is behind it: it answers what it is to send on itself.
+  const asked = [];
+  const proxy = createHttpServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      asked.push({ url: request.url, login: request.headers["proxy-authorization"] });
+      response.writeHead(200).end();
+    });
+  });
+  proxy.on("connect", (_request, socket) => {
+    socket.on("error", () => {});
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+  });
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  const address = `http://walk:proxy-secret@127.0.0.1:${proxy.address().port}`;
+  let other;
+  try {
+    other = await walk.another("behind a proxy", {
+      env: {
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: address,
+        HTTPS_PROXY: address,
+        // The lower-case names come first.
+        http_proxy: address,
+        https_proxy: address,
+        // A name that nothing resolves: only the proxy can be given it.
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.invalid:4318",
+        OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+        T3CODE_OTLP_EXPORT_INTERVAL_MS: "500",
+      },
+    });
+    const sent = () => asked.find(({ url }) => url.startsWith("http://collector.invalid:4318/v1/"));
+    await waitUntil(sent, "the proxy is asked to send the telemetry on", 30_000);
+    const login = Buffer.from("walk:proxy-secret").toString("base64");
+    assert.equal(sent().login, `Basic ${login}`);
+    const log = readFileSync(other.sandbox.serverLog, "utf8");
+    assert.ok(!log.includes("proxy-secret") && !log.includes(login), "the proxy's password is in the log");
+  } finally {
+    await other?.stop();
+    proxy.closeAllConnections();
+    proxy.close();
   }
 }
 
@@ -5714,6 +5788,59 @@ async function mcpAgentSignIn(walk) {
   }
 }
 
+/** "Add project" finds a repository on GitLab through `glab`, and says when there is none. */
+async function addFromGitLab(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const glab = join(sandbox.bin, "glab");
+  const project = {
+    path_with_namespace: "acme/app",
+    web_url: "https://gitlab.com/acme/app",
+    http_url_to_repo: "https://gitlab.com/acme/app.git",
+    ssh_url_to_repo: "git@gitlab.com:acme/app.git",
+  };
+  writeFileSync(
+    glab,
+    `#!/bin/sh
+case "$*" in
+  "--version") echo "glab 1.55.0" ;;
+  "auth status"*) printf 'gitlab.com\\n  Logged in to gitlab.com as walker (/home/x/config.yml)\\n' ;;
+  "api projects/acme%2Fapp") echo '${JSON.stringify(project)}' ;;
+  *) echo "glab: 404 Project Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  // The app offers GitHub alone until Settings offer a forge too.
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(file, "utf8");
+  const offered = { ...JSON.parse(before), offeredSourceControlProviders: { gitlab: true } };
+  try {
+    writeFileSync(file, JSON.stringify(offered));
+    await walk.restart();
+    await page.goto(origin);
+    await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+    await settle();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^Add project/ }).click();
+    await page.getByRole("option", { name: /^GitLab repository/ }).click();
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.fill("acme/gone");
+    await field.press("Enter");
+    await page.getByText(/Repository acme\/gone was not found/).first().waitFor();
+    await shoot("gitlab-project-not-found");
+    await field.fill("acme/app");
+    await field.press("Enter");
+    // The folder to clone into is asked for once the repository is found.
+    await waitUntil(async () => (await field.inputValue()) !== "acme/app", "the folder is asked for");
+    await settle(1_500);
+    await shoot("gitlab-project-found");
+    await page.keyboard.press("Escape");
+  } finally {
+    writeFileSync(file, before);
+    rmSync(glab);
+  }
+}
+
 /**
  * Clones a repository as a new project. The repository is the sandbox's own,
  * reached through an "ssh" that answers only once it is let through, or fails:
@@ -6632,6 +6759,7 @@ const STEPS = [
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
   { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
+  { name: "a title from a linked pull request", run: titleOfALink, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
   { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },
@@ -6661,6 +6789,7 @@ const STEPS = [
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
   { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
+  { name: "requests go through the company proxy", run: companyProxy, ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
@@ -6710,6 +6839,7 @@ const STEPS = [
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  { name: "a project added from GitLab", run: addFromGitLab, needs: ["add a project"] },
   { name: "an agent's session brought in from the welcome page", run: importedSession, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },

@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { createProject, createThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { inTurns } from "./shared/turns.mjs";
 
 const asked = new Set();
 
@@ -80,7 +81,7 @@ export default {
   title: "the tools for MCP servers and a sign-in",
   priority: 3,
   uncounted: "upstream's writer keeps one of the two writes of a running tool call when they wait for it together",
-  async run(t) {
+  run: inTurns(async (t) => {
     const origin = await startSite();
     asked.clear();
     await t.connect();
@@ -145,5 +146,5 @@ export default {
     t.record("what the server was asked", [...asked], { unordered: true });
     await asking.close();
     await thread.close();
-  },
+  }),
 };

@@ -4,9 +4,7 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use talia_contracts_rpc as wire;
-use talia_contracts_rpc::{TerminalAttachStreamEvent, lit};
-
+use super::session::activity;
 use super::{Inner, Key, State, is_running};
 use crate::process;
 use crate::subprocess::Processes;
@@ -101,18 +99,7 @@ impl Inner {
                 let sequence = session.advance(now.clone());
                 // Only this look's own event may move the mark unnoticed.
                 mark += 1;
-                event = Some(TerminalAttachStreamEvent::Activity(
-                    wire::TerminalAttachStreamEventActivity {
-                        thread_id: candidate.key.0.clone(),
-                        terminal_id: candidate.key.1.clone(),
-                        sequence: Some(Some(sequence)),
-                        r#type: lit::Activity,
-                        has_running_subprocess: session.running_subprocess,
-                        label: session.label(),
-                        cols: None,
-                        rows: None,
-                    },
-                ));
+                event = Some(activity(&candidate.key, sequence, session, None));
             }
             if session.mark() == mark {
                 let running = running.map(|r| format!("{command:?}:{:?}", r.processes));

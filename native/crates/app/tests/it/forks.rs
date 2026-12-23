@@ -13,6 +13,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 mod lineage;
+mod side;
 
 /// The newest request of the app, by its number.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
