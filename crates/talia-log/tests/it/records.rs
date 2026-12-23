@@ -151,6 +151,25 @@ impl Harness {
         .await;
     }
 
+    pub async fn seed_provider_turn(&self, thread: &str, value: &Value) {
+        let turn: ProviderTurn = typed(value);
+        self.seed(
+            "INSERT OR REPLACE INTO orchestration_v2_projection_provider_turns \
+             (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, \
+             status, started_at, completed_at, payload_json) \
+             VALUES (?1, ?2, ?3, 'node:1', 'attempt:1', CAST(?4 AS INTEGER), 'running', NULL, \
+             NULL, ?5)",
+            &[
+                turn.id.as_str(),
+                thread,
+                turn.provider_thread_id.as_str(),
+                &turn.ordinal.to_string(),
+                &stored_form(&turn),
+            ],
+        )
+        .await;
+    }
+
     pub async fn seed_subagent(&self, value: &Value) {
         let subagent: Subagent = typed(value);
         self.seed(

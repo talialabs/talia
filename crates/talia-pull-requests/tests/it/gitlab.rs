@@ -451,12 +451,21 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
             "list" => listing.list(input).await,
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
+            "summary" => {
+                let read = listing.linked_summary(input).await.unwrap();
+                read.map_err(|error| error.wire())
+            }
             _ => listing.diff(input).await,
         };
         let said = match said {
             Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
+        if method == "summary" {
+            // What a link keeps of it, which is all that is read.
+            crate::sync::same_summary(&said, &case["answer"]);
+            continue;
+        }
         if method == "detail" {
             assert_eq!(said["ok"]["capabilities"]["actions"], json!([]));
         }

@@ -155,6 +155,15 @@ impl Bridge {
     }
 }
 
+/// The method whose payload `method` takes. The pinned upstream has no schema
+/// of a method talia adds, which takes what its sibling takes.
+fn payload_of(method: &str) -> &str {
+    match method {
+        "agentSessions.importWithProgress" => "agentSessions.import",
+        _ => method,
+    }
+}
+
 /// The router of `table`, or the methods upstream has no payload schema for.
 pub fn router(
     table: RpcTable,
@@ -172,7 +181,7 @@ pub fn router(
     let mut router = Router::new();
     let mut without_schema = Vec::new();
     for (method, kind) in methods {
-        let Some(schema) = schema(&format!("rpc:{method}:payload")) else {
+        let Some(schema) = schema(&format!("rpc:{}:payload", payload_of(&method))) else {
             without_schema.push(method);
             continue;
         };

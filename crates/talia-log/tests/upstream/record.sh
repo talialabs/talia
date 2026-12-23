@@ -13,3 +13,7 @@ for name in purge prune; do
   env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TZ=UTC \
     node --no-warnings --input-type=module - "$here/expected/$name.json" < "$here/$name.mjs"
 done
+# The redesign's usage carried into a turn: its sources are read from $TALIA_REDESIGN.
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TZ=UTC \
+  TALIA_UPSTREAM="$TALIA_UPSTREAM" TALIA_REDESIGN="${TALIA_REDESIGN:-$HOME/code/t3code-base}" \
+  node --no-warnings "$here/carry.mjs"
