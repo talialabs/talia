@@ -29,6 +29,7 @@ use crate::tools_view;
 use crate::trackers_view;
 use crate::updates_view;
 use crate::upkeep_view;
+use crate::upkeep_view::picker::machine_picker;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -202,7 +203,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
-                .child(header(look, main, page, &mut layer))
+                .child(header(look, app, main, page, &mut layer))
                 .children(problem)
                 .child(
                     col()
@@ -254,7 +255,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     )
 }
 
-fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
+fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
     row()
         .h(52.0)
         .pl(20.0)
@@ -271,6 +272,7 @@ fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
                 .color(look.text),
         )
         .child(el().grow(1.0))
+        .children(machine_picker(look, app, main, page, layer))
         .children(preferences_view::scope_picker(look, main, page, layer))
         .child(
             el().key("close-settings")

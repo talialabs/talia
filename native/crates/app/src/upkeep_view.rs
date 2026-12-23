@@ -20,6 +20,7 @@ use crate::tools_view::managed;
 mod background;
 mod database;
 mod diagnostics;
+pub(crate) mod picker;
 mod providers;
 
 pub(crate) use providers::rows as providers_advanced;
