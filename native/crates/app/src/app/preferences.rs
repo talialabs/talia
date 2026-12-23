@@ -419,6 +419,7 @@ impl Main {
         self.commit_browser_fields();
         self.commit_snooze_rows();
         self.commit_health_interval();
+        self.commit_typed_secrets();
     }
 
     /// Sends what was typed; what cannot be a value goes back.

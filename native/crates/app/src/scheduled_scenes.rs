@@ -52,6 +52,9 @@ pub fn list() -> Value {
         json!({"type": "webhook"}),
     );
     deploy["nextRunAt"] = Value::Null;
+    // Made up: no server has this address.
+    deploy["webhook"] = json!({"path": "/api/webhooks/tasks/deploy/made-up-token", "url": null,
+        "hasSecret": true});
     json!({"timeZone": "Europe/Madrid", "tasks": [dependencies, triage, flaky, deploy]})
 }
 
@@ -77,6 +80,19 @@ pub fn edit(app: &mut App, dark: bool) {
     page(app, dark, &list());
     if let Some(main) = app.main_mut() {
         main.edit_task("dependencies");
+    }
+}
+
+/// The dialog of the webhook's task, with a filter and a signature.
+pub fn webhook(app: &mut App, dark: bool) {
+    let mut list = list();
+    list["tasks"][3]["schedule"] = json!({"type": "webhook",
+        "signature": {"header": "x-hub-signature-256", "encoding": "hex", "prefix": "sha256="},
+        "maxDeliveryAgeMinutes": 60,
+        "filters": [{"path": "body.action", "op": "in", "value": ["opened", "reopened"]}]});
+    page(app, dark, &list);
+    if let Some(main) = app.main_mut() {
+        main.edit_task("deploy");
     }
 }
 

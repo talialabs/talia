@@ -67,6 +67,7 @@ pub mod keyboard;
 pub mod layout_page;
 pub mod link;
 pub mod link_menu;
+pub mod linked;
 pub mod linking;
 pub mod links;
 pub mod live_html;
@@ -117,6 +118,7 @@ pub mod read_aloud;
 pub mod recent;
 pub mod releases;
 pub mod restore;
+pub mod restoring;
 pub mod resume;
 pub mod review;
 pub mod rewind;
@@ -168,6 +170,7 @@ pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
+pub mod webhook;
 pub mod window_frame;
 pub mod workflows;
 pub mod writing;
@@ -409,6 +412,8 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    /// The threads of linked machines that are read through this server.
+    pub linked_threads: linked::State,
     children: children::State,
     pub find: find::State,
     pub background: background::State,
@@ -503,6 +508,7 @@ pub struct Main {
     pub upkeep: upkeep::State,
     pub resume: resume::State,
     access_extras: access_extras::State,
+    restoring: restoring::State,
 }
 
 /// What was done on an approval card.
@@ -871,6 +877,7 @@ impl App {
         main.load_outbox(&self.store, &environment_id, self.clock);
         main.watch_config();
         main.watch_clones();
+        main.watch_restoring();
         main.window_is(!self.away, self.time());
         Ok(Box::new(main))
     }
@@ -974,6 +981,7 @@ impl App {
             .chain(panes.into_iter().chain(pages).flatten())
             .chain(recordings)
             .chain(main.side_advance_at())
+            .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
             .chain(main.icons_due())
@@ -1042,20 +1050,25 @@ pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
 }
 
 impl App {
-    /// True when the person is asked: some server's screen, shown or not, holds a draft.
+    /// True when the person is asked: some server's screen, shown or not, holds a draft, or a
+    /// typed secret that cannot be sent.
     fn ask_before(&mut self, parting: Parting) -> bool {
         self.read_machines();
         let current = self.machines.current.as_deref().unwrap_or_default();
         let shown = self.main().map(|main| (current, main));
         let drafts: Vec<String> = (shown.into_iter())
             .chain(self.machines.every_parked_by_id())
-            .filter(|(_, main)| main.definition_dirty())
-            .map(|(id, main)| {
-                let file = main.definition_file().map_or("", |open| open.name.as_str());
+            .flat_map(|(id, main)| {
+                let file = main.definition_dirty().then(|| {
+                    let file = main.definition_file().map_or("", |open| open.name.as_str());
+                    file.to_owned()
+                });
+                let secret = main.unsendable_secret();
+                let secret = secret.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                format!("{file} on {server}")
+                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1198,6 +1211,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut visit: Option<Millis> = None;
     if let Some(main) = app.main_mut() {
         changed |= main.side_advance_due(now);
+        changed |= main.linked_retry_due(now);
         main.each_pane(|main| {
             if main.advance_at.is_some_and(|due| due <= now) {
                 main.advance();
@@ -1422,6 +1436,7 @@ impl Main {
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            linked_threads: linked::State::default(),
             children: children::State::default(),
             find: find::State::default(),
             background: background::State::default(),
@@ -1434,6 +1449,7 @@ impl Main {
             pasted: pasted::State::default(),
             usage: usage::State::default(),
             viewer: viewer::State::default(),
+            restoring: restoring::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
