@@ -46,6 +46,12 @@ impl Main {
         self.sync_workflows();
     }
 
+    /// Puts back the page that something else has closed on its way.
+    pub(super) fn show_page_again(&mut self, page: Option<Page>) {
+        self.pages.open = page;
+        self.sync_workflows();
+    }
+
     /// Back to the thread.
     pub fn close_page(&mut self) {
         self.close_issue_menu();

@@ -335,7 +335,7 @@ impl Main {
             } else if !self.is_deleting(&row.id) {
                 let page = self.pages.open;
                 self.new_thread_in(&row.project_id);
-                self.pages.open = page;
+                self.show_page_again(page);
             }
         }
     }
@@ -344,7 +344,7 @@ impl Main {
     fn rearrange_behind(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         let page = self.pages.open;
         self.rearrange(change);
-        self.pages.open = page;
+        self.show_page_again(page);
     }
 
     /// Of the shown workspace: the layout always has an empty one in reserve.
@@ -450,7 +450,8 @@ impl Main {
     /// Closes the page that covers the tabs, else the tab with the keyboard. False for the last new
     /// tab, which stays.
     pub fn close_shown_tab(&mut self) -> bool {
-        if self.pages.open.take().is_some() {
+        if self.pages.open.is_some() {
+            self.close_page();
             return true;
         }
         let tab = self.shown_tab().map(|tab| tab.id.clone());
