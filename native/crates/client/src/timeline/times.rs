@@ -10,7 +10,6 @@ use crate::thread::{Item, Kind, ThreadView};
 use crate::time::{Millis, optional};
 use crate::wire::TurnItem;
 
-/// The times of one item as the web app's timeline has them.
 /// An attempt that a later one of the same run replaced.
 #[derive(Debug)]
 pub struct Superseded {
@@ -38,6 +37,7 @@ pub enum Phase {
     Final,
 }
 
+/// The times of one item as the web app's timeline has them, and what its folds ask of it.
 #[derive(Clone, Debug, Default)]
 pub struct Stamp {
     /// `startedAt`, else `updatedAt`.
