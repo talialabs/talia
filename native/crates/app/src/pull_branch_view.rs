@@ -114,6 +114,17 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
         return Some(said_beside(look, "pull-auto-row", words.to_owned()));
     }
     let stacked = detail.may_be_stacked() && page.stack != Stack::Alone;
+    let in_stack = stacked && page.stack == Stack::Stacked && page.stack_number.is_some();
+    if off && queued && in_stack {
+        let words = "It is queued as part of a stack; take it out in the browser.";
+        return Some(said_beside(look, "pull-auto-row", words.to_owned()));
+    }
+    // Switching off names the stack, so it waits to know it.
+    let unknown = (off && stacked && !in_stack).then_some(if page.stack == Stack::Unknown {
+        "Checking stack membership…"
+    } else {
+        "Couldn't check stack membership"
+    });
     let enabling = running == Some("enable-auto-merge");
     if !off && !enabling && (stacked || detail.head_sha.is_none() || !may("enable-auto-merge")) {
         return None;
@@ -145,7 +156,7 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
     };
     let button = Button::new(words)
         .variant(variant)
-        .disabled(running.is_some() || page.merging || !page.fresh)
+        .disabled(running.is_some() || page.merging || !page.fresh || unknown.is_some())
         .on_press(move |app: &mut App| {
             let now = app.time();
             act(app, |main| {
@@ -177,6 +188,9 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
             .key("pull-auto-row")
             .gap(6.0)
             .child(row().child(button))
-            .children(question),
+            .children(question)
+            .children(
+                unknown.map(|words| said_beside(look, "pull-auto-unknown", words.to_owned())),
+            ),
     )
 }

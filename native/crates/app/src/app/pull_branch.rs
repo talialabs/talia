@@ -152,10 +152,14 @@ impl Main {
             && !self.pull_branch.running.contains_key(&shown.key)
             && head == drawn.head.as_deref()
             && pull_review::can_perform(detail, action)
-            // Only switching on is the whole stack's business.
-            && (action != "enable-auto-merge"
+            && (action == "update-branch"
                 || !detail.may_be_stacked()
-                || page.stack == Stack::Alone);
+                || page.stack == Stack::Alone
+                // A stack is switched off by its number, and not out of the queue.
+                || action == "disable-auto-merge"
+                    && page.stack == Stack::Stacked
+                    && page.stack_number.is_some()
+                    && detail.merge_queue.is_none());
         may.then_some(shown)
     }
 
@@ -227,13 +231,18 @@ impl Main {
         let Some(shown) = self.branch_page(drawn, "disable-auto-merge") else {
             return;
         };
-        let payload = pull_branch::payload(
+        let mut payload = pull_branch::payload(
             shown.payload.clone(),
             "disable-auto-merge",
             None,
             None,
             None,
         );
+        let page = self.pull_page();
+        let stack = page.filter(|page| page.stack == Stack::Stacked);
+        if let Some(number) = stack.and_then(|page| page.stack_number) {
+            payload["stackNumber"] = number.into();
+        }
         self.send_pull_branch(shown, "disable-auto-merge", payload, None);
     }
 
@@ -265,8 +274,9 @@ impl Main {
             main.pull_branch.running.remove(&shown.key);
             let which = format!("#{}", shown.number);
             match answer {
-                // Merged, queued or on: the read that follows says which.
-                Ok(_) if action == "enable-auto-merge" && main.report_auto_merge(&shown.key) => {}
+                // Merged, queued, on or off: the read that follows says which.
+                Ok(_)
+                    if action != "update-branch" && main.report_auto_merge(&shown.key, action) => {}
                 Ok(_) => {
                     let words = pull_review::done_words(action, &kind);
                     main.notify(Notice::success(words).text(which));

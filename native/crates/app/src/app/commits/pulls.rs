@@ -64,8 +64,8 @@ pub struct Page {
     seen_head: Option<String>,
     /// The host took a merge: the next read that answers says where that did not merge it.
     report: bool,
-    /// The same for auto-merge, which the next read says the outcome of.
-    report_auto: bool,
+    /// The same for auto-merge switched on or off, which the next read says the outcome of.
+    report_auto: Option<&'static str>,
     pub merging: bool,
     /// A read is under way.
     pub reading: bool,
@@ -73,6 +73,8 @@ pub struct Page {
     /// offered.
     pub fresh: bool,
     pub stack: Stack,
+    /// Of the stack it is in, as the host numbers it.
+    pub stack_number: Option<u64>,
     /// The number of the last read: an answer to an earlier one is dropped.
     number: u64,
 }
@@ -225,13 +227,22 @@ fn not_merged(auto: bool, number: u64, why: &str) -> String {
     format!("Could not {what} pull request #{number}. {why}")
 }
 
-/// What the read after auto-merge was asked for shows.
-fn say_auto(number: u64, detail: &Detail) -> Notice {
+/// What the read after auto-merge was switched on or off shows.
+fn say_auto(action: &str, number: u64, detail: &Detail) -> Notice {
+    let armed = detail.merge_queue.is_some() || detail.auto_merge_enabled == Some(true);
     if detail.state == "merged" {
         Notice::success(format!("Pull request #{number} was merged"))
+    } else if action == "disable-auto-merge" {
+        if armed {
+            Notice::warning(format!(
+                "The host took it, but pull request #{number} is still set to merge."
+            ))
+        } else {
+            Notice::success("Auto-merge disabled").text(format!("#{number}"))
+        }
     } else if detail.merge_queue.is_some() {
         Notice::success(format!("Pull request #{number} is in the merge queue"))
-    } else if detail.auto_merge_enabled == Some(true) {
+    } else if armed {
         Notice::success("Auto-merge enabled").text(format!("#{number}"))
     } else {
         Notice::warning(format!(
@@ -456,6 +467,7 @@ impl Main {
         page.said_error = None;
         // Asked again for every read: what it was may be so no longer.
         page.stack = Stack::Unknown;
+        page.stack_number = None;
         if !from_host {
             self.ask_pull(shown, number, then);
             return;
@@ -509,9 +521,9 @@ impl Main {
     }
 
     /// The read that follows says what became of auto-merge. False where there is no page.
-    pub(crate) fn report_auto_merge(&mut self, key: &str) -> bool {
+    pub(crate) fn report_auto_merge(&mut self, key: &str, action: &'static str) -> bool {
         let page = self.commits.pulls.pages.get_mut(key);
-        page.map(|page| page.report_auto = true).is_some()
+        page.map(|page| page.report_auto = Some(action)).is_some()
     }
 
     /// The page, while read `number` of it is still the last one.
@@ -611,12 +623,17 @@ impl Main {
                         shown.number
                     )));
                 }
-                if self
+                let asked = self
                     .read_page(&shown.key, number)
-                    .is_some_and(|page| std::mem::take(&mut page.report_auto))
-                {
+                    .and_then(|page| page.report_auto.take());
+                if let Some(action) = asked {
+                    let what = if action == "disable-auto-merge" {
+                        "may still be set to merge"
+                    } else {
+                        "may have been merged"
+                    };
                     self.notify(Notice::warning(format!(
-                        "Pull request #{} may have been merged; it could not be read to check.",
+                        "Pull request #{} {what}; it could not be read to check.",
                         shown.number
                     )));
                 }
@@ -646,7 +663,7 @@ impl Main {
         if detail.auto_merge_method.is_some() && detail.auto_merge_method.as_deref() != before {
             page.method = None;
         }
-        let said = std::mem::take(&mut page.report_auto).then(|| say_auto(shown.number, &detail));
+        let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
         // Commits pushed since the Code tab was read are read now, not at the next change of
@@ -692,6 +709,7 @@ impl Main {
             let Some(page) = main.read_page(&shown.key, number) else {
                 return;
             };
+            page.stack_number = answer.as_ref().ok().and_then(|one| one["number"].as_u64());
             page.stack = match &answer {
                 Ok(Value::Null) => Stack::Alone,
                 Ok(_) => Stack::Stacked,
