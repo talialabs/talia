@@ -140,11 +140,8 @@ impl Wizard<'_> {
         let label = flag_label(flag);
         match flag.kind {
             Kind::Switch => Ok(self.confirm(&label, false)?.to_string()),
-            Kind::Choice(words) => {
-                let choices: Vec<(&str, &str)> = words.iter().map(|word| (*word, "")).collect();
-                let n = self.choose(&label, &choices)?;
-                Ok(words.get(n).copied().unwrap_or_default().to_owned())
-            }
+            Kind::Access => self.one_of(&label, spec::ACCESS),
+            Kind::Choice(words) => self.one_of(&label, words),
             _ => loop {
                 let answer = self.ask(&format!("{label}:"))?;
                 match spec::check(flag, answer) {
@@ -153,6 +150,12 @@ impl Wizard<'_> {
                 }
             },
         }
+    }
+
+    fn one_of(&mut self, label: &str, words: &[&str]) -> Result<String, Left> {
+        let choices: Vec<(&str, &str)> = words.iter().map(|word| (*word, "")).collect();
+        let n = self.choose(label, &choices)?;
+        Ok(words.get(n).copied().unwrap_or_default().to_owned())
     }
 
     fn flag(&mut self, command: &str, flag: &Flag, required: bool) -> Result<(), Left> {
@@ -401,7 +404,7 @@ mod tests {
     fn subcommands_are_chosen_and_the_servers_own_are_among_them() {
         let flags = commands::SERVER_ROOT.flags.len();
         // The mode is left out; the port, the next one, is asked until it reads.
-        let mut answers = vec!["serve", "y", "", "seven", "4000"];
+        let mut answers = vec!["serve", "", "y", "", "seven", "4000"];
         answers.extend(std::iter::repeat_n("", flags - 2));
         // No cwd, and not run.
         answers.extend(["", "n"]);

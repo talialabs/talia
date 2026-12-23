@@ -59,7 +59,7 @@ use tokio::sync::OnceCell;
 
 pub use assets::content_disposition;
 pub use dev::dev_cors;
-pub use environment::{HostFacts, SERVER_VERSION};
+pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
 

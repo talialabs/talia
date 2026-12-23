@@ -1008,7 +1008,7 @@ pub async fn answer(
 
 /// `provider.consumeResetCredit`.
 pub async fn consume_reset_credit(source: Source, request: RpcRequest) -> Result<Value, RpcError> {
-    // A hub that shares accounts, which talia does not read.
+    // A hub that shares accounts, which is for who reads the sources to redeem.
     if request.payload.get("sourceId").is_some() {
         return Err(RpcError::Fail(json!({
             "_tag": "UsageLimitSourceError",

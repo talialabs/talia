@@ -94,11 +94,6 @@ impl Day {
         self.until_within(PATIENCE, what, done);
     }
 
-    /// For what takes a server without optimisations long.
-    fn patiently(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
-        self.until_within(PATIENCE * 6, what, done);
-    }
-
     fn until_within(&mut self, patience: Duration, what: &str, done: impl Fn(&Self) -> bool) {
         let start = Instant::now();
         while !done(self) {

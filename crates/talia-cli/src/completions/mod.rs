@@ -100,12 +100,14 @@ impl Flag {
 
 /// `spec` and everything under it.
 pub(crate) fn command(spec: &Spec) -> Command {
+    let choice = |words: &[&str]| Type::Choice {
+        values: words.iter().map(|word| (*word).to_owned()).collect(),
+    };
     let kind = |kind: Kind| match kind {
         Kind::Switch => Type::Boolean,
         Kind::Count | Kind::Positive | Kind::Page => Type::Int,
-        Kind::Choice(words) => Type::Choice {
-            values: words.iter().map(|word| (*word).to_owned()).collect(),
-        },
+        Kind::Choice(words) => choice(words),
+        Kind::Access => choice(crate::spec::ACCESS),
         Kind::Text | Kind::Duration | Kind::Day => Type::String,
     };
     Command {

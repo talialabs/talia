@@ -35,7 +35,7 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
-       talia pair [--ttl <time>] [--label <name>] [--base-dir <dir>]
+       talia pair [--tailscale] [--ttl <time>] [--label <name>] [--base-dir <dir>]
        talia auth pairing create|list|revoke
        talia auth session issue|list|revoke
        talia <command> --help   for project, thread, browser, trace, mcp, theme,
@@ -46,6 +46,7 @@ Usage: talia [start|serve] [options] [cwd]
                              [--static-dir <dir>] [--base-dir <dir>]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
+       talia service update <package>
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
        talia tunnel setup --token-file <file> --address https://<host>
@@ -104,8 +105,9 @@ Usage: talia [start|serve] [options] [cwd]
 
   service runs the installed talia as a service of systemd, for your user: it
   starts with the machine and comes back after a crash. The options are those
-  of `serve`; install again to change them. restart takes a newer version
-  that `scripts/install` has put there.
+  of `serve`; install again to change them. update installs a package that
+  `scripts/package.sh` made and restarts with it; when that does not start, the
+  version from before runs again. restart takes what is installed.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
@@ -548,6 +550,7 @@ fn service(
         "restart" => Some(talia_service::Command::Restart),
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
+        "update" => return update(&arguments, around),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
@@ -572,6 +575,29 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service update`.
+fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    let words: Vec<_> = arguments
+        .iter()
+        .map(|word| word.to_string_lossy())
+        .collect();
+    match words.as_slice() {
+        [] => Err(UsageError(
+            "service update needs the folder of a package: talia cannot fetch new versions by \
+             itself yet. `scripts/package.sh` in a checkout makes one, in target/package"
+                .to_owned(),
+        )),
+        [word] if ["-h", "--help"].contains(&word.as_ref()) => Ok(Command::Help),
+        [option, ..] if option.starts_with('-') => {
+            Err(UsageError(format!("service update does not take {option}")))
+        }
+        [package] => Ok(Command::Service(talia_service::Command::Update(
+            around.path(package)?,
+        ))),
+        [_, more, ..] => Err(UsageError(format!("unexpected argument {more}"))),
+    }
 }
 
 /// What a service is installed with, by `arguments`, which `flags` has read.
@@ -1507,6 +1533,12 @@ mod tests {
             }))
         );
         assert_eq!(read("service status"), Ok(talia_service::Command::Status));
+        assert_eq!(
+            read("service update target/package"),
+            Ok(talia_service::Command::Update(
+                "/work/target/package".into()
+            ))
+        );
         let up = |lan, yes| {
             Ok(talia_service::Command::Up(talia_service::Up {
                 fresh: plain.clone(),
@@ -1526,6 +1558,9 @@ mod tests {
         );
         for (wrong, why) in [
             ("service begin", "no `talia service begin`"),
+            ("service update", "needs the folder of a package"),
+            ("service update --port 5", "does not take --port"),
+            ("service update a b", "unexpected argument b"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),
