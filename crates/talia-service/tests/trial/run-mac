@@ -255,6 +255,18 @@ try:
     print(said.stdout, flush=True)
     check("uninstall leaves nothing", said.returncode == 0 and not os.path.exists(plist) and job() is None, said)
     check("no process is left", not run(["pgrep", "-f", top]).stdout.replace(str(os.getpid()), "").strip(), run(["pgrep", "-lf", top]).stdout)
+
+    # The command `talia`, and then all of it.
+    said = talia("install")
+    made = f"{home}/.local/bin/talia"
+    ran = run([made, "--version"], env={"HOME": home, "PATH": os.environ["PATH"]})
+    check("the command starts the installed version", said.returncode == 0 and ran.stdout.startswith("talia "), (said, ran))
+    said = talia("uninstall")
+    check("nothing is removed without a yes", said.returncode == 1 and "nothing was removed" in said.stderr, said)
+    said = talia("uninstall", "--yes")
+    print(said.stdout, said.stderr, flush=True)
+    check("all of it is gone and the data is not", said.returncode == 0 and not os.path.lexists(made)
+          and not os.listdir(f"{home}/.local/share") and os.path.exists(f"{data}/userdata/statev2.sqlite"), said)
     print("PASS")
 finally:
     if hand and hand.poll() is None:
