@@ -226,13 +226,18 @@ fn access_words(desktop: &setup::State) -> (&'static str, String) {
                  It's included with talia.",
             ),
         },
-        Kind::Hyprland => match &desktop.hyprland {
-            Some(helper) if helper.status == HelperStatus::Ready => {
-                fixed("Capture is ready", "Next, choose your shortcut.")
-            }
-            Some(helper) => ("Allow snapshots", helper.message.clone()),
-            None => fixed("Allow snapshots", "talia takes the picture with grim."),
-        },
+        Kind::Hyprland => {
+            let (title, words) = match &desktop.hyprland {
+                Some(helper) if helper.status == HelperStatus::Ready => {
+                    fixed("Capture is ready", "Next, choose your shortcut.")
+                }
+                Some(helper) => ("Allow snapshots", helper.message.clone()),
+                None => fixed("Allow snapshots", "talia takes the picture with grim."),
+            };
+            // `grim` takes a part of the screen, not the window by itself.
+            let over = "Anything lying over the window is in the picture too.";
+            (title, format!("{words} {over}"))
+        }
         Kind::Niri => fixed("Capture is ready", "Next, choose your shortcut."),
         Kind::Picker => fixed(
             "Choose a window each time",

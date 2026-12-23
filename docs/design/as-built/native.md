@@ -3268,8 +3268,9 @@ app's rules, checked against its own code (`tests/upstream/snapshot_linux.mjs`).
 
 - Niri: the picture is asked for on `NIRI_SOCKET` (25.11 or newer). talia owns
   `dev.talialabs.talia.native.SnapShot` on the session bus; the line in Niri's config calls it.
-- Hyprland: `hyprctl` says where the focused window is and `grim` takes that part of the screen.
-  The web app installs a helper of its own instead; talia has none, so `grim` must be installed.
+- Hyprland: `hyprctl` says where the focused window is and `grim` takes that part of the screen,
+  with whatever lies over the window. The web app installs a helper of its own instead; talia has
+  none, so `grim` must be installed.
 - `config.rs` puts the line into Niri's or Hyprland's config, shown first and saved only on
   asking, the old file kept beside it. `app/snapshot_linux.rs` does all of it on a thread.
 - D-Bus is `rune-dbus`, which Rune already brings.
