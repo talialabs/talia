@@ -170,11 +170,13 @@ impl Main {
                 self.send_left(&thread, held.queue);
             }
             // A new thread is started from its own page only.
-            Files::Up => self.notify(
-                Notice::warning("Not sent")
-                    .text("You left the new thread before its files were uploaded.")
-                    .action("Open draft", move |main| main.open_thread(&thread)),
-            ),
+            Files::Up => {
+                self.notify(
+                    Notice::warning("Not sent")
+                        .text("You left the new thread before its files were uploaded.")
+                        .action("Open draft", move |main| main.open_thread(&thread)),
+                );
+            }
         }
         true
     }
