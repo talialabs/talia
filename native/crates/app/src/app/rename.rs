@@ -22,6 +22,8 @@ const LONGEST: usize = 64;
 pub struct Renaming {
     environment: String,
     text: TextEdit,
+    /// The name the field was filled with.
+    filled: String,
     /// What stands in the field was typed, and no longer follows the server's name.
     typed: bool,
     sent: Rc<RefCell<Sent>>,
@@ -36,6 +38,13 @@ enum Sent {
     Asked,
     Saved,
     Failed(String),
+}
+
+impl Renaming {
+    /// Nothing was typed: the field says what the server is called now.
+    fn follows(&self) -> bool {
+        !self.typed && self.text.text == self.filled
+    }
 }
 
 /// The dialog, as it is drawn.
@@ -62,10 +71,11 @@ impl App {
     /// Opens "Rename environment" for a paired server.
     pub fn ask_to_rename(&mut self, environment: &str) {
         self.machines.open = false;
-        let text = TextEdit::new(self.called(environment));
+        let filled = self.called(environment);
         self.renaming = Some(Renaming {
             environment: environment.to_owned(),
-            text,
+            text: TextEdit::new(filled.clone()),
+            filled,
             typed: false,
             sent: Rc::default(),
         });
@@ -83,14 +93,16 @@ impl App {
     }
 
     pub(crate) fn rename_text(&mut self) -> &mut TextEdit {
-        // What is about to be typed goes over the name as it is drawn.
+        // What is about to be typed goes over the name as it is drawn. This is asked for more than
+        // once for a letter, so what has changed is left alone.
         let now = (self.renaming.as_ref())
-            .filter(|one| !one.typed)
-            .map(|one| (self.called(&one.environment), one.text.text.clone()));
-        if let (Some(renaming), Some((now, held))) = (&mut self.renaming, now)
-            && now != held
+            .filter(|one| one.follows())
+            .map(|one| self.called(&one.environment));
+        if let (Some(renaming), Some(now)) = (&mut self.renaming, now)
+            && now != renaming.filled
         {
-            renaming.text = TextEdit::new(now);
+            renaming.text = TextEdit::new(now.clone());
+            renaming.filled = now;
         }
         // Asked for only while the dialog's field is drawn.
         match &mut self.renaming {
@@ -149,10 +161,10 @@ impl App {
             renaming.typed && renaming.text.text.trim() != self.called(&renaming.environment);
         // A name that was not typed follows a rename made elsewhere.
         let called = self.called(&renaming.environment);
-        let text = if renaming.typed || renaming.text.text == called {
-            Cow::Borrowed(&renaming.text)
-        } else {
+        let text = if renaming.follows() && called != renaming.filled {
             Cow::Owned(TextEdit::new(called))
+        } else {
+            Cow::Borrowed(&renaming.text)
         };
         Some(Shown {
             text,
