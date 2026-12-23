@@ -6,18 +6,20 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
-use axum::body::Body;
+use axum::body::{Body, BodyDataStream};
 use axum::extract::{Path, Request};
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{MethodRouter, any};
+use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 use talia_app::{BodyDeadline, Want};
 use talia_kernel::{HookAnswer, HookRequest, TaskHooks};
-use talia_prims::meter;
+use talia_prims::{Clock, meter};
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
 
@@ -28,7 +30,13 @@ use crate::service::Service;
 /// Every hook of a workflow starts with it; other hooks are scheduled tasks'.
 const PREFIX: &str = "wf-";
 pub(crate) const ROUTE: &str = "/api/hooks/{hook_id}/{token}";
+/// Upstream's router takes a slash at the end of any address for none.
+pub(crate) const ROUTE_WITH_SLASH: &str = "/api/hooks/{hook_id}/{token}/";
 pub(crate) const MAX_BODY_BYTES: usize = 1024 * 1024;
+/// How much of a body is read away once its request is refused, and for how
+/// long: anybody can send one.
+const READ_AWAY_BYTES: usize = 32 * 1024 * 1024;
+const READ_AWAY: Duration = Duration::from_secs(15);
 const OUTCOME: HeaderName = HeaderName::from_static("x-t3-hook-outcome");
 /// The relay's limit for one hook, kept here too: a hook's URL can be called
 /// without the relay.
@@ -309,6 +317,29 @@ fn told(answered: &HookAnswer) -> Response {
     answer(status, &answered.body, answered.outcome)
 }
 
+/// Reads what is left of a refused request's body, while the answer is on its
+/// way. A sender that is still writing when the connection is closed gets an
+/// error of its connection instead of the answer. Upstream reads all of it
+/// (Node does, for the request timeout's 300 s); here it has an end.
+fn read_away(mut body: BodyDataStream, clock: &Arc<dyn Clock>) {
+    let late = clock.sleep(READ_AWAY);
+    tokio::spawn(async move {
+        let reading = async {
+            let mut read = 0;
+            while read <= READ_AWAY_BYTES {
+                match body.next().await {
+                    Some(Ok(piece)) => read += piece.len(),
+                    _ => break,
+                }
+            }
+        };
+        tokio::select! {
+            () = reading => {}
+            () = late => {}
+        }
+    });
+}
+
 fn failed(hook_id: &str, cause: &RunError) -> Response {
     tracing::warn!(hook = hook_id, error = %cause, "a workflow hook delivery failed");
     error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "error")
@@ -372,18 +403,23 @@ async fn received(
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<usize>().ok());
+    let clock = &service.ports.env.get().clock;
+    let mut body = body.into_data_stream();
     if announced.is_some_and(|length| length > MAX_BODY_BYTES) {
+        read_away(body, clock);
         return error(too_large, "body_too_large", "body_too_large");
     }
     // Upstream reads the body first. Here a stranger is told before, what
     // upstream tells after, so that the body of nobody's hook is never held.
     if let Some(refused) = refused(&service, tasks.get(), &hook_id, &token).await {
+        read_away(body, clock);
         return refused;
     }
     BodyDeadline::vouch_for(&parts.extensions);
     // A chunked request says no length, so the reader itself is capped. The
     // server ends one that trickles in.
-    let Ok(body) = axum::body::to_bytes(body, MAX_BODY_BYTES).await else {
+    let Some(whole) = read_whole(&mut body).await else {
+        read_away(body, clock);
         // Upstream counts this refusal and not the one above.
         let relayed = parts.headers.contains_key("x-t3-relay-delivery-id");
         let source = if relayed { "relay" } else { "direct" };
@@ -401,7 +437,7 @@ async fn received(
             method: parts.method.to_string(),
             query: parts.uri.query().unwrap_or_default().to_owned(),
             headers: received_headers(&parts.headers),
-            body: body.to_vec(),
+            body: whole,
         };
         return told(&tasks.deliver(request).await);
     }
@@ -409,7 +445,7 @@ async fn received(
         "method": parts.method.as_str(),
         "headers": read_headers(&parts.headers),
         "query": parts.uri.query().unwrap_or_default(),
-        "body": String::from_utf8_lossy(&body),
+        "body": String::from_utf8_lossy(&whole),
     });
     match service.deliver(&hook_id, &token, request).await {
         Ok(Some(run_id)) => answer(
@@ -435,6 +471,19 @@ async fn received(
         }
         Err(Refused::Failed(cause)) => failed(&hook_id, &cause),
     }
+}
+
+/// The body, or `None` when it is longer than a hook takes or did not arrive.
+async fn read_whole(body: &mut BodyDataStream) -> Option<Vec<u8>> {
+    let mut whole = Vec::new();
+    while let Some(piece) = body.next().await {
+        let piece = piece.ok()?;
+        if whole.len() + piece.len() > MAX_BODY_BYTES {
+            return None;
+        }
+        whole.extend_from_slice(&piece);
+    }
+    Some(whole)
 }
 
 /// Every hook of the server: a workflow's here, any other a scheduled task's.

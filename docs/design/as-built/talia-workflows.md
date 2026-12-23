@@ -53,7 +53,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   answer is, and names the outside client, or nobody for a thread. `withdraw` closes only a
   question.
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
-  60 runs a minute, 1 MiB.
+  60 runs a minute, 1 MiB. Every hook of the server (a task's too) also answers with a slash at
+  the end. A request refused before its body came is answered at once and the body read away, up
+  to 32 MiB and 15 s, so that its sender gets the answer and no broken connection. Upstream's
+  router does that for a slash on every route, and also takes `//` and other letter cases for
+  the same address; talia does not.
 - Between runs: `signal`, `signalAll`, `withdraw` (`src/signals.rs`: a signal nothing waits for
   is kept for the wait that opens later), `invoke` (the child's end signals the parent), `start`,
   `cancel`, `runs` and `store`. Cancel cancels the children a run has not waited out.
