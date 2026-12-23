@@ -111,11 +111,43 @@ shown.
   async shell holds the prompt, a finished background agent does not wake the
   thread, and its compaction notices are not shown.
 - No watch for an agent that has gone silent (upstream has one for Antigravity).
-- `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
-  opens a web page is declined.
+- `terminal/*` in version 2 of the protocol. Prompt suggestions are not asked for. A
+  question that opens a web page is declined.
 - MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
   bridge.
 - Audio in the general prompt.
+
+## Commands an agent has its client run
+
+An agent whose flavor says so (`client_terminals`; today only Devin) is told
+`"terminal": true` and sends `terminal/create`, `output`, `wait_for_exit`, `kill` and
+`release`. `terminals.rs` keeps them, `terminals/process.rs` runs them and
+`session/terminals.rs` decides.
+
+- **The approval is `session/request_permission`**, as upstream has it: `terminal/create`
+  shows no card. It runs only what the thread's mode allows by itself or what a person
+  allowed: "once" holds for the rest of the turn, "always" for the session, both for every
+  command and not only for the one that was shown (upstream's rule, kept). Everything else
+  is refused with upstream's sentence. Plan mode changes nothing here (as upstream): a
+  thread with full access runs commands while it plans, a supervised one asks.
+- **A command** gets the session's folder or the one the agent names, the environment of
+  the agent's instance and of the workspace, and the variables of its own thread (its id,
+  and the address and token of the thread's MCP server, for `acp-mcp-call`). Those of
+  another thread are taken out, and a native session that is not known to be a thread's, as
+  a subagent's, gets none. A line without arguments goes to `/bin/sh` (`shell_commands`).
+- **Limits** are upstream's: 16 running, 64 not released, 4 MiB of output of one by
+  default and 8 at most, 16 MiB kept of a session's and 32 of all; the oldest is cut, at a
+  character.
+- **The end of one** is TERM to its process group and to every process that carries its
+  mark, then KILL after 5 s. It comes with `kill`, `release`, Stop, the end of the
+  session, of the agent and of talia (the watchdog pipe, if talia is killed). Upstream does
+  not end one at a soft Stop but leaves that to the agent; talia does, and nothing begins
+  again before the next turn.
+- **Not covered**: a command that both clears its environment and leaves its group; on
+  macOS one that leaves its group (there is no `/proc`). Terminals are not in the memory
+  scope of the agent. A terminal shown inside a subagent's call is not resolved.
+- Between turns the last turn's mode holds, so in a mode that asks only a session's
+  "always" lets a command run.
 
 ## What surprised us
 

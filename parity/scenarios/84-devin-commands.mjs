@@ -66,6 +66,18 @@ export default {
     });
     await turnEnds(thread, "interrupted", 5);
     await t.settle();
+    // Ended here: at the server's end nothing orders the two threads' sessions.
+    const attached = await thread.waitFor(
+      (item) => item.kind === "event" && item.event.type === "provider-session.updated",
+      "the thread's session",
+    );
+    await t.dispatch("detach", {
+      type: "provider-session.detach",
+      commandId: t.id("detach"),
+      threadId,
+      providerSessionId: attached.event.payload.id,
+    });
+    await t.settle();
     await thread.close();
 
     const freeId = await createThread(t, projectId, { name: "free" });
