@@ -135,7 +135,7 @@ pub fn smooth(previous: f32, target: f32, millis: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::Value;
 
     use super::*;
 
@@ -146,17 +146,20 @@ mod tests {
         let timing = &recorded["timing"];
         let text = timing["text"].as_str().unwrap();
         let words = estimate(text, 8.0);
-        let ours: Vec<Value> = words
-            .iter()
-            .map(|word| json!([word.start, word.end, round(word.start_seconds)]))
-            .collect();
-        assert_eq!(json!(ours), timing["estimated"]);
+        let theirs = timing["estimated"].as_array().unwrap();
+        assert_eq!(words.len(), theirs.len());
+        for (word, one) in words.iter().zip(theirs) {
+            assert_eq!(one[0], word.start);
+            assert_eq!(one[1], word.end);
+            // JSON writes a whole number without a point, so numbers are compared as numbers.
+            assert_eq!(one[2].as_f64(), Some(round(word.start_seconds)));
+        }
         for case in timing["levelAt"].as_array().unwrap() {
             let levels: Vec<Level> = serde_json::from_value(timing["levels"].clone()).unwrap();
             #[expect(clippy::cast_possible_truncation, reason = "a small number")]
             let seconds = case[0].as_f64().unwrap() as f32;
             let ours = level_at(&levels, seconds);
-            assert_eq!(json!(round(ours)), case[1], "{seconds}");
+            assert_eq!(case[1].as_f64(), Some(round(ours)), "{seconds}");
         }
     }
 
