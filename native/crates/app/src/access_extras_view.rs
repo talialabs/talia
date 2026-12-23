@@ -4,11 +4,12 @@
 
 use rune::{El, col, text};
 use rune_kit::SelectOption;
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::settings::Machine;
 
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TINY};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
@@ -122,4 +123,101 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             .child(heading(look, "This machine"))
             .child(card(look, rows))
     })
+}
+
+const ON: &str = "Run agents on this computer. Turn off to use talia only with other machines.";
+const OFF: &str = "Turned off. Agents only run on other machines.";
+const TURN_OFF: &str = "talia stops the server it started on this computer and starts no other. \
+    Agents and terminals running there stop, and other devices can no longer connect to it. Your \
+    projects, history and other machines stay as they are. A server installed as a service keeps \
+    running.";
+const TURN_ON: &str = "talia starts running a server on this computer again.";
+
+/// "This app": whether it runs a server on this computer. Drawn also when no server answers, as
+/// it is the way back.
+pub(crate) fn this_app(look: &Look, app: &App) -> Option<El> {
+    if !app.local_environment_offered() {
+        return None;
+    }
+    let on = app.local_environment_on();
+    let asking = app.local_env.asking;
+    let control = switch(look, on)
+        .key("local-environment")
+        .label("Local environment")
+        .on_press(|app: &mut App| {
+            let ask = !app.local_env.asking;
+            app.ask_local_environment(ask);
+        })
+        .press_on_return();
+    let about = if on { ON } else { OFF };
+    let row =
+        setting(look, "Local environment", about, None, vec![control]).key("local-environment-row");
+    let question = asking.then(|| {
+        let (title, words, confirm) = if on {
+            ("Turn off local environment?", TURN_OFF, "Turn off")
+        } else {
+            ("Turn on local environment?", TURN_ON, "Turn on")
+        };
+        let button = |key: &str, words: &str, variant, press: fn(&mut App)| {
+            Button::new(words)
+                .variant(variant)
+                .control_size(ControlSize::Regular)
+                .on_press(press)
+                .build(&look.kit)
+                .key(key.to_owned())
+                .press_on_return()
+        };
+        let cancel = button(
+            "local-environment-cancel",
+            "Cancel",
+            ButtonVariant::Neutral,
+            |app| app.ask_local_environment(false),
+        );
+        let answer = if on {
+            button(
+                "local-environment-confirm",
+                confirm,
+                ButtonVariant::Danger,
+                |app| app.set_local_environment(false),
+            )
+        } else {
+            button(
+                "local-environment-confirm",
+                confirm,
+                ButtonVariant::Contrast,
+                |app| app.set_local_environment(true),
+            )
+        };
+        col()
+            .key("local-environment-question")
+            .role("alertdialog")
+            .label(title)
+            .px(16.0)
+            .pb(14.0)
+            .gap(8.0)
+            .child(text(title).font(SMALL_MEDIUM).color(look.text))
+            .child(
+                text(words)
+                    .font(SMALL)
+                    .color(look.muted)
+                    .wrap()
+                    .label(words),
+            )
+            .child(row_of(vec![cancel, answer]))
+    });
+    let body = col()
+        .key("local-environment-body")
+        .child(row)
+        .children(question);
+    Some(
+        col()
+            .key("this-app")
+            .gap(10.0)
+            .child(heading(look, "This app"))
+            .child(card(look, vec![body])),
+    )
+}
+
+fn row_of(buttons: Vec<El>) -> El {
+    rune::row().gap(8.0).children(buttons)
 }

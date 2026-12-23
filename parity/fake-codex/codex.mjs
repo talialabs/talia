@@ -201,6 +201,8 @@ const MODELS = [
     isDefault: false,
     defaultReasoningEffort: "low",
     supportedReasoningEfforts: [effort("low")],
+    // The one that hears; `gpt-parity` does not.
+    inputModalities: ["text", "audio"],
   },
 ];
 
