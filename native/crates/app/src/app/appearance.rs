@@ -28,6 +28,8 @@ pub struct State {
     pub imports: Imports,
     /// The own look's card was turned to the classic colours.
     pub(super) classic: bool,
+    /// The cards of themes' packages.
+    pub(super) packages: super::theme_previews::Packages,
     /// "Restore device defaults" was pressed and is asked about.
     pub(super) restore: Option<super::restore::Asked>,
 }

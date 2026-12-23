@@ -12,6 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
+use crate::theme_collections;
 use crate::theme_previews::{self, Half};
 
 /// Cards side by side.
@@ -25,14 +26,19 @@ fn button(words: &str, variant: ButtonVariant) -> Button {
 }
 
 /// A button that does `act` to the app.
-fn act(look: &Look, key: String, words: &str, act: impl Fn(&mut App) + Clone + 'static) -> El {
+pub(crate) fn act(
+    look: &Look,
+    key: String,
+    words: &str,
+    act: impl Fn(&mut App) + Clone + 'static,
+) -> El {
     button(words, ButtonVariant::Neutral)
         .on_press(act)
         .build(&look.kit)
         .key(key)
 }
 
-fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
+pub(crate) fn save_file(id: String) -> impl Fn(&mut App, &mut Tx) + Clone {
     move |_: &mut App, tx: &mut Tx| {
         let id = id.clone();
         let options = FileDialogOptions {
@@ -532,7 +538,14 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
         .iter()
         .filter(|theme| theme.id != CLASSIC);
     cards.extend(built.map(|theme| entry(look, main, &theme.id, theme, false, width)));
-    cards.extend((installed.iter()).map(|theme| entry(look, main, &theme.id, theme, true, width)));
+    cards.extend(
+        theme_collections::groups(&installed)
+            .into_iter()
+            .map(|group| match group.as_slice() {
+                [theme] => entry(look, main, &theme.id, theme, true, width),
+                group => theme_collections::card(look, main, group, width),
+            }),
+    );
     let mut rows = Vec::new();
     let mut cards = cards.into_iter();
     loop {

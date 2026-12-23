@@ -23,7 +23,25 @@ try {
       ...Object.entries(theme.variants ?? {}).map(([mode, colors]) => [mode, colors[canvas]]),
     ]),
   ];
+  // A function of the settings page, taken as it is written there.
+  const settings = execFileSync("git", ["-C", upstream, "show", `${WEB}:apps/web/src/components/settings/ThemeSettings.tsx`]).toString("utf8");
+  const named = settings.match(/^function collectionVariantLabels[\s\S]*?^}\n/m)[0].replace(/themes: ReadonlyArray<ThemeDefinition>/, "themes: any").replace(/\): ReadonlyArray<string>/, ")");
+  writeFileSync(join(dir, "variants.mts"), `export ${named}`);
+  const { collectionVariantLabels } = await import(join(dir, "variants.mts"));
+  const packages = [
+    ["Night Owl", "Night Owl Light"],
+    ["Ayu Light", "Ayu Mirage", "Ayu Dark"],
+    ["One", "One"],
+    ["Solo"],
+    ["GitHub Light Default", "GitHub Light High Contrast", "GitHub Dark"],
+    ["Alpha", "Beta"],
+    ["  Mono   Pro ", "mono pro Classic"],
+    ["Tokyo Night", "Tokyo Night Storm", "Tokyo Night Light"],
+    ["Zed Blue", "Zed"],
+  ];
+  const variants = packages.map((labels) => [labels, collectionVariantLabels(labels.map((label) => ({ label })))]);
   const out = {
+    variants,
     specs: preview.THEME_PREVIEW_RENDER_SPECS,
     standard: preview.STANDARD_THEME_PREVIEW_COLORS,
     mixed: inputs.map(([mode, one]) => ({ mode, canvas: one, base: preview.mixThemePreviewBase({ canvas: one, accent: one, messageAction: one }, mode) })),

@@ -493,3 +493,57 @@ fn a_pasted_theme_shows_its_colours_before_it_is_added() {
     assert!(runtime.find("theme-staged").is_some());
     assert!(themes::installed(main_of(&runtime).device()).is_empty());
 }
+
+/// A theme of the package "Reef", as a file the web app exports names it.
+fn reef(app: &mut App, name: &str, appearance: &str, canvas: &str) {
+    app.add_theme();
+    app.theme_paste_field().replace_text(format!(
+        r##"{{"version":1,"name":"{name}","appearance":"{appearance}",
+            "colors":{{"canvas":"{canvas}"}},"collection":{{"id":"reef","label":"Reef"}}}}"##
+    ));
+    app.import_pasted_theme();
+    app.close_add_theme();
+}
+
+#[test]
+fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
+    let mut runtime = scene("appearance");
+    reef(&mut runtime.state, "Reef Day", "light", "#f0f8ff");
+    reef(&mut runtime.state, "Reef Night", "dark", "#001020");
+    reef(&mut runtime.state, "Reef Dusk", "dark", "#201030");
+    settle(&mut runtime);
+    assert!(runtime.find("theme-card-reef-day").is_none());
+    assert!(runtime.find("theme-fan-reef-dusk-dark").is_none());
+
+    click(&mut runtime, "theme-card-collection-reef");
+    assert_eq!(worn(&runtime, Mode::Light), "reef-day");
+    assert_eq!(worn(&runtime, Mode::Dark), "reef-night");
+
+    // Over the dark circle the package's dark themes fan out, and one of them is taken.
+    let elements = runtime.elements();
+    let root = elements
+        .iter()
+        .find(|one| one.path.ends_with("theme-fan-root-reef-dark"))
+        .expect("the dark circle");
+    let [x, y, w, h] = root.rect;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_some());
+    runtime.click("theme-fan-reef-dusk-dark");
+    settle(&mut runtime);
+    assert_eq!(worn(&runtime, Mode::Dark), "reef-dusk");
+    assert_eq!(worn(&runtime, Mode::Light), "reef-day");
+    // The pointer leaves the circles and the fan is gone.
+    click(&mut runtime, "theme-new");
+    assert!(runtime.find("theme-fan-reef-dusk-dark").is_none());
+    click(&mut runtime, "theme-editor-close");
+
+    click(&mut runtime, "theme-remove-collection-reef");
+    click(&mut runtime, "theme-leaving-reef-dusk");
+    click(&mut runtime, "theme-leaving-remove");
+    let left: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
+        .map(|one| one.id.clone())
+        .collect();
+    assert_eq!(left, ["reef-day", "reef-night"]);
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+}

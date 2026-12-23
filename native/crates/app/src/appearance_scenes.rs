@@ -1,6 +1,7 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
 use talia_native_client::appearance::{CONTRAST, Face, SEPARATE};
+use talia_native_client::themes::Mode;
 
 use crate::app::App;
 use crate::app::palette::Page as Palette;
@@ -21,6 +22,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-theme-dark", |app| themed(app, true)),
     ("appearance-import", |app| import(app, false)),
     ("appearance-import-dark", |app| import(app, true)),
+    ("appearance-package", |app| package(app, false)),
+    ("appearance-package-dark", |app| package(app, true)),
     ("appearance-palette", |app| themes_of_palette(app, false)),
     ("appearance-palette-dark", |app| {
         themes_of_palette(app, true)
@@ -72,6 +75,28 @@ fn import(app: &mut App, dark: bool) {
             .to_owned(),
     );
     app.theme_paste_typed();
+}
+
+/// A package's themes on one card, its dark fan open.
+fn package(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    for (name, appearance, canvas, accent) in [
+        ("Reef Day", "light", "#eef8ff", "#0077aa"),
+        ("Reef Night", "dark", "#001828", "#22aadd"),
+        ("Reef Dusk", "dark", "#201030", "#cc66aa"),
+        ("Reef Deep", "dark", "#00140c", "#33cc88"),
+    ] {
+        app.add_theme();
+        app.theme_paste_field().replace_text(format!(
+            r##"{{"version":1,"name":"{name}","appearance":"{appearance}",
+"colors":{{"canvas":"{canvas}","accent":"{accent}"}},"collection":{{"id":"reef","label":"Reef"}}}}"##
+        ));
+        app.import_pasted_theme();
+        app.close_add_theme();
+    }
+    if let Some(main) = app.main_mut() {
+        main.open_fan("reef", Mode::Dark);
+    }
 }
 
 /// The palette's list of themes.

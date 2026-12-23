@@ -83,6 +83,39 @@ pub fn reach(center: [f32; 2]) -> f32 {
     x.hypot(y)
 }
 
+/// What each theme of a package is called beside the others: its name without the words that all
+/// of them begin with (`collectionVariantLabels`).
+#[must_use]
+pub fn variant_labels(labels: &[&str]) -> Vec<String> {
+    let words: Vec<Vec<&str>> = labels
+        .iter()
+        .map(|label| label.split_whitespace().collect())
+        .collect();
+    let Some(first) = words.first() else {
+        return Vec::new();
+    };
+    let differs = |(at, word): (usize, &&str)| {
+        words.iter().any(|one| {
+            one.get(at)
+                .is_none_or(|other| other.to_lowercase() != word.to_lowercase())
+        })
+    };
+    let shared = first.iter().enumerate().position(differs);
+    let shared = shared.unwrap_or_else(|| first.len().saturating_sub(1));
+    words
+        .iter()
+        .zip(labels)
+        .map(|(words, label)| {
+            let short = words.get(shared..).unwrap_or_default().join(" ");
+            if short.is_empty() {
+                (*label).to_owned()
+            } else {
+                short
+            }
+        })
+        .collect()
+}
+
 fn oklab(value: &str) -> Option<[f64; 3]> {
     let held = color::parse(value)?;
     let hue = held.h.to_radians();
@@ -127,6 +160,24 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+
+    #[test]
+    fn a_packages_themes_are_named_as_in_the_web_app() {
+        let text = include_str!("../tests/upstream/expected/theme_preview.json");
+        let expected: Value = serde_json::from_str(text).expect("the expected names");
+        let cases = expected["variants"].as_array().expect("variants");
+        assert!(cases.len() > 5);
+        for case in cases {
+            let strings = |value: &Value| -> Vec<String> {
+                let all = value.as_array().expect("names").iter();
+                all.map(|one| one.as_str().expect("a name").to_owned())
+                    .collect()
+            };
+            let labels = strings(&case[0]);
+            let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+            assert_eq!(variant_labels(&labels), strings(&case[1]), "{labels:?}");
+        }
+    }
 
     #[test]
     fn the_circles_are_those_of_the_web_app() {
