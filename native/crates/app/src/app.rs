@@ -105,6 +105,7 @@ pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub mod settings;
+pub mod settings_chat;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
@@ -767,6 +768,7 @@ impl App {
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
+        main.set_picture_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
@@ -1060,6 +1062,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         main.page_time(heard);
         changed |= main.take_news(tx);
+        changed |= main.hear_pictures();
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());

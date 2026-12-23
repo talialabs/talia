@@ -117,6 +117,17 @@ fn question(asking: &Asking) -> Question {
                 several: count.map(|_| tidy_state::unpin_confirmed as fn(&mut App, &str)),
             }
         }
+        Step::Archive => Question {
+            key: "archive-thread",
+            title: format!("Archive thread \"{}\"?", asking.row.title),
+            said: String::new(),
+            keep: "Cancel",
+            yes: "Confirm",
+            no: Main::keep_thread,
+            confirm: Main::archive_confirmed,
+            variant: ButtonVariant::Contrast,
+            several: None,
+        },
     }
 }
 
@@ -186,12 +197,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             }
         })
         .child(text(question.title).font(TITLE).color(look.text).wrap())
-        .child(
+        .children((!question.said.is_empty()).then(|| {
             text(question.said)
                 .font(SMALL.lh(18.0))
                 .color(look.muted)
-                .wrap(),
-        )
+                .wrap()
+        }))
         .child(
             row()
                 .gap(8.0)
