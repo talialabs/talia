@@ -374,7 +374,7 @@ impl Aside {
     /// submodules come here first; the submodules name the place where they were.
     fn detach(&self, attached: Attached) -> io::Result<()> {
         if let Some(record) = &attached.record {
-            unless_gone(self.save_modules(&record.join("modules")))?;
+            self.save_modules(&record.join("modules"))?;
         }
         if let Some(git) = attached.git {
             let changed = self.0.join(CHANGED);
@@ -393,13 +393,17 @@ impl Aside {
     /// Under the first name that is free. A copy that was cut off before `from` was gone
     /// has everything that is still there: nothing else is deleted for being saved.
     fn save_modules(&self, from: &Path) -> io::Result<()> {
+        // Only this is nothing to save: a file can vanish while the rest is copied.
+        if !may_be_there(from) {
+            return Ok(());
+        }
         for nth in 1.. {
             let to = self.0.join(further(MODULES, nth));
             if !may_be_there(&to) {
                 return move_folder(from, &to);
             }
             if is_in(from, &to)? {
-                return fs::remove_dir_all(from);
+                return unless_gone(fs::remove_dir_all(from));
             }
         }
         Ok(())
@@ -666,7 +670,7 @@ fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(part, to)?;
     // Before the source goes.
     sync(to.parent().unwrap_or(to))?;
-    fs::remove_dir_all(from)
+    unless_gone(fs::remove_dir_all(from))
 }
 
 /// Without sockets and pipes: nothing is in them, and to open one can take forever.

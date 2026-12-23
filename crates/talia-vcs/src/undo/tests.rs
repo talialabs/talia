@@ -290,6 +290,27 @@ fn a_checkout_worked_in_since_it_was_looked_at_stays() {
     }
 }
 
+/// As when git deletes one of the files while they are copied: the rest is still there.
+#[test]
+fn only_modules_that_are_gone_are_nothing_to_save() {
+    let it = beside(&[]);
+    let from = it.worktree.with_file_name("from");
+    let save = || {
+        let attached = Attached {
+            git: None,
+            named: None,
+            was_at: it.worktree.clone(),
+            record: Some(from.clone()),
+        };
+        it.aside.detach(attached)
+    };
+    save().unwrap();
+    write(&from, "modules/sub/HEAD", "x");
+    fs::remove_dir_all(&it.aside.0).unwrap();
+    assert_eq!(save().unwrap_err().kind(), ErrorKind::NotFound);
+    assert!(from.join("modules/sub/HEAD").exists());
+}
+
 /// Of a repository on another disk.
 #[test]
 fn a_copy_has_its_name_once_it_is_whole() {

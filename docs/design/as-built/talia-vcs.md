@@ -183,5 +183,8 @@ A removal that a person asked for writes no note. If the server is killed during
   noticed only by the times of the file, and `folder` is then kept. It is not noticed, and is
   deleted with `folder`, if the clock was set back since the merge, or if the program writes
   through a memory-mapped file, whose times the system can update later.
+- Known limit: with a git older than 2.31, a project folder that is a link into a subfolder of
+  its repository cannot have its worktree made again while a folder with `changed` that an undo
+  set aside is beside it. Nothing is lost, and a newer git solves it.
 - Not covered: folders that become unreadable or change while they are compared, and a
   clock that was set back between a merge and what is written after it.

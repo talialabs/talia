@@ -474,6 +474,9 @@ installs of the development tools.)
   clock was set back meanwhile, or if the program writes through a memory-mapped file.
   If you moved or deleted that folder before talia had saved those commits, no turn starts in the
   worktree, and the message says how to go on.
+  With a git older than 2.31, if the project folder is a link into a subfolder of its repository,
+  talia cannot make the worktree again while a `.replaced-…` folder with `changed` in it is beside
+  it. Nothing is lost, and a newer git solves it.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
