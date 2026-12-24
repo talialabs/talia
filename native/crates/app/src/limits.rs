@@ -17,7 +17,6 @@ pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
         .key("limits")
         .role("group")
         .label("Usage limits")
-        .px(2.0)
         .gap(6.0);
     Some(match card {
         Card::Status { value, notice } => section.child(status(look, value, &notice)),

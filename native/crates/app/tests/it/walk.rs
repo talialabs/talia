@@ -34,12 +34,13 @@ fn under_the_header(element: &ElementInfo) -> bool {
 }
 
 /// What comes up over a page: the cards of a link or an issue while the pointer rests on it, and the
-/// lists of a page, such as a pull request's labels or people and those of the Diff tab. A control
-/// whose middle lies under such a list ("Comment on this line", "Copy file path") is not in reach
-/// while it is open: a press between its rows ends at the list. The scenes without a list press it.
+/// lists of a page, such as a pull request's labels or people, those of the Diff tab and the card's
+/// other repositories. A control whose middle lies under such a list ("Comment on this line", "Copy
+/// file path") is not in reach while it is open: a press between its rows ends at the list. The
+/// scenes without a list press it.
 /// So do the tools of a device, which lie over the buttons beside its screen where the pane is
 /// narrow, as in the web app (`DeviceWorkspace.tsx`).
-const OVER_THE_PAGE: [&str; 10] = [
+const OVER_THE_PAGE: [&str; 11] = [
     "link-card-card",
     "issue-card-card",
     "pick-menu",
@@ -49,6 +50,7 @@ const OVER_THE_PAGE: [&str; 10] = [
     "pull-menu",
     "pull-submenu",
     "views-menu",
+    "repositories-picker",
     "device-tools",
 ];
 

@@ -786,6 +786,14 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
+
+The card's shell (`panel.rs`, refurnish's `ThreadDetailsBlocks.tsx` and `threadWorkspace.css`): one surface 280 wide,
+no trays. A block says its kind (`panel.rs` `Kind`); neighbours of one kind share a group, a section is a group of its
+own, and a line stands before every group but the first; a block that draws nothing belongs to none. Blocks are flat
+children of the card, keyed `slot-<block>`, so that a press or the focus is kept when a group around one changes. The
+grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
+takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
+first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
