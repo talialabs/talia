@@ -475,11 +475,11 @@ fn stacked(count: u64, size: (f32, f32)) -> Runtime<App> {
     stacked_at(count, size, false)
 }
 
-/// The thread of commands that wait, and this many messages with a button each; `low`: they
-/// stand below the tools of a page.
 /// Long, so that the button reaches as far right as an "Allow" does.
 const ACTION: &str = "Look at it and at all else that came with it";
 
+/// The thread of commands that wait, and this many messages with a button each; `low`: they
+/// stand below the tools of a page.
 fn stacked_at(count: u64, size: (f32, f32), low: bool) -> Runtime<App> {
     let mut runtime = with(Over::Message, size);
     runtime.update(|app, _| {
@@ -487,7 +487,8 @@ fn stacked_at(count: u64, size: (f32, f32), low: bool) -> Runtime<App> {
         main.dismiss_notice(1);
         for _ in 0..count {
             let notice = Notice::error("Failed to move thread").text("The disk is full.");
-            let notice = notice.action(ACTION, |_| ());
+            // A look at every place takes longer than a message with a time of its own stays.
+            let notice = notice.stays().action(ACTION, |_| ());
             main.notify(if low { notice.below_tools() } else { notice });
         }
     });
@@ -560,7 +561,11 @@ fn a_press_while_messages_spread_allows_nothing_under_them() {
                                 .rect;
                             // At once they are not laid out anew yet.
                             let spread = behind >= front + high;
-                            assert!(spread || wait == 0, "they spread out");
+                            assert!(
+                                spread || wait == 0,
+                                "they spread out: {size:?} {count} cards, {wait} ms, strip {of}, try {tried}, \
+                                 {x},{y}: front {front} {high}, behind {behind} {lines}"
+                            );
                             in_gap |= spread && (front + high..behind).contains(&y);
                             let got = press_here(&mut runtime, x, y);
                             if !got.is_empty() {
@@ -629,6 +634,7 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
                 y += 2.0;
             }
             let (all, mut skipped) = (left.len(), 0);
+            let in_gap = |y: &f32| gaps.iter().any(|(from, to)| (*from..*to).contains(y));
             // A press on the page rolls it back to its end.
             for _ in 0..1500 {
                 let now: Vec<(f32, f32)> = (left.iter())
@@ -650,7 +656,7 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
                     }
                     off(&mut runtime, size);
                 }
-                if left.is_empty() || sent {
+                if sent || (left.len() * 4 < all && !left.iter().any(in_gap)) {
                     break;
                 }
                 rolls(&mut runtime, size);
@@ -658,8 +664,7 @@ fn no_height_of_spread_messages_allows_what_is_under_it() {
             lines += &format!(
                 "\n{size:?} {count} cards: {all} heights, {skipped} on a button, never over an Allow: {left:?}"
             );
-            let missed =
-                (left.iter()).any(|y| gaps.iter().any(|(from, to)| (*from..*to).contains(y)));
+            let missed = left.iter().any(in_gap);
             assert!(
                 sent || (!missed && left.len() * 2 < all),
                 "gap missed: {missed} {lines}"
@@ -738,26 +743,14 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
 
 /// Whether an "Allow" at this place answers on the same page, rolled as far, where no message ever
 /// was; and what lies there.
-fn page_answers(
-    size: (f32, f32),
-    shown: (f32, f32),
-    rolled: usize,
-    (x, y): (f32, f32),
-) -> (bool, String) {
-    let mut runtime = with(Over::Nothing, size);
-    if shown != size {
-        runtime.set_viewport(shown, 1.0);
-        settle(&mut runtime);
-    }
-    off(&mut runtime, shown);
-    for _ in 0..rolled {
-        rolls(&mut runtime, shown);
-    }
-    let there: Vec<String> = { runtime.elements().into_iter() }
+fn page_answers(page: &mut Runtime<App>, size: (f32, f32), (x, y): (f32, f32)) -> (bool, String) {
+    let there: Vec<String> = { page.elements().into_iter() }
         .filter(|one| holds(one.rect, x, y))
         .map(|one| format!("{} {:?}", one.path, one.rect))
         .collect();
-    let got = press(&mut runtime, x, y).join("; ");
+    page.pointer_move(x, y);
+    let got = press_here(page, x, y);
+    off(page, size);
     let last = there.iter().rev().take(4).cloned().collect::<Vec<_>>();
     (got.contains("request-"), last.join(" < "))
 }
@@ -853,10 +846,17 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                             { points }.find(|(x, y)| free(*x, *y))
                         })
                 };
+                // The same page beside it, where no message ever was, rolled as far.
+                let mut page = with(Over::Nothing, whole);
+                if whole != size {
+                    page.set_viewport(size, 1.0);
+                    settle(&mut page);
+                }
+                off(&mut page, size);
                 let (mut place, mut silent) = (None, 0);
-                for rolled in 0..300 {
+                for _ in 0..300 {
                     if let Some(at) = over(&runtime) {
-                        let (answers, there) = page_answers(whole, size, rolled, at);
+                        let (answers, there) = page_answers(&mut page, size, at);
                         if answers {
                             place = Some(at);
                             break;
@@ -869,6 +869,7 @@ fn beside_below_and_after_messages_an_allow_takes_its_press() {
                         }
                     }
                     rolls(&mut runtime, size);
+                    rolls(&mut page, size);
                 }
                 let Some((x, y)) = place else {
                     lines += &format!("\n{size:?} {now:?} {side}: no Allow comes there");
