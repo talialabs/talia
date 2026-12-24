@@ -1,11 +1,14 @@
 //! The words of a dictation in the empty message field, and the microphone that keeps its size.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::PALE;
 use talia_native::dictation_scenes::config;
 use talia_native::scenes::NOW;
 use talia_native_client::dictation::{Failure, Heard};
+use talia_native_client::thread::{Continuation, RunStatus};
 
 use crate::dictation::{
     button, click, draft, drawn, finished, heard, label, offers, ready, right_click_microphone,
@@ -227,4 +230,45 @@ fn a_suggested_prompt_is_not_to_be_had_while_a_dictation_runs() {
     runtime.key(KeyEvent::from(Key::Tab));
     settle(&mut runtime);
     assert_eq!(draft(&runtime), "Run the tests");
+}
+
+/// The open thread's turn runs, or was stopped and can go on.
+fn stands(runtime: &mut Runtime<App>, status: RunStatus) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+    let mut runs = thread.runs.to_vec();
+    let last = runs.last_mut().expect("a run");
+    last.status = status;
+    let run = last.id.clone();
+    thread.runs = runs.into();
+    thread.continuation = (status == RunStatus::Interrupted).then_some(Continuation {
+        run: Some(run),
+        held: false,
+    });
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+#[test]
+fn the_button_beside_dictated_words_sends_them_and_is_never_stop_or_resume() {
+    for (status, before) in [
+        (RunStatus::Completed, "send"),
+        (RunStatus::Running, "stop"),
+        (RunStatus::Interrupted, "resume"),
+    ] {
+        let (mut runtime, _mic) = ready();
+        stands(&mut runtime, status);
+        assert!(drawn(&runtime, before).is_some(), "{status:?}");
+        click(&mut runtime, "dictate");
+        partial(&mut runtime, "Check the ", "up");
+        for gone in ["stop", "resume"] {
+            assert!(drawn(&runtime, gone).is_none(), "{gone}, {status:?}");
+        }
+        click(&mut runtime, "send");
+        assert_eq!(finished(&runtime), 1, "{status:?}");
+        assert!(sent(&runtime).is_empty(), "{status:?}");
+        written(&mut runtime, "Check the upload.");
+        assert_eq!(sent(&runtime), ["Check the upload."], "{status:?}");
+    }
 }

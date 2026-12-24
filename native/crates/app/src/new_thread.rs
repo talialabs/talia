@@ -162,7 +162,9 @@ pub(crate) fn next(at: Option<usize>, down: bool, count: usize) -> usize {
 pub(crate) fn field_key(main: &Main, event: &KeyEvent, tx: &mut Tx) -> bool {
     let writing = { main.new_draft() }.filter(|draft| draft.stage == Stage::Writing);
     let arrow = matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default();
-    let Some(draft) = writing.filter(|_| arrow && main.draft.text.is_empty()) else {
+    // Nor is one empty that shows the words of a dictation.
+    let empty = main.draft.text.is_empty() && !main.dictation_under_way();
+    let Some(draft) = writing.filter(|_| arrow && empty) else {
         return false;
     };
     let lines = lines(main);

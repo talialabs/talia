@@ -870,12 +870,21 @@ fn words_for_a_message_never_answer_a_question_that_came_meanwhile() {
         let (mut runtime, _) = ready();
         runtime.click("message");
         click(&mut runtime, "dictate");
+        let partial = Heard::Partial {
+            committed: "Use the".to_owned(),
+            tentative: String::new(),
+        };
+        heard(&mut runtime, partial);
+        assert!(main_of(&runtime).live_words().is_some());
         if send {
             runtime.key(KeyEvent::from(Key::Enter));
         } else {
             click(&mut runtime, "dictate");
         }
         arrives(&mut runtime, "question", "limit");
+        // Nor are they drawn as if they were its answer.
+        assert!(main_of(&runtime).live_words().is_none());
+        assert!(drawn(&runtime, "dictation-preview").is_some());
         written(&mut runtime, "Use the old one.");
         woken(&mut runtime);
         assert_eq!(draft(&runtime), "", "the answer field");

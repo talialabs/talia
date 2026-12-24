@@ -679,6 +679,25 @@ impl Main {
         { self.dictating() }.is_some_and(|shown| shown.phase.is_under_way())
     }
 
+    /// Whether what the open thread's field holds now is what the words are for: the message, that
+    /// answer or that queued message. A question that came meanwhile has a field of its own.
+    #[must_use]
+    pub fn dictation_is_for_the_field(&self) -> bool {
+        self.dictating().is_some()
+            && self.dictation.run.as_ref().is_some_and(|run| {
+                let asked = self.aim().asked;
+                run.aim.asked == asked
+                    && (asked.is_some() || run.edit.as_deref() == self.editing_queued())
+            })
+    }
+
+    /// Words are on their way into what the field holds now, so there is something to send
+    /// (`hasSendableContent`): the button that sends stops the recording and waits for them.
+    #[must_use]
+    pub fn dictation_can_send(&self) -> bool {
+        self.dictation_under_way() && self.dictation_is_for_the_field()
+    }
+
     /// The pill's name: back to the thread the recording is for.
     pub fn open_dictated_thread(&mut self) {
         let Some(thread) = self.dictation.thread().map(str::to_owned) else {

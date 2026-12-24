@@ -1298,6 +1298,9 @@ ended.
   (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
   that run's away.
   It is not offered while a dictation for that field runs, as in the web app.
+- While a dictation for what the field holds runs, the round button is Send, never Stop or "Resume
+  thread": a press stops the recording and sends once the words are there. Words for something else than
+  the field holds now (a question came meanwhile) are shown in the box over it.
 
 ## What is written in the message field
 
@@ -4255,7 +4258,7 @@ of a thread's pull requests and the card over the one in the details.
 - A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
 - A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
 - A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
-- The microphone while it works: "Finish voice input", "Cancel voice input".
+- The microphone while it works: "Stop voice input", "Cancel voice input".
 - A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
 - A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 

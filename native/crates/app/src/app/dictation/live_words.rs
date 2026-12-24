@@ -207,11 +207,13 @@ fn is_a_word(letter: char) -> bool {
 
 impl Main {
     /// The words so far, while the open thread's message field is empty and shows them in the
-    /// place of its placeholder. With text in it they stand in a box over it.
+    /// place of its placeholder. With text in it, or while it holds something else than they are
+    /// for, they stand in a box over it.
     #[must_use]
     pub fn live_words(&self) -> Option<&LiveWords> {
         let empty = self.draft.text.is_empty() && !self.draft.is_composing();
-        let shown = self.dictating().filter(|_| empty)?;
+        let here = empty && self.dictation_is_for_the_field();
+        let shown = self.dictating().filter(|_| here)?;
         let comes = matches!(shown.phase, Phase::Recording | Phase::Transcribing);
         let run = self.dictation.run.as_ref().filter(|_| comes)?;
         Some(&run.words).filter(|words| !words.text.is_empty())
