@@ -518,3 +518,214 @@ fn a_pointer_that_moves_lights_a_ref_and_return_takes_the_lit_one() {
         "{switched:?}"
     );
 }
+
+/// The project of the new thread that is open.
+fn project(runtime: &Runtime<App>) -> String {
+    let draft = runtime.state.main().and_then(|main| main.new_draft());
+    draft.expect("a new thread").row.project_id.clone()
+}
+
+/// The rows of the list over a new thread's field, as they stand.
+fn rows(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let keys = elements.iter().filter_map(|one| one.key.clone());
+    keys.filter(|key| key.starts_with("project:") || key == "draft-add-project")
+        .collect()
+}
+
+/// Eight more projects than the scene has.
+fn more_projects(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("main");
+    let mut shell = (*main.view.shell).clone();
+    for number in 0..8 {
+        let mut project = (*shell.projects[0]).clone();
+        project.id = format!("more-{number}");
+        project.title = format!("Island {number}");
+        project.workspace_root = format!("/work/island-{number}");
+        shell.projects.push(std::sync::Arc::new(project));
+    }
+    main.view.shell = std::sync::Arc::new(shell);
+    settle(runtime);
+}
+
+#[test]
+fn a_new_threads_project_is_chosen_with_the_arrows() {
+    let mut runtime = scene("new-thread");
+    more_projects(&mut runtime);
+    click(&mut runtime, "message");
+    let rows = rows(&runtime);
+    assert!(rows.len() > 3, "{rows:?}");
+    let chosen = format!("project:{}", project(&runtime));
+    let at = rows.iter().position(|row| *row == chosen).expect("chosen");
+    let (last, count) = (rows.len() - 1, rows.len());
+
+    // From the project the thread is in, and round the ends.
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, &rows[(at + 1) % count]);
+    stroke(&mut runtime, Key::Home);
+    on(&runtime, &rows[0]);
+    stroke(&mut runtime, Key::Up);
+    on(&runtime, &rows[last]);
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, &rows[0]);
+    stroke(&mut runtime, Key::End);
+    on(&runtime, &rows[last]);
+    assert_eq!(format!("project:{}", project(&runtime)), chosen);
+
+    // Escape leaves it as it was, and the field has the caret.
+    stroke(&mut runtime, Key::Escape);
+    in_the_field(&runtime);
+    assert_eq!(format!("project:{}", project(&runtime)), chosen);
+
+    stroke(&mut runtime, Key::Up);
+    let other = &rows[(at + count - 1) % count];
+    let other = if other == "draft-add-project" {
+        stroke(&mut runtime, Key::Up);
+        &rows[last - 1]
+    } else {
+        other
+    };
+    on(&runtime, other);
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(format!("project:{}", project(&runtime)), *other);
+    in_the_field(&runtime);
+}
+
+#[test]
+fn a_new_threads_field_that_holds_words_keeps_its_arrows() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "message");
+    let chosen = project(&runtime);
+    letter(&mut runtime, "a");
+    for key in [Key::Up, Key::Down] {
+        stroke(&mut runtime, key);
+        in_the_field(&runtime);
+    }
+    // Nor are they taken with Shift, which selects.
+    stroke(&mut runtime, Key::Backspace);
+    let mods = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    let key = Key::Down;
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    in_the_field(&runtime);
+    assert_eq!(project(&runtime), chosen);
+}
+
+#[test]
+fn the_row_the_arrows_stand_on_is_in_sight() {
+    let mut runtime = crate::scene_in("new-thread", (900.0, 360.0), || talia_native::scenes::NOW);
+    more_projects(&mut runtime);
+    click(&mut runtime, "message");
+    let elements = runtime.elements();
+    let list = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("projects"));
+    let list = list.expect("the list").rect;
+    let mut inside = 0;
+    for _ in 0..rows(&runtime).len() {
+        stroke(&mut runtime, Key::Down);
+        let elements = runtime.elements();
+        let row = elements.iter().find(|one| one.focused).expect("a row").rect;
+        let seen = row[1] >= list[1] - 1.0 && row[1] + row[3] <= list[1] + list[3] + 1.0;
+        assert!(seen, "{row:?} in {list:?}");
+        inside += 1;
+    }
+    assert!(inside > 3);
+}
+
+#[test]
+fn the_filter_by_project_takes_the_arrows() {
+    let mut runtime = scene("environments");
+    click(&mut runtime, "project-list");
+    let scoped = |runtime: &Runtime<App>| -> Vec<String> {
+        let main = runtime.state.main().expect("main");
+        let scoped = main.scoped_projects().into_iter();
+        scoped.map(|one| one.id.clone()).collect()
+    };
+    let before = scoped(&runtime);
+    assert!(before.is_empty(), "{before:?}");
+    // With nothing chosen none is lit, and Return does nothing.
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("project-list-menu").is_some());
+    for _ in 0..3 {
+        stroke(&mut runtime, Key::Down);
+    }
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("project-list-menu").is_none());
+    let one = scoped(&runtime);
+    assert_eq!(one.len(), 1, "{one:?}");
+
+    // It opens on the chosen one; with Shift the next joins it, and the list stays.
+    click(&mut runtime, "project-list");
+    stroke(&mut runtime, Key::Down);
+    let mods = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    let key = Key::Enter;
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    assert!(runtime.find("project-list-menu").is_some());
+    assert_eq!(scoped(&runtime).len(), 2);
+
+    // The first line adds a project.
+    stroke(&mut runtime, Key::Escape);
+    click(&mut runtime, "project-list");
+    for letters in ["q", "q"] {
+        letter(&mut runtime, letters);
+    }
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("project-list-menu").is_some(), "nothing found");
+    assert_eq!(scoped(&runtime).len(), 2);
+}
+
+#[test]
+fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
+    let mut runtime = scene("tabs");
+    crate::beside::new_tab(&mut runtime);
+    on(&runtime, "new-tab-list");
+    // An archived project has no row, and no stop.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        std::sync::Arc::make_mut(&mut shell.projects[0]).archived = true;
+        view.shell = std::sync::Arc::new(shell);
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let keys = elements.iter().filter_map(|one| one.key.clone());
+    let stands: Vec<String> = { keys }
+        .filter(|key| key.starts_with("start:") || key.starts_with("start-"))
+        .collect();
+    assert!(
+        stands.iter().any(|key| key.starts_with("start-page:")),
+        "{stands:?}"
+    );
+    let mut stops = Vec::new();
+    on(&runtime, "new-tab-list");
+    stroke(&mut runtime, Key::Home);
+    on(&runtime, &stands[0]);
+    let first = focused(&runtime);
+    loop {
+        let at = focused(&runtime);
+        stops.push(at.rsplit('/').next().unwrap_or_default().to_owned());
+        stroke(&mut runtime, Key::Down);
+        if focused(&runtime) == first {
+            break;
+        }
+        assert!(stops.len() < 100, "{stops:?}");
+    }
+    stops.retain(|key| key.starts_with("start"));
+    assert_eq!(
+        stops,
+        stands
+            .iter()
+            .map(|key| key.replace(' ', "%20"))
+            .collect::<Vec<_>>()
+    );
+}

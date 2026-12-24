@@ -204,7 +204,7 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
                 .child(text(version).font(SMALL).color(look.muted))
                 .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone())),
         );
-    let update = app.updater.update().map(updater_view::about);
+    let update = { app.updater.update() }.map(|update| updater_view::about(app, update));
     let (words, next) = update.unwrap_or_default();
     let by_hand = state.newer().filter(|_| app.updater.update().is_none());
     let said = match (words, by_hand) {

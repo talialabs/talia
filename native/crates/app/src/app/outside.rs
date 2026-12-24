@@ -23,7 +23,7 @@ use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
-use talia_native_client::updater::swap;
+use talia_native_client::updater::{swap, versions};
 use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::alerts::Told;
@@ -193,6 +193,15 @@ enum Again {
     Open(What),
     Pair(String),
     Told(Told),
+    ByHand(ByHand),
+}
+
+/// A press that leaves for the pairing screen.
+pub(super) enum ByHand {
+    /// "Add environment", with the address to fill in.
+    Add(Option<String>),
+    /// "Pair again" of a saved server.
+    Machine(String),
 }
 
 enum Then {
@@ -470,7 +479,7 @@ impl App {
             pending.switching = Some(other.clone());
             pending.until = None;
             self.outside.queue.push_front(pending);
-            self.switch_machine(&other, tx);
+            self.go_to_machine(&other, tx);
             tx.wake_at_unix_key(WAKE, self.time());
             return;
         }
@@ -589,6 +598,8 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         // Why it could not is on the screen then.
         Some(Again::Pair(link)) => drop(app.fill_pairing(&link)),
         Some(Again::Told(of)) => super::alerts::clicked(app, &of, tx),
+        Some(Again::ByHand(ByHand::Add(host))) => app.add_environment(host.as_deref()),
+        Some(Again::ByHand(ByHand::Machine(id))) => app.pair_machine_again(&id, tx),
         None => {}
     }
     // What the command no longer waits for is not opened later.
@@ -732,7 +743,7 @@ impl Main {
     }
 
     /// Whether the server shown has this machine's files, so that a path here is a path there.
-    pub(super) fn has_these_files(&self) -> bool {
+    pub(crate) fn has_these_files(&self) -> bool {
         outside::data_is_here(self.server_config().value())
     }
 
@@ -892,6 +903,19 @@ impl Main {
         let writing = self.being_written_anywhere().is_some();
         if writing {
             self.ask_to_go("to open a thread", Again::Told(of.clone()));
+        }
+        writing
+    }
+
+    /// Before the pairing screen takes the window: true when the person is asked first.
+    pub(super) fn ask_before_pairing(&mut self, by: ByHand) -> bool {
+        let writing = self.being_written_anywhere().is_some();
+        if writing {
+            let to = match &by {
+                ByHand::Add(_) => "to add an environment",
+                ByHand::Machine(_) => "to pair a server",
+            };
+            self.ask_to_go(to, Again::ByHand(by));
         }
         writing
     }
@@ -1584,7 +1608,12 @@ impl Start {
                 updater::prove(installed.clone(), host.handle());
             }
             let handle = host.handle();
-            handle.update(move |app, _| app.is_installed(installed, proving));
+            handle.update(move |app, _| {
+                let (named, home) = (std::env::var_os(versions::SETTING), std::env::home_dir());
+                let folder = versions::folder(named, &app.store, home.as_deref());
+                app.updater.versions.folder = folder;
+                app.is_installed(installed, proving);
+            });
         }
         // Elsewhere the system passes links and files as arguments; with these the host would
         // read the arguments itself.

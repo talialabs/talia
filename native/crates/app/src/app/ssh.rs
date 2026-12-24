@@ -410,6 +410,28 @@ impl App {
         form.found.iter().filter(fits).take(SUGGESTED).collect()
     }
 
+    /// Fills the form on the pairing screen for a saved machine whose pairing is to be made
+    /// anew, and says what to press. Nothing for a server that is not reached over SSH.
+    pub(super) fn ssh_pair_anew(&mut self, environment_id: &str, tx: &mut Tx) {
+        let Some(target) = Saved::read(&self.store).machines.remove(environment_id) else {
+            return;
+        };
+        self.ssh_form(true, tx);
+        if let Some(form) = &mut self.ssh.form {
+            form.host.replace_text(&target.alias);
+            if let Some(user) = &target.username {
+                form.user.replace_text(user);
+            }
+            if let Some(port) = target.port {
+                form.port.replace_text(port.to_string());
+            }
+        }
+        self.machines.said = Some(format!(
+            "To pair with {} again, press “Add environment” below.",
+            target.destination()
+        ));
+    }
+
     /// Fills the form with a suggestion and connects to it.
     pub fn ssh_choose(&mut self, found: &Found) {
         if let Some(form) = &mut self.ssh.form {

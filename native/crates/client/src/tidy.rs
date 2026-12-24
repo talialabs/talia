@@ -5,10 +5,11 @@
 use std::io;
 use std::sync::Arc;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
+use crate::device::{is_a, set_aside_unless};
 use crate::shell::ThreadRow;
-use crate::store::{Store, write_whole};
+use crate::store::Store;
 use crate::time::Millis;
 
 /// The list's width until it is dragged, its least, and what the thread beside it keeps.
@@ -39,6 +40,9 @@ pub fn list_width(wanted: f32, window: f32) -> f32 {
 }
 
 const FILE: &str = "list.json";
+
+/// What the list's three shelves are kept as: Working, Snoozed, Settled.
+const SHELVES: [&str; 3] = ["workingOpen", "snoozedOpen", "settledOpen"];
 
 impl Store {
     /// The width the user last dragged the list to.
@@ -76,6 +80,26 @@ impl Store {
         self.keep_in_list("hidden", hidden)
     }
 
+    /// Whether the shelves Working, Snoozed and Settled were last opened or closed by hand;
+    /// `None` for one that never was (`useLocalStorage` in `Sidebar.tsx`).
+    #[must_use]
+    pub fn shelves_open(&self) -> [Option<bool>; 3] {
+        let kept = self.list_file();
+        SHELVES.map(|shelf| kept[shelf].as_bool())
+    }
+
+    /// The shelf of this number among [`Store::shelves_open`].
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn keep_shelf_open(&self, shelf: usize, open: bool) -> io::Result<()> {
+        match SHELVES.get(shelf) {
+            Some(shelf) => self.keep_in_list(shelf, Some(json!(open))),
+            None => Ok(()),
+        }
+    }
+
     /// What is kept of the list; nothing where there is no file or it cannot be read.
     fn list_file(&self) -> Value {
         let kept = std::fs::read_to_string(self.folder().join(FILE)).ok();
@@ -85,6 +109,7 @@ impl Store {
 
     /// Writes one of the things kept of the list and leaves the others. `None` forgets it.
     fn keep_in_list(&self, key: &str, value: Option<Value>) -> io::Result<()> {
+        let _held = self.hold_choices()?;
         let mut kept = self.list_file().as_object().cloned().unwrap_or_default();
         match value {
             Some(value) => {
@@ -96,16 +121,14 @@ impl Store {
         }
         let file = self.folder().join(FILE);
         if kept.is_empty() {
+            set_aside_unless(&file, is_a::<Map<String, Value>>)?;
             return match std::fs::remove_file(file) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
                 _ => Ok(()),
             };
         }
-        std::fs::create_dir_all(self.folder())?;
-        write_whole(
-            &file,
-            talia_json::stringify(&Value::Object(kept)).as_bytes(),
-        )
+        let kept = talia_json::stringify(&Value::Object(kept));
+        self.put_private_as::<Map<String, Value>>(FILE, kept.as_bytes())
     }
 }
 
@@ -563,6 +586,26 @@ pub fn unpin_question(title: &str, count: Option<usize>) -> (String, &'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lists_file_is_private_and_half_a_file_is_set_aside_before_it_goes() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        let file = folder.path().join(FILE);
+        let half = r#"{"hidden":["tow"#;
+        std::fs::write(&file, half).expect("written");
+        // Nothing is left to keep, so the file goes.
+        store.keep_list_width(None).expect("forgotten");
+        let aside = folder.path().join("list.json.bad");
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+        store.keep_list_width(Some(400.0)).expect("kept");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(file).expect("there").permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
+    }
 
     fn said(selection: &Selection<String>) -> Value {
         let mut ids = selection.ids().to_vec();

@@ -1034,6 +1034,20 @@ fn what_is_typed_in_a_thread_is_asked_about_before_another_is_shown() {
     assert!(!adding(&runtime));
 }
 
+/// "Add environment" leaves for the pairing screen, which wipes what is typed into a card.
+#[test]
+fn what_is_typed_in_a_card_is_asked_about_before_an_environment_is_added() {
+    let mut runtime = crate::scene_timed("secret", standing);
+    type_in(&mut runtime, Some("/secret/fields/field-0/"));
+    runtime.update(|app, _| app.add_environment(None));
+    settle(&mut runtime);
+    let title = "Leave the secret request to add an environment?";
+    assert!(says(&runtime, title), "{:?}", alerts(&runtime));
+    assert!(matches!(runtime.state.screen, Screen::Main(_)));
+    answer(&mut runtime);
+    assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
+}
+
 /// From a terminal's pane a thread is opened in that of its conversation, above, whose card may
 /// hold typed words.
 #[test]

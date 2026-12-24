@@ -81,14 +81,20 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::settings_page::switch;
 use crate::{choose, composer, icons, pane_view};
 
+/// The keys of the last two rows of the list of projects.
+pub(crate) const NO_PROJECT: &str = "no-project";
+pub(crate) const ADD_PROJECT: &str = "draft-add-project";
+
 /// The row of the list of projects that starts a thread without one.
 pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
     main.scratch_root()?;
     let chosen = main.draft_is_scratch();
     let line = row()
-        .key("no-project")
+        .key(NO_PROJECT)
         .role("listitem")
         .focusable(true)
+        .press_on_return()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .label(starts::NO_PROJECT)
         .focus_selected(chosen)
         .h(34.0)

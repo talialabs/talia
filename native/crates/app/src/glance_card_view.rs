@@ -23,6 +23,10 @@ use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::project_setup_view::icon::of as project_icon;
 
 fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, i64) -> Option<i64>) {
+    // What is passed over with something on the pointer is not pointed at.
+    if app.is_dragging_row() {
+        return;
+    }
     let now = app.time();
     if let Some(due) = app.main_mut().and_then(|main| told(main, now)) {
         tx.wake_at_unix_key(WAKE, due);
@@ -253,14 +257,7 @@ fn provider(look: &Look, screen: &Main, it: &ThreadRow) -> Option<El> {
     let entry = screen.catalog().provider(&it.provider)?;
     let model = screen.catalog().model(&it.selection);
     let model = model.map_or_else(|| it.model.clone(), |model| model.short.clone());
-    let own = agent_sign::of(look, screen, &it.provider, 12.0, look.muted);
-    let sign = own.unwrap_or_else(|| {
-        if entry.driver == "claudeAgent" {
-            icon(&icons::CLAUDE, 12.0).color(look.claude)
-        } else {
-            icon(&icons::AGENT, 12.0).color(look.muted)
-        }
-    });
+    let sign = agent_sign::of_agent(look, screen, Some(&it.provider), &entry.driver, 12.0);
     // A dot of the account's colour on the sign, where it has one.
     let accent = screen.catalog().list.provider(&it.provider);
     let accent = accent.and_then(|one| agent_sign::colour(one.accent.as_deref()?));

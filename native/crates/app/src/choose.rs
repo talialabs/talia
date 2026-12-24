@@ -3,8 +3,10 @@
 
 use rune::{El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::{many, preferences};
 
+use crate::agent_sign::Account;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -40,9 +42,7 @@ pub(crate) fn access_sign(mode: &str) -> &'static Icon {
 
 /// The sign of a part of the line, in its colour.
 fn drawn(look: &Look, sign: &'static Icon) -> El {
-    let claude = std::ptr::eq(sign, &icons::CLAUDE);
-    let tint = if claude { look.claude } else { look.muted };
-    icon(sign, 13.0).color(tint)
+    icon(sign, 13.0).color(look.muted)
 }
 
 fn part(look: &Look, signs: Vec<El>, words: &str) -> El {
@@ -146,6 +146,29 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
 
 /// A part with its sign alone, which the names of the branch and the model are cut down to.
 const SIGN: f32 = 23.0;
+/// What an account's tab adds to it.
+const TAB: f32 = 16.0;
+
+/// What the model button says to the pointer and the screen reader, where that is more than its
+/// words: the account's whole name, or every one of several models with its account.
+fn said(
+    main: &Main,
+    several: Option<&[ModelSelection]>,
+    words: &str,
+    account: Option<Account>,
+) -> Option<String> {
+    let Some(several) = several else {
+        return account.map(|account| format!("{words}, {}", account.name));
+    };
+    let one = |one: &ModelSelection| {
+        let name = main.model_name(one);
+        match agent_sign::account(main, &one.instance_id) {
+            Some(account) => format!("{name} ({})", account.name),
+            None => name.to_owned(),
+        }
+    };
+    Some(several.iter().map(one).collect::<Vec<_>>().join(", "))
+}
 
 /// `narrow`: the names of the choices are left to the screen reader and the hint.
 /// `of`: the side chat under whose field the line stands, else the thread's own.
@@ -190,22 +213,32 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some((choice.label.as_str(), bars))
     });
     let agent = |instance: &str| {
-        let listed = main.catalog().list.provider(instance);
-        let sign = if listed.map_or(instance, |one| one.driver.as_str()) == "claudeAgent" {
-            &icons::CLAUDE
-        } else {
-            &icons::AGENT
-        };
-        agent_sign::of(look, main, instance, 13.0, look.muted).unwrap_or_else(|| drawn(look, sign))
+        let driver = agent_sign::driver(main, instance);
+        agent_sign::of_agent(look, main, Some(instance), driver, 13.0)
+    };
+    let account = several.map_or_else(
+        || agent_sign::account(main, &selection.instance_id),
+        |_| None,
+    );
+    let ground = if of.is_some() {
+        look.window
+    } else {
+        look.strip
     };
     // Several models: the signs of the first three, as the web app's.
     let agents: Vec<El> = match several {
         Some(several) => several
             .iter()
             .take(3)
-            .map(|one| agent(&one.instance_id))
+            // Each in a place of its own, so that two of one kind are not taken for one.
+            .map(|one| el().child(agent(&one.instance_id)))
             .collect(),
-        None => vec![agent(&selection.instance_id)],
+        // Which of two accounts it is, on the sign; several models show bare signs, as the web
+        // app's do.
+        None => {
+            let sign = agent(&selection.instance_id);
+            vec![agent_sign::beside(look, sign, account, ground)]
+        }
     };
     // The details card has the pane's branch, but a side chat's stands under its field.
     let here = (of.is_some() || !details) && !thread.cwd.is_empty();
@@ -221,10 +254,12 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     line.children(branch)
         .child({
             let part = opens(Menu::Model, "Model", agents, &model_words);
-            let part = part.shrink().min_w(SIGN);
-            match &names {
-                // All of them, where the words say "2 more".
-                Some(names) => part.label(format!("Model: {}", names.join(", "))),
+            // A sign with a tab is wider, and the tab is not to be cut.
+            let least = if account.is_some() { SIGN + TAB } else { SIGN };
+            let part = part.shrink().min_w(least);
+            match said(main, several, &model_words, account) {
+                // The account, or all of the models, where the words say less.
+                Some(said) => part.label(format!("Model: {said}")).help(said),
                 None => part,
             }
         })

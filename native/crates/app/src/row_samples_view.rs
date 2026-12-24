@@ -13,6 +13,7 @@ use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
 use talia_native_client::time::{Millis, age};
 
+use crate::agent_sign;
 use crate::app::glance::Marks;
 use crate::app::{App, Main};
 use crate::glance_view;
@@ -105,7 +106,7 @@ impl Ground<'_> {
             subagents: signs.subagents,
             pull: signs.pull,
             issues: signs.issues,
-            agent: icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6)),
+            agent: agent_sign::logo(look, "claudeAgent", 12.0).color(look.claude.alpha(0.6)),
             buttons: None,
         };
         let (lines, height) = thread_card(look, layout, &marks, pieces);

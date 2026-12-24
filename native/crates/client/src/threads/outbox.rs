@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::store::Store;
 use crate::threads::actions;
+use crate::unsent::aside;
 use crate::unsent::server_folder;
 
 /// What waits for the server.
@@ -118,7 +119,7 @@ impl Shelf {
     }
 
     /// What waits, and whether a file stood there that is not the list, as a half-written one or
-    /// one of a later version: it is moved to `queued.json.bad`, which no change writes over.
+    /// one of a later version: it is moved to [`aside`], which nothing writes over.
     ///
     /// # Errors
     /// When the file is there and cannot be opened or moved. It is left as it is.
@@ -136,7 +137,7 @@ impl Shelf {
         if let Ok(queue) = serde_json::from_slice(&bytes) {
             return Ok((queue, false));
         }
-        std::fs::rename(&self.file, self.file.with_extension("json.bad"))?;
+        std::fs::rename(&self.file, aside(&self.file)?)?;
         Ok((Vec::new(), true))
     }
 
@@ -163,5 +164,25 @@ impl Shelf {
         std::fs::write(&new, talia_json::stringify(&serde_json::to_value(&queue)?))?;
         std::fs::rename(new, &self.file)?;
         Ok(queue)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_unreadable_file_leaves_the_one_set_aside_before() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_path_buf());
+        let shelf = Shelf::of(&store, "reef");
+        std::fs::create_dir_all(shelf.file.parent().expect("a folder")).expect("made");
+        for half in [r#"[{"thr"#, r#"[{"cha"#] {
+            std::fs::write(&shelf.file, half).expect("written");
+            assert!(shelf.read().expect("read").1);
+        }
+        let kept = |name: &str| std::fs::read_to_string(shelf.file.with_file_name(name));
+        assert_eq!(kept("queued.json.bad").expect("set aside"), r#"[{"thr"#);
+        assert_eq!(kept("queued.json.2.bad").expect("set aside"), r#"[{"cha"#);
     }
 }
