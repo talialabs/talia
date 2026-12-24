@@ -777,6 +777,15 @@ children of the card, keyed `slot-<block>`, so that a press or the focus is kept
 grip stands in the 7 beside the rows, inside its block (a child outside its parent's box is not hit). A new section
 takes `details_card_view::heading` and `section_body`. The branch's row and that of the changes are drawn from the
 first drawing in any folder that is not known to be no repository, without name or numbers until git answers.
+
+The session and week rows (`app/limits.rs`) come from `client/limits.rs` `details`, compared with the redesigned card's
+own code (`tests/upstream/details_limits.mjs`, which reads that checkout): the thread's login alone, or the hubs it goes
+through (pooled by `usage/pools.rs`), and no row where the server never reported limits. One provider with one account
+and at most two windows has plain rows; else a row folds them, shut at first where there is a week, remembered per
+server and login. "Set up" opens the Usage page, whose question allows the access; it shows only while that question is
+open and the session may answer it. Not drawn: the reset beside a short window's name (the web's row is too narrow
+for it too), the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
+where the agent compacts by itself (the threshold is on the wire and not read).
 - "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
   in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
   the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.

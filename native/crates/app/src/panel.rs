@@ -490,18 +490,20 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
         .radius(6.0)
         .items_center()
         .justify_center()
-        .child(icon(&icons::MINIMIZE, 14.0).color(ink));
+        .fill(look.text.alpha(0.06))
+        .child(icon(&icons::MINIMIZE, 13.0).color(ink));
     if reason.is_some() {
         return button.disabled(true);
     }
+    // It asks the agent for work: the second press of a double one is not another.
     button
         .focusable(true)
-        .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .hover_fill(look.text.alpha(0.1))
+        .on_press(crate::keys::answers(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.compact();
             }
-        })
+        }))
 }
 
 /// The card over the window, under the button, where it has no place beside the conversation. A

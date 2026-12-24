@@ -100,6 +100,7 @@ mod mcp_frame_real;
 mod mcp_sign_in;
 mod menu_clicks;
 mod menu_keys;
+mod meters;
 mod microphone_closed;
 mod models;
 mod mouseless;

@@ -75,21 +75,21 @@ fn the_time_format_is_chosen_followed_and_kept() {
 #[test]
 fn usage_is_shown_as_consumed_once_asked() {
     let home = Home::new();
-    let mut runtime = kept("limits", home.path());
-    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    let mut runtime = kept("limits-plain", home.path());
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 62% left"));
     let mut settings = kept("settings-general", home.path());
     click(&mut settings, "set-usage-limits-show-used");
     assert_eq!(value(&settings, "usageLimitsShowUsed"), true);
 
-    let runtime_again = kept("limits", home.path());
+    let runtime_again = kept("limits-plain", home.path());
     assert!(limits::shows_used());
-    assert!(said(&runtime_again, "limit-five_hour").starts_with("Session: 46% used"));
+    assert!(said(&runtime_again, "limit-five_hour").starts_with("Session: 38% used"));
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         main.keep_preference("usageLimitsShowUsed", false.into());
     });
     settle(&mut runtime);
-    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 62% left"));
 }
 
 /// The commands the app has asked for.

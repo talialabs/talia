@@ -3,13 +3,16 @@
 //! `ThreadDetailsUsage.logic.ts`). Recorded from upstream's own code by
 //! `tests/upstream/limits.mjs`.
 //!
-//! Not read: accounts pooled by a usage hub (`usageLimitSources` of kind `cliproxy`), and the
-//! order of Antigravity's windows.
+//! The card's rows are recorded from the redesigned card's own code by
+//! `tests/upstream/details_limits.mjs`.
 
+use jiff::tz::TimeZone;
 use serde_json::Value;
 use std::cell::Cell;
 
 use crate::time::{Millis, millis};
+use crate::turns::banners::upcoming;
+use crate::usage::pools::{self, Column, Place, Segment};
 
 const MINUTE: Millis = 60_000;
 const HOUR: Millis = 60 * MINUTE;
@@ -354,66 +357,564 @@ fn tone(left: u8, runs_out: bool) -> Tone {
     }
 }
 
-/// One window of the card.
+/// One session or week row of the details card (`ThreadDetailsUsage.tsx`).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Tile {
-    /// Unique among the card's tiles.
+pub struct Row {
+    /// Unique among the card's rows.
     pub key: String,
-    /// The label on the tile: a model's weekly window has the model's name alone.
+    /// The window's name, as the server gave it.
     pub label: String,
+    pub weekly: bool,
+    /// The login a row of a pool's week is of: its name, or else the letters of its address.
+    pub who: Option<String>,
     pub left: u8,
+    /// The colour of the number, by what is left alone.
     pub tone: Tone,
-    pub runs_out: bool,
-    /// `runs out in about 40m`.
-    pub runs_out_text: Option<String>,
-    /// `2h 5m`, the time until it resets.
-    pub resets_in: Option<String>,
-    /// It takes a row of its own.
-    pub wide: bool,
-    /// What the pointer over it says, a line each.
-    pub detail: Vec<String>,
-    /// What a screen reader says.
-    pub spoken: String,
+    /// Spent faster than the time goes, so that it runs out before the reset.
+    pub ahead: bool,
+    /// `Session: 62% left`, `… across 3 accounts` for a pool.
+    pub title: String,
+    /// The login or account, where the row has one to tell.
+    pub account: Option<String>,
+    /// `On pace · 40% of the window left`
+    pub pace: Option<String>,
+    /// `Resets in 2h 5m`, and when.
+    pub reset: Option<(String, Millis)>,
+    /// `runs out in about 40m`; the web app's card does not say it.
+    pub runs_out: Option<String>,
+    /// `From Proxy, Signed-in accounts`
+    pub from: Option<String>,
 }
 
+impl Row {
+    /// What a screen reader says, with the time of the reset as `at` writes it.
+    #[must_use]
+    pub fn spoken(&self, at: impl Fn(Millis) -> String) -> String {
+        let mut parts = vec![self.title.clone()];
+        parts.extend(self.timing(at));
+        parts.extend(self.account.clone());
+        parts.join(". ")
+    }
+
+    /// The lines on pace, reset and source.
+    #[must_use]
+    pub fn timing(&self, at: impl Fn(Millis) -> String) -> Vec<String> {
+        let reset = (self.reset.as_ref()).map(|(words, then)| format!("{words} · {}", at(*then)));
+        [self.pace.clone(), reset, self.from.clone()]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+}
+
+/// What the folding row of a group says while it is shut.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shut {
+    /// The name of the group's week, where it has one: the group is then shut until opened.
+    pub weekly: Option<String>,
+    /// Name, share left and colour of the windows it shows.
+    pub shares: Vec<(String, u8, Tone)>,
+    /// How many more there are.
+    pub more: usize,
+}
+
+/// The windows of one provider, or of one quota of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
-    pub driver: String,
+    /// What the fold is remembered by.
+    pub key: String,
+    /// The provider's or login's name.
     pub label: String,
-    pub tiles: Vec<Tile>,
+    /// The quota's name.
+    pub account: Option<String>,
+    /// How many logins are pooled.
+    pub accounts: usize,
+    /// Its rows stand by themselves, without a row that folds them.
+    pub plain: bool,
+    pub shut: Shut,
+    pub rows: Vec<Row>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Card {
-    /// One row instead of tiles: `Unavailable`, or `Not linked` for a custom endpoint.
-    Status { value: &'static str, notice: String },
-    /// `hidden` windows stand behind "Show N more".
-    Tiles { groups: Vec<Group>, hidden: usize },
+/// The session and week rows of a thread's details card.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Details {
+    /// The server may not read the sign-in until the user allows it: a row that says so.
+    pub needs_access: bool,
+    /// Why there are no windows: a row "Unavailable".
+    pub unavailable: Option<String>,
+    /// All groups are of one provider, whose name the folding row then leaves out.
+    pub one_provider: bool,
+    pub groups: Vec<Group>,
 }
 
-struct Candidate<'a> {
+struct Pooled {
+    left: u8,
+    pace: Option<Pace>,
+    time_left: Option<u8>,
+    /// Logins of the provider, with this window or not.
+    columns: usize,
+    members: Vec<Segment>,
+}
+
+/// A window of the card before it is read: of the thread's login, of a quota, or of a pool.
+struct Entry {
     key: String,
-    driver: &'a str,
-    window: &'a Window,
-    account_label: Option<&'a str>,
-    runs_out: bool,
+    driver: String,
+    account: Option<String>,
+    window: Window,
+    pool: Option<Pooled>,
 }
 
-impl Candidate<'_> {
-    fn weight(&self) -> (u8, bool) {
-        (left(self.window), !self.runs_out)
+/// A window at a moment (`limitReading`).
+struct Moment {
+    left: u8,
+    pace: Option<Pace>,
+    time_left: Option<u8>,
+    /// Which login's reset comes next, in a pool.
+    next: Option<usize>,
+    ahead: bool,
+}
+
+/// How much of the window's time is left, in a hundred.
+fn time_left(window: &Window, now: Millis) -> Option<u8> {
+    elapsed(window, now).map(|gone| percent(round((1.0 - gone) * 100.0)))
+}
+
+fn read_window(window: &Window, pool: Option<&Pooled>, now: Millis) -> Moment {
+    let Some(pool) = pool else {
+        let pace = elapsed(window, now).map(|gone| pace_of(window.used, gone));
+        let time = time_left(window, now);
+        let left = left(window);
+        return Moment {
+            left,
+            pace,
+            time_left: time,
+            next: None,
+            ahead: ahead(pace, left, time),
+        };
+    };
+    // The week of several logins counts each of them once.
+    let mut left = pool.left;
+    if window.kind == Kind::Weekly && pool.columns > 1 {
+        let used: f64 = pool.members.iter().map(|one| one.window.used).sum();
+        #[expect(clippy::cast_precision_loss, reason = "a few logins")]
+        let mean = used / pool.members.len() as f64;
+        left = percent(round(100.0 - mean));
+    }
+    let pooled = pool.members.len() > 1;
+    let next = { pool.members.iter().enumerate() }
+        .filter(|(_, one)| one.window.resets_at.is_some_and(|at| at > now))
+        .filter(|(_, one)| !pooled || one.restores > 0)
+        .min_by_key(|(_, one)| one.window.resets_at)
+        .map(|(at, _)| at);
+    let until = next.and_then(|at| time_left(&pool.members[at].window, now));
+    Moment {
+        left,
+        pace: pool.pace,
+        time_left: pool.time_left,
+        next,
+        ahead: ahead(pool.pace, left, until),
     }
 }
 
-/// Whether a window meters the model; none when nothing tells.
-fn meters(driver: &str, window: &Window, model: Option<&str>) -> Option<bool> {
-    let model = model?;
-    match window.id.strip_prefix("seven_day_") {
-        Some(scope) if driver == "claudeAgent" => {
-            Some(format!("_{}_", token(model)).contains(&format!("_{scope}_")))
+/// A pooled limit can be ahead on average but refill before it runs out.
+fn ahead(pace: Option<Pace>, left: u8, until_reset: Option<u8>) -> bool {
+    pace == Some(Pace::Ahead)
+        && left > 0
+        && until_reset.is_some_and(|until| left < until && until < 100)
+}
+
+/// The two letters of a name that is an address.
+fn letters(name: &str) -> String {
+    let mut parts = name.split('@');
+    let mut first = || parts.next().and_then(|one| one.chars().next());
+    let both: String = [first(), first()].into_iter().flatten().collect();
+    both.to_uppercase()
+}
+
+fn row(
+    key: String,
+    window: &Window,
+    pool: Option<&Pooled>,
+    member: Option<&Segment>,
+    account: Option<&str>,
+    now: Millis,
+) -> Row {
+    let read = read_window(window, pool, now);
+    let accounts = pool.map_or(1, |pool| pool.members.len());
+    // The logins a pool or a row of its week is read from.
+    let from: Vec<&Segment> = match (member, pool) {
+        (Some(one), _) => vec![one],
+        (None, Some(pool)) => pool.members.iter().collect(),
+        (None, None) => Vec::new(),
+    };
+    let mut sources: Vec<&str> = Vec::new();
+    for one in from.iter().filter(|one| !one.signed_in) {
+        if !one.place.is_empty() && !sources.contains(&one.place.as_str()) {
+            sources.push(&one.place);
         }
-        _ => Some(true),
     }
+    if from.iter().any(|one| one.signed_in) {
+        sources.push("Signed-in accounts");
+    }
+    let (who, identity) = member.map_or((None, None), |one| match &one.name {
+        Some(name) if !name.contains('@') => (Some(name.clone()), Some(name.clone())),
+        name => {
+            let letters = name
+                .as_deref()
+                .map(letters)
+                .or_else(|| one.initials.clone());
+            let said = letters.as_ref().map(|letters| format!("Account {letters}"));
+            (letters, said)
+        }
+    });
+    let next = match (pool, read.next) {
+        (Some(pool), next) => next.map(|at| &pool.members[at]),
+        (None, _) => None,
+    };
+    let resets_at = match pool {
+        Some(_) => next.and_then(|one| one.window.resets_at),
+        None => window.resets_at,
+    };
+    let reset = resets_at.filter(|at| *at > now).map(|at| {
+        let length = duration(at - now);
+        let words = match next {
+            Some(one) if accounts > 1 => format!("+{}% in {length}", one.restores),
+            _ => format!("Resets in {length}"),
+        };
+        (words, at)
+    });
+    let pace = read.pace.zip(read.time_left).map(|(pace, time)| {
+        let words = match pace {
+            Pace::Ahead => "Ahead of pace",
+            Pace::On => "On pace",
+            Pace::Under => "Under pace",
+        };
+        format!("{words} · {time}% of the window left")
+    });
+    let mut title = format!("{}: {}", window.label, share_words(read.left));
+    if accounts > 1 {
+        title = format!("{title} across {accounts} accounts");
+    }
+    Row {
+        key,
+        label: window.label.clone(),
+        weekly: window.kind == Kind::Weekly,
+        who,
+        left: read.left,
+        tone: tone(read.left, false),
+        ahead: read.ahead,
+        title,
+        account: identity.or_else(|| account.map(str::to_owned)),
+        pace,
+        reset,
+        runs_out: pool.is_none().then(|| runs_out_in(window, now)).flatten(),
+        from: (!sources.is_empty()).then(|| format!("From {}", sources.join(", "))),
+    }
+}
+
+/// When, as the line of a reset says it, on this computer's clock (`formatUpcomingTimestamp`).
+#[must_use]
+pub fn clock_time(then: Millis, now: Millis) -> String {
+    upcoming(then, now, &TimeZone::system())
+}
+
+/// Which hub accounts serve a model: those that list it, else every account of the driver
+/// (`hubRoutes`).
+fn routes<'a>(
+    sources: &'a [Value],
+    driver: &'a str,
+    model: Option<&str>,
+) -> impl Fn(&Value) -> bool + 'a {
+    // The mark of a long context is no part of the id a hub routes, nor is how hard to think.
+    let full = model.map(|model| {
+        let cut = model.len().saturating_sub(4);
+        match model.get(cut..) {
+            Some(mark) if mark.eq_ignore_ascii_case("[1m]") => &model[..cut],
+            _ => model,
+        }
+        .to_owned()
+    });
+    let base = full.as_deref().map(|full| {
+        let open = full.strip_suffix(')').and_then(|rest| {
+            let after = rest.rfind(')').map_or(0, |at| at + 1);
+            rest[after..].find('(').map(|at| after + at)
+        });
+        open.map_or(full, |at| &full[..at]).to_owned()
+    });
+    fn serves(account: &Value, id: &str) -> bool {
+        list(account, "models").iter().any(|one| one == id)
+    }
+    let all = || sources.iter().flat_map(|source| list(source, "accounts"));
+    let slug = match &base {
+        Some(base) if all().any(|one| serves(one, base)) => Some(base.clone()),
+        _ => full,
+    };
+    let listed = move |account: &Value| slug.as_deref().is_some_and(|slug| serves(account, slug));
+    let serving: Vec<String> = all()
+        .filter(|one| listed(one))
+        .map(|one| text(one, "driver"))
+        .collect();
+    move |account| {
+        let own = account["driver"] == driver;
+        match account["models"].as_array() {
+            // No model is listed by any: an id such as "opus" is an alias no hub lists.
+            models if serving.is_empty() => own && models.is_none_or(|all| !all.is_empty()),
+            Some(_) => listed(account),
+            // Its models could not be read, so it may serve this one too.
+            None => own || serving.iter().any(|one| account["driver"] == one.as_str()),
+        }
+    }
+}
+
+/// The pooled accounts of the hubs a login without limits of its own spends (`hubPool`).
+fn hub_pool(config: &Value, driver: &str, model: Option<&str>, now: Millis) -> Option<Vec<Entry>> {
+    let sources = list(config, "usageLimitSources");
+    let routes = routes(sources, driver, model);
+    let routed: Vec<Value> = sources
+        .iter()
+        .map(|source| {
+            let mut source = source.clone();
+            if let Some(accounts) = source["accounts"].as_array_mut() {
+                accounts.retain(|one| routes(one));
+            }
+            source
+        })
+        .collect();
+    let readable: Vec<&Value> = routed
+        .iter()
+        .flat_map(|source| list(source, "accounts"))
+        .filter(|one| limits(&one["usageLimits"]).is_some_and(|one| notice(&one).is_none()))
+        .collect();
+    if readable.is_empty() {
+        return None;
+    }
+    // A signed-in login joins the pool only as a fresher reading of an account the hub routes to.
+    let signed_in: Vec<&Value> = list(config, "providers")
+        .iter()
+        .filter(|provider| {
+            let auth = &provider["auth"];
+            readable.iter().any(|account| {
+                account["driver"] == provider["driver"]
+                    && account["workspaceId"] == auth["workspaceId"]
+                    && account["email"].as_str().is_some_and(|email| {
+                        auth["email"]
+                            .as_str()
+                            .is_some_and(|own| own.to_lowercase() == email.to_lowercase())
+                    })
+            })
+        })
+        .collect();
+    let built = serde_json::json!({"providers": signed_in, "usageLimitSources": routed});
+    let place = Place {
+        id: "thread-details",
+        label: "",
+        config: &built,
+    };
+    let view = pools::read(&[place], &[], now);
+    if view.pools.is_empty() {
+        return None;
+    }
+    let entries = view.pools.into_iter().flat_map(|pool| {
+        let driver = pool.driver;
+        pool.windows.into_iter().map(move |one| {
+            let columns = one.columns.len();
+            let members = one.columns.into_iter().filter_map(|column| match column {
+                Column::Segment(segment) => Some(*segment),
+                Column::Cap(_) | Column::Empty => None,
+            });
+            Entry {
+                key: one.key,
+                driver: driver.clone(),
+                account: None,
+                window: Window {
+                    id: one.id,
+                    kind: one.kind,
+                    label: one.name,
+                    used: f64::from(100 - one.remaining),
+                    resets_at: None,
+                    minutes: None,
+                },
+                pool: Some(Pooled {
+                    left: one.remaining,
+                    pace: one.pace,
+                    time_left: one.time_left,
+                    columns,
+                    members: members.collect(),
+                }),
+            }
+        })
+    });
+    Some(entries.collect())
+}
+
+/// The session and week rows of the card for a thread on `instance` with `model`
+/// (`resolveThreadDetailsLimits` and `ThreadDetailsUsage`). Only this login's numbers, or else
+/// those of the hubs it goes through. None where the server never reported limits.
+#[must_use]
+pub fn details(
+    reading: &Reading,
+    config: &Value,
+    instance: &str,
+    model: Option<&str>,
+    now: Millis,
+) -> Option<Details> {
+    let account = reading.account(instance);
+    let driver = account.map_or("", |account| account.driver.as_str());
+    let own = account.and_then(|account| account.limits.clone());
+    let mut details = Details::default();
+    let mut entries = Vec::new();
+    if let Some((account, mut own)) = account.zip(own.clone()) {
+        if account.driver == "antigravity" {
+            own.windows.sort_by(|a, b| pools::compare(driver, a, b));
+        }
+        let why = notice(&own);
+        let hubbed = account.endpoint.as_deref().is_some_and(|endpoint| {
+            let mut sources = list(config, "usageLimitSources").iter();
+            sources.any(|source| source["origin"] == endpoint)
+        });
+        let pool = (why.is_some() && hubbed)
+            .then(|| hub_pool(config, driver, model, now))
+            .flatten();
+        match pool {
+            Some(pool) => entries = pool,
+            None => {
+                details.needs_access = own.needs_access;
+                details.unavailable = why.clone().filter(|_| !own.needs_access);
+                if why.is_none() {
+                    entries.extend(own.windows.into_iter().map(|window| Entry {
+                        key: window.id.clone(),
+                        driver: driver.to_owned(),
+                        account: None,
+                        window,
+                        pool: None,
+                    }));
+                }
+            }
+        }
+    }
+    let quotas = reading.quotas.iter().filter(|one| one.instance == instance);
+    let mut quoted = false;
+    for (index, quota) in quotas.enumerate() {
+        for window in &quota.windows {
+            quoted = true;
+            entries.push(Entry {
+                key: format!("quota-{index}-{}", window.id),
+                driver: driver.to_owned(),
+                account: Some(quota.label.clone()),
+                window: window.clone(),
+                pool: None,
+            });
+        }
+    }
+    if quoted {
+        details.unavailable = None;
+    }
+    if own.is_none() && !quoted {
+        return None;
+    }
+    // By provider and quota, in the order they come.
+    let mut groups: Vec<Vec<Entry>> = Vec::new();
+    for entry in entries {
+        let same = |group: &&mut Vec<Entry>| {
+            (group.first())
+                .is_some_and(|one| one.driver == entry.driver && one.account == entry.account)
+        };
+        match groups.iter_mut().find(same) {
+            Some(group) => group.push(entry),
+            None => groups.push(vec![entry]),
+        }
+    }
+    let drivers: Vec<&str> = (groups.iter())
+        .filter_map(|group| group.first())
+        .map(|one| one.driver.as_str())
+        .collect();
+    details.one_provider = drivers.windows(2).all(|two| two[0] == two[1]) && !drivers.is_empty();
+    let alone = groups.len() == 1;
+    details.groups = { groups.iter() }
+        .filter_map(|entries| group(entries, account, alone, now))
+        .collect();
+    Some(details)
+}
+
+fn group(entries: &[Entry], provider: Option<&Account>, alone: bool, now: Millis) -> Option<Group> {
+    let first = entries.first()?;
+    let own = provider.is_some_and(|one| one.driver == first.driver);
+    let count = first.pool.as_ref().map_or(1, |pool| pool.columns);
+    // Only Claude's own windows tell its general week from a model's by the id.
+    let weeklies: Vec<&Entry> = entries
+        .iter()
+        .filter(|one| {
+            one.window.kind == Kind::Weekly
+                && (one.account.is_some()
+                    || one.driver != "claudeAgent"
+                    || one.window.id == "seven_day")
+        })
+        .collect();
+    let weekly = weeklies.first().copied();
+    let shown: Vec<&Entry> = match weekly {
+        Some(weekly) => vec![weekly],
+        None => entries
+            .iter()
+            .take(if entries.len() > 3 { 2 } else { 3 })
+            .collect(),
+    };
+    let more = weekly.map_or(entries.len(), |_| weeklies.len()) - shown.len();
+    let shares = shown.iter().map(|one| {
+        let read = read_window(&one.window, one.pool.as_ref(), now);
+        (
+            one.window.label.clone(),
+            read.left,
+            tone(read.left, read.ahead),
+        )
+    });
+    let shut = Shut {
+        weekly: weekly.map(|one| one.window.label.clone()),
+        shares: shares.collect(),
+        more,
+    };
+    let rows = entries.iter().flat_map(|entry| {
+        let account = entry.account.as_deref();
+        let weekly = entry.window.kind == Kind::Weekly;
+        match &entry.pool {
+            // The week of several logins has a row for each.
+            Some(pool) if weekly && pool.columns > 1 => (pool.members.iter().enumerate())
+                .map(|(at, one)| {
+                    let key = format!("{}-{at}", entry.key);
+                    row(key, &one.window, None, Some(one), account, now)
+                })
+                .collect(),
+            pool => vec![row(
+                entry.key.clone(),
+                &entry.window,
+                pool.as_ref(),
+                None,
+                account,
+                now,
+            )],
+        }
+    });
+    let named = provider
+        .filter(|_| own && first.pool.is_none())
+        .map(|one| one.name.clone())
+        .filter(|name| !name.is_empty());
+    let label = named.unwrap_or_else(|| match first.driver.as_str() {
+        "" => "Usage limits".to_owned(),
+        driver => driver_name(driver).to_owned(),
+    });
+    Some(Group {
+        key: serde_json::json!([first.driver, first.account]).to_string(),
+        label,
+        account: first.account.clone(),
+        accounts: count,
+        plain: alone
+            && first.account.is_none()
+            && count == 1
+            && (first.pool.is_none() || own)
+            && entries.len() <= 2,
+        shut,
+        rows: rows.collect(),
+    })
 }
 
 /// Lower case, with each run of other signs as one `_`.
@@ -427,205 +928,6 @@ fn token(name: &str) -> String {
         }
     }
     out
-}
-
-/// The rows shown before "Show N more": those that meter the thread's model, else the two nearest
-/// their limit, one for each period. A row near its limit or running out always shows.
-fn shown(rows: &[Candidate<'_>], model: Option<&str>) -> Vec<bool> {
-    let meters: Vec<Option<bool>> = rows
-        .iter()
-        .map(|row| meters(row.driver, row.window, model))
-        .collect();
-    let known = !meters.contains(&None) && meters.contains(&Some(true));
-    let mut kept = if known {
-        meters.iter().map(|one| *one == Some(true)).collect()
-    } else {
-        let mut nearest: Vec<usize> = (0..rows.len()).collect();
-        nearest.sort_by_key(|&index| left(rows[index].window));
-        let first_of_its_kind = |&index: &usize| {
-            let kind = rows[index].window.kind;
-            nearest
-                .iter()
-                .find(|&&other| rows[other].window.kind == kind)
-                == Some(&index)
-        };
-        let (per_period, rest): (Vec<usize>, Vec<usize>) =
-            nearest.iter().partition(|&index| first_of_its_kind(index));
-        let mut kept = vec![false; rows.len()];
-        for index in per_period.into_iter().chain(rest).take(2) {
-            kept[index] = true;
-        }
-        kept
-    };
-    for (index, row) in rows.iter().enumerate() {
-        if tone(left(row.window), row.runs_out) != Tone::Plain {
-            kept[index] = true;
-        }
-    }
-    kept
-}
-
-fn tile(candidate: &Candidate<'_>, now: Millis) -> Tile {
-    let window = candidate.window;
-    let left = left(window);
-    let runs_out = candidate.runs_out;
-    let time_left = elapsed(window, now).map(|share| percent(round((1.0 - share) * 100.0)));
-    let pace = elapsed(window, now).map(|share| pace_of(window.used, share));
-    let runs_out_text = runs_out.then(|| runs_out_in(window, now)).flatten();
-    let resets_in = window
-        .resets_at
-        .filter(|at| *at > now)
-        .map(|at| duration(at - now));
-    let reset = resets_in.as_ref().map(|left| format!("Resets in {left}"));
-    let weekly = window.minutes.is_some_and(|minutes| minutes >= 24.0 * 60.0)
-        || window.label.to_lowercase().contains("week");
-    let model = (weekly && window.id.starts_with("seven_day_"))
-        .then(|| model_of(&window.label))
-        .flatten();
-    let label = model.unwrap_or(&window.label).to_owned();
-    let pace_words = pace.map(|pace| match pace {
-        Pace::Ahead => "Ahead of pace",
-        Pace::On => "On pace",
-        Pace::Under => "Under pace",
-    });
-    let mut detail = vec![format!("{}: {}", window.label, share_words(left))];
-    detail.extend(candidate.account_label.map(str::to_owned));
-    detail.extend(runs_out_text.clone());
-    detail.extend(pace_words.map(str::to_owned));
-    detail.extend(time_left.map(|share| format!("{share}% of the window left")));
-    detail.extend(reset.clone());
-    detail.push("Open usage".to_owned());
-    let spoken = [
-        Some(format!("{}: {}", window.label, share_words(left))),
-        candidate.account_label.map(str::to_owned),
-        runs_out_text.clone(),
-        pace_words
-            .filter(|_| runs_out_text.is_none())
-            .map(str::to_owned),
-        reset,
-    ];
-    let spoken: Vec<String> = spoken.into_iter().flatten().collect();
-    Tile {
-        key: candidate.key.clone(),
-        wide: label.chars().count() > 9 || label.contains('·'),
-        label,
-        left,
-        tone: tone(left, runs_out),
-        runs_out,
-        runs_out_text,
-        resets_in,
-        detail,
-        spoken: spoken.join(", "),
-    }
-}
-
-/// `Fable` of `Weekly · Fable`.
-fn model_of(label: &str) -> Option<&str> {
-    let start = label
-        .get(..6)
-        .filter(|word| word.eq_ignore_ascii_case("weekly"))?;
-    let rest = label[start.len()..].trim_start().strip_prefix('·')?;
-    let rest = rest.trim_start();
-    (!rest.is_empty()).then_some(rest)
-}
-
-/// Why a provider with a custom endpoint has no pooled limits.
-fn pool_notice(account: &Account) -> Option<String> {
-    if !account.custom_endpoint || !account.email.trim().is_empty() {
-        return None;
-    }
-    let name = if account.name.is_empty() {
-        driver_name(&account.driver)
-    } else {
-        &account.name
-    };
-    Some(format!(
-        "{name} runs through a custom endpoint. Add its usage provider in Settings → Providers → \
-         Usage providers to see the limits of the accounts behind it."
-    ))
-}
-
-/// The card's "Usage limits" for a thread on `instance` with `model`. `open` shows the folded rows.
-#[must_use]
-pub fn card(
-    reading: &Reading,
-    instance: &str,
-    model: Option<&str>,
-    open: bool,
-    now: Millis,
-) -> Card {
-    let account = reading.account(instance);
-    let own = account.and_then(|account| account.limits.as_ref());
-    let own_notice = match own {
-        Some(limits) => notice(limits),
-        None => Some("This provider has not reported usage limits.".to_owned()),
-    };
-    let driver = account.map_or("", |account| account.driver.as_str());
-    let candidate = |key: String, window, account_label| Candidate {
-        key,
-        driver,
-        window,
-        account_label,
-        runs_out: left(window) > 0 && run_out(window, now).is_some(),
-    };
-    let windows = own.filter(|_| own_notice.is_none()).map(|own| &own.windows);
-    let mut rows: Vec<Candidate<'_>> = windows
-        .into_iter()
-        .flatten()
-        .map(|window| candidate(window.id.clone(), window, None))
-        .collect();
-    let quotas = reading.quotas.iter().filter(|one| one.instance == instance);
-    let mut quota_rows = false;
-    for (index, quota) in quotas.enumerate() {
-        for window in &quota.windows {
-            quota_rows = true;
-            let key = format!("quota-{index}-{}", window.id);
-            rows.push(candidate(key, window, Some(quota.label.as_str())));
-        }
-    }
-    let pooled = own_notice
-        .is_some()
-        .then(|| account.and_then(pool_notice))
-        .flatten();
-    let status_notice = (!quota_rows)
-        .then(|| pooled.clone().or_else(|| own_notice.clone()))
-        .flatten();
-    if status_notice.is_some() || rows.is_empty() {
-        return Card::Status {
-            value: if pooled.is_some() {
-                "Not linked"
-            } else {
-                "Unavailable"
-            },
-            notice: status_notice.unwrap_or_else(|| "No usage windows reported.".to_owned()),
-        };
-    }
-    let kept = shown(&rows, model);
-    let hidden = kept.iter().filter(|kept| !**kept).count();
-    let mut shown: Vec<&Candidate<'_>> = rows
-        .iter()
-        .zip(&kept)
-        .filter(|(_, kept)| open || **kept)
-        .map(|(row, _)| row)
-        .collect();
-    // Groups and their windows, the tightest first.
-    shown.sort_by_key(|row| row.weight());
-    let mut groups: Vec<Group> = Vec::new();
-    for row in shown {
-        let tile = tile(row, now);
-        match groups.iter_mut().find(|group| group.driver == row.driver) {
-            Some(group) => group.tiles.push(tile),
-            None => groups.push(Group {
-                driver: row.driver.to_owned(),
-                label: match account {
-                    Some(account) if !account.name.is_empty() => account.name.clone(),
-                    _ => driver_name(row.driver).to_owned(),
-                },
-                tiles: vec![tile],
-            }),
-        }
-    }
-    Card::Tiles { groups, hidden }
 }
 
 /// A session under a quarter left (`resolveLowLimitSignal`).
@@ -943,13 +1245,6 @@ mod tests {
     }
 
     #[test]
-    fn a_model_week_has_the_models_name() {
-        assert_eq!(model_of("Weekly · Fable"), Some("Fable"));
-        assert_eq!(model_of("Weekly"), None);
-        assert_eq!(model_of("Sé"), None);
-    }
-
-    #[test]
     fn two_logins_of_one_driver_are_pooled() {
         let account = |instance: &str, email: &str, used: u8| {
             json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,
@@ -987,10 +1282,6 @@ mod tests {
                 .as_str()
                 .expect("an id");
             let model = one["model"].as_str();
-            for (key, open) in [("card", false), ("open", true)] {
-                let ours = said(&card(&reading, instance, model, open, now));
-                assert_eq!(ours, one[key], "{name}: {key}");
-            }
             let ours = low(&reading, instance, model, now).map(|low| {
                 json!({"window": low.window.id, "left": left(&low.window),
                     "resetsAt": low.window.resets_at, "checkedAt": low.checked_at})
@@ -1001,33 +1292,55 @@ mod tests {
         }
     }
 
-    /// A card as the recording writes it.
-    fn said(card: &Card) -> Value {
-        match card {
-            Card::Status { value, notice } => json!({"status": value, "notice": notice}),
-            Card::Tiles { groups, hidden } => {
-                let groups: Vec<Value> = groups
-                    .iter()
-                    .map(|group| {
-                        let tiles: Vec<Value> = group
-                            .tiles
-                            .iter()
-                            .map(|tile| {
-                                let tone = match tile.tone {
-                                    Tone::Plain => None,
-                                    Tone::Warning => Some("warning"),
-                                    Tone::Error => Some("error"),
-                                };
-                                json!({"label": tile.label, "left": tile.left, "tone": tone,
-                                    "runsOut": tile.runs_out, "wide": tile.wide,
-                                    "runsOutText": tile.runs_out_text, "resetsIn": tile.resets_in})
-                            })
-                            .collect();
-                        json!({"tiles": tiles})
+    #[test]
+    fn the_cards_rows_are_those_of_the_redesigned_card() {
+        let recorded: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/details_limits.json"
+        ))
+        .expect("recorded answers");
+        let now = recorded["now"].as_i64().expect("a time");
+        for one in recorded["answers"].as_array().expect("cases") {
+            let name = one["name"].as_str().expect("a name");
+            use_consumed(one["showUsed"] == true);
+            let reading = Reading::read(&one["config"]);
+            let instance = one["instance"].as_str().expect("an id");
+            let model = one["model"].as_str();
+            let ours = details(&reading, &one["config"], instance, model, now);
+            let ours = ours.as_ref().map_or(Value::Null, written);
+            assert_eq!(ours, one["card"], "{name}");
+        }
+        use_consumed(false);
+    }
+
+    /// The rows as the recording writes them.
+    fn written(details: &Details) -> Value {
+        let tone = |tone: Tone| match tone {
+            Tone::Plain => None,
+            Tone::Warning => Some("warning"),
+            Tone::Error => Some("error"),
+        };
+        let groups: Vec<Value> = (details.groups.iter())
+            .map(|group| {
+                let shares: Vec<Value> = (group.shut.shares.iter())
+                    .map(|(label, left, ink)| json!([label, left, tone(*ink)]))
+                    .collect();
+                let rows: Vec<Value> = (group.rows.iter())
+                    .map(|row| {
+                        let reset = row.reset.as_ref().map(|(words, at)| json!([words, at]));
+                        json!({"label": row.label, "weekly": row.weekly, "who": row.who,
+                            "left": row.left, "tone": tone(row.tone), "ahead": row.ahead,
+                            "title": row.title, "account": row.account, "pace": row.pace,
+                            "reset": reset, "from": row.from})
                     })
                     .collect();
-                json!({"hidden": hidden, "groups": groups})
-            }
-        }
+                json!({"key": group.key, "label": group.label, "account": group.account,
+                    "accounts": group.accounts, "plain": group.plain,
+                    "shut": {"weekly": group.shut.weekly, "shares": shares,
+                             "more": group.shut.more},
+                    "rows": rows})
+            })
+            .collect();
+        json!({"access": details.needs_access, "unavailable": details.unavailable,
+            "oneProvider": details.one_provider, "groups": groups})
     }
 }

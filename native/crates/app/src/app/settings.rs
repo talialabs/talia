@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
-use talia_native_client::limits::{self, Account, Card, Low, Reading};
+use talia_native_client::limits::{self, Account, Details, Low, Reading};
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
@@ -160,8 +160,6 @@ pub struct State {
     config: Config,
     /// What `config` says of the providers' limits.
     reading: Reading,
-    /// The card shows the folded limits.
-    pub limits_open: bool,
     /// The low-usage notices put away, with the reset of the window each was about.
     dismissed: HashMap<String, Option<Millis>>,
     /// The section of the settings page that is shown, while it is open.
@@ -486,6 +484,11 @@ impl Main {
         if self.settings.config.apply(event) {
             self.settings.reread();
             self.heard_name(before);
+            // The card offers to allow usage access only to a session that may.
+            let mut accounts = self.settings.reading.accounts.iter();
+            if accounts.any(|one| one.limits.as_ref().is_some_and(|one| one.needs_access)) {
+                self.check_session();
+            }
             // The made-up configurations of scenes may have no providers; a server's always has.
             if self.settings.config.value()["providers"].is_array() {
                 self.view.catalog = Arc::new(self.settings.config.catalog());
@@ -538,20 +541,31 @@ impl Main {
         self.configured(&json!({ "version": 1, "type": "snapshot", "config": config }));
     }
 
-    /// The card's limits for the open thread.
+    /// The session and week rows of the open thread's card: of its login alone.
     #[must_use]
-    pub fn limits_card(&self, now: Millis) -> Option<Card> {
+    pub fn limits_details(&self, now: Millis) -> Option<Details> {
         if !self.settings.config.loaded() {
             return None;
         }
         let chosen = self.selection()?;
-        Some(limits::card(
+        limits::details(
             &self.settings.reading,
+            self.settings.config.value(),
             &chosen.instance_id,
             Some(&chosen.model),
-            self.settings.limits_open,
             now,
-        ))
+        )
+    }
+
+    /// Whether the card can offer to allow this thread's login its usage access: the Usage page
+    /// then asks.
+    #[must_use]
+    pub fn may_set_up_usage(&self) -> bool {
+        let config = self.settings.config.value();
+        self.may_manage_providers()
+            && self.selection().is_some_and(|chosen| {
+                talia_native_client::usage::still_asked(config, &chosen.instance_id)
+            })
     }
 
     /// The notice that the open thread's session runs low, unless it was put away.

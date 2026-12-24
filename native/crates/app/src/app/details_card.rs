@@ -657,6 +657,32 @@ impl Main {
         self.keep_preference(&collapsed(title), Value::Bool(!closed));
     }
 
+    /// Where the folds of the session and week rows are kept: for this server and login.
+    fn limit_folds(&self) -> String {
+        let environment = self.server_config().value()["environment"]["environmentId"].as_str();
+        let environment = environment.unwrap_or(&self.origin);
+        let instance = self.selection().map(|one| one.instance_id.clone());
+        let of = serde_json::json!([environment, instance]);
+        format!("thread-details:collapsed-limits:{of}")
+    }
+
+    /// Whether the rows of `group` are shown; `at_first` while nobody has said.
+    #[must_use]
+    pub fn limits_open(&self, group: &str, at_first: bool) -> bool {
+        let shut = self.device().value(&self.limit_folds())[group].as_bool();
+        shut.map_or(at_first, |shut| !shut)
+    }
+
+    pub fn toggle_limits(&mut self, group: &str, at_first: bool) {
+        let shut = self.limits_open(group, at_first);
+        let (key, group) = (self.limit_folds(), group.to_owned());
+        self.change_preference(&key, move |kept| {
+            let mut folds = kept.as_object().cloned().unwrap_or_default();
+            folds.insert(group, Value::Bool(shut));
+            Value::Object(folds)
+        });
+    }
+
     #[must_use]
     pub fn breakdown_shown(&self) -> bool {
         self.device().value(BREAKDOWN) == Value::Bool(false)
