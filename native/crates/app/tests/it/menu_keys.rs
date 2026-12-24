@@ -442,9 +442,10 @@ fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
     let mut runtime = scene("tabs");
     crate::beside::new_tab(&mut runtime);
     on(&runtime, "new-tab-list");
-    // An archived project has no row, and no stop.
+    // An archived project has no row, and no stop; "No project" has both.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
+        main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch"}));
         let mut view = main.view.clone();
         let mut shell = (*view.shell).clone();
         std::sync::Arc::make_mut(&mut shell.projects[0]).archived = true;
@@ -461,6 +462,7 @@ fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
         stands.iter().any(|key| key.starts_with("start-page:")),
         "{stands:?}"
     );
+    assert!(stands.iter().any(|key| key == "start-none"), "{stands:?}");
     let mut stops = Vec::new();
     on(&runtime, "new-tab-list");
     stroke(&mut runtime, Key::Home);
@@ -476,11 +478,5 @@ fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
         assert!(stops.len() < 100, "{stops:?}");
     }
     stops.retain(|key| key.starts_with("start"));
-    assert_eq!(
-        stops,
-        stands
-            .iter()
-            .map(|key| key.replace(' ', "%20"))
-            .collect::<Vec<_>>()
-    );
+    assert_eq!(stops, stands);
 }

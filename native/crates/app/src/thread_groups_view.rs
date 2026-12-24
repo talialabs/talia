@@ -467,8 +467,11 @@ fn button(
         .press_on_return()
 }
 
+/// What the window needs besides the list of icons for the whole dialog of a group to stand in it.
+const BESIDE_ICONS: f32 = 530.0;
+
 /// The window, while one is open.
-pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<El>) {
     let Some(dialog) = app.group_dialog() else {
         return;
     };
@@ -533,7 +536,13 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             });
             let typed = thread_groups::name(&dialog.name.text);
             let name = typed.as_deref().unwrap_or(&of.name);
-            Some(group_icon_view::editor(look, edit, name, members.count()))
+            Some(group_icon_view::editor(
+                look,
+                edit,
+                name,
+                members.count(),
+                height - BESIDE_ICONS,
+            ))
         }
         _ => None,
     };
@@ -619,6 +628,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         // In the corner, and last for the keyboard.
         .child(
             row()
+                .key("thread-group-corner")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .justify_end()
