@@ -14,6 +14,7 @@ use talia_native_parts::popover;
 use crate::agent_sign::Account;
 use crate::app::{App, Main};
 use crate::field::Menu;
+use crate::left::Left as _;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{
     agent_sign, branch_menu_view, composer, icons, model_picker_view, pane_view, starts_view,
@@ -509,8 +510,10 @@ pub fn menu(
     // The arrows move among a list's lines and Return takes one, which Rune does for a group that
     // says it is a menu. The model picker's search keeps the keys to itself.
     let panel = match menu {
-        Menu::Model => panel,
-        Menu::Options | Menu::Access | Menu::Branch => panel.focus_group(),
+        Menu::Model => panel.closes_when_left(close),
+        Menu::Options | Menu::Access => panel.closes_when_left(close).focus_group(),
+        // The branches stay open, as they do under the field.
+        Menu::Branch => panel.focus_group(),
     };
     let mut over = Vec::new();
     // The pane cuts the scrim; a press on the rest of the window closes the list too. A side chat
@@ -546,6 +549,13 @@ fn dismiss(app: &mut App, tx: &mut Tx) {
         if own {
             composer::focus(main, tx);
         }
+    }
+}
+
+/// Closes the open list, and leaves the keyboard where it is.
+pub(crate) fn close(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.close_menu();
     }
 }
 

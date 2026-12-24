@@ -190,6 +190,33 @@ pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
     }
 }
 
+/// Where something of the thread details card is searched: over the window the card lies in no pane.
+fn on_card(main: &Main) -> String {
+    if main.card_floats() {
+        crate::panel::FLOATING.to_owned()
+    } else {
+        main.pane_key()
+    }
+}
+
+/// [`focus`] for something on the thread details card, beside the conversation or over it.
+pub fn focus_card(main: &Main, tx: &mut Tx, key: &str) {
+    if alone(main) || main.beside.behind {
+        focus(main, tx, key);
+    } else {
+        tx.focus_when_shown_in(on_card(main), key, false);
+    }
+}
+
+/// [`focus_now`] for something on the thread details card.
+pub fn focus_card_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
+    if alone(main) || main.beside.behind {
+        focus_now(main, tx, key, ring);
+    } else {
+        tx.focus_in(on_card(main), key, ring);
+    }
+}
+
 /// The pane with the caret, or with whatever else has the focus. None when that is over the panes
 /// or beside them.
 pub(crate) fn with_caret(main: &Main, tx: &Tx) -> Option<PaneId> {

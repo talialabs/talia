@@ -62,15 +62,22 @@ fn amount(look: &Look, server: &Arc<str>, form: &Form, field: Field) -> El {
         .key(key);
     let step = |end: &str, name: &'static str, sign: &'static rune::Icon, by: i32| {
         let server = Arc::clone(server);
-        square(look, format!("{key}-{end}"), name, sign)
+        let button = square(look, format!("{key}-{end}"), name, sign)
             // The field keeps the keyboard, and the Tab order its three stops.
             .focusable(false)
-            .preserve_focus_on_press(true)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.server_mut(&server) {
-                    main.step_snooze_field(field, by);
-                }
-            })
+            .preserve_focus_on_press(true);
+        // Off where there is no step to make; a press there still leaves the keyboard alone.
+        if snooze::stepped(&form.field(field).text, by).is_none() {
+            return button
+                .disabled(true)
+                .opacity(0.4)
+                .hover_fill(Color::TRANSPARENT);
+        }
+        button.on_press(move |app: &mut App| {
+            if let Some(main) = app.server_mut(&server) {
+                main.step_snooze_field(field, by);
+            }
+        })
     };
     col()
         .grow(1.0)

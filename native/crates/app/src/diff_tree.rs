@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use rune::{Cursor, Drag, El, GrowthSpec, Phase, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{
+    Cursor, Drag, El, GrowthSpec, KeyEvent, Phase, ScrollSpec, Tx, col, el, icon, row, text,
+};
 use talia_native_client::changes::tree::Line;
 
 use crate::app::{App, Main};
@@ -11,6 +13,7 @@ use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::pane_view;
+use crate::tree_keys;
 
 const NARROWEST: f32 = 160.0;
 const WIDEST: f32 = 560.0;
@@ -136,12 +139,57 @@ fn letter(look: &Look, change: Option<&str>) -> (&'static str, rune::Color) {
     }
 }
 
-fn line(look: &Look, main: &Main, of: &'static Of, changes: &[Option<String>], line: &Line) -> El {
+/// The list of the tree in the pane `pane`.
+fn list_key(pane: &str) -> String {
+    format!("diff-tree-list:{pane}")
+}
+
+/// The arrows of the row on line `at`.
+fn arrows(
+    of: &'static Of,
+    lines: Rc<Vec<Line>>,
+    at: usize,
+    list: String,
+) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'static {
+    move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let shape = |line: &Line| tree_keys::Shape {
+            depth: line.depth,
+            folder: line.file.is_none(),
+            open: line.open,
+        };
+        match tree_keys::arrow(&lines, at, event, shape) {
+            Some(tree_keys::Arrow::Go(to)) => {
+                tree_keys::go(tx, &list, &to.path);
+                true
+            }
+            Some(tree_keys::Arrow::Turn(folder)) => {
+                let main = app.main_mut();
+                main.map(|main| (of.toggle_folder)(main, &folder.path))
+                    .is_some()
+            }
+            None => false,
+        }
+    }
+}
+
+fn line(
+    look: &Look,
+    main: &Main,
+    of: &'static Of,
+    changes: &[Option<String>],
+    lines: &Rc<Vec<Line>>,
+    at: usize,
+) -> El {
+    let Some(line) = lines.get(at) else {
+        return el();
+    };
+    let list = list_key(&main.pane_key());
     let file = line.file.and_then(|index| changes.get(index));
     let shown = row()
         .key("line")
         .role("treeitem")
         .focusable(true)
+        .on_key(arrows(of, Rc::clone(lines), at, list))
         .label(line.path.trim_end_matches('/').to_owned())
         .w_full()
         .h(ROW)
@@ -216,6 +264,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
     let list = col()
         .role("tree")
         .label("Changed files")
+        .focus_group()
         .w_full()
         .py(4.0)
         .growth(GrowthSpec::default())
@@ -228,8 +277,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
             },
             broadcast_view::rows(move |app: &App, index| {
                 pane_view::later(app, pane, |main| {
-                    let one = lines.get(index);
-                    one.map_or_else(el, |one| line(app.look(dark), main, of, &changes, one))
+                    line(app.look(dark), main, of, &changes, &lines, index)
                 })
             }),
         );
@@ -240,7 +288,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
         .child(head)
         .child(
             col()
-                .key("diff-tree-list")
+                .key(list_key(&main.pane_key()))
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec {
