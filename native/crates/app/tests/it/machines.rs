@@ -235,6 +235,55 @@ fn the_two_pairing_fields_are_read_as_the_web_reads_them() {
     assert_eq!(read("box.example", "  "), refused("Enter a pairing code."));
 }
 
+/// Leaving the page while it asks does not lose the pairing: by then the code is used up and the
+/// server has a client for this app.
+#[test]
+fn a_pairing_whose_page_was_left_is_still_kept() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let serve = |home: &Home, thread: &'static str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, thread, "The lamp").await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        })
+    };
+    let (_a, link_a) = serve(&first, "one");
+    let (b, link_b) = serve(&second, "two");
+
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let id_a = store.load().expect("a session").environment_id;
+    write(&mut runtime, "half written");
+
+    b.freeze();
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b);
+    settle(&mut runtime);
+    runtime.click("cancel-pairing");
+    assert_eq!(open(&runtime), Some("one"));
+    b.go_on();
+    until(&mut runtime, "the second server being kept", |runtime| {
+        runtime.state.machines.known.len() == 2
+    });
+    // What is shown stays, and it is still the one the next start opens.
+    assert_eq!(open(&runtime), Some("one"));
+    assert_eq!(draft(&runtime), "half written");
+    assert_eq!(store.load().expect("a session").environment_id, id_a);
+}
+
 /// What stands under a filled field is where Connect goes, also after the link was edited.
 #[test]
 fn the_warning_of_a_filled_link_says_where_connect_goes() {

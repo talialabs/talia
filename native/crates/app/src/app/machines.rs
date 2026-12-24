@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
-use rune::Tx;
+use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
@@ -45,6 +45,11 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// The pairing requests under way, by number. Each one's answer is taken, whether or not the
+    /// page that sent it is still there.
+    asking: Vec<(u64, Latest<Result<Session, String>>)>,
+    /// How many were sent since the start.
+    asks: u64,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
@@ -66,6 +71,21 @@ struct Unkept {
 }
 
 impl State {
+    /// Keeps a pairing request until its answer comes, and gives its number.
+    pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>) -> u64 {
+        self.asks += 1;
+        self.asking.push((self.asks, answer));
+        self.asks
+    }
+
+    /// A pairing request that is answered, which is then forgotten.
+    pub(super) fn answered_pairing(&mut self) -> Option<(u64, Result<Session, String>)> {
+        let answered = self.asking.iter_mut().enumerate();
+        let (at, answer) =
+            { answered }.find_map(|(at, (_, answer))| answer.take().map(|answer| (at, answer)))?;
+        Some((self.asking.remove(at).0, answer))
+    }
+
     /// What the pairing screen was told went wrong.
     #[must_use]
     pub fn said(&self) -> Option<&str> {
@@ -529,6 +549,12 @@ impl App {
     pub fn leave_pairing(&mut self, tx: &mut Tx) {
         self.machines.turn += 1;
         let turn = self.machines.turn;
+        // An answer that is still under way no longer turns the screen.
+        if let Screen::Pairing(pairing) = &mut self.screen
+            && pairing.asked.take().is_some()
+        {
+            pairing.phase = Phase::Editing;
+        }
         let current = { self.store.machines().into_iter() }.find(|machine| machine.current);
         let Some(current) = current else {
             // The store names none: the one that waits to be saved, or the last that was shown.
@@ -606,6 +632,30 @@ impl App {
         self.save(session);
     }
 
+    /// What came of a pairing request whose page is gone. Its code is used up and the server has
+    /// a client for this app, so the session is kept, as the web app keeps it after its dialog
+    /// was closed. What is shown stays.
+    pub(super) fn keep_left_pairing(&mut self, answer: Result<Session, String>) {
+        // A refusal left nothing behind, and nobody waits for its words.
+        let Ok(session) = answer else {
+            return;
+        };
+        // A saved server at another address gets no place unasked, and the page that asks is gone.
+        if let Some(was) = self.store.elsewhere(&session) {
+            self.say(format!(
+                "The server at {} says it is the one saved at {was}. Nothing was saved. Pair it \
+                 again to choose.",
+                session.origin
+            ));
+        } else if self.machines.current.as_deref() == Some(session.environment_id.as_str()) {
+            // The shown one, paired again: put aside first, as from the pairing page.
+            self.park();
+            self.take_session(session);
+        } else {
+            self.take_session_aside(session);
+        }
+    }
+
     /// Keeps a session. One that is not taken is held, to be saved again.
     pub(super) fn save(&mut self, session: Session) {
         let id = session.environment_id.clone();
@@ -613,8 +663,14 @@ impl App {
             self.let_go_unkept();
         }
         let made = self.machines.times_paired(&id);
-        // The one that is shown stays the current one, also when another was saved.
-        let shown = { self.machines.current.clone() }.filter(|id| *id != session.environment_id);
+        // The one that is shown stays the current one, also when another was saved; on the pairing
+        // page, the one that was shown before it.
+        let shown = { self.machines.current.clone() }
+            .or_else(|| {
+                let mut known = self.store.machines().into_iter();
+                known.find(|one| one.current).map(|one| one.environment_id)
+            })
+            .filter(|id| *id != session.environment_id);
         let held = session.clone();
         self.keep(
             None,
