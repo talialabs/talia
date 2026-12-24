@@ -45,6 +45,10 @@ else:
         if name in modules and f"{name}::" not in words:
             words.append(f"{name}::")
     words += [w for w in ask.get("tests", []) if w not in words]
+    native = native or bool(ask.get("tests"))
+    # `--tests all`: the app is changed all over, as when a lead joins several branches.
+    if "all" in words:
+        words = ["all"]
 crates = len(scope.split()) // 2
 wide = scope == "--workspace" or crates > FEW
 walk, parity = ask.get("walk", []), ask.get("parity", [])
@@ -60,8 +64,16 @@ out["chosen"] = bool(walk or parity) and not everything
 out["walk"] = "\n".join(walk)
 out["parity"] = "\n".join(parity)
 out["native"] = native and not main
-# Everything in parts; for a task the tests of what it changed on one machine.
-out["native_parts"] = [f"{i}/{NATIVE_PARTS}" for i in range(1, NATIVE_PARTS + 1)] if everything else ["named"]
+if everything:
+    words = ["all"]
+# All in six parts; for a task the tests of what it changed on as many machines as their time asks for.
+if words == ["all"]:
+    parts = NATIVE_PARTS
+else:
+    slow = [line.split() for line in open("scripts/ci-slow-tests") if line[0].isdigit()]
+    seconds = 30 * len(words) + sum(int(s) for s, name in slow if any(name.startswith(w) if w.endswith("::") else w in name for w in words))
+    parts = min(NATIVE_PARTS, 1 + seconds // 400)
+out["native_parts"] = [f"{i}/{parts}" for i in range(1, parts + 1)]
 out["native_tests"] = " ".join(words)
 out["server"] = bool(out["native"] or out["walks"] or out["chosen"])
 out["everything"] = everything and not main
@@ -72,4 +84,4 @@ with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
         else:
             f.write(f"{name}={value if isinstance(value, str) else json.dumps(value)}\n")
 print(f"changed files: {len(changed) if changed else 'all'}; server: {scope or 'nothing'}; native: "
-      f"{'nothing' if not native else 'everything' if everything else 'lint, client, library, a trial and ' + (' '.join(words) or 'no named test')}", file=sys.stderr)
+      f"{'nothing' if not native else 'everything' if everything else 'lint, client, library, a trial and ' + (' '.join(words) or 'no named test') + f' in {parts} parts'}", file=sys.stderr)
