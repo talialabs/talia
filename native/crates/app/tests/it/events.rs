@@ -80,8 +80,10 @@ fn a_steer_the_agent_has_not_read_has_three_dots_beside_it_and_no_words() {
         (elements.iter())
             .filter(|one| one.key.as_deref() == Some("bubble"))
             .map(|one| one.rect)
-            .find(|rect| (rect[0]..rect[0] + rect[2]).contains(&x) && rect[1] <= y)
-            .filter(|rect| y <= rect[1] + rect[3])
+            .find(|rect| {
+                (rect[0]..rect[0] + rect[2]).contains(&x)
+                    && (rect[1]..rect[1] + rect[3]).contains(&y)
+            })
             .expect("its bubble")
     };
     let [mark] = &dots(&runtime)[..] else {

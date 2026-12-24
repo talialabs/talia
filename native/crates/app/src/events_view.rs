@@ -331,7 +331,9 @@ pub(crate) fn pending(look: &Look, item: &Item, main: &Main) -> Option<El> {
 /// last lines: the message does not move as they come and go.
 pub(crate) fn beside(bubble: El, dots: Option<El>, high: f32) -> El {
     let dots = dots.map(|dots| col().h(high).mt(-high).mr(8.0).justify_center().child(dots));
+    // Keyed: what comes before a message in its column must not move what is in it.
     row()
+        .key("bubble-line")
         .w_full()
         .justify_end()
         .items_end()
