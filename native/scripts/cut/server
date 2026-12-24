@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The server inside a version of the Mac app, as a folder: `talia`, `commit` (what it was built of), `key`
+# (server-key of that) and its papers. On GitHub's Mac, which builds it only when the cut before has another.
+#
+#   native/scripts/cut/server <folder> [run of the cut before]
+set -euo pipefail
+to=$1 run=${2:-}
+top=$(cd "$(dirname "$0")/../../.." && pwd)
+key=$("$top/native/scripts/cut/server-key" HEAD)
+sum() { shasum -a 256 "$1" | cut -c1-64; }
+if [ -n "$run" ] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n server -D "$to"; then
+  if [ "$(cat "$to/key")" = "$key" ]; then
+    [ "$(cat "$to/sum")" = "$(sum "$to/talia")" ] || { echo "::error::the server of run $run is not the one it was"; exit 1; }
+    chmod +x "$to/talia"
+    "$to/talia" --version
+    echo "the server of $(cat "$to/commit"), from run $run: the same sources"
+    exit
+  fi
+  echo "the server's sources changed since $(cat "$to/commit"): it is built"
+  rm -rf "$to"
+fi
+# As release.yml does.
+(cd "$top" && CARGO_INCREMENTAL=0 cargo build --release --locked -p talia-server --bin talia)
+mkdir -p "$to"
+cp "$top/target/release/talia" "$to/talia"
+. "$top/scripts/upstream-pin.sh"
+curl -sSfL --retry 3 -o "$to/LICENSE-upstream" "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+"$top/scripts/release/third-party" "$to/THIRD-PARTY-server.txt" --workspace "$top" --package talia-server --target aarch64-apple-darwin \
+  --also "$top/crates/talia-preview/data/playwright/LICENSE" \
+  --also "$top/crates/talia-preview/data/playwright/NOTICE" \
+  --also "$top/crates/talia-workflows/host/LICENSE-vendor"
+git -C "$top" rev-parse HEAD >"$to/commit"
+echo "$key" >"$to/key"
+sum "$to/talia" >"$to/sum"
+"$to/talia" --version

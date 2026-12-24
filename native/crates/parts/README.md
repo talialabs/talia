@@ -33,13 +33,17 @@ each value stands the file and the line it is from. The colours are the app's (`
   pointer by a movement that somebody else caused. A row that leaves takes no press, key or focus.
 - A row that would cross the others fades out where it was and in where it lands.
 - "Reduce motion" is the system's, and is followed: things are there at once, or fade.
-- A window in which nothing happens draws nothing.
+- A part at rest asks for no frame: a movement ends, and the asking with it. A window that is
+  covered or hidden draws nothing.
+- What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
+  row, the list or the window it is in.
 
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
    the caller sets its key, its name and what a press does.
-2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end.
+2. A test on the manual clock (`tests/moves.rs`): what is seen at the start, in the middle, at the end; and
+   that no frame is asked for after it, nor in a covered window.
 3. A page in the gallery with every state: at rest, under the pointer, pressed, with the keyboard, chosen,
    switched off, loading, open; light and dark; long words; narrow.
 4. The same change recorded here and in the web app, side by side. Red from one frame (17 ms), one

@@ -10,6 +10,7 @@ use talia_native_client::review::{self, Record};
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::prose::Prose as _;
 use crate::{composer, icons, pane_view};
 
 /// The key of the field a comment is written in.
@@ -150,6 +151,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             .unwrap_or(&mut app.nowhere)
         })
         .build(&look.kit)
+        .prose()
         .key(FIELD);
     let done = button("Done", ButtonVariant::Contrast, empty)
         .on_press(|app: &mut App| {
@@ -159,11 +161,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         })
         .build(&look.kit)
         .key("comment-done");
-    let keys = if cfg!(target_os = "macos") {
-        "⌘ + Enter to send"
-    } else {
-        "Ctrl + Enter to send"
-    };
+    let keys = send_keys();
     let foot = row()
         .gap(6.0)
         .items_center()
@@ -194,6 +192,22 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .child(head(look, range))
         .child(area)
         .child(foot)
+}
+
+/// The chord that presses a comment box's button, said inside it (`PullRequestSubmitKeyHint`).
+pub(crate) const SUBMIT_KEYS: &str = if cfg!(target_os = "macos") {
+    "cmd+enter"
+} else {
+    "ctrl+enter"
+};
+
+/// The keys that send a comment on lines, under its box (`DiffCommentAnnotation`).
+pub(crate) fn send_keys() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘ + Enter to send"
+    } else {
+        "Ctrl + Enter to send"
+    }
 }
 
 /// What a comment is about: the file, its lines, what it says and the quoted lines

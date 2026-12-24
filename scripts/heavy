@@ -9,9 +9,10 @@
 - TALIA_HEAVY_FIRST=1 goes to the front: for the coordinator's checks and for a branch that answers a review.
 - While $STATE/HOLD exists nothing new starts, and running commands are frozen
   (SIGSTOP) until it is removed. `talia-hold on|off|kill|status` manages it.
-- The command runs at low CPU and disk priority. Its exit code is passed on.
-- If there is a program $STATE/elsewhere, it gets the command first: it may run it on another machine. TALIA_HERE=1
-  keeps a command here.
+- The command runs at low CPU and disk priority, and all of them together on the same four cores, so that the person who works
+  on this machine never waits for them. Its exit code is passed on.
+- If there is a program $STATE/elsewhere, it gets the command first: tests and builds run on GitHub (docs/ci.md). TALIA_HERE=1
+  keeps a command here; say so in your report.
 """
 import fcntl, os, re, signal, subprocess, sys, time
 
@@ -20,6 +21,7 @@ HOLD = os.path.join(STATE, "HOLD")
 SLOTS = os.path.join(STATE, "slots")
 QUEUE = os.path.join(STATE, "queue")
 LIGHT_PLACES = 3
+CORES = 4
 
 def slots_max():
     try:
@@ -100,13 +102,18 @@ def acquire(light):
             pass
 
 def share_cores(env):
-    """Each build would start 8 compilers and each test run 16 tests, whatever else runs: six at once
-    are then three times what the cores can do, and all of them slow down. So the more slots are busy,
-    the fewer each takes. What the caller set itself stays."""
+    """The more slots are busy, the fewer compilers and tests each starts. What the caller set itself stays."""
     busy = sum(n.endswith(".pgid") and not n.startswith("light") for n in os.listdir(SLOTS))  # without this one
-    each = max(3, min(8, (os.cpu_count() or 8) // (busy + 1)))
+    each = max(2, CORES // (busy + 1))
     env.setdefault("CARGO_BUILD_JOBS", str(each))
-    env.setdefault("NEXTEST_TEST_THREADS", str(min(2 * each, os.cpu_count() or 8)))
+    env.setdefault("NEXTEST_TEST_THREADS", str(min(2 * each, CORES)))
+
+def few_cores():
+    """The last four, for this process and all that it starts."""
+    try:
+        os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[-CORES:])
+    except (AttributeError, OSError):
+        pass  # not Linux
 
 def keep_cache_server(env):
     """The compile cache's server outlives the command that starts it, so its temporary folder must
@@ -169,7 +176,8 @@ def main():
     started = time.time()
     env = dict(os.environ, TALIA_HEAVY="1")
     share_cores(env)
-    keep_cache_server(env)
+    keep_cache_server(env)  # before the next line: other projects use that server too
+    few_cores()
     prefix = ["nice", "-n", "10"]
     try:
         child = subprocess.Popen(prefix + sys.argv[1:], start_new_session=True, env=env)

@@ -14,6 +14,7 @@ use talia_native_client::link_subject::{Comment, Commit, Subject};
 use talia_native_client::links::{self as read, Preview};
 use talia_native_client::wire;
 
+use crate::agent_sign;
 use crate::app::links::{Followed, Named, Read, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -458,10 +459,14 @@ fn work(
 }
 
 fn line(look: &Look, sign: &'static Icon, words: impl Into<String>) -> El {
+    signed(look, icon(sign, 12.0).color(look.muted), words)
+}
+
+fn signed(look: &Look, sign: El, words: impl Into<String>) -> El {
     row()
         .gap(8.0)
         .items_center()
-        .child(icon(sign, 12.0).color(look.muted))
+        .child(sign)
         .child(text(words.into()).font(TINY).color(look.text).truncate())
 }
 
@@ -480,9 +485,13 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
             .map(|one| one.title.clone())
     });
     let branch = row_of.and_then(|row| row.branch.clone());
+    // The provider's logo before the model, as `ThreadChipHoverCard` has it.
     let model = row_of.map(|row| {
         let known = main.view.catalog.model(&row.selection);
-        known.map_or_else(|| row.model.clone(), |model| model.short.clone())
+        let words = known.map_or_else(|| row.model.clone(), |model| model.short.clone());
+        let driver = agent_sign::driver(main, &row.provider);
+        let sign = agent_sign::of_agent(look, main, Some(&row.provider), driver, 12.0);
+        (sign, words)
     });
     let pulls = row_of.map(|row| {
         let linked = row
@@ -504,8 +513,8 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
             .children(branch.map(|words| line(look, &icons::BRANCH, words)))
             .children(
                 model
-                    .filter(|words| !words.is_empty())
-                    .map(|words| line(look, &icons::AGENT, words)),
+                    .filter(|(_, words)| !words.is_empty())
+                    .map(|(sign, words)| signed(look, sign, words)),
             )
             .children(pulls.filter(|pulls| !pulls.is_empty()).map(|pulls| {
                 col().pt(6.0).gap(4.0).children(

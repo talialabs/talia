@@ -8,6 +8,7 @@ use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
 use crate::broadcast_view;
+use crate::dialogs;
 use crate::file_icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::sign_in_view::{button, over_window};
@@ -121,12 +122,8 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     ..FileDialogOptions::default()
                 };
                 let project = project.clone();
-                tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
-                    let path = chosen
-                        .ok()
-                        .flatten()
-                        .and_then(|paths| paths.into_iter().next());
-                    let (Some(main), Some(path)) = (app.server_mut(&server), path) else {
+                dialogs::open_one(tx, options, move |app, path| {
+                    let Some(main) = app.server_mut(&server) else {
                         return;
                     };
                     // Not if the dialog was left while the system's was open.

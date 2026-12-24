@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::{self, App};
 use talia_native_client::shell::{Section, ShellView};
 
+use crate::threads::{choose, right_click};
 use crate::tidy::{full_list, list_rect};
 use crate::{FRAME, scene, settle};
 
@@ -81,16 +82,16 @@ fn a_thread_that_leaves_fades_and_the_next_close_up() {
     full_list(&mut runtime, &[]);
     let first = top(&runtime, "t30");
     told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
-    frames(&mut runtime, 1);
+    frames(&mut runtime, 2);
     let [stays, leaves] = cards(&runtime, "t29");
     assert!(stays.is_none());
     let leaves = leaves.expect("it is seen leaving");
-    assert!(leaves.opacity < 1.0 && leaves.opacity > 0.2, "{leaves:?}");
+    assert!(leaves.opacity < 1.0 && leaves.opacity > 0.05, "{leaves:?}");
     between(top(&runtime, "t28"), first + 2.0 * PITCH, first + PITCH);
     // Nothing above it moves.
     at(top(&runtime, "t30"), first);
-    // Gone at 40 % of the time, the others still on their way.
-    frames(&mut runtime, 4);
+    // Gone at 40 % of the way, the others still on theirs.
+    frames(&mut runtime, 2);
     let [_, leaves] = cards(&runtime, "t29");
     assert!(leaves.is_none_or(|one| one.opacity < 0.05));
     between(top(&runtime, "t28"), first + 2.0 * PITCH, first + PITCH);
@@ -143,20 +144,73 @@ fn a_thread_that_goes_to_the_top_does_not_slide_over_the_others() {
     full_list(&mut runtime, &[]);
     let first = top(&runtime, "t30");
     told(&mut runtime, |shell| pin(shell, "t27"));
-    frames(&mut runtime, 1);
+    frames(&mut runtime, 2);
     let [comes, leaves] = cards(&runtime, "t27");
     let (comes, leaves) = (
         comes.expect("in its new place"),
         leaves.expect("in its old"),
     );
     assert!(comes.opacity < 0.05, "{comes:?}");
-    at(comes.rect[1], first);
+    // It drops in at the top.
+    assert!(comes.rect[1] <= first && comes.rect[1] > first - 40.0);
     assert!(leaves.rect[1] > first + 2.0 * PITCH, "{leaves:?}");
     between(top(&runtime, "t30"), first, first + PITCH);
     frames(&mut runtime, 12);
     at(top(&runtime, "t27"), first);
     at(top(&runtime, "t30"), first + PITCH);
     settle(&mut runtime);
+}
+
+/// Every row of the list from its top, whatever it is, by its name in it.
+fn lines(runtime: &Runtime<App>) -> Vec<(String, f32)> {
+    let mut all: Vec<_> = { runtime.elements().into_iter() }
+        .filter(|one| !one.exiting)
+        .filter_map(|one| {
+            // What is in the row glides; the row itself is at its new place at once.
+            let (row, _) = one.path.rsplit_once('/')?;
+            let (list, name) = row.rsplit_once('/')?;
+            let list = list.ends_with("/threads") || list.ends_with("/shelves");
+            list.then(|| (name.to_owned(), one.rect[1]))
+        })
+        .collect();
+    all.sort_by(|a, b| a.1.total_cmp(&b.1));
+    all
+}
+
+/// The list counts with a height for each kind of row. Were one wrong, the rows below it would
+/// jump by the difference before they glide.
+#[test]
+fn every_kind_of_row_starts_from_where_it_stood() {
+    for name in ["several", "folders", "folders-two-lines", "thread-groups"] {
+        let mut runtime = scene(name);
+        settle(&mut runtime);
+        let stood = lines(&runtime);
+        assert!(stood.len() > 2, "{name}: {stood:?}");
+        let gone = {
+            let main = runtime.state.main().expect("the main screen");
+            let open = main.thread_id().map(str::to_owned);
+            let mut rows = main.view.shell.threads.iter();
+            let one = rows.find(|row| {
+                // A pinned card is so tall that the short rows below it would fade, as in the web app.
+                let id = Some(&row.id) != open.as_ref() && !row.pinned;
+                id && row.section == Section::Active && stood.iter().any(|one| one.0 == row.id)
+            });
+            one.expect("a thread of the list").id.clone()
+        };
+        told(&mut runtime, |shell| put(shell, &gone, Section::Settled));
+        frames(&mut runtime, 1);
+        let starts = lines(&runtime);
+        let mut same = 0;
+        for (row, top) in &starts {
+            if let Some((_, was)) = stood.iter().find(|one| one.0 == *row) {
+                assert!((top - was).abs() < 0.75, "{name}, {row}: {top}, not {was}");
+                same += 1;
+            }
+        }
+        assert!(same > 1, "{name}: {starts:?}");
+        settle(&mut runtime);
+        assert_ne!(lines(&runtime), stood);
+    }
 }
 
 #[test]
@@ -198,12 +252,109 @@ fn a_whole_list_and_a_shelf_that_opens_do_not_move() {
     frames(&mut runtime, 1);
     at(top(&runtime, "t28"), first + PITCH);
     settle(&mut runtime);
+
     // The open thread settles, and its shelf opens with it.
-    runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread("t28"));
+    let mut runtime = scene("several");
     settle(&mut runtime);
-    told(&mut runtime, |shell| put(shell, "t28", Section::Settled));
+    let stood = lines(&runtime);
+    told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
     frames(&mut runtime, 1);
-    at(top(&runtime, "t27"), first + PITCH);
+    let first = lines(&runtime);
+    settle(&mut runtime);
+    assert_eq!(first, lines(&runtime));
+    assert_ne!(first, stood);
+}
+
+/// What the person does lands at once, and every row that stays keeps its name.
+#[test]
+fn a_folder_that_folds_and_more_of_it_land_at_once() {
+    for press in ["Lighthouse", "folder-more"] {
+        let mut runtime = scene("folders");
+        settle(&mut runtime);
+        let stood = lines(&runtime);
+        let path = { runtime.elements().into_iter() }
+            .find(|one| {
+                let name = one.accessible_name.as_deref().unwrap_or_default();
+                let head = one.role == "button" && name.starts_with(press);
+                one.key.as_deref() == Some(press) || head
+            })
+            .unwrap_or_else(|| panic!("no {press}"))
+            .path;
+        runtime.click(&path);
+        frames(&mut runtime, 1);
+        let first = lines(&runtime);
+        assert_ne!(first.len(), stood.len(), "{press} did something");
+        assert!(
+            first.iter().all(|(name, _)| !name.contains('~')),
+            "{first:?}"
+        );
+        settle(&mut runtime);
+        assert_eq!(first, lines(&runtime), "{press}");
+    }
+}
+
+/// Another name would take the keyboard from it.
+#[test]
+fn a_row_whose_title_is_typed_in_keeps_the_keyboard() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    right_click(&mut runtime, "t28");
+    choose(&mut runtime, "Rename…");
+    let typed = |runtime: &mut Runtime<App>, letter: &str| {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(runtime);
+        let main = runtime.state.main().expect("the main screen");
+        main.renaming()
+            .expect("the title is typed")
+            .text
+            .text
+            .to_string()
+    };
+    let before = typed(&mut runtime, "a");
+    let first = top(&runtime, "t30");
+    told(&mut runtime, |shell| pin(shell, "t28"));
+    frames(&mut runtime, 1);
+    let there = |runtime: &Runtime<App>| ["t28", "t30", "t29"].map(|id| top(runtime, id));
+    let landed = there(&runtime);
+    at(landed[0], first);
+    at(landed[1], first + PITCH);
+    settle(&mut runtime);
+    assert_eq!(there(&runtime), landed);
+    assert_eq!(typed(&mut runtime, "b"), format!("{before}b"));
+}
+
+/// The thread on the screen is settled elsewhere, while the list is read at its top.
+#[test]
+fn the_open_thread_is_found_where_it_goes() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    told(&mut runtime, |shell| put(shell, "t9", Section::Settled));
+    settle(&mut runtime);
+    let list = list_rect(&runtime);
+    let (x, y) = (list[0] + list[2] / 2.0, list[1] + 200.0);
+    runtime.wheel(x, y, -9_000.0);
+    settle(&mut runtime);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    runtime.wheel(x, y, 9_000.0);
+    settle(&mut runtime);
+    runtime.pointer_move(list[0] + list[2] + 200.0, list[1] + 200.0);
+    settle(&mut runtime);
+    let open = {
+        let main = runtime.state.main().expect("the main screen");
+        main.thread_id().expect("a thread").to_owned()
+    };
+    let seen = |runtime: &Runtime<App>| {
+        let [_, y, _, h] = list_rect(runtime);
+        let mut all = lines(runtime).into_iter();
+        all.any(|(name, top)| {
+            name.split('~').next() == Some(&*open) && top >= y - 0.5 && top < y + h
+        })
+    };
+    assert!(!seen(&runtime), "{open} is further down");
+    told(&mut runtime, |shell| put(shell, &open, Section::Settled));
+    settle(&mut runtime);
+    assert!(seen(&runtime), "{:?}", lines(&runtime));
 }
 
 #[test]
@@ -217,6 +368,53 @@ fn with_reduced_motion_the_list_changes_at_once() {
     at(top(&runtime, "t28"), first + PITCH);
     let [stays, leaves] = cards(&runtime, "t29");
     assert!(stays.is_none() && leaves.is_none());
+}
+
+/// Nobody looks: the list is where it goes with the first picture, and no other is asked for.
+#[test]
+fn a_window_without_the_eyes_draws_no_movement() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    let first = top(&runtime, "t30");
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
+    frames(&mut runtime, 1);
+    at(top(&runtime, "t28"), first + PITCH);
+    let [stays, leaves] = cards(&runtime, "t29");
+    assert!(stays.is_none() && leaves.is_none());
+    assert!(!runtime.frame(FRAME), "it asks for more pictures");
+}
+
+/// Of a list of thousands only what is seen is built, also while it moves.
+#[test]
+fn a_list_of_thousands_moves_as_a_short_one_does() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    told(&mut runtime, |shell| {
+        let one = shell.threads.last().expect("a thread").clone();
+        shell.threads.extend((0..4_000).map(|at| {
+            let mut one = one.clone();
+            Arc::make_mut(&mut one).id = format!("more{at}");
+            one
+        }));
+        shell.lists += 1;
+    });
+    settle(&mut runtime);
+    let first = top(&runtime, "t30");
+    told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
+    for frame in 0..14 {
+        runtime.frame(FRAME);
+        let rows = { runtime.elements().into_iter() }
+            .filter(|one| one.role == "listitem")
+            .count();
+        assert!(rows < 60, "{rows} rows in picture {frame}");
+        if frame == 2 {
+            between(top(&runtime, "t28"), first + 2.0 * PITCH, first + PITCH);
+        }
+    }
+    settle(&mut runtime);
+    at(top(&runtime, "t28"), first + PITCH);
 }
 
 /// What the person is about to press stands still while the list beside it moves, also where the

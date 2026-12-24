@@ -1,7 +1,7 @@
 //! The settings page: a sheet over the window, as the web app's, with the sections this app has, and
 //! the row at the sidebar's bottom that opens it.
 
-use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
@@ -87,8 +87,9 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
     (
         "Connections",
         &[
+            (Page::Environments, &icons::SERVER),
             (Page::Access, &icons::SHIELD),
-            (Page::Links, &icons::SERVER),
+            (Page::Links, &icons::LINK),
             (Page::Secrets, &icons::KEY),
         ],
     ),
@@ -97,6 +98,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Reports, &icons::BUG),
             (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
@@ -132,10 +134,41 @@ pub fn footer(look: &Look, attention: bool) -> El {
             )
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::Appearance);
+                    main.open_settings(Page::General);
                 }
             }),
     )
+}
+
+/// `mod+f` and "/" go to the search (`SettingsSidebarNav.tsx`). Nothing happens over a list or a
+/// dialog that lies over the page, and a "/" in a field is a "/".
+pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let held = event.mods;
+    let command = held.cmd || held.ctrl;
+    let find = command && !held.alt && !held.shift && crate::keys::letter(event) == Some('f');
+    let slash = !command && !held.alt && !held.logo && event.key == Key::Text("/".into());
+    if !find && !slash {
+        return false;
+    }
+    let narrow = app.laid_out_width().is_some_and(|width| width < STRIPPED);
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let elsewhere = tx.focused().is_some() && !tx.focus_within("settings");
+    if main.settings_page().is_none()
+        || main.shows_shortcut_sheet()
+        || main.records(tx)
+        || slash && tx.text_focused()
+        || elsewhere
+    {
+        return false;
+    }
+    // The strip of signs opens to the sidebar, which has the field.
+    main.preferences.search_wide |= narrow;
+    let all = main.preferences.search.text.len();
+    main.preferences.search.set_selection(0, all);
+    tx.focus("settings-search", false);
+    true
 }
 
 /// The page, if it is open, over everything.
@@ -176,7 +209,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             })),
         Page::Providers => providers(look, main, column >= BESIDE, &mut layer),
         Page::Threads => threads_page::threads(look, app, main, column, &mut layer),
-        Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::Scheduled => scheduled_view::page(look, app, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, main, column, &mut layer),
@@ -186,11 +219,13 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main, &mut layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
+        Page::Environments => crate::environments_page::page(look, app, main),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::Reports => crate::fault_reports_view::page(look, main, app.now),
         Page::Labs => crate::labs_view::page(look, main, &mut layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
@@ -303,12 +338,26 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(crate::device_settings_clouds_view::dialogs(
                 look, main, window,
             ))
-            .children(scheduled_view::dialogs(look, main, window))
-            .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(scheduled_view::dialogs(look, app, main, window))
+            .children(schedule_form_view::dialog(look, app, main, window))
             .children(crate::deliveries_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))
             .children(crate::linking_view::dialog(app, main, dark)),
     )
+}
+
+/// A page that deletes, installs or signs out for one machine, and has no picker to say which.
+/// (Worktrees, Maintenance and Diagnostics have the picker, Scheduled tasks its heading.)
+fn machine_named(look: &Look, app: &App, main: &Main, page: Page) -> Option<El> {
+    let named = matches!(page, Page::Archived | Page::Providers) && app.machines.known.len() > 1;
+    named.then(|| {
+        text(format!("on {}", main.environment))
+            .key("settings-machine-named")
+            .font(TITLE)
+            .color(look.muted)
+            .min_w(0.0)
+            .truncate()
+    })
 }
 
 fn header(
@@ -334,6 +383,7 @@ fn header(
                 .font(TITLE)
                 .color(look.text),
         )
+        .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .children(machine_picker(look, app, main, page, layer))
         .children(preferences_view::scope_picker(look, main, page, layer))
@@ -565,7 +615,8 @@ pub(crate) fn setting_noted(
                     text(about.to_owned())
                         .font(SMALL.lh(18.0))
                         .color(look.muted)
-                        .wrap(),
+                        // A file's path is one long word.
+                        .wrap_anywhere(),
                 )
                 .children(note),
         )
@@ -715,14 +766,6 @@ fn close_list(app: &mut App) {
     }
 }
 
-fn sign(driver: &str) -> &'static Icon {
-    if driver == "claudeAgent" {
-        &icons::CLAUDE
-    } else {
-        &icons::AGENT
-    }
-}
-
 fn dot(look: &Look, one: &Provider) -> Option<El> {
     let color = match one.tone {
         Tone::Plain => return None,
@@ -730,6 +773,14 @@ fn dot(look: &Look, one: &Provider) -> Option<El> {
         Tone::Error => look.failed,
     };
     Some(el().size(6.0, 6.0).radius(3.0).fill(color))
+}
+
+/// The sign of a provider on its page, with its account's tab only where a colour was given to it
+/// (`ProviderInstanceCard`).
+fn marked(look: &Look, main: &Main, one: &Provider, sign: El) -> El {
+    let account = agent_sign::plain(&main.catalog().list, &one.instance);
+    let account = account.filter(|account| account.accent.is_some());
+    agent_sign::cornered(look, sign, 16.0, account, look.window)
 }
 
 fn status(look: &Look, one: &Provider) -> El {
@@ -761,15 +812,12 @@ fn providers(look: &Look, main: &Main, beside: bool, layer: &mut Vec<El>) -> El 
             .min_w(0.0)
             .gap(10.0)
             .items_center()
-            .child(
-                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
-                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                        look.claude
-                    } else {
-                        look.muted
-                    })
-                }),
-            )
+            .child(marked(
+                look,
+                main,
+                one,
+                agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0),
+            ))
             .child(
                 col()
                     .gap(2.0)
@@ -952,10 +1000,13 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .h(24.0)
                 .gap(8.0)
                 .items_center()
-                .child(
-                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
-                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
-                )
+                .child(marked(
+                    look,
+                    main,
+                    one,
+                    agent_sign::of_agent(look, main, Some(&one.instance), &one.driver, 16.0)
+                        .color(look.muted),
+                ))
                 .child(
                     text(one.name.clone())
                         .font(TITLE)
@@ -1063,18 +1114,20 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
-    if let Some(own) = agent_sign::of(look, main, instance, 14.0, look.muted) {
-        return own;
+    let driver = agent_sign::driver(main, instance);
+    let logo = agent_sign::of_agent(look, main, Some(instance), driver, 14.0);
+    let account = agent_sign::account(main, instance);
+    agent_sign::beside(look, logo, account, look.window)
+}
+
+/// `control`, a select of a model, with the account said where its sign has a tab of letters: the
+/// select hides its sign from a screen reader.
+pub(crate) fn of_account(main: &Main, control: El, selection: &ModelSelection) -> El {
+    match agent_sign::account(main, &selection.instance_id) {
+        Some(account) => {
+            let said = format!("{}, {}", main.model_name(selection), account.name);
+            control.help(account.name).a11y_value(said)
+        }
+        None => control,
     }
-    let all = settings::providers(main.server_config());
-    let driver = all
-        .iter()
-        .find(|one| one.instance == instance)
-        .map_or("", |one| one.driver.as_str());
-    let color = if driver == "claudeAgent" {
-        look.claude
-    } else {
-        look.muted
-    };
-    icon(sign(driver), 14.0).color(color)
 }

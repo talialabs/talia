@@ -28,6 +28,8 @@
 //                  REFUSED` as well, try to and fail
 //   PARITY AGENT   have a subagent of its own look around first; with `PARITY
 //                  HOLD` as well, the subagent works until it is told to stop
+//   PARITY BACKGROUND  leave a build running in the background; with `PARITY
+//                  SLEEP` as well, a `sleep`, which a server takes for waited for
 //   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
 //                  which goes on after the turn until it is told to stop; with
 //                  `PARITY HOLD` the turn too goes on until then
@@ -566,7 +568,7 @@ async function turn(prompt) {
   } else if (word === "AGENT") {
     await runAgent(/PARITY HOLD\b/.test(said));
   } else if (word === "BACKGROUND") {
-    await runBackground();
+    await runBackground(/PARITY SLEEP\b/.test(said) ? "sleep 600" : "make all");
   } else if (word === "MONITOR") {
     await runMonitor();
   } else if (word === "WAKEUP") {
@@ -725,10 +727,11 @@ async function answered(reply, options) {
   await finish(reply, options);
 }
 
-/** A command left in the background, which ends when the test says so. */
-async function runBackground() {
+/** A command left in the background, which ends when the test says so. A server
+ * takes a `sleep` for something that is waited for, and a build not. */
+async function runBackground(command) {
   const task = nextId("task");
-  const id = await calls("Bash", { command: "make all", description: "Build", run_in_background: true });
+  const id = await calls("Bash", { command, description: "Build", run_in_background: true });
   system("task_started", { task_id: task, tool_use_id: id, description: "Build", task_type: "local_bash" });
   system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_bash", description: "Build" }] });
   toolResult(id, `Command running in background with ID: ${task}`, false, { stdout: "", stderr: "", interrupted: false, backgroundTaskId: task });

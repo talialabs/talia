@@ -23,6 +23,8 @@ use talia_native_client::read_aloud::Settings;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView};
 use talia_native_client::{Action, Event, Refusal, Store};
 
+use crate::attached_words::words;
+use crate::keyboard::letter;
 use crate::settle;
 use crate::window::{actions, main_of, toasted};
 
@@ -257,7 +259,7 @@ fn the_recording_is_attached_as_a_file_and_no_service_hears_it() {
     assert_eq!(file.bytes.len(), 44 + 2 * dictation_scenes::voice().len());
     assert_eq!(calls(&runtime, "attachments.createUploadUrl").len(), 1);
     assert_eq!(transcriptions(&runtime), 0);
-    assert!(main_of(&runtime).draft.text.is_empty());
+    assert_eq!(words(&runtime), "<Voice> ");
 }
 
 #[test]
@@ -682,7 +684,7 @@ fn another_file_has_no_player() {
     settle(&mut runtime);
     let tag = files(&runtime)[0].tag;
     assert!(element(&runtime, &format!("play-recording-{tag}")).is_none());
-    assert!(element(&runtime, &format!("remove-file-{tag}")).is_some());
+    assert_eq!(words(&runtime), "<song.wav> ");
 }
 
 #[test]
@@ -883,10 +885,49 @@ fn an_upload_that_something_else_holds_is_not_deleted() {
         arrived(&mut runtime);
     }
     let tags: Vec<u64> = files(&runtime).iter().map(|file| file.tag).collect();
-    click(&mut runtime, &format!("remove-file-{}", tags[0]));
+    remove(&mut runtime, tags[0]);
     assert!(deleted(&runtime).is_empty());
-    click(&mut runtime, &format!("remove-file-{}", tags[1]));
+    remove(&mut runtime, tags[1]);
     assert_eq!(deleted(&runtime), ["one"]);
+}
+
+/// Takes a file away whose chip stands in the words.
+fn remove(runtime: &mut Runtime<App>, tag: u64) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.remove_file(&thread, tag);
+    settle(runtime);
+}
+
+/// The server's copy goes with the chip, as with the button of a row; what comes back is a new one.
+#[test]
+fn a_file_that_an_undo_brings_back_is_sent_up_again() {
+    let (mut runtime, _) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.attach_file_to(&thread, "a.txt", b"tide".to_vec());
+    settle(&mut runtime);
+    named(&mut runtime, "first");
+    arrived(&mut runtime);
+    click(&mut runtime, "message");
+    key(&mut runtime, Key::Backspace);
+    key(&mut runtime, Key::Backspace);
+    assert!(files(&runtime).is_empty());
+    assert_eq!(deleted(&runtime), ["first"]);
+    for _ in 0..4 {
+        letter(&mut runtime, 'z');
+        settle(&mut runtime);
+        if !files(&runtime).is_empty() {
+            break;
+        }
+    }
+    assert!(words(&runtime).starts_with("<a.txt>"));
+    assert_eq!(files(&runtime).len(), 1);
+    assert!(!main_of(&runtime).files_ready());
+    named(&mut runtime, "second");
+    arrived(&mut runtime);
+    assert!(main_of(&runtime).files_ready());
+    assert_eq!(deleted(&runtime), ["first"]);
 }
 
 #[test]
@@ -943,6 +984,7 @@ fn was_sent(runtime: &mut Runtime<App>, id: &str, seconds: u64) {
             id: "heard".into(),
             run: Some("r-heard".into()),
             status: Status::Done,
+            ending: None,
             started: Some(scenes::NOW - 80_000),
             completed: Some(scenes::NOW - 10_000),
             kind,
