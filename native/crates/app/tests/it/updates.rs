@@ -48,6 +48,17 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// The press on the server's page.
+fn update_server(runtime: &mut Runtime<App>) {
+    let now = scenes::NOW;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.note_time(now);
+        main.update_server();
+    });
+    settle(runtime);
+}
+
 fn hear(runtime: &mut Runtime<App>, event: Event) {
     runtime.update(|app, _| app.main_mut().expect("main").heard(event));
     settle(runtime);
@@ -97,19 +108,17 @@ fn nothing_was_started(runtime: &Runtime<App>) -> bool {
 #[test]
 fn an_old_server_is_said_and_nothing_starts_by_itself() {
     let runtime = scene("update-server");
-    assert_eq!(
-        label(&runtime, "update-server").as_deref(),
-        Some("Update to 0.1.17")
-    );
-    assert!(says(&runtime, "Server update available"));
-    assert!(says(&runtime, "Agent update available: Claude"));
+    // The sidebar has the arrow alone.
+    assert_eq!(label(&runtime, "release").as_deref(), Some("Update 1 machine"));
+    assert!(!says(&runtime, "Server update available"));
+    assert!(!says(&runtime, "Agent update available"));
     assert!(nothing_was_started(&runtime));
 }
 
 #[test]
 fn an_update_is_followed_until_the_new_version_is_ready() {
     let mut runtime = scene("update-server");
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     let (_, progress) = followed(&runtime, UPDATE_SERVER_PROGRESS).expect("the update");
     assert_eq!(progress.payload, json!({"targetVersion": "0.1.17"}));
     let (lifecycle, _) = followed(&runtime, "subscribeServerLifecycle").expect("the way back");
@@ -195,7 +204,7 @@ fn an_update_of_talia_whose_answer_was_lost_ends_with_the_word_on_that_update() 
             app.main_mut().expect("main").set_config(&config);
         });
         settle(&mut runtime);
-        press(&mut runtime, "update-server");
+        update_server(&mut runtime);
         // With the end of an update from before.
         says_to(&mut runtime, lifecycle, told("a", "older", "committed"));
         for stage in ["downloading", "installing"] {
@@ -288,10 +297,7 @@ fn a_failed_update_says_why_and_can_be_tried_again_or_put_away() {
     let mut runtime = scene("update-failed");
     press(&mut runtime, "dismiss-update");
     assert!(main_of(&runtime).updates.run().is_none());
-    assert_eq!(
-        label(&runtime, "update-server").as_deref(),
-        Some("Update to 0.1.17")
-    );
+    assert_eq!(label(&runtime, "release").as_deref(), Some("Update 1 machine"));
 }
 
 #[test]
@@ -317,7 +323,7 @@ fn a_desktop_app_is_asked_about_first() {
     assert!(nothing_was_started(&runtime));
     press(&mut runtime, "update-question-cancel");
     assert!(nothing_was_started(&runtime));
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     // Time to read it.
     PASSED.set(PASSED.get() + 600);
     press(&mut runtime, "update-question-confirm");
@@ -695,12 +701,12 @@ fn an_installation_is_followed_after_the_page_and_holds_the_restart() {
     };
     assert!(!dropped(&runtime), "it runs");
     assert!(says(&runtime, "Wait for the installation of Antigravity"));
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     assert!(nothing_was_started(&runtime), "the restart kills it");
     // Once it has ended and nobody looks at it, it is left alone.
     says_to(&mut runtime, install::SUBSCRIBE, installation("succeeded"));
     assert!(dropped(&runtime));
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
 }
 
@@ -971,7 +977,7 @@ fn review_a_server_is_not_restarted_under_an_installer() {
     runtime.update(|app, _| app.main_mut().expect("main").set_config(&busy));
     settle(&mut runtime);
     assert!(says(&runtime, "Updating Claude"));
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     assert!(nothing_was_started(&runtime), "the restart kills it");
 }
 
@@ -979,7 +985,7 @@ fn review_a_server_is_not_restarted_under_an_installer() {
 fn review_the_second_press_of_a_double_press_does_not_answer_the_question() {
     let mut runtime = scene("update-desktop");
     press(&mut runtime, "update-question-cancel");
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     assert!(runtime.find("update-question").is_some());
     runtime.key(rune::KeyEvent::from(rune::Key::Enter));
     settle(&mut runtime);
@@ -1028,7 +1034,7 @@ fn review_without_a_connection_nothing_can_be_pressed() {
         };
     });
     settle(&mut runtime);
-    press(&mut runtime, "update-server");
+    update_server(&mut runtime);
     assert!(nothing_was_started(&runtime));
 }
 

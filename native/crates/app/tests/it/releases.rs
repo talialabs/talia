@@ -226,9 +226,9 @@ fn a_failed_look_leaves_a_sign_that_looks_again() {
     runtime.update(|_, _| ());
     settle(&mut runtime);
     assert!(says(&runtime, "Check for updates: "));
-    runtime.click("release-retry");
+    runtime.click("release");
     pressed(&mut runtime);
-    assert!(runtime.find("release-retry").is_none());
+    assert!(runtime.find("release").is_none());
 }
 
 #[test]

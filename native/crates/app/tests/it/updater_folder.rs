@@ -13,7 +13,7 @@ use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::LINUX;
 
-use crate::updater::restart::{Copy, WATCHES, prepared, program};
+use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
 use crate::window::{main_of, toast, toasted};
 use crate::{scene, settle};
@@ -124,6 +124,11 @@ impl Folder {
         settle(&mut self.runtime);
     }
 
+    fn press_update(&mut self) {
+        ask(&mut self.runtime);
+        settle(&mut self.runtime);
+    }
+
     fn is_restarting(&mut self, how: &str) {
         let start = Instant::now();
         loop {
@@ -170,7 +175,7 @@ fn a_version_put_there_while_the_app_runs_is_said_and_one_press_restarts_into_it
     assert_eq!(said(&folder), before);
     // Threads run in the scene, but on a server that stays.
     assert!(folder.runtime.state.threads_running().1 > 0);
-    folder.click("release");
+    folder.press_update();
     folder.is_restarting("press");
 }
 
@@ -239,7 +244,7 @@ fn a_withdrawn_version_is_not_installed_and_the_one_before_it_is_offered() {
     };
     // Right before the restart, which no look has seen yet.
     withdraw(&folder, "0.2.0", "The tests are red\n");
-    folder.runtime.click("release");
+    ask(&mut folder.runtime);
     folder.until("the refusal", |runtime| {
         !runtime.state.updater.preparing() && !runtime.state.updater.asking()
     });
@@ -369,7 +374,7 @@ fn set_to_work(app: &mut App, work: bool) {
 #[test]
 fn agents_are_waited_for_also_while_a_server_is_added() {
     let mut folder = with_agents();
-    folder.click("release");
+    folder.press_update();
     folder.click("update-when-done");
     folder.runtime.update(|app, _| app.add_machine());
     settle(&mut folder.runtime);
@@ -410,14 +415,14 @@ fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later()
     assert!(folder.runtime.find("release").is_none());
     drop(busy);
     folder.is_ready("0.2.0");
-    folder.click("release");
+    folder.press_update();
     folder.is_restarting("press");
 }
 
 #[test]
 fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     let mut folder = with_agents();
-    folder.click("release");
+    folder.press_update();
     assert!(says(&folder.runtime, "will be interrupted"));
     folder.click("update-when-done");
     assert!(folder.runtime.find("update-question").is_none());
@@ -443,9 +448,9 @@ fn agents_at_work_are_asked_about_and_can_be_waited_for() {
 #[test]
 fn later_ends_the_wait_and_now_does_not_wait() {
     let mut folder = with_agents();
-    folder.click("release");
+    folder.press_update();
     folder.click("update-when-done");
-    folder.click("release");
+    folder.press_update();
     folder.click("update-later");
     assert!(!folder.runtime.state.updater.versions.waits());
     agents_work(&mut folder, false);
@@ -453,7 +458,7 @@ fn later_ends_the_wait_and_now_does_not_wait() {
     folder.pass(60_000);
     assert!(!folder.runtime.state.updater.preparing());
     agents_work(&mut folder, true);
-    folder.click("release");
+    folder.press_update();
     folder.click("update-restart");
     folder.is_restarting("press");
 }
@@ -501,7 +506,7 @@ fn words_that_are_still_dictated_are_written_down_before_the_restart() {
     folder.put("0.2.0", "Lists", FITS);
     folder.is_ready("0.2.0");
     crate::dictation::click(&mut folder.runtime, "dictate");
-    folder.click("release");
+    folder.press_update();
     folder.pass(1_000);
     assert_eq!(folder.runtime.take_shell_request(), None);
     crate::dictation::written(&mut folder.runtime, "and the horn");
@@ -522,7 +527,7 @@ fn words_that_could_not_be_written_down_hold_the_restart_back() {
         folder.put("0.2.0", "Lists", FITS);
         folder.is_ready("0.2.0");
         crate::dictation::click(&mut folder.runtime, "dictate");
-        folder.click("release");
+        folder.press_update();
         if !silent {
             let failure = Failure {
                 message: "Could not transcribe this recording.".to_owned(),
