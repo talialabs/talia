@@ -22,12 +22,11 @@ jobs:
       # As GitHub gives it out, of the newest cut that has one. Without any, of a run that is named here, packed as a cut's is.
       - name: The package of a cut
         env:
-          OTHER: "51575570548"
+          OTHER: "51582971552"
         run: |
           set -euo pipefail
           for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cut.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.head_branch | startswith("cut-try/")) | .id') "$OTHER"; do
             name=talia-mac-app-arm64
-            [ "$run" != "$OTHER" ] || name=app
             id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.name == \"$name\" and .expired == false) | .id")
             [ -n "$id" ] || continue
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$RUNNER_TEMP/artifact.zip"
