@@ -49,7 +49,7 @@ pub struct State {
 }
 
 pub struct List {
-    cwd: String,
+    pub(crate) cwd: String,
     query: String,
     /// The pages that came, none while the first one is asked for.
     pub refs: Option<Refs>,

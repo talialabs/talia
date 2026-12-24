@@ -2,7 +2,8 @@
 //! what its folder has, the server's look for what is typed over it, and a new ref of those words
 //! (`BranchToolbarBranchSelector`).
 
-use rune::{El, Key, KeyEvent, ScrollSpec, TextInput, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit::TextInput;
 use talia_native_client::starts;
 
 use crate::app::{App, Main};
