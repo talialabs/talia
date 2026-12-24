@@ -3,9 +3,11 @@
 
   native/scripts/cut/plan <out file>
 
-A good cut is a run of cut.yml whose job `app` passed, on the branch `cut` or on the one this run is on (a trial).
-SECURITY: and its commit is in the history of this one. What it left is built into this version, which is signed because
-ITS commit was merged and is green: a run of a commit that was pushed to `cut` past `next` may have changed the workflow.
+A good cut is a run of cut.yml on the branch `cut` whose job `app` passed.
+SECURITY: what it left is built into this version, which is signed because ITS commit is green and on main. So the
+signer would have to take that cut too: its commit is in the history of this one, was the head of the branch `rewrite`
+(GitHub's own list of pushes says so: neither a tag of that name nor a commit that was merged later with others is in it),
+and its complete run passed. A trial (`cut-try/**`) goes on from trials of its own branch, and nothing goes on from a trial.
 It gives the number (one more; the first is in the file `first`), what is new (the commits since) and the run whose
 server and build folder are taken. Writes `about.json`'s fields as lines name=value. Needs gh and some history.
 """
@@ -26,23 +28,43 @@ def out(*cmd):
 
 
 def api(path):
-    return json.loads(out("gh", "api", f"repos/{REPO}/actions/{path}"))
+    return json.loads(out("gh", "api", f"repos/{REPO}/{path}"))
+
+
+def passed(run, job):
+    jobs = [j for j in api(f"actions/runs/{run}/jobs?per_page=100")["jobs"] if j["name"] == job]
+    return len(jobs) == 1 and jobs[0]["conclusion"] == "success"
+
+
+def was_green_next(sha):
+    if not any(p["ref"] == "refs/heads/rewrite" and p["after"] == sha
+               for p in api("activity?ref=refs/heads/rewrite&per_page=100")):
+        return False
+    runs = [r for r in api(f"actions/workflows/task.yml/runs?head_sha={sha}&event=push&branch=rewrite&per_page=100")["workflow_runs"]
+            if r["head_sha"] == sha and r["event"] == "push" and r["head_branch"] == "rewrite"
+            and r["head_repository"]["full_name"] == REPO]
+    newest = max(runs, key=lambda r: r["id"], default=None)
+    return newest is not None and newest["conclusion"] == "success" and passed(newest["id"], "result")
 
 
 def last_good():
     """The newest good cut and its about.json."""
-    runs = api("workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"]
+    runs = api("actions/workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"]
     for run in sorted(runs, key=lambda run: run["id"], reverse=True):
-        if str(run["id"]) == os.environ["GITHUB_RUN_ID"] or run["head_branch"] not in ("cut", BRANCH):
+        if str(run["id"]) == os.environ["GITHUB_RUN_ID"] or run["head_branch"] != BRANCH:
             continue
         if run["head_repository"]["full_name"] != REPO:
             continue
-        if subprocess.run(["git", "merge-base", "--is-ancestor", run["head_sha"], "HEAD"], capture_output=True).returncode:
-            print(f"plan: run {run['id']} is of {run['head_sha']}, which is not in the history of this commit: nothing is taken from it")
+        sha = run["head_sha"]
+        if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
+            print(f"plan: nothing is taken from run {run['id']}: {sha} is not in the history of this commit")
             continue
-        if not any(j["name"] == "app" and j["conclusion"] == "success" for j in api(f"runs/{run['id']}/jobs")["jobs"]):
+        if not passed(run["id"], "app"):
             continue
-        kept = {a["name"] for a in api(f"runs/{run['id']}/artifacts?per_page=100")["artifacts"] if not a["expired"]}
+        if not BRANCH.startswith("cut-try/") and not was_green_next(sha):
+            print(f"plan: nothing is taken from run {run['id']}: {sha} was never next with a green complete run")
+            continue
+        kept = {a["name"] for a in api(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"] if not a["expired"]}
         if "about" not in kept:
             continue
         folder = os.path.join(os.environ["RUNNER_TEMP"], "about")

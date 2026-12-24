@@ -15,8 +15,13 @@ runs = [l.split() for l in open(f"{S}/runs")]
 if given[0] == "run":
     to = given[given.index("-D") + 1]; run = next(r for r in runs if r[0] == given[2]); os.makedirs(to, exist_ok=True)
     json.dump({"version": f"0.1.0-rehearsal.{run[0]}", "commit": run[2]}, open(f"{to}/about.json", "w")); sys.exit()
-path = given[-1].split("actions/", 1)[1]
-if path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]}} for r in runs]}
+path = given[-1].split("talia/", 1)[1].removeprefix("actions/")
+def lines(name): return [l.split() for l in open(f"{S}/{name}")]
+if path.startswith("activity?ref=refs/heads/rewrite&"): a = [{"ref": "refs/heads/rewrite", "after": l[0]} for l in lines("next")]
+elif path.startswith("workflows/task.yml"):
+    a = {"workflow_runs": [{"id": int(l[0]), "head_sha": l[1], "event": "push", "head_branch": l[2], "conclusion": l[3], "head_repository": {"full_name": "talialabs/talia"}} for l in lines("complete")]}
+elif path.startswith("runs/9"): a = {"jobs": [{"name": "result", "conclusion": next(l for l in lines("complete") if l[0] == path.split("/")[1])[4]}]}
+elif path.startswith("workflows/"): a = {"workflow_runs": [{"id": int(r[0]), "head_branch": r[1], "head_sha": r[2], "head_repository": {"full_name": r[4]}} for r in runs]}
 else:
     run = next(r for r in runs if r[0] == path.split("/")[1])
     if "/jobs" in path: a = {"jobs": [{"name": "app", "conclusion": run[3]}, {"name": "long", "conclusion": "failure"}]}
@@ -30,6 +35,12 @@ commit() { mkdir -p native/crates/app/src docs; echo "$1" >"$2"; git add -A; git
 a=$(commit "native: one" native/crates/app/src/a.rs)
 git switch -q -c past; past=$(commit "native: never merged" native/crates/app/src/past.rs); git switch -q next
 b=$(commit "native: two" native/crates/app/src/a.rs); commit "docs: three" docs/x >/dev/null
+# A commit with a changed workflow, taken back by the one after it and then merged: in the history, and never next.
+git switch -q -c back "$a"; back=$(commit "ci: changed" native/crates/app/src/w.rs); git rm -q native/crates/app/src/w.rs; git commit -qm "ci: as it was"
+git switch -q next; git merge -q --no-ff back -m "Merge back"; git merge-base --is-ancestor "$back" HEAD
+printf '%s\n' "$a" "$b" "$(git rev-parse HEAD)" >"$top/next"
+good() { printf '%b' "90 $a rewrite success success\n91 $b rewrite success success\n" >"$top/complete"; }
+good
 T=talialabs/talia all=about,warm,server,talia-mac-app-arm64
 count=0
 # is <branch> <runs> <the run it goes on from> <version> <warm> <server> <new>
@@ -50,6 +61,20 @@ is cut "21 cut 1234567890123456789012345678901234567890 success $T $all\n" "" "$
 is cut "20 cut $a success $T $all\n21 cut $b success somebody/talia $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
 is cut "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
 is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
+is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+printf '92 %s rewrite success success\n' "$back" >>"$top/complete"   # a tag `rewrite` on it: a run, but no push to the branch
+is cut "20 cut $a success $T $all\n21 cut $back success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+for run in "91 $b rewrite failure success" "91 $b rewrite success skipped" "91 $b ci-task/1 success success" "91 $a rewrite success success"; do
+  printf '%b' "90 $a rewrite success success\n$run\n" >"$top/complete"
+  is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+done
+printf '%b' "90 $a rewrite success success\n91 $b rewrite success success\n93 $b rewrite failure success\n" >"$top/complete"
+is cut "20 cut $a success $T $all\n21 cut $b success $T $all\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
+: >"$top/complete"
+is cut "20 cut $a success $T $all\n" "" "$first" "" "" "$begins"
+is cut-try/1 "20 cut $a success $T $all\n21 cut-try/1 $b success $T $all\n" 21 0.1.0-rehearsal.22 21 21 "Nothing you can see"
+is cut-try/1 "20 cut $a success $T $all\n21 cut-try/2 $b success $T $all\n" "" "$first" "" "" "$begins"
+good
 # GitHub has thrown the build folder away; and a cut that did not come to its end.
 is cut "20 cut $a success $T about,server\n" 20 0.1.0-rehearsal.21 "" 20 "1 change: two"
 is cut "20 cut $a success $T $all\n21 cut $b success $T warm,server\n" 20 0.1.0-rehearsal.21 20 20 "1 change: two"
