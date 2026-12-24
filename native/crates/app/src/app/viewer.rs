@@ -130,6 +130,8 @@ pub struct Seen {
     played: HashMap<String, Option<String>>,
     /// Pictures that are being decoded.
     decoding: Vec<Image>,
+    /// Frames of attached pictures and of files that are being read.
+    moving: Vec<Image>,
     /// Of the pictures that are files of the host, by the key they are kept under.
     files: HashMap<String, Written>,
     /// Newer pictures of files, which take the old ones' place once they are decoded.
@@ -532,10 +534,9 @@ impl Main {
                 match made.ok().and_then(|made| made.decoded) {
                     Some(decoded) => {
                         tile.failed = false;
-                        tile.full = Some(Full {
-                            shown: Shown::of(decoded),
-                            image,
-                        });
+                        let mut shown = Shown::of(decoded);
+                        shown.moving = Some(image.clone());
+                        tile.full = Some(Full { shown, image });
                     }
                     None => tile.failed = true,
                 }
@@ -993,6 +994,7 @@ impl Main {
         let before = self.seen.decoding.len();
         self.seen.decoding.retain(|image| !image.is_ready());
         let arrived = self.seen.decoding.len() < before;
+        let frames = self.frames_arrived();
         if arrived {
             let coming = std::mem::take(&mut self.seen.coming);
             for (key, image) in coming {
@@ -1003,6 +1005,20 @@ impl Main {
                 }
             }
             self.seen.version += 1;
+        }
+        arrived || frames
+    }
+
+    pub(super) fn await_frames(&mut self, image: Image) {
+        self.seen.moving.push(image);
+    }
+
+    fn frames_arrived(&mut self) -> bool {
+        let before = self.seen.moving.len();
+        self.seen.moving.retain(|image| !image.is_ready());
+        let arrived = self.seen.moving.len() < before;
+        if arrived {
+            self.pictures_changed();
         }
         arrived
     }
@@ -1016,6 +1032,7 @@ impl Main {
         self.seen.answers.clear();
         self.seen.played.clear();
         self.seen.decoding.clear();
+        self.seen.moving.clear();
         self.seen.files.clear();
         self.seen.coming.clear();
     }

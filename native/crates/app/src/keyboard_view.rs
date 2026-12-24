@@ -90,6 +90,8 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                 app.remember_search();
             }
         }
+        // In the short list's first row one Escape does both.
+        Key::Escape if app.search_in_line() => app.leave_search(tx),
         // The first Escape empties the field, the next one leaves it.
         Key::Escape if !searching => composer::focus_shown(app, tx),
         Key::Escape => app.clear_search(tx),

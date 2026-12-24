@@ -156,10 +156,13 @@ impl App {
         let on = self.main().is_some_and(short_list::on);
         self.follow_all_asks(on, now);
         super::tidy::follow_deletion_in_short(self);
+        // The menu of the last searches goes with the row it hangs on.
+        let row = on && self.main().is_some_and(|main| !main.sidebar_hidden);
+        let closed = !row && self.close_search_menu();
         if !on {
-            return false;
+            return closed;
         }
         self.keep_first_pinned_groups();
-        self.note_use(visible, now)
+        self.note_use(visible, now) || closed
     }
 }

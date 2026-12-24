@@ -586,7 +586,7 @@ mod tests {
             phase: Phase::Transcribing,
             open: None,
             partial: None,
-            levels: [0.0; 3],
+            words: super::super::LiveWords::default(),
             send: None,
             left: false,
             note: None,

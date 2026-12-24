@@ -1,0 +1,25 @@
+{
+  "name": "surface",
+  "width": 480,
+  "height": 240,
+  "until": 450,
+  "content": null,
+  "chart": "size, points: width and height of the box, and where its bottom edge is (solid ours, dashed web)",
+  "titles": {
+    "width": ["", "Width of the box"],
+    "height": ["", "Height of the box"],
+    "foot": ["", "Bottom edge, from the top of the picture"]
+  },
+  "steps": [
+    { "id": "comes", "what": "it comes", "content": ["Working 3s", 116, 32] },
+    { "id": "wider", "what": "it grows wide", "content": ["Check the charts", 352, 32] },
+    { "id": "higher", "what": "it grows high", "content": ["npm run db:reset", 352, 168] },
+    {
+      "id": "half",
+      "what": "its content changes again 125 ms into a change",
+      "content": ["Which chart library?", 460, 200],
+      "then": { "at": 125, "content": ["3 tasks", 308, 96] }
+    },
+    { "id": "goes", "what": "it goes", "content": null }
+  ]
+}

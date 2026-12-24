@@ -1348,7 +1348,7 @@ timeline and body previews are held against the web's code by
   and files are kept, the oldest not on screen go first, and all of a pull
   request's when its page is left. Each is scaled to 1600 points and refused
   over 32 MB or 32 million pixels. A failed one stays failed until pressed.
-  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
+  HEIC and TIFF cannot be drawn here and are links, on Linux AVIF too.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -1439,6 +1439,10 @@ ended.
 - The provider's suggested next prompt stands as the field's placeholder
   (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
   that run's away.
+  It is not offered while a dictation for that field runs, as in the web app.
+- While a dictation for what the field holds runs, the round button is Send, never Stop or "Resume
+  thread": a press stops the recording and sends once the words are there. Words for something else than
+  the field holds now (a question came meanwhile) are shown in the box over it.
 
 ## What is written in the message field
 
@@ -1911,10 +1915,21 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 `app/src/dictation_view.rs` (the button, the live words, Settings → Voice).
 `client/tests/upstream/dictation.mjs` records the web app's own code.
 
-- The microphone is open exactly while the button says "Finish voice input".
+- The microphone is open exactly while the button says "Stop voice input".
   Stopping, sending, another thread or server, a settings page and a closed window
   close it, and the tick closes it for anything else the open screen does not show.
   On macOS the system's question comes first; nothing is open until it is allowed.
+- The button is 32 wide in every state, because Send stands beside it.
+- The words so far stand in the message field while its draft is empty
+  (`app/dictation/live_words.rs`, `dictation_view::in_field`), else in a box over
+  it; comments always have the box. They are a drawing in the field's place: the
+  draft does not have them, and what is sent is read from the draft, which gets
+  the final transcript. The field is pinned over their height and has no
+  placeholder and no caret meanwhile. Rune plays no entrance for what no key or
+  press caused, so the fade is reckoned from the clock and drawn at 30 pictures a
+  second, only while a word fades. One text with coloured ranges, not a box a word:
+  lines break as in the field and right-to-left words keep their order. With
+  reduced motion the words are there at once (refurnish shows none).
 - Words stay with what they were said for. If an agent has asked or a question
   has gone meanwhile, they are kept there or with the message, and not sent. A
   send that waits for them is dropped if an approval has appeared since. Return
@@ -3178,6 +3193,31 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
 
+## Pictures that move, and formats
+
+`app/src/app/moving.rs`; Rune's features `animated`, `avif`, `bmp` and `icc`.
+
+- GIF, animated WebP and animated PNG play in a message, an answer, a file's page, the viewer, a pull request and
+  over the message field (its tile). A still copy is shown first; the frames take its place once a thread of
+  their own has read them.
+- Only what is painted asks for its next frame, so one that is scrolled away, in a hidden tab or behind another page
+  costs no processor time. All stand still under reduced motion, while the window is covered or minimised, and under
+  the settings and the usage page. (The web app plays them under reduced motion too.) Once reduced motion is switched
+  off they go on with the next thing that draws the window.
+- Up to 4 MiB of frames are kept whole; of a longer one the first frame, the file, two more frames and the canvas they
+  are drawn on. One of more than 4 million dots stands still (2560 x 1440 plays): Rune keeps at most 64 MiB of
+  canvases, eight bytes a dot, and reads neither to its end when two in view need more. The same can still happen
+  to three of 2560 x 1440 or five of 1920 x 1080 that are seen at once.
+- One that comes back into the message field because it could not be sent stands still in its tile.
+- Measured on GitHub's Mac with a GIF of 800 x 600 dots, 20 frames a second, 20 s, 6.2 MB: 28 % of a core in the
+  tile, 46 % in the viewer (the tile plays on beside it), nothing under the settings or minimised; 110 MB before
+  it, 193 MB at the end. That Mac has reduced motion switched on: `accessibilityDisplayShouldReduceMotion`.
+- The clipboard gets the first frame.
+- BMP is drawn. AVIF: a Mac's system reads it; on Linux an installed `libdav1d` or `libheif`, otherwise the picture is
+  shown as one that cannot be read. An AVIF that moves is not read. Colour profiles in the file are followed.
+- Not drawn, where the web app has a decoder of its own: HEIC and TIFF. Rune's `heif` wants a library that a Mac does
+  not come with, and it has no TIFF.
+
 ## A newer version of this app
 
 `client/src/releases.rs` reads the list of releases, `app/src/app/releases.rs` says when and what was found,
@@ -4017,8 +4057,14 @@ on this device (`sidebarThreadList`) and holds at once.
 - A wake by the clock and results that no longer count as unread move rows without any news from a
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
-- The search, its results, the top line and the project folders are those of the cards.
-- Not there: rows that slide to a new place, and the fork's own top line.
+- The first row has search, the project filter and a new thread beside the ways (`short_list/top.rs`), in a
+  list of 256 and wider; a narrower one has the two rows of the cards. The mark stands there
+  only where there is room, so not at 256.
+- A difference from the fork: in a list under 318 the open field takes the place of Hide, Back and Forward
+  too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
+  field then shows one letter of what is typed, or none.
+- The results of a search and the project folders are those of the cards.
+- Not there: rows that slide to a new place.
 - The time is given, and the views have to be of the same time: `ShellFold::observe`, then
   `ShellView::wake`. The two seconds after a stop are those of `returns.rs`.
 - `Line` says where the words of the second line come from. `Line::Asks` names the thread whose
@@ -4465,7 +4511,7 @@ of a thread's pull requests and the card over the one in the details.
 - A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
 - A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
 - A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
-- The microphone while it works: "Finish voice input", "Cancel voice input".
+- The microphone while it works: "Stop voice input", "Cancel voice input".
 - A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
 - A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 
@@ -4574,6 +4620,34 @@ is taken down by itself does not send a secret typed in it, which was not finish
 secret typed in "Add provider" is named by the question before a quit. A quit the system forces
 (`quit` in `app.rs` without the request) waits for nothing.
 
+## One line per finished turn
+
+`timeline::Folds` says how work is folded, from two switches of this device:
+
+- `oneFoldPerTurn` (Settings, Chat, on by default; ours, the web app has no such key): a finished turn
+  has one line above its last answer, however often it was steered. The answers before each steer stay
+  in sight.
+- With it off, one line for what follows each message ("Worked for", then "Continued for"), as the web
+  app has it by default.
+- `turnWorkFoldEnabled` in Labs, whichever way the other stands: the next section.
+
+`rows_folded` cuts the items where the first turn begins that is not over (`is_over`, which the segments
+use too): one that runs, is held, or is the latest and was stopped, had something in it stopped, or
+failed. What is before goes through `turn_fold::rows`, what is after through the segments, so such a
+turn has the same rows with the setting and without (a test compares the running ones over the web
+app's recorded threads). So after Stop or a failure every step stays in sight, also the one that was
+cut off, until a newer turn begins. A turn that was cancelled before it started counts as held only while
+no later one has started. Refurnish keeps only a stopped turn open so; a failed one it folds
+at once, except its error and last answer.
+
+What it does otherwise than Labs, because it is the default and nothing that was in sight may go:
+every error (with its label, time and Retry), compaction and wake keeps its row, and so does a subagent
+that failed; the line of a turn that failed only says so, and starts closed; "Run interrupted" is under the
+opened line; a turn that a
+subagent's report woke has a line of its own; a replaced attempt has no line of its own; a turn that
+is only an answer has no line; a turn in which something was stopped says "Stopped at" even if it
+went on to its end; more than three subagents are cut to three with the rest behind a press.
+
 ## Fold each turn's work
 
 The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
@@ -4591,8 +4665,13 @@ says "Limited at" with no words under it; the strip says them.
 
 Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
 by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
-rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
-failed setup or a waiting request.
+rows by estimated height, not a box that scrolls.
+
+At its end the "Working" line of a folded turn says one thing, the first of these: an approval that
+waits (a press goes to its card and answers nothing), a question that waits (a press opens it and gives
+the message field the keyboard), "Reconnecting", failed tests, a failed setup of the worktree, else the
+lines changed. The warnings stand before it. As in the web app, a request inside a subagent's own
+thread is not said there.
 
 ## Skipped runs kept
 

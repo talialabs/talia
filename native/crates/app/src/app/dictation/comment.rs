@@ -58,12 +58,7 @@ impl Main {
     /// The field of the popover holds still while its words are recorded and written.
     #[must_use]
     pub fn comment_is_held(&self) -> bool {
-        self.dictating_comment().is_some_and(|shown| {
-            matches!(
-                shown.phase,
-                Phase::Preparing | Phase::Recording | Phase::Transcribing
-            )
-        })
+        { self.dictating_comment() }.is_some_and(|shown| shown.phase.is_under_way())
     }
 
     /// The popover's microphone: record, stop, or try again.

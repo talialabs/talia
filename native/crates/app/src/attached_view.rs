@@ -164,7 +164,7 @@ fn shape(
                     .h_full()
                     .role("img")
                     .label(name.to_owned())
-                    .pixels_fit(&picture.pixels, SurfaceFit::Fit),
+                    .pixels_fit(picture.pixels(), SurfaceFit::Fit),
             );
             (None, body)
         }
