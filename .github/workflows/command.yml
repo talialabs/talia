@@ -31,11 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: ask
-        run: jq -r '"area=\(.area)", "nextest=\(.args[1] == "nextest")", "tests=\(.args[1] == "nextest" or .args[1] == "test")", "build=\(.build)"' .github/command.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"area=\(.area)", "nextest=\(.args[1] == "nextest")", "tests=\(.args[1] == "nextest" or .args[1] == "test")", "build=\(.build)", "warm=\(.area)\(if .args[1] == "check" or .args[1] == "clippy" then "-check" else "" end)"' .github/command.json >> "$GITHUB_OUTPUT"
       - run: rustup show
       # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
       - id: warm
-        run: if scripts/ci-warm get ${{ steps.ask.outputs.area }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        run: if scripts/ci-warm get ${{ steps.ask.outputs.warm }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       # One cache for each of the two workspaces, saved on `main` only (ci.yml and native.yml).

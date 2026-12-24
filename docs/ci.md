@@ -39,7 +39,7 @@ Not on GitHub: the walk of the redesigned web app (not public), whatever needs a
 
 ## What is not compiled again
 
-- `warm.yml` compiles `rewrite` after each push and keeps both build folders, with our own crates and the compiler's
+- `warm.yml` compiles `rewrite` after each push and keeps the build folders (for builds and tests, and a smaller one for check and clippy), with our own crates and the compiler's
   incremental state, as artifacts for three days (`scripts/ci-warm`). Every other run starts from the newest, and compiles what
   differs. Files whose text did not change get an old time, or cargo would compile them all.
 - The server program is kept under the name of its sources (`scripts/ci-kept`): the same sources are built once, on whatever branch.
