@@ -254,6 +254,8 @@ fn an_approval_that_did_not_arrive_waits_to_be_given_again() {
         // It stands there with why, and nothing goes by itself.
         assert!(runtime.find("delete/approval").is_some());
         assert_eq!(decisions(&runtime), 1);
+        // Whoever reads that presses later than a double press (row 459).
+        runtime.frame(1.0);
         click(&mut runtime, "approve");
         assert_eq!(decisions(&runtime), 2);
     }
