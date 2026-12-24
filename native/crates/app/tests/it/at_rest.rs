@@ -62,7 +62,7 @@ fn no_screen_needs_whole_frames_for_a_sign() {
 /// "Working for 12s" in a side chat goes on while the thread beside it rests.
 #[test]
 fn a_side_chat_at_work_counts_its_seconds() {
-    let mut runtime = side_scene("plain");
+    let mut runtime = side_scene("tools");
     assert!(!main_of(&runtime).counts_beside());
     hear(&mut runtime, &[], &json!([]));
     assert!(main_of(&runtime).counts_beside());
