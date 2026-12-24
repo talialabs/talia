@@ -173,6 +173,7 @@ pub mod spread;
 pub mod ssh;
 pub mod starts;
 pub mod strip;
+pub(crate) mod sync_line;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
@@ -1585,6 +1586,12 @@ impl Main {
 
     /// And after it.
     fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+        let mut synced = false;
+        self.each_pane(|main| {
+            let (turned, due) = main.sync_line_tick(now);
+            synced |= turned;
+            wakes.at(sync_line::WAKE, due);
+        });
         self.each_pane(|main| {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
@@ -1652,7 +1659,7 @@ impl Main {
         self.close_loose_file_pages();
         let (ran, due) = self.rest_tick(now);
         wakes.at(live_html::REST_WAKE, due);
-        changed | ran
+        changed | ran | synced
     }
 }
 

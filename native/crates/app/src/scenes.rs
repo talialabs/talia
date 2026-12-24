@@ -1453,6 +1453,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
             .collect(),
         older: Older::None,
         loaded: true,
+        behind: false,
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
