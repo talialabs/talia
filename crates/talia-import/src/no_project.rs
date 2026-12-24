@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use serde_json::json;
 use talia_store::rusqlite::params;
 use talia_store::{Store, WriteTx};
 
@@ -51,11 +52,14 @@ fn rows(tx: &mut WriteTx<'_>, old: &Path, new: &Path) -> Result<(), talia_store:
          WHERE project_id = ?1 AND trim(coalesce(worktree_path, '')) = ''",
         params![id, root],
     )?;
-    // The repositories that were found in the old folder are not in the new one.
+    // Files are written and changes shown only in folders that belong to a
+    // project, so the old one goes on being this project's. What was found in it
+    // is not in the new one.
+    let tracked = json!([{"path": root, "name": "scratch"}]);
     tx.execute(
-        "UPDATE projection_projects SET workspace_root = ?2, tracked_folders_json = '[]'
+        "UPDATE projection_projects SET workspace_root = ?2, tracked_folders_json = ?3
          WHERE project_id = ?1",
-        params![id, new.to_string_lossy()],
+        params![id, new.to_string_lossy(), tracked.to_string()],
     )?;
     Ok(())
 }

@@ -49,12 +49,20 @@ async fn it_moves_to_the_new_home_and_its_threads_stay_where_they_work() {
     let mut home = home("scratch").await;
     let old = home.from().join("scratch").display().to_string();
     let before = home.database();
+    let thread = "INSERT INTO projection_threads
+          (thread_id, project_id, title, model_selection_json, created_at, updated_at)
+        SELECT 'old-format', project_id, 'Made up', '{}', 'then', 'then' FROM projection_projects";
+    before.execute(thread, []).unwrap();
     home.import().await.unwrap();
     let new = home.to().join("scratch").display().to_string();
     let db = home.imported();
-    assert_eq!(project(&db), (new, "[]".to_owned()));
+    let tracked = json!([{"path": old, "name": "scratch"}]).to_string();
+    assert_eq!(project(&db), (new, tracked));
     assert_eq!(folder(&db, "parity-tree"), Some(format!("{old}/tree")));
     assert_eq!(folder(&db, "parity-talk"), Some(old.clone()));
+    let sql = "SELECT worktree_path FROM projection_threads WHERE thread_id = 'old-format'";
+    let folder_of_old: String = db.query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(folder_of_old, old);
     // The app it came from keeps its own.
     assert_eq!(project(&before).0, old);
     assert_eq!(folder(&before, "parity-talk"), None);
@@ -66,6 +74,17 @@ async fn it_moves_to_the_new_home_and_its_threads_stay_where_they_work() {
     let db = home.imported();
     assert_eq!(project(&db).0, next);
     assert_eq!(folder(&db, "parity-talk"), Some(old));
+}
+
+/// The server goes by the name it is given, also where that is a link.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_home_keeps_its_name() {
+    let home = home("scratch").await;
+    std::fs::create_dir(home.path("data")).unwrap();
+    std::os::unix::fs::symlink(home.path("data"), home.to()).unwrap();
+    home.import().await.unwrap();
+    let new = home.to().join("scratch").display().to_string();
+    assert_eq!(project(&home.imported()).0, new);
 }
 
 #[tokio::test(flavor = "multi_thread")]

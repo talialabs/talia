@@ -110,7 +110,9 @@ goes on that the other server still does. For users: `docs/running.md`.
   recovery nor the list reads is not looked for: it is copied as it is.
 - **"No project"** is the project whose folder is `<home>/scratch`. In the copy it gets the target's folder, so that
   the server knows it and makes no second one. Its threads keep the folders they have below the source's `scratch`;
-  one that worked in that folder itself gets it as its own. Homes imported before December 24, 2026 have two: the
+  one that worked in that folder itself gets it as its own. The old `scratch` is a tracked folder of the project,
+  because files are written and changes shown only in folders of a project, and `talia-projects` makes projects of the
+  threads' folders there too. Homes imported before December 24, 2026 have two: the
   native app offers no worktree in either (`starts::without_project`), the web app does in the old one.
 - **Counted**: threads in the old format too, said as such, and of them only those that will be listed: each is
   read as the conversion reads it, and those that do not read are said apart. **Named**: attachments that were there before the

@@ -277,6 +277,8 @@ struct Plan {
     claim: Claim,
     source: Source,
     target: PathBuf,
+    /// The target as it was named: a server names its folders so.
+    named: PathBuf,
     state: PathBuf,
     /// The new state folder while it is made, beside its place.
     staging: PathBuf,
@@ -398,6 +400,7 @@ impl Plan {
     fn make(import: &Import, now: &str) -> Result<Self> {
         let source = Source::find(&import.from)?;
         let target = resolved(&import.to)?;
+        let named = std::path::absolute(&import.to).map_err(file("resolve", &import.to))?;
         if target.starts_with(source.home()) || source.home().starts_with(&target) {
             return Err(Error::Overlap(target));
         }
@@ -466,6 +469,7 @@ impl Plan {
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,
+            named,
             state,
             backup,
             spare,
@@ -576,7 +580,7 @@ impl Plan {
     ) -> Result<(Shared, Parked, (i64, legacy::Counted))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
         let parked = park::stop_all(store, env).await?;
-        no_project::take_over(store, self.source.home(), &self.target).await?;
+        no_project::take_over(store, self.source.home(), &self.named).await?;
         // Threads of the first generation are converted when the server first
         // starts on the copy, which leaves out what does not read.
         let at = env.now();

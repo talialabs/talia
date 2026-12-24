@@ -227,6 +227,7 @@ fn register_managed(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Managed
         reads: app.wants(),
         dispatcher: app.wants(),
         tasks: app.wants(),
+        imported: app.wants(),
     };
     let workspace = Arc::new(Workspace::new(Arc::clone(&managed), ports));
     let service = Arc::clone(&workspace);

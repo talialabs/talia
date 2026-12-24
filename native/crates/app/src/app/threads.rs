@@ -116,7 +116,7 @@ pub struct Draft {
     /// for where its own folder is none.
     pub(super) tracks: bool,
     /// It has no project: it works in its folder, whatever the settings say and whatever lies there.
-    no_project: bool,
+    pub(super) no_project: bool,
     /// Which machine it is on, where new threads are spread.
     pub(super) route: Route,
     /// The tab it was given and what that showed: it comes back if this goes to another machine.
