@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
+use rune::{El, ElementInfo, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
@@ -126,11 +126,51 @@ pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mu
         tx.read_elements(move |app: &mut App, shown, _| {
             let card =
                 |one: &ElementInfo| !one.exiting && one.key.as_deref() == Some("details-behind");
-            if !layered(shown, &[&BESIDE]) && !shown.iter().any(card) {
+            // A button that has the keyboard is seen under a card that came up under the pointer.
+            if !layered(shown, &[&BESIDE, &HOVERS]) && !shown.iter().any(card) {
                 pane_view::act_in(app, pane, |app| act(app));
             }
         });
     }
+}
+
+/// A press that answers the question of `side`, or of the thread. A key does so only once the
+/// question has stood for a moment: the second of two presses was meant for the one before. `act`
+/// is told whether it was a key.
+pub(crate) fn answers_question(
+    side: Option<String>,
+    act: impl Fn(&mut App, bool) + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let act = Rc::new(act);
+    move |app, tx| {
+        // Asked now: what answers may run after this press is over.
+        let by_key = tx
+            .by_keys()
+            .then(|| (tx.clock(), tx.double_click_interval()));
+        let (act, side) = (Rc::clone(&act), side.clone());
+        answers(move |app| {
+            let settled = |(clock, wait): (f64, f64)| {
+                let main = app.main();
+                main.is_some_and(|main| main.question_settled(side.as_deref(), clock, wait))
+            };
+            if by_key.is_none_or(settled) {
+                act(app, by_key.is_some());
+            }
+        })(app, tx);
+    }
+}
+
+/// A card that is answered hands the keyboard to nothing when its button is switched off or gone:
+/// Rune would give it to the button beside it, or to the message field, and the next Return would
+/// press that. `name` tells the cards apart.
+pub(crate) fn hands_on_nothing(card: El, name: String) -> El {
+    card.on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+        if within {
+            app.answering = Some(name.clone());
+        } else if app.answering.as_ref() == Some(&name) {
+            app.answering = None;
+        }
+    })
 }
 
 /// `chat.new`: a thread is begun and its message field has the keyboard.
@@ -142,9 +182,10 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 }
 
 /// Whether what came up at `since` has stood for longer than the presses of a double click are
-/// apart. A press that was under way is not one on it.
+/// apart, and at most a second, however slow a double click may be. A press that was under way is
+/// not one on it.
 pub(crate) fn settled(since: f64, clock: f64, wait: f64) -> bool {
-    clock - since >= wait.max(0.5)
+    clock - since >= wait.clamp(0.5, 1.0)
 }
 
 /// Return approves and Escape declines when the keyboard is in no field, button or dialog
@@ -242,4 +283,18 @@ fn close(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tabs_view::focus(main, tx);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settled;
+
+    #[test]
+    fn a_key_answers_after_a_double_click_and_after_a_second_at_most() {
+        assert!(!settled(1.0, 1.4, 0.2));
+        assert!(settled(1.0, 1.5, 0.2));
+        assert!(!settled(1.0, 1.8, 0.9));
+        // The slowest double click a system can be set to.
+        assert!(settled(1.0, 2.0, 5.0));
+    }
 }

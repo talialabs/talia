@@ -14,6 +14,8 @@ mod activity;
 mod alerts;
 mod annotation_card;
 mod answer_covered;
+mod answer_keys;
+mod answer_twice;
 mod app_sign_in;
 mod appearance;
 mod approval_text;

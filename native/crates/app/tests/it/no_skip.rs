@@ -199,6 +199,7 @@ fn skip_still_skips() {
             match by_key {
                 false => runtime.click(skip),
                 true => {
+                    runtime.frame(1.0);
                     runtime.update(move |_, tx| tx.focus(skip, true));
                     settle(&mut runtime);
                     press(&mut runtime, " ");

@@ -91,7 +91,7 @@ fn answers(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// The approval or the question of another scene waits in the open thread too.
-fn wait_here(runtime: &mut Runtime<App>, from: &str) {
+pub(crate) fn wait_here(runtime: &mut Runtime<App>, from: &str) {
     let other = scene(from);
     let thread = main_of(&other).thread().expect("a thread");
     let waits = |item: &&Arc<Item>| match &item.kind {
@@ -124,18 +124,21 @@ enum Over {
     Side,
 }
 
+/// A page of a pull request beside what waits, whose labels are chosen from a list.
+pub(crate) fn by_labels(asks: &str) -> Runtime<App> {
+    let mut runtime = scene_in("links", SIZE, || scenes::NOW);
+    wait_here(&mut runtime, asks);
+    click(&mut runtime, LINK);
+    let main = runtime.state.main_mut().expect("a screen");
+    issues_scenes::answer(main, "pullRequests.detail", Ok(edit_detail()));
+    issues_scenes::answer(main, "pullRequests.activity", Ok(talk_activity()));
+    settle(&mut runtime);
+    runtime
+}
+
 fn begin(asks: &str, over: Over) -> Runtime<App> {
     match over {
-        Over::Labels => {
-            let mut runtime = scene_in("links", SIZE, || scenes::NOW);
-            wait_here(&mut runtime, asks);
-            click(&mut runtime, LINK);
-            let main = runtime.state.main_mut().expect("a screen");
-            issues_scenes::answer(main, "pullRequests.detail", Ok(edit_detail()));
-            issues_scenes::answer(main, "pullRequests.activity", Ok(talk_activity()));
-            settle(&mut runtime);
-            runtime
-        }
+        Over::Labels => by_labels(asks),
         Over::Card => scene_in(asks, NARROW, || scenes::NOW),
         _ => scene(asks),
     }
@@ -255,7 +258,7 @@ fn no_key_sends_the_answer_of_a_question_behind_a_menu() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-fn aside(asks: bool) -> Runtime<App> {
+pub(crate) fn aside(asks: bool) -> Runtime<App> {
     let mut runtime = scene("tools");
     open_aside(&mut runtime);
     if asks {

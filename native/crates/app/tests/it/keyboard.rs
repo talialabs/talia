@@ -472,6 +472,8 @@ fn return_approves_and_escape_declines_with_the_keyboard_nowhere() {
     assert_eq!(answers(&runtime), []);
     // The words of the request can be scrolled with the keyboard and keep no keys.
     tab_to(&mut runtime, "approval-words-box");
+    // Not right after another key.
+    runtime.frame(1.0);
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(answers(&runtime), [Decision::Accept]);
 }

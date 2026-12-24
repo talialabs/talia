@@ -832,9 +832,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let shown = !main.window_controls_hidden() || cx.is_full_screen();
         cx.set_titlebar(Titlebar::new(44.0).controls(shown));
     }
-    // Nor from a button of a question that is switched off: Rune would go to Skip, and the next
-    // press would throw away the answers given so far.
-    if pane_view::loses_focus(app) || main.is_asked() {
+    if pane_view::loses_focus(app) || app.answering.is_some() {
         cx.no_focus_rescue();
     }
     // The settings, when the welcome sent the user there, lie over the app as ever.

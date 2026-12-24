@@ -21,7 +21,10 @@ fn press(runtime: &mut Runtime<App>, key: Key) {
     settle(runtime);
 }
 
+/// The question has stood for long enough to be answered by a key (`Main::question_settled`), so
+/// that it is what lies over it that holds a digit back.
 fn digit(runtime: &mut Runtime<App>, digit: &str) {
+    runtime.frame(1.0);
     press(runtime, Key::Text(digit.to_owned()));
 }
 

@@ -85,9 +85,10 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
     });
     let request = approval.request.clone();
     let gone = approval.request.clone();
+    let card = col();
+    let card = keys::hands_on_nothing(card, format!("approval:{}", approval.request));
     col().py(6.0).child(
-        col()
-            .key("approval")
+        card.key("approval")
             // A card built beside what is seen, or scrolled out of sight, takes no bare key.
             .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {

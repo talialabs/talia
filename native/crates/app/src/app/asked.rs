@@ -62,7 +62,8 @@ impl Main {
     /// way is not one on it.
     fn approval_settled(&self, request: &str, clock: f64, wait: f64) -> bool {
         let shown = self.cards.get(request).and_then(|card| card.shown);
-        shown.is_none_or(|shown| {
+        // None: it is scrolled out of sight, and nobody sees what a key would answer.
+        shown.is_some_and(|shown| {
             let since = self.answered_by_key.map_or(shown, |last| last.max(shown));
             crate::keys::settled(since, clock, wait)
         })
@@ -82,7 +83,9 @@ impl Main {
             }
             self.answered_by_key = Some(clock);
         }
-        let last = self.approvals().count() + self.child_approvals().len() <= 1;
+        // Not that of a side chat, which has a field of its own.
+        let last = self.approvals().count() + self.child_approvals().len() <= 1
+            && self.side_asking(request).is_none();
         self.compose_after = last.then(|| request.to_owned());
         self.decide(request, decision);
     }
@@ -120,12 +123,15 @@ impl Main {
         let Some(request) = &self.compose_after else {
             return;
         };
-        if self.approvals().any(|one| one.request == *request) {
+        if self.approvals().any(|one| one.request == *request)
+            || self.child_requests().any(|one| one == *request)
+        {
             return;
         }
         self.compose_after = None;
         // Not into the thread that came in the place of one that went.
         if !self.covered() && !self.meant_for_gone() && tx.focused().is_none() {
+            self.field_back = Some(tx.clock());
             crate::composer::focus(self, tx);
         }
     }
@@ -166,6 +172,58 @@ impl Main {
         self.refold();
     }
 
+    /// The question that is asked now, here or in a side chat, has come on the screen. True when
+    /// a key picked the answer before it, so that the keyboard goes along.
+    pub(crate) fn question_seen(&mut self, side: Option<&str>, clock: f64) -> bool {
+        let shown = match side {
+            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
+            None => self.ask_mut().map(|ask| &mut ask.shown),
+        };
+        if let Some(shown) = shown {
+            *shown = Some(clock);
+        }
+        std::mem::take(&mut self.picked_by_key)
+    }
+
+    /// Whether a key may answer the question that is asked now: it was there before the press.
+    pub(crate) fn question_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+        let shown = match side {
+            Some(thread) => self.side_asked(thread).and_then(|(_, ask, ..)| ask.shown),
+            None => self.ask().and_then(|ask| ask.shown),
+        };
+        shown.is_some_and(|shown| crate::keys::settled(shown, clock, wait))
+    }
+
+    /// The question has left the field, which is the message's again.
+    pub(crate) fn question_left(&mut self, clock: f64) {
+        self.field_back = Some(clock);
+        self.picked_by_key = false;
+    }
+
+    /// Whether Return may send what is in the field, here or in a side chat. The second of two
+    /// presses, which was meant for the question or the approval before, sends no draft; nor does
+    /// it take an answer of before for a question that has just come, unless words are written.
+    pub(crate) fn return_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+        let words = match side {
+            Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
+            None => self.answer().map(|answer| answer.custom),
+        };
+        let back = self.field_back;
+        let new = words.is_some_and(|words| words.trim().is_empty())
+            && !self.question_settled(side, clock, wait);
+        !new && back.is_none_or(|back| crate::keys::settled(back, clock, wait))
+    }
+
+    /// A key picked the choice that was just picked.
+    pub(crate) fn follow_pick(&mut self) {
+        self.picked_by_key = true;
+    }
+
+    /// The answer is to be written: a choice that was just picked does not go on by itself.
+    pub(crate) fn write_own(&mut self) {
+        self.advance_at = None;
+    }
+
     /// The question that waits, the first if there are several.
     #[must_use]
     pub fn question(&self) -> Option<&Asked> {
@@ -176,11 +234,6 @@ impl Main {
                 _ => None,
             })
             .min_by_key(|asked| asked.waiting.since)
-    }
-
-    /// Whether a question waits in the thread or in one of its side chats.
-    pub(crate) fn is_asked(&self) -> bool {
-        self.question().is_some() || self.side_asks()
     }
 
     #[must_use]
@@ -292,6 +345,7 @@ impl Main {
         if !last {
             if let Some(ask) = self.ask_mut() {
                 ask.index += 1;
+                ask.shown = None;
             }
             self.load_field();
             return;
@@ -325,6 +379,7 @@ impl Main {
         self.store_field();
         if let Some(ask) = self.ask_mut() {
             ask.index = ask.index.saturating_sub(1);
+            ask.shown = None;
         }
         self.load_field();
     }

@@ -444,22 +444,28 @@ fn escape_drops_a_recording_off_the_screen_before_it_stops_a_turn() {
     assert_eq!(stops_of(&runtime, &running).len(), 1);
 }
 
-#[test]
-fn escape_drops_a_recording_off_the_screen_before_it_declines_an_approval() {
-    let mut runtime = scene("approval");
-    runtime.state.bare_keys_approve = true;
+/// Speech is recorded for another thread than the open one.
+pub(crate) fn records_elsewhere(runtime: &mut Runtime<App>) -> Mic {
     let mic = Mic::default();
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
     let main = runtime.state.main_mut().expect("the main screen");
     main.dictation.set_up(Some(mic.microphone()), false, openai);
     main.set_config(&dictation_scenes::config());
     offered(main, false, vec![Provider::Openai]);
-    settle(&mut runtime);
-    let (asking, other) = two_threads(&runtime);
-    open(&mut runtime, &other);
-    click(&mut runtime, "dictate");
-    open(&mut runtime, &asking);
+    settle(runtime);
+    let (asking, other) = two_threads(runtime);
+    open(runtime, &other);
+    click(runtime, "dictate");
+    open(runtime, &asking);
     assert_eq!(mic.open.get(), 1);
+    mic
+}
+
+#[test]
+fn escape_drops_a_recording_off_the_screen_before_it_declines_an_approval() {
+    let mut runtime = scene("approval");
+    runtime.state.bare_keys_approve = true;
+    let mic = records_elsewhere(&mut runtime);
     let escape = |runtime: &mut Runtime<App>| {
         runtime.update(|_, tx| tx.blur());
         settle(runtime);

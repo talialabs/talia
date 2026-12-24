@@ -349,6 +349,8 @@ pub struct App {
     pub bare_keys_approve: bool,
     /// When the last key was pressed and the one before it, by the window's clock.
     pub(crate) pressed_at: [Option<f64>; 2],
+    /// The question or the approval the keyboard is in (`keys::hands_on_nothing`).
+    pub(crate) answering: Option<String>,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -615,6 +617,8 @@ pub struct Ask {
     pub responding: bool,
     pub collapsed: bool,
     pub error: Option<String>,
+    /// Since when the question at [`Self::index`] has been on the screen.
+    pub(crate) shown: Option<f64>,
 }
 
 struct Asking {
@@ -781,6 +785,7 @@ impl App {
             tabbed: false,
             bare_keys_approve: false,
             pressed_at: [None, None],
+            answering: None,
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),

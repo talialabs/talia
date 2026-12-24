@@ -83,13 +83,24 @@ What `native/` does with a thread. The layout of the workspace is in
 
 - Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
   whole window; a repeat presses nothing).
-- Return approves and Escape declines the first approval of the open thread while the
+- Switched off (`App::bare_keys_approve`), until the user has said that they want it: Return
+  approves and Escape declines the first approval of the open thread while the
   keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
   takes no key for half a second (or the double-click time), and as long after a key
-  answered the one before; a held key answers once. As a question's digits, the keys do
+  answered the one before or any other key was pressed; a held key answers once.
+  `tests/it/answer_keys.rs` is the table of every key that answers, both ways. As a question's digits, the keys do
   nothing under a menu or a dialog, nor where they may be meant for a thread that has gone.
   Not as in the web app: no "⏎" hint on Approve, and no keys for the approvals of a
   subagent or side chat.
+- A second press answers nothing that was not there before the first. A key answers an approval or
+  a question only once its card has stood for half a second (the double-click time, at most a
+  second); a question counts again from each of its parts, and one out of sight takes no key
+  (`Main::approval_settled`, `question_settled`). When a question or approval goes, Return in the
+  message field sends nothing for as long (`return_settled`). The keyboard does not go from a
+  button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
+  the buttons below a question are others for each part. After a choice made by key the keyboard
+  is on the next part's choice, as in the web app. The pointer is not held back.
+  `tests/it/answer_twice.rs`, `tests/it/no_skip.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
@@ -2076,7 +2087,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   control of the window, which was a button of the pane beside, and `follow_caret` then gave
   that pane the keys (finding 224). What closes a menu or a dialog still gives the focus back
   (`focus_return`, `modal`); whatever else takes a control away and wants the keyboard to go on
-  says `pane_view::focus` itself. A single pane keeps the rescue.
+  says `pane_view::focus` itself. A single pane keeps the rescue, except from the card of an
+  approval or a question.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
