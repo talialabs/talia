@@ -3345,7 +3345,7 @@ Missing or not tried:
 
 `client/src/updater/versions.rs` (which folder, what is newest there, the copy, what a version needs),
 `app/src/app/updater/versions.rs` (when it is looked, what is said, waiting). The layout is in the first file's head;
-`native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs.
+`native/scripts/put-version` writes it and `put-version-test` tries that with stand-ins for Apple's programs. It refuses a line of more than 300 characters, which the app would cut off.
 
 - It is the second `Source` of `fetch.rs`: only the bytes come from elsewhere. The archive is copied into the updater's own
   folder and its sum taken there; everything after that is the way of a download, up to the watcher. Folder and files have to be
