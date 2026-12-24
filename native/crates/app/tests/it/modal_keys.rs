@@ -132,7 +132,8 @@ fn every_command() -> Vec<(String, KeyEvent, Value)> {
     });
     let recent = ["thread.recent.next", "thread.recent.previous"].map(str::to_owned);
     let script = scene("actions");
-    let script = { main_of(&script).project_actions().iter() }
+    let actions = main_of(&script).project_actions();
+    let script = { actions.iter() }
         .map(|action| format!("script.{}.run", action.id()))
         .collect::<Vec<_>>();
     let mut keys = (0..8_u8).flat_map(|mods| (1..=12_u8).map(move |number| (mods, number)));
