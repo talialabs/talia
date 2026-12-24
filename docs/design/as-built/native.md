@@ -4462,3 +4462,38 @@ of a pull request's "Comment" / "Submit review" (`PullRequestSubmitKeyHint`), an
 to send" under a new line comment of a pull request, in the changes and in the guide
 (`DiffCommentAnnotation`), as the Diff tab already had it. Missing: the microphone of an issue's
 comment and of a Diff tab comment; a reply to a conversation has no hint in either app.
+
+## How long a notice stays
+
+T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
+commit, push or pull request was gone after five seconds, and with it the reason.
+
+A failed pull or "Git initialization failed" is of the thread it was asked from, as there: it is not
+drawn over another thread or a page.
+
+| Notice | T3 Code | Before | Now |
+| --- | --- | --- | --- |
+| Commit, push or pull request failed | stays | 5 s | stays |
+| "Pull failed" | stays | 5 s | stays |
+| "Git initialization failed" | 5 s | 5 s | 5 s |
+| What git did, asked for by a key | 10 s | 5 s, 10 s with a next step | 10 s |
+| History that was not imported | stays | 5 s | stays |
+| A clone under way | stays | stays | stays |
+| A clone that is done | 8 s | 8 s | 8 s |
+| A clone cancelled or failed | stays | stays | stays |
+| "Started in background" | 5 s | 5 s | 5 s |
+| "A background prompt could not be sent" | stays | stays | stays |
+| "Could not start {model}" with "Allow retry" | stays | stays | stays |
+| "This model accepts audio" | 8 s | 8 s | 8 s |
+| A linked prompt: hidden characters, or a draft to replace | stays | stays | stays |
+| Threads being restored | stays | stays | stays |
+| Loading a thread's context | stays | stays | stays |
+| "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| "Permissions have changed" | stays | the app has no such notice | |
+| The request for a GitHub star | stays | the app has no such notice | |
+| A host asks to connect | stays | the app has no such notice | |
+| Triage starting, or not started | stays | the app has no such notice | |
+
+The history that was not imported is an error here whose title is the words; T3 Code titles it "Some
+history was not imported", as a warning, with the words below. Only its time is changed.
