@@ -5,7 +5,7 @@ use rune_kit::{Kit, PaletteSeed};
 use talia_native_parts::list::{self, Line, Rows};
 use talia_native_parts::news::News;
 use talia_native_parts::switch::{Size, Switch};
-use talia_native_parts::{Paint, checkbox, popover, switch};
+use talia_native_parts::{Paint, checkbox, popover};
 
 struct Page {
     kit: Kit,

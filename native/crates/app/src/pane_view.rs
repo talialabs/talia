@@ -606,6 +606,6 @@ fn own_in(of: &Of, el: &mut El) {
         own_in(of, child);
     }
     for floating in popover::floated(el) {
-        own_in(pane, floating);
+        own_in(of, floating);
     }
 }
