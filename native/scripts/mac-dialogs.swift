@@ -46,32 +46,32 @@ func until(_ seconds: Double, _ done: () -> Bool) -> Bool {
 
 func post(_ event: CGEvent?) { event?.post(tap: .cghidEventTap); usleep(30_000) }
 
-func middle(_ element: AXUIElement) -> CGPoint? {
+func frame(_ element: AXUIElement) -> CGRect? {
   guard let place = read(element, "AXPosition"), let size = read(element, "AXSize") else { return nil }
-  var origin = CGPoint.zero, extent = CGSize.zero
-  AXValueGetValue(place as! AXValue, .cgPoint, &origin)
-  AXValueGetValue(size as! AXValue, .cgSize, &extent)
-  return extent.width > 0 ? CGPoint(x: origin.x + extent.width / 2, y: origin.y + extent.height / 2) : nil
+  var frame = CGRect.zero
+  AXValueGetValue(place as! AXValue, .cgPoint, &frame.origin)
+  AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+  return frame.width > 0 ? frame : nil
 }
+func middle(_ element: AXUIElement) -> CGPoint? { frame(element).map { CGPoint(x: $0.midX, y: $0.midY) } }
 
-// Whether a click at this point is one on the element, or on something within it.
-func lies(_ element: AXUIElement, at point: CGPoint, of pid: pid_t) -> Bool {
-  var hit: AXUIElement?
-  AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit)
-  for _ in 0..<12 {
-    guard let one = hit else { return false }
-    if CFEqual(one, element) { return true }
-    hit = read(one, "AXParent").map { $0 as! AXUIElement }
+// Whether this point lies within the window and within each part of it that scrolls and holds the
+// element. (What macOS answers for the element at a point leaves out the app's open menus.)
+func seen(_ element: AXUIElement, _ point: CGPoint) -> Bool {
+  var at = read(element, "AXParent")
+  while let one = at {
+    let holder = one as! AXUIElement
+    if ["AXScrollArea", "AXWindow"].contains(text(holder, "AXRole")), let frame = frame(holder), !frame.insetBy(dx: 0, dy: 8).contains(point) { return false }
+    at = read(holder, "AXParent")
   }
-  return false
+  return true
 }
 
-// As a person presses it: with the mouse, after turning the wheel until it can be seen. What is
-// covered is not pressed.
+// As a person presses it: with the mouse, after turning the wheel until it can be seen.
 func click(_ pid: pid_t, _ find: () -> AXUIElement?) -> Bool {
   var pages = 0
   while pages < 24, let element = find(), let point = middle(element) {
-    if lies(element, at: point, of: pid) {
+    if seen(element, point) {
       for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         post(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
       }
