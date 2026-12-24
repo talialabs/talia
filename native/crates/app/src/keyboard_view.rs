@@ -20,6 +20,10 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     pane_view::walks(app, event);
+    // The keyboard has gone on from the control that was pressed.
+    if tx.focused().is_some() {
+        app.pressed_control = None;
+    }
     if tx.focused().is_some()
         && let Some(main) = app.main_mut()
     {

@@ -294,7 +294,6 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
 pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
-        app.pressed_control = None;
         return false;
     }
     let mods = event.mods;
