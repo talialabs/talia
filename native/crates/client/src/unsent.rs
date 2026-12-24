@@ -33,6 +33,8 @@ pub struct Unsent {
     pub thread: String,
     /// What stands in the message field.
     pub written: Message,
+    /// The server may have some of it already.
+    pub unsure: bool,
     /// The model and the access mode chosen for the next message.
     pub model: Option<Value>,
     pub access: Option<String>,
@@ -374,6 +376,9 @@ impl Shelf {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
         }
+        if draft.unsure {
+            value.insert("unsure".into(), true.into());
+        }
         if let Some(at) = draft.stashed {
             value.insert("stashed".into(), at.into());
         }
@@ -449,6 +454,7 @@ impl Shelf {
         Some(Unsent {
             thread: text_of(&value["thread"])?,
             written: self.read_message(&value),
+            unsure: value["unsure"] == true,
             model: some(&value["model"]),
             access: text_of(&value["access"]),
             new: match new {

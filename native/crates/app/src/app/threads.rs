@@ -198,8 +198,9 @@ impl Draft {
     }
 }
 
-const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
-const STARTED_BEFORE: &str = "The thread was started. Look at it before you send these words.";
+pub(super) const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
+pub(super) const STARTED_BEFORE: &str =
+    "The thread was started. Look at it before you send these words.";
 
 impl State {
     fn find(&self, id: &str) -> Option<&Draft> {

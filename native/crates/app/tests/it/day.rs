@@ -1088,6 +1088,38 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.end();
 }
 
+/// The words stand in the field through any number of starts, and so does the warning that the
+/// server may have them.
+#[test]
+fn the_warning_that_a_message_may_have_arrived_is_there_after_a_second_start() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.until("the models", |day| day.shows("button", "Model:"));
+    day.server.as_ref().expect("a server").freeze();
+    enter(&mut day.runtime, "ring the bell");
+    day.until("it is on disk", |day| {
+        day.saved()
+            .contains("\"sending\":[{\"text\":\"ring the bell\"")
+    });
+    day.killed();
+    day.restart();
+    let warned = "It is not known whether the message was sent. talia was closed before the \
+         server answered. Look at the thread before you send it again.";
+    for start in ["the first", "the second"] {
+        day.open("First thread");
+        day.until(start, |day| day.written() == "ring the bell");
+        day.sees(warned);
+        day.until("the words kept as the field's", |day| {
+            let saved = day.saved();
+            saved.contains("ring the bell") && !saved.contains("\"sending\"")
+        });
+        day.killed();
+    }
+    day.end();
+}
+
 /// What is written for a new thread is there after a start, and the branches of its folder are
 /// asked for once there is a connection to ask over: not before, which would only say that there
 /// is none.
