@@ -1,0 +1,15 @@
+{
+ "area": "native",
+ "cwd": "native",
+ "args": [
+  "cargo",
+  "clippy",
+  "--all-targets",
+  "--locked",
+  "--",
+  "-D",
+  "warnings"
+ ],
+ "env": {},
+ "build": false
+}
