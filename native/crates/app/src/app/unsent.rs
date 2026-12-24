@@ -548,7 +548,8 @@ mod tests {
         let mut main = Main::new(Server::Scripted(Vec::new()));
         main.selected = Some("one".to_owned());
         main.keep_unsent_of(&store, "server1", true);
-        assert!(main.take_picture("one", "shot.png", vec![1, 2, 3], None));
+        let png = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
+        assert!(main.take_picture("one", "shot.png", png, None));
         main.flush_unsent();
         let named = |end: &str| {
             let all = std::fs::read_dir(&drafts).expect("the drafts");
