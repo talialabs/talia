@@ -201,7 +201,7 @@ fn access(look: &Look, main: &Main) -> El {
         .key("limits-access")
         .role("link")
         .focusable(true)
-        .label("Limits")
+        .label(if may { "Limits" } else { "Limits: Unavailable" })
         .help("Allow usage access to show this agent's limits.\nOpen usage")
         .grow(1.0)
         .hover_fill(look.hover)

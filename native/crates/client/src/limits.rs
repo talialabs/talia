@@ -392,7 +392,7 @@ impl Row {
     pub fn spoken(&self, at: impl Fn(Millis) -> String) -> String {
         let mut parts = vec![self.title.clone()];
         parts.extend(self.timing(at));
-        parts.extend(self.runs_out.map(runs_out_words));
+        parts.extend(self.runs_out.clone());
         parts.extend(self.account.clone());
         parts.join(". ")
     }
