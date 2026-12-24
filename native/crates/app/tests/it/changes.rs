@@ -17,7 +17,7 @@ use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
 use crate::sign_in::click;
-use crate::{FRAME, beside, enter, scene, settle};
+use crate::{FRAME, beside, enter, enter_text, scene, settle};
 
 fn says(runtime: &rune::Runtime<talia_native::app::App>, label: &str) -> bool {
     let elements = runtime.elements();
@@ -801,6 +801,91 @@ fn the_list_beside_the_diff_opens_files_and_folders() {
     assert!(runtime.find("diff-tree").is_none());
 }
 
+/// The line of the list of bases that has the look of the one Return takes.
+fn lit_base(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "menuitemradio" && one.fill.a > 0.0)
+        .filter_map(|one| one.accessible_name)
+        .collect()
+}
+
+#[test]
+fn the_base_of_the_branch_is_chosen_with_the_keys() {
+    let mut runtime = scene("panel");
+    let stroke = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    let open = |runtime: &mut Runtime<App>, now: &str| {
+        press(
+            runtime,
+            &format!("Change comparison target. Currently {now}"),
+        );
+        runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+        settle(runtime);
+    };
+    open(&mut runtime, "main");
+    assert_eq!(lit_base(&runtime), ["Automatic"]);
+    stroke(&mut runtime, Key::Down);
+    let first = lit_base(&runtime);
+    assert!(first.len() == 1 && first[0] != "Automatic", "{first:?}");
+    // Round the ends.
+    stroke(&mut runtime, Key::Up);
+    stroke(&mut runtime, Key::Up);
+    let last = lit_base(&runtime);
+    assert!(last.len() == 1 && last[0] != "Automatic", "{last:?}");
+    stroke(&mut runtime, Key::Down);
+    assert_eq!(lit_base(&runtime), ["Automatic"]);
+
+    // The first of what the typed words leave is lit, and Return takes it.
+    enter_text(&mut runtime, "fog");
+    assert_eq!(lit_base(&runtime), ["fog-signal"]);
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("diff-menu").is_none());
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+    let elements = runtime.elements();
+    let focused = elements.iter().find(|one| one.focused).expect("a focus");
+    assert_eq!(focused.key.as_deref(), Some("diff-base"));
+
+    // The chosen one is lit when it opens again, and Return on it leaves it chosen.
+    open(&mut runtime, "fog-signal");
+    assert_eq!(lit_base(&runtime), ["fog-signal"]);
+    // Nothing fits: Return takes nothing and the list stays.
+    enter_text(&mut runtime, "no such ref");
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("diff-menu").is_some());
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+}
+
+#[test]
+fn a_long_name_leaves_the_buttons_of_the_diff_in_reach() {
+    let long = "feature/the-lamp-turns-at-night-and-the-fog-signal-sounds-by-day-in-every-harbour";
+    let mut runtime = crate::scene_in("panel", (1000.0, 700.0), || talia_native::scenes::NOW);
+    settle(&mut runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_diff_base(Some(long.to_owned()));
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let rect = |key: &str| {
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let base = rect("diff-base");
+    let mut from = base[0] + base[2];
+    assert!(base[2] >= 36.0, "{base:?}");
+    for button in ["diff-split", "diff-more"] {
+        let [left, _, wide, _] = rect(button);
+        assert!(
+            left >= from && left + wide <= 1000.0 - 8.0,
+            "{button} at {left}"
+        );
+        assert!((wide - 28.0).abs() < 0.5, "{button} is {wide} wide");
+        from = left + wide;
+    }
+}
+
 #[test]
 fn the_base_of_the_branch_is_chosen_from_its_refs() {
     let mut runtime = scene("panel");
@@ -828,8 +913,7 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     );
     runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
     settle(&mut runtime);
-    enter(&mut runtime, "tide");
-    settle(&mut runtime);
+    enter_text(&mut runtime, "tide");
     assert_eq!(asked(&runtime, "vcs.listRefs")["query"], "tide");
     assert!(says(&runtime, "origin/tide-tables") && !says(&runtime, "fog-signal"));
     runtime.key(KeyEvent::from(Key::Escape));

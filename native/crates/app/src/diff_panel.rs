@@ -108,9 +108,13 @@ fn header(look: &Look, main: &Main) -> El {
                 .color(look.text)
                 .truncate()
                 .max_w(220.0)
-                .min_w(0.0),
+                .min_w(0.0)
+                .shrink(),
         )
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    // Beside a commit or a repository the words of the scope give way too, as in the web app.
+    let gives = main.diff_commit().is_some() || !main.diff_sections().is_empty();
+    let scope = if gives { scope.shrink() } else { scope };
     let base = main.diff_base().map(|base| {
         row()
             .key("diff-base")
@@ -120,6 +124,7 @@ fn header(look: &Look, main: &Main) -> El {
             .expanded(main.diff().menu == Some(Menu::Base))
             .h(28.0)
             .min_w(0.0)
+            .shrink()
             .px(8.0)
             .gap(6.0)
             .radius(8.0)
@@ -137,7 +142,9 @@ fn header(look: &Look, main: &Main) -> El {
                     .font(SMALL)
                     .color(look.muted)
                     .truncate()
-                    .min_w(0.0),
+                    .max_w(190.0)
+                    .min_w(0.0)
+                    .shrink(),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
     });
@@ -182,7 +189,11 @@ fn header(look: &Look, main: &Main) -> El {
         .gap(8.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        .child(at(main, "diff-scope", scope))
+        .child(if gives {
+            at(main, "diff-scope", scope).min_w(56.0).shrink()
+        } else {
+            at(main, "diff-scope", scope)
+        })
         .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| {
             let sha = commits::short(sha).to_owned();
@@ -190,7 +201,8 @@ fn header(look: &Look, main: &Main) -> El {
                 .key("diff-commit")
                 .child(text(sha).font(TINY.mono()).color(look.muted))
         }))
-        .children(base.map(|base| at(main, "diff-base", base)))
+        // The buttons at the right stay in reach: the words of these give way.
+        .children(base.map(|base| at(main, "diff-base", base).min_w(36.0).shrink()))
         .child(el().grow(1.0))
         .children(tree)
         .child(split)
@@ -208,6 +220,7 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
             .expanded(main.diff().menu == Some(menu))
             .h(28.0)
             .min_w(0.0)
+            .shrink()
             .px(8.0)
             .gap(6.0)
             .radius(8.0)
@@ -224,10 +237,11 @@ fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
                     .color(look.muted)
                     .truncate()
                     .max_w(190.0)
-                    .min_w(0.0),
+                    .min_w(0.0)
+                    .shrink(),
             )
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-        at(main, key, button)
+        at(main, key, button).min_w(56.0).shrink()
     };
     let mut crumbs = Vec::new();
     let git = !matches!(main.diff_scope(), Scope::Turn(_) | Scope::Call);

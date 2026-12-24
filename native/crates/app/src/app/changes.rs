@@ -243,6 +243,8 @@ pub struct Open {
     undrawn: usize,
     /// What is typed in the list of bases.
     pub base_search: TextEdit,
+    /// The line of that list the arrow keys stand on, by its key.
+    pub base_lit: Option<String>,
     refs: Option<Refs>,
     commit_list: Option<CommitList>,
     /// The repositories the thread reaches.
@@ -456,6 +458,7 @@ impl Main {
             Some(Menu::Commits) => self.ask_commits(),
             Some(Menu::Base) => {
                 open.base_search = TextEdit::new("");
+                open.base_lit = None;
                 open.refs = None;
                 self.search_bases();
             }
@@ -612,6 +615,7 @@ impl Main {
         if asked.is_some_and(|refs| refs.cwd == cwd && refs.query == query) {
             return;
         }
+        open.base_lit = None;
         let before = open.refs.take().filter(|refs| refs.cwd == cwd);
         // What was there stays until the answer.
         let (local, remote) = before.map_or((None, None), |refs| (refs.local, refs.remote));
