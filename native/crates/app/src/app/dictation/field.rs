@@ -574,6 +574,7 @@ mod tests {
         Run {
             number,
             thread: "pull:p".to_owned(),
+            name: None,
             way: Way::Server,
             aim: Aim {
                 asked: None,

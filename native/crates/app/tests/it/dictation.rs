@@ -402,6 +402,51 @@ fn words_for_a_thread_that_left_the_list_are_kept_for_it_and_shown() {
     assert_eq!(draft(&runtime), "Not too late");
 }
 
+// Deleted from another client: the list has no row to name it by. The name is the one the thread
+// had when its field was left, not only the one at the press.
+#[test]
+fn the_pill_keeps_the_name_of_a_thread_that_left_the_list() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    let rename = |runtime: &mut Runtime<App>, title: &str| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let row = shell.threads.iter_mut().find(|one| one.id == first);
+        Arc::make_mut(row.expect("listed")).title = title.to_owned();
+        settle(runtime);
+    };
+    let remove = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        shell.threads.retain(|one| one.id != first);
+        settle(runtime);
+    };
+    let named = |runtime: &Runtime<App>| label(runtime, "dictation-away-open");
+
+    click(&mut runtime, "dictate");
+    rename(&mut runtime, "Named since the press");
+    open(&mut runtime, &second);
+    remove(&mut runtime);
+    assert_eq!(named(&runtime).as_deref(), Some("Named since the press"));
+    assert_eq!(mic.open.get(), 1);
+}
+
+// Deleted while its field was on the screen, and left only after that.
+#[test]
+fn the_pill_names_a_thread_that_left_the_list_before_its_field_was_left() {
+    let (mut runtime, _) = ready();
+    let (first, second) = two_threads(&runtime);
+    let title = main_of(&runtime).view.shell.thread(&first).expect("listed");
+    let title = title.title.clone();
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    shell.threads.retain(|one| one.id != first);
+    open(&mut runtime, &second);
+    let named = label(&runtime, "dictation-away-open");
+    assert_eq!(named.as_deref(), Some(title.as_str()));
+}
+
 #[test]
 fn escape_keeps_a_recording_off_the_screen_that_may_be_tried_again() {
     let (mut runtime, _mic) = ready();
