@@ -56,7 +56,7 @@ keychain as well, programs of the owner can use it there without the signer.
 
 - `signer/sign-test`: every refusal, with stand-ins, on Linux and on a Mac. `signer/trial`, by `signer.yml` on
   GitHub's Mac: installed, started by launchd, refusing and signing with a certificate made there, removed.
-  This was before the second reader's points were built in; since then only `sign-test`.
+  Also broken off by Ctrl-C and by a wrong password, after which nothing of it is left.
 - Not tried: the owner's key, Apple's check from the hidden user, macOS 27.
 - Times on GitHub's 3-core Mac: the app alone 948 s from nothing; with a build
   folder 95 s for a small fix, 210 s for a middle one, 390 s for one of 213 files, and 780 to 844 s for a commit
