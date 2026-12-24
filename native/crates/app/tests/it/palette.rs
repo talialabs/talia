@@ -207,13 +207,14 @@ fn going_back_from_a_list_keeps_what_was_typed() {
     settle(&mut runtime);
     assert!(runtime.find("palette-back").is_none());
     assert_eq!(words(&runtime), "appear");
-    typed(&mut runtime, "ance");
-    assert_eq!(words(&runtime), "appearance");
+    // Not the whole word: that is the name of a settings page, which then stands first.
+    typed(&mut runtime, "an");
+    assert_eq!(words(&runtime), "appearan");
 
     // Escape goes the same way back.
     press(&mut runtime, Key::Enter);
     press(&mut runtime, Key::Escape);
-    assert_eq!(words(&runtime), "appearance");
+    assert_eq!(words(&runtime), "appearan");
     assert_eq!(first(&runtime), "Change appearance");
 }
 

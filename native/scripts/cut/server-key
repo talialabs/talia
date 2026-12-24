@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# What talia's server is built from, as one hash: two commits with the same key have the same server.
+#
+#   native/scripts/cut/server-key [commit]
+#
+# All of crates/, with the tests, the lock file, the toolchain and cargo's settings: rather a server that
+# is built once too often than one that does not match. Needs git's trees and no file.
+set -euo pipefail
+commit=${1:-HEAD}
+parts=(Cargo.lock Cargo.toml crates rust-toolchain.toml .cargo)
+listed=$(git ls-tree "$commit" "${parts[@]}")
+[ "$(wc -l <<<"$listed")" -eq "${#parts[@]}" ] || { echo "server-key: $commit lacks one of ${parts[*]}" >&2; exit 1; }
+printf '%s\n' "$listed" | LC_ALL=C sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64
