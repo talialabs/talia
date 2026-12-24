@@ -135,11 +135,14 @@ fn fix_button(look: &Look, main: &Main, id: &str, thread: Option<&str>) -> El {
     let off = !here && (main.pull_preparing() || !may);
     let page = main.pull_key().unwrap_or_default();
     let (id, thread) = (id.to_owned(), thread.map(str::to_owned));
-    small_button(look, format!("pull-fix:{id}"), words, off).on_press(move |app: &mut App| {
-        act(app, |main| {
-            main.fix_pull_finding(&page, thread.as_deref(), &id);
-        });
-    })
+    small_button(look, format!("pull-fix:{id}"), words, off).on_press(
+        move |app: &mut App, tx: &mut Tx| {
+            act(app, |main| {
+                main.fix_pull_finding(&page, thread.as_deref(), &id);
+            });
+            app.hand_over(tx);
+        },
+    )
 }
 
 /// The words of a remark with its pictures: a long one shows its start until asked for.

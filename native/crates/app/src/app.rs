@@ -122,6 +122,7 @@ pub mod pull_guide;
 pub mod pull_guide_lines;
 pub mod pull_head;
 pub mod pull_lines;
+pub(crate) mod pull_machines;
 pub mod pull_media;
 pub mod pull_more;
 pub mod pull_review;
