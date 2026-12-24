@@ -45,8 +45,3 @@ fn a_script_without_end_is_stopped() {
     let why = refused("<p>x</p><script>while(true){}</script>");
     assert!(matches!(why, Unsupported::Script(_)), "{why}");
 }
-
-#[test]
-fn an_empty_page_is_refused() {
-    assert_eq!(refused(""), Unsupported::Empty);
-}

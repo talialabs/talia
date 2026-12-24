@@ -47,7 +47,7 @@ fn press(page: &mut Page, key: &str, text: Option<&str>, held: Held) {
             again: false,
             held,
         };
-        page.input(key, Duration::from_millis(30));
+        page.input(key, Duration::from_millis(40));
     }
 }
 
@@ -65,7 +65,7 @@ fn a_script_shows_its_words_beside_the_mouse() {
     let before = pixels.clone();
     page.changes();
 
-    let row = page.places()[12].1;
+    let row = page.places()[13].1;
     hover(&mut page, middle(row));
     assert_eq!(words(&mut page, "tip"), "Hall: 38 h, mostly in the evening");
     let rows = page.changes().expect("something is painted anew");
@@ -127,7 +127,7 @@ fn letters_go_into_the_field_that_was_pressed() {
     assert!(told.contains(&Told::Typing(true)), "{told:?}");
     press(&mut page, "p", Some("p"), Held::default());
     assert_eq!(words(&mut page, "p"), "lamp");
-    page.input(Input::Paste("s on".into()), Duration::from_millis(50));
+    page.input(Input::Paste("s on".into()), Duration::from_millis(40));
     assert_eq!(words(&mut page, "p"), "lamps on");
     press(&mut page, "Backspace", None, Held::default());
     assert_eq!(words(&mut page, "p"), "lamps o");
@@ -145,6 +145,8 @@ fn words_are_marked_and_copied() {
     };
     page.input(Input::Move(from), now);
     page.input(Input::Down(held(from), 0), now);
+    // The first few pixels may still be a press.
+    page.input(Input::Move(held(at(x + 9.0, from.y.into()))), now);
     page.input(Input::Move(held(to)), now);
     page.input(Input::Up(to, 0), now);
     assert_eq!(page.marked().as_deref(), Some("one two three"));

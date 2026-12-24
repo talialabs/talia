@@ -1979,6 +1979,8 @@ impl Node {
         // One rect per line box: the union of all of the target's fragments on that line
         Some(layout.lines().filter_map(move |line| {
             let line_metrics = line.metrics();
+            let line_end =
+                line_metrics.offset + line_metrics.advance - line_metrics.hanging_advance;
             let mut line_rect: Option<(f32, f32)> = None;
             // From the top of a font to its bottom, and whether that is of text of its own
             let mut font: Option<((f32, f32), bool)> = None;
@@ -1992,7 +1994,8 @@ impl Node {
                             continue;
                         }
                         let x0 = glyph_run.offset();
-                        let x1 = x0 + glyph_run.advance();
+                        // Spaces at the end of a line that is full hang beyond it.
+                        let x1 = (x0 + glyph_run.advance()).min(line_end).max(x0);
                         union(&mut line_rect, x0, x1);
                         let is_own = id == self.id;
                         if font.is_none_or(|(_, own)| is_own && !own) {

@@ -384,8 +384,8 @@ impl LayoutPassState<'_> {
                         Some("hidden") => {
                             return taffy::LayoutOutput::HIDDEN;
                         }
-                        Some("checkbox") => {
-                            return compute_leaf_layout(
+                        Some("checkbox" | "radio") => {
+                            let mut output = compute_leaf_layout(
                                 inputs,
                                 &node.layout_style(),
                                 resolve_calc_value,
@@ -406,6 +406,10 @@ impl LayoutPassState<'_> {
                                     }
                                 },
                             );
+                            // It stands on the line without the margin below it.
+                            output.baselines.first = Some(output.size.height);
+                            output.baselines.last = output.baselines.first;
+                            return output;
                         }
                         None
                         | Some(

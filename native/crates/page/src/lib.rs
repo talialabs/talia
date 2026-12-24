@@ -300,6 +300,10 @@ impl Page {
 
     /// Something a person did. Says whether the page may look different now.
     pub fn input(&mut self, input: Input, now: Duration) -> bool {
+        // The wheel turns what the mouse was last seen over, which may have been elsewhere.
+        if let Input::Wheel(mouse, ..) = &input {
+            self.input(Input::Move(*mouse), now);
+        }
         let at = Timestamp::from_duration(now);
         if let Kind::Run(doc) = &mut self.kind {
             doc.advance_clock_to(at);

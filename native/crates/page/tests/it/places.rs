@@ -24,6 +24,8 @@ fn is_excused(name: &str, tag: &str, at: usize) -> bool {
         // A box that is moved, turned or stretched by `transform` is given as it was before.
         "paint" => (17..=20).contains(&at),
         "layout" => at == 18,
+        // Words that `position: relative` moves are drawn where they were.
+        "words" => at == 5,
         _ => matches!(tag, "style" | "script"),
     }
 }

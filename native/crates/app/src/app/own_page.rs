@@ -366,9 +366,9 @@ impl Main {
 
     /// Draws pages with this program, which may take so long over one, for tests.
     pub fn set_page_program(&mut self, program: PathBuf, patience: Duration) {
-        self.html.own.on = true;
         self.html.own.program = Some(program);
         self.html.own.patience = patience;
+        self.draw_pages_here();
     }
 
     /// The process that draws the pages, for a test.
@@ -554,6 +554,8 @@ impl Main {
         let same = |key: &&Key| key.1 == attachment;
         let keys: Vec<Key> = own.pages.keys().filter(same).cloned().collect();
         for key in keys {
+            // One that is open with other words.
+            self.html.own.close(&key);
             self.tend_own_page(&key);
         }
     }
