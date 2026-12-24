@@ -49,6 +49,9 @@ pub struct State {
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
+    /// The open thread, with its server, as the list last saw it, and whether it is still to
+    /// scroll to its row.
+    pub(super) opened_row: Option<(String, String, bool)>,
 }
 
 struct Unkept {
