@@ -11,6 +11,7 @@ use style::values::computed::calc::CalcPercentageLeaf;
 use style::values::computed::length_percentage::{
     CalcLengthPercentage, CalcNode, ComputedLeaf, Unpacked as UnpackedLengthPercentage,
 };
+use style::values::computed::table::CaptionSide;
 use style::values::computed::{Length, LengthPercentage};
 use style::values::generics::Optional;
 use style::values::specified::box_::{DisplayInside, DisplayOutside};
@@ -290,7 +291,7 @@ pub(crate) fn build_table_context(
     };
     for order in 0..3 {
         for child_id in children.iter().copied() {
-            if row_group_order(doc, child_id) != order {
+            if is_caption(doc, child_id) || row_group_order(doc, child_id) != order {
                 continue;
             }
             collect_table_cells(
@@ -364,6 +365,12 @@ pub(crate) fn build_table_context(
     }
 
     style.grid_template_columns = column_sizes.into_iter().map(|dim| dim.into()).collect();
+    for child_id in children.iter().copied() {
+        if is_caption(doc, child_id) {
+            add_caption(doc, child_id, wm, num_columns, &mut cells, &mut rows);
+        }
+    }
+
     // A row's `height` is a minimum: the row grows to fit the content of its cells.
     // Excess table height is distributed to unconstrained rows (via the stretching of
     // `auto` tracks) if there are any, and to all rows otherwise. So constrained rows
@@ -521,6 +528,71 @@ fn collect_columns(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn is_caption(doc: &BaseDocument, node_id: NodeId) -> bool {
+    let style = doc.nodes[node_id].primary_styles();
+    style.is_some_and(|style| {
+        style.clone_display().outside() == DisplayOutside::TableCaption
+            && !style.clone_position().is_absolutely_positioned()
+    })
+}
+
+/// Lays a caption out as a row of its own over or under the others. Strictly it stands outside of
+/// the table's box, which shows if the table itself has a background or a border.
+fn add_caption(
+    doc: &BaseDocument,
+    node_id: NodeId,
+    wm: WritingMode,
+    num_columns: u16,
+    cells: &mut Vec<TableCell>,
+    rows: &mut Vec<TableRow>,
+) {
+    let Some(stylo_style) = doc.nodes[node_id].primary_styles() else {
+        return;
+    };
+    let is_below = stylo_style.slow_clone_caption_side() == CaptionSide::Bottom;
+    let mut style = table_taffy_style(&stylo_style, wm);
+    style.margin = taffy::Rect::ZERO.map(style_helpers::length);
+    style.size.width = style_helpers::auto();
+    let colspan = num_columns.max(1);
+    style.grid_column = taffy::Line {
+        start: style_helpers::auto(),
+        end: style_helpers::span(colspan),
+    };
+
+    let row = if is_below { rows.len() as u16 } else { 0 };
+    for cell in cells.iter_mut().filter(|cell| cell.row >= row) {
+        cell.row += 1;
+        cell.style.grid_row.start = style_helpers::line(cell.row as i16 + 1);
+    }
+    style.grid_row = taffy::Line {
+        start: style_helpers::line(row as i16 + 1),
+        end: style_helpers::span(1),
+    };
+    // It takes the width the columns have and only widens them if a word would not fit.
+    let width = CellWidth {
+        most: Some(0.0),
+        ..CellWidth::default()
+    };
+    let caption_row = TableRow {
+        node_id,
+        group: None,
+        height: None,
+        is_constrained: true,
+    };
+    rows.insert(row.into(), caption_row);
+    let caption = TableCell {
+        node_id,
+        row,
+        column: 0,
+        rowspan: 1,
+        colspan,
+        outset: taffy::Rect::ZERO,
+        width,
+        style,
+    };
+    cells.insert(if is_below { cells.len() } else { 0 }, caption);
+}
+
 fn collect_table_cells(
     doc: &mut BaseDocument,
     node_id: NodeId,
