@@ -537,6 +537,10 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .collect();
     keys.extend(offers_none.then(|| vec!["start-none".to_owned()]));
     keys.extend(cells.into_iter().flatten());
+    let pages = Page::TABS
+        .into_iter()
+        .filter(|&page| pages_view::available(main, page));
+    keys.extend((pages.clone()).map(|page| vec![format!("start-page:{}", page.title())]));
     keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
     let projects = listed.into_iter().map(|project| {
@@ -595,9 +599,6 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         )
         .child(words(look, "Add project"))
         .on_press(|app: &mut App| act(app, Main::open_add_project));
-    let pages = Page::TABS
-        .into_iter()
-        .filter(|&page| pages_view::available(main, page));
     let pages = pages.map(|page| {
         let name = match page {
             Page::Pulls => "All pull requests",
@@ -629,7 +630,8 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
             let there = next.is_some();
             if let (Some(next), Some(main)) = (next, app.main()) {
-                pane_view::focus_now(main, tx, &next, false);
+                pane_view::focus_now(main, tx, &next, true);
+                tx.scroll_into_view_in(main.pane_key(), next);
             }
             there
         })

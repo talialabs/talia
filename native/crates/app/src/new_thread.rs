@@ -2,14 +2,15 @@
 //! work. The web app's `DraftHeroHeadline` above its composer.
 
 use rune::text::MiddleTruncate;
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::middle;
+use talia_native_client::thread_groups;
 use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{choose, composer, icons, project_setup_view, starts_view, tabs_view};
+use crate::{choose, composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -129,6 +130,77 @@ pub(crate) fn folder(look: &Look, root: &str) -> El {
     .help_when_truncated(path)
 }
 
+/// The rows of the list of projects by their keys, as they stand.
+fn lines(main: &Main) -> Vec<String> {
+    let projects = starts_view::listed(main).map(|project| format!("project:{}", project.id));
+    let none = main.scratch_root().map(|_| starts_view::NO_PROJECT.into());
+    projects
+        .chain(none)
+        .chain([starts_view::ADD_PROJECT.into()])
+        .collect()
+}
+
+/// Gives the keyboard to a row, which comes into sight.
+fn stand(main: &Main, line: &str, tx: &mut Tx) {
+    pane_view::focus_now(main, tx, line, true);
+    tx.scroll_into_view_in(main.pane_key(), line);
+}
+
+/// The row an arrow goes to from `at`, round the ends (the web app's `moveLauncherFocus`).
+pub(crate) fn next(at: Option<usize>, down: bool, count: usize) -> usize {
+    match (at, down) {
+        (Some(at), true) => (at + 1) % count,
+        (Some(at), false) => (at + count - 1) % count,
+        (None, true) => 0,
+        (None, false) => count - 1,
+    }
+}
+
+/// Up and Down in the message field go to the list over it, from the chosen project on. The web
+/// app's screen has this only without a message field (`NewTabLauncher`), so a field that holds
+/// anything keeps its arrows.
+pub(crate) fn field_key(main: &Main, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let writing = { main.new_draft() }.filter(|draft| draft.stage == Stage::Writing);
+    let arrow = matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default();
+    let Some(draft) = writing.filter(|_| arrow && main.draft.text.is_empty()) else {
+        return false;
+    };
+    let lines = lines(main);
+    let chosen = if main.draft_is_scratch() {
+        starts_view::NO_PROJECT.to_owned()
+    } else {
+        format!("project:{}", draft.row.project_id)
+    };
+    let at = lines.iter().position(|line| *line == chosen);
+    stand(
+        main,
+        &lines[next(at, event.key == Key::Down, lines.len())],
+        tx,
+    );
+    true
+}
+
+/// The keys of the list while one of its rows has the keyboard. Return is the row's own.
+fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main().filter(|_| event.mods == Mods::default()) else {
+        return false;
+    };
+    if event.key == Key::Escape {
+        composer::focus(main, tx);
+        return true;
+    }
+    let lines = lines(main);
+    let at = lines.iter().position(|line| Some(&**line) == tx.focused());
+    let to = match event.key {
+        Key::Up | Key::Down => next(at, event.key == Key::Down, lines.len()),
+        Key::Home => 0,
+        Key::End => lines.len() - 1,
+        _ => return false,
+    };
+    stand(main, &lines[to], tx);
+    true
+}
+
 fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
     let rows = starts_view::listed(main).map(|project| {
         let chosen = project.id == draft.row.project_id;
@@ -137,7 +209,9 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .key(format!("project:{}", project.id))
             .role("listitem")
             .focusable(true)
+            .press_on_return()
             .label(project.title.clone())
+            .focus_ring(2.0, -2.0, look.kit.c.border_focus)
             .focus_selected(chosen)
             .h(34.0)
             .px(10.0)
@@ -187,7 +261,26 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         })
         .children(rows)
         .children(starts_view::no_project(look, main))
-        .children([starts_view::add_project(look)]);
+        .children([starts_view::add_project(look)])
+        .on_key_preview(list_key);
+    // Where the groups are off the thread starts in none.
+    let on = thread_groups::enabled(main.server_config().value());
+    let group = draft.row.group.as_ref().filter(|_| on).map(|member| {
+        row()
+            .key("in-group")
+            .max_w(PROJECTS)
+            .pt(8.0)
+            .gap(6.0)
+            .items_center()
+            .justify_center()
+            .child(icon(&icons::LIST_TREE, 16.0).color(look.muted))
+            .child(
+                text(format!("In group {}", member.group.name))
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate(),
+            )
+    });
     col()
         .shrink()
         .min_h(0.0)
@@ -195,6 +288,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .px(COLUMN_PAD)
         .pb(16.0)
         .child(list)
+        .children(group)
 }
 
 /// Where the thread will work: the folder or a new worktree, and the branch.
