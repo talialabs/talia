@@ -171,6 +171,40 @@ fn what_is_not_plain_is_held_back() {
     }
 }
 
+/// A phone, a card or an address in groups, whatever is between them.
+#[test]
+fn numbers_in_a_row_are_held_back_over_dashes_and_lines() {
+    for text in [
+        "It called 555 - 123 - 4567 again.",
+        "It showed 4111 - 1111 - 1111 - 1111 there.",
+        "It showed this:\n4111\n1111\n1111\n1111",
+        "It showed this:\n4111 -\n1111",
+        "It showed this:\n\n4111\n\n1111",
+        "It showed this:\n12. 34. 56.",
+        "It called ( 555 ) ... 0134 again.",
+        "It called 555 x 0134 again.",
+    ] {
+        let held = issue(&report(text), &[]);
+        assert!(
+            matches!(held, Err(Held::Doubtful(_) | Held::Private)),
+            "{text}: {held:?}"
+        );
+    }
+    for text in [
+        "Steps:\n1. Wait until 20.\n2. Open it again.\n3. 5 tabs are open.",
+        "It took 20 s - after 3 tries - to end.",
+    ] {
+        let mut report = report("The view jumps.");
+        report.insert("steps".to_owned(), json!(text));
+        let held = issue(&report, &[]).err();
+        // Two numbers beside each other are one too many, also where they mean nothing.
+        let expected = text
+            .contains("3. 5")
+            .then(|| Held::Doubtful(vec!["5".to_owned()]));
+        assert_eq!(held, expected, "{text}");
+    }
+}
+
 /// Any program of the user can write a file into the folder.
 #[test]
 fn a_field_that_is_not_one_of_ours_is_held_back() {

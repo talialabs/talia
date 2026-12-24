@@ -151,6 +151,12 @@ async fn server() -> (tempfile::TempDir, Names) {
                 (id, title, deleted, payload.to_string()),
             )?;
         }
+        tx.execute(
+            "INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, \
+             created_at, updated_at, deleted_at) \
+             VALUES ('gone', 'Nautilus', '/srv/nemo/engine-room', '[]', 'x', 'x', 'x')",
+            (),
+        )?;
         Ok(())
     });
     written.await.unwrap();
@@ -194,6 +200,9 @@ async fn every_name_that_says_whose_it_is_is_listed() {
         // Of a thread that was deleted.
         "Passepartout",
         "/srv/wt/balloon",
+        // A project that was deleted.
+        "Nautilus",
+        "/srv/nemo/engine-room",
         "Phileas Fogg",
         "Phileas",
         "phil@hooli.example",

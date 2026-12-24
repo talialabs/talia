@@ -22,7 +22,7 @@ It is no promise: a name nobody told it of stays (`a_name_nobody_told_it_of_stay
 `issue` makes the exact text of an issue out of a report, or says why not. **Nothing uses it yet; nothing is sent.** It turns the filter round: a text passes only if
 
 - `clean` finds nothing in it, and no known name of six letters or more is in it, also inside another word;
-- every word is on the list of plain words (`data/words.txt`: 6,500 words: those that talia's and upstream's own writing uses and the dictionary has, read one by one, and their other forms; left out are words that announce a secret or are often a name), a tool's name, or a number of four digits at most;
+- every word is on the list of plain words (`data/words.txt`: 6,500 words: those that talia's and upstream's own writing uses and the dictionary has, read one by one, and their other forms; left out are words that announce a secret or are often a name), a tool's name, or a number of four digits at most, and no two numbers in a row, also not with a dash or a new line between them (a phone, a card);
 - a capital in the middle of a sentence belongs to a name that is known to be harmless (`GitHub`, `Settings`), and at its start to no word that is a first name too (`Mark`).
 
 The title is `<place>: <first sentence of what happened>`, whole: a sentence that is longer than 100 characters, has fewer than three words or does not end holds the report back; it is never cut. The reporter hears at once whether the report could be public (`canBePublic`) and, if not, why, so that it can be said anew; a rewording that could be public takes the place of one that could not.

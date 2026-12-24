@@ -128,28 +128,41 @@ pub fn is_subject(subject: &str) -> bool {
 /// The words of `text` that may be private, as it writes them.
 pub(crate) fn doubtful(text: &str) -> Vec<String> {
     let mut found = Vec::new();
+    // Numbers in a row are a phone, a card or an address, also with a dash or
+    // a new line between them.
+    let mut after_number = false;
     for line in text.split('\n') {
-        let (mut starts, mut after_number) = (true, false);
-        for written in line.split(' ').filter(|it| !it.is_empty()) {
+        let mut starts = true;
+        let mut words = line.split(' ').filter(|it| !it.is_empty()).peekable();
+        if words.peek().is_some_and(|it| is_step(it)) {
+            after_number = false;
+        }
+        for written in words {
             let word = written.trim_start_matches('(');
             let word = word.trim_end_matches([')', '.', ',', ':', ';', '!', '?']);
             let number = is_number(word);
-            // Numbers in a row are a phone or an address.
+            let between = word.is_empty() || matches!(word, "-" | "x");
             let fine = match number {
                 true => !after_number,
                 false if after_number && UNITS.contains(&word) => true,
-                false => word.is_empty() || matches!(word, "-") || is_known(word, starts),
+                false => matches!(word, "" | "-") || is_known(word, starts),
             };
             if !fine {
                 found.push(written.to_owned());
             }
-            after_number = number;
+            after_number = number || (after_number && between);
             starts = written
                 .trim_end_matches(')')
                 .ends_with(['.', ':', '!', '?']);
         }
     }
     found
+}
+
+/// `3.` at the beginning of a line, as steps are counted.
+fn is_step(word: &str) -> bool {
+    let number = word.strip_suffix('.').unwrap_or_default();
+    (1..=2).contains(&number.len()) && number.bytes().all(|it| it.is_ascii_digit())
 }
 
 /// `3`, `2.5`, `40%`, `300ms` or a time of day.

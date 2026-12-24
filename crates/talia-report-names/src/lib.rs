@@ -20,6 +20,9 @@ const THREADS: &str = "
   SELECT title, json_extract(payload_json, '$.branch'),
     json_extract(payload_json, '$.worktreePath')
   FROM orchestration_v2_projection_threads";
+/// Projects that were deleted too; what is known of the others' repositories
+/// comes from the list of projects.
+const PROJECTS: &str = "SELECT title, workspace_root FROM projection_projects";
 /// Titles that threads have until somebody names them.
 const UNNAMED: &[&str] = &["new thread", "untitled"];
 
@@ -69,6 +72,7 @@ impl PrivateNames for Names {
                 names.push(name);
             }
         }
+        names.extend(self.all_projects().await.map_err(cause)?);
         let providers = self.providers.get().ok_or_else(|| missing("accounts"))?;
         for provider in providers.current() {
             let provider = serde_json::to_value(provider).map_err(cause)?;
@@ -97,6 +101,20 @@ impl PrivateNames for Names {
 }
 
 impl Names {
+    /// Titles and folders of all projects.
+    async fn all_projects(&self) -> Result<Vec<String>, talia_store::Error> {
+        let read = self.store.get().read(|conn| {
+            let mut statement = conn.prepare_cached(PROJECTS)?;
+            let mut rows = statement.query([])?;
+            let mut found = Vec::new();
+            while let Some(row) = rows.next()? {
+                found.extend([row.get::<_, String>(0)?, row.get(1)?]);
+            }
+            Ok::<_, talia_store::Error>(found)
+        });
+        read.await
+    }
+
     /// Titles, branches and folders of all threads.
     async fn threads(&self) -> Result<Vec<String>, talia_store::Error> {
         let read = self.store.get().read(|conn| {
