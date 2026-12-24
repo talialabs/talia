@@ -875,6 +875,9 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   looked-up repository is not read, the Git URL step does not take a pasted page
   address or `owner/repo`, and after a publish nothing suggests giving the host's
   app access.
+- Once a second machine is known, every step of "Add project" and its two forms say
+  which machine they work on ("On Desk"), and say so when it is not connected
+  (`app/src/app/adding.rs`, `add_project::machine`).
 - A project of several (one with tracked folders): a new worktree is offered even
   where the project folder is no repository, and a control beside "Work in" says
   which repositories it takes (`workspace.listFolders`, read again when the list

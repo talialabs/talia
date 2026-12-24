@@ -4,6 +4,7 @@
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
+use crate::app::adding::Machine;
 use crate::app::places::{Adding, Step};
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -13,8 +14,9 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 const FIELD: &str = "add-input";
 const WIDTH: f32 = 560.0;
 
-pub fn overlay(look: &Look, main: &Main) -> Option<El> {
+pub fn overlay(app: &App, look: &Look, main: &Main) -> Option<El> {
     let adding = main.places.adding.as_ref()?;
+    let machine = app.adding_on(main);
     let panel = col()
         .key("add-dialog")
         .role("dialog")
@@ -32,6 +34,9 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         })
         .on_key(key)
         .child(head(look, adding))
+        .children(
+            machine.map(|machine| row().px(16.0).pt(8.0).child(self::machine(look, &machine))),
+        )
         .child(body(look, main, adding))
         .children(adding.error.as_ref().map(|error| {
             col()
@@ -55,6 +60,32 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
             .hit()
             .child(panel),
     )
+}
+
+/// The machine that a step works on.
+pub(crate) fn machine(look: &Look, machine: &Machine) -> El {
+    let Machine { name, connected } = machine;
+    let (said, ink) = if *connected {
+        (format!("On {name}"), look.text)
+    } else {
+        (format!("{name} is not connected"), look.waiting)
+    };
+    row()
+        .key("add-machine")
+        .role("status")
+        .label(said.clone())
+        .h(20.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center()
+        .child(icon(&icons::SERVER, 14.0).color(look.muted))
+        .child(
+            text(said.clone())
+                .font(SMALL)
+                .color(ink)
+                .truncate()
+                .help_when_truncated(said),
+        )
 }
 
 /// The keys of the dialog, wherever in it they are typed.

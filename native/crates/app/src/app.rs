@@ -7,6 +7,7 @@ pub mod access;
 mod access_extras;
 pub mod acp_registry;
 pub mod activity;
+pub(crate) mod adding;
 pub mod alerts;
 pub mod appearance;
 pub mod archive;
