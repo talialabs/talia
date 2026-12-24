@@ -40,6 +40,9 @@ pub fn list_width(wanted: f32, window: f32) -> f32 {
 
 const FILE: &str = "list.json";
 
+/// What the list's three shelves are kept as: Working, Snoozed, Settled.
+const SHELVES: [&str; 3] = ["workingOpen", "snoozedOpen", "settledOpen"];
+
 impl Store {
     /// The width the user last dragged the list to.
     #[must_use]
@@ -74,6 +77,26 @@ impl Store {
     pub fn keep_hidden_servers(&self, hidden: &[String]) -> io::Result<()> {
         let hidden = (!hidden.is_empty()).then(|| json!(hidden));
         self.keep_in_list("hidden", hidden)
+    }
+
+    /// Whether the shelves Working, Snoozed and Settled were last opened or closed by hand;
+    /// `None` for one that never was (`useLocalStorage` in `Sidebar.tsx`).
+    #[must_use]
+    pub fn shelves_open(&self) -> [Option<bool>; 3] {
+        let kept = self.list_file();
+        SHELVES.map(|shelf| kept[shelf].as_bool())
+    }
+
+    /// The shelf of this number among [`Store::shelves_open`].
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn keep_shelf_open(&self, shelf: usize, open: bool) -> io::Result<()> {
+        match SHELVES.get(shelf) {
+            Some(shelf) => self.keep_in_list(shelf, Some(json!(open))),
+            None => Ok(()),
+        }
     }
 
     /// What is kept of the list; nothing where there is no file or it cannot be read.
