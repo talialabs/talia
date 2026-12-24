@@ -126,8 +126,8 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .pb(8.0)
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
     });
-    let card =
-        keys::hands_on_nothing(col(), format!("question:{}", asked.request)).on_unmount(left);
+    let card = keys::hands_on_nothing(col(), format!("question:{}", asked.request))
+        .on_unmount(|app: &mut App, tx: &mut Tx| left(app, None, tx));
     Some(
         card.key("question")
             .child(seen(None, asked, ask.index, question, &answer))
@@ -178,9 +178,9 @@ pub(crate) fn seen(
 }
 
 /// The field is the message's again.
-pub(crate) fn left(app: &mut App, tx: &mut Tx) {
+pub(crate) fn left(app: &mut App, side: Option<&str>, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
-        main.question_left(tx.clock());
+        main.question_left(side, tx.clock());
     }
 }
 

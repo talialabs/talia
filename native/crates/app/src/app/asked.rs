@@ -135,7 +135,7 @@ impl Main {
         self.compose_after = None;
         // Not into the thread that came in the place of one that went.
         if !self.covered() && !self.meant_for_gone() && tx.focused().is_none() {
-            self.field_back = Some(tx.clock());
+            self.field_is_back(None, tx.clock());
             crate::composer::focus(self, tx);
         }
     }
@@ -199,23 +199,39 @@ impl Main {
     }
 
     /// The question has left the field, which is the message's again.
-    pub(crate) fn question_left(&mut self, clock: f64) {
-        self.field_back = Some(clock);
+    pub(crate) fn question_left(&mut self, side: Option<&str>, clock: f64) {
+        self.field_is_back(side, clock);
         self.picked_by_key = false;
     }
 
+    fn field_is_back(&mut self, side: Option<&str>, clock: f64) {
+        let words = self.words_in_field(side).to_owned();
+        let of = side.map(str::to_owned);
+        self.field_back.insert(of, (clock, words));
+    }
+
+    fn words_in_field(&self, side: Option<&str>) -> &str {
+        match side {
+            Some(thread) => (self.side_chat(thread)).map_or("", |chat| &chat.field.text),
+            None => &self.draft.text,
+        }
+    }
+
     /// Whether Return may send what is in the field, here or in a side chat. The second of two
-    /// presses, which was meant for the question or the approval before, sends no draft; nor does
-    /// it take an answer of before for a question that has just come, unless words are written.
+    /// presses, which was meant for the question or the approval before, sends no draft, but one
+    /// after words were typed since is no second press, and sends them. Nor does Return take an
+    /// answer of before for a question that has just come, unless words are written.
     pub(crate) fn return_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
         let words = match side {
             Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
             None => self.answer().map(|answer| answer.custom),
         };
-        let back = self.field_back;
         let new = words.is_some_and(|words| words.trim().is_empty())
             && !self.question_settled(side, clock, wait);
-        !new && back.is_none_or(|back| crate::keys::settled(back, clock, wait))
+        let back = self.field_back.get(&side.map(str::to_owned));
+        !new && back.is_none_or(|(back, words)| {
+            words != self.words_in_field(side) || crate::keys::settled(*back, clock, wait)
+        })
     }
 
     /// A key picked the choice that was just picked.

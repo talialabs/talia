@@ -272,16 +272,21 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
     let id = question.question.id;
     assert!(question.question.words.contains("SHA256:of-the-test"));
 
-    // Return trusts nothing.
+    // Return trusts nothing: the keyboard is on "Cancel", which it presses.
     runtime.frame(FRAME);
     runtime.key(KeyEvent::from(Key::Enter));
     crate::settle(&mut runtime);
-    let still = runtime
-        .state
-        .ssh
-        .asked()
-        .map(|(asked, _)| asked.question.id);
-    assert_eq!(still, Some(id));
+    assert!(!asked(&runtime) && !runtime.state.ssh.adding());
+    assert!(Saved::read(&store).machines.is_empty());
+
+    runtime.click("ssh-host:devbox");
+    until(&mut runtime, "the question again", asked);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    // After a "yes" the script would have gone on to the password, and signed in.
+    assert!(question.question.words.contains("SHA256:of-the-test"));
+    assert!(!machines.folder.path().join("master").exists());
+    assert_ne!(question.question.id, id);
+    let id = question.question.id;
 
     // A press at once is nobody's who has read it.
     runtime.frame(FRAME);
