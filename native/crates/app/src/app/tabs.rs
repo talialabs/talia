@@ -777,7 +777,10 @@ impl Main {
     fn is_worth_keeping(&self, content: &Content) -> bool {
         match content {
             Content::Chat(target) => self.is_there(target),
-            Content::Surface { thread, .. } => self.is_there(&Target::Thread(thread.clone())),
+            Content::Surface { thread, .. } => {
+                let read = self.tabs.companions.held_in(content).is_some();
+                read && self.is_there(&Target::Thread(thread.clone()))
+            }
             Content::Page { .. } => true,
             Content::Launcher { .. } => false,
         }
@@ -789,7 +792,7 @@ impl Main {
         if self.gives_way(id).is_none() {
             self.give_tab_to(id);
         } else if let Some(side) = beside {
-            self.open_beside(id, side);
+            self.open_at_edge(id, side);
         } else {
             self.open_in_tab(id);
         }
@@ -801,7 +804,12 @@ impl Main {
         let layout = self.tabs.layout();
         let elsewhere = layout.is_some_and(|all| all.find_content(&content).is_some());
         if still && !elsewhere && self.is_worth_keeping(&content) {
-            self.rearrange_behind(|layout, ids| layout.replace(tab, content, false, ids));
+            let page = self.pages.open;
+            // What stood beside it comes back too.
+            self.walk_to(|layout, ids| {
+                layout.replace(tab, content, false, ids);
+            });
+            self.show_page_again(page);
         }
     }
 
@@ -1083,6 +1091,23 @@ impl Main {
             let here = layout.pane().map(|pane| Destination::split(&pane.id, side));
             if let Some(here) = here {
                 layout.place(chat, &here, ids);
+            }
+        });
+    }
+
+    /// Opens the thread in a pane of its own on this side of all that are there.
+    fn open_at_edge(&mut self, thread: &str, side: Direction) {
+        let chat = self.chat(thread);
+        self.rearrange(|layout, ids| {
+            let columns = &layout.workspace().columns;
+            let column = match side {
+                Direction::Left => columns.first(),
+                _ => columns.last(),
+            };
+            let pane = column.and_then(|column| column.panes.first());
+            let there = pane.map(|pane| Destination::split(&pane.id, side));
+            if let Some(there) = there {
+                layout.place(chat, &there, ids);
             }
         });
     }

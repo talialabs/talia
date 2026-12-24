@@ -700,6 +700,8 @@ impl App {
         let Some(carried) = main.lift_draft(id) else {
             return;
         };
+        // Where the tab shows again what it was given instead of, the server keeps its place.
+        let alone = alone && main.on_new_tab();
         self.switch_machine(&target.environment, tx);
         // One layout holds the tabs of all servers in the web app, and the draft's own tab goes on
         // showing it. Here the server that has no other tab gives its place on the window.
