@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use talia_native_page::{Fonts, Input, Look, Page, Painter, Scroller, Size};
+use talia_native_page::{Engine, Fonts, Input, Look, Page, Painter, Scroller, Size};
 
 use super::wire::{Ask, STRIP, Said};
 use crate::pdf::worker::limit_memory;
@@ -83,6 +83,7 @@ pub fn serve(
 ) -> io::Result<()> {
     let mut worker = Worker {
         fonts,
+        engine: Engine::default(),
         painter: Painter::default(),
         pages: BTreeMap::new(),
         to,
@@ -90,11 +91,22 @@ pub fn serve(
         pixels: Vec::new(),
     };
     loop {
+        // The next page's scripts find their engine started.
+        let waiting = if worker.engine.is_ready() {
+            None
+        } else {
+            let waiting = asked.try_recv().ok();
+            if waiting.is_none() {
+                worker.engine.prepare();
+            }
+            waiting
+        };
         // A page nobody sees stands still.
         let pages = worker.pages.values_mut();
         let seen = pages.filter(|shown| !shown.held.is_empty());
         let due = seen.filter_map(|shown| shown.page.wakes_at()).min();
         let first = match due {
+            _ if waiting.is_some() => waiting,
             None => match asked.recv() {
                 Ok(ask) => Some(ask),
                 Err(_) => return Ok(()),
@@ -112,6 +124,10 @@ pub fn serve(
                 worker.answer(ask)?;
             }
             Said::Done.send(worker.to)?;
+            // One page is there before the next is begun.
+            if matches!(ask, Ask::Hold { .. }) && at + 1 < asks.len() {
+                worker.show()?;
+            }
         }
         worker.tick()?;
         worker.show()?;
@@ -138,6 +154,7 @@ fn is_outrun(ask: &Ask, next: Option<&Ask>) -> bool {
 
 struct Worker<'to, W, N> {
     fonts: Fonts,
+    engine: Engine,
     painter: Painter,
     pages: BTreeMap<u64, Shown>,
     to: &'to mut W,
@@ -176,7 +193,7 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
     fn open(&mut self, page: u64, html: &str, look: &Look, size: Size) -> io::Result<()> {
         let now = (self.now)();
         let opened = catch_unwind(AssertUnwindSafe(|| {
-            Page::open(html, look, &self.fonts, size, now)
+            Page::open(html, look, &self.fonts, &mut self.engine, size, now)
         }));
         let why = match opened {
             Ok(Ok(opened)) => {

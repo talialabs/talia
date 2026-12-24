@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use talia_native_page::{Fonts, Held, Input, Look, Mouse, Page, Painter, Size};
+use talia_native_page::{Engine, Fonts, Held, Input, Look, Mouse, Page, Painter, Size};
 
 /// What of a page is in sight, in CSS pixels.
 const IN_SIGHT: f32 = 900.0;
@@ -28,6 +28,7 @@ fn memory() -> u64 {
 struct Tools {
     fonts: Fonts,
     painter: Painter,
+    engine: Engine,
     began: Instant,
 }
 
@@ -50,8 +51,17 @@ impl Tools {
             dark: look == "dark",
             variables: String::new(),
         };
+        self.engine.prepare();
+        let now = self.now();
         let start = Instant::now();
-        let mut page = match Page::open(&html, &look, &self.fonts, size, self.now()) {
+        let mut page = match Page::open(
+            &html,
+            &look,
+            &self.fonts,
+            &mut self.engine,
+            size,
+            now,
+        ) {
             Ok(page) => page,
             Err(why) => return Some(json!({ "file": file, "refused": why.to_string() })),
         };
@@ -199,6 +209,7 @@ fn main() {
             Fonts::only(files)
         },
         painter: Painter::default(),
+        engine: Engine::default(),
         began,
     };
     eprintln!("fonts found in {} ms", since(began));

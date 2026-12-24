@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rune_text_fonts::fonts::default_fonts::native_inter_bytes;
-use talia_native_page::{Fonts, Look, Page, Size, Unsupported};
+use talia_native_page::{Engine, Fonts, Look, Page, Size, Unsupported};
 
 const LAMPS: &str = include_str!("../pages/lamp-hours.html");
 
@@ -26,7 +26,8 @@ fn look() -> Look {
 
 fn open(html: &str, width: f32) -> Result<Page, Unsupported> {
     let size = Size { width, scale: 2.0 };
-    Page::open(html, &look(), &fonts(), size, Duration::ZERO)
+    let mut engine = Engine::default();
+    Page::open(html, &look(), &fonts(), &mut engine, size, Duration::ZERO)
 }
 
 /// A page with this in its body.

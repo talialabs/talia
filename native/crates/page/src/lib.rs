@@ -6,6 +6,7 @@
 //! the server's picture of it. Nothing is ever fetched for a page.
 
 mod damage;
+mod engine;
 mod fonts;
 mod host;
 mod input;
@@ -25,6 +26,7 @@ use blitz_traits::time::Timestamp;
 use blitz_vibey_script::ScriptDocument;
 use serde::{Deserialize, Serialize};
 
+pub use engine::Engine;
 pub use fonts::Fonts;
 pub use host::Told;
 pub use input::{Held, Input, Mouse};
@@ -131,6 +133,7 @@ impl Page {
         html: &str,
         look: &Look,
         fonts: &Fonts,
+        engine: &mut Engine,
         size: Size,
         now: Duration,
     ) -> Result<Self, Unsupported> {
@@ -158,7 +161,8 @@ impl Page {
         DocumentHtmlParser::parse_into_mutator(&mut base.mutate(), &source::fitted(html, look));
         let runs = runs(&base)?;
         let kind = if runs {
-            let mut doc = ScriptDocument::from_base_document(base)
+            let mut doc = engine
+                .take(base)
                 .without_timer_thread()
                 .with_virtual_time()
                 .with_fetcher(Scripts(host.clone()));

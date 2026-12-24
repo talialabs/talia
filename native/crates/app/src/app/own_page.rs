@@ -450,6 +450,8 @@ impl Main {
         };
         let Some(text) = text else {
             self.ask_own_text(key);
+            // It is ready by the time the text is here.
+            self.start_page_worker();
             return;
         };
         let wanted = one.wanted();
