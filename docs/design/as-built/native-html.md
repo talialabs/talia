@@ -35,24 +35,24 @@ cannot show as a browser does.
   times in a row before anything was painted, all pages are.
 - `own_page_view.rs`: strips as `Pixels`, one of theirs to one of the screen's, and the mouse, wheel
   and keys to the page. Keys are the app's, but for a field for text, a focused slider and a page
-  whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the app's look into the page's CSS variables.
-- `native/vendor/{blitz-dom,blitz-paint,blitz-vibey-script,parley_web}`: Blitz with what the pages needed; each
-  `README.md` lists the differences.
+  whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the app's look
+  into the page's CSS variables.
+- `native/vendor/{blitz-dom,blitz-paint,blitz-vibey-script,parley_web}`: Blitz with what the pages
+  needed; each `README.md` lists the differences.
 
 A page may open a link, write to the clipboard or read it only right after a press in it.
 
 ## What was measured
 
-Against Chromium 159, 181 pages of real conversations at 728 pixels, on the devbox: 179 are drawn
-here, 2 are refused (`<canvas>`, a script file that is not there). The places of all elements and the
-pictures were compared for 180 of them.
+Against Chromium 159, 185 pages of real conversations at 728 pixels, on the devbox: all are drawn
+here. Their pictures were compared, and the places of all elements for 180 of them.
 
 `tests/pages` has seven made-up pages with the places Chromium gives their elements at two widths
-(`record.mjs` makes them anew); `tests/it` holds the crate to them. `canvas.html` draws all that can be
-drawn on a canvas and writes down the colours of it, which are held against Chromium's.
+(`record.mjs` makes them anew); `tests/it` holds the crate to them. `canvas.html` draws all that can
+be drawn on a canvas and writes down the colours of it, which are held against Chromium's.
 
-From the page's text to its pixels at two per point: 13 ms in the median of the 179, 90 ms at the 95th
-percentile, 242 ms at most. On 56 of them: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms
+From the page's text to its pixels at two per point: 12 ms in the median of 180, 92 ms at the 95th
+percentile, 229 ms at most. A replay on two canvases takes 10 ms for each picture. On 56 pages: 16 ms here, 219 ms in a Chromium that is kept open, 720 ms
 with a new one for each picture, as the server does it. A mouse move costs 0.01 ms, painting what it
 changed 20 ms at worst on the median page. The process has 30 to 50 MB with a page open. The app's
 program is 32 MB larger for it on Linux (167 instead of 135), 12 MB when compressed.
@@ -79,3 +79,5 @@ engine ready before the next page comes (`engine.rs`), and starts when a page's 
 - `tx.scale()` has the interface zoom in it, so pixels divided by it are points at any zoom.
 - Blitz asks for a redraw after every event of a page with scripts; that is not a change
   (`Page::input`).
+- Blitz tells each `requestAnimationFrame` the time 16. What moves by the difference stood still
+  (`prelude.js`).
