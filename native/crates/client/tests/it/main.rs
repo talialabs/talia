@@ -23,6 +23,7 @@ mod raw_audio;
 mod remote;
 mod returns;
 #[cfg(unix)]
+mod short_drag;
 mod snapshot;
 #[cfg(unix)]
 mod snapshot_linux;

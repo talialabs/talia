@@ -7,6 +7,7 @@ pub mod inbox;
 pub mod order;
 pub mod remote;
 mod returns;
+pub mod short_drag;
 
 pub(crate) use self::asking::is_live;
 pub use self::asking::{Asking, Task};
