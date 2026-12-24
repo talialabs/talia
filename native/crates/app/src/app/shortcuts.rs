@@ -1023,8 +1023,12 @@ impl Main {
                 }
                 open
             }
-            // In the pane of a surface they are for its thread's conversation, but for its own.
-            _ if matches!(reach, Reach::Thread) && !of_surface(name) => {
+            // In the pane of a surface they are for its thread's conversation, but for its own,
+            // and for dictating into the field of the page that has the caret.
+            _ if matches!(reach, Reach::Thread)
+                && !of_surface(name)
+                && !(name == "composer.dictation" && self.speaking_field().is_some()) =>
+            {
                 let pane = self.talk_pane();
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }

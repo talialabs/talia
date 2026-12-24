@@ -31,7 +31,8 @@ const TOKEN: &str = "test-token";
 /// are written at once: two may run at the same time.
 const ORIGIN: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-said=$(printf '%s\n' "$@" ----)
+# In one line: two of these can run at once, and a Mac's sh writes each line by itself.
+said=$(printf '%s\036' "$@")
 printf '%s\n' "$said" >> "$here/ran"
 case "$*" in
   "auth token")
@@ -204,8 +205,8 @@ impl Origin {
         let log = self.home.join("ran");
         let runs = std::fs::read_to_string(&log).unwrap_or_default();
         let _ = std::fs::remove_file(log);
-        let runs = runs.split_terminator("----\n");
-        runs.map(|run| run.lines().map(str::to_owned).collect())
+        let runs = runs.split_terminator("\u{1e}\n");
+        runs.map(|run| run.split(['\u{1e}', '\n']).map(str::to_owned).collect())
             .collect()
     }
 }

@@ -6,13 +6,15 @@
 use std::collections::HashMap;
 
 use rune::{Tx, WakeKey};
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::Upload;
+use talia_native_client::review::Record;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
 use talia_native_client::time::Millis;
+use talia_native_client::wire::ModelSelection;
 
 use super::notices::Notice;
 use super::threads::{Menu, Placed, Stage};
@@ -568,7 +570,7 @@ impl App {
                 changed = true;
             }
             if !target.current {
-                self.move_draft(&id, &target, false, tx);
+                self.move_draft(&id, &target, tx);
                 // What it does next waits for the branches of the other machine.
                 return true;
             }
@@ -658,22 +660,28 @@ impl App {
         };
         main.threads.menu = None;
         composer::focus(main, tx);
+        let Some(id) = main.open_draft_mut().map(|draft| draft.row.id.clone()) else {
+            return;
+        };
+        // Refused before anything says that it was moved.
+        if !target.current && !main.may_lift(&id) {
+            return;
+        }
         let Some(draft) = main.open_draft_mut() else {
             return;
         };
-        let id = draft.row.id.clone();
         draft.route = Route {
             manual: true,
             ..Route::default()
         };
         self.change_balancing(|chosen| chosen.hold(&id));
         if !target.current {
-            self.move_draft(&id, &target, true, tx);
+            self.move_draft(&id, &target, tx);
         }
     }
 
     /// Takes the open new thread to the same project of another machine.
-    fn move_draft(&mut self, id: &str, target: &Choice, by_hand: bool, tx: &mut Tx) {
+    fn move_draft(&mut self, id: &str, target: &Choice, tx: &mut Tx) {
         // Without the project there it stays here, with its words.
         let there = self.machines.parked(&target.environment);
         if there.is_none_or(|there| there.project(&target.project).is_none()) {
@@ -684,7 +692,7 @@ impl App {
             return;
         };
         let alone = main.is_only_tab_of(id);
-        let Some(carried) = main.lift_draft(id, by_hand) else {
+        let Some(carried) = main.lift_draft(id) else {
             return;
         };
         self.switch_machine(&target.environment, tx);
@@ -718,6 +726,7 @@ impl Main {
             || !self.files().is_empty()
             // A move would cut the person off.
             || self.is_dictating_for(id)
+            || self.stays_behind(id).is_some()
             || self.awaits_checkout(id)
             || draft.checkout.is_some()
             || draft.several.is_some()
@@ -793,31 +802,60 @@ pub(super) struct Carried {
     pub(super) id: String,
     pub(super) words: rune::TextEdit,
     pub(super) placed: Placed,
-    pub(super) model: Option<talia_native_client::wire::ModelSelection>,
+    pub(super) model: Option<ModelSelection>,
     pub(super) access: Option<&'static str>,
     pub(super) pictures: Vec<talia_native_client::send::Picture>,
     pub(super) files: Vec<talia_native_client::places::files::File>,
+    /// The terminal lines, threads and other things that the words link to.
+    pub(super) records: Vec<Value>,
+    pub(super) comments: Vec<Record>,
 }
 
 impl Main {
+    /// Why the new thread cannot leave now: something of it would not come along.
+    fn stays_behind(&self, id: &str) -> Option<&'static str> {
+        if self.pictures_coming(id) > 0 {
+            Some("Wait for the picture to be ready.")
+        } else if self.files_coming(id) > 0 {
+            Some("Wait for the dropped thread to be read.")
+        } else if self.awaits_spoken_words(id) {
+            Some("Wait for the words of your recording.")
+        } else if self.writes_line_comment(id) {
+            Some("Finish or cancel your comment first.")
+        } else {
+            None
+        }
+    }
+
+    /// Says why where it cannot.
+    fn may_lift(&mut self, id: &str) -> bool {
+        let why = self.stays_behind(id);
+        if let Some(why) = why {
+            self.notify(Notice::info(why));
+        }
+        why.is_none()
+    }
+
     /// Takes the new thread off this server's screen, with what was written and attached.
-    fn lift_draft(&mut self, id: &str, by_hand: bool) -> Option<Carried> {
+    fn lift_draft(&mut self, id: &str) -> Option<Carried> {
         if self.thread_id() != Some(id) {
             return None;
         }
-        // A picture still being made would stay behind.
-        if self.pictures_coming(id) > 0 {
-            self.notify(Notice::info("Wait for the picture to be ready."));
-            return None;
-        }
-        if self.files_coming(id) > 0 {
-            self.notify(Notice::info("Wait for the dropped thread to be read."));
+        if !self.may_lift(id) {
             return None;
         }
         self.leave_checkout(id);
         self.finish_recording_of(id);
         // First of all that goes: without it nothing is taken from here.
         let placed = self.remove_draft(id)?;
+        // What the words link to goes with them, and is read before anything here is forgotten.
+        let text = self.draft_words();
+        let mut records = self.context_records(&text);
+        // A thread of this server is known by its id here alone: its record names the server.
+        if let Some(threads) = self.with_thread_context(None, &text) {
+            records.extend(threads["records"].as_array().into_iter().flatten().cloned());
+        }
+        let comments = self.take_line_comments(id, &text);
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
@@ -835,11 +873,12 @@ impl Main {
             id: id.to_owned(),
             words,
             placed,
-            // A machine chosen by hand starts from its own default model.
-            model: model.filter(|_| !by_hand),
+            model,
             access,
             pictures,
             files,
+            records,
+            comments,
         })
     }
 
@@ -853,18 +892,23 @@ impl Main {
             access,
             pictures,
             mut files,
+            records,
+            comments,
         } = carried;
         placed.route.carried_base = placed.base.as_ref().map(|base| base.name.clone());
+        let chosen_several = placed.several.take();
         if !self.adopt_draft(project, &id, placed) {
             return;
         }
         self.draft = words;
+        self.keep_records(records);
+        self.restore_line_comments(&id, comments);
         self.field.give_back(&id, pictures);
         for picture in self.field.pictures.get(&id).cloned().unwrap_or_default() {
             self.make_thumbnail(&picture);
         }
-        if model.is_some() || access.is_some() {
-            let model = model.filter(|model| self.catalog().model(model).is_some());
+        if model.is_some() || chosen_several.is_some() || access.is_some() {
+            let model = self.keep_models(&id, model, chosen_several);
             let chosen = crate::field::Chosen { model, access };
             self.field.chosen.insert(id.clone(), chosen);
         }
@@ -876,6 +920,48 @@ impl Main {
         for tag in tags {
             self.upload_file(id.clone(), tag);
         }
+    }
+}
+
+impl Main {
+    /// The chosen model, or the several, of a new thread that came from another machine: those
+    /// this one has. A model it does not have is named, so that the message does not go out with
+    /// another one unseen. Returns the model that is chosen alone.
+    fn keep_models(
+        &mut self,
+        id: &str,
+        model: Option<ModelSelection>,
+        several: Option<Vec<ModelSelection>>,
+    ) -> Option<ModelSelection> {
+        // Nothing is known of the models of a server that has not told them yet.
+        let known = !self.catalog().providers.is_empty();
+        let has = |one: &ModelSelection| !known || self.catalog().model(one).is_some();
+        let gone: Vec<&ModelSelection> = match &several {
+            Some(several) => several.iter().filter(|one| !has(one)).collect(),
+            None => model.iter().filter(|one| !has(one)).collect(),
+        };
+        let gone: Vec<&str> = gone.into_iter().map(|one| self.model_name(one)).collect();
+        let gone = gone.join(", ");
+        let mut model = model.filter(|one| has(one));
+        let several = several.map(|several| {
+            let left = several.into_iter().filter(|one| has(one));
+            left.collect::<Vec<_>>()
+        });
+        let several = match several {
+            Some(mut left) if left.len() < 2 => {
+                model = left.pop().or(model);
+                None
+            }
+            several => several,
+        };
+        if let Some(draft) = self.threads.draft_mut(id) {
+            draft.several = several;
+        }
+        if !gone.is_empty() {
+            let text = format!("This machine does not have {gone}.");
+            self.notify(Notice::warning("Check the model before sending").text(text));
+        }
+        model
     }
 }
 

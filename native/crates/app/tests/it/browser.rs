@@ -218,6 +218,37 @@ fn the_address_row_and_the_pointer_speak_to_the_page() {
     assert_eq!(told(&runtime).last(), Some(&json!({"type": "takeControl"})));
 }
 
+/// The list of a `<select>` takes Escape, on the page and beside it, and the page gets none of it.
+#[test]
+fn escape_closes_the_list_of_the_page_and_is_not_sent_to_it() {
+    let choices = json!({"type": "selectMenu", "id": "s1", "selectedIndex": 0,
+        "x": 10, "y": 10, "width": 80, "height": 20,
+        "options": [{"label": "Oil", "disabled": false}, {"label": "Gas", "disabled": false}]});
+    let open = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| !one.exiting && one.key.as_deref() == Some("browser-options"))
+    };
+    for from in ["browser-page", "message"] {
+        let mut runtime = scene("browser");
+        runtime.click(from);
+        settle(&mut runtime);
+        say(&mut runtime, Seen::Said(choices.clone()));
+        assert!(open(&runtime), "{from}");
+        let before = told(&runtime);
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(!open(&runtime), "{from}");
+        assert_eq!(told(&runtime), before, "{from}");
+    }
+    // With no list open it is the page's.
+    let mut runtime = scene("browser");
+    runtime.click("browser-page");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    let sent = told(&runtime);
+    assert!(sent.iter().any(|one| one["key"] == "Escape"), "{sent:?}");
+}
+
 /// The page says again where it is while somebody writes another address.
 #[test]
 fn what_is_typed_in_the_address_stays_until_the_field_is_left() {

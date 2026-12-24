@@ -38,14 +38,37 @@ fn labelled(runtime: &Runtime<App>, beginning: &str) -> Option<String> {
     found.map(|one| one.path.clone())
 }
 
-/// Presses it. A working subagent's mark turns for ever, so nothing here waits for the window to
-/// come to rest.
+/// Presses it. A conversation follows its end, so what has gone out of sight above is brought in
+/// with the wheel and pressed where it then stands: `click` settles the window first, which puts
+/// the conversation back at its end. A working subagent's mark turns for ever, so nothing here
+/// waits for the window to come to rest.
 fn press(runtime: &mut Runtime<App>, beginning: &str) {
     until(runtime, beginning, |runtime| {
         labelled(runtime, beginning).is_some()
     });
     let path = labelled(runtime, beginning).expect("the element");
-    runtime.click(&path);
+    if runtime.try_click(&path).is_ok() {
+        runtime.frame(FRAME);
+        return;
+    }
+    let rect = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.path == path);
+        found.expect("the element").rect
+    };
+    let [x, y, w, _] = rect(runtime);
+    runtime.wheel(x + w / 2.0, SIZE.1 / 2.0, SIZE.1 / 2.0 - y);
+    runtime.frame(FRAME);
+    let [x, y, w, h] = rect(runtime);
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    // Between the tab strip and the composer.
+    assert!(
+        (44.0..700.0).contains(&y),
+        "{beginning:?} is out of sight, at {y}"
+    );
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
     runtime.frame(FRAME);
 }
 
@@ -138,20 +161,26 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     });
 
     press(&mut runtime, "Back");
+    // The parent answers the stopped task: with that the conversation is longer than its pane,
+    // and what is pressed next stands above the window.
     until(
         &mut runtime,
-        "the parent, with the subagent stopped",
+        "the parent, with the subagent stopped and its answer to that",
         |runtime| {
             let stopped = agent(runtime).is_some_and(|agent| agent.state == State::Stopped);
-            open_thread(runtime) == Some("one") && stopped
+            let done = runtime.state.main().is_some_and(|main| !main.is_running());
+            let answered = runtime.elements().iter().any(|one| {
+                let said = one.text.as_deref();
+                said.is_some_and(|said| said.contains("Child task ended with status"))
+            });
+            open_thread(runtime) == Some("one") && stopped && done && answered
         },
     );
     // What is over goes under the fold of its turn, and is there once that is opened.
     until(&mut runtime, "the row folded away", |runtime| {
         labelled(runtime, &open).is_none()
     });
-    runtime.click("fold");
-    runtime.frame(FRAME);
+    press(&mut runtime, "Worked for");
     until(&mut runtime, "the row under the opened fold", |runtime| {
         labelled(runtime, &open).is_some()
     });

@@ -24,10 +24,19 @@ pub(crate) fn now() -> Millis {
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
 pub(crate) fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    until_within(runtime, PATIENCE, what, done);
+}
+
+pub(crate) fn until_within(
+    runtime: &mut Runtime<App>,
+    patience: Duration,
+    what: &str,
+    done: impl Fn(&Runtime<App>) -> bool,
+) {
     let start = Instant::now();
     while !done(runtime) {
         assert!(
-            start.elapsed() < PATIENCE,
+            start.elapsed() < patience,
             "{what} did not happen. {}",
             state_of(runtime)
         );

@@ -144,6 +144,10 @@ compared too.
 Where upstream writes a ref of the project only if it is quick enough, the
 scenario names how the ref's name ends, with the reason, in `racingRefs`.
 
+Where the server asks Codex two questions by itself at the same moment, the
+scenario names their methods, with the reason, in `racingRequests`. The order of
+such questions that directly follow each other is then not compared.
+
 Where two writers of the server store events at the same time, no wait helps.
 Such a scenario names the event types and the reason in `racing`; their place
 among the other events is then not compared (`lib/run/racing.mjs`), everything

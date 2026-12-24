@@ -13,7 +13,7 @@ use crate::app::{App, Main};
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::opened::opened_in_pane;
+use crate::opened::opened_once_in_pane;
 use crate::pull_comment_view::remark;
 pub(crate) use crate::pull_comment_view::thread;
 use crate::{comment_help_view, icons};
@@ -65,7 +65,7 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
             }
         });
     let input = comment_help_view::field(look, main, Field::Rewrite, REWRITE, input);
-    let input = opened_in_pane(input, REWRITE);
+    let input = opened_once_in_pane(input, Field::Rewrite, REWRITE);
     let words = if busy {
         "Saving..."
     } else if main.pull_rewrite_changed().is_some() {
@@ -375,6 +375,11 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                         Field::Draft,
                         DRAFT,
                     )),
-            ),
+            )
+            // Last: what comes and goes here moves no control.
+            .children(main.pull_comment_doubted().then(|| {
+                let words = "The comment may already be posted: look at the conversations first.";
+                crate::pull_comment_view::unheard(look, "pull-comment-unheard", words)
+            })),
     )
 }

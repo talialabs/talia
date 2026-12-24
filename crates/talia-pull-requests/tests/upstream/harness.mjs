@@ -54,8 +54,9 @@ export const now = 1_700_000_000_000;
 /**
  * `answer(request)` gets `{method, path, body}` and returns `{status?, headers?,
  * body}`. Returns `{run, requests, dispose}`; `run` runs an effect over the
- * API client. `login` names whose token `gh` hands out at each moment; without
- * it, always `octo`'s.
+ * API client. `login(host, repository)` names whose token is handed out at each
+ * moment, for a repository or, without one, for the host; without it, always
+ * `octo`'s.
  */
 export const layers = (answer, { login } = {}) => {
   const requests = [];
@@ -84,16 +85,19 @@ export const layers = (answer, { login } = {}) => {
       }),
     ),
   );
-  const account = () => login?.() ?? "octo";
+  const account = (host, repository) => login?.(host, repository) ?? "octo";
   const credentials = Layer.succeed(Credentials.GitHubCredentials, {
-    get: () =>
-      Effect.sync(() => ({
-        host: "github.com",
-        token: Redacted.make(login === undefined ? "test-token" : `token-${account()}`),
-        source: "gh",
-        account: account(),
-        fingerprint: login === undefined ? "github.com:f" : `github.com:${account()}`,
-      })),
+    get: (host, repository) =>
+      Effect.sync(() => {
+        const name = account(host, repository);
+        return {
+          host: "github.com",
+          token: Redacted.make(login === undefined ? "test-token" : `token-${name}`),
+          source: "gh",
+          account: name,
+          fingerprint: login === undefined ? "github.com:f" : `github.com:${name}`,
+        };
+      }),
     saved: () => Effect.succeed(Option.none()),
     fingerprint: (_host, token) =>
       Effect.succeed(login === undefined ? "github.com:f" : `github.com:${token.replace("token-", "")}`),
