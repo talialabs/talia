@@ -1341,26 +1341,36 @@ pub fn setup(app: &mut App, waker: Waker) {
     app.waker = Some(waker);
 }
 
+impl App {
+    /// "Save again" and "Restart to update" of a message. It may stand on any server, one that
+    /// is out of sight too, and what it asks for is the app's: done at once, and once.
+    fn hear_asked(&mut self) -> bool {
+        let shown = match &mut self.screen {
+            Screen::Main(main) => Some(&mut **main),
+            Screen::Pairing(_) => None,
+        };
+        let (mut save, mut update) = (false, false);
+        for main in shown.into_iter().chain(self.machines.every_parked()) {
+            save |= std::mem::take(&mut main.save_again);
+            update |= std::mem::take(&mut main.update_asked);
+        }
+        if save {
+            self.save_again();
+        }
+        if update {
+            self.press_update();
+        }
+        save | update
+    }
+}
+
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(mode) = app.smoothing.take() {
         tx.set_font_smoothing(mode);
     }
     let mut changed = app.hear_keeper(tx);
-    // The message may stand on a server without the keyboard.
-    changed |= app.each_on_window(|app| {
-        let main = app.main_mut();
-        let asked = main.is_some_and(|main| std::mem::take(&mut main.save_again));
-        if asked {
-            app.save_again();
-        }
-        let main = app.main_mut();
-        let update = main.is_some_and(|main| std::mem::take(&mut main.update_asked));
-        if update {
-            app.press_update();
-        }
-        asked | update
-    });
+    changed |= app.hear_asked();
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
     let (again, told) = app.releases_tick(app.time());
