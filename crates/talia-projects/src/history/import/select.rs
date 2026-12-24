@@ -14,17 +14,36 @@ use talia_contracts::ServerSettingsFullWireProviderInstances;
 use talia_contracts_rpc::AgentSessionSource as Source;
 use talia_prims::js;
 
+use super::Why;
 use super::parse::{self, About, Parsed, Thread};
-use super::read::{self, Identity, Snapshot};
+use super::read::{self, Identity, Most, Snapshot};
 use super::record::Record;
 use crate::history::folders::{self, Excluded};
-use crate::history::{Places, homes, transcripts};
+use crate::history::transcripts::{self, Limits};
+use crate::history::{Places, homes};
 use crate::paths::{expand_home, resolve};
 
 const WINDOW_MILLIS: i64 = 30 * 24 * 60 * 60 * 1000;
 const MAX_TRANSCRIPTS: usize = 100;
 const MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_INDEX_BYTES: u64 = 1024 * 1024;
+
+/// Which of a project's sessions are brought in.
+pub(super) enum Choice {
+    /// Upstream's: the newest of the last thirty days, their latest messages.
+    Recent,
+    /// These files, whatever their age, with all that was said.
+    These(HashSet<String>),
+}
+
+impl Choice {
+    pub(super) fn most(&self) -> Most {
+        match self {
+            Self::Recent => Most::LATEST,
+            Self::These(_) => Most::ALL,
+        }
+    }
+}
 
 /// What is written down of a session that was brought in
 /// (`AgentSessionImportSource`).
@@ -52,7 +71,10 @@ pub(super) enum Outcome {
     Already(Recorded),
     /// Another file of a session that is taken care of.
     Duplicate(Recorded),
-    Skipped,
+    Skipped {
+        path: String,
+        why: Why,
+    },
 }
 
 struct Listed {
@@ -66,7 +88,7 @@ struct Listed {
 
 /// The thread id a Codex rollout's name starts with, and the id its history is
 /// asked for by: the rollout's own when it has one.
-fn rollout_ids(path: &str) -> Option<(&str, &str)> {
+pub(super) fn rollout_ids(path: &str) -> Option<(&str, &str)> {
     let name = path.strip_suffix(".zst").unwrap_or(path);
     let name = name.strip_suffix(".jsonl")?;
     let uuid = |text: &str| {
@@ -96,6 +118,11 @@ pub(super) struct Sessions {
     listed: std::vec::IntoIter<Listed>,
     projects: HashMap<String, Option<String>>,
     completed: Vec<Recorded>,
+    /// The chosen files that were not found, to be told of.
+    missing: Vec<String>,
+    /// Only the files that a person chose are listed.
+    chosen: bool,
+    most: Most,
     seen: HashSet<(String, String)>,
     bytes: u64,
     decompression: u64,
@@ -118,8 +145,14 @@ impl Sessions {
         accounts: &ServerSettingsFullWireProviderInstances,
         workspace_root: &str,
         completed: Vec<Recorded>,
+        choice: Choice,
         now: i64,
     ) -> Self {
+        let all = matches!(choice, Choice::These(_));
+        let most = choice.most();
+        let limits = if all { Limits::ALL } else { Limits::UPSTREAM };
+        // One session may be as large as ever; all of them together were chosen.
+        let bytes = if all { u64::MAX } else { MAX_BYTES };
         let excluded = Excluded::new(places);
         let root = resolve("/", &expand_home(workspace_root, &places.home));
         let real = fs::canonicalize(&root)
@@ -132,21 +165,29 @@ impl Sessions {
             listed: Vec::new().into_iter(),
             projects: HashMap::new(),
             completed,
+            missing: Vec::new(),
+            chosen: all,
+            most,
             seen: HashSet::new(),
-            bytes: MAX_BYTES,
-            decompression: MAX_BYTES,
-            transcripts: MAX_TRANSCRIPTS,
+            bytes,
+            decompression: bytes,
+            transcripts: if all { usize::MAX } else { MAX_TRANSCRIPTS },
             rollouts: HashMap::new(),
             archived: HashMap::new(),
             names: HashMap::new(),
         };
+        let mut chosen = match choice {
+            Choice::Recent => None,
+            Choice::These(files) => Some(files),
+        };
         if outside {
+            this.missing.extend(chosen.into_iter().flatten());
             return this;
         }
         let mut listed = Vec::new();
         for source in [Source::ClaudeAgent, Source::Codex, Source::Pi] {
             let homes = homes::of(places, accounts, source);
-            let found = transcripts::collect(source, &homes, &this.excluded);
+            let found = transcripts::collect(source, &homes, &this.excluded, limits);
             for group in found.groups {
                 if source == Source::Codex {
                     let paths = group.transcripts.iter();
@@ -164,7 +205,11 @@ impl Sessions {
                     let Some(path) = file.path.to_str() else {
                         continue;
                     };
-                    if file.modified < now - WINDOW_MILLIS || file.modified > now {
+                    let wanted = match &mut chosen {
+                        None => file.modified >= now - WINDOW_MILLIS && file.modified <= now,
+                        Some(chosen) => chosen.remove(path),
+                    };
+                    if !wanted {
                         continue;
                     }
                     listed.push(Listed {
@@ -182,6 +227,7 @@ impl Sessions {
         listed
             .sort_by(|left, right| (right.modified, &right.path).cmp(&(left.modified, &left.path)));
         this.listed = listed.into_iter();
+        this.missing.extend(chosen.into_iter().flatten());
         this
     }
 
@@ -190,7 +236,11 @@ impl Sessions {
         let excluded = &self.excluded;
         self.projects
             .entry(folder.to_owned())
-            .or_insert_with(|| folders::project_of(folder, excluded).map(|project| project.key))
+            .or_insert_with(|| {
+                folders::project_of(folder, excluded)
+                    .ok()
+                    .map(|project| project.key)
+            })
             .clone()
     }
 
@@ -296,9 +346,11 @@ impl Sessions {
                 &path,
                 &identity,
                 Source::Codex,
+                self.most,
                 &mut self.decompression,
                 Some((end, history)),
-            )?;
+            )
+            .ok()?;
             history = inherited.history;
             next = base(&inherited.records);
             // The rollout's own line names the thread; an inherited one may
@@ -316,14 +368,16 @@ impl Sessions {
     fn name(&mut self, home: &str, thread: &str) -> Option<String> {
         self.names
             .entry(home.to_owned())
-            .or_insert_with(|| {
-                thread_names(&Path::new(home).join("session_index.jsonl")).unwrap_or_default()
-            })
+            .or_insert_with(|| codex_names(home))
             .get(thread)
             .cloned()
     }
 
     fn take(&mut self, listed: &Listed) -> Option<Outcome> {
+        let skipped = |why| {
+            let path = listed.path.clone();
+            Some(Outcome::Skipped { path, why })
+        };
         // A rewind leaves the older rollouts on disk.
         if listed.source == Source::Codex
             && let Some((thread, _)) = rollout_ids(&listed.path)
@@ -341,13 +395,13 @@ impl Sessions {
             })
             .collect();
         if completed.is_empty() && (self.transcripts == 0 || self.bytes == 0) {
-            return Some(Outcome::Skipped);
+            return skipped(Why::TooMany);
         }
         let Some(metadata) = fs::metadata(&listed.path)
             .ok()
             .filter(fs::Metadata::is_file)
         else {
-            return Some(Outcome::Skipped);
+            return skipped(Why::Gone);
         };
         let identity = Identity::of(&listed.path, &metadata);
         let done = completed
@@ -366,20 +420,21 @@ impl Sessions {
             || identity.size > self.bytes
             || (packed && self.decompression == 0)
         {
-            return Some(Outcome::Skipped);
+            return skipped(Why::TooLarge);
         }
         self.bytes -= identity.size;
         let snapshot = read::read(
             &listed.path,
             &identity,
             listed.source,
+            self.most,
             &mut self.decompression,
             None,
         );
-        let Some(snapshot) = snapshot else {
-            return Some(Outcome::Skipped);
-        };
-        self.parsed(listed, identity, snapshot)
+        match snapshot {
+            Ok(snapshot) => self.parsed(listed, identity, snapshot),
+            Err(why) => skipped(why),
+        }
     }
 
     fn parsed(
@@ -388,8 +443,12 @@ impl Sessions {
         identity: Identity,
         snapshot: Snapshot,
     ) -> Option<Outcome> {
+        let skipped = |why| {
+            let path = listed.path.clone();
+            Some(Outcome::Skipped { path, why })
+        };
         let Some(cwd) = &snapshot.cwd else {
-            return Some(Outcome::Skipped);
+            return skipped(Why::Unreadable);
         };
         let cwd = match &listed.root {
             Some(root) if self.excluded.is_only_scratch(cwd) => root,
@@ -397,11 +456,11 @@ impl Sessions {
         };
         let folder = expand_home(cwd, &self.home);
         if !folder.starts_with('/') {
-            return Some(Outcome::Skipped);
+            return skipped(Why::Unreadable);
         }
         let folder = resolve("/", &folder);
         if !self.belongs(&folder) {
-            return Some(Outcome::Skipped);
+            return skipped(Why::Elsewhere);
         }
         let worktree = self.worktree(&folder);
         let inherited = (listed.source == Source::Codex)
@@ -425,16 +484,19 @@ impl Sessions {
             source: listed.source,
             file_name: name.strip_suffix(ending).unwrap_or(name),
             last_active: listed.modified,
+            most: self.most.messages,
         };
         let mut thread = match parse::records(&about, &records, &snapshot.claude, snapshot.dropped)
         {
             Parsed::Thread(thread) => thread,
             // A history that could not be read may hold the conversation.
             Parsed::Empty if listed.source == Source::Codex && !whole => {
-                return Some(Outcome::Skipped);
+                return skipped(Why::PartMissing);
             }
+            // Only one that was asked for is told of.
+            Parsed::Empty if self.chosen => return skipped(Why::Nothing),
             Parsed::Empty => return None,
-            Parsed::Unusable => return Some(Outcome::Skipped),
+            Parsed::Unusable => return skipped(Why::Nothing),
         };
         // Only a session that is taken uses up a place.
         self.transcripts -= 1;
@@ -461,6 +523,11 @@ impl Sessions {
             worktree,
         })
     }
+}
+
+/// The names Codex has for its threads, in one of its homes.
+pub(in crate::history) fn codex_names(home: &str) -> HashMap<String, String> {
+    thread_names(&Path::new(home).join("session_index.jsonl")).unwrap_or_default()
 }
 
 fn thread_names(path: &Path) -> Option<HashMap<String, String>> {
@@ -490,6 +557,10 @@ impl Iterator for Sessions {
     type Item = Outcome;
 
     fn next(&mut self) -> Option<Outcome> {
+        if let Some(path) = self.missing.pop() {
+            let why = Why::Gone;
+            return Some(Outcome::Skipped { path, why });
+        }
         loop {
             let listed = self.listed.next()?;
             if let Some(outcome) = self.take(&listed) {

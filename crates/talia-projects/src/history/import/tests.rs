@@ -46,6 +46,7 @@ fn session_files_read_as_upstream_reads_them() {
             source,
             file_name: case["fileName"].as_str().unwrap(),
             last_active: case["lastActiveAtMs"].as_i64().unwrap(),
+            most: super::read::Most::LATEST.messages,
         };
         let parsed = parse::contents(&about, case["contents"].as_str().unwrap());
         let got = ours(source, parsed);

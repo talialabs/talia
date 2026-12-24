@@ -39,13 +39,25 @@ pub use strings::{
     TrimmedString,
 };
 
-/// Methods of the redesigned upstream that the pinned one does not have. Their
-/// messages have no types here.
-pub const ADDED_METHODS: &[RpcMethod] = &[RpcMethod {
-    method: "agentSessions.importWithProgress",
-    key: "agentSessionsImportWithProgress",
-    stream: true,
-}];
+/// Methods that the pinned upstream does not have: the first is of its
+/// redesign, the others are talia's own. Their messages have no types here.
+pub const ADDED_METHODS: &[RpcMethod] = &[
+    RpcMethod {
+        method: "agentSessions.importWithProgress",
+        key: "agentSessionsImportWithProgress",
+        stream: true,
+    },
+    RpcMethod {
+        method: "agentSessions.list",
+        key: "agentSessionsList",
+        stream: false,
+    },
+    RpcMethod {
+        method: "agentSessions.importChosen",
+        key: "agentSessionsImportChosen",
+        stream: true,
+    },
+];
 
 #[cfg(test)]
 mod tests {

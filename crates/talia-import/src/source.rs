@@ -102,6 +102,22 @@ impl Source {
         })
     }
 
+    /// The first column of a statement; `first` is the one for a database of
+    /// the first generation, which has other tables.
+    pub fn texts(&self, sql: &str, first: &str) -> Result<Vec<String>> {
+        let sql = if self.first_generation { first } else { sql };
+        let conn = open(&self.database, is_in_use(&self.database))?;
+        let read = || -> Result<Vec<String>, Sqlite> {
+            let mut statement = conn.prepare(sql)?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            rows.collect()
+        };
+        read().map_err(|source| Error::Copy {
+            path: self.database.clone(),
+            source,
+        })
+    }
+
     /// Links resolved.
     pub fn home(&self) -> &Path {
         &self.home

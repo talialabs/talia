@@ -14,8 +14,33 @@ use talia_model::{ThreadId, Timestamp};
 use talia_store::Store;
 
 use crate::error::{Result, file};
+use crate::source::Source;
 
 const FILE: &str = "imported.json";
+
+/// An attempt names the session it ran in, also one the thread has left.
+const NATIVE_SESSIONS: &str = "
+SELECT json_extract(payload_json, '$.nativeThreadRef.nativeId')
+FROM orchestration_v2_projection_provider_threads
+WHERE json_valid(payload_json)
+  AND json_type(payload_json, '$.nativeThreadRef.nativeId') = 'text'
+UNION
+SELECT json_extract(payload_json, '$.nativeThreadId')
+FROM orchestration_v2_projection_run_attempts
+WHERE json_valid(payload_json)
+  AND json_type(payload_json, '$.nativeThreadId') = 'text'";
+
+/// The same of a database of the first generation: what each thread resumes by.
+const FIRST_NATIVE_SESSIONS: &str = "
+SELECT coalesce(json_extract(resume_cursor_json, '$.resume'),
+                json_extract(resume_cursor_json, '$.threadId'))
+FROM provider_session_runtime
+WHERE json_valid(resume_cursor_json)
+  AND typeof(coalesce(json_extract(resume_cursor_json, '$.resume'),
+                      json_extract(resume_cursor_json, '$.threadId'))) = 'text'";
+
+/// Where an installed upstream app keeps its data, below the user's home.
+const OTHER_HOME: &str = ".t3";
 
 /// `imported.json` in the state folder.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -49,18 +74,7 @@ impl Shared {
             "SELECT thread_id FROM orchestration_v2_projection_threads
              UNION SELECT thread_id FROM projection_threads",
         );
-        // An attempt names the session it ran in, also one the thread has left.
-        let native_sessions = texts(
-            "SELECT json_extract(payload_json, '$.nativeThreadRef.nativeId')
-             FROM orchestration_v2_projection_provider_threads
-             WHERE json_valid(payload_json)
-               AND json_type(payload_json, '$.nativeThreadRef.nativeId') = 'text'
-             UNION
-             SELECT json_extract(payload_json, '$.nativeThreadId')
-             FROM orchestration_v2_projection_run_attempts
-             WHERE json_valid(payload_json)
-               AND json_type(payload_json, '$.nativeThreadId') = 'text'",
-        );
+        let native_sessions = texts(NATIVE_SESSIONS);
         let folders = texts(
             "SELECT json_extract(payload_json, '$.worktreePath')
              FROM orchestration_v2_projection_threads
@@ -132,6 +146,8 @@ impl Known {
 
 struct Imported {
     options: Need<ServerOptions>,
+    /// Where an upstream app is installed that nothing was imported from.
+    usual: Option<PathBuf>,
     known: OnceLock<Known>,
 }
 
@@ -181,6 +197,22 @@ impl ImportedWork for Imported {
             Known::Nothing | Known::Everything => None,
         }
     }
+
+    fn sessions_elsewhere(&self) -> HashSet<String> {
+        let Some(home) = self.home().or_else(|| self.usual.clone()) else {
+            return HashSet::new();
+        };
+        match Source::find(&home)
+            .and_then(|source| source.texts(NATIVE_SESSIONS, FIRST_NATIVE_SESSIONS))
+        {
+            Ok(sessions) => sessions.into_iter().collect(),
+            Err(crate::Error::NoSource(_)) => HashSet::new(),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read which sessions the other app has");
+                HashSet::new()
+            }
+        }
+    }
 }
 
 /// Provides [`ImportedWork`].
@@ -195,6 +227,7 @@ impl Feature for ImportFeature {
         let options = app.needs::<ServerOptions>();
         app.provides::<dyn ImportedWork>(Arc::new(Imported {
             options,
+            usual: std::env::var_os("HOME").map(|home| Path::new(&home).join(OTHER_HOME)),
             known: OnceLock::new(),
         }));
         crate::legacy::register(app);

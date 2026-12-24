@@ -20,6 +20,7 @@ mod named_commands;
 mod pairing;
 mod server;
 mod service;
+mod sessions;
 mod sign_in;
 mod slow_list;
 mod start_stop;

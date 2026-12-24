@@ -41,9 +41,9 @@ use talia_app::{
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
-    Cause, DeletedContent, Dispatcher, Env, EventSink, NativeHistory, OrchestrationRegistry,
-    ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders, ServerLaunches,
-    SettingsReader, SignInGate,
+    Cause, DeletedContent, Dispatcher, Env, EventSink, ImportedWork, NativeHistory,
+    OrchestrationRegistry, ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders,
+    ServerLaunches, SettingsReader, SignInGate,
 };
 use talia_model::ProjectId;
 use talia_provider::AdapterCatalog;
@@ -280,6 +280,20 @@ fn register_clones(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Clones> 
     clones
 }
 
+/// [`ImportWithProgress`] for the sessions a person chose.
+struct ImportChosen(history::import::Ports);
+
+#[async_trait]
+impl Streaming for ImportChosen {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let import = history::import::stream_chosen(self.0.clone(), request.payload, sink);
+        tokio::select! {
+            done = import => done,
+            () = request.cancelled.cancelled() => Err(RpcError::Interrupted),
+        }
+    }
+}
+
 /// Closing the stream stops the import.
 struct ImportWithProgress(history::import::Ports);
 
@@ -323,6 +337,7 @@ impl Feature for ProjectsFeature {
         }));
         app.slot::<EnvironmentCapabilities>().announce(&[
             "agentSessionImportProgress",
+            "agentSessionList",
             "projectCloneTracking",
             "projectOrganization",
             "threadProjectFromScratch",
@@ -369,6 +384,15 @@ impl Feature for ProjectsFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
         };
         app.provides::<dyn NativeHistory>(Arc::new(native));
+        let list = history::list::Ports {
+            projects: Arc::clone(&projects),
+            settings: app.wants::<dyn SettingsReader>(),
+            imported: app.wants::<dyn ImportedWork>(),
+        };
+        app.unary("agentSessions.list", move |_| {
+            history::list::answer(list.clone())
+        });
+        app.stream("agentSessions.importChosen", ImportChosen(import.clone()));
         app.stream(
             "agentSessions.importWithProgress",
             ImportWithProgress(import.clone()),

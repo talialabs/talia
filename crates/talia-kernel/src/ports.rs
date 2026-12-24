@@ -283,6 +283,13 @@ pub trait ImportedWork: Send + Sync {
     fn home(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// The sessions of the agents' programs that threads of the installed
+    /// upstream app hold as it is now, whether or not anything was imported:
+    /// they come along with that app's threads. Read from its database, so
+    /// this blocks. Empty where there is none, or none that can be read.
+    fn sessions_elsewhere(&self) -> std::collections::HashSet<String> {
+        std::collections::HashSet::new()
+    }
 }
 
 /// Project folders. `talia-projects`.

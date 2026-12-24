@@ -7,6 +7,7 @@ mod cwd;
 mod folders;
 mod homes;
 pub(crate) mod import;
+pub(crate) mod list;
 mod transcripts;
 
 use std::collections::BTreeMap;
@@ -30,7 +31,8 @@ use talia_prims::{DateTimeUtc, js};
 use crate::paths::{expand_home, resolve};
 use crate::rows;
 use crate::service::Projects;
-use folders::{Excluded, Project};
+use folders::{Excluded, Outside, Project};
+use transcripts::{Limits, Transcript};
 
 /// Where the scan looks.
 pub(crate) struct Places {
@@ -56,12 +58,29 @@ struct Entry {
     threads: usize,
     last_active: i64,
     git: Option<AgentSessionProjectGit>,
+    sessions: Vec<Listed>,
+}
+
+/// One session file, and whose it is.
+struct Listed {
+    source: AgentSessionSource,
+    instance: String,
+    /// The account's sessions folder.
+    home: String,
+    file: Transcript,
 }
 
 impl Merged {
-    fn add(&mut self, project: &Project, group: &transcripts::Group) {
+    fn add(&mut self, project: &Project, group: transcripts::Group) {
+        let sessions = group.transcripts.into_iter().map(|file| Listed {
+            source: group.source,
+            instance: group.instance.clone(),
+            home: group.home.clone(),
+            file,
+        });
         let Some((_, entry)) = self.0.iter_mut().find(|(key, _)| *key == project.key) else {
             let entry = Entry {
+                sessions: sessions.collect(),
                 path: project.path.clone(),
                 sources: vec![group.source],
                 threads: group.threads,
@@ -77,6 +96,7 @@ impl Merged {
         if !entry.sources.contains(&group.source) {
             entry.sources.push(group.source);
         }
+        entry.sessions.extend(sessions);
         entry.threads += group.threads;
         entry.last_active = entry.last_active.max(group.last_active);
     }
@@ -91,7 +111,7 @@ fn title(path: &str) -> &str {
 
 fn candidate(
     key: &str,
-    entry: Entry,
+    entry: &Entry,
     known: &[(String, &Known)],
 ) -> Option<AgentSessionProjectCandidate> {
     // A project's folder is trimmed on the wire: a folder whose name ends in a
@@ -111,12 +131,62 @@ fn candidate(
         title: TrimmedNonEmptyString::new(js::trim(title(path))).ok()?,
         path: TrimmedNonEmptyString::new(path).ok()?,
         project_id: project.map(|project| Some(project.id.clone())),
-        sources: entry.sources,
+        sources: entry.sources.clone(),
         thread_count: entry.threads as u64,
         last_active_at: DateTimeUtc::from_millis(entry.last_active).map(DateTimeUtc::format_iso),
         already_imported: project.is_some(),
-        git: Some(entry.git),
+        git: Some(entry.git.clone()),
     })
+}
+
+/// What the histories on the machine say.
+#[derive(Default)]
+struct Gathered {
+    folders: Merged,
+    /// Session files whose folder is gone.
+    gone: usize,
+    /// Session files of no project: in the home itself, a temporary folder.
+    no_project: usize,
+    truncated: bool,
+}
+
+fn gather(
+    places: &Places,
+    accounts: &ServerSettingsFullWireProviderInstances,
+    limits: Limits,
+) -> Gathered {
+    let excluded = Excluded::new(places);
+    let mut gathered = Gathered::default();
+    let mut groups = Vec::new();
+    for source in [
+        AgentSessionSource::ClaudeAgent,
+        AgentSessionSource::Codex,
+        AgentSessionSource::Pi,
+    ] {
+        let homes = homes::of(places, accounts, source);
+        let found = transcripts::collect(source, &homes, &excluded, limits);
+        gathered.truncated |= found.truncated;
+        groups.extend(found.groups);
+    }
+
+    let mut projects = BTreeMap::new();
+    for group in groups {
+        let path = expand_home(&group.cwd, &places.home);
+        if !path.starts_with('/') {
+            continue;
+        }
+        let path = resolve("/", &path);
+        let project = projects
+            .entry(path)
+            .or_insert_with_key(|path| folders::project_of(path, &excluded));
+        match project {
+            Ok(project) => gathered.folders.add(project, group),
+            Err(Outside::Gone) => gathered.gone += group.threads,
+            Err(Outside::NoProject) => gathered.no_project += group.threads,
+            Err(Outside::OtherServer) => {}
+        }
+    }
+    gathered
 }
 
 /// The projects, the one used last first.
@@ -126,51 +196,10 @@ pub(crate) fn scan(
     known: &[Known],
     now: String,
 ) -> AgentSessionScanResult {
-    let excluded = Excluded::new(places);
-    let mut truncated = false;
-    let mut groups = Vec::new();
-    for source in [
-        AgentSessionSource::ClaudeAgent,
-        AgentSessionSource::Codex,
-        AgentSessionSource::Pi,
-    ] {
-        let homes = homes::of(places, accounts, source);
-        let found = transcripts::collect(source, &homes, &excluded);
-        truncated |= found.truncated;
-        groups.extend(found.groups);
-    }
-
-    let mut projects = BTreeMap::new();
-    let mut merged = Merged::default();
-    for group in &groups {
-        let path = expand_home(&group.cwd, &places.home);
-        if !path.starts_with('/') {
-            continue;
-        }
-        let path = resolve("/", &path);
-        let project = projects
-            .entry(path)
-            .or_insert_with_key(|path| folders::project_of(path, &excluded));
-        if let Some(project) = project {
-            merged.add(project, group);
-        }
-    }
-
-    // A project's folder can be another symlink to the same place.
-    let known: Vec<(String, &Known)> = known
-        .iter()
-        .flat_map(|project| {
-            let root = resolve("/", &expand_home(&project.root, &places.home));
-            [
-                (folders::comparable(&root), project),
-                (folders::identity(&root), project),
-            ]
-        })
-        .collect();
-    let mut candidates: Vec<_> = merged
-        .0
-        .into_iter()
-        .filter_map(|(key, entry)| candidate(&key, entry, &known))
+    let gathered = gather(places, accounts, Limits::UPSTREAM);
+    let known = by_folder(known, places);
+    let mut candidates: Vec<_> = { gathered.folders.0.into_iter() }
+        .filter_map(|(key, entry)| candidate(&key, &entry, &known))
         .collect();
     candidates.sort_by(|left, right| {
         right
@@ -181,15 +210,27 @@ pub(crate) fn scan(
     AgentSessionScanResult {
         candidates,
         scanned_at: now,
-        truncated: truncated.then_some(Some(true)),
+        truncated: gathered.truncated.then_some(Some(true)),
     }
 }
 
-/// `agentSessions.scan`.
-pub(crate) async fn answer(
-    projects: Arc<Projects>,
-    settings: Want<dyn SettingsReader>,
-) -> Result<Value, RpcError> {
+/// The projects by what identifies their folder.
+fn by_folder<'a>(known: &'a [Known], places: &Places) -> Vec<(String, &'a Known)> {
+    // A project's folder can be another symlink to the same place.
+    known
+        .iter()
+        .flat_map(|project| {
+            let root = resolve("/", &expand_home(&project.root, &places.home));
+            [
+                (folders::comparable(&root), project),
+                (folders::identity(&root), project),
+            ]
+        })
+        .collect()
+}
+
+/// The projects the server has.
+async fn known(projects: &Projects) -> Result<Vec<Known>, RpcError> {
     let rows = projects.store().read(rows::active).await.map_err(|error| {
         let failure = AgentSessionScanError {
             tag: lit::AgentSessionScanError,
@@ -198,18 +239,28 @@ pub(crate) async fn answer(
         };
         serde_json::to_value(failure).map_or_else(|error| die(&error), RpcError::Fail)
     })?;
-    let known: Vec<Known> = rows
-        .into_iter()
-        .filter_map(|row| {
-            Some(Known {
-                id: ProjectId::new(row.project_id).ok()?,
-                root: row.workspace_root,
-            })
+    let known = rows.into_iter().filter_map(|row| {
+        Some(Known {
+            id: ProjectId::new(row.project_id).ok()?,
+            root: row.workspace_root,
         })
-        .collect();
-    let accounts = settings.get().map_or_else(Default::default, |settings| {
-        settings.current().provider_instances.clone()
     });
+    Ok(known.collect())
+}
+
+fn accounts(settings: &Want<dyn SettingsReader>) -> ServerSettingsFullWireProviderInstances {
+    settings.get().map_or_else(Default::default, |settings| {
+        settings.current().provider_instances.clone()
+    })
+}
+
+/// `agentSessions.scan`.
+pub(crate) async fn answer(
+    projects: Arc<Projects>,
+    settings: Want<dyn SettingsReader>,
+) -> Result<Value, RpcError> {
+    let known = known(&projects).await?;
+    let accounts = accounts(&settings);
     let (places, now) = projects.places();
     let found = tokio::task::spawn_blocking(move || scan(&places, &accounts, &known, now))
         .await
