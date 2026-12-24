@@ -1644,8 +1644,9 @@ pub trait Sessions: Send + Sync {
     async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
         Box::new(())
     }
-    /// Until the guard drops, no session of these instances opens or is taken
-    /// up again: their program is being replaced. Who asks meanwhile waits.
+    /// Until the guard drops, no session of these instances starts a process:
+    /// their program is being replaced. Who asks meanwhile waits, as does who
+    /// wants a session of Codex that is there, which an update ends.
     fn hold_instances(
         &self,
         _instances: &[ProviderInstanceId],

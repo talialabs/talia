@@ -1,5 +1,5 @@
 //! The one-click update (`providerMaintenanceRunner.ts`): one at a time for an
-//! installation, never while its agents work, and with what it says shown on
+//! installation, never while one of its agents starts or Codex works, and with what it says shown on
 //! the instances that run it.
 
 use std::any::Any;
@@ -487,7 +487,7 @@ impl Runner {
                 its.update().is_some_and(|it| it.lock_key == lock_key)
             })
             .await;
-        // Before the wait, so that no turn starts from here to the end.
+        // Before the wait, so that no agent starts from here to the end.
         let _held = self.instances.hold(&users);
         let mut waited = Duration::ZERO;
         while self.instances.working(&users).await {

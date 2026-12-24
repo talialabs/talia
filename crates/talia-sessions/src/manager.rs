@@ -494,6 +494,13 @@ impl Inner {
     ) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         let id = input.provider_session_id.clone();
         let fail = |why: String| failed("open", &id, cause(why));
+        // Before the hold: who waits for another's opening is no start itself.
+        let _opening = tokio::select! {
+            biased;
+            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
+            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
+            opening = self.open_locks.lock(id.clone()) => opening,
+        };
         // Not while the instance's program is replaced. A process that is there
         // is used meanwhile, unless the update is about to end it.
         let enter = async || {
@@ -510,12 +517,6 @@ impl Inner {
             entry.is_some_and(|entry| !reads_its_program(entry.live.runtime.driver()))
         };
         let entered = if stays { None } else { Some(enter().await?) };
-        let _opening = tokio::select! {
-            biased;
-            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
-            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
-            opening = self.open_locks.lock(id.clone()) => opening,
-        };
         if let Some(cwd) = &input.runtime_policy.cwd
             && !is_folder(cwd).await
         {
