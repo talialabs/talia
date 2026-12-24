@@ -383,6 +383,8 @@ fn footer(
             .build(&look.kit)
             .key("previous")
             .press_on_return()
+            // The answer goes on being typed (`preventPointerFocus` of the web app's button).
+            .preserve_focus_on_press(true)
     });
     // A pasted key that waits in the field holds the answer, and the button says why.
     let blocked = main.keys_block();
@@ -397,7 +399,9 @@ fn footer(
         }))
         .build(&look.kit)
         .key("answer")
-        .press_on_return();
+        .press_on_return()
+        // To the next question the caret comes along; after the last one there is no answer.
+        .preserve_focus_on_press(!last);
     let send = keys::comes(send, format!("{name}:answer"));
     let send = match blocked {
         Some(why) => send.help(why),

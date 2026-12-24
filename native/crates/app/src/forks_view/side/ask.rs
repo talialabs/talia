@@ -72,7 +72,11 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
             }))
             .build(&look.kit)
             .key(key)
-            .press_on_return();
+            .press_on_return()
+            // As in the thread: the caret stays in the field while there is an answer to type.
+            .preserve_focus_on_press(
+                key == "side-previous" || key == "side-answer" && ask.index + 1 < total,
+            );
         keys::comes(button, format!("{name}:{key}"))
     };
     let dismissible = asked.message || asked.waiting.reply == Reply::Message;

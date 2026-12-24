@@ -179,23 +179,31 @@ impl Main {
     /// The question that is asked now, here or in a side chat, has come on the screen. True when
     /// a key picked the answer before it, so that the keyboard goes along.
     pub(crate) fn question_seen(&mut self, side: Option<&str>, clock: f64) -> bool {
-        let shown = match side {
-            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
-            None => self.ask_mut().map(|ask| &mut ask.shown),
-        };
-        if let Some(shown) = shown {
+        if let Some(shown) = self.question_since(side) {
             *shown = Some(clock);
         }
         std::mem::take(&mut self.picked_by_key)
     }
 
-    /// Whether a key may answer the question that is asked now: it was there before the press.
-    pub(crate) fn question_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
-        let shown = match side {
-            Some(thread) => self.side_asked(thread).and_then(|(_, ask, ..)| ask.shown),
-            None => self.ask().and_then(|ask| ask.shown),
+    fn question_since(&mut self, side: Option<&str>) -> Option<&mut Option<f64>> {
+        match side {
+            Some(thread) => self.side_ask_mut(thread).map(|ask| &mut ask.shown),
+            None => self.ask_mut().map(|ask| &mut ask.shown),
+        }
+    }
+
+    /// Whether a key may answer the question that is asked now: it was there before the press. One
+    /// that came too early starts the time anew, so that who presses the same key again and again
+    /// answers the first question alone.
+    pub(crate) fn question_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+        let Some(Some(shown)) = self.question_since(side) else {
+            return false;
         };
-        shown.is_some_and(|shown| crate::keys::settled(shown, clock, wait))
+        let settled = crate::keys::settled(*shown, clock, wait);
+        if !settled {
+            *shown = clock;
+        }
+        settled
     }
 
     /// The question has left the field, which is the message's again.
@@ -221,7 +229,7 @@ impl Main {
     /// presses, which was meant for the question or the approval before, sends no draft, but one
     /// after words were typed since is no second press, and sends them. Nor does Return take an
     /// answer of before for a question that has just come, unless words are written.
-    pub(crate) fn return_settled(&self, side: Option<&str>, clock: f64, wait: f64) -> bool {
+    pub(crate) fn return_settled(&mut self, side: Option<&str>, clock: f64, wait: f64) -> bool {
         let words = match side {
             Some(thread) => self.side_asked(thread).map(|(.., answer)| answer.custom),
             None => self.answer().map(|answer| answer.custom),

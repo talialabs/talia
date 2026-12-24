@@ -99,10 +99,11 @@ What `native/` does with a thread. The layout of the workspace is in
 - A second press answers nothing that was not there before the first. A key answers an approval or
   a question only once its card has stood for half a second (the double-click time, at most a
   second); a question counts again from each of its parts, and one out of sight takes no key
-  (`Main::approval_settled`, `question_settled`). When a question or approval goes, Return in the
-  message field sends nothing for as long (`return_settled`), unless words were typed since: that
-  is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return there gives
-  up, and nothing is trusted. The keyboard does not go from a
+  (`Main::approval_settled`, `question_settled`). A key that comes too early for a question starts
+  its time anew: the same digit again and again answers one part. When a question or approval goes,
+  Return in the message field sends nothing for as long (`return_settled`), unless words were typed
+  since: that is no second press. In "Trust this SSH host?" the keyboard is on "Cancel", so Return
+  there gives up, and nothing is trusted. The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
   the buttons below a question are others for each part. After a choice made by key the keyboard
   is on the next part's choice, as in the web app.
@@ -116,6 +117,15 @@ What `native/` does with a thread. The layout of the workspace is in
   so is one that was on the button before. The press is not given to what was there before.
   `keys::comes` marks each such button; one that answers and is not marked is not guarded.
   `tests/it/double_press.rs`, `tests/it/moved_button.rs`.
+- Escape never takes the keyboard from a message field, the thread's or a side chat's
+  (`composer::escape`). It stops the turn from the thread's field alone, and only while that is
+  empty (`Main::is_message_empty`, the web app's `composerShortcutEmpty`: no words but spaces, no
+  file, no question, no queued message being edited, nothing being dictated). The edit of a queued
+  message ends with "Cancel", not with Escape. `tests/it/escape_words.rs`.
+- A press on "Next" or "Previous" between the parts of a question leaves the caret in the answer,
+  in the thread and in a side chat (on a wide screen the web app's buttons take it, and the next
+  letter typed brings it back). Left and Right go round the buttons of an approval, but "Review
+  diff" is none of them. `tests/it/card_keys.rs`.
 - As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
   menu; the file tree and the Changes tab's file list take arrows (Right and Left fold, and go
   into a folder or to the one above);
