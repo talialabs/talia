@@ -3,6 +3,7 @@
 //! paragraph into a block of its own, and draws every other one as its alternative words. Those
 //! words are marked here, so that the picture can be drawn in their place.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
@@ -161,6 +162,16 @@ pub fn marked(text: &str, these: &[Held]) -> String {
     out
 }
 
+/// Selected words without the marks in them, also without a part of one.
+#[must_use]
+pub fn unmarked(words: &str) -> Cow<'_, str> {
+    if !words.contains(EDGE) {
+        return words.into();
+    }
+    let mark = |one: char| one == EDGE || DIGITS.contains(&one);
+    words.replace(mark, "").into()
+}
+
 /// A mark that was found in drawn words.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Mark {
@@ -241,7 +252,8 @@ mod tests {
 
     #[test]
     fn a_table_and_a_link_are_told() {
-        let all = held("| a | b | c |\n|---|---|---|\n| [![A](a.png)](https://x.invalid) | b | c |");
+        let all =
+            held("| a | b | c |\n|---|---|---|\n| [![A](a.png)](https://x.invalid) | b | c |");
         assert_eq!(all[0].columns, Some(3));
         assert_eq!(all[0].link.as_deref(), Some("https://x.invalid"));
         assert_eq!(all[0].alt, "A");
@@ -255,6 +267,7 @@ mod tests {
         let out = marked(text, &all);
         let seen = |one: &char| ![EDGE, DIGITS[0], DIGITS[1]].contains(one);
         assert_eq!(out.chars().filter(seen).collect::<String>(), text);
+        assert_eq!(unmarked(&out), text);
         let again = held(&out);
         let sources = |all: &[Held]| all.iter().map(|one| one.source.clone()).collect::<Vec<_>>();
         assert_eq!(sources(&again), sources(&all));
