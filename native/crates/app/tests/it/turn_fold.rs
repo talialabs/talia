@@ -268,6 +268,16 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
         tx.scroll_key_to("working", 40.0);
     });
     settle(&mut runtime);
+    // The heights of rows that were never drawn are a guess: the wheel brings the line into sight.
+    for _ in 0..5 {
+        let (path, _) = chip(&runtime);
+        let y = runtime.find(&path).expect("the chip").1;
+        if (y - 100.0).abs() < 40.0 {
+            break;
+        }
+        runtime.wheel(600.0, 180.0, 100.0 - y);
+        settle(&mut runtime);
+    }
     let at = rows(&runtime).iter().position(|row| row == "publish");
     let at = at.expect("the card's row");
     let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
