@@ -22,7 +22,8 @@ const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_ORDER: [usize; 7] = [1, 2, 3, 4, 5, 6, 0];
 
 /// The dialog, while it is open, with the lists that lie over it.
-pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<El> {
+pub fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let now = app.now;
     let Some(editor) = main.task_editor() else {
         return Vec::new();
     };
@@ -56,7 +57,11 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
             "Project",
             project(look, main, editor, &mut layer),
         ))
-        .child(labelled(look, "Runs on", runs_on(look, main)))
+        .child(labelled(
+            look,
+            "Runs on",
+            runs_on(look, app, main, editor, &mut layer),
+        ))
         .child(workspace(look, editor))
         .child(labelled(
             look,
@@ -253,16 +258,39 @@ pub(crate) fn select(
         })
 }
 
-/// The machine the task is made on and then runs on, unattended.
-fn runs_on(look: &Look, main: &Main) -> El {
+/// The machine the task is made on and then runs on, unattended. A new task can be given to any
+/// machine that is connected.
+fn runs_on(look: &Look, app: &App, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {
     let name = main.environment.clone();
-    row()
-        .key("task-form-machine")
-        .label(format!("Runs on: {name}"))
-        .gap(8.0)
-        .items_center()
-        .child(glance_view::machine(look, main.server_config().machine()))
-        .child(text(name).font(SMALL).color(look.text).truncate())
+    let sign = glance_view::machine(look, main.server_config().machine());
+    let machines = app.task_machines(main);
+    if editor.form.editing().is_some() || editor.saving() || machines.len() < 2 {
+        return row()
+            .key("task-form-machine")
+            .label(format!("Runs on: {name}"))
+            .gap(8.0)
+            .items_center()
+            .child(sign)
+            .child(text(name).font(SMALL).color(look.text).truncate());
+    }
+    let options = (machines.into_iter())
+        .map(|one| SelectOption::new(one.environment, one.label))
+        .collect();
+    let picker = select(
+        editor,
+        (List::Machine, "task-form-machine", "Runs on"),
+        options,
+        Some(app.fronted().to_owned()),
+        |_, _| (),
+    )
+    .leading(sign)
+    .on_choose(|app: &mut App, id, tx| {
+        if let Some(main) = app.main_mut() {
+            main.close_task_list();
+        }
+        app.move_new_task(id, tx);
+    });
+    row().child(picker.build(&look.kit, layer))
 }
 
 fn project(look: &Look, main: &Main, editor: &Editor, layer: &mut Vec<El>) -> El {

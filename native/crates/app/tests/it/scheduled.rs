@@ -177,6 +177,71 @@ fn the_dialog_says_which_machine_the_task_runs_on() {
     assert_eq!(named(&runtime).as_deref(), Some("Runs on: Tower"));
 }
 
+/// The page on "Desk" with "Tower" beside it, and nothing sent to either yet.
+fn two_machines() -> Runtime<App> {
+    let mut runtime = settings();
+    talia_native::scheduled_scenes::two_machines(&mut runtime.state, false);
+    let quiet = || talia_native::app::Server::Scripted(Vec::new());
+    runtime.state.main_mut().expect("Desk").server = quiet();
+    let tower = runtime.state.scripted_aside("env-tower");
+    tower.expect("Tower").server = quiet();
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn a_new_task_is_made_on_the_chosen_machine_and_the_one_shown_before_hears_nothing() {
+    let mut runtime = two_machines();
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Nightly");
+    write(&mut runtime, "task-form-prompt", "Run the tests.");
+    click(&mut runtime, "task-form-machine-trigger");
+    click(&mut runtime, "task-form-machine-option-env-tower");
+    assert_eq!(main_of(&runtime).environment, "Tower");
+    // What was typed stays; the project is the chosen machine's.
+    click(&mut runtime, "task-form-checkout");
+    click(&mut runtime, "task-form-save");
+    let [(_, method, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(*method, "scheduledTasks.upsert");
+    assert_eq!(
+        (&payload["title"], &payload["prompt"], &payload["projectId"]),
+        (
+            &json!("Nightly"),
+            &json!("Run the tests."),
+            &json!("far-p1")
+        )
+    );
+    let desk = runtime.state.scripted_aside("env-desk").expect("Desk");
+    let talia_native::app::Server::Scripted(heard) = &desk.server else {
+        panic!("a scene has no server");
+    };
+    let changed = heard.iter().any(|action| {
+        matches!(action, Action::Call { call, .. } if call.method.starts_with("scheduledTasks."))
+    });
+    assert!(!changed, "{heard:?}");
+}
+
+#[test]
+fn only_a_new_task_can_be_given_to_another_machine_and_only_to_a_connected_one() {
+    let mut runtime = two_machines();
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-edit");
+    assert!(runtime.find("task-form-machine").is_some());
+    assert!(runtime.find("task-form-machine-trigger").is_none());
+    click(&mut runtime, "task-form-cancel");
+
+    let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
+    tower.view.connection = talia_native_client::connection::State::Waiting {
+        failures: 2,
+        reason: "Connection refused".to_owned(),
+    };
+    click(&mut runtime, "new-task");
+    assert!(runtime.find("task-form-machine").is_some());
+    assert!(runtime.find("task-form-machine-trigger").is_none());
+}
+
 #[test]
 fn a_switch_sends_once_and_says_a_refusal() {
     let mut runtime = shown();
