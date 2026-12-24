@@ -1038,6 +1038,8 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
         // A press on a row leaves the caret in the search field.
         .preserve_focus_on_press(true)
+        // It reaches over the thread beside the tab: a press between its rows ends here.
+        .on_press(|_: &mut App| {})
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,

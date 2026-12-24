@@ -13,8 +13,12 @@ use crate::pulls::press;
 use crate::window::main_of;
 use crate::{scene_timed, settle};
 
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
 fn scene(name: &str) -> Runtime<App> {
-    scene_timed(name, || NOW)
+    scene_timed(name, || NOW + LATER.get())
 }
 
 fn reach(runtime: &mut Runtime<App>, key: &str) {
@@ -73,6 +77,10 @@ fn a_question_and_an_explanation_go_into_the_thread_beside() {
     );
     // What it says of that lies over the menu's button.
     press(&mut runtime, "notice-1/close");
+    // Its place takes the second press of a double one.
+    LATER.set(LATER.get() + 250);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
     pick(&mut runtime, "pull-explain");
     assert!(words(&runtime).contains("Explain this pull request."));
     assert_eq!(main_of(&runtime).thread_id().map(str::to_owned), thread);

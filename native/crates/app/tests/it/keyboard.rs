@@ -16,7 +16,7 @@ use crate::gone::{without, writing};
 use crate::held_keys::{stroke, tab_to};
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, scene_in, settle};
 
 /// ⌘ on macOS, Control elsewhere, as the window system reports it.
 pub(crate) fn primary() -> Mods {
@@ -571,6 +571,27 @@ fn return_and_escape_answer_no_approval_under_a_menu() {
         shown.any(|one| !one.exiting && matches!(one.role, "menu" | "listbox" | "dialog"))
     };
     assert!(open(&runtime), "the menu is open");
+    press(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(answers(&runtime), []);
+    press(&mut runtime, Key::Escape, Mods::default());
+    assert_eq!(answers(&runtime), []);
+}
+
+#[test]
+fn return_and_escape_answer_no_approval_behind_the_details_card() {
+    let narrow = (900.0, SIZE.1);
+    let mut runtime = scene_in("approval", narrow, || talia_native::scenes::NOW);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").toggle_card();
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    assert!(
+        main_of(&runtime).card_floats(),
+        "the card is over the window"
+    );
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(answers(&runtime), []);
     press(&mut runtime, Key::Escape, Mods::default());

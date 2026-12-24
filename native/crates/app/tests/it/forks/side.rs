@@ -312,6 +312,40 @@ fn says(runtime: &mut Runtime<App>, field: &str, words: &str) {
 }
 
 #[test]
+fn half_an_answer_in_a_side_chat_comes_back_after_a_choice_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server) = set_up(&tokio, &home);
+    let made = make(&mut runtime);
+    let field = format!("side-field-{made}");
+    says(&mut runtime, &field, "wonder Which colour?");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("side-choice:1").is_some()
+    });
+    settle(&mut runtime);
+    runtime.click(&field);
+    for letter in "Green".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    let written = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(&made);
+        chat.map(|chat| chat.field.text.to_string())
+    };
+    assert_eq!(written(&runtime).as_deref(), Some("Green"));
+    runtime.click("side-choice:1");
+    settle(&mut runtime);
+    let said = main_of(&runtime).notices_said();
+    let aside = "Your typed text was set aside";
+    assert!(said.iter().any(|(_, title, _)| title == aside), "{said:?}");
+    until(&mut runtime, "the end of the question", |runtime| {
+        runtime.find("side-question").is_none() && !main_of(runtime).side_running(&made)
+    });
+    assert_eq!(written(&runtime).as_deref(), Some("Green"));
+    drop(server);
+}
+
+#[test]
 fn a_side_chat_asks_shows_its_steps_and_is_deleted_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();

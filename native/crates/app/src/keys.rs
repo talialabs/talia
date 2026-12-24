@@ -1,11 +1,13 @@
 //! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape
 //! for an approval that waits.
 
+use std::rc::Rc;
+
 use rune::{ElementInfo, Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
 use crate::{
-    ask, composer, dictation_view, git_actions, pull_guide_view, surfaces, tabs_view,
+    ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
     workflows_view,
 };
 
@@ -64,6 +66,26 @@ fn is_covered(shown: &[ElementInfo], pane: &str) -> bool {
     field || floats || elsewhere
 }
 
+/// A press that answers. From the keyboard it does nothing while a menu, a list, a dialog or the
+/// details card lies over the window: Tab leaves those open, and what it reaches is not seen.
+pub(crate) fn answers(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let act = Rc::new(act);
+    move |app, tx| {
+        let Some(pane) = app.main().map(Main::pane).filter(|_| tx.by_keys()) else {
+            return act(app);
+        };
+        let act = Rc::clone(&act);
+        tx.read_elements(move |app: &mut App, shown, _| {
+            let over = |one: &ElementInfo| {
+                LAYERS.contains(&one.role) || one.key.as_deref() == Some("details-behind")
+            };
+            if !shown.iter().any(|one| !one.exiting && over(one)) {
+                pane_view::act_in(app, pane, |app| act(app));
+            }
+        });
+    }
+}
+
 /// `chat.new`: a thread is begun and its message field has the keyboard.
 pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
@@ -87,6 +109,8 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     });
     let answers = |main: &Main| {
         main.takes_thread_keys()
+            // The details card over a narrow window hides what a key would answer.
+            && !main.card_floats()
             && !main.meant_for_gone()
             && main.approval_for_key(approve).is_some()
     };

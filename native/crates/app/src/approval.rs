@@ -12,9 +12,9 @@ use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 
 use crate::app::App;
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
+use crate::{icons, keys};
 
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
 const LOST_CHILD: &str =
@@ -501,7 +501,14 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .variant(variant)
             .control_size(ControlSize::Large)
             .disabled(off)
-            .on_press(move |app: &mut App, tx: &mut Tx| decide(app, &request, decision, tx));
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                // Asked now: what answers may run after this press is over.
+                let by_key = tx
+                    .by_keys()
+                    .then(|| (tx.clock(), tx.double_click_interval()));
+                let request = request.clone();
+                keys::answers(move |app| decide(app, &request, decision, by_key))(app, tx);
+            });
         match &one.warning {
             Some(warning) => {
                 let warning = approval_text::named(warning);
@@ -567,7 +574,9 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .pressed(card.always)
             .disabled(off)
             .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
-            .on_press(changes(request, |card| card.always = !card.always));
+            .on_press(keys::answers(changes(request, |card| {
+                card.always = !card.always;
+            })));
         let button = match long(&label) {
             true => button.help(label.clone()),
             false => button,
@@ -630,12 +639,10 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     )
 }
 
-fn decide(app: &mut App, request: &str, decision: Decision, tx: &mut Tx) {
-    let key = tx
-        .by_keys()
-        .then(|| (tx.clock(), tx.double_click_interval()));
+/// `by_key` is when a key pressed the button and how far apart the presses of a double click are.
+fn decide(app: &mut App, request: &str, decision: Decision, by_key: Option<(f64, f64)>) {
     if let Some(main) = app.main_mut() {
-        main.answer_from_card(request, decision, key);
+        main.answer_from_card(request, decision, by_key);
     }
 }
 
