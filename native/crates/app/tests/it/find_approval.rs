@@ -4,7 +4,6 @@
 use rune::{ElementInfo, Key, Runtime};
 use talia_native::app::{App, Screen, Server};
 use talia_native::scenes;
-use talia_native_client::Action;
 
 use crate::{FRAME, scene_in, settle};
 
@@ -101,8 +100,7 @@ pub(crate) fn presses() -> (String, bool, usize) {
         // What would be seen: an "Allow" in the open sends its answer.
         let mut runtime = at_the_end(size);
         let [x, y, w, h] = (runtime.elements().into_iter())
-            .filter(|one| one.key.as_deref() == Some("approve"))
-            .last()
+            .rfind(|one| one.key.as_deref() == Some("approve"))
             .expect("an Allow at the end")
             .rect;
         let control = press(&mut runtime, x + w / 2.0, y + h / 2.0).join("; ");
