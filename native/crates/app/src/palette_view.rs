@@ -7,6 +7,7 @@ use rune::{
     text,
 };
 use rune_kit::TextInput;
+use talia_native_client::glance::Mark;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread_menu::Item;
@@ -14,7 +15,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
-use crate::app::palette::{Command, Entry, GroupWay, Page, Shape};
+use crate::app::palette::{self, Command, Entry, GroupWay, Page, Shape};
 use crate::app::right::Surface;
 use crate::app::settings::Page as Settings;
 use crate::app::thread_groups::Asks;
@@ -24,7 +25,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
 use crate::theme_previews;
 use crate::{
-    agent_sign, browse_view, choose, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+    agent_sign, browse_view, choose, composer, find_view, glance_view, icons, navigate_view,
+    surfaces, tabs_view,
 };
 
 pub(crate) const FIELD: &str = "palette-input";
@@ -73,6 +75,32 @@ fn changed(app: &mut App, tx: &mut Tx) {
         main.palette_hold(first);
         tx.scroll_into_view(row_key(0, first));
     }
+}
+
+/// Back to the list above, with what was typed there; false on the first page.
+fn back(app: &mut App, tx: &mut Tx) -> bool {
+    let went = app.main_mut().is_some_and(Main::palette_back);
+    if went {
+        changed(app, tx);
+    }
+    went
+}
+
+/// The button that stands where the sign of searching does, in a list inside another.
+fn back_button(look: &Look) -> El {
+    el().key("palette-back")
+        .size(22.0, 22.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .label("Back")
+        .child(icon(&icons::ARROW_LEFT, 16.0).color(look.muted))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if back(app, tx) {
+                // The press took the keyboard from the field.
+                tx.focus_when_shown(FIELD, false);
+            }
+        })
 }
 
 /// The rows' commands, in the order shown.
@@ -339,8 +367,8 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Key::Escape => {
-            if let Some(main) = app.main_mut()
-                && !main.palette_back()
+            if !back(app, tx)
+                && let Some(main) = app.main_mut()
             {
                 close(main, tx);
             }
@@ -348,10 +376,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Backspace if !tx.key_repeat() => {
             let main = app.main_mut();
-            main.is_some_and(|main| {
-                let empty = main.palette().is_some_and(|one| one.input.text.is_empty());
-                empty && main.palette_back()
-            })
+            let empty = main
+                .and_then(|main| main.palette())
+                .is_some_and(|one| one.input.text.is_empty());
+            empty && back(app, tx)
         }
         _ => false,
     }
@@ -500,14 +528,44 @@ pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     ))
 }
 
+/// What stands under or beside a thread's title, of the parts it has.
+fn beside(first: Option<&str>, second: Option<&str>) -> Option<String> {
+    let parts = [first, second].into_iter().flatten();
+    let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();
+    (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+}
+
+/// The cloud of a thread of another server than the shown one.
+fn elsewhere(look: &Look, entry: &Entry) -> Option<El> {
+    let there = matches!(entry.command, Command::There(..));
+    there.then(|| icon(&icons::CLOUD, 12.0).color(look.faint))
+}
+
+/// The dot and the word of a thread's status, before its title.
+fn pill(look: &Look, mark: Mark) -> Option<El> {
+    let words = palette::pill(mark)?;
+    let ink = glance_view::ink_of(look, mark);
+    let pill = row()
+        .gap(4.0)
+        .mr(6.0)
+        .items_center()
+        .child(el().size(6.0, 6.0).radius(3.0).fill(ink))
+        .child(text(words).font(TINY).color(ink));
+    Some(pill)
+}
+
 fn title(look: &Look, entry: &Entry) -> El {
-    let words = row().items_center().min_w(0.0).child(
-        text(entry.title.clone())
-            .font(SMALL)
-            .color(look.text)
-            .min_w(0.0)
-            .truncate(),
-    );
+    let words = row()
+        .items_center()
+        .min_w(0.0)
+        .children(entry.status.and_then(|mark| pill(look, mark)))
+        .child(
+            text(entry.title.clone())
+                .font(SMALL)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        );
     if entry.strong.is_empty() {
         words
     } else {
@@ -611,14 +669,17 @@ fn line(
             provider,
             branch,
             time: when,
-        } => line
-            .child(mark(look, main, provider))
-            .child(
-                grow()
-                    .child(title(look, entry))
-                    .children(branch.as_deref().map(|branch| dim(look, branch))),
-            )
-            .child(time(look, when)),
+        } => {
+            let under = beside(entry.machine.as_deref(), branch.as_deref());
+            line.child(mark(look, main, provider))
+                .child(
+                    grow()
+                        .child(title(look, entry))
+                        .children(under.map(|under| dim(look, &under))),
+                )
+                .children(elsewhere(look, entry))
+                .child(time(look, when))
+        }
         Shape::Thread {
             project,
             time: when,
@@ -637,10 +698,14 @@ fn line(
                                 Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
                                 _ => el(),
                             })
-                            .child(dim(look, project)),
+                            .children(
+                                beside(Some(project), entry.machine.as_deref())
+                                    .map(|under| dim(look, &under)),
+                            ),
                     )
                     .children(why.as_deref().map(|why| dim(look, why))),
             )
+            .children(elsewhere(look, entry))
             .child(time(look, when)),
         Shape::Message {
             project,
@@ -656,10 +721,14 @@ fn line(
                             .gap(8.0)
                             .items_center()
                             .child(title(look, entry).grow(1.0))
-                            .child(dim(look, project)),
+                            .children(
+                                beside(Some(project), entry.machine.as_deref())
+                                    .map(|under| dim(look, &under)),
+                            ),
                     )
                     .child(find_view::excerpt(look, hit, query)),
             )
+            .children(elsewhere(look, entry))
             .child(time(look, when)),
     };
     if off {
@@ -711,11 +780,15 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         .width(None)
         .height(36.0)
         .text_style(SMALL)
-        .leading_icon(&icons::SEARCH)
         .leading_icon_size(16.0)
         .plain()
         .on_change(changed)
-        .on_edit(input)
+        .on_edit(input);
+    let field = match deeper {
+        true => field.leading(back_button(look)),
+        false => field.leading_icon(&icons::SEARCH),
+    };
+    let field = field
         .build(&look.kit)
         .key(FIELD)
         .autofocus()

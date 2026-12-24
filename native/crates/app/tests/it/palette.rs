@@ -191,6 +191,33 @@ fn a_list_of_choices_is_entered_and_left() {
 }
 
 #[test]
+fn going_back_from_a_list_keeps_what_was_typed() {
+    let words = |runtime: &Runtime<App>| -> String {
+        let palette = main_of(runtime).palette().expect("the palette");
+        palette.input.text.clone()
+    };
+    let mut runtime = opened();
+    assert!(runtime.find("palette-back").is_none());
+    typed(&mut runtime, "appear");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(words(&runtime), "");
+
+    // The arrow stands where the sign of searching did, and the field takes the keys again.
+    runtime.click("palette-back");
+    settle(&mut runtime);
+    assert!(runtime.find("palette-back").is_none());
+    assert_eq!(words(&runtime), "appear");
+    typed(&mut runtime, "ance");
+    assert_eq!(words(&runtime), "appearance");
+
+    // Escape goes the same way back.
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Escape);
+    assert_eq!(words(&runtime), "appearance");
+    assert_eq!(first(&runtime), "Change appearance");
+}
+
+#[test]
 fn a_new_thread_is_started_in_the_picked_project() {
     let mut runtime = opened();
     pick(&mut runtime, "New thread in...");
@@ -376,5 +403,32 @@ fn equal_projects_on_two_machines_are_told_apart() {
             let found = listed.iter().filter(|one| **one == row).count();
             assert_eq!(found, 1, "{row}: {listed:?}");
         }
+    }
+}
+
+/// Two threads of one name on two servers are told apart by the machine, and each says its status.
+#[test]
+fn a_threads_row_says_its_status_and_its_machine() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "tools")
+            .expect("the scene");
+        fill(app);
+        app.main_mut().expect("the shown server").environment = "Workshop".into();
+        app.scripted_aside("env-far").expect("Far").environment = "Attic".into();
+    });
+    settle(&mut runtime);
+    chord(&mut runtime);
+    typed(&mut runtime, "tide tables");
+    let listed: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|one| one.role == "option")
+        .filter_map(|one| one.label)
+        .collect();
+    for machine in ["Workshop", "Attic"] {
+        let row = format!("May I delete the old tide tables?, Pending Approval, {machine}");
+        let found = listed.iter().filter(|one| **one == row).count();
+        assert_eq!(found, 1, "{row}: {listed:?}");
     }
 }
