@@ -430,6 +430,8 @@ fn a_thread_works_from_start_to_end() {
     // A run that fails says so; Retry sends the message again, which is shown once.
     day.say("fail once please");
     day.sees("Provider error");
+    // The run's end can be heard after its error, and Retry takes no press as it comes up.
+    day.until("Retry", |day| day.shows("button", "Retry"));
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Retry");
     day.sees("You said: fail once please");
@@ -445,6 +447,8 @@ fn a_retried_message_is_shown_once() {
     day.pair();
     day.say("fail once please");
     day.sees("Provider error");
+    // The run's end can be heard after its error, and Retry takes no press as it comes up.
+    day.until("Retry", |day| day.shows("button", "Retry"));
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Retry");
     day.sees("You said: fail once please");
