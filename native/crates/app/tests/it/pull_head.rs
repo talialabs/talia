@@ -167,7 +167,7 @@ fn approving_takes_a_second_press_names_the_head_and_is_sent_once() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_pull_mode("approve");
     main.send_pull_review(
-        "p1:github.com/Harbour/Lighthouse#44",
+        "p1:github.com/harbour/lighthouse#44",
         "approve",
         Some("4f1c2ab"),
     );

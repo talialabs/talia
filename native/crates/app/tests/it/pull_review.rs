@@ -7,6 +7,7 @@ use talia_native::app::notices::Kind;
 use talia_native::app::pull_edit::Part;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
+use talia_native_client::workflows::Pull;
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 
 use crate::pulls::{asked, press, row, says};
@@ -416,6 +417,34 @@ fn a_refused_review_keeps_its_words_and_one_never_sent_says_so() {
     assert_eq!(main_of(&runtime).pull_mode(), Some("comment"));
 }
 
+/// A link can write the repository in other letters than the list does: the unsent words are the
+/// same pull request's.
+#[test]
+fn a_pull_request_has_one_draft_however_its_address_is_written() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "Not sent yet");
+    let of = |repository: &str| Pull {
+        project: "p1".to_owned(),
+        host: Some("GitHub.com".to_owned()),
+        repository: repository.to_owned(),
+        number: 44,
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_pull_page(of("harbour/lighthouse"));
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pull_draft().text, "Not sent yet");
+    typed(&mut runtime, "pull-draft", ", and more");
+    turn_to(&mut runtime, 42);
+    assert_eq!(main_of(&runtime).pull_draft().text, "");
+    turn_to(&mut runtime, 44);
+    assert_eq!(
+        main_of(&runtime).pull_draft().text,
+        "Not sent yet, and more"
+    );
+}
+
 #[test]
 fn an_answer_after_the_page_changed_leaves_the_other_page_alone() {
     let mut runtime = scene("pull-talk");
@@ -428,7 +457,7 @@ fn an_answer_after_the_page_changed_leaves_the_other_page_alone() {
     assert_eq!(main_of(&runtime).pull_draft().text, "");
     // A press drawn for the page that was left does nothing.
     let main = runtime.state.main_mut().expect("the main screen");
-    main.send_pull_review("p1:github.com/Harbour/Lighthouse#44", "comment", None);
+    main.send_pull_review("p1:github.com/harbour/lighthouse#44", "comment", None);
     settle(&mut runtime);
     assert_eq!(asked(&runtime, "pullRequests.comment").len(), 1);
     turn_to(&mut runtime, 44);
@@ -468,7 +497,7 @@ fn a_lost_reply_resolving_or_reaction_is_not_said_to_have_failed() {
     );
     assert_eq!(newest(&runtime).1, unsure);
     let main = runtime.state.main_mut().expect("the main screen");
-    let page = "p1:github.com/Harbour/Lighthouse#44";
+    let page = "p1:github.com/harbour/lighthouse#44";
     main.react_to_pull(page, "", "heart", true);
     settle(&mut runtime);
     answered(&mut runtime, "pullRequests.setReaction", Err(lost()));
