@@ -283,6 +283,7 @@ async fn services(home: &Path, here: &Arc<Here>) -> Services {
         settings: Want::absent(),
         linked: Want::ready(here.clone()),
         restores: Want::absent(),
+        imported: Want::absent(),
     }
 }
 

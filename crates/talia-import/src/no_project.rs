@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_store::rusqlite::params;
 use talia_store::{Store, WriteTx};
 
@@ -53,13 +53,20 @@ fn rows(tx: &mut WriteTx<'_>, old: &Path, new: &Path) -> Result<(), talia_store:
         params![id, root],
     )?;
     // Files are written and changes shown only in folders that belong to a
-    // project, so the old one goes on being this project's. What was found in it
-    // is not in the new one.
-    let tracked = json!([{"path": root, "name": "scratch"}]);
+    // project, so the old one goes on being this project's. What the server found
+    // in it by itself is not in the new one; what was added stays.
+    let stored: String = tx.query_row(
+        "SELECT tracked_folders_json FROM projection_projects WHERE project_id = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    let mut tracked: Vec<Value> = talia_json::from_str(&stored).unwrap_or_default();
+    tracked.retain(|folder| folder["discovered"] != true && folder["path"] != root.as_str());
+    tracked.push(json!({"path": root, "name": "scratch"}));
     tx.execute(
         "UPDATE projection_projects SET workspace_root = ?2, tracked_folders_json = ?3
          WHERE project_id = ?1",
-        params![id, new.to_string_lossy(), tracked.to_string()],
+        params![id, new.to_string_lossy(), json!(tracked).to_string()],
     )?;
     Ok(())
 }

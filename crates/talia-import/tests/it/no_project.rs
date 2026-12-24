@@ -28,7 +28,10 @@ async fn home(below: &str) -> Home {
     let root = root.to_string_lossy();
     let db = home.database();
     load(&db);
-    let tracked = json!([{"path": format!("{root}/shop"), "name": "shop", "discovered": true}]);
+    let tracked = json!([
+        {"path": format!("{root}/shop"), "name": "shop", "discovered": true},
+        {"path": "/added", "name": "added"},
+    ]);
     db.execute(
         "UPDATE projection_projects SET workspace_root = ?1, tracked_folders_json = ?2",
         [&*root, &tracked.to_string()],
@@ -56,8 +59,10 @@ async fn it_moves_to_the_new_home_and_its_threads_stay_where_they_work() {
     home.import().await.unwrap();
     let new = home.to().join("scratch").display().to_string();
     let db = home.imported();
-    let tracked = json!([{"path": old, "name": "scratch"}]).to_string();
-    assert_eq!(project(&db), (new, tracked));
+    let added = json!({"path": "/added", "name": "added"});
+    let first = json!({"path": old, "name": "scratch"});
+    let tracked = json!([added, first]).to_string();
+    assert_eq!(project(&db), (new.clone(), tracked));
     assert_eq!(folder(&db, "parity-tree"), Some(format!("{old}/tree")));
     assert_eq!(folder(&db, "parity-talk"), Some(old.clone()));
     let sql = "SELECT worktree_path FROM projection_threads WHERE thread_id = 'old-format'";
@@ -72,7 +77,9 @@ async fn it_moves_to_the_new_home_and_its_threads_stay_where_they_work() {
     home.import().await.unwrap();
     let next = home.to().join("scratch").display().to_string();
     let db = home.imported();
-    assert_eq!(project(&db).0, next);
+    let second = json!({"path": new, "name": "scratch"});
+    let tracked = json!([added, first, second]).to_string();
+    assert_eq!(project(&db), (next, tracked));
     assert_eq!(folder(&db, "parity-talk"), Some(old));
 }
 

@@ -283,7 +283,9 @@ impl Moves {
             .flatten()
             .ok_or_else(|| Refusal::refused("The No project folder is unavailable."))?;
         let folder = thread.worktree_path.as_ref().map(|it| it.as_str());
-        let archive = crate::scratch::pack(root, folder.map(str::to_owned)).await?;
+        let imported = self.services.imported.get().and_then(|it| it.home());
+        let imported = imported.map(|home| home.join("scratch"));
+        let archive = crate::scratch::pack(root, imported, folder.map(str::to_owned)).await?;
         let (attachment_id, url) = self
             .prepare_there(
                 thread,
