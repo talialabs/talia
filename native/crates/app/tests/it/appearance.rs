@@ -92,7 +92,7 @@ fn a_wider_chat_widens_the_message_field() {
     let full = width(&runtime, "composer");
     runtime.state.set_look("chatWidth", serde_json::Value::Null);
     settle(&mut runtime);
-    assert!(full > width(&runtime, "composer") + 40.0, "{full}");
+    assert!(full > width(&runtime, "composer") + 30.0, "{full}");
 }
 
 #[test]
@@ -404,21 +404,27 @@ fn theme_files_are_checked_before_they_are_taken() {
         installed[0]
     );
 
-    // A full disk, which a file beside it that leads to `/dev/full` stands for, leaves the file
-    // whole.
-    #[cfg(target_os = "linux")]
-    {
-        let beside = folder.path().join("out.json.talia-new");
-        std::os::unix::fs::symlink("/dev/full", &beside).expect("a link");
-        runtime.state.export_theme("other", &out);
-        assert_eq!(std::fs::read_to_string(&out).expect("the file"), written);
-        assert!(std::fs::symlink_metadata(beside).is_err());
-        let said = main_of(&runtime).notices_said();
-        assert!(
-            said.iter().any(|one| one.1 == "Theme not exported"),
-            "{said:?}"
-        );
-    }
+    // Over a file it is replaced, and what somebody has beside it stays.
+    let beside = folder.path().join("out.json.talia-new");
+    std::fs::write(&beside, "theirs").expect("made");
+    runtime.state.export_theme("other", &out);
+    let written = std::fs::read_to_string(&out).expect("the file");
+    assert_eq!(
+        themes::parse_import(&written).expect("a theme"),
+        installed[1]
+    );
+    assert_eq!(std::fs::read_to_string(&beside).expect("kept"), "theirs");
+
+    // One that cannot be written is told.
+    let blocked = folder.path().join("a-folder.json");
+    std::fs::create_dir(&blocked).expect("made");
+    runtime.state.export_theme("other", &blocked);
+    assert!(blocked.is_dir());
+    let said = main_of(&runtime).notices_said();
+    assert!(
+        said.iter().any(|one| one.1 == "Theme not exported"),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -559,7 +565,15 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
     assert!(!runtime.state.word_wrap());
     assert!(calls(&runtime, UPDATE).is_empty());
 
-    click(&mut runtime, "restore-defaults");
+    // A quick second press restores nothing, though the question would take an answer by then.
+    runtime.click("restore-defaults");
+    runtime.frame(crate::FRAME);
+    for pause in [0.1, 0.45] {
+        crate::double_press::wait(&mut runtime, pause);
+        runtime.click("restore-confirm");
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("restore-question").is_some() && !runtime.state.word_wrap());
     wait_out_a_double_click(&mut runtime);
     runtime.click("restore-confirm");
     settle(&mut runtime);

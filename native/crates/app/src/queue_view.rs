@@ -7,8 +7,8 @@ use talia_native_client::thread::Queued;
 use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
 
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::{icons, palette_view};
 
 /// From one row to the next.
 const ROW: f32 = 26.0 + GAP;
@@ -49,7 +49,9 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             order.len() + at + 1
         );
         let mark = icon(&icons::QUEUE, 13.0).color(look.muted);
-        line_of(look, id, label, mark, words, attachments)
+        let open = main.turns.queue_open.contains(id);
+        line_of(look, id, label, mark, words, attachments, open)
+            .children(full(look, id, words, open))
     });
     let more = long.then(|| {
         let words = if all {
@@ -93,24 +95,75 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// A waiting message's mark and first line.
-fn line_of(look: &Look, key: &str, label: String, mark: El, words: &str, attachments: usize) -> El {
+/// A waiting message's mark and words: on one line, or in full where it is `open`.
+fn line_of(
+    look: &Look,
+    key: &str,
+    label: String,
+    mark: El,
+    words: &str,
+    attachments: usize,
+    open: bool,
+) -> El {
     let words = quotes::labelled(words);
-    let words = words.lines().next().unwrap_or_default();
+    let words = words.trim();
     let words = match (words, attachments) {
         ("", 1) => "1 attachment".to_owned(),
         ("", files) => format!("{files} attachments"),
-        (words, _) => words.to_owned(),
+        (words, _) if open => words.to_owned(),
+        // As the web app's line: the breaks are spaces, and what does not fit is cut off.
+        (words, _) => {
+            let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+            words.chars().take(600).collect()
+        }
     };
-    row()
+    let said = text(words).font(TINY).color(look.text).grow(1.0).min_w(0.0);
+    let line = row()
         .key(key.to_owned())
         .role("listitem")
         .label(label)
-        .h(26.0)
+        .hover_group()
         .gap(8.0)
-        .items_center()
-        .child(mark)
-        .child(text(words).font(TINY).color(look.text).truncate().grow(1.0))
+        .child(mark);
+    if open {
+        line.min_h(26.0)
+            .py(4.0)
+            .items_start()
+            .child(said.wrap_anywhere())
+    } else {
+        line.h(26.0).items_center().child(said.truncate())
+    }
+}
+
+/// The button that shows a message in full, where it has words. It is there while the pointer or
+/// the keys are on the row, and stays while the message is open.
+fn full(look: &Look, message: &str, words: &str, open: bool) -> Option<El> {
+    if words.trim().is_empty() {
+        return None;
+    }
+    let (drawn, name) = match open {
+        true => (&icons::CHEVRON_UP, "Show less"),
+        false => (&icons::CHEVRON_DOWN, "Show more"),
+    };
+    let message = message.to_owned();
+    let button = sign(look, drawn, true)
+        .key("show-queued")
+        .label(name)
+        .help(name)
+        .help_above()
+        .expanded(open)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let shown = &mut main.turns.queue_open;
+                if !shown.remove(&message) {
+                    shown.insert(message.clone());
+                }
+            }
+        });
+    Some(match open {
+        true => button,
+        false => button.group_opacity(0.0, 1.0),
+    })
 }
 
 /// Takes a queued message to another of the `shown` places. Escape puts it back.
@@ -129,7 +182,11 @@ fn grip(look: &Look, run: &str, index: usize, shown: usize) -> El {
                 return;
             };
             match drag.phase {
-                Phase::Down => drag.data = index as f32,
+                // The places are counted in rows of one line.
+                Phase::Down => {
+                    main.turns.queue_open.clear();
+                    drag.data = index as f32;
+                }
                 Phase::Move => {
                     let last = shown.saturating_sub(1) as f32;
                     let to = (drag.data + (drag.dy / ROW).round()).clamp(0.0, last);
@@ -157,7 +214,17 @@ fn queued(
         icon(&icons::QUEUE, 13.0).color(look.muted)
     };
     let label = format!("Queued message {} of {count}, not sent", index + 1);
-    let line = line_of(look, &one.run, label, mark, &one.text, one.attachments);
+    let open = main.turns.queue_open.contains(&one.message);
+    let line = line_of(
+        look,
+        &one.run,
+        label,
+        mark,
+        &one.text,
+        one.attachments.len(),
+        open,
+    );
+    let full = full(look, &one.message, &one.text, open);
     if editing {
         let cancel = word(look, "cancel-edit", "Cancel").label("Cancel editing queued message");
         let cancel = if main.is_saving_keys() {
@@ -170,6 +237,7 @@ fn queued(
             })
         };
         return line
+            .children(full)
             .child(text("Editing in the composer").font(TINY).color(look.muted))
             .child(cancel);
     }
@@ -188,10 +256,11 @@ fn queued(
             ))
     });
     let run = one.run.clone();
-    let send =
-        word(look, "send-queued", "Send now").on_press(crate::keys::meant_for(move |main| {
+    let send = main.missing_folder().is_none().then(|| {
+        send_now(look, main, index == 0).on_press(crate::keys::meant_for(move |main| {
             main.send_queued(&run);
-        }));
+        }))
+    });
     let blocked = main.edit_blocked().filter(|_| one.editable);
     let can_edit = one.editable && blocked.is_none();
     let run = one.run.clone();
@@ -219,7 +288,11 @@ fn queued(
         .on_press(crate::keys::meant_for(move |main| {
             main.queued(&run, false);
         }));
-    line.children(moves).child(send).child(edit).child(remove)
+    line.children(moves)
+        .children(full)
+        .children(send)
+        .child(edit)
+        .child(remove)
 }
 
 fn word(look: &Look, key: &str, words: &str) -> El {
@@ -229,6 +302,38 @@ fn word(look: &Look, key: &str, words: &str) -> El {
         .focusable(true)
         .font(TINY_MEDIUM)
         .color(look.muted)
+}
+
+/// "Send now", which says what it does and with which keys; the `first` row also shows them, as
+/// those keys send that one (`QueuedRunsControl.tsx`).
+fn send_now(look: &Look, main: &Main, first: bool) -> El {
+    let does = if main.is_running() {
+        "Send into the current turn"
+    } else {
+        "Start a turn with this message"
+    };
+    let keys = palette_view::keys_of(main, "thread.steerQueuedMessage").filter(|_| first);
+    let help = match &keys {
+        Some(keys) => format!("{does} ({keys})"),
+        None => does.to_owned(),
+    };
+    let button = match keys {
+        Some(keys) => row()
+            .key("send-queued")
+            .role("button")
+            .label("Send now")
+            .focusable(true)
+            .gap(4.0)
+            .child(text("Send now").font(TINY_MEDIUM).color(look.muted))
+            .child(text(chip(&keys)).font(TINY).color(look.faint)),
+        None => word(look, "send-queued", "Send now"),
+    };
+    button.help(help).help_above()
+}
+
+/// The keys as the button shows them: `Ctrl↵`, `⌃↵`.
+fn chip(keys: &str) -> String {
+    keys.replace('+', "").replace("Enter", "↵")
 }
 
 fn sign(look: &Look, drawn: &'static Icon, on: bool) -> El {

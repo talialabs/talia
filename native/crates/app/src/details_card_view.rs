@@ -1,7 +1,7 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: what is drawn.
 
 use rune::{
-    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Shadow, Tx, col, el, icon, row, text,
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuItem, Spinner};
 use talia_native_client::browser::LocalServer;
@@ -20,12 +20,29 @@ use crate::app::{App, Main};
 use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
-use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::{pane_view, settings_page};
+
+/// The title of a section of the card, which folds it where `fold` says so.
+pub(crate) fn heading(look: &Look, title: &'static str) -> El {
+    row()
+        .h(28.0)
+        .pl(12.0)
+        .pr(4.0)
+        .items_center()
+        .radius(8.0)
+        .grow(1.0)
+        .child(text(title).font(TITLE).color(look.muted).grow(1.0))
+}
+
+/// The rows of a section, under its heading.
+pub(crate) fn section_body() -> El {
+    col().key("section-body").px(3.0)
+}
 
 /// A section of the card: its heading, which closes it, what stands beside the heading, and
 /// what it holds.
-fn section(
+pub(crate) fn section(
     look: &Look,
     main: &Main,
     title: &'static str,
@@ -34,8 +51,7 @@ fn section(
     body: Vec<El>,
 ) -> El {
     let closed = main.section_closed(title);
-    let alpha = if look.kit.dark { 0.24 } else { 0.06 };
-    let head = row()
+    let head = heading(look, title)
         .key("section-heading")
         .role("button")
         .focusable(true)
@@ -45,39 +61,18 @@ fn section(
             format!("{title}, {summary}")
         })
         .expanded(!closed)
-        .h(28.0)
-        .pl(12.0)
-        .pr(8.0)
-        .items_center()
-        .radius(7.0)
-        .grow(1.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_section(title);
             }
         })
-        .child(text(title).font(SMALL_MEDIUM).color(look.muted).grow(1.0))
         .child(text(summary).font(TINY).color(look.muted));
-    let body = (!closed).then(|| {
-        col()
-            .key("section-body")
-            .padding(2.0)
-            .radius(10.0)
-            .fill(look.raised)
-            .box_shadow(Shadow {
-                y: 1.0,
-                blur: 2.0,
-                color: Color::BLACK.alpha(alpha),
-                ..Shadow::default()
-            })
-            .children(body)
-    });
+    let body = (!closed).then(|| section_body().children(body));
     col()
         .key(format!("section-{title}"))
         .role("group")
         .label(title)
-        .gap(4.0)
         .child(row().items_center().child(head).children(action))
         .children(body)
 }
@@ -219,7 +214,7 @@ fn step_row(look: &Look, step: &Step) -> El {
 
 /// The grip in a block's left margin, which moves it: dragged, or picked up by Space or Enter,
 /// moved by the arrows and put down again. Escape puts it back.
-pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
+pub fn grip(look: &Look, main: &Main, block: &'static str, top: f32) -> El {
     let name = items::BLOCKS
         .iter()
         .find(|(id, _)| *id == block)
@@ -238,8 +233,9 @@ pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
     };
     let grip = el()
         .key("grip")
-        .absolute(0.0, 1.0)
-        .size(10.0, 26.0)
+        // Beside the rows, so that it never covers a row's sign.
+        .absolute(0.0, top)
+        .size(crate::panel::GRIP, 28.0)
         .center()
         .role("button")
         .label(label)
@@ -251,8 +247,8 @@ pub fn grip(look: &Look, main: &Main, block: &'static str) -> El {
             match drag.phase {
                 Phase::Down => main.pick_up_block(block),
                 Phase::Move => {
-                    if let Some([_, top, _, _]) = main.card_block_at(block) {
-                        main.carry_block_to(top + 1.0 + drag.start_y + drag.dy);
+                    if let Some([_, at, _, _]) = main.card_block_at(block) {
+                        main.carry_block_to(at + top + drag.start_y + drag.dy);
                     }
                 }
                 Phase::Up => main.put_down_block(!drag.cancelled()),
@@ -299,7 +295,7 @@ pub fn choose_parts(look: &Look) -> El {
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(look.hover)
         .child(icon(&icons::SLIDERS, 14.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
@@ -852,22 +848,19 @@ fn automation_row(look: &Look, main: &Main, task: &Task, zone: Option<&str>, now
         .child(toggle)
 }
 
-/// How long the bar of a full context is.
-const BAR: f32 = 76.0;
-
 /// How full the context is: a bar of what fills it and a percentage, the number of tokens when the
-/// agent does not say how many fit, or that it has said nothing. A press lists the parts.
+/// agent does not say how many fit, or that it has said nothing. A press lists the parts. The
+/// button that compacts stands beside the row.
 pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
     let max = usage
         .and_then(|usage| usage.max_tokens)
         .filter(|max| *max > 0);
     #[expect(clippy::cast_precision_loss, reason = "shares of a few pixels")]
-    let share = |part: u64, of: u64| (part as f32 / of as f32).min(1.0);
     let used = usage
         .zip(max)
-        .map(|(usage, max)| share(usage.used_tokens, max));
+        .map(|(usage, max)| (usage.used_tokens as f32 / max as f32).min(1.0));
     let words = match (used, usage) {
-        (Some(used), _) => format!("{:.0}%", used * 100.0),
+        (Some(used), _) => format!("{}%", (used * 100.0).round()),
         (None, Some(usage)) => tokens(usage.used_tokens),
         (None, None) => "N/A".to_owned(),
     };
@@ -882,49 +875,83 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             None => format!("Context: {words} tokens used"),
         },
     };
+    let mut help = vec![label.clone()];
+    if let Some(usage) = usage {
+        help.extend(max.map(|max| {
+            let used = grouped(usage.used_tokens);
+            format!("{used} of {} tokens", grouped(max))
+        }));
+        help.extend(usage.input_tokens.map(|input| {
+            let cached = usage.cached_input_tokens.filter(|cached| *cached > 0);
+            let cached = cached.map(|cached| format!(", {} cached", grouped(cached)));
+            format!("Input: {}{}", grouped(input), cached.unwrap_or_default())
+        }));
+        let output = usage.output_tokens;
+        help.extend(output.map(|output| format!("Output: {}", grouped(output))));
+    }
     let parts = usage.map(|usage| segments(&usage)).unwrap_or_default();
     let shown = usage.is_some() && main.breakdown_shown();
-    let bar = max.map(|max| {
-        let mut left = BAR;
+    // It takes the width the words leave it.
+    let bar = used.map(|used| {
+        #[expect(clippy::cast_precision_loss, reason = "shares of a few pixels")]
         let pieces = parts.iter().enumerate().map(|(index, (name, count))| {
-            let width = (BAR * share(*count, max)).max(2.0).min(left);
-            left -= width;
-            el().w(width)
+            el().grow(*count as f32)
+                .flex_basis(0.0)
+                .min_w(2.0)
                 .h(4.0)
                 .fill(look.text.alpha(tone(name, index)))
         });
+        let filled = (used > 0.0).then(|| {
+            row()
+                .grow(used)
+                .flex_basis(0.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .children(pieces.collect::<Vec<_>>())
+        });
         row()
-            .w(BAR)
+            .key("context-bar")
+            .grow(1.0)
+            .min_w(24.0)
             .h(4.0)
             .clip_rounded(2.0)
             .fill(look.text.alpha(0.1))
-            .children(pieces.collect::<Vec<_>>())
+            .children(filled)
+            .child(el().grow(1.0 - used).flex_basis(0.0))
     });
-    // The other rows' padding, and the card's inner one.
+    let ink = match used {
+        Some(used) if used >= 0.9 => look.failed,
+        Some(used) if used >= 0.8 => look.waiting,
+        _ => look.muted,
+    };
+    let rest = bar.is_none().then(|| el().grow(1.0));
+    let measure = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center()
+        .children(bar)
+        .children(rest)
+        .child(text(words).font(SMALL_MEDIUM).color(ink));
     let mut head = row()
         .key("context-parts")
         .grow(1.0)
+        .min_w(0.0)
         .h(28.0)
-        .pl(12.0)
-        .pr(6.0)
+        .px(10.0)
         .gap(10.0)
         .items_center()
+        .radius(8.0)
         .label(label)
+        .help(help.join("\n"))
         .child(icon(&icons::GAUGE, 16.0).color(look.muted))
-        .child(
-            text("Context")
-                .font(SMALL_MEDIUM)
-                .color(look.title)
-                .grow(1.0),
-        )
-        .children(bar)
-        .child(text(words).font(SMALL_MEDIUM).color(look.muted));
+        .child(text("Context").font(SMALL_MEDIUM).color(look.title))
+        .child(measure);
     if usage.is_some() {
         head = head
             .role("button")
             .focusable(true)
             .expanded(shown)
-            .radius(7.0)
             .hover_fill(look.hover)
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -935,13 +962,17 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
     let list = usage.filter(|_| shown).map(|usage| {
         let line = |name: &str, color: Color, value: String| {
             row()
-                .h(20.0)
-                .gap(8.0)
+                .h(32.0)
+                .gap(10.0)
                 .items_center()
                 .label(format!("{name}: {value}"))
-                .child(el().w(8.0).h(8.0).radius(2.0).fill(color))
-                .child(text(name).font(TINY).color(look.muted).grow(1.0))
-                .child(text(value).font(TINY.mono()).color(look.title))
+                .child(
+                    el().size(16.0, 16.0)
+                        .center()
+                        .child(el().w(8.0).h(8.0).radius(2.0).fill(color)),
+                )
+                .child(text(name).font(TINY).color(look.title).grow(1.0))
+                .child(text(value).font(TINY.mono()).color(look.muted))
         };
         let parts = parts.iter().enumerate().map(|(index, (name, count))| {
             line(name, look.text.alpha(tone(name, index)), grouped(*count))
@@ -957,9 +988,8 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
             .key("context-breakdown")
             .role("group")
             .label("Context breakdown")
-            .pl(38.0)
-            .pr(10.0)
-            .pb(6.0)
+            .pl(10.0)
+            .pr(4.0)
             .children(parts.collect::<Vec<_>>())
             .child(line(name, Color::BLACK.alpha(0.0), total))
     });
@@ -967,10 +997,10 @@ pub fn context(look: &Look, main: &Main, usage: Option<ContextUsage>) -> El {
         .key("context")
         .child(
             row()
-                .pr(2.0)
                 .items_center()
+                .gap(4.0)
                 .child(head)
-                .child(crate::panel::compacts(look, main)),
+                .children(usage.map(|_| crate::panel::compacts(look, main))),
         )
         .children(list)
 }

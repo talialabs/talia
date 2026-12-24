@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
-use talia_native_client::catalog::{Branch, Catalog};
+use talia_native_client::catalog::Catalog;
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
@@ -19,6 +19,7 @@ use talia_native_client::thread::Queued;
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
+use talia_native_client::threads::Ref;
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
@@ -103,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::short_list_scenes::ALL,
     crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
@@ -139,6 +141,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
+    crate::fault_reports_scenes::ALL,
     crate::device_settings_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
@@ -159,6 +162,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
     crate::broadcast_scenes::ALL,
+    crate::meter_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -592,6 +596,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("long-table", |app| {
         code_blocks_scenes::long_table(app, false)
     }),
+    ("nested-tables", |app| {
+        code_blocks_scenes::nested_tables(app, false)
+    }),
     ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
@@ -653,6 +660,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("context-handoff", |app| forks_scenes::handed(app, false)),
     ("secret", |app| secret_scenes::asked(app, false)),
     ("secret-dark", |app| secret_scenes::asked(app, true)),
     ("secret-fields", |app| secret_scenes::fields(app, false)),
@@ -721,6 +729,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events-steer", |app| events_scenes::steer(app, false)),
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
+    ("events-endings", |app| events_scenes::endings(app, false)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
     ("pressure", |app| {
@@ -1124,6 +1133,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("stopped", stopped),
     ("run-failed", |app| run_failed(app, false)),
     ("run-failed-dark", |app| run_failed(app, true)),
+    ("run-failed-stream", |app| run_failed_stream(app, false)),
+    ("run-failed-stream-dark", |app| run_failed_stream(app, true)),
+    ("run-failed-long", |app| run_failed_long(app, false)),
+    ("run-failed-long-dark", |app| run_failed_long(app, true)),
+    ("run-failed-elsewhere", |app| {
+        run_failed_elsewhere(app, false)
+    }),
+    ("run-failed-elsewhere-dark", |app| {
+        run_failed_elsewhere(app, true)
+    }),
+    ("folder-missing", |app| folder_missing(app, false)),
+    ("folder-missing-dark", |app| folder_missing(app, true)),
+    ("run-failed-folded", |app| run_failed_folded(app, false)),
+    ("run-failed-folded-dark", |app| run_failed_folded(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
     ("file-open", |app| file_open(app, false)),
@@ -1368,6 +1391,7 @@ fn shell(first: ThreadState) -> ShellView {
     ShellView {
         lists: 1,
         settled: std::sync::Arc::default(),
+        tasks: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),
@@ -1440,6 +1464,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
             .collect(),
         older: Older::None,
         loaded: true,
+        behind: false,
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
@@ -1460,6 +1485,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         id: id.into(),
         run: Some(run.into()),
         status,
+        ending: None,
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,
@@ -2123,16 +2149,54 @@ fn file_open(app: &mut App, dark: bool) {
 
 /// A run that could not go on, with what says so over the message field.
 fn run_failed(app: &mut App, dark: bool) {
-    let error = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
+    failed_run(
+        app,
+        dark,
+        "Import last year's tide log.",
+        "I'll read the log first.",
+        "Provider error",
+        "API Error: 529 Overloaded. The service is busy; try again in a moment.",
+    );
+}
+
+/// A failed run as the redesigned web app's picture of one has it.
+fn run_failed_stream(app: &mut App, dark: bool) {
+    failed_run(
+        app,
+        dark,
+        "Add storm alerts.",
+        "I'll add the alerts to the forecast page first.",
+        "Provider error",
+        "stream disconnected before completion: Connection reset by peer",
+    );
+}
+
+/// A failed run with a long title and long words, at the end of a long conversation.
+fn run_failed_long(app: &mut App, dark: bool) {
+    let error = "The provider closed the connection while the answer was being written, three \
+                 times in a row. Nothing of the last answer was kept, and the files that were \
+                 being changed are as they were before the turn. Request \
+                 req_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.";
+    failed_run(
+        app,
+        dark,
+        "Import last year's tide log and every log before it that the harbour office has.",
+        &"I'll read the logs one after the other, oldest first.\n\n".repeat(30),
+        "Provider error after several attempts to reach the model of the harbour office",
+        error,
+    );
+}
+
+fn failed_run(app: &mut App, dark: bool, ask: &str, said: &str, label: &str, error: &str) {
     let items = vec![
-        user("ask", "r1", "Import last year's tide log."),
-        answer("first-words", "r1", "I'll read the log first."),
+        user("ask", "r1", ask),
+        answer("first-words", "r1", said),
         item(
             "error",
             "r1",
             Status::Failed,
             Kind::Error(Failure {
-                label: "Provider error".into(),
+                label: label.into(),
                 detail: error.into(),
                 failed: true,
                 ..Failure::default()
@@ -2140,12 +2204,57 @@ fn run_failed(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    said_by_the_list(app, error);
+}
+
+/// The list's line of the thread says `error`.
+fn said_by_the_list(app: &mut App, error: &str) {
     if let Some(main) = app.main_mut() {
         let shell = Arc::make_mut(&mut main.view.shell);
         if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
             Arc::make_mut(row).error = Some(error.into());
         }
     }
+}
+
+/// A run that did not begin: the thread's folder is gone, and the server has looked for it.
+fn folder_missing(app: &mut App, dark: bool) {
+    let error = "This thread's workspace folder no longer exists or is not a directory: \
+                 /home/keeper/code/lighthouse";
+    failed_run(
+        app,
+        dark,
+        "Trim the lamp's log.",
+        "I'll start with the oldest lines.",
+        "Provider error",
+        error,
+    );
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).cwd = "/home/keeper/code/lighthouse".to_owned();
+    }
+    let view = main.view.clone();
+    main.show_at_once(view);
+    let gone = serde_json::json!({"entries": [null]});
+    answer_call(main, "filesystem.getMetadata", gone);
+}
+
+/// A failed run whose turn's work is folded into one line.
+fn run_failed_folded(app: &mut App, dark: bool) {
+    run_failed(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.keep_preference("turnWorkFoldEnabled", serde_json::json!(true));
+    }
+}
+
+/// The list says other words than the row of the failed run: they stand over the field.
+fn run_failed_elsewhere(app: &mut App, dark: bool) {
+    run_failed(app, dark);
+    said_by_the_list(
+        app,
+        "The sandbox of this thread could not be started again.",
+    );
 }
 
 fn waiting(reply: Reply) -> Waiting {
@@ -2371,7 +2480,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         message: String::new(),
         text: "Then update the notes for the keeper.".into(),
-        attachments: 0,
+        attachments: Vec::new(),
         editable: true,
     }]
     .into();
@@ -2439,15 +2548,16 @@ fn providers() -> serde_json::Value {
     ]})
 }
 
-fn branches() -> Vec<Branch> {
-    let branch = |name: &str, current, taken| Branch {
+fn branches() -> Vec<Ref> {
+    let branch = |name: &str, current, worktree: Option<&str>| Ref {
         name: name.into(),
         current,
-        taken,
+        worktree: worktree.map(str::to_owned),
+        ..Ref::default()
     };
     vec![
-        branch("feat/fog-signal", true, false),
-        branch("main", false, false),
-        branch("feat/tide-tables", false, true),
+        branch("feat/fog-signal", true, None),
+        branch("main", false, None),
+        branch("feat/tide-tables", false, Some("/work/tide-tables")),
     ]
 }

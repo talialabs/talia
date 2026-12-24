@@ -5,18 +5,20 @@
 use std::collections::HashMap;
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Markdown, MissingImage};
+use rune_kit::MissingImage;
 use talia_native_client::events::{self, Author};
 use talia_native_client::thread::{Item, Kind, Older, Status};
 use talia_native_client::timeline::Row;
 use talia_native_client::{attached, linked};
 
+use crate::agent_sign;
 use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
 use crate::events_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
+use crate::tables;
 use crate::{approval, ask, broadcast_view, code_blocks_view, icons};
 
 #[allow(clippy::too_many_arguments)]
@@ -40,7 +42,6 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
-        joined: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -56,15 +57,14 @@ pub(super) fn view(
         machines: &app.machines.known,
         links: main,
         beside: Some(""),
+        error: Default::default(),
     };
     match line {
         Row::Older(older) => earlier(look, read, *older),
         // Its pictures are on the other machine.
         Row::Viewed { .. } => col(),
         Row::Item(item) => match own(&shown, read, item) {
-            Some(drawn) if rows::is_step(item) => {
-                col().pb(if tight { 0.0 } else { 8.0 }).child(drawn)
-            }
+            Some(drawn) if rows::is_step(item) => rows::apart(drawn, tight),
             Some(drawn) => drawn,
             None => rows::view(line, &shown),
         },
@@ -102,7 +102,8 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
         Kind::User { .. } => user(shown, item),
         Kind::Assistant { text, streaming } => col()
             .pb(10.0)
-            .child(said(shown, &item.id, text, *streaming)),
+            .child(said(shown, &item.id, text, *streaming))
+            .children(events_view::cut_off(look, item)),
         Kind::Plan { text, streaming } => plan(shown, item, text, *streaming),
         Kind::Agent(agent) => {
             let elsewhere = agent.remote.as_ref();
@@ -113,7 +114,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
                 elsewhere.unwrap_or_default(),
                 agent.state.label()
             );
-            plain(look, &icons::AGENT, words)
+            signed(look, agent_sign::logo(look, &agent.driver, 14.0), words)
         }
         Kind::Approval(approval) if approval.waiting.pending => {
             let what = talia_native_client::approval_text::line(&approval.prompt, 300);
@@ -157,6 +158,11 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             &icons::QUESTION,
             format!("{} needs a sign-in", asked.server),
         ),
+        Kind::ContextHandoff(_) => plain(
+            look,
+            &icons::ARROWS_RIGHT_LEFT,
+            "Context handoff".to_owned(),
+        ),
         Kind::Fork { from, .. } => {
             let words = match from {
                 true => "Forked from conversation",
@@ -181,13 +187,18 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
 
 /// A quiet line: a sign and words.
 fn plain(look: &Look, sign: &'static rune::Icon, words: String) -> El {
+    signed(look, icon(sign, 14.0).color(look.muted), words)
+}
+
+/// A line of one sentence behind its sign.
+fn signed(look: &Look, sign: El, words: String) -> El {
     row()
         .key("linked-line")
         .min_h(24.0)
         .gap(10.0)
         .items_center()
         .radius(6.0)
-        .child(icon(sign, 14.0).color(look.muted))
+        .child(sign)
         .child(
             text(words)
                 .font(SMALL)
@@ -241,7 +252,7 @@ fn earlier(look: &Look, read: &Read, older: Older) -> El {
 /// Markdown as the thread's own answers have it, without what reads or opens files.
 fn markdown(shown: &Shown, key: String, words: &str, streaming: bool) -> El {
     let look = shown.look;
-    let markdown = Markdown::new(words)
+    let markdown = tables::markdown(words, false)
         .key(key.clone())
         .style(look.markdown.clone())
         .streaming(streaming)
@@ -287,6 +298,7 @@ fn answer(shown: &Shown, item: &Item) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(events_view::ended(look, item))
         .child(rows::copy_button(
             look.muted,
             look.hover,
@@ -401,20 +413,33 @@ fn user(shown: &Shown, item: &Item) -> El {
         .items_center()
         .group_opacity(0.0, 1.0)
         .children(item.started.or(item.completed).map(|at| {
-            text(talia_native_client::time::clock(at, shown.now))
+            let time = text(talia_native_client::time::clock(at, shown.now))
                 .font(TINY)
-                .color(look.muted)
+                .color(look.muted);
+            match item.kind {
+                Kind::User {
+                    steer: Some(steer), ..
+                } => time.help(events_view::steer_about(steer)),
+                _ => time,
+            }
         }))
         .children(copy);
+    // A steer with no words has no bubble: its dots have a line of their own, under what was sent.
+    let dots = events_view::pending(look, item, shown.links);
+    let (bubble, bare) = match bubble {
+        Some(bubble) => (Some(events_view::beside(bubble, dots, 44.0)), None),
+        None => (None, dots.map(|dots| row().justify_end().child(dots))),
+    };
     col()
         .hover_group()
         .pt(24.0)
         .gap(8.0)
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
-        .children(events_view::steer_mark(look, item))
         .children(files)
         .children(bubble)
+        .children(bare)
+        .children(events_view::ended(look, item))
         .child(meta)
 }
 

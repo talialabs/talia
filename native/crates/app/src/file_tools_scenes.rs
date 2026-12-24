@@ -12,6 +12,8 @@ use crate::scenes::{self, Scene, tools};
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-picture", |app| picture(app, false)),
     ("file-picture-dark", |app| picture(app, true)),
+    ("file-binary", |app| binary(app, false)),
+    ("file-binary-dark", |app| binary(app, true)),
     ("file-markdown", |app| markdown(app, false)),
     ("file-markdown-dark", |app| markdown(app, true)),
     ("file-tasks", |app| tasks(app, false)),
@@ -179,6 +181,23 @@ fn picture(app: &mut App, dark: bool) {
         let path = "shots/lantern.png";
         main.open_surface(Surface::File(path.to_owned()));
         main.keep_file_picture_of(path, &board());
+    }
+}
+
+/// A file that is not text.
+fn binary(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_surface(Surface::File("data/lamp.db".to_owned()));
+    if let Some(number) = asked(main, "projects.readFile") {
+        let refusal = Refusal {
+            tag: talia_native_client::file_link::BINARY.to_owned(),
+            text: String::new(),
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
     }
 }
 

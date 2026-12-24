@@ -8,8 +8,9 @@ use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
 
+use crate::agent_sign;
 use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
@@ -17,13 +18,7 @@ use crate::settings_page::{card, heading};
 use crate::sign_in_view::button;
 
 pub(crate) fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.provider_text_mut(scope, which) {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.provider_text_mut(scope, which))
 }
 
 /// What a field does when its words are to be saved.
@@ -1033,16 +1028,6 @@ fn driver_option(look: &Look, driver: &'static Driver, chosen: bool) -> El {
     let badge = driver
         .badge
         .map(|badge| text(badge).font(TINY_MEDIUM).color(look.waiting));
-    let color = if driver.kind == "claudeAgent" {
-        look.claude
-    } else {
-        look.muted
-    };
-    let sign = if driver.kind == "claudeAgent" {
-        &icons::CLAUDE
-    } else {
-        &icons::AGENT
-    };
     let option = row()
         .key(format!("add-driver-{}", driver.kind))
         .role("radio")
@@ -1057,7 +1042,7 @@ fn driver_option(look: &Look, driver: &'static Driver, chosen: bool) -> El {
         .items_center()
         .border(1.0, if chosen { look.text } else { look.line })
         .hover_fill(look.hover)
-        .child(icon(sign, 15.0).color(color))
+        .child(agent_sign::logo(look, driver.kind, 15.0))
         .child(
             text(driver.label)
                 .font(SMALL_MEDIUM)

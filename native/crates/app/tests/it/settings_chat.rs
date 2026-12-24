@@ -12,6 +12,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Store, limits, time};
 use talia_native_testing::{Home, Server};
 
+use crate::attached_words::words;
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of};
@@ -75,21 +76,21 @@ fn the_time_format_is_chosen_followed_and_kept() {
 #[test]
 fn usage_is_shown_as_consumed_once_asked() {
     let home = Home::new();
-    let mut runtime = kept("limits", home.path());
-    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    let mut runtime = kept("limits-plain", home.path());
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 62% left"));
     let mut settings = kept("settings-general", home.path());
     click(&mut settings, "set-usage-limits-show-used");
     assert_eq!(value(&settings, "usageLimitsShowUsed"), true);
 
-    let runtime_again = kept("limits", home.path());
+    let runtime_again = kept("limits-plain", home.path());
     assert!(limits::shows_used());
-    assert!(said(&runtime_again, "limit-five_hour").starts_with("Session: 46% used"));
+    assert!(said(&runtime_again, "limit-five_hour").starts_with("Session: 38% used"));
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         main.keep_preference("usageLimitsShowUsed", false.into());
     });
     settle(&mut runtime);
-    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 62% left"));
 }
 
 /// The commands the app has asked for.
@@ -365,7 +366,8 @@ fn a_picture_added_after_the_press_does_not_leave_unseen() {
         .any(|action| matches!(action, Action::Send { .. }));
     assert!(!sent, "nothing went");
     assert_eq!(main_of(&runtime).pictures().len(), 2);
-    assert_eq!(&*main_of(&runtime).draft.text, "The chart.");
+    // The second was put behind the words, and so has its chip there.
+    assert_eq!(words(&runtime), "The chart. <chart.png> ");
 }
 
 #[test]

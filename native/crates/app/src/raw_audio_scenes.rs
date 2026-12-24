@@ -64,6 +64,7 @@ fn was_sent(main: &mut Main) {
         id: "heard".into(),
         run: Some("r-heard".into()),
         status: Status::Done,
+        ending: None,
         started: Some(crate::scenes::NOW - 40_000),
         completed: Some(crate::scenes::NOW - 30_000),
         kind,

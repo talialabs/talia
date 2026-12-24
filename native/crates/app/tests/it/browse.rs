@@ -84,7 +84,7 @@ fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
 }
 
 /// The server answers the newest request of `method`.
-fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
     let number = asked(runtime, method).last().expect("a request").0;
     runtime.update(move |app, _| {
         app.main_mut()
@@ -308,6 +308,26 @@ fn command_shift_f_searches_the_contents_and_opens_at_the_line() {
     assert!(runtime.find("content-search").is_none());
     assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
     assert_eq!(main_of(&runtime).opened_line("src/lamp.rs"), Some(7));
+}
+
+/// "Aa", "ab|" and ".*" do not say by themselves what they do.
+#[test]
+fn the_switches_of_the_content_search_are_named_under_the_pointer() {
+    let mut runtime = timed("project-files");
+    command(&mut runtime, 'f', true);
+    for (key, name) in [
+        ("switch-case", "Match case"),
+        ("switch-word", "Match whole word"),
+        ("switch-regex", "Use regular expression"),
+    ] {
+        let (x, y) = runtime.find(key).expect(key);
+        runtime.pointer_move(x, y);
+        runtime.frame(FRAME);
+        runtime.frame(FRAME);
+        runtime.frame(runtime.help_delay + 0.05);
+        let said = runtime.help_tooltip().map(|(text, _)| text);
+        assert_eq!(said, Some(name), "{key}");
+    }
 }
 
 /// The lines of the open file, once they are there.

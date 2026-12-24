@@ -2,36 +2,43 @@
 //! what its folder has, the server's look for what is typed over it, and a new ref of those words
 //! (`BranchToolbarBranchSelector`).
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, PointerEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts;
+use talia_native_client::threads::Ref;
+use talia_native_client::time::Millis;
 
+use crate::app::starts::BLOCKED;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons, pane_view, starts_view};
+use crate::{composer, icons, keys, pane_view, starts_view};
 
 /// The keyboard starts in the search.
 pub(crate) const SEARCH: &str = "ref-search";
 
-/// A branch of the list: its name, and whether the folder has it checked out.
-fn shown(main: &Main) -> Option<Vec<(String, bool)>> {
+/// The open list is that of the thread details card, over the window.
+pub(crate) fn on_card(main: &Main) -> bool {
+    main.card_floats() && main.card_shows("branch") && main.menu_of().is_none()
+}
+
+/// The refs of the list in their groups: what the folder has, or what the server found for the
+/// typed words. None while the folder's are not there.
+fn shown(main: &Main) -> Option<Vec<(&'static str, Vec<&Ref>)>> {
     let row = main.menu_row()?;
-    let typed = main.starts.search.text.trim().to_lowercase();
-    if typed.is_empty() {
+    let typed = main.starts.search.text.as_str();
+    if typed.trim().is_empty() {
         let (cwd, branches) = &*main.view.branches;
-        // One that is checked out elsewhere is not offered.
-        let free = branches.iter().filter(|branch| !branch.taken);
-        return (row.cwd == *cwd)
-            .then(|| free.map(|one| (one.name.clone(), one.current)).collect());
+        return (row.cwd == *cwd).then(|| starts_view::narrowed(branches, ""));
     }
     let list = main.starts.list.as_ref()?;
     let refs = list.refs.as_ref().filter(|_| list.cwd == row.cwd)?;
-    let free = refs.refs.iter().filter(|one| {
-        !one.remote
-            && (one.current || one.worktree.is_none())
-            && one.name.to_lowercase().contains(&typed)
-    });
-    Some(free.map(|one| (one.name.clone(), one.current)).collect())
+    Some(starts_view::narrowed(&refs.refs, typed))
+}
+
+/// The refs of the list one after another.
+fn listed(main: &Main) -> impl Iterator<Item = &Ref> {
+    let groups = shown(main).unwrap_or_default().into_iter();
+    groups.flat_map(|(_, refs)| refs)
 }
 
 /// The name of the ref the list offers to make of what is typed.
@@ -39,15 +46,17 @@ fn offered(main: &Main) -> Option<String> {
     let name = starts::new_ref_name(&main.starts.search.text);
     let list = main.starts.list.as_ref()?;
     let taken = { list.refs.iter() }.any(|refs| refs.refs.iter().any(|one| one.name == name));
-    (!name.is_empty() && !taken && !list.loading).then_some(name)
+    (main.makes_refs() && !name.is_empty() && !taken && !list.loading).then_some(name)
 }
 
 /// The keys of the lines that can be taken, in the order shown.
 fn takeable(main: &Main) -> Vec<String> {
-    let branches = shown(main).unwrap_or_default().into_iter();
+    let row = main.menu_row();
+    let open = |one: &&Ref| row.is_some_and(|row| main.takes_ref(row, one));
+    let branches = listed(main).filter(open);
     let made = offered(main).map(|_| "create-ref".to_owned());
     branches
-        .map(|(name, _)| format!("branch:{name}"))
+        .map(|one| format!("branch:{}", one.name))
         .chain(made)
         .collect()
 }
@@ -82,7 +91,10 @@ fn take(app: &mut App, line: &str, tx: &mut Tx) {
         let words = main.starts.search.text.clone();
         main.create_branch(&words);
     } else if let Some(name) = line.strip_prefix("branch:") {
-        main.choose_branch(name);
+        let Some(picked) = listed(main).find(|one| one.name == name).cloned() else {
+            return;
+        };
+        main.take_ref(picked);
     }
     if own && main.menu().is_none() {
         composer::focus(main, tx);
@@ -129,8 +141,7 @@ fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// One line of the list.
 fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
     let taken = key.clone();
-    let line = row()
-        .key(key)
+    let line = takes_the_mark(row().key(key.clone()), key)
         .role("menuitemradio")
         .focusable(true)
         .label(words.to_owned())
@@ -146,8 +157,30 @@ fn line(look: &Look, key: String, words: &str, lit: bool, busy: bool) -> El {
                 .color(look.text)
                 .grow(1.0),
         )
-        .on_press(move |app: &mut App, tx: &mut Tx| take(app, &taken, tx));
+        .on_press(keys::meant(move |app, tx| take(app, &taken, tx)));
     if lit { line.fill(look.hover) } else { line }
+}
+
+/// The search keeps the keyboard: a pointer that moves takes the lit line along, and so does Tab,
+/// so that the line marked is the one Return takes.
+fn takes_the_mark(line: El, key: String) -> El {
+    let focused = key.clone();
+    line.on_pointer_move_local(move |app: &mut App, _: PointerEvent, _: &mut Tx| {
+        light(app, &key);
+    })
+    .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+        if on {
+            light(app, &focused);
+        }
+    })
+}
+
+fn light(app: &mut App, key: &str) {
+    if let Some(main) = app.main_mut()
+        && main.starts.lit.as_deref() != Some(key)
+    {
+        main.starts.lit = Some(key.to_owned());
+    }
 }
 
 fn status(look: &Look, words: &str) -> El {
@@ -161,8 +194,29 @@ fn status(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
+/// The line of one ref of the list.
+fn ref_line(look: &Look, main: &Main, one: &Ref, lit: Option<&str>, now: Millis) -> El {
+    let key = format!("branch:{}", one.name);
+    let lit = lit == Some(key.as_str());
+    let row = main.menu_row();
+    let root = row.map_or("", |row| row.root.as_str());
+    let off = row.is_some_and(|row| !main.takes_ref(row, one));
+    let taken = key.clone();
+    let still = main.starts.busy || off;
+    let line = starts_view::ref_row(look, key.clone(), one, root, one.current, now);
+    let line = if still {
+        line
+    } else {
+        takes_the_mark(line, key)
+    };
+    let line = line
+        .disabled(still)
+        .on_press(keys::meant(move |app, tx| take(app, &taken, tx)));
+    if lit { line.fill(look.hover) } else { line }
+}
+
 /// The open list.
-pub(crate) fn view(look: &Look, main: &Main) -> El {
+pub(crate) fn view(look: &Look, main: &Main, now: Millis) -> El {
     let field = TextInput::new(&main.starts.search)
         .label("Search refs")
         .placeholder("Search refs...")
@@ -185,18 +239,19 @@ pub(crate) fn view(look: &Look, main: &Main) -> El {
     let list = main.starts.list.as_ref().filter(|_| searching);
     let loading = list.is_some_and(|list| list.loading);
     let branches = shown(main);
-    let mut lines: Vec<El> = branches
-        .iter()
-        .flatten()
-        .map(|(name, current)| {
-            let key = format!("branch:{name}");
-            let lit = lit == Some(key.as_str());
-            line(look, key, name, lit, false)
-                .checked(*current)
-                .children(current.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-                .on_secondary_press(crate::small_menu_view::branch(name))
-        })
-        .collect();
+    let mut lines = Vec::new();
+    for (group, refs) in branches.iter().flatten() {
+        let key = format!("refs-group:{group}");
+        lines.push(starts_view::heading(look, key, group));
+        lines.extend(refs.iter().map(|one| ref_line(look, main, one, lit, now)));
+    }
+    let blocked = |one: &Ref| {
+        let row = main.menu_row();
+        row.is_some_and(|row| main.ref_blocked(row, one))
+    };
+    if listed(main).any(blocked) {
+        lines.push(starts_view::dim(look, BLOCKED).key("refs-blocked").px(8.0));
+    }
     if searching && let Some(name) = offered(main) {
         let words = format!("Create new ref \"{name}\"");
         let lit = lit == Some("create-ref");
@@ -233,7 +288,11 @@ pub(crate) fn view(look: &Look, main: &Main) -> El {
                 if let Some(main) = app.main_mut() {
                     main.more_refs();
                     // The row goes while the page is asked for.
-                    pane_view::focus_now(main, tx, SEARCH, false);
+                    if on_card(main) {
+                        pane_view::focus_card_now(main, tx, SEARCH, false);
+                    } else {
+                        pane_view::focus_now(main, tx, SEARCH, false);
+                    }
                 }
             });
         lines.push(more);

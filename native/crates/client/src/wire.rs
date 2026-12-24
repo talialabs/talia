@@ -445,7 +445,7 @@ pub struct Sent {
     pub text: String,
     /// The turn it is of.
     pub run_id: Option<String>,
-    pub attachments: Vec<serde::de::IgnoredAny>,
+    pub attachments: Vec<Value>,
     /// Quoted text, comments and the like, and who of a guest wrote it.
     pub context: Value,
     /// Set for what a finished task or a watch sends by itself.
@@ -839,6 +839,12 @@ pub struct TurnItem {
     pub steps: Option<Vec<Step>>,
     /// The plan a `todo_list` item shows.
     pub plan_id: Option<String>,
+
+    // Where a context handoff came from and where it went.
+    pub from_provider_instance_ids: Vec<String>,
+    pub from_model_selections: Option<Vec<ModelSelection>>,
+    pub to_provider_instance_id: Option<String>,
+    pub to_model: Option<String>,
 }
 
 /// The other end of a fork: a turn of a thread, or the agent's own conversation.

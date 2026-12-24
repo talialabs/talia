@@ -11,7 +11,9 @@ use talia_native_client::workflows::list::{Asked, Choice};
 use super::small_button;
 use crate::app::workflows::Deciding;
 use crate::app::{App, Main, Screen};
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::prose::Prose as _;
 
 /// The choices under "Needs you": each with what it means, and the reason below them.
 pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked: &Asked) -> El {
@@ -69,11 +71,11 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
             let (question, choice) = (Arc::clone(question), choice.clone());
             tile.focusable(true)
                 .hover_fill(look.hover)
-                .on_press(move |app: &mut App| {
+                .on_press(keys::meant(move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = pressed(app) {
                         main.answer_workflow_question(&question, &choice);
                     }
-                })
+                }))
         })
         .collect::<Vec<_>>();
     col()
@@ -192,11 +194,11 @@ fn choice_button(
         .variant(variant)
         .control_size(ControlSize::Small)
         .disabled(locked)
-        .on_press(move |app: &mut App| {
+        .on_press(keys::meant(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = pressed(app) {
                 main.answer_workflow_question(&question, &choice_);
             }
-        })
+        }))
         .build(&look.kit)
         .key(format!("workflow-choice-{}", choice.value))
 }
@@ -229,6 +231,7 @@ fn reason_field(
             }
         })
         .build(&look.kit)
+        .prose()
         .key("workflow-reason")
 }
 

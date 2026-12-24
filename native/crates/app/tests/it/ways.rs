@@ -1,12 +1,13 @@
 //! Sending while a file goes up, on to another thread, and putting a prompt aside.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::client::News;
 use talia_native_client::send::Outgoing;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
+use crate::attached_words::told;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
@@ -41,8 +42,9 @@ fn writing(runtime: &mut Runtime<App>, words: &str) {
     settle(runtime);
 }
 
+/// The words of the field, the chip of a file as "<name>".
 fn draft(runtime: &Runtime<App>) -> String {
-    main_of(runtime).draft_words()
+    told(&main_of(runtime).draft_words())
 }
 
 fn selected(runtime: &Runtime<App>) -> String {
@@ -114,11 +116,14 @@ fn a_message_pressed_while_its_file_goes_up_goes_by_itself() {
     key(&mut runtime, Key::Enter);
     assert_eq!(sent(&runtime), []);
     assert!(runtime.find("held-send").is_some());
-    assert_eq!(draft(&runtime), "here");
+    assert_eq!(draft(&runtime), "<notes.txt> here");
     reply(&mut runtime, upload, Ok(Value::Null));
     let sent = sent(&runtime);
     assert_eq!(sent.len(), 1);
-    assert_eq!((&sent[0].0, &*sent[0].1.text), (&thread, "here"));
+    assert_eq!(
+        (&sent[0].0, &*told(&sent[0].1.text)),
+        (&thread, "<notes.txt> here")
+    );
     assert_eq!(sent[0].1.files.len(), 1);
     assert!(runtime.find("held-send").is_none());
     assert_eq!(draft(&runtime), "");
@@ -142,7 +147,19 @@ fn a_waiting_send_is_taken_back_by_escape_by_cancel_and_by_editing() {
     assert!(runtime.find("held-send").is_none());
     reply(&mut runtime, upload, Ok(Value::Null));
     assert_eq!(sent(&runtime), []);
-    assert_eq!(draft(&runtime), "here!");
+    // The person sees the chip of the file, once and at its place, and the file is still there.
+    assert_eq!(draft(&runtime), "<notes.txt> here!");
+    let main = main_of(&runtime);
+    assert_eq!(&*main.draft.text, "notes.txt · 8 B here!");
+    assert_eq!((main.draft.pills().count(), main.files().len()), (1, 1));
+    // Sent again, all of it goes once.
+    key(&mut runtime, Key::Enter);
+    let sent = sent(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(told(&sent[0].1.text), "<notes.txt> here!");
+    assert_eq!(sent[0].1.files.len(), 1);
+    assert_eq!(draft(&runtime), "");
+    assert!(main_of(&runtime).files().is_empty());
 }
 
 #[test]
@@ -157,7 +174,10 @@ fn a_waiting_send_goes_out_though_another_thread_is_open() {
     reply(&mut runtime, upload, Ok(Value::Null));
     let sent = sent(&runtime);
     assert_eq!(sent.len(), 1);
-    assert_eq!((&sent[0].0, &*sent[0].1.text), (&thread, "here"));
+    assert_eq!(
+        (&sent[0].0, &*told(&sent[0].1.text)),
+        (&thread, "<notes.txt> here")
+    );
     assert_eq!(sent[0].1.files.len(), 1);
     open(&mut runtime, &thread);
     assert_eq!(draft(&runtime), "");
@@ -181,7 +201,7 @@ fn a_file_that_does_not_arrive_leaves_the_message_in_the_field() {
         toasted(&runtime),
         toast("Message not sent", "notes.txt could not be uploaded.")
     );
-    assert_eq!(draft(&runtime), "here");
+    assert_eq!(draft(&runtime), "<notes.txt> here");
 }
 
 #[test]
@@ -237,7 +257,7 @@ fn a_file_goes_aside_with_its_prompt_once_it_is_up() {
     let upload = attaching(&mut runtime);
     writing(&mut runtime, "with notes");
     stash(&mut runtime);
-    assert_eq!(draft(&runtime), "with notes");
+    assert_eq!(draft(&runtime), "<notes.txt> with notes");
     assert_eq!(
         toasted(&runtime),
         toast("Wait for file uploads before stashing this prompt", "")
@@ -246,7 +266,7 @@ fn a_file_goes_aside_with_its_prompt_once_it_is_up() {
     stash(&mut runtime);
     assert!(main_of(&runtime).files().is_empty());
     stash(&mut runtime);
-    assert_eq!(draft(&runtime), "with notes");
+    assert_eq!(draft(&runtime), "<notes.txt> with notes");
     assert_eq!(main_of(&runtime).files().len(), 1);
 }
 
@@ -412,11 +432,38 @@ fn what_is_said_about_keys_names_those_of_this_machine() {
     let help = send
         .and_then(|one| one.help.as_deref())
         .expect("what it says");
-    let expected = [
-        format!("{command} with Return steers instead"),
-        format!("{command} with Return queues it instead"),
-    ];
-    assert!(expected.iter().any(|one| one == help), "{help}");
+    let keys = if cfg!(target_os = "macos") {
+        "⌘Enter"
+    } else {
+        "Ctrl+Enter"
+    };
+    let expected = format!("Click to steer, {command}-click or {keys} to queue");
+    assert_eq!(help, expected);
+
+    // Where Return sends only with a key held, the other way takes Shift too.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.keep_preference("sendShortcut", json!("mod-enter"));
+        }
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let send = elements.iter().find(|one| one.path.ends_with("/send"));
+    let help = send
+        .and_then(|one| one.help.as_deref())
+        .expect("what it says");
+    let keys = if cfg!(target_os = "macos") {
+        "⇧⌘Enter"
+    } else {
+        "Ctrl+Shift+Enter"
+    };
+    assert!(help.ends_with(&format!(" or {keys} to queue")), "{help}");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.keep_preference("sendShortcut", json!("enter"));
+        }
+    });
+    settle(&mut runtime);
 
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {
@@ -431,4 +478,40 @@ fn what_is_said_about_keys_names_those_of_this_machine() {
         .iter()
         .find(|one| one.path.ends_with("/stash-none"));
     assert_eq!(none.and_then(|one| one.text.as_deref()), Some(&*said));
+}
+
+/// `handleSubmitMessage` and `watchModifier`: a click does what "Follow-up behavior" says, with ⌘
+/// (Ctrl) held it does the other, and the button says which of the two it is.
+#[test]
+fn a_click_with_command_held_sends_the_other_way() {
+    for (setting, held, queued) in [
+        ("steer", false, false),
+        ("steer", true, true),
+        ("queue", false, true),
+        ("queue", true, false),
+    ] {
+        let mut runtime = scene("streaming");
+        runtime.update(|app, _| {
+            if let Some(main) = app.main_mut() {
+                main.keep_preference("followUpBehavior", json!(setting));
+            }
+        });
+        writing(&mut runtime, "and the lamp");
+        let mods = if held { command() } else { Mods::default() };
+        runtime.physical_input(PhysicalInput::Modifiers(mods));
+        settle(&mut runtime);
+        let elements = runtime.elements();
+        let send = elements.iter().find(|one| one.path.ends_with("/send"));
+        let name = send.and_then(|one| one.label.as_deref());
+        let expected = if queued {
+            "Queue message"
+        } else {
+            "Steer message"
+        };
+        assert_eq!(name, Some(expected), "{setting}, held: {held}");
+        runtime.click("send");
+        settle(&mut runtime);
+        let went: Vec<bool> = sent(&runtime).iter().map(|one| one.1.queue).collect();
+        assert_eq!(went, [queued], "{setting}, held: {held}");
+    }
 }

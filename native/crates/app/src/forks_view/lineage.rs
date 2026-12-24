@@ -1,7 +1,7 @@
 //! "Lineage" in the card: the thread's relatives, each a way there, the button that merges a fork
 //! back, and "Disconnect agent session".
 
-use rune::{Color, El, Icon, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Placement, Spinner};
 use talia_native_client::forks::lineage::Relation;
 use talia_native_client::thread::agent::{State as Doing, elapsed_compact};
@@ -9,9 +9,11 @@ use talia_native_client::thread::agent_model::Speed;
 use talia_native_client::thread::panel::Target;
 use talia_native_client::time::Millis;
 
+use crate::agent_sign::{self, Kept};
 use crate::app::forks::{Agent, Agents, Card, Group, Line, Merge, Parent, Section};
 use crate::app::glance::card::Part;
 use crate::app::{App, Main};
+use crate::details_card_view::{heading, section_body};
 use crate::glance_card_view;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -23,7 +25,6 @@ pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
         .key("lineage")
         .role("group")
         .label("Lineage")
-        .gap(4.0)
         .child(head(look, &section));
     Some(column.children((!section.folded).then(|| body(look, app, &section, now))))
 }
@@ -37,30 +38,18 @@ fn head(look: &Look, section: &Section) -> El {
         }),
         running => Some(format!("{running} running")),
     };
-    let heading = row()
+    let heading = heading(look, "Lineage")
         .key("lineage-heading")
         .role("button")
         .focusable(true)
         .label("Lineage")
         .expanded(!section.folded)
-        .h(28.0)
-        .grow(1.0)
-        .pl(12.0)
-        .pr(8.0)
-        .items_center()
-        .radius(7.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.fold_lineage();
             }
         })
-        .child(
-            text("Lineage")
-                .font(SMALL_MEDIUM)
-                .color(look.muted)
-                .grow(1.0),
-        )
         .children(count.map(|count| text(count).font(TINY).color(look.muted)));
     let actions = section.actions.map(|(open, _)| {
         el().key("lineage-actions")
@@ -106,8 +95,6 @@ fn head(look: &Look, section: &Section) -> El {
 }
 
 fn body(look: &Look, app: &App, section: &Section, now: Millis) -> El {
-    let dark = look.kit.dark;
-    let alpha = if dark { 0.24 } else { 0.06 };
     let menu = section
         .actions
         .filter(|(open, _)| *open)
@@ -132,16 +119,7 @@ fn body(look: &Look, app: &App, section: &Section, now: Millis) -> El {
         main.more_agents(true);
     });
     let preparing = (agents.preparing > 0).then(|| preparing(look, agents.preparing));
-    col()
-        .padding(2.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .box_shadow(Shadow {
-            y: 1.0,
-            blur: 2.0,
-            color: Color::BLACK.alpha(alpha),
-            ..Shadow::default()
-        })
+    section_body()
         .children(menu)
         .children(section.parent.as_ref().map(|one| delegator(look, one)))
         .children(lines)
@@ -207,7 +185,12 @@ fn agent(look: &Look, app: &App, agents: &Agents, one: &Agent, now: Millis) -> E
         .gap(10.0)
         .items_center()
         .radius(7.0)
-        .child(crate::subagent::sign(look, &one.driver, 14.0))
+        .child(agent_sign::beside(
+            look,
+            agent_sign::logo(look, &one.driver, 14.0),
+            one.account.as_ref().map(Kept::lend),
+            look.raised,
+        ))
         .child(
             col()
                 .grow(1.0)
@@ -349,7 +332,7 @@ fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
     let model = row()
         .gap(8.0)
         .items_center()
-        .child(crate::subagent::sign(look, &one.driver, 12.0))
+        .child(agent_sign::logo(look, &one.driver, 12.0))
         .child(
             text(card.model)
                 .font(TINY)
@@ -357,6 +340,11 @@ fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        // The account's name in full, after the model (`SubagentTooltipContent`).
+        .children(one.account.as_ref().map(|account| {
+            let name = text(account.name.clone()).font(TINY).color(look.muted);
+            name.key("agent-account").min_w(0.0).truncate()
+        }))
         .children(speed)
         .children(card.effort.map(|effort| {
             let effort = text(effort).font(TINY).color(look.muted);
@@ -535,10 +523,12 @@ fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
     let thread = line.thread.clone();
     // The menu and other relatives come and go before it.
     let key = format!("kin-{}", line.thread);
-    let claude = { line.agent.as_ref() }.is_some_and(|(provider, ..)| provider == "claudeAgent");
     let sign = match (&line.agent, line.relation) {
-        (Some(_), _) if claude => icon(&icons::CLAUDE, 14.0).color(look.claude),
-        (Some(_), _) => icon(&icons::AGENT, 14.0).color(look.muted),
+        (Some((driver, ..)), _) => {
+            let account = line.account.as_ref().map(Kept::lend);
+            let logo = agent_sign::logo(look, driver, 14.0);
+            agent_sign::beside(look, logo, account, look.raised)
+        }
         (None, Relation::ParentThread | Relation::ParentAgent) => {
             icon(&icons::PARENT, 14.0).color(look.muted)
         }

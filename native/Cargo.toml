@@ -27,6 +27,9 @@ png = "0.18"
 # Draws the pages of a PDF, in a process of its own (MIT or Apache-2.0; pure Rust, no system
 # library).
 hayro = "0.10"
+# What a name's letters on an account's tab are read with.
+unicode-normalization = "0.1.26"
+unicode-segmentation = "=1.13.3"
 # The character classes of the spaces around a dictated text, as the web app's patterns name them.
 regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-bool", "unicode-gencat", "unicode-perl", "unicode-script"] }
 # The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
@@ -70,7 +73,7 @@ hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 jiff = "1.1.0"
 # Rune is a pre-release and changes its interface without notice: all of its crates are pinned to one
-# commit. No default features: they add video players, spelling dictionaries and image formats that
+# commit. No default features: they add video players and image formats that
 # this app does not use, and each of them is compiled. `audio-decode` (which brings Rune's media
 # crates) plays the MP3 the server reads an answer aloud with, `speech` is the system's own voices.
 rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = [
@@ -99,6 +102,10 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "png",
     "retained-paint",
     "speech",
+    # The marks under misspelled words, and what the field's menu offers for one: the system's checker on macOS,
+    # on Linux the dictionaries that are installed. Without these two `spellcheck(true)` does nothing.
+    "hunspell",
+    "spellcheck",
     "svg",
     "svg-text",
     "text-edit",

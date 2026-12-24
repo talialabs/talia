@@ -10,7 +10,7 @@ pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::Tx;
@@ -56,6 +56,14 @@ pub struct State {
     deleting: HashSet<String>,
     /// And those whose archiving is.
     archiving: HashSet<String>,
+    /// Those a command that takes them out of the list is not answered for.
+    parking: HashSet<String>,
+    /// The open thread that was told to leave the list.
+    parting: Option<menu::Parting>,
+    /// The presses of the line under a put-away conversation that are under way.
+    bringing_back: Vec<(String, actions::RowAction)>,
+    /// The wakes that were dismissed: the thread, and the time the server is told as seen.
+    dismissed: HashMap<String, String>,
     /// The drafts of the list, and what was thrown away of them.
     listed: drafts::State,
 }
@@ -368,7 +376,7 @@ impl Main {
             .or_else(|| self.first_project().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
-            None => self.open_add_project(),
+            None => self.ask_add_project(),
         }
     }
 
@@ -759,11 +767,13 @@ impl Main {
             model,
             access: access.to_owned(),
             workspace,
+            pictures: Vec::new(),
             files: Vec::new(),
         };
         let pictures = self.field.take(&id);
         let launch = Launch {
             files: self.take_files(&id),
+            pictures: pictures.clone(),
             ..launch
         };
         if let Some(draft) = self.threads.find_mut(&id) {
@@ -792,6 +802,7 @@ impl Main {
         self.draft.replace_text("");
         self.notice = None;
         self.doubts.remove(&id);
+        self.forget_gone_draft(&id);
         self.threads.menu = None;
         tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
@@ -905,10 +916,14 @@ impl Main {
         }
         let draft = id.to_owned();
         let notice = Notice::error("Could not start thread").text(why);
-        self.notify(notice.action("Open draft", move |main| {
-            main.close_settings();
-            main.open_draft(&draft);
-        }));
+        self.notify(
+            notice
+                .action("Open draft", move |main| {
+                    main.close_settings();
+                    main.open_draft(&draft);
+                })
+                .action_goes(),
+        );
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the

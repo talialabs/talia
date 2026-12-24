@@ -19,13 +19,12 @@ use super::Main;
 use super::commits::pulls::Shown;
 use super::notices::Notice;
 use super::pages::Page;
+use super::pull_machines::Refused;
 
 /// The host's work on a write can take a while.
 const WITHIN: Duration = Duration::from_secs(120);
 /// How long "Approve" asks to be pressed again (the web app's).
 const ASKS_FOR: Millis = 3_000;
-/// A second press sooner than this is the same hand still pressing.
-const TOO_SOON: Millis = 400;
 const READ_OVER: &str = "The task is in the composer. Read it over, then send.";
 
 #[derive(Default)]
@@ -50,6 +49,8 @@ pub struct State {
     edits: HashMap<String, Edits>,
     /// The new thread for which a checkout is being prepared from the menu.
     preparing: Option<String>,
+    /// The machine its hand-offs go to.
+    pub(super) machines: super::pull_machines::State,
     tries: u64,
 }
 
@@ -253,6 +254,10 @@ impl Main {
         })
     }
 
+    pub(crate) fn approval_asked(&self) -> Option<Millis> {
+        self.pull_head.armed.as_ref().map(|armed| armed.at)
+    }
+
     /// The first press asks, a second one while it asks approves the head that is shown.
     pub(crate) fn approve_pull(&mut self, page: &str, head: Option<&str>, now: Millis) {
         self.note_time(now);
@@ -268,19 +273,16 @@ impl Main {
             return;
         }
         let head = head.unwrap_or_default().to_owned();
-        let asked = { self.pull_head.armed.as_ref() }.filter(|armed| {
+        let asked = { self.pull_head.armed.as_ref() }.is_some_and(|armed| {
             armed.page == shown.key && armed.head == head && now < armed.at + ASKS_FOR
         });
-        let Some(asked) = asked.map(|armed| armed.at) else {
+        if !asked {
             self.disarm_pulls();
             self.pull_head.armed = Some(Armed {
                 page: shown.key,
                 head,
                 at: now,
             });
-            return;
-        };
-        if now < asked + TOO_SOON {
             return;
         }
         self.disarm_pulls();
@@ -521,7 +523,8 @@ impl Main {
         prompt: String,
         records: Vec<Record>,
     ) {
-        self.prepare_pull(shown, url, true, Then::Task { prompt, records });
+        let then = Then::Task { prompt, records };
+        self.check_out_pull(shown, url, true, then);
     }
 
     /// "Check out in a worktree" and "Check out in this repository": a new thread on the pull
@@ -548,25 +551,42 @@ impl Main {
                 ),
             }
         };
-        self.prepare_pull(&shown, &url, worktree, then);
+        self.check_out_pull(&shown, &url, worktree, then);
     }
 
-    /// Opens a new thread of the project and checks the pull request out for it.
-    fn prepare_pull(&mut self, shown: &Shown, url: &str, worktree: bool, then: Then) {
-        // Without the right to it, no thread is opened for what the server would refuse.
-        let may = self.pull_may_write() && (!worktree || self.pull_may_operate());
-        if self.pull_preparing() || !may {
-            return;
-        }
+    /// The checkout, on this machine or the chosen one.
+    fn check_out_pull(&mut self, shown: &Shown, url: &str, worktree: bool, then: Then) {
         let Some(project) = shown.payload["projectId"].as_str() else {
             return;
         };
+        let url = url.to_owned();
+        let run =
+            move |main: &mut Main, project: &str| main.prepare_pull(project, &url, worktree, then);
+        self.on_pull_machine(&shown.key, project, run, |_| {});
+    }
+
+    /// Opens a new thread of the project and checks the pull request out for it.
+    fn prepare_pull(
+        &mut self,
+        project: &str,
+        url: &str,
+        worktree: bool,
+        then: Then,
+    ) -> Result<(), Refused> {
+        // Without the right to it, no thread is opened for what the server would refuse.
+        let may = self.pull_may_write() && (!worktree || self.pull_may_operate());
+        if self.pull_preparing() {
+            return Err(Refused::Preparing);
+        }
+        if !may {
+            return Err(Refused::NotAllowed);
+        }
         let folder = { self.view.shell.projects.iter() }.find(|one| one.id == project);
         let Some(folder) = folder.map(|one| one.workspace_root.clone()) else {
-            return;
+            return Err(Refused::Gone);
         };
         let Some(draft) = self.asked_thread(project) else {
-            return;
+            return Err(Refused::Said);
         };
         let term = pull::presentation(url, None).1;
         let payload = pull::prepare(&folder, url, worktree, &draft);
@@ -604,6 +624,7 @@ impl Main {
             main.cancel_held(&draft);
             main.notify(Notice::error(refusal.0).text(refusal.1));
         });
+        Ok(())
     }
 
     fn pull_checked_out(&mut self, draft: String, then: Then) {
@@ -613,6 +634,7 @@ impl Main {
                 // The new thread has no words yet and no row: nothing else leads back to it.
                 if self.thread_id() != Some(draft.as_str()) {
                     notice = notice.action("Open it", move |main| main.open_draft(&draft));
+                    notice = notice.action_goes();
                     notice = notice.stays();
                 }
                 self.notify(notice);
@@ -634,7 +656,7 @@ impl Main {
                 main.write_for_thread(&draft, &prompt, records, title, READ_OVER);
             }
         });
-        self.notify(notice.stays());
+        self.notify(notice.action_goes().stays());
     }
 
     /// The page was read: what the host says stands again.

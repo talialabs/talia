@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
-use talia_native_client::limits::{self, Account, Card, Low, Reading};
+use talia_native_client::limits::{self, Account, Details, Low, Reading};
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
@@ -34,10 +34,14 @@ pub enum Page {
     Projects,
     SourceControl,
     Worktrees,
+    /// The saved servers, and this app's own.
+    Environments,
     Access,
     Secrets,
     Maintenance,
     Diagnostics,
+    /// Faults in talia itself; the web app has no such page.
+    Reports,
     /// What is still tried out.
     Labs,
     About,
@@ -72,10 +76,12 @@ impl Page {
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
+            Self::Environments => "environments",
             Self::Access => "access",
             Self::Secrets => "secrets",
             Self::Maintenance => "maintenance",
             Self::Diagnostics => "diagnostics",
+            Self::Reports => "reports",
             Self::About => "about",
             Self::Archived => "archived",
             Self::Links => "links",
@@ -103,10 +109,12 @@ impl Page {
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
+            Self::Environments => "Environments",
             Self::Access => "Sharing & access",
             Self::Secrets => "Secrets",
             Self::Maintenance => "Maintenance",
             Self::Diagnostics => "Diagnostics",
+            Self::Reports => "Reports",
             Self::About => "About",
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
@@ -160,12 +168,17 @@ pub struct State {
     config: Config,
     /// What `config` says of the providers' limits.
     reading: Reading,
-    /// The card shows the folded limits.
-    pub limits_open: bool,
     /// The low-usage notices put away, with the reset of the window each was about.
     dismissed: HashMap<String, Option<Millis>>,
     /// The section of the settings page that is shown, while it is open.
     page: Option<Page>,
+    /// The machine the page is about, where that is not this one (`app/settings_machine.rs`).
+    about: Option<String>,
+    /// Something is being written on that machine's page.
+    pub(super) about_written: bool,
+    /// A press on this server's page led to one of its threads: a window that shows another
+    /// server, with the page about this one, goes there.
+    pub(super) to_thread: bool,
     choosing: Option<Choice>,
     /// The provider whose state the page shows.
     provider: Option<String>,
@@ -252,6 +265,18 @@ impl Main {
         self.settings.page
     }
 
+    /// The page, if it shows this machine. What asks the server for a page asks this.
+    #[must_use]
+    pub(super) fn own_settings_page(&self) -> Option<Page> {
+        self.settings.page.filter(|_| self.settings.about.is_none())
+    }
+
+    /// The machine the open page is about, where that is another one.
+    #[must_use]
+    pub fn settings_about(&self) -> Option<&str> {
+        self.settings.about.as_deref()
+    }
+
     #[must_use]
     pub fn snapshot_refusal(&self) -> Option<&ShortcutError> {
         self.settings.snapshot_refusal.as_ref()
@@ -265,12 +290,25 @@ impl Main {
         self.settings.snapshot_refusal = None;
     }
 
+    /// Leaves the settings for a thread of this server, from a button of one of its pages.
+    pub(crate) fn leave_settings_to_thread(&mut self) {
+        self.close_settings();
+        self.settings.to_thread = true;
+    }
+
     pub fn open_settings(&mut self, page: Page) {
+        self.open_settings_about(page, None);
+    }
+
+    pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
         self.unmark_setting();
         self.preferences.search_wide = false;
         self.settings.page = Some(page);
+        self.settings.about = about;
+        self.settings.about_written = false;
+        self.settings.to_thread = false;
         if page != Page::Layout {
             self.layout_editor = super::layout_page::Editor::default();
         }
@@ -303,6 +341,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_fault_reports();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
@@ -317,6 +356,8 @@ impl Main {
         self.unmark_setting();
         self.leave_scope();
         self.settings.page = None;
+        self.settings.about = None;
+        self.settings.about_written = false;
         self.settings.snapshot_refusal = None;
         self.layout_editor = super::layout_page::Editor::default();
         self.settings.choosing = None;
@@ -328,6 +369,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_fault_reports();
         self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
@@ -486,6 +528,11 @@ impl Main {
         if self.settings.config.apply(event) {
             self.settings.reread();
             self.heard_name(before);
+            // The card offers to allow usage access only to a session that may.
+            let mut accounts = self.settings.reading.accounts.iter();
+            if accounts.any(|one| one.limits.as_ref().is_some_and(|one| one.needs_access)) {
+                self.check_session();
+            }
             // The made-up configurations of scenes may have no providers; a server's always has.
             if self.settings.config.value()["providers"].is_array() {
                 self.view.catalog = Arc::new(self.settings.config.catalog());
@@ -538,20 +585,31 @@ impl Main {
         self.configured(&json!({ "version": 1, "type": "snapshot", "config": config }));
     }
 
-    /// The card's limits for the open thread.
+    /// The session and week rows of the open thread's card: of its login alone.
     #[must_use]
-    pub fn limits_card(&self, now: Millis) -> Option<Card> {
+    pub fn limits_details(&self, now: Millis) -> Option<Details> {
         if !self.settings.config.loaded() {
             return None;
         }
         let chosen = self.selection()?;
-        Some(limits::card(
+        limits::details(
             &self.settings.reading,
+            self.settings.config.value(),
             &chosen.instance_id,
             Some(&chosen.model),
-            self.settings.limits_open,
             now,
-        ))
+        )
+    }
+
+    /// Whether the card can offer to allow this thread's login its usage access: the Usage page
+    /// then asks.
+    #[must_use]
+    pub fn may_set_up_usage(&self) -> bool {
+        let config = self.settings.config.value();
+        self.may_manage_providers()
+            && self.selection().is_some_and(|chosen| {
+                talia_native_client::usage::still_asked(config, &chosen.instance_id)
+            })
     }
 
     /// The notice that the open thread's session runs low, unless it was put away.

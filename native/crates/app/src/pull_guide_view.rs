@@ -9,6 +9,7 @@ use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
 use crate::app::pull_code::Tab;
 use crate::app::pull_guide::Page;
 use crate::app::{App, Main};
+use crate::front::Front;
 use crate::git_actions::pull::{card, heading, quiet};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::keycap;
@@ -328,12 +329,7 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main() else {
         return false;
     };
-    let under = main.shows_shortcut_sheet()
-        || main.asking_delete().is_some()
-        || main.add_secret_dialog().is_some()
-        || main.snooze_form().is_some()
-        || main.places.adding.is_some()
-        || main.pulls.menu().is_some();
+    let under = main.front.get() != Front::Nothing || main.pulls.menu().is_some();
     if under || main.pull_tab() != Tab::Guide || !main.pull_guides() {
         return false;
     }
@@ -444,8 +440,9 @@ fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question
         .radius(7.0)
         .items_start()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             act(app, |main| main.ask_about_stop(&page, &stop, at, &question));
+            app.hand_over(tx);
         })
         .child(icon(&icons::QUESTION, 14.0).color(look.muted))
         .child(col().min_w(0.0).child(said(words, look.text)));

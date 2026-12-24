@@ -618,16 +618,6 @@ impl Main {
         self.upkeep.lost = false;
     }
 
-    /// Whether a question waits for its answer: an update, an installed program, "Delete now" or
-    /// a signal. Until then it has the keyboard to itself; the app's shortcuts are heard above a
-    /// modal, so the app holds them back.
-    pub(crate) fn question_has_the_keyboard(&self) -> bool {
-        self.asks_about_update()
-            || self.asking_cleanup()
-            || self.asking_reclaim()
-            || self.asking_signal().is_some()
-    }
-
     #[must_use]
     pub fn asking_cleanup(&self) -> bool {
         self.upkeep.asking.is_some()
@@ -719,7 +709,7 @@ impl Main {
 
     /// Called when a page of the settings is opened or left.
     pub(super) fn sync_upkeep(&mut self) {
-        let page = self.settings_page();
+        let page = self.own_settings_page();
         // Leaving a page takes back what was typed and not saved, as the web app does.
         for draft in &mut self.upkeep.drafts {
             draft.typed = false;

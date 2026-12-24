@@ -102,6 +102,8 @@ fn a_search_that_led_somewhere_is_kept() {
     assert_eq!(store.search_history(), ["lamp"]);
     assert_eq!(offered(&runtime), ["lamp"]);
     assert!(runtime.find("Settled").is_none());
+    // It lies in the sidebar and holds no command back.
+    assert!(!main_of(&runtime).is_listed_over());
 
     // Return on words that found nothing.
     typed(&mut runtime, "zebra");
@@ -216,7 +218,12 @@ fn tab_reaches_the_lines_and_the_button_that_forgets_them() {
     settle(&mut runtime);
     assert_eq!(offered(&runtime), ["lamp", "zebra"]);
 
-    // The button under the lines is one more step of the arrows.
+    // The button under the lines is the next stop of Tab, and one more step of the arrows.
+    tab_to(&mut runtime, "recent:");
+    press(&mut runtime, Key::Tab);
+    assert_eq!(focused(&runtime), "clear-searches");
+    press(&mut runtime, Key::Up);
+    assert_eq!(focused(&runtime), "recent:1");
     tab_to(&mut runtime, "recent:");
     for _ in 0..3 {
         if focused(&runtime) != "clear-searches" {

@@ -23,7 +23,7 @@ fn actions(runtime: &Runtime<App>) -> &[Action] {
 }
 
 /// The number and the payload of the last action of the git that was started.
-fn started(runtime: &Runtime<App>) -> (u64, Value) {
+pub(crate) fn started(runtime: &Runtime<App>) -> (u64, Value) {
     let found = actions(runtime)
         .iter()
         .rev()
@@ -36,7 +36,7 @@ fn started(runtime: &Runtime<App>) -> (u64, Value) {
     found.expect("an action of git")
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
@@ -49,7 +49,7 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
         .any(|one| one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words))
 }
 
-fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.heard(Event::Streamed { number, news });
@@ -58,14 +58,14 @@ fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
 }
 
 /// The server says what the checkout is like now.
-fn status(runtime: &mut Runtime<App>, event: Value) {
+pub(crate) fn status(runtime: &mut Runtime<App>, event: Value) {
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").heard_git(&event);
     });
     settle(runtime);
 }
 
-fn on_main(changes: bool, ahead: u64) -> Value {
+pub(crate) fn on_main(changes: bool, ahead: u64) -> Value {
     let files = if changes {
         json!([{"path": "a.rs", "insertions": 1, "deletions": 0}])
     } else {
@@ -596,7 +596,7 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
     });
     settle(&mut runtime);
     assert!(runtime.find("pull-page").is_none());
-    assert!(says(&runtime, "#12: Start the fog signal at once"));
+    assert!(says(&runtime, "#12 Start the fog signal at once"));
     click(&mut runtime, "thread-pull");
     assert!(runtime.find("pull-checks").is_some());
     assert_eq!(reads(&runtime), before);
@@ -622,6 +622,8 @@ fn timed_pull() -> Runtime<App> {
 
 fn pass(runtime: &mut Runtime<App>, time: Millis) {
     LATER.set(LATER.get() + time);
+    // For the pointer too: what comes sooner than a double click at one place is not heard.
+    crate::double_press::wait(runtime, time.min(2_000) as f64 / 1_000.0);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
@@ -688,11 +690,25 @@ fn answer_read(runtime: &mut Runtime<App>, detail: Result<Value, Refusal>) {
 /// The merge button, pressed and pressed again.
 fn confirm(runtime: &mut Runtime<App>) {
     click(runtime, "pull-merge");
-    pass(runtime, 500);
+    pass(runtime, 800);
     click(runtime, "pull-merge");
 }
 
 const QUESTION: &str = "Merge with 1 of 2 running?";
+
+/// The question ends by itself sooner than the slowest double click a system can be set to.
+#[test]
+fn a_merge_can_be_confirmed_where_the_double_click_is_set_slow() {
+    let mut runtime = timed_pull();
+    runtime.core_mut().set_system_double_click_interval(5.0);
+    click(&mut runtime, "pull-merge");
+    pass(&mut runtime, 450);
+    click(&mut runtime, "pull-merge");
+    assert!(!says(&runtime, "Merging..."));
+    pass(&mut runtime, 1_200);
+    click(&mut runtime, "pull-merge");
+    assert!(says(&runtime, "Merging..."));
+}
 
 #[test]
 fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
@@ -701,15 +717,15 @@ fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
     click(&mut runtime, "pull-method:squash");
     click(&mut runtime, "pull-merge");
     assert!(says(&runtime, QUESTION));
-    // The same press still going on.
-    pass(&mut runtime, 100);
+    // A quick second press, as late as 0.45 s after, merges nothing.
+    pass(&mut runtime, 450);
     click(&mut runtime, "pull-merge");
     assert!(says(&runtime, QUESTION));
     assert_eq!(
         calls(&runtime, "pullRequests.invalidate"),
         Vec::<u64>::new()
     );
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     click(&mut runtime, "pull-merge");
     assert!(says(&runtime, "Merging..."));
     let sent = asked(&runtime, "pullRequests.invalidate").expect("forgotten");
@@ -767,7 +783,7 @@ fn the_question_is_over_once_what_it_was_about_may_have_changed() {
     click(&mut runtime, "pull-merge");
     click(&mut runtime, "pull-refresh");
     assert!(!says(&runtime, QUESTION));
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     runtime.click("pull-merge");
     runtime.click("pull-merge");
     settle(&mut runtime);
@@ -1021,7 +1037,7 @@ fn nothing_of_a_confirmed_merge_is_asked_again_later_and_the_choice_stays() {
     let mut runtime = timed_pull();
     assert!(asks_again(&runtime, "pullRequests.detail"));
     click(&mut runtime, "pull-merge");
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     let config = json!({"settings": {"pullRequestMergeMethod": "squash"}});
     runtime.update(|app, _| {
         app.main_mut().expect("the main screen").set_config(&config);
@@ -1186,7 +1202,7 @@ fn the_second_press_sends_what_the_first_named_and_nothing_changes_meanwhile() {
         let config = json!({"settings": {"pullRequestMergeMethod": "squash"}});
         app.main_mut().expect("the main screen").set_config(&config);
     });
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     click(&mut runtime, "pull-merge");
     runtime.click("pull-methods");
     settle(&mut runtime);

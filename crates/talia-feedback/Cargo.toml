@@ -14,7 +14,6 @@ workspace = true
 async-trait.workspace = true
 regress.workspace = true
 serde_json.workspace = true
-talia-mac = { path = "../talia-mac" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -25,6 +24,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-reports = { path = "../talia-reports" }
 talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
 

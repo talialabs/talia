@@ -29,6 +29,8 @@ fn timed_scene(name: &str) -> Runtime<App> {
 
 fn pass(runtime: &mut Runtime<App>, time: i64) {
     LATER.set(LATER.get() + time);
+    // For the pointer too: what comes sooner than a double click at one place is not heard.
+    crate::double_press::wait(runtime, time.min(2_000) as f64 / 1_000.0);
     runtime.update(|app, tx| {
         talia_native::app::poll(app, 0.0, tx);
     });
@@ -38,7 +40,7 @@ fn pass(runtime: &mut Runtime<App>, time: i64) {
 /// "Close with comment", pressed and pressed again.
 fn close_twice(runtime: &mut Runtime<App>) {
     reach(runtime, "pull-comment-close");
-    pass(runtime, 500);
+    pass(runtime, 800);
     reach(runtime, "pull-comment-close");
 }
 
@@ -590,15 +592,15 @@ fn close_with_comment_takes_two_presses_and_comments_first() {
     typed(&mut runtime, "pull-draft", ".");
     reach(&mut runtime, "pull-comment-close");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
-    // The second of a double click is no answer, and the question ends by itself.
-    pass(&mut runtime, 100);
+    // A quick second press sends neither, and the question ends by itself.
+    pass(&mut runtime, 450);
     reach(&mut runtime, "pull-comment-close");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
     pass(&mut runtime, 3_000);
     assert!(!main_of(&runtime).pull_close_armed());
     reach(&mut runtime, "pull-comment-close");
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-comment-close");
     let sent = asked(&runtime, "pullRequests.comment");
     assert_eq!(sent[0]["body"], "Superseded.");
@@ -697,7 +699,7 @@ fn a_comment_is_rewritten_in_place_and_stays_open_until_the_host_has_it() {
     assert_eq!(asked(&runtime, "pullRequests.updateComment").len(), 1);
     assert!(says(&runtime, "Somebody else wrote this."));
     read_again(&mut runtime);
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-comment-save");
     read_talk(&mut runtime, theirs);
     assert_eq!(asked(&runtime, "pullRequests.updateComment").len(), 2);
@@ -847,6 +849,34 @@ fn a_title_and_a_description_stay_open_until_the_host_has_them() {
     assert!(runtime.find("pull-body-field").is_none());
 }
 
+#[test]
+fn a_description_being_rewritten_folds_away_and_keeps_its_words() {
+    let mut runtime = scene("pull-rewrite");
+    typed(&mut runtime, "pull-body-field", " Mine.");
+    reach(&mut runtime, "pull-body-fold");
+    for gone in ["pull-body-field", "pull-body-save", "pull-body-edit"] {
+        assert!(runtime.find(gone).is_none(), "{gone}");
+    }
+    assert!(runtime.find("pull-title-field").is_some(), "its own part");
+    reach(&mut runtime, "pull-body-fold");
+    assert!(runtime.find("pull-body-save").is_some());
+    let main = runtime.state.main().expect("the main screen");
+    let field = main.pull_field(Part::Body).expect("the field");
+    assert!(field.text.contains(" Mine."), "{}", field.text);
+}
+
+/// "Edit" is in the part that folds: while that is shut there is nothing it could open.
+#[test]
+fn a_folded_description_offers_no_edit() {
+    let mut runtime = scene("pull-rewrite");
+    reach(&mut runtime, "pull-body-cancel");
+    assert!(runtime.find("pull-body-edit").is_some());
+    reach(&mut runtime, "pull-body-fold");
+    assert!(runtime.find("pull-body-edit").is_none());
+    reach(&mut runtime, "pull-body-fold");
+    assert!(runtime.find("pull-body-edit").is_some());
+}
+
 fn read_first(runtime: &mut Runtime<App>, detail: Value) {
     answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
     answered(runtime, "pullRequests.detail", Ok(detail));
@@ -869,7 +899,7 @@ fn a_description_changed_on_the_host_is_shown_before_anything_goes_over_it() {
     pass(&mut runtime, 100);
     reach(&mut runtime, "pull-body-save");
     assert_eq!(asked(&runtime, "pullRequests.invalidate").len(), reads);
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-body-save");
     read_first(&mut runtime, theirs);
     let sent = asked(&runtime, "pullRequests.update");
@@ -911,7 +941,7 @@ fn save_over_it_takes_no_early_press_and_no_return_on_a_comment() {
     pass(&mut runtime, 100);
     reach(&mut runtime, "pull-comment-save");
     assert_eq!(reads(&runtime), before);
-    pass(&mut runtime, 500);
+    pass(&mut runtime, 800);
     reach(&mut runtime, "pull-comment-edit");
     returns(&mut runtime, command());
     assert_eq!(reads(&runtime), before);
@@ -937,7 +967,7 @@ fn return_does_not_save_over_a_changed_title_or_description() {
         theirs[name] = json!("Somebody else wrote this.");
         read_first(&mut runtime, theirs);
         read_again(&mut runtime);
-        pass(&mut runtime, 500);
+        pass(&mut runtime, 800);
         let before = reads(&runtime);
         reach(&mut runtime, field);
         returns(&mut runtime, mods);

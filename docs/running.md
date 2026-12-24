@@ -74,7 +74,7 @@ More on the import:
   that puts away everything made in talia since, accounts and threads too, in
   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
 - Until an import is done, also the first one, talia does not start on that folder and says that the
-  import is running. talia's own service stays stopped on Linux after that: `talia service start`.
+  import is running. talia's own service stays stopped on Linux after that: `talia service restart`.
 - One thread with a damaged record does not stop the import, which names it and what of it is damaged.
   A thread that the list on the left cannot show is not copied, because the whole list would
   stay empty. One that was at work is copied with its work stopped, but may not open or take a message.
@@ -387,8 +387,8 @@ It is not signed, unless the notes of its release say so. To open one that is no
     xattr -dr com.apple.quarantine /Applications/talia.app
     open /Applications/talia.app
 
-A signed app fetches a newer version by itself and restarts into it when you press. The version before
-stays beside it, in the hidden `.talia.app.update`. An app that is not signed only says that there is a
+A signed app fetches a newer version by itself and restarts into it when you press. When the
+new version shows no window, the one before comes back by itself. An app that is not signed only says that there is a
 newer version. `TALIA_DISABLE_AUTO_UPDATE=1` in its environment turns both off.
 
 **New versions out of a folder**, for whoever builds talia. While it runs, a signed app also looks into
@@ -397,8 +397,8 @@ newer version. `TALIA_DISABLE_AUTO_UPDATE=1` in its environment turns both off.
 `native/scripts/check-version` says beforehand whether the app would take it. A newer
 one passes the same checks as a download, then the app says so with that line, and "Restart to update"
 goes on in it with the same threads, tabs, drafts and windows. One that would leave a connected server or
-your data behind is not installed, and the app says why. With a file `withdrawn` in its folder (one line:
-why) a version is not offered any more. Another folder: its path in `versions-folder` in
+your data behind is not installed, and the app says why. Another
+folder: its path in `versions-folder` in
 `~/Library/Application Support/talia desktop`, or `TALIA_VERSIONS`. An empty `versions-folder` turns it off,
 and without the folder there is nothing of this.
 

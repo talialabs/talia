@@ -51,7 +51,7 @@ fn two_accounts(app: &mut App, dark: bool) {
 }
 
 /// A thread for each word a row can say, under the titles that name them.
-fn threads() -> Vec<Value> {
+pub(crate) fn threads() -> Vec<Value> {
     let ran = |status: &str| {
         json!({
             "status": status, "latestRunId": "r", "latestRunStartedAt": "2026-12-21T11:56:00Z",

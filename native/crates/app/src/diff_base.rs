@@ -3,10 +3,13 @@
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::changes::base::Choice;
+use talia_native_parts::switch::{Size, Switch};
 
+use crate::app::changes::Menu;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 /// The width of the column of remote switches.
 const REMOTE: f32 = 52.0;
@@ -19,10 +22,78 @@ fn edit<'a>(app: &'a mut App, thread: &str) -> &'a mut TextEdit {
     field.unwrap_or(&mut app.nowhere)
 }
 
-/// Escape closes the list; the field would only give up the keyboard.
-fn escape(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
-    let main = app.main_mut().filter(|_| event.key == Key::Escape);
-    main.is_some_and(|main| main.diff_mut().menu.take().is_some())
+/// The key of the line that leaves the choice to the server.
+const AUTOMATIC: &str = "base-auto";
+
+/// The key of a choice's line.
+fn key_of(choice: &Choice) -> String {
+    format!("base:{}", choice.label)
+}
+
+/// The lines that can be taken, in the order shown: the key of each, and what it compares with.
+fn takeable(main: &Main) -> Vec<(String, Option<String>)> {
+    let typed = !main.diff().base_search.text.trim().is_empty();
+    let chosen = main.chosen_diff_base();
+    let choices = main.base_choices().unwrap_or_default();
+    (!typed)
+        .then(|| (AUTOMATIC.to_owned(), None))
+        .into_iter()
+        .chain({ choices.iter() }.map(|one| (key_of(one), Some(one.value(chosen).to_owned()))))
+        .collect()
+}
+
+/// The line Return takes (`autoHighlight`): where the arrows stand, else the first of what the
+/// typed words leave, else the chosen one.
+fn lit(main: &Main, lines: &[(String, Option<String>)]) -> Option<usize> {
+    let diff = main.diff();
+    let stands = diff.base_lit.as_deref();
+    let stands = stands.and_then(|key| lines.iter().position(|(line, _)| line == key));
+    stands.or_else(|| {
+        if !diff.base_search.text.trim().is_empty() {
+            return (!lines.is_empty()).then_some(0);
+        }
+        let chosen = main.chosen_diff_base();
+        lines.iter().position(|(_, base)| base.as_deref() == chosen)
+    })
+}
+
+/// The keys of the search field. Escape closes the list; the field would only give up the
+/// keyboard. The arrows go from line to line, round its ends, and Return takes the one that is lit.
+fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let open = |main: &&mut Main| main.diff().menu == Some(Menu::Base);
+    let Some(main) = app.main_mut().filter(open) else {
+        return false;
+    };
+    if event.key == Key::Escape {
+        return main.diff_mut().menu.take().is_some();
+    }
+    let held = event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift;
+    if held || !matches!(event.key, Key::Up | Key::Down | Key::Enter) {
+        return false;
+    }
+    let mut lines = takeable(main);
+    let at = lit(main, &lines);
+    if event.key == Key::Enter {
+        if let Some(at) = at {
+            let (_, base) = lines.swap_remove(at);
+            main.choose_diff_base(base);
+            // The field goes with the list.
+            pane_view::focus(main, tx, "diff-base");
+        }
+        return true;
+    }
+    let last = lines.len().saturating_sub(1);
+    let next = match (event.key == Key::Down, at) {
+        (true, Some(at)) if at < last => at + 1,
+        (true, _) => 0,
+        (false, Some(at)) if at > 0 => at - 1,
+        (false, _) => last,
+    };
+    if let Some((line, _)) = lines.get(next) {
+        main.diff_mut().base_lit = Some(line.clone());
+        tx.scroll_into_view_in("diff-menu", line.clone());
+    }
+    true
 }
 
 fn typed(app: &mut App, _: &mut Tx) {
@@ -31,10 +102,22 @@ fn typed(app: &mut App, _: &mut Tx) {
     }
 }
 
-/// A line of the list.
-fn line(look: &Look, key: String, label: &str, on: bool, base: Option<String>) -> El {
-    row()
-        .key(key)
+/// A line of the list; `lit` is the key of the one Return takes.
+fn line(
+    look: &Look,
+    key: String,
+    label: &str,
+    on: bool,
+    base: Option<String>,
+    lit: Option<&str>,
+) -> El {
+    let line = row();
+    let line = if lit == Some(key.as_str()) {
+        line.fill(look.hover)
+    } else {
+        line
+    };
+    line.key(key)
         .role("menuitemradio")
         .focusable(true)
         .preserve_focus_on_press(true)
@@ -79,34 +162,18 @@ fn remote(look: &Look, choice: &Choice, chosen: Option<&str>) -> El {
     };
     let on = chosen == Some(other.as_str());
     let next = if on { local.clone() } else { other.clone() };
-    let knob = el()
-        .size(10.0, 10.0)
-        .radius(5.0)
-        .fill(if on { look.panel } else { look.muted });
-    let track = row()
+    let turn = Switch::new(on)
+        .size(Size::Tiny)
+        .build(look.paint())
         .key("remote")
-        .role("switch")
-        .focusable(true)
         .preserve_focus_on_press(true)
         .label(format!("Use remote version of {}", choice.label))
-        .checked(on)
-        .w(24.0)
-        .h(14.0)
-        .px(2.0)
-        .radius(7.0)
-        .items_center()
-        .border(1.0, look.edge)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.set_diff_base(Some(next.clone()));
             }
         });
-    let track = if on {
-        track.justify_end().fill(look.working)
-    } else {
-        track
-    };
-    column.child(track.child(knob))
+    column.child(turn)
 }
 
 /// The rows of the list, under its search field.
@@ -124,17 +191,21 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         .on_input_selection(typed)
         .build(&look.kit)
         .key("base-search")
-        .on_key_preview(escape)
+        .on_key_preview(list_key)
         .radius(7.0);
     let mut rows = vec![field];
     let chosen = main.chosen_diff_base();
+    let lines = takeable(main);
+    let lit = lit(main, &lines).and_then(|at| lines.get(at));
+    let lit = lit.map(|(key, _)| key.as_str());
     if main.diff().base_search.text.trim().is_empty() {
         rows.push(line(
             look,
-            "base-auto".to_owned(),
+            AUTOMATIC.to_owned(),
             "Automatic",
             chosen.is_none(),
             None,
+            lit,
         ));
     }
     let said = |words: &str| {
@@ -161,9 +232,9 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             );
             rows.extend(choices.iter().map(|choice| {
                 let value = choice.value(chosen);
-                let key = format!("base:{}", choice.label);
+                let key = key_of(choice);
                 let on = chosen == Some(value);
-                line(look, key, &choice.label, on, Some(value.to_owned()))
+                line(look, key, &choice.label, on, Some(value.to_owned()), lit)
                     .child(remote(look, choice, chosen))
             }));
         }

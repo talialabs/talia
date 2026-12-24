@@ -7,25 +7,27 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use rune::{El, Span, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune::{Cycle, El, Span, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::sent;
-use talia_native_client::thread::{Item, Kind, Status, Steer};
+use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
-use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::app::{App, Main, PaneId};
+use crate::failed;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
+use crate::tables;
 use crate::{
-    annotation_card, code_blocks_view, diff_comments, file_icons, icons, links_view, media,
-    navigate_view, quotes_view, recording_view,
+    annotation_card, code_blocks_view, context_handoff_view, diff_comments, file_icons, icons,
+    links_view, media, navigate_view, quotes_view, recording_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -51,6 +53,8 @@ pub struct Told {
     pub here: String,
     /// The run whose workspace can be prepared again, and whether that was asked for.
     pub retry: Option<(String, bool)>,
+    /// The agents of a context handoff, the one it went to last.
+    pub ends: Vec<context_handoff_view::Named>,
 }
 
 impl Main {
@@ -115,6 +119,7 @@ impl Main {
                 told.retry = run.map(|run| (run.to_owned(), self.is_preparing_again(run)));
             }
             Kind::Wake(wake) => told.opens = wake.child.as_deref().and_then(known).is_some(),
+            Kind::ContextHandoff(line) => told.ends = self.handoff_ends(line),
             _ => {}
         }
         told
@@ -148,26 +153,26 @@ impl Main {
 }
 
 /// The row, with the button that prepares its run's workspace again.
-pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>) -> El {
+pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: PaneId) -> El {
     let Some((run, asked)) = retry else {
         return row;
     };
-    let run = run.clone();
     let button = Button::new("Retry")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .disabled(*asked)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.prepare_again(&run);
-            }
-        })
         .build(&look.kit)
         .key("prepare-again")
         .label("Retry");
-    col()
-        .child(row)
-        .child(rune::row().pl(26.0).pb(4.0).child(button))
+    let again = run.clone();
+    let button = match asked {
+        true => button,
+        false => failed::presses(button.press_on_return(), run, pane, move |main| {
+            main.prepare_again(&again);
+        }),
+    };
+    // Inside the row's own room below, so that it stands under the words.
+    row.child(rune::row().pl(30.0).pt(4.0).child(button))
 }
 
 fn held_key(item: &str) -> String {
@@ -176,16 +181,12 @@ fn held_key(item: &str) -> String {
 
 /// A line that only tells something: a sign, what happened and to what.
 fn line(look: &Look, sign: &'static rune::Icon, words: &str, detail: &str) -> El {
-    row()
+    rows::work_line(sign, look.muted)
         .key("event")
-        .h(24.0)
-        .gap(10.0)
-        .items_center()
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(SMALL).color(look.muted))
+        .child(text(words).font(WORK).color(look.muted))
         .children((!detail.is_empty()).then(|| {
             text(detail)
-                .font(SMALL)
+                .font(WORK)
                 .color(look.text)
                 .min_w(0.0)
                 .truncate()
@@ -262,52 +263,111 @@ fn moved(shown: &Shown, from: Option<&str>) -> El {
         .child(line(shown.look, &icons::MONITOR_UP, words, &detail))
 }
 
-/// The mark of a message that was sent into a running turn (`UserMessageMeta`).
-pub(crate) fn steer_mark(look: &Look, item: &Item) -> Option<El> {
-    let Kind::User { steer, .. } = item.kind else {
-        return None;
-    };
-    let about = steer_about(steer?);
-    // Still pending: the agent has not come to it.
-    let unread = item.status == Status::Running;
-    let help = if unread {
-        "Waiting for the agent to read this. It reads steers between steps, after a running \
-         command finishes."
-    } else {
-        about
-    };
-    let word = |words: &str| text(words.to_owned()).font(TINY).color(look.faint);
-    Some(
-        row()
-            .key("steer")
-            .pr(4.0)
-            .gap(4.0)
-            .items_center()
-            .help(help)
-            .child(icon(&icons::REDO, 12.0).color(look.faint))
-            .child(word("steer"))
-            .children(unread.then(|| word("waiting to be read").ml(4.0))),
-    )
+/// One dot's strength through a turn of 1.4 s: pale, up to full in four steps, down in four, and
+/// pale again (the web app's `pending-dot`).
+const BLINK: &[(f32, f32)] = &[
+    (0.0, 0.4),
+    (0.075, 0.4),
+    (0.075, 0.55),
+    (0.15, 0.55),
+    (0.15, 0.7),
+    (0.225, 0.7),
+    (0.225, 0.85),
+    (0.3, 0.85),
+    (0.3, 1.0),
+    (0.375, 1.0),
+    (0.375, 0.85),
+    (0.45, 0.85),
+    (0.45, 0.7),
+    (0.525, 0.7),
+    (0.525, 0.55),
+    (0.6, 0.55),
+    (0.6, 0.4),
+    (1.0, 0.4),
+];
+
+/// Where less movement is asked for, a dot stands still.
+const fn blink(delay: f32) -> Cycle {
+    Cycle {
+        period: 1.4,
+        phase: delay / 1.4,
+        stops: BLINK,
+        still: 0.7,
+        fps: 20.0,
+    }
 }
 
-/// What the time of a steer says where the mark is left out.
+/// Three dots that say a sent message is still on its way, or that the agent has not read it
+/// (`UserMessagePendingMarker`).
+pub(crate) fn pending(look: &Look, item: &Item, main: &Main) -> Option<El> {
+    let unread =
+        matches!(item.kind, Kind::User { steer: Some(_), .. }) && item.status == Status::Running;
+    let (label, help) = if main.is_on_its_way(&item.id) {
+        ("Sending message", "Sending message")
+    } else if unread {
+        (
+            "Waiting to be read",
+            "Waiting for the agent to read this. It reads new messages between steps, after a \
+             running command finishes.",
+        )
+    } else {
+        return None;
+    };
+    let dots = [0.0, 0.16, 0.32].map(|delay| {
+        el().size(4.0, 4.0)
+            .radius(2.0)
+            .fill(look.muted)
+            .cycle(blink(delay))
+    });
+    let dots = row()
+        .key("pending")
+        .role("img")
+        .label(label)
+        .help(help)
+        .gap(3.0)
+        .items_center()
+        .children(dots);
+    Some(dots)
+}
+
+/// `bubble` at the right of its line, and `dots` in the free room at its left, level with its
+/// last lines: the message does not move as they come and go.
+pub(crate) fn beside(bubble: El, dots: Option<El>, high: f32) -> El {
+    let dots = dots.map(|dots| col().h(high).mt(-high).mr(8.0).justify_center().child(dots));
+    // Keyed: what comes before a message in its column must not move what is in it.
+    row()
+        .key("bubble-line")
+        .w_full()
+        .justify_end()
+        .items_end()
+        .children(dots)
+        .child(bubble)
+}
+
+/// The word under a message that did not come to its end (`UserMessageProjectedStatus`).
+pub(crate) fn ended(look: &Look, item: &Item) -> Option<El> {
+    let ending = item.ending?;
+    let color = match ending {
+        Ending::Failed => look.failed,
+        Ending::Interrupted | Ending::Cancelled => look.faint,
+    };
+    let word = text(ending.label()).font(TINY).color(color);
+    Some(word.key("ended").pr(4.0))
+}
+
+/// The word under a reply that a stop cut off and that has no row of its own to say it in
+/// (`AssistantTimelineRow`).
+pub(crate) fn cut_off(look: &Look, item: &Item) -> Option<El> {
+    let word = ended(look, item).filter(|_| item.ending == Some(Ending::Interrupted))?;
+    Some(word.mt(6.0))
+}
+
+/// What the time of a steer says.
 pub(crate) fn steer_about(steer: Steer) -> &'static str {
     match steer {
         Steer::Sent => "Steered the active turn",
         Steer::Promoted => "Originally queued, then promoted to steer the active turn",
     }
-}
-
-/// Right under your own message a steer reads as its continuation: only its time says so.
-pub(crate) fn steer_joins(item: &Item, shown: &Shown) -> bool {
-    shown.joined
-        && matches!(
-            item.kind,
-            Kind::User {
-                author: Author::You,
-                ..
-            }
-        )
 }
 
 /// How much of a long message a fold leaves in sight (the web app's `max-h-44`). A message is
@@ -401,6 +461,12 @@ fn own(
         .child(body)
         .children(more)
     });
+    // Without a bubble the dots have a line of their own, under what was sent.
+    let dots = pending(look, item, shown.links);
+    let (bubble, bare) = match bubble {
+        Some(bubble) => (Some(beside(bubble, dots, 44.0)), None),
+        None => (None, dots.map(|dots| row().justify_end().child(dots))),
+    };
     let (plain, _) = events::chips(words, context, attached);
     let thread = shown.beside.or_else(|| shown.links.thread_id());
     let thread = thread.unwrap_or_default();
@@ -410,7 +476,6 @@ fn own(
         .gap(8.0)
         .items_end()
         .children(above)
-        .children(steer_mark(look, item).filter(|_| !steer_joins(item, shown)))
         .children(media::above(
             look,
             attached,
@@ -421,8 +486,10 @@ fn own(
             |file, total| recording_view::sent(look, shown.links, thread, file, total),
         ))
         .children(bubble)
+        .children(bare)
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
+        .children(ended(look, item))
         .child(rows::sent_actions(item, &plain, shown, None))
 }
 
@@ -494,6 +561,11 @@ fn written(
     for (url, opens) in &sent.chips {
         let sign = match opens {
             Opens::File(path) => file_icons::sign_of(path),
+            Opens::Picture(_) => Some(&icons::PICTURE),
+            Opens::Attachment(id) => {
+                let file = attached.iter().find(|one| one.id == *id);
+                file.map(|file| file_icons::sign_of(&file.name).unwrap_or(&icons::FILE))
+            }
             _ => url.starts_with(sent::SKILL).then_some(&icons::TOOL),
         };
         signs.extend(sign.map(|sign| (url.clone(), sign)));
@@ -505,7 +577,9 @@ fn written(
         })
         .collect();
     let key = format!("sent:{}:{index}", item.id);
-    let written = Markdown::new(&*sent.markdown)
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
+    let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
+    let written = tables::markdown(marked, false)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
@@ -533,6 +607,10 @@ fn written(
     let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
     let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
+    let written = match lined {
+        Some(lined) => lined.written(written, &item.id, beside),
+        None => written,
+    };
     let written = code_blocks_view::frames(
         written,
         look,
@@ -834,6 +912,12 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
             )
             .color(look.muted),
         );
+    // Open, the message takes the whole line, so the dots stand in its head.
+    let dots = pending(look, item, shown.links);
+    let (head, dots) = match dots {
+        Some(dots) if shown.open => (head.child(dots), None),
+        dots => (head, dots),
+    };
     let inside = shown.open.then(|| {
         let body = body(item, shown, words, context);
         col()
@@ -895,8 +979,8 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .pb(if actions.is_some() { 0.0 } else { 16.0 })
         .gap(8.0)
         .items_end()
-        .child(bubble)
-        .children(steer_mark(look, item))
+        .child(beside(bubble, dots, 36.0))
+        .children(ended(look, item))
         .children(held(shown, &item.id, context))
         .children(diff_comments::sent(look, context))
         .children(actions)
@@ -984,24 +1068,19 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
             format!("{}; {each}", wake.words)
         }
     };
-    let head = row()
+    let head = rows::work_line(sign, ink)
         .key("work")
-        .h(24.0)
-        .gap(10.0)
         .grow(1.0)
         .min_w(0.0)
-        .items_center()
-        .radius(6.0)
         .role("button")
         .focusable(true)
         .label(spoken)
         .expanded(shown.open)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| rows::toggle(app, tx, &toggles))
-        .child(icon(sign, 14.0).color(ink))
         .child(
             text(wake.words.as_str())
-                .font(SMALL)
+                .font(WORK)
                 .color(look.muted)
                 .min_w(0.0)
                 .truncate(),

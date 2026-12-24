@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# GitHub's Mac opens the system's file dialogs from the packaged app, chooses files in them and looks
+# whether they arrived: a message's files, the dialog left without a choice, a picture saved, a theme
+# brought in and written out, a project's icon; and that community themes are found. The server is
+# the one inside the app, with the invented data of native/looks.
+#   native/scripts/mac-dialogs <talia.app> <folder>
+# Into <folder> go a picture of the screen and what the app tells a screen reader at each step.
+#
+# It presses keys for the whole machine: not for a Mac somebody works on.
+set -uo pipefail
+export TALIA_AGENT_SCOPES=
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+[ "${CI:-}" = true ] || { echo "only on a build machine: it presses keys for the whole system"; exit 2; }
+app=$(cd "$1" && pwd) || exit 2
+mkdir -p "$2" && out=$(cd "$2" && pwd) || exit 2
+here=$(cd "$(dirname "$0")/.." && pwd)
+program=$app/Contents/MacOS/talia-native
+server=$app/Contents/MacOS/talia
+[ -x "$server" ] || { echo "no server is inside $app"; exit 2; }
+dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+pid= world= failed=0 step=0
+
+note() { echo "$*" | tee -a "$out/summary.txt"; }
+error() { echo "::error::$*"; note "FAILED  $*"; failed=1; }
+
+stop() {
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null
+  exec 9>&-
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 40); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
+  rm -rf "$dir"
+}
+trap stop EXIT
+
+swiftc -o "$dir/ax" "$here/scripts/mac-dialogs.swift" 2> "$out/swift.log" || { cat "$out/swift.log"; error "the reader of windows was not built"; exit 1; }
+"$dir/ax" trusted | tee -a "$out/summary.txt"
+
+mkdir -p "$dir/web" "$dir/chosen/several" "$dir/saved" "$dir/home/Library/Application Support/talia desktop"
+echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
+mkfifo "$dir/hold"
+node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+world=$!
+exec 9> "$dir/hold"
+for _ in $(seq 180); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
+[ -s "$dir/world" ] || { cat "$out/server.log"; error "the server with the invented data did not start"; exit 1; }
+
+screencapture -x "$dir/chosen/trial-picture.png"
+echo "one note" > "$dir/chosen/trial-note.txt"
+echo "a" > "$dir/chosen/several/trial-first.txt"
+echo "b" > "$dir/chosen/several/trial-second.txt"
+cat > "$dir/chosen/trial-theme.json" <<'JSON'
+{ "version": 1, "name": "Trial Rosewood", "appearance": "light", "colors": { "canvas": "#fff5f5" } }
+JSON
+
+cp "$dir/session.json" "$dir/home/Library/Application Support/talia desktop/session.json"
+open -n "$app" --env "HOME=$dir/home" --env TALIA_APP_TRIAL=thread --stdout "$out/app.out" --stderr "$out/app.log" ||
+  { error "the app could not be opened"; exit 1; }
+for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+[ -n "$pid" ] || { error "the app did not start"; exit 1; }
+for _ in $(seq 120); do grep -qF "talia: a thread is open" "$out/app.log" && break; sleep 0.5; done
+sleep 4
+
+look() { # look <name>: the screen, and what the app and its dialogs tell a screen reader
+  step=$((step + 1))
+  local name; name=$(printf '%02d-%s' "$step" "$1")
+  screencapture -x "$out/$name.png"
+  "$dir/ax" tree "$pid" > "$out/$name.txt" 2>&1
+}
+press() { "$dir/ax" press "$pid" "$@" 2>> "$out/ax.log"; }
+has() { "$dir/ax" wait "$pid" "$1" "${2:-10}" 2>> "$out/ax.log"; }
+# The system's dialog is a window of the app with one of these identifiers.
+dialog() { "$dir/ax" panel "$pid" "${1:-10}" 2>> "$out/ax.log"; }
+gone() { for _ in $(seq 40); do "$dir/ax" panel "$pid" 0 2>/dev/null || return 0; sleep 0.25; done; return 1; }
+
+# Goes to a file or a folder in the open dialog, as a person does with Shift-Command-G.
+go_to() {
+  "$dir/ax" key 5 cmd shift; sleep 1.5
+  "$dir/ax" type "$1"; sleep 1.5
+  "$dir/ax" key 36; sleep 2
+}
+opened() { # opened <what>: whether a dialog came up; else what the app shows instead
+  if dialog 10; then sleep 1; look "$1-dialog"; note "ok      $1: the system's dialog is open"; return 0; fi
+  look "$1-no-dialog"; error "$1: no dialog came up"; return 1
+}
+arrived() { # arrived <what> <text>...
+  local what=$1 text; shift
+  gone || error "$what: the dialog stayed open"
+  for text; do
+    if has "$text" 10; then note "ok      $what: the app shows '$text'"; else error "$what: the app does not show '$text'"; fi
+  done
+  look "$what-arrived"
+}
+
+look start
+attach() {
+  press "Attach files" && return 0
+  press "Attach files or a secret" || return 1
+  sleep 1; press "Files…"
+}
+
+attach || error "message: the button was not found"
+if opened message; then go_to "$dir/chosen/trial-note.txt"; look message-chosen; "$dir/ax" key 36; arrived message trial-note.txt; fi
+
+attach || error "several: the button was not found"
+if opened several; then
+  go_to "$dir/chosen/several/trial-first.txt"; "$dir/ax" key 0 cmd; sleep 1; look several-chosen
+  "$dir/ax" key 36; arrived several trial-first.txt trial-second.txt
+fi
+
+attach || error "cancelled: the button was not found"
+if opened cancelled; then
+  "$dir/ax" key 53
+  gone && note "ok      cancelled: the dialog is gone" || error "cancelled: the dialog stayed open"
+  sleep 1; look cancelled
+  if has "Unable to open the file dialog" 0; then error "cancelled: it is told as a failure"; fi
+fi
+
+attach || error "picture: the button was not found"
+if opened picture; then
+  go_to "$dir/chosen/trial-picture.png"; "$dir/ax" key 36; arrived picture "Preview trial-picture.png"
+  press "Preview trial-picture.png" && sleep 2 && press "Save image" || error "save: the button was not found"
+  if opened save; then
+    go_to "$dir/saved"; "$dir/ax" key 36; sleep 3; look save-saved
+    if cmp -s "$dir/chosen/trial-picture.png" "$dir/saved/trial-picture.png"; then note "ok      save: the same picture was written"
+    else error "save: no picture was written, or another one"; fi
+  fi
+  # Once more over a file of that name: the system asks, and the answer holds.
+  # The notice about the first one lies over the button until it goes.
+  echo "an old file" > "$dir/saved/trial-picture.png"; sleep 12; look replace-before
+  press "Save image" || error "replace: the button was not found"
+  if opened replace; then
+    go_to "$dir/saved"; "$dir/ax" key 36; sleep 2; look replace-asked
+    press "Replace" || error "replace: the system did not ask"
+    sleep 3; look replace-saved
+    if cmp -s "$dir/chosen/trial-picture.png" "$dir/saved/trial-picture.png" && [ "$(ls -A "$dir/saved")" = trial-picture.png ]
+    then note "ok      replace: the picture is in the old file's place, and alone"
+    else error "replace: $(ls -A "$dir/saved" | tr '\n' ' ')"; fi
+  fi
+  press "Close image preview"; sleep 1
+fi
+
+"$dir/ax" key 43 cmd; sleep 3
+press "Appearance" || error "theme: the page was not found"
+sleep 2; look appearance
+press "Add theme" || error "theme: the button was not found"
+sleep 2; press "Choose files" || error "theme: the dialog's button was not found"
+if opened theme; then
+  go_to "$dir/chosen/trial-theme.json"; look theme-chosen; "$dir/ax" key 36; arrived theme trial-theme.json "Trial Rosewood"
+  press "Add theme" last || error "theme: it could not be added"
+  sleep 3; look theme-added
+  if press "Export Trial Rosewood"; then
+    if opened export; then
+      go_to "$dir/chosen"; "$dir/ax" key 36; sleep 3; look export-saved
+      written=$(find "$dir/chosen" -maxdepth 1 -name '*.json' ! -name trial-theme.json | head -1)
+      if [ -n "$written" ] && grep -q "Trial Rosewood" "$written"; then note "ok      export: $(basename "$written") was written"
+      else error "export: no file was written"; fi
+    fi
+  else error "export: the button was not found"; fi
+fi
+
+press "Projects" && sleep 2 && press "Open Lighthouse settings*" && sleep 2 && look project &&
+  press "Choose a project icon file" && sleep 2 && press "Open in Finder" || error "icon: a button was not found"
+if opened icon; then
+  go_to "$dir/chosen/trial-picture.png"; "$dir/ax" key 36
+  gone || error "icon: the dialog stayed open"
+  sleep 3; look icon-chosen
+  if has "Choose project icon" 0; then error "icon: the choice was not taken"; else note "ok      icon: the choice was taken"; fi
+fi
+
+press "Appearance"; sleep 2
+press "Add theme" && sleep 2 && press "Search community themes" || error "search: the button was not found"
+sleep 1; press "Nord"
+if has "Install " 30; then note "ok      search: themes were found"; else error "search: nothing was found"; fi
+look search
+
+kill -0 "$pid" 2>/dev/null || error "the app ended by itself"
+find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null
+echo; cat "$out/summary.txt"
+exit $failed

@@ -31,6 +31,8 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::adding::Then;
+use super::attached_words;
 use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
@@ -75,6 +77,13 @@ pub struct State {
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
     pub(super) added: Option<String>,
+    /// The project is being added from the screen of another server: the window has to come here
+    /// before its thread opens.
+    pub(super) elsewhere: bool,
+    /// The machine was chosen, so "Back" leads to that choice.
+    pub(crate) chosen: bool,
+    /// "Add project" was opened by a part that knows of no other server.
+    pub(super) machine_unasked: bool,
 }
 
 /// What is said of a file whose upload is gone and cannot be made again.
@@ -679,6 +688,17 @@ impl Main {
         }
     }
 
+    /// Whether the text field with the caret writes something with Tab: a row of its open list, or
+    /// the suggested prompt.
+    pub(crate) fn field_takes_tab(&self, back: bool) -> bool {
+        let field = self.help_focused_field();
+        let help = field.and_then(|field| self.help_list(field));
+        let listed = self.suggestions().is_some_and(|list| !list.rows.is_empty())
+            || help.is_some_and(|list| !list.rows.is_empty());
+        let offered = self.draft.focused && self.prompt_suggestion().is_some();
+        !back && (listed || offered)
+    }
+
     pub fn dismiss_suggestions(&mut self) {
         let mentions = &mut self.places.mentions;
         mentions.dismissed = mentions.open.take().map(|one| (one.kind, one.start));
@@ -813,9 +833,16 @@ impl Main {
             self.notice = Some(too_large(name, most));
             return;
         }
-        let bytes = size.and_then(|_| std::fs::read(path).ok());
-        let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
-            self.notice = Some(format!("'{name}' is empty or could not be read."));
+        if size.is_none_or(|size| size == 0) {
+            self.notice = Some(settings_chat::unread(name));
+            return;
+        }
+        // A window goes on while the disk is read.
+        if self.read_beside(thread, name, path, kind) {
+            return;
+        }
+        let Some(bytes) = std::fs::read(path).ok().filter(|bytes| !bytes.is_empty()) else {
+            self.notice = Some(settings_chat::unread(name));
             return;
         };
         if kind == FileKind::File {
@@ -835,7 +862,7 @@ impl Main {
     pub(crate) fn room_for(&mut self, thread: &str) -> bool {
         let pictures = self.pictures_for(thread).len() + self.pictures_coming(thread);
         let files = self.files_for(thread).len() + self.files_coming(thread);
-        let room = pictures + files < MOST_PICTURES;
+        let room = pictures + files + self.kept_by_edit(thread) < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -850,7 +877,8 @@ impl Main {
     }
 
     pub fn attach_file_to(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
-        self.attach_typed(thread, name, bytes, None);
+        let into = self.attaching_to(thread);
+        self.attach_typed(&into, name, bytes, None);
     }
 
     /// `attach_file_to` of a file whose type may not be the one its name would give. Its number,
@@ -862,29 +890,30 @@ impl Main {
         bytes: Vec<u8>,
         mime: Option<&'static str>,
     ) -> Option<u64> {
+        self.attach_behind(thread, name, bytes, mime, None)
+    }
+
+    /// The same, with its chip behind these words and not at the caret.
+    pub(super) fn attach_behind(
+        &mut self,
+        thread: &str,
+        name: &str,
+        bytes: Vec<u8>,
+        mime: Option<&'static str>,
+        place: Option<&str>,
+    ) -> Option<u64> {
         if !self.room_for(thread) {
             return None;
         }
-        let attached = &mut self.places.attached;
-        attached.tags += 1;
-        let mut file = File::new(attached.tags, name, bytes);
+        let mut file = File::new(0, name, bytes);
         file.mime = mime.unwrap_or(file.mime);
+        self.tag_files(std::slice::from_mut(&mut file));
         let tag = file.tag;
-        let files = attached.files.entry(thread.to_owned()).or_default();
-        files.push(file);
+        let files = self.places.attached.files.entry(thread.to_owned());
+        files.or_default().push(file.clone());
+        self.place_file(thread, &file, place);
         self.upload_file(thread.to_owned(), tag);
         Some(tag)
-    }
-
-    /// Takes a file back into the message of a thread, open or not.
-    pub(super) fn restore_file(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
-        let attached = &mut self.places.attached;
-        attached.tags += 1;
-        let file = File::new(attached.tags, name, bytes);
-        let tag = file.tag;
-        let files = attached.files.entry(thread.to_owned()).or_default();
-        files.push(file);
-        self.upload_file(thread.to_owned(), tag);
     }
 
     pub(super) fn upload_file(&mut self, thread: String, tag: u64) {
@@ -924,14 +953,29 @@ impl Main {
 
     /// What the server says of an upload it was asked about: when it took it stays as it was.
     pub(super) fn upload_is(&mut self, thread: &str, tag: u64, upload: Upload) {
-        if let Some(file) = self.places.attached.file(thread, tag) {
+        if let Some(file) = self.file_of_upload(thread, tag) {
             file.upload = upload;
         }
     }
 
+    /// The file an upload is about, also when it has gone from an edit to its thread's message.
+    fn file_of_upload(&mut self, thread: &str, tag: u64) -> Option<&mut File> {
+        let files = &mut self.places.attached.files;
+        let from = match files.get(thread) {
+            Some(files) if files.iter().any(|file| file.tag == tag) => thread.to_owned(),
+            _ => (files.iter())
+                .find(|(_, files)| files.iter().any(|file| file.tag == tag))
+                .map(|(of, _)| of.clone())?,
+        };
+        files
+            .get_mut(&from)?
+            .iter_mut()
+            .find(|file| file.tag == tag)
+    }
+
     fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
         let now = self.ways.now;
-        if let Some(file) = self.places.attached.file(thread, tag) {
+        if let Some(file) = self.file_of_upload(thread, tag) {
             file.stored = matches!(upload, Upload::Done(_)).then_some(now);
             file.upload = upload;
         }
@@ -973,10 +1017,25 @@ impl Main {
     }
 
     pub fn remove_file(&mut self, thread: &str, tag: u64) {
-        if let Some(files) = self.places.attached.files.get_mut(thread) {
-            let gone: Vec<File> = files.extract_if(.., |file| file.tag == tag).collect();
-            self.release_uploads(&gone);
+        if self.take_out_file(thread, tag) {
+            return;
         }
+        let gone = self.drop_file(thread, tag);
+        self.release_uploads(&gone);
+    }
+
+    /// Takes the file out of the message; its copy on the server stays.
+    pub(super) fn drop_file(&mut self, thread: &str, tag: u64) -> Vec<File> {
+        let files = self.places.attached.files.get_mut(thread);
+        let gone = files.map(|files| files.extract_if(.., |file| file.tag == tag).collect());
+        gone.unwrap_or_default()
+    }
+
+    /// Puts it back where it was among the others.
+    pub(super) fn insert_file(&mut self, thread: &str, at: usize, file: File) {
+        let files = self.places.attached.files.entry(thread.to_owned());
+        let files = files.or_default();
+        files.insert(at.min(files.len()), file);
     }
 
     /// The server has every attached file, so the message can go.
@@ -1007,12 +1066,16 @@ impl Main {
         tags
     }
 
-    /// Gives files read from disk their numbers in this app.
+    /// Gives files their numbers in this app, and an id to one that has none, by which words can
+    /// name it.
     pub(super) fn tag_files(&mut self, files: &mut [File]) {
-        let attached = &mut self.places.attached;
         for file in files {
-            attached.tags += 1;
-            file.tag = attached.tags;
+            self.places.attached.tags += 1;
+            file.tag = self.places.attached.tags;
+            if file.id.is_empty() {
+                file.id = self.uuid();
+            }
+            attached_words::note_all(&[], std::slice::from_ref(file));
         }
     }
 
@@ -1077,6 +1140,8 @@ impl Main {
 /// Where the dialog that adds a project is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
+    /// Which machine gets the project; asked on the shown server's screen.
+    Machine(Then),
     /// Where the project comes from.
     Source,
     /// A folder of the server's machine.
@@ -1093,6 +1158,9 @@ pub struct Adding {
     pub input: TextEdit,
     /// The row the keys are on.
     highlighted: Option<usize>,
+    /// The machine the keys are on, while one is chosen. By name and not by row: the list can
+    /// lose one at any time.
+    pub(crate) machine: Option<String>,
     /// The folder that was listed, and what is in it.
     listed: Option<(String, Vec<Folder>)>,
     listing: Option<String>,
@@ -1165,7 +1233,7 @@ impl Adding {
     #[must_use]
     pub fn action(&self) -> &'static str {
         match self.step {
-            Step::Source => "",
+            Step::Machine(_) | Step::Source => "",
             Step::Folder if self.creates() => "Create & Add",
             Step::Folder => "Add",
             Step::Address => "Continue",
@@ -1177,17 +1245,32 @@ impl Adding {
 
 /// Adding a project.
 impl Main {
-    pub fn open_add_project(&mut self) {
+    fn show_adding(&mut self, step: Step) {
         self.places.adding = Some(Adding {
-            step: Step::Source,
+            step,
             input: TextEdit::new(""),
             highlighted: Some(0),
+            machine: None,
             listed: None,
             listing: None,
             error: None,
             busy: false,
             base: None,
         });
+    }
+
+    /// Asks which machine gets the project.
+    pub(super) fn ask_machine(&mut self, then: Then, first: Option<String>) {
+        self.show_adding(Step::Machine(then));
+        if let Some(adding) = &mut self.places.adding {
+            adding.machine = first;
+        }
+    }
+
+    /// Adds a project on this server. What is pressed anywhere goes through
+    /// [`crate::app::App::add_project`], which asks for the machine first.
+    pub fn open_add_project(&mut self) {
+        self.show_adding(Step::Source);
         self.ask_hosts();
         // The settings say which folder to start in.
         let call = Call::read("server.getConfig", serde_json::json!({}));
@@ -1217,7 +1300,7 @@ impl Main {
             return;
         };
         match adding.step.clone() {
-            Step::Source => self.places.adding = None,
+            Step::Machine(_) | Step::Source => self.places.adding = None,
             Step::Folder | Step::Address => {
                 adding.to(Step::Source, "");
                 adding.highlighted = Some(0);
@@ -1365,7 +1448,7 @@ impl Main {
             return;
         }
         match adding.step.clone() {
-            Step::Source => {}
+            Step::Machine(_) | Step::Source => {}
             Step::Folder => self.add_folder(&typed),
             Step::Address => {
                 let base = adding.base.clone();
@@ -1406,9 +1489,8 @@ impl Main {
             return;
         }
         if let Some(existing) = self.project_at(path) {
-            self.places.adding = None;
             self.bring_project_back(&existing);
-            self.new_thread_in(&existing);
+            self.project_added(existing);
             return;
         }
         let project = self.new_id("project");
@@ -1462,6 +1544,9 @@ impl Main {
 
     /// Opens the new thread of the project that was just added, once the list has it.
     pub(crate) fn open_added_project(&mut self) {
+        if self.places.elsewhere {
+            return;
+        }
         let Some(added) = &self.places.added else {
             return;
         };

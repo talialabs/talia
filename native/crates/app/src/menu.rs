@@ -9,7 +9,8 @@ use talia_native_client::shortcuts::page::menu_keys;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::{keys, surfaces, terminal_view};
+use crate::front::Front;
+use crate::{surfaces, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
 /// Without a server there is nothing for them to do, and they are off. `released`: this build has a
@@ -85,26 +86,32 @@ fn item(title: &str, key: Option<String>, run: fn(&mut App, &mut Tx)) -> MenuIte
     }
 }
 
-/// The shown server, unless the welcome is in front of what these entries change.
-fn behind(app: &mut App) -> Option<&mut Main> {
+/// The shown server, unless the welcome is in front of what these entries change, or a dialog
+/// that is more than `under`. A key that a dialog holds back comes here next.
+fn behind(app: &mut App, under: Front) -> Option<&mut Main> {
     app.main_mut()
-        .filter(|main| main.first_run.welcome.is_none())
+        .filter(|main| main.first_run.welcome.is_none() && main.front.get() <= under)
+}
+
+/// The same for what waits until a menu or a list is closed too, as its key does.
+fn uncovered(app: &mut App) -> Option<&mut Main> {
+    behind(app, Front::Nothing).filter(|main| !main.is_listed_over())
 }
 
 fn settings(app: &mut App, _: &mut Tx) {
-    if let Some(main) = behind(app) {
+    if let Some(main) = behind(app, Front::Dialog) {
         main.open_settings(Page::Appearance);
     }
 }
 
 fn new_thread(app: &mut App, tx: &mut Tx) {
-    if behind(app).is_some() {
-        keys::new_thread(app, tx);
+    if behind(app, Front::Nothing).is_some() {
+        app.new_thread_asked(tx);
     }
 }
 
 fn sidebar(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = behind(app) {
+    if let Some(main) = behind(app, Front::Above) {
         main.sidebar_hidden = !main.sidebar_hidden;
         main.move_panels(tx);
     }
@@ -112,19 +119,19 @@ fn sidebar(app: &mut App, tx: &mut Tx) {
 
 /// The tabs are behind the settings page: these three leave them alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = uncovered(app).filter(|main| main.settings_page().is_none()) {
         surfaces::toggle(main, tx);
     }
 }
 
 fn diff(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = behind(app, Front::Nothing).filter(|main| main.settings_page().is_none()) {
         surfaces::toggle_diff(main, tx);
     }
 }
 
 fn terminal(app: &mut App, tx: &mut Tx) {
-    if behind(app).is_some() {
+    if uncovered(app).is_some() {
         terminal_view::toggle(app, tx);
     }
 }

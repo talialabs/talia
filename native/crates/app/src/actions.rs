@@ -4,7 +4,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::places::actions::{self, Draft, ICONS, Offered, address, visible};
@@ -12,10 +12,12 @@ use talia_native_client::shell::ProjectAction;
 use talia_native_client::{
     Action, Call, NOT_CONNECTED, NOT_REACHED, Refusal, RunView, Script, file_link,
 };
+use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
 use crate::{icons, printed};
@@ -700,7 +702,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.new_action();
-                    pane_view::focus_now(main, tx, NAME, true);
+                    pane_view::focus_card_now(main, tx, NAME, true);
                 }
             }),
         );
@@ -708,9 +710,10 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             col()
                 .key("actions-list")
                 .role("menu")
+                .focus_group()
                 .label("Choose project action")
                 .children(list)
-                .on_escape(|app: &mut App, _: &mut Tx| {
+                .closes(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.actions_open = false;
                     }
@@ -868,14 +871,14 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
             pinned(&(action.id(), &action.command, action.opens()), run)
         }
         None => {
-            let drawn = sign(look, &icons::TERMINAL);
-            entry(look, drawn, "Add project action…", None, None)
+            let drawn = sign(look, &icons::PLUS);
+            entry(look, drawn, "Add action", None, None)
                 .key("add-first-action")
                 .expanded(main.action_form.is_some())
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.toggle_new_action();
-                        pane_view::focus_now(main, tx, NAME, true);
+                        pane_view::focus_card_now(main, tx, NAME, true);
                     }
                 })
         }
@@ -885,7 +888,11 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
         .filter(|_| main.can_stop_servers())
         .and_then(|(action, server)| stop_button(look, main, action, server));
     let more = small("actions", "Project actions", &icons::CHEVRON_DOWN, look)
-        .expanded(main.actions_open)
+        .opens_list(main.actions_open, "actions-list", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.actions_open = false;
+            }
+        })
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_actions();
@@ -973,7 +980,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     .on_press(move |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.edit_action(&id, &command);
-            pane_view::focus_now(main, tx, NAME, true);
+            pane_view::focus_card_now(main, tx, NAME, true);
         }
     });
     let both = row()
@@ -1017,7 +1024,7 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
                 "action-open-preview" => typed.preview.text.trim().is_empty(),
                 _ => false,
             })
-            .build(&look.kit)
+            .build(look.paint())
             .key(key.to_owned())
     };
     // Small: the card is narrow, and three of them stand side by side.
@@ -1188,7 +1195,7 @@ fn icon_choices(look: &Look, typed: &Form) -> El {
             if let Some(form) = main.form() {
                 name.clone_into(&mut form.icon);
                 form.picking = false;
-                pane_view::focus_now(main, tx, "action-icon", true);
+                pane_view::focus_card_now(main, tx, "action-icon", true);
             }
         })
     };

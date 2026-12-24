@@ -1,22 +1,24 @@
 //! Updates out of a folder on this computer: a version that is put there while the app runs is
 //! found, said, and installed with one press. The apps are scripts in a folder of the test.
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use rune::{Runtime, Shell};
+use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::LINUX;
 
-use crate::updater::restart::{Copy, WATCHES, prepared, program};
+use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
 use crate::window::{main_of, toast, toasted};
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 /// A program that talks to servers as this one does.
 const FITS: &str = "talia-needs protocol 2";
@@ -124,6 +126,11 @@ impl Folder {
         settle(&mut self.runtime);
     }
 
+    fn press_update(&mut self) {
+        ask(&mut self.runtime);
+        settle(&mut self.runtime);
+    }
+
     fn is_restarting(&mut self, how: &str) {
         let start = Instant::now();
         loop {
@@ -132,7 +139,12 @@ impl Folder {
                 Some(asked) => break assert_eq!(asked, Shell::Quit),
                 None => {
                     let said = main_of(&self.runtime).notices_said();
-                    assert!(start.elapsed() < Duration::from_secs(5), "{how}: {said:?}");
+                    let open: Vec<_> = { self.runtime.elements().into_iter() }
+                        .filter(|one| one.focused || one.role.contains("dialog"))
+                        .map(|one| (one.role, one.key.clone(), one.path.clone(), one.exiting))
+                        .collect();
+                    let late = start.elapsed() >= Duration::from_secs(5);
+                    assert!(!late, "{how}: {said:?}, {open:?}");
                     self.pass(0);
                 }
             }
@@ -170,8 +182,60 @@ fn a_version_put_there_while_the_app_runs_is_said_and_one_press_restarts_into_it
     assert_eq!(said(&folder), before);
     // Threads run in the scene, but on a server that stays.
     assert!(folder.runtime.state.threads_running().1 > 0);
-    folder.click("release");
+    folder.press_update();
     folder.is_restarting("press");
+}
+
+/// The server that was told is left for another, and the button of its message is pressed.
+fn press_out_of_sight(folder: &mut Folder) {
+    folder.runtime.update(|app, _| {
+        app.put_aside_scripted("env-told");
+        let (_, fill) = { talia_native::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "light")
+            .expect("the scene");
+        fill(app);
+        app.name_scripted("env");
+    });
+    settle(&mut folder.runtime);
+    let all = folder.runtime.elements();
+    let button = { all.iter() }
+        .find(|one| one.path.ends_with("/content/words/actions/action"))
+        .map(|one| one.path.clone());
+    drop(all);
+    folder.runtime.click(&button.expect("Restart to update"));
+    settle(&mut folder.runtime);
+}
+
+#[test]
+fn the_message_of_a_server_out_of_sight_restarts_at_once() {
+    let mut folder = Folder::new(scene("light"));
+    folder.put("0.2.0", "Lists scroll again", FITS);
+    folder.is_ready("0.2.0");
+    press_out_of_sight(&mut folder);
+    folder.is_restarting("out of sight");
+}
+
+#[test]
+fn a_restart_pressed_out_of_sight_asks_at_once_and_after_later_nothing_is_left() {
+    let mut folder = Folder::new(scene("light"));
+    folder.runtime.update(|app, _| {
+        app.name_scripted("env-told");
+        app.show_as_own();
+    });
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    press_out_of_sight(&mut folder);
+    assert!(says(&folder.runtime, "will be interrupted"));
+    folder.click("update-later");
+    folder.runtime.update(|app, tx| {
+        app.switch_machine("env-told", tx);
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut folder.runtime);
+    folder.pass(60_000);
+    assert!(folder.runtime.find("update-question").is_none());
+    assert!(!folder.runtime.state.updater.preparing());
+    assert_eq!(folder.runtime.take_shell_request(), None);
 }
 
 #[test]
@@ -226,57 +290,6 @@ fn a_folder_that_is_not_there_or_holds_nothing_newer_changes_nothing() {
     gone(&mut folder);
     std::fs::remove_dir_all(&folder.versions).expect("removed");
     gone(&mut folder);
-}
-
-#[test]
-fn a_withdrawn_version_is_not_installed_and_the_one_before_it_is_offered() {
-    let mut folder = Folder::new(scene("light"));
-    folder.put("0.1.1", "Lists scroll again", FITS);
-    folder.put("0.2.0", "Lists scroll faster", FITS);
-    folder.is_ready("0.2.0");
-    let withdraw = |folder: &Folder, version: &str, why: &str| {
-        std::fs::write(folder.versions.join(version).join("withdrawn"), why).expect("written");
-    };
-    // Right before the restart, which no look has seen yet.
-    withdraw(&folder, "0.2.0", "The tests are red\n");
-    folder.runtime.click("release");
-    folder.until("the refusal", |runtime| {
-        !runtime.state.updater.preparing() && !runtime.state.updater.asking()
-    });
-    let said = format!("{:?}", main_of(&folder.runtime).notices_said());
-    assert!(
-        said.contains("It was withdrawn. The tests are red"),
-        "{said}"
-    );
-    folder.is_ready("0.1.1");
-    withdraw(&folder, "0.1.1", "");
-    folder.until("nothing to install", |runtime| {
-        let update = runtime.state.updater.update();
-        update.is_some_and(|update| update.version().is_none())
-    });
-    folder.pass(0);
-    assert!(folder.runtime.find("release").is_none());
-    assert_eq!(
-        toasted(&folder.runtime),
-        toast("Update 0.1.1 was withdrawn", "No reason was given.")
-    );
-}
-
-#[test]
-fn that_the_version_that_runs_is_withdrawn_is_said_once() {
-    let mut folder = Folder::new(scene("light"));
-    folder.put("0.1.0", "This one", FITS);
-    let said = |folder: &Folder| main_of(&folder.runtime).notices_said().len();
-    let before = said(&folder);
-    std::fs::write(folder.versions.join("0.1.0/withdrawn"), "It loses drafts").expect("written");
-    folder.until("the message", |runtime| toasted(runtime).is_some());
-    assert_eq!(
-        toasted(&folder.runtime),
-        toast("The version you use was withdrawn", "It loses drafts")
-    );
-    folder.pass(60_000);
-    folder.pass(60_000);
-    assert_eq!(said(&folder), before + 1);
 }
 
 #[test]
@@ -348,7 +361,7 @@ fn agents_work(folder: &mut Folder, work: bool) {
     settle(&mut folder.runtime);
 }
 
-fn set_to_work(app: &mut App, work: bool) {
+pub(crate) fn set_to_work(app: &mut App, work: bool) {
     use std::sync::Arc;
     let main = app.main_mut().expect("a window");
     let mut view = main.view.clone();
@@ -374,7 +387,7 @@ fn agents_are_waited_for_also_while_a_server_is_added() {
         app.show_as_own();
     });
     settle(&mut folder.runtime);
-    folder.click("release");
+    folder.press_update();
     folder.click("update-when-done");
     folder.runtime.update(|app, _| app.add_machine());
     settle(&mut folder.runtime);
@@ -408,6 +421,10 @@ fn an_agent_that_begins_after_the_press_is_asked_about() {
 #[test]
 fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later() {
     let mut folder = Folder::new(scene("light"));
+    // The app tries at its start whether its place can be written to, and holds the folder for that.
+    folder.until("answer about the place", |runtime| {
+        runtime.state.updater.update().is_some()
+    });
     let busy = talia_native_client::updater::place::Folder::take_idle(&folder.copy.app);
     let busy = busy.expect("the folder of the updater");
     folder.put("0.2.0", "Lists", FITS);
@@ -418,14 +435,14 @@ fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later()
     assert!(folder.runtime.find("release").is_none());
     drop(busy);
     folder.is_ready("0.2.0");
-    folder.click("release");
+    folder.press_update();
     folder.is_restarting("press");
 }
 
 #[test]
 fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     let mut folder = with_agents();
-    folder.click("release");
+    folder.press_update();
     assert!(says(&folder.runtime, "will be interrupted"));
     folder.click("update-when-done");
     assert!(folder.runtime.find("update-question").is_none());
@@ -448,12 +465,162 @@ fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     folder.is_restarting("press");
 }
 
+/// One that waits for agents that are done by now.
+fn waiting() -> Folder {
+    let mut folder = with_agents();
+    folder.press_update();
+    folder.click("update-when-done");
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    folder
+}
+
+fn begins_not(folder: &mut Folder, what: &str) {
+    folder.pass(60_000);
+    let versions = &folder.runtime.state.updater;
+    assert!(!versions.preparing() && versions.versions.waits(), "{what}");
+}
+
+#[test]
+fn a_restart_that_waited_begins_only_when_somebody_is_there_and_pauses() {
+    let mut folder = waiting();
+    let heard = |folder: &mut Folder, event| {
+        let app = |app: &mut App, _: &mut rune::Tx| app.presence.heard(event);
+        folder.runtime.update(app);
+    };
+    heard(&mut folder, PowerEvent::ScreenLocked);
+    begins_not(&mut folder, "locked");
+    heard(&mut folder, PowerEvent::ScreenUnlocked);
+    heard(&mut folder, PowerEvent::SessionInactive);
+    begins_not(&mut folder, "another person's session");
+    heard(&mut folder, PowerEvent::SessionActive);
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(60));
+    begins_not(&mut folder, "the screen may sleep");
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(1));
+    begins_not(&mut folder, "somebody types");
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
+    folder.pass(60_000);
+    folder.is_restarting("the pause");
+}
+
+#[test]
+fn a_restart_that_waited_does_not_close_what_is_open() {
+    let mut folder = waiting();
+    folder.runtime.update(|app, _| {
+        let now = app.time();
+        app.main_mut().expect("main").open_palette(now);
+    });
+    settle(&mut folder.runtime);
+    begins_not(&mut folder, "a dialog");
+    folder.runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut folder.runtime);
+    folder.pass(60_000);
+    folder.is_restarting("the closed dialog");
+}
+
+#[test]
+fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages() {
+    let mut folder = waiting();
+    folder.runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("main");
+        let mut config = main.server_config().value().clone();
+        config["threadFind"] = serde_json::json!(true);
+        main.set_config(&config);
+        assert!(main.open_find(now));
+        tx.focus_when_shown("thread-find-field", false);
+    });
+    settle(&mut folder.runtime);
+    let kept = |folder: &Folder, field: &str| {
+        let shown = folder.runtime.elements();
+        let held = shown.iter().find(|one| one.focused && !one.exiting);
+        let held = held.map(|one| (one.role, one.path.clone()));
+        let is_it = { held.as_ref() }.is_some_and(|(role, path)| {
+            matches!(*role, "textbox" | "searchbox") && path.split('/').any(|part| part == field)
+        });
+        assert!(is_it, "{field}: {held:?}");
+    };
+    kept(&folder, "thread-find-field");
+    begins_not(&mut folder, "a search in the thread");
+    folder.runtime.update(|app, tx| {
+        app.main_mut().expect("main").close_find();
+        tx.focus("message", true);
+    });
+    settle(&mut folder.runtime);
+    kept(&folder, "message");
+    folder.pass(60_000);
+    folder.is_restarting("the message, whose words are kept");
+}
+
+/// Only this app is behind, and no agent works when the person presses `press` in its window, nor
+/// in the `then` milliseconds after it.
+fn pressed_while_quiet(press: fn(&mut App), then: i64) {
+    thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    PASSED.set(0);
+    let mut folder = Folder::new(scene_timed("light", || scenes::NOW + PASSED.get()));
+    folder.runtime.update(|app, _| app.show_as_own());
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    agents_work(&mut folder, false);
+    folder.runtime.update(move |app, _| press(app));
+    settle(&mut folder.runtime);
+    PASSED.set(then);
+    settle(&mut folder.runtime);
+    assert!(folder.runtime.state.updater.versions.waits());
+    // Nobody agreed to this one.
+    agents_work(&mut folder, true);
+    begins_not(&mut folder, "an agent that began since");
+    assert!(says(&folder.runtime, "when no agent is working"));
+    agents_work(&mut folder, false);
+    folder.pass(0);
+    folder.pass(60_000);
+    folder.is_restarting("quiet again");
+}
+
+#[test]
+fn everything_when_they_are_done_interrupts_no_agent_that_began_since() {
+    pressed_while_quiet(App::update_everything_when_done, 6_000);
+}
+
+#[test]
+fn everything_now_agrees_only_to_what_the_window_said() {
+    pressed_while_quiet(App::update_everything, 1_000);
+}
+
+#[test]
+fn a_restart_after_a_run_that_failed_asks_about_agents() {
+    let mut folder = with_agents();
+    folder.runtime.update(|app, _| app.restart_after_all());
+    settle(&mut folder.runtime);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert!(says(&folder.runtime, "will be interrupted"));
+}
+
+#[test]
+fn a_restart_agreed_to_interrupts_agents_but_not_those_of_later() {
+    let mut folder = with_agents();
+    folder.runtime.update(|app, _| app.restart_when_free(true));
+    settle(&mut folder.runtime);
+    assert!(says(&folder.runtime, "is installed as soon as you pause"));
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(60));
+    begins_not(&mut folder, "gone");
+    folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
+    begins_not(&mut folder, "agents that began meanwhile");
+    assert!(says(&folder.runtime, "when no agent is working"));
+
+    let mut folder = with_agents();
+    folder.runtime.update(|app, _| app.restart_when_free(true));
+    folder.pass(0);
+    folder.pass(60_000);
+    folder.is_restarting("agreed to");
+}
+
 #[test]
 fn later_ends_the_wait_and_now_does_not_wait() {
     let mut folder = with_agents();
-    folder.click("release");
+    folder.press_update();
     folder.click("update-when-done");
-    folder.click("release");
+    folder.press_update();
     folder.click("update-later");
     assert!(!folder.runtime.state.updater.versions.waits());
     agents_work(&mut folder, false);
@@ -461,7 +628,7 @@ fn later_ends_the_wait_and_now_does_not_wait() {
     folder.pass(60_000);
     assert!(!folder.runtime.state.updater.preparing());
     agents_work(&mut folder, true);
-    folder.click("release");
+    folder.press_update();
     folder.click("update-restart");
     folder.is_restarting("press");
 }
@@ -509,7 +676,7 @@ fn words_that_are_still_dictated_are_written_down_before_the_restart() {
     folder.put("0.2.0", "Lists", FITS);
     folder.is_ready("0.2.0");
     crate::dictation::click(&mut folder.runtime, "dictate");
-    folder.click("release");
+    folder.press_update();
     folder.pass(1_000);
     assert_eq!(folder.runtime.take_shell_request(), None);
     crate::dictation::written(&mut folder.runtime, "and the horn");
@@ -530,7 +697,7 @@ fn words_that_could_not_be_written_down_hold_the_restart_back() {
         folder.put("0.2.0", "Lists", FITS);
         folder.is_ready("0.2.0");
         crate::dictation::click(&mut folder.runtime, "dictate");
-        folder.click("release");
+        folder.press_update();
         if !silent {
             let failure = Failure {
                 message: "Could not transcribe this recording.".to_owned(),

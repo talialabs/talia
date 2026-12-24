@@ -10,9 +10,9 @@ use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Provider, pools};
 
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::color;
+use crate::{agent_sign, icons};
 
 const PERCENT: TextStyle = TextStyle::new(28.0, 600.0);
 /// The column beside the bars.
@@ -24,10 +24,11 @@ fn provider(driver: &str) -> Option<Provider> {
 }
 
 fn mark(look: &Look, driver: &str) -> El {
+    let sign = agent_sign::logo(look, driver, 16.0);
     if driver == "claudeAgent" {
-        icon(&icons::CLAUDE, 16.0).color(hex("#d97757").unwrap_or(look.claude))
+        sign.color(hex("#d97757").unwrap_or(look.claude))
     } else {
-        icon(&icons::AGENT, 16.0).color(look.muted)
+        sign
     }
 }
 

@@ -3,29 +3,30 @@
 //! (`AboutVersionSection` in `SettingsPanels.tsx`). Both open the release's page and do no more.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MissingImage};
+use rune_kit::{Button, ButtonVariant, ControlSize, MissingImage};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::everything_view;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pages_view;
+use crate::tables;
 use crate::updater_view;
 
 pub(crate) const SIGN: &str = "release";
 /// What the web app says where it cannot install an update itself, in talia's words.
 const GET: &str = "Get the new version from its page and put it in place of this one.";
 
-/// What goes at the right end of the sidebar's foot: the sign of a newer version, or after a look
-/// that failed the press that looks again (`canRetryUpdateCheck` in `SidebarUpdatePill.tsx`).
+/// What goes at the right end of the sidebar's foot: the arrow, or for a copy that the app cannot
+/// replace itself the sign of a newer version, with a notice.
 pub fn sign(app: &App, main: &Main, look: &Look) -> Vec<El> {
     let state = &app.releases;
-    let update = updater_view::sign(app, look);
-    // What the app can fetch itself has no notice.
-    let told = state.told().filter(|_| app.updater.update().is_none());
-    let sign = match (told, state.failed()) {
-        _ if update.is_some() => update,
-        (Some(newer), _) => {
+    let by_hand = { state.told() }
+        .filter(|_| app.updater.update().is_none())
+        .filter(|_| app.everything.run().is_none() && !app.everything().has_others());
+    let sign = match by_hand {
+        Some(newer) => {
             let title = format!("Update {} available", newer.version);
             let button = foot_button(look, SIGN)
                 .label("Manual update required")
@@ -35,8 +36,7 @@ pub fn sign(app: &App, main: &Main, look: &Look) -> Vec<El> {
                 .on_press(|app: &mut App| app.releases.open = !app.releases.open);
             Some(button)
         }
-        (None, Some(why)) => Some(retry(look, state.checking(), why)),
-        (None, None) => None,
+        None => everything_view::arrow(app, look),
     };
     let Some(sign) = sign else {
         return Vec::new();
@@ -54,23 +54,6 @@ pub(crate) fn foot_button(look: &Look, key: &'static str) -> El {
         .role("button")
         .focusable(true)
         .hover_fill(look.hover)
-}
-
-fn retry(look: &Look, checking: bool, why: &str) -> El {
-    let words = if checking {
-        "Checking for updates…".to_owned()
-    } else {
-        format!("Check for updates: {why}")
-    };
-    let button = foot_button(look, "release-retry")
-        .label(words.clone())
-        .help(words)
-        .child(icon(&icons::SYNC, 16.0).color(look.muted));
-    if checking {
-        button.aria_disabled(true)
-    } else {
-        button.on_press(App::check_releases)
-    }
 }
 
 /// The notice of the sign, over everything beside the sidebar.
@@ -105,7 +88,7 @@ pub(crate) fn open_page_in(main: &mut Main, page: &str, tx: &mut Tx) {
 /// What the release's authors say of it. No picture is fetched and raw HTML is not drawn.
 pub(crate) fn notes(look: &Look, words: &str) -> El {
     let markdown = look
-        .typeset(Markdown::new(words), words)
+        .typeset(tables::markdown(words, false), words)
         .key("release-notes-text")
         .style(look.markdown.clone())
         .missing_image(MissingImage::AltText)
@@ -255,6 +238,14 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         .min_w(0.0)
         .gap(3.0)
         .child(title)
+        .children(state.halves.clone().map(|halves| {
+            text(halves.clone())
+                .key("release-halves")
+                .label(halves)
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+        }))
         .child(
             text(said)
                 .key("release-said")

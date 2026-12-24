@@ -8,12 +8,14 @@ use rune::{
     Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
+use talia_native_client::pictures::held;
 use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::floats::Floats as _;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::prose::Prose as _;
 use crate::{composer, find_view, forks_view, icons, keys, pane_view};
 
 /// The key of the comment's field.
@@ -46,12 +48,14 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
     };
     let selection = change.selection().filter(|_| !change.dragging);
     let texts = selection.map(TextSelection::texts).unwrap_or_default();
+    let texts = texts.iter().filter(|one| one.is_selected());
+    // A picture in a line of the words is marked in them (`media/lined.rs`).
+    let texts: Vec<_> = texts.map(|one| (one, held::unmarked(&one.text))).collect();
     let parts: Vec<(&str, Part)> = texts
         .iter()
-        .filter(|one| one.is_selected())
-        .map(|one| {
+        .map(|(one, words)| {
             let part = Part {
-                text: &one.text,
+                text: words,
                 from: one.range().start,
                 len: one.len,
                 place: &[],
@@ -271,7 +275,6 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.dismiss_comment()));
     let pane = main.pane();
     let field = TextArea::new(&editor.comment)
-        .spellcheck(true)
         .label("Comment on selected text")
         .placeholder("Add an optional comment...")
         .plain()
@@ -287,6 +290,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
             act(app, tx, |main, tx| main.submit_comment(false, tx));
         })
         .build(&look.kit)
+        .prose()
         .key(COMMENT);
     let long = editor.too_long();
     let limit = long.then(|| {

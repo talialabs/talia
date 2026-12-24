@@ -8,6 +8,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::spread::Balancing;
 use talia_native_client::thread_pulls::identity::Identity;
 
+use crate::app::adding::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::{self, Scene};
@@ -18,10 +19,16 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("spread-dark", |app| spread(app, true)),
     ("spread-menu", |app| menu(app, false)),
     ("spread-menu-dark", |app| menu(app, true)),
+    ("spread-one", |app| one(app, false)),
+    ("spread-one-dark", |app| one(app, true)),
     ("spread-beside", |app| {
         spread(app, false);
         app.lay_out_scripted(&["env-desk", "env-tower"]);
     }),
+    ("add-project-machines", |app| adding(app, false)),
+    ("add-project-machines-dark", |app| adding(app, true)),
+    ("add-project-on", |app| adding_there(app, false)),
+    ("add-project-on-dark", |app| adding_there(app, true)),
     ("spread-settings", |app| settings(app, false)),
     ("spread-settings-dark", |app| settings(app, true)),
     ("spread-settings-away", |app| away(app, false)),
@@ -102,6 +109,41 @@ pub(crate) fn spread(app: &mut App, dark: bool) {
         enabled: true,
         ..Balancing::default()
     });
+}
+
+/// A new thread of a project that only "Desk" has, among projects in long folders.
+fn one(app: &mut App, dark: bool) {
+    spread(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let chosen = main.new_draft().map(|draft| draft.row.project_id.clone());
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for project in &mut shell.projects {
+        let project = Arc::make_mut(project);
+        let name = project.title.to_lowercase().replace(' ', "-");
+        project.workspace_root = format!("/home/keeper/work/checkouts/september/second/{name}");
+        if chosen.as_ref() == Some(&project.id)
+            && let Some(identity) = &mut project.repository_identity
+        {
+            identity.canonical_key = "example.test/keeper/only-here".to_owned();
+        }
+    }
+}
+
+/// "Add project" while it asks which of the two machines gets it.
+fn adding(app: &mut App, dark: bool) {
+    spread(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.view.connection = Connection::Connected { failures: 0 };
+    }
+    app.add_project();
+}
+
+/// "Tower" was chosen, while the window shows "Desk".
+fn adding_there(app: &mut App, dark: bool) {
+    adding(app, dark);
+    app.add_on("env-tower", Then::Sources);
 }
 
 /// "Desk" is overloaded, and its heaviest agents are one of a thread and one that several share.

@@ -16,6 +16,7 @@ mod launches;
 mod legacy;
 mod login_path;
 mod memory;
+mod named_commands;
 mod pairing;
 mod server;
 mod service;

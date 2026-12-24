@@ -559,6 +559,24 @@ pub fn mentioned<'a>(
     offered
 }
 
+/// The places in `rows` of the threads that the words find, the best first, as the thread list's
+/// search ranks them (`searchThreadList`): by title, branch, project, machine and pull request,
+/// with a slip in a word forgiven where nothing else matches. Picks do not count, so that no row
+/// stands higher without a reason to see.
+pub(crate) fn searched(rows: &[Arc<ThreadRow>], typed: &str, now: Millis) -> Vec<usize> {
+    let query = fold::fold_search_query(typed);
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let query = thread::ThreadQuery::new(&query);
+    let ranked = thread::rank(rows, |row, typos| {
+        let subject = subject(row);
+        let fields = thread::thread_fields(&subject);
+        thread::score(&query, &subject, &fields, millis(now), typos, false)
+    });
+    ranked.into_iter().map(|(at, _)| at).collect()
+}
+
 /// The places of `matches`, best first (`compareSearchGroupMatches`, then the order given).
 fn ordered(matches: &[(usize, Match)]) -> Vec<usize> {
     let ranked = thread::rank(matches, |(_, one), _| {

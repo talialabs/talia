@@ -16,6 +16,7 @@ use std::sync::Arc;
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
+use crate::browser_draw::drawn;
 use crate::places::files::{File, Upload};
 use crate::requests::Answer;
 use crate::review::Record;
@@ -154,7 +155,9 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-fn file_name(thread: &str) -> String {
+/// The name of the file that keeps what is written for `thread`.
+#[must_use]
+pub fn file_name(thread: &str) -> String {
     format!("{:016x}.json", hash(thread.as_bytes()))
 }
 
@@ -203,6 +206,8 @@ pub struct Shelf {
     named: Vec<(Arc<[u8]>, String)>,
     /// What did not come back when the drafts were read.
     lost: Lost,
+    /// And that of each file, by its name.
+    gone: HashMap<String, Lost>,
 }
 
 /// What of the drafts could not be read.
@@ -224,6 +229,7 @@ impl Shelf {
             stored: HashSet::new(),
             named: Vec::new(),
             lost: Lost::default(),
+            gone: HashMap::new(),
         };
         let mut all = Vec::new();
         let mut blobs = Vec::new();
@@ -249,6 +255,11 @@ impl Shelf {
                             // for the person.
                             broken = true;
                             let _ = shelf.keep_aside(&name, &text);
+                            let gone = Lost {
+                                drafts: 0,
+                                parts: shelf.lost.parts - parts,
+                            };
+                            shelf.gone.insert(name.clone(), gone);
                         }
                         shelf.written.insert(name, text);
                         all.push(draft);
@@ -256,14 +267,20 @@ impl Shelf {
                     None => {
                         broken = true;
                         shelf.lost.drafts += 1;
+                        let gone = Lost {
+                            drafts: 1,
+                            parts: 0,
+                        };
+                        shelf.gone.insert(name.clone(), gone);
                         // Half a file is set aside at once. One that cannot be opened, or is of
                         // a later version, stays where it is until the thread's next draft.
                         let damaged = text
                             .as_deref()
                             .is_some_and(|text| serde_json::from_str::<Value>(text).is_err());
                         if damaged {
-                            let aside = shelf.aside(&name);
-                            let _ = std::fs::rename(shelf.folder.join(&name), aside);
+                            // With no name free it stays where it is.
+                            let file = shelf.folder.join(&name);
+                            let _ = aside(&file).and_then(|aside| std::fs::rename(&file, aside));
                         }
                     }
                 }
@@ -285,14 +302,11 @@ impl Shelf {
         self.lost
     }
 
-    /// Where the file `name` goes when it is set aside: one set aside before stays.
-    fn aside(&self, name: &str) -> PathBuf {
-        let first = self.folder.join(format!("{name}.bad"));
-        let later = (2..100).map(|n| self.folder.join(format!("{name}.{n}.bad")));
-        let free = std::iter::once(first.clone()).chain(later);
-        { free.into_iter() }
-            .find(|path| !path.exists())
-            .unwrap_or(first)
+    /// What could not be read of each file, by its name ([`file_name`]): a file that cannot be
+    /// read does not say whose it was.
+    #[must_use]
+    pub fn gone(&self) -> &HashMap<String, Lost> {
+        &self.gone
     }
 
     /// Sets a copy of the file `name`, which says `text`, aside.
@@ -302,7 +316,7 @@ impl Shelf {
         if std::fs::read_to_string(last).is_ok_and(|kept| kept == text) {
             return Ok(());
         }
-        let aside = self.aside(name);
+        let aside = aside(&self.folder.join(name))?;
         let aside = aside.file_name().and_then(|name| name.to_str());
         write_private(&self.folder, aside.unwrap_or(name), text.as_bytes())
     }
@@ -366,7 +380,7 @@ impl Shelf {
             // What stands there and was never read, as a half-written file or one of a later
             // version, is set aside for the person and not written over.
             if !self.written.contains_key(&name) && file.is_file() {
-                std::fs::rename(&file, self.aside(&name))?;
+                std::fs::rename(&file, aside(&file)?)?;
             }
             write_private(&self.folder, &name, text.as_bytes())?;
             self.written.insert(name, text);
@@ -491,7 +505,7 @@ impl Shelf {
         let mut pictures = Vec::new();
         for picture in &message.pictures {
             if let Some(blob) = self.blob(&picture.bytes, referred, taken)? {
-                let mut one = json!({"name": picture.name, "blob": blob});
+                let mut one = json!({"tag": picture.id, "name": picture.name, "blob": blob});
                 if let Some(source) = &picture.source {
                     one["source"] = source.as_ref().clone();
                 }
@@ -511,7 +525,9 @@ impl Shelf {
             };
             if blob.is_some() || id.is_some() {
                 let stored = file.stored;
-                files.push(json!({"name": file.name, "blob": blob, "id": id, "stored": stored}));
+                let mut one = json!({"name": file.name, "blob": blob, "id": id, "stored": stored});
+                one["tag"] = file.id.clone().into();
+                files.push(one);
             }
         }
         if !files.is_empty() {
@@ -605,6 +621,9 @@ impl Shelf {
             };
             let source = picture.get("source").filter(|source| source.is_object());
             read.source = source.map(|source| Arc::new(source.clone()));
+            // Drafts of an app that had no such ids still name a drawing's picture.
+            let id = picture["tag"].as_str().or_else(|| drawn(name));
+            read.id = id.unwrap_or_default().to_owned();
             // The same bytes under the name they have on disk.
             if let Some(slot) = self
                 .named
@@ -631,6 +650,7 @@ impl Shelf {
                 None => Upload::UnderWay,
             };
             read.stored = file["stored"].as_i64();
+            read.id = file["tag"].as_str().unwrap_or_default().to_owned();
             files.push(read);
         }
         Message {
@@ -664,6 +684,27 @@ fn remove(file: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+/// The names a copy of `file` may be set aside under.
+pub(crate) fn asides(file: &Path) -> impl Iterator<Item = PathBuf> {
+    let ending = |end: &str| {
+        let mut name = file.as_os_str().to_owned();
+        name.push(end);
+        PathBuf::from(name)
+    };
+    let first = ending(".bad");
+    let later: Vec<PathBuf> = (2..100).map(|n| ending(&format!(".{n}.bad"))).collect();
+    std::iter::once(first).chain(later)
+}
+
+/// Where `file` goes when it is set aside: one set aside before stays.
+///
+/// # Errors
+/// When every name is taken.
+pub(crate) fn aside(file: &Path) -> io::Result<PathBuf> {
+    let free = asides(file).find(|path| !path.exists());
+    free.ok_or_else(|| io::Error::other("No name is free to set the file aside under."))
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.

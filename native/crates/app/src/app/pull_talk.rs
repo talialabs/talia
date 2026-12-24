@@ -18,14 +18,13 @@ use super::commits::pulls::Shown;
 use super::dictation::Press;
 use super::notices::Notice;
 use super::{Main, PaneId};
+use crate::steady::SHOWN_FOR;
 
 /// The most pages of one thread that a save reads on through.
 const PAGES: u32 = 100;
 
-/// How long "close with comment" waits for its second press, and how soon it takes one, as the
-/// merge button does.
+/// How long "close with comment" waits for its second press, as the merge button does.
 const ASKS_FOR: Millis = 3_000;
-const TOO_SOON: Millis = 400;
 
 /// The host's work, which can take a while.
 const WITHIN: Duration = Duration::from_secs(120);
@@ -104,6 +103,8 @@ pub struct State {
     pressed: HashMap<(String, String), Vec<Pressed>>,
     /// The "add a reaction" menu that is open: its page and its button's key.
     reacting: Option<(String, String)>,
+    /// The page whose review is open at "Finish review", over the page.
+    finishing: Option<String>,
     pub(super) store: Option<Store>,
     environment: String,
     /// The drafts as they were last written.
@@ -260,9 +261,9 @@ impl Main {
         left | disarmed | self.write_pull_drafts()
     }
 
-    /// True when it had to be said that they could not be written.
-    fn write_pull_drafts(&mut self) -> bool {
-        let held = &mut self.pull_talk;
+    /// The drafts as they are on this screen.
+    pub(super) fn pull_drafts_now(&self) -> Drafts {
+        let held = &self.pull_talk;
         let mut drafts = Drafts::new();
         for (page, comment) in &held.drafts {
             if !comment.text.trim().is_empty() {
@@ -328,6 +329,13 @@ impl Main {
                 || draft.mode.as_deref() == Some("approve");
             draft.review_unsure = something && held.maybe.contains(&at);
         }
+        drafts
+    }
+
+    /// True when it had to be said that they could not be written.
+    fn write_pull_drafts(&mut self) -> bool {
+        let drafts = self.pull_drafts_now();
+        let held = &mut self.pull_talk;
         // Words that were taken back doubt nothing that is typed after them.
         held.maybe.retain(|(page, slot)| {
             drafts.get(page).is_some_and(|draft| match slot {
@@ -389,6 +397,21 @@ impl Main {
             || !self.pull_held().is_empty()
     }
 
+    pub(crate) fn open_pull_review(&mut self) {
+        self.pull_talk.finishing = self.talk_key();
+    }
+
+    pub(crate) fn close_pull_review(&mut self) {
+        self.pull_talk.finishing = None;
+    }
+
+    /// The review of the page that is shown is open at "Finish review": the composer is there and
+    /// not under the conversation.
+    #[must_use]
+    pub(crate) fn pull_review_at_button(&self) -> bool {
+        self.pull_talk.finishing.is_some() && self.pull_talk.finishing == self.talk_key()
+    }
+
     /// Whether the composer holds a review's summary rather than a comment.
     #[must_use]
     pub fn pull_reviewing(&self) -> bool {
@@ -445,6 +468,11 @@ impl Main {
         asked.map(|(.., at)| at + ASKS_FOR)
     }
 
+    /// Since when "comment and close" asks.
+    pub(crate) fn closing_asked(&self) -> Option<Millis> {
+        self.pull_talk.closing.as_ref().map(|(_, _, at)| *at)
+    }
+
     /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
     /// second press.
     pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
@@ -463,13 +491,9 @@ impl Main {
         if action == "close" {
             self.note_time(now);
             let asked = { self.pull_talk.closing.as_ref() }
-                .filter(|(of, words, at)| of == page && *words == body && now < at + ASKS_FOR);
-            let Some(&(_, _, at)) = asked else {
+                .is_some_and(|(of, words, at)| of == page && *words == body && now < at + ASKS_FOR);
+            if !asked {
                 self.pull_talk.closing = Some((page.to_owned(), body, now));
-                return;
-            };
-            // The second of a double click is no answer.
-            if now < at + TOO_SOON {
                 return;
             }
         }
@@ -736,7 +760,7 @@ impl Main {
         let too_soon = one
             .changed
             .as_ref()
-            .is_some_and(|(_, at)| now < at + TOO_SOON);
+            .is_some_and(|(_, at)| now < at + SHOWN_FOR);
         if body.trim().is_empty() || too_soon {
             return;
         }
@@ -1234,6 +1258,10 @@ impl Main {
             // Those the host has taken; one written since stays.
             if !sent.is_empty() {
                 main.remove_pull_held(&key, &sent);
+            }
+            // What was opened at "Finish review" has done what it was opened for.
+            if main.pull_talk.finishing.as_deref() == Some(key.as_str()) {
+                main.close_pull_review();
             }
             if !plain {
                 main.pull_talk.doubted.remove(&key);

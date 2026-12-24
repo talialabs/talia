@@ -2,9 +2,10 @@
 //! is on the host, who wrote it and when, its branches, the threads it is linked from, and the
 //! short line that stays once the header is scrolled away.
 
-use rune::{El, Icon, ScrollPos, Tx, col, el, icon, row, text};
+use rune::{Align, El, Icon, ScrollPos, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::commits::pulls::Detail;
+use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_head, pull_review};
 
 use crate::app::commits::pulls::Page;
@@ -15,9 +16,11 @@ use crate::app::pull_head::{Approval, Findings, Threads};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::git_actions::pull::{button, colour, quiet, web};
+use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::opened::opened;
 use crate::small_menu_view::pull_number;
-use crate::{icons, pane_view};
+use crate::{glance_view, icons, pane_view};
 
 /// How far the page is scrolled before the header is out of sight and its short form is said.
 const PAST: f32 = 120.0;
@@ -154,10 +157,73 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
         .child(more_button(look, main, detail))
 }
 
+const FINISH: &str = "pull-finish-review";
+
+/// The review, opened at "Finish review" with its field ready. Mounted at the window's root, as
+/// the lists of the page are.
+pub(crate) fn review(look: &Look, main: &Main) -> Option<El> {
+    if !main.pull_review_at_button() {
+        return None;
+    }
+    let detail = main.pull_page()?.detail.as_ref()?;
+    let composer = crate::pull_talk_view::composer(look, main, detail)?;
+    let term = if detail.provider == "gitlab" {
+        "Review merge request"
+    } else {
+        "Review pull request"
+    };
+    let close = |app: &mut App| act(app, Main::close_pull_review);
+    let title = row()
+        .key("pull-review-title")
+        .items_center()
+        .child(text(term).font(SMALL_MEDIUM).color(look.title))
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .key("pull-review-close")
+                .role("button")
+                .focusable(true)
+                .label("Close composer")
+                .size(22.0, 22.0)
+                .radius(6.0)
+                .center()
+                .hover_fill(look.hover)
+                .on_press(close)
+                .child(icon(&icons::CLOSE, 12.0).color(look.muted)),
+        );
+    let shown = col()
+        .key("pull-review-popover")
+        .surface("dialog")
+        .label(term)
+        .w(420.0)
+        .padding(10.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .modal(true, close)
+        .focus_return(pane_view::way_back(main, FINISH))
+        // Gone by another way (another page, another tab): it does not come back by itself.
+        .on_unmount(move |app: &mut App, _: &mut Tx| close(app))
+        .child(title)
+        .child(composer)
+        .anchored_fit(
+            pane_view::way_back(main, FINISH),
+            Side::Bottom,
+            Align::End,
+            6.0,
+        );
+    Some(opened(shown, crate::pull_talk_view::DRAFT))
+}
+
 /// "Approve", on a second press.
 fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let offered = main.pull_approval()?;
     let page = main.pull_key()?;
+    // The button stays while what hangs on it is open, whatever is rubbed out there.
+    let open = main.pull_review_at_button();
+    let offered = if open { Approval::Finish } else { offered };
     let advisory = detail.viewer_permissions.approval_advisory == Some(true);
     let helped = |button: El| {
         if advisory {
@@ -182,17 +248,13 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         return Some(helped(badge));
     }
     if offered == Approval::Finish {
-        return Some(helped(
-            Button::new("Finish review")
-                .variant(ButtonVariant::Neutral)
-                .on_press(|app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        pane_view::focus_now(main, tx, crate::pull_talk_view::DRAFT, true);
-                    }
-                })
-                .build(&look.kit)
-                .key("pull-finish-review"),
-        ));
+        let finish = Button::new("Finish review")
+            .variant(ButtonVariant::Neutral)
+            .on_press(|app: &mut App| act(app, Main::open_pull_review))
+            .build(&look.kit)
+            .key(FINISH)
+            .expanded(open);
+        return Some(helped(pane_view::opens(main, FINISH, finish)));
     }
     let armed = offered == Approval::Offered { armed: true };
     let words = match offered {
@@ -207,10 +269,13 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let button = Button::new(words)
         .variant(ButtonVariant::Neutral)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            act(app, |main| main.approve_pull(&page, head.as_deref(), now));
-        })
+        .on_press(keys::confirms(
+            Main::approval_asked,
+            move |app: &mut App, _: &mut Tx| {
+                let now = app.time();
+                act(app, |main| main.approve_pull(&page, head.as_deref(), now));
+            },
+        ))
         .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(140.0)
@@ -254,12 +319,16 @@ fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
         .build_trigger(&look.kit)
 }
 
-/// A press on an item of the menu: the menu goes, and what it says is done.
-fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
-    does(move |main| {
-        main.show_pull_more(false);
-        change(main);
-    })
+/// A press on an item of the menu: the menu goes, and what it says is done, on the chosen machine
+/// where that is another one.
+fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app: &mut App, tx: &mut Tx| {
+        act(app, |main| {
+            main.show_pull_more(false);
+            change(main);
+        });
+        app.hand_over(tx);
+    }
 }
 
 /// An item of the menu with a line under its words.
@@ -272,13 +341,54 @@ fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) 
     }
 }
 
+/// The item that links the pull request to a thread or takes it from the one it stands beside
+/// (`PullRequestThreadLinks`).
+fn linking(main: &Main, address: &str) -> Option<MenuItem> {
+    // Beside a thread that the server has, the item is about that thread.
+    let beside = main.hands_off() && main.links_pulls();
+    let address = address.to_owned();
+    if let Some(which) = main.linked_as(&address).filter(|_| beside) {
+        let item = item(
+            "pull-unlink-thread",
+            "Unlink from this thread",
+            &icons::UNLINK,
+            "",
+        );
+        return Some(item.on_select_tx(pick(move |main| main.unlink_pull(&which))));
+    }
+    url::parse(&address)?;
+    let words = if beside {
+        "Link to this thread"
+    } else {
+        "Link to thread"
+    };
+    let item = item("pull-link-thread", words, &icons::LINK, "");
+    Some(item.on_select_tx(pick(move |main| {
+        if beside {
+            main.link_pull_at(&address);
+        } else {
+            main.pick_pull_thread(&address);
+        }
+    })))
+}
+
 /// The menu of more actions (`PullRequestActionsMenu`).
-fn more(main: &Main) -> Option<Menu> {
+fn more(app: &App, main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
     let detail = main.pull_page()?.detail.as_ref()?;
     let (short, term) = pull_ask::terms(&detail.url);
     let here = main.hands_off();
-    let busy = main.pull_preparing();
+    // With the repository on more than one machine, what goes to a thread goes by the chosen
+    // one: whether it is busy and what this session may do there.
+    let machines = app.pull_machines(main);
+    let elsewhere = main
+        .pull_chosen(&page)
+        .and_then(|chosen| machines.iter().find(|one| one.environment == chosen));
+    let checked = elsewhere
+        .or_else(|| machines.first())
+        .map(|one| one.environment.clone());
+    let acting = app.pull_acting(main, &page, &machines);
+    let busy = acting.pull_preparing();
     let adds = if here {
         format!("Adds the {term} to this thread's composer.")
     } else {
@@ -291,7 +401,11 @@ fn more(main: &Main) -> Option<Menu> {
     let mut menu = Menu::new(pane_view::way_back(main, MORE))
         .label("More actions")
         .open(true)
-        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)))
+        .on_close(|app: &mut App| act(app, |main| main.show_pull_more(false)));
+    if let Some(linking) = linking(main, &detail.url) {
+        menu = menu.item(linking);
+    }
+    menu = menu
         .item(
             item(
                 "pull-ask-question",
@@ -300,7 +414,7 @@ fn more(main: &Main) -> Option<Menu> {
                 &adds,
             )
             .aria_disabled(busy)
-            .on_select(asks(Ask::Question)),
+            .on_select_tx(asks(Ask::Question)),
         )
         .item(
             item(
@@ -310,10 +424,10 @@ fn more(main: &Main) -> Option<Menu> {
                 "A walk through the diff and what to read closely.",
             )
             .aria_disabled(busy)
-            .on_select(asks(Ask::Explain)),
+            .on_select_tx(asks(Ask::Explain)),
         );
     // A checkout writes to the repository, one in a worktree also starts work in a folder of its own.
-    let worktree = main.pull_may_write() && main.pull_may_operate();
+    let worktree = acting.pull_may_write() && acting.pull_may_operate();
     if let Some(findings) = main.pull_findings() {
         let words = if here {
             "Fix findings in this thread"
@@ -330,7 +444,7 @@ fn more(main: &Main) -> Option<Menu> {
         menu = menu.item(
             item("pull-fix-findings", words, &icons::HAMMER, line)
                 .aria_disabled(busy || findings != Findings::Ready || !(here || worktree))
-                .on_select(pick(move |main| main.fix_pull_findings(&page))),
+                .on_select_tx(pick(move |main| main.fix_pull_findings(&page))),
         );
     }
     let guide = main.pull_guide_menu();
@@ -341,7 +455,7 @@ fn more(main: &Main) -> Option<Menu> {
                 .key("pull-write-guide")
                 .icon(&icons::SCROLL_TEXT)
                 .aria_disabled(running)
-                .on_select(pick(move |main| main.choose_pull_guide_menu(&page))),
+                .on_select_tx(pick(move |main| main.choose_pull_guide_menu(&page))),
         );
     }
     if main.page() == Some(Pages::Pulls) {
@@ -359,7 +473,7 @@ fn more(main: &Main) -> Option<Menu> {
                     "Its own folder and thread. Nothing you have open moves.",
                 )
                 .aria_disabled(busy || !worktree)
-                .on_select(checks_out(true)),
+                .on_select_tx(checks_out(true)),
             )
             .item(
                 item(
@@ -368,9 +482,26 @@ fn more(main: &Main) -> Option<Menu> {
                     &icons::BRANCH,
                     "Switches the branch you are working in.",
                 )
-                .aria_disabled(busy || !main.pull_may_write())
-                .on_select(checks_out(false)),
+                .aria_disabled(busy || !acting.pull_may_write())
+                .on_select_tx(checks_out(false)),
             );
+    }
+    if !machines.is_empty() {
+        menu = menu.separator();
+        for machine in machines {
+            let on = checked.as_deref() == Some(machine.environment.as_str());
+            let page = page.clone();
+            let environment = machine.environment.clone();
+            menu = menu.item(
+                MenuItem::new(machine.label)
+                    .key(format!("pull-machine:{}", machine.environment))
+                    .icon(glance_view::machine_sign(machine.kind))
+                    .radio(on)
+                    .close_on_select(false)
+                    .aria_disabled(busy)
+                    .on_select(move |app: &mut App| app.choose_pull_machine(&page, &environment)),
+            );
+        }
     }
     menu = menu.separator();
     if let Some((on, saving)) = main.pull_maintainer_edits() {
@@ -482,7 +613,7 @@ pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if let Some(linked) = main.pull_threads_linked().filter(|one| one.listing) {
         threads(main, linked).build_overlay(kit, layer);
     }
-    if let Some(menu) = more(main).filter(|_| main.pull_more_open()) {
+    if let Some(menu) = more(app, main).filter(|_| main.pull_more_open()) {
         menu.build_overlay(kit, layer);
     }
 }

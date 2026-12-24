@@ -16,7 +16,8 @@ use crate::icons;
 use crate::look::{Look, SMALL};
 use crate::preferences_view::{marked, section, shared, source, way_back};
 use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, pick, picked, setting_noted, switch,
+    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, setting_noted,
+    switch,
 };
 use crate::snooze_options_view;
 
@@ -105,7 +106,7 @@ pub(crate) fn model_picks(
     let (choice, id, name) = picks.model;
     let (key, current) = (picks.key, picks.current);
     let kept = current.cloned();
-    let mut controls = vec![pick(
+    let model = pick(
         look,
         main,
         layer,
@@ -123,7 +124,12 @@ pub(crate) fn model_picks(
                 main.change_scoped(key, catalog::selection(&model));
             }
         },
-    )];
+    );
+    let model = match current {
+        Some(current) => of_account(main, model, current),
+        None => model,
+    };
+    let mut controls = vec![model];
     let (choice, id) = picks.effort;
     controls
         .extend(current.and_then(|selection| {

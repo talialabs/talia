@@ -19,6 +19,7 @@ use talia_native_client::{Action, Event, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
 use crate::server::{now, until};
+use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
@@ -611,6 +612,125 @@ fn a_card_with_nothing_on_it_offers_to_choose() {
     assert!(has(&runtime, "Servers, 1 running"), "{:?}", names(&runtime));
 }
 
+/// The top and the bottom of what is keyed so.
+fn span(runtime: &Runtime<App>, key: &str) -> (f32, f32) {
+    let [_, top, _, height] = drawn_at(runtime, key);
+    (top, top + height)
+}
+
+/// The room between two blocks, the lower edge of the first to the upper of the second.
+fn between(runtime: &Runtime<App>, one: &str, next: &str) -> f32 {
+    span(runtime, next).0 - span(runtime, one).1
+}
+
+/// Where the element at the end of this path is drawn.
+fn at(runtime: &Runtime<App>, path: &str) -> [f32; 4] {
+    let ends = format!("/{path}");
+    let elements = runtime.elements().into_iter();
+    let mut found = elements.filter(|element| element.path.ends_with(&ends));
+    found
+        .next()
+        .unwrap_or_else(|| panic!("{path} is drawn"))
+        .rect
+}
+
+#[test]
+fn the_card_is_one_surface_with_rows_of_28_grouped_by_kind() {
+    let runtime = scene("details-calm");
+    let [x, _, width, _] = drawn_at(&runtime, "card-surface");
+    assert_eq!(width, 280.0);
+    for block in [
+        "environment",
+        "workspace",
+        "branch",
+        "git",
+        "scripts",
+        "context",
+    ] {
+        let [left, _, wide, high] = drawn_at(&runtime, &format!("block-{block}"));
+        assert_eq!((left, wide, high), (x, 280.0, 28.0), "{block}");
+    }
+    // A row is 7 in from each edge.
+    let [left, _, wide, _] = drawn_at(&runtime, "changes");
+    assert_eq!((left, wide), (x + 7.0, 266.0));
+    // Neighbours of one kind stand without room between them, meters 2 apart; a group of another
+    // kind comes after 5, a line and 5.
+    for (one, next) in [
+        ("workspace", "branch"),
+        ("branch", "git"),
+        ("git", "scripts"),
+    ] {
+        let room = between(&runtime, &format!("block-{one}"), &format!("block-{next}"));
+        assert_eq!(room, 0.0, "{one} and {next}");
+    }
+    assert_eq!(between(&runtime, "block-usage", "block-context"), 2.0);
+    for (one, next) in [("environment", "workspace"), ("scripts", "usage")] {
+        let room = between(&runtime, &format!("block-{one}"), &format!("block-{next}"));
+        assert!((10.0..=11.0).contains(&room), "{one} and {next}: {room}");
+    }
+    let bottom = span(&runtime, "card-surface").1;
+    assert!((bottom - span(&runtime, "block-context").1 - 5.0).abs() <= 1.0);
+    // The grip stands beside its row, not over the row's sign.
+    let [grip_x, _, grip_w, _] = at(&runtime, "block-git/grip");
+    assert!(grip_x + grip_w <= left);
+}
+
+#[test]
+fn a_group_with_nothing_in_it_takes_no_room_and_draws_no_line() {
+    let mut runtime = scene("details-calm");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("usage", false);
+        main.show_on_card("context", false);
+    });
+    settle(&mut runtime);
+    let bottom = span(&runtime, "card-surface").1;
+    assert!((bottom - span(&runtime, "block-scripts").1 - 5.0).abs() <= 1.0);
+}
+
+#[test]
+fn the_branch_and_changes_rows_stand_before_git_has_answered() {
+    let mut runtime = scene("details-calm");
+    let tops = |runtime: &Runtime<App>| {
+        ["block-branch", "block-git", "block-scripts"].map(|key| span(runtime, key).0)
+    };
+    let answered = tops(&runtime);
+    let full = runtime.state.main().expect("the main screen").view.clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.changes = None;
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            std::sync::Arc::make_mut(row).branch = None;
+        }
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(has(&runtime, "Branch"), "{:?}", names(&runtime));
+    assert!(has(&runtime, "Changes"), "{:?}", names(&runtime));
+    assert_eq!(tops(&runtime), answered);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").show_at_once(full);
+    });
+    settle(&mut runtime);
+    assert_eq!(tops(&runtime), answered);
+    assert!(
+        has(&runtime, "Branch: feat/fog-signal"),
+        "{:?}",
+        names(&runtime)
+    );
+}
+
+#[test]
+fn a_sections_rows_stand_on_the_card_under_a_heading_of_28() {
+    let runtime = scene("details-servers");
+    let [x, ..] = drawn_at(&runtime, "card-surface");
+    let [left, _, _, high] = at(&runtime, "section-heading");
+    assert_eq!((left, high), (x + 4.0, 28.0));
+    assert_eq!(at(&runtime, "section-body")[0], x + 4.0);
+}
+
 #[test]
 fn a_moved_part_stands_where_it_was_put() {
     let mut runtime = scene("details-context");
@@ -1053,6 +1173,13 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
     // Added ones come first, and are kept with the thread.
     let listed = runtime.state.main().expect("a screen").repositories();
     assert_eq!(listed[0].name, "lantern");
+    // The keyboard goes on from the new row.
+    let held = { runtime.elements().into_iter() }.find(|one| one.focused);
+    let held = held.map(|one| one.path).unwrap_or_default();
+    assert!(
+        held.ends_with("repository:|work|lantern/repository-head"),
+        "{held}"
+    );
 
     // It has a list to remove it from, with or without the Git actions on the card.
     press(&mut runtime, "repository:|work|lantern/repository-head");
@@ -1535,4 +1662,61 @@ fn a_card_over_the_window_opens_the_branches_once() {
     let found = lists(&runtime);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("/details/"), "{found:?}");
+}
+
+/// A press on a place of the floating card that nothing takes is not one beside the card.
+#[test]
+fn a_press_on_an_empty_place_of_the_floating_card_keeps_it_open() {
+    let mut runtime = crate::scene_in("tools", (1100.0, 800.0), || NOW);
+    press(&mut runtime, "details-toggle");
+    let [x, y, w, h] = drawn_at(&runtime, "details");
+    let press_at = |runtime: &mut Runtime<App>, x: f32, y: f32| {
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    // Its padding under the last part, then the same by its sides.
+    for (at_x, at_y) in [(x + w / 2.0, y + h - 2.0), (x + 2.0, y + h / 2.0)] {
+        press_at(&mut runtime, at_x, at_y);
+        assert!(runtime.find("details").is_some(), "closed at {at_x} {at_y}");
+    }
+    // Beside it, it still closes.
+    press_at(&mut runtime, x - 20.0, y + h / 2.0);
+    assert!(runtime.find("details").is_none());
+}
+
+/// The web's popover closes at any press outside it, and what was pressed acts too.
+#[test]
+fn a_press_in_the_list_beside_the_floating_card_closes_it() {
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    let open_card = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+        settle(runtime);
+        assert!(runtime.find("details").is_some());
+    };
+
+    // Where the list has nothing.
+    open_card(&mut runtime);
+    let list = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("thread-list"))
+        .expect("the list");
+    let [x, y, w, h] = list.rect;
+    let (x, y) = (x + w / 2.0, y + h - 4.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none(), "left over the list");
+
+    // A button of it, which does its own too.
+    open_card(&mut runtime);
+    runtime.click("hide-sidebar");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).sidebar_hidden, "the button did not act");
+    runtime.click("show-sidebar");
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none(), "left over the button");
 }

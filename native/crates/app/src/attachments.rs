@@ -22,10 +22,90 @@ const SHOT: (f32, f32) = (208.0, 112.0);
 const REMOVE: f32 = 18.0;
 const DETAILS: f32 = 40.0;
 
+/// The files the edited queued message carries: each can be taken off, and put back while the
+/// edit is open.
+pub fn kept(look: &Look, main: &Main) -> Option<El> {
+    let all = main.edited_attachments();
+    if all.is_empty() {
+        return None;
+    }
+    let rows = all.into_iter().map(|(file, removed)| {
+        let id = file.id.clone();
+        let name = file.label().to_owned();
+        let (verb, sign) = match removed {
+            true => ("Restore", "↺"),
+            false => ("Remove", "✕"),
+        };
+        let said = match removed {
+            true => "Removed when saved".to_owned(),
+            false => file.facts(),
+        };
+        let button = el()
+            .key(format!("kept-{id}"))
+            .role("button")
+            .focusable(true)
+            .label(format!("{verb} {name}"))
+            .size(24.0, 24.0)
+            .radius(6.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(text(sign).font(BODY).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_edited_attachment(&id);
+                }
+            });
+        row()
+            .role("listitem")
+            .label(name.clone())
+            .h(34.0)
+            .pl(10.0)
+            .pr(4.0)
+            .gap(8.0)
+            .items_center()
+            .radius(8.0)
+            .fill(look.code)
+            .child(
+                text(name)
+                    .font(TINY)
+                    .color(if removed { look.muted } else { look.text })
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(text(said).font(TINY).color(look.muted))
+            .child(button)
+    });
+    Some(
+        col()
+            .key("kept")
+            .role("list")
+            .label("Files of the queued message")
+            .px(14.0)
+            .pt(12.0)
+            .gap(4.0)
+            .children(rows),
+    )
+}
+
 /// The tiles, then the rows; nothing when there is nothing attached.
 pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let (pictures, files) = (main.pictures_for(thread), main.files_for(thread));
-    if pictures.is_empty() && files.is_empty() {
+    // The chip of a file in the words says what its row would, but for the reason it did not arrive.
+    let rows = files.iter().filter_map(|file| {
+        // A voice message is a player, any other file a row.
+        match voice_duration(&file.name, file.mime, file.bytes.len()) {
+            Some(total) => Some(recording_view::chip(look, main, thread, file, total)),
+            None if !matches!(file.upload, Upload::Failed(_))
+                && main.stands_in_words(thread, file) =>
+            {
+                None
+            }
+            None => Some(line(look, thread, file)),
+        }
+    });
+    let rows: Vec<El> = rows.collect();
+    if pictures.is_empty() && rows.is_empty() {
         return None;
     }
     let tiles = pictures.iter().enumerate();
@@ -39,19 +119,13 @@ pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .gap(8.0)
             .children(tiles)
     });
-    let rows = (!files.is_empty()).then(|| {
+    let rows = (!rows.is_empty()).then(|| {
         col()
             .key("files")
             .role("list")
             .label("Attached files")
             .gap(4.0)
-            .children(files.iter().map(|file| {
-                // A voice message is a player, any other file a row.
-                match voice_duration(&file.name, file.mime, file.bytes.len()) {
-                    Some(total) => recording_view::chip(look, main, thread, file, total),
-                    None => line(look, thread, file),
-                }
-            }))
+            .children(rows)
     });
     Some(
         col()

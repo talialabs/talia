@@ -6,11 +6,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::app::notices::Notice;
+use crate::app::outside::ByHand;
 use crate::app::settings::Page;
-use rune::Tx;
+use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::pull_talk::Draft;
+use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
+use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
@@ -30,6 +34,8 @@ pub struct State {
     pub open: bool,
     /// The environment whose removal waits to be confirmed.
     pub removing: Option<String>,
+    /// What that removal would lose of what was written and not sent, as the question says it.
+    pub removing_loses: Option<String>,
     /// The environment of the screen that is shown, unless that is the pairing screen.
     pub current: Option<String>,
     /// The other servers that were opened since the start.
@@ -43,8 +49,19 @@ pub struct State {
     /// How often each server was paired since the start: what was asked of the store for an
     /// earlier pairing leaves a later one alone.
     paired: HashMap<String, u64>,
+    /// The server that was shown when "Add environment" was pressed in the settings: once one is
+    /// paired the settings are there again.
+    return_to: Option<String>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// The pairing requests under way, by number. Each one's answer is taken, whether or not the
+    /// page that sent it is still there.
+    asking: Vec<(u64, Latest<Result<Session, String>>)>,
+    /// How many were sent since the start.
+    asks: u64,
+    /// The servers removed since the start, each with how many requests had been sent by then: the
+    /// answer to one of those does not bring it back.
+    removed: HashMap<String, u64>,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
@@ -52,9 +69,9 @@ pub struct State {
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
-    /// The open thread, with its server, as the list last saw it, and whether it is still to
-    /// scroll to its row.
-    pub(super) opened_row: Option<(String, String, bool)>,
+    /// The open thread, with its server and where it lay, as the list last saw it, and whether it
+    /// is still to scroll to its row.
+    pub(super) opened_row: Option<(String, String, Option<Section>, bool)>,
 }
 
 struct Unkept {
@@ -66,6 +83,28 @@ struct Unkept {
 }
 
 impl State {
+    /// Keeps a pairing request until its answer comes, and gives its number.
+    pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>) -> u64 {
+        self.asks += 1;
+        self.asking.push((self.asks, answer));
+        self.asks
+    }
+
+    /// A pairing request that is answered, which is then forgotten.
+    pub(super) fn answered_pairing(&mut self) -> Option<(u64, Result<Session, String>)> {
+        let answered = self.asking.iter_mut().enumerate();
+        let (at, answer) =
+            { answered }.find_map(|(at, (_, answer))| answer.take().map(|answer| (at, answer)))?;
+        Some((self.asking.remove(at).0, answer))
+    }
+
+    /// How many pairing requests are not answered yet, for a test.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn asking(&self) -> usize {
+        self.asking.len()
+    }
+
     /// What the pairing screen was told went wrong.
     #[must_use]
     pub fn said(&self) -> Option<&str> {
@@ -259,7 +298,7 @@ impl App {
         }
     }
 
-    fn has_screen(&self, environment_id: &str) -> bool {
+    pub(crate) fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
     }
@@ -398,6 +437,7 @@ impl App {
     /// Switches, and opens this page of the settings there; the page is then closed on the server
     /// that is left.
     fn switch_showing(&mut self, environment_id: &str, page: Option<Page>, tx: &mut Tx) {
+        self.machines.return_to = None;
         self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
@@ -515,6 +555,7 @@ impl App {
     /// The pairing screen, from which one can go back: for another server, or for the shown one
     /// again. Its session stays in the file until a new one is written over it.
     pub fn add_machine(&mut self) {
+        self.machines.return_to = None;
         self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
@@ -525,10 +566,32 @@ impl App {
         self.tell_menu_bar();
     }
 
+    /// "Add environment" of the settings page, which is shown again afterwards, as the web app
+    /// stays there. `host` fills the address in.
+    pub fn add_environment(&mut self, host: Option<&str>) {
+        let by_hand = ByHand::Add(host.map(str::to_owned));
+        if self
+            .main_mut()
+            .is_some_and(|main| main.ask_before_pairing(by_hand))
+        {
+            return;
+        }
+        let shown = self.machines.current.clone();
+        self.pair_at(host);
+        self.machines.return_to = shown;
+    }
+
     /// From the pairing screen to the server that was shown before it.
     pub fn leave_pairing(&mut self, tx: &mut Tx) {
+        self.machines.return_to = None;
         self.machines.turn += 1;
         let turn = self.machines.turn;
+        // An answer that is still under way no longer turns the screen.
+        if let Screen::Pairing(pairing) = &mut self.screen
+            && pairing.asked.take().is_some()
+        {
+            pairing.phase = Phase::Editing;
+        }
         let current = { self.store.machines().into_iter() }.find(|machine| machine.current);
         let Some(current) = current else {
             // The store names none: the one that waits to be saved, or the last that was shown.
@@ -552,8 +615,28 @@ impl App {
         });
     }
 
-    /// Keeps a new session and shows its server, with what was written there before.
+    /// Keeps a new session and shows its server, with what was written there before. One that
+    /// was added from the settings is kept aside, and the settings are shown again.
     pub(super) fn take_session(&mut self, session: Session) {
+        let Some(back) = self.machines.return_to.take() else {
+            return self.take_session_shown(session);
+        };
+        // The one that was shown keeps the window. Where it was paired again itself, or is gone,
+        // the new session has it.
+        if back != session.environment_id && self.show_parked(&back, None) {
+            self.machines.turn += 1;
+            self.machines.said = None;
+            self.take_session_aside(session.clone());
+            self.connect_aside(session);
+        } else {
+            self.take_session_shown(session);
+        }
+        if let Some(main) = self.main_mut() {
+            main.open_settings(Page::Environments);
+        }
+    }
+
+    fn take_session_shown(&mut self, session: Session) {
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
         let mut old = self.machines.take(&id);
@@ -606,6 +689,49 @@ impl App {
         self.save(session);
     }
 
+    /// What came of pairing request `asked`, whose page is gone. Its code is used up and the
+    /// server has a client for this app, so the session is kept, as the web app keeps it after its
+    /// dialog was closed. What is shown stays.
+    pub(super) fn keep_left_pairing(&mut self, asked: u64, answer: Result<Session, String>) {
+        // A refusal left nothing behind, and nobody waits for its words.
+        let Ok(session) = answer else {
+            return;
+        };
+        let removed = self.machines.removed.get(&session.environment_id);
+        if removed.is_some_and(|&sent| asked <= sent) {
+            return;
+        }
+        // A saved server at another address gets no place unasked, and the page that asks is gone.
+        if let Some(was) = self.store.elsewhere(&session) {
+            self.say(format!(
+                "The server at {} says it is the one saved at {was}. Nothing was saved. Pair it \
+                 again to choose.",
+                session.origin
+            ));
+        } else if self.machines.current.as_deref() == Some(session.environment_id.as_str()) {
+            // The shown one, paired again: put aside first, as from the pairing page.
+            self.park();
+            self.take_session(session);
+        } else {
+            let mut known = self.machines.known.iter();
+            let added = !known.any(|one| one.environment_id == session.environment_id);
+            self.take_session_aside(session.clone());
+            // It was added after Cancel: it is said, on the screen one comes back to where the
+            // pairing page is open again.
+            if added {
+                let shown = match &mut self.screen {
+                    Screen::Main(main) => Some(main),
+                    Screen::Pairing(_) => self.machines.parked.last_mut().map(|(_, main)| main),
+                };
+                if let Some(main) = shown {
+                    let words = format!("Paired with “{}”", session.label);
+                    main.notify(Notice::success(words));
+                }
+            }
+            self.connect_aside(session);
+        }
+    }
+
     /// Keeps a session. One that is not taken is held, to be saved again.
     pub(super) fn save(&mut self, session: Session) {
         let id = session.environment_id.clone();
@@ -613,8 +739,14 @@ impl App {
             self.let_go_unkept();
         }
         let made = self.machines.times_paired(&id);
-        // The one that is shown stays the current one, also when another was saved.
-        let shown = { self.machines.current.clone() }.filter(|id| *id != session.environment_id);
+        // The one that is shown stays the current one, also when another was saved; on the pairing
+        // page, the one that was shown before it.
+        let shown = { self.machines.current.clone() }
+            .or_else(|| {
+                let mut known = self.store.machines().into_iter();
+                known.find(|one| one.current).map(|one| one.environment_id)
+            })
+            .filter(|id| *id != session.environment_id);
         let held = session.clone();
         self.keep(
             None,
@@ -714,13 +846,105 @@ impl App {
     }
 
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
+        self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
+    }
+
+    /// "Remove" of the question. What would be lost is looked up again: where that is no longer
+    /// what the question said, the question says it and waits.
+    pub fn answer_removal(&mut self, environment_id: &str, tx: &mut Tx) {
+        let loses = self.not_sent_of(environment_id);
+        if loses != self.machines.removing_loses {
+            self.machines.removing_loses = loses;
+            return;
+        }
+        self.remove_machine(environment_id, tx);
+    }
+
+    /// A question about removal that is no longer drawn is not there to be answered later: the
+    /// settings were closed on it. True when one was taken away.
+    pub(crate) fn drop_unseen_removal(&mut self) -> bool {
+        // The list of the sidebar's foot and the pairing screen draw it too.
+        let unseen = self.machines.removing.is_some() && !self.machines.open && { self.main() }
+            .is_some_and(|main| main.settings_page() != Some(Page::Environments));
+        if unseen {
+            self.machines.removing = None;
+        }
+        unseen
+    }
+
+    /// What was written for a server and has not gone to it: removing it drops that.
+    fn not_sent_of(&self, environment_id: &str) -> Option<String> {
+        let main = self.server_screen(environment_id);
+        // One with no screen has it on disk only.
+        let all = main.map_or_else(
+            || Shelf::open(&self.store, environment_id).1,
+            Main::unsent_now,
+        );
+        let mut threads = Vec::new();
+        let (mut new, mut stashed) = (0, 0);
+        for one in &all {
+            let written = !one.written.is_empty()
+                || !one.sending.is_empty()
+                || one.asked.iter().next().is_some()
+                || one.editing.is_some();
+            if one.stashed.is_some() {
+                stashed += 1;
+            } else if written && one.new.is_some() {
+                new += 1;
+            } else if written {
+                let shell = main.map(|main| main.view.shell.threads.iter());
+                let found = shell.and_then(|mut all| all.find(|thread| thread.id == one.thread));
+                threads.push(found.map_or_else(
+                    || "a thread".to_owned(),
+                    |thread| format!("“{}”", thread.title),
+                ));
+            }
+        }
+        if new > 0 {
+            threads.push(counted(new, "new thread"));
+        }
+        let mut lost = Vec::new();
+        if !threads.is_empty() {
+            lost.push(format!("what is written for {}", threads.join(", ")));
+        }
+        if stashed > 0 {
+            lost.push(counted(stashed, "stashed prompt"));
+        }
+        let pulls = main.map_or_else(
+            || self.store.pull_drafts(environment_id),
+            Main::pull_drafts_now,
+        );
+        let reviews = pulls.values().filter(|draft| holds_words(draft)).count();
+        if reviews > 0 {
+            lost.push(format!("a review of {}", counted(reviews, "pull request")));
+        }
+        let issues = main.map_or(0, Main::issues_written_on);
+        if issues > 0 {
+            lost.push(format!("what is written on {}", counted(issues, "issue")));
+        }
+        let lines = main.map_or(0, |main| main.open_comments().len());
+        if lines > 0 {
+            lost.push(counted(lines, "unfinished line comment"));
+        }
+        let rewritten = main.map_or(0, Main::pulls_rewritten);
+        if rewritten > 0 {
+            let many = counted(rewritten, "pull request");
+            lost.push(format!("a new title or description for {many}"));
+        }
+        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
+        if let Some(card) = main.and_then(Main::being_written_anywhere) {
+            lost.push(format!("what is typed into {card}"));
+        }
+        (!lost.is_empty()).then(|| format!("Not sent, and lost: {}", lost.join("; ")))
     }
 
     /// Forgets the server and its token on this device.
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
         self.machines.said = None;
+        let sent = self.machines.asks;
+        (self.machines.removed).insert(environment_id.to_owned(), sent);
         // Trust goes with the press, whatever comes of the removal: paired again meanwhile or not.
         self.drop_pull_sharing(environment_id);
         let id = environment_id.to_owned();
@@ -762,11 +986,17 @@ impl App {
         if let Some(mut main) = parked {
             self.recorded.extend(main.end_all_recordings());
             lost = main.tidy_let_go(why);
+            lost.extend(main.adding_lost());
         }
         self.ssh_drop(environment_id);
         sweep_copies(&self.store);
         self.unpin_forgotten(environment_id);
         let shown = self.machines.current.as_deref() == Some(environment_id);
+        // Removed on the settings page, the person stays there.
+        // Who went on to another page while the Keychain asked does not land on the next
+        // server's page of that name.
+        let page = self.main().filter(|_| shown).and_then(Main::settings_page);
+        let page = page.filter(|page| *page == Page::Environments);
         if shown {
             self.end_recordings();
         }
@@ -781,6 +1011,7 @@ impl App {
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
                 lost.extend(main.tidy_let_go(why));
+                lost.extend(main.adding_lost());
             }
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
@@ -803,6 +1034,7 @@ impl App {
                 (None, Some(tx)) => self.leave_pairing(tx),
                 (None, None) => {}
             }
+            self.open_settings_for(page);
         } else {
             self.settle_window();
         }
@@ -880,7 +1112,6 @@ impl Main {
         old.hear_closing();
         old.hear_behind();
         old.hear_pictures();
-        self.field.coming = std::mem::take(&mut old.field.coming);
         let untold = old.tidy_let_go("The connection was replaced.");
         // The tabs of the last time bring back what was shown. Without them a file's thread is
         // where its text can be found again.
@@ -919,9 +1150,11 @@ impl Main {
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
+        self.came_back = old.came_back;
         // What the chips of those drafts point at.
         self.review = old.review;
         self.browser_mark.take_over(&mut old.browser_mark);
+        // With what is still being read or made ready, which goes on.
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
@@ -1030,6 +1263,22 @@ impl Main {
     }
 }
 
+/// Whether words wait in it: a chosen verdict alone is none.
+fn holds_words(draft: &Draft) -> bool {
+    let written = |words: &str| !words.trim().is_empty();
+    written(&draft.text)
+        || draft.summary.as_deref().is_some_and(written)
+        || !draft.comments.is_empty()
+        || !draft.replies.is_empty()
+        || !draft.edits.is_empty()
+}
+
+/// "1 new thread", "2 new threads".
+fn counted(many: usize, what: &str) -> String {
+    let ending = if many == 1 { "" } else { "s" };
+    format!("{many} {what}{ending}")
+}
+
 #[cfg(test)]
 mod tests {
     use rune::TextEdit;
@@ -1070,7 +1319,7 @@ mod tests {
             message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
-            attachments: 0,
+            attachments: Vec::new(),
             editable: true,
         };
         thread.queued = vec![queued].into();

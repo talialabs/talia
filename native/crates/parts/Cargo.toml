@@ -1,0 +1,17 @@
+[package]
+name = "talia-native-parts"
+version = "0.0.0"
+description = "The parts every screen of the desktop app is made of, with their sizes and their movement"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rune.workspace = true
+rune-kit.workspace = true

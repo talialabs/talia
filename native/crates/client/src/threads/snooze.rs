@@ -98,6 +98,25 @@ impl Preset {
     }
 }
 
+/// The most one field of "Custom snooze" counts.
+const MOST: f64 = 1e9;
+
+/// What a step of one of those fields writes into it; none for a step that cannot be made: below
+/// none, or above the most a field counts.
+#[must_use]
+pub fn stepped(typed: &str, by: i32) -> Option<String> {
+    let typed = typed.trim().replace(',', ".");
+    let count = match typed.is_empty() {
+        true => Some(0.0),
+        false => typed.parse::<f64>().ok().filter(|count| count.is_finite()),
+    };
+    if count.is_some_and(|count| (by < 0 && count <= 0.0) || (by > 0 && count >= MOST)) {
+        return None;
+    }
+    let next = count.unwrap_or(0.0).floor() + f64::from(by);
+    Some(format!("{}", next.clamp(0.0, MOST)))
+}
+
 /// The length typed in the three fields of "Custom snooze"; none for nothing, or for what is no
 /// number. A field left empty counts as none of it.
 #[must_use]
@@ -110,7 +129,7 @@ pub fn typed_length(days: &str, hours: &str, minutes: &str) -> Option<Millis> {
         // A part of one is dropped, and less than none is none.
         let typed: f64 = typed.replace(',', ".").parse().ok()?;
         #[expect(clippy::cast_possible_truncation, reason = "cut to a range that fits")]
-        let whole = typed.is_finite().then(|| typed.clamp(0.0, 1e9) as i64);
+        let whole = typed.is_finite().then(|| typed.clamp(0.0, MOST) as i64);
         whole
     };
     let total = count(days)? * 24 * 60 + count(hours)? * 60 + count(minutes)?;
@@ -142,17 +161,40 @@ fn typed_moment_in(date: &str, time: &str, now: Millis, zone: &TimeZone) -> Opti
     (at > now).then_some(at)
 }
 
-/// What the day and time fields of "Custom snooze" hold when it opens: an hour from `now`.
+/// A day of the calendar: the year, the month and the day of it.
+pub type Day = (i32, u8, u8);
+
+/// What "Custom snooze" holds when it opens, an hour from `now`: the day, and the hour and minute.
 #[must_use]
-pub fn typed_start(now: Millis) -> (String, String) {
-    let Ok(at) = Timestamp::from_millisecond(now.saturating_add(60 * MINUTE)) else {
-        return Default::default();
-    };
-    let at = at.to_zoned_datetime(TimeZone::system());
-    (
-        at.strftime("%Y-%m-%d").to_string(),
-        at.strftime("%H:%M").to_string(),
-    )
+pub fn typed_start(now: Millis) -> Option<(Day, (u8, u8))> {
+    let at = local(now.saturating_add(60 * MINUTE))?;
+    let small = |part: i8| u8::try_from(part).ok();
+    Some((
+        (i32::from(at.year()), small(at.month())?, small(at.day())?),
+        (small(at.hour())?, small(at.minute())?),
+    ))
+}
+
+/// The day of `now`, before which "Custom snooze" offers none.
+#[must_use]
+pub fn today(now: Millis) -> Option<Day> {
+    let at = local(now)?;
+    let small = |part: i8| u8::try_from(part).ok();
+    Some((i32::from(at.year()), small(at.month())?, small(at.day())?))
+}
+
+/// "Dec 24, 2026".
+#[must_use]
+pub fn day_words((year, month, day): Day) -> String {
+    let date = i16::try_from(year).ok().zip(i8::try_from(month).ok());
+    let date = date.zip(i8::try_from(day).ok());
+    let date = date.and_then(|((year, month), day)| jiff::civil::Date::new(year, month, day).ok());
+    date.map_or_else(String::new, |date| date.strftime("%b %-d, %Y").to_string())
+}
+
+fn local(at: Millis) -> Option<ZonedDateTime> {
+    let at = Timestamp::from_millisecond(at).ok()?;
+    Some(at.to_zoned_datetime(TimeZone::system()))
 }
 
 /// "Returns today at 6:12 PM", "… tomorrow at 9:00 AM", or "… on Mon, Sep 29 at 9:00 AM".
@@ -405,6 +447,23 @@ mod tests {
 
     fn row(label: &str, when: &str, until: &str) -> (String, String, Option<String>) {
         (label.into(), when.into(), Some(until.into()))
+    }
+
+    #[test]
+    fn a_step_stops_at_none_and_at_the_most() {
+        for (typed, by) in [
+            ("0", -1),
+            ("", -1),
+            ("-3", -1),
+            ("1000000000", 1),
+            ("2e9", 1),
+        ] {
+            assert_eq!(stepped(typed, by), None, "{typed} {by}");
+        }
+        assert_eq!(stepped("", 1).as_deref(), Some("1"));
+        assert_eq!(stepped("0,5", -1).as_deref(), Some("0"));
+        assert_eq!(stepped("999999999.5", 1).as_deref(), Some("1000000000"));
+        assert_eq!(stepped("soon", -1).as_deref(), Some("0"));
     }
 
     #[test]

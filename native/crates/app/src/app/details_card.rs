@@ -15,6 +15,7 @@ use talia_native_client::details_card::{
     self, OPERATE, PREVIEW, TERMINAL, automations, forwarded_url, items,
 };
 use talia_native_client::places::actions::address;
+use talia_native_client::pull_review;
 use talia_native_client::scheduled::{self, Task};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, Refusal, usage};
@@ -359,6 +360,19 @@ impl Main {
         self.details_card.session.is_some() && !self.may_operate()
     }
 
+    /// The same of changing what a repository has (`source-control:write`).
+    #[must_use]
+    pub fn session_denies_write(&self) -> bool {
+        self.details_card.session.is_some() && !self.may_write_code()
+    }
+
+    /// The session may change what a repository has.
+    #[must_use]
+    pub fn may_write_code(&self) -> bool {
+        let session = self.details_card.session.as_ref();
+        session.is_some_and(pull_review::may_write)
+    }
+
     /// The session may run and pause them.
     #[must_use]
     pub fn may_operate(&self) -> bool {
@@ -655,6 +669,32 @@ impl Main {
     pub fn toggle_section(&mut self, title: &str) {
         let closed = self.section_closed(title);
         self.keep_preference(&collapsed(title), Value::Bool(!closed));
+    }
+
+    /// Where the folds of the session and week rows are kept: for this server and login.
+    fn limit_folds(&self) -> String {
+        let environment = self.server_config().value()["environment"]["environmentId"].as_str();
+        let environment = environment.unwrap_or(&self.origin);
+        let instance = self.selection().map(|one| one.instance_id.clone());
+        let of = serde_json::json!([environment, instance]);
+        format!("thread-details:collapsed-limits:{of}")
+    }
+
+    /// Whether the rows of `group` are shown; `at_first` while nobody has said.
+    #[must_use]
+    pub fn limits_open(&self, group: &str, at_first: bool) -> bool {
+        let shut = self.device().value(&self.limit_folds())[group].as_bool();
+        shut.map_or(at_first, |shut| !shut)
+    }
+
+    pub fn toggle_limits(&mut self, group: &str, at_first: bool) {
+        let shut = self.limits_open(group, at_first);
+        let (key, group) = (self.limit_folds(), group.to_owned());
+        self.change_preference(&key, move |kept| {
+            let mut folds = kept.as_object().cloned().unwrap_or_default();
+            folds.insert(group, Value::Bool(shut));
+            Value::Object(folds)
+        });
     }
 
     #[must_use]

@@ -16,6 +16,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: never
+  TALIA_AGENT_SCOPES: ""
   CARGO_BUILD_JOBS: 4 # native/ says two, for the machine where it is written
   GH_TOKEN: ${{ github.token }}
 

@@ -2,7 +2,8 @@
 //! downloaded and nothing is started from here: whoever uses the app does that in their browser.
 //! The request says nothing about them, and nothing of the answer is trusted.
 
-use std::io;
+use std::io::{self, Read as _};
+use std::path::Path;
 
 use serde::Deserialize;
 use url::Url;
@@ -31,6 +32,7 @@ pub const DOWNLOAD: Option<&str> = if cfg!(all(target_os = "macos", target_arch 
 const LARGEST_LIST: usize = 4 * 1024 * 1024;
 const LARGEST_NOTES: usize = 16 * 1024;
 const LONGEST_VERSION: usize = 64;
+const LARGEST_NAMED: u64 = 64 * 1024;
 
 /// A release that is newer than this program.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +216,50 @@ impl Store {
     }
 }
 
+/// Of which commits this program was made, when its two halves are of different ones: "app
+/// 1a2b3c4, server 5d6e7f8". `program` is the file that runs; what made the version wrote it
+/// beside it (`VERSION`) or into the bundle around it (`Info.plist`).
+#[must_use]
+pub fn halves(program: &Path) -> Option<String> {
+    let beside = program.parent()?;
+    let read = |file: &Path| {
+        let mut text = String::new();
+        let file = std::fs::File::open(file).ok()?;
+        let read = file.take(LARGEST_NAMED).read_to_string(&mut text);
+        read.is_ok().then_some(text)
+    };
+    let (app, server) = if cfg!(target_os = "macos") {
+        let text = read(&beside.parent()?.join("Info.plist"))?;
+        (
+            in_plist(&text, "TaliaCommit")?,
+            in_plist(&text, "TaliaServerCommit")?,
+        )
+    } else {
+        let text = read(&beside.join("VERSION"))?;
+        (named(&text, "talia ")?, named(&text, "server ")?)
+    };
+    differing(&app, &server)
+}
+
+fn named(text: &str, name: &str) -> Option<String> {
+    { text.lines() }.find_map(|line| Some(line.strip_prefix(name)?.trim().to_owned()))
+}
+
+fn in_plist(text: &str, key: &str) -> Option<String> {
+    let (_, after) = text.split_once(&format!("<key>{key}</key>"))?;
+    let (value, _) = { after.trim_start().strip_prefix("<string>")? }.split_once("</string>")?;
+    Some(value.trim().to_owned())
+}
+
+fn differing(app: &str, server: &str) -> Option<String> {
+    let short = |commit: &str| {
+        let is = commit.len() >= 7 && commit.bytes().all(|byte| byte.is_ascii_hexdigit());
+        is.then(|| commit[..7].to_owned())
+    };
+    let (app, server) = (short(app)?, short(server)?);
+    (app != server).then(|| format!("app {app}, server {server}"))
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead as _, BufReader, Write as _};
@@ -221,6 +267,36 @@ mod tests {
     use super::*;
 
     const ASSET: &str = "app.zip";
+
+    #[test]
+    fn two_halves_are_named_when_they_differ() {
+        let (one, other) = ("1a2b3c4d5e6f", "5d6e7f8091a2");
+        let said = Some("app 1a2b3c4, server 5d6e7f8".to_owned());
+        assert_eq!(differing(one, other), said);
+        assert_eq!(differing(one, one), None);
+        assert_eq!(differing(one, "éééééé"), None);
+        let file = format!("talia {one}\nserver {other}\nrelease 0.1.0\n");
+        assert_eq!(named(&file, "talia ").as_deref(), Some(one));
+        assert_eq!(named(&file, "server ").as_deref(), Some(other));
+        let plist = format!(
+            "<dict>\n<key>TaliaCommit</key>\n\t<string>{one}</string><key>TaliaServerCommit</key>\
+             <string>{other}</string></dict>"
+        );
+        assert_eq!(in_plist(&plist, "TaliaCommit").as_deref(), Some(one));
+        assert_eq!(
+            in_plist(&plist, "TaliaServerCommit").as_deref(),
+            Some(other)
+        );
+        assert_eq!(in_plist(&plist, "Another"), None);
+
+        let folder = tempfile::tempdir().expect("a folder");
+        let bundle = folder.path().join("Contents");
+        std::fs::create_dir_all(bundle.join("MacOS")).expect("a folder");
+        std::fs::write(bundle.join("Info.plist"), plist).expect("written");
+        std::fs::write(bundle.join("MacOS/VERSION"), file).expect("written");
+        assert_eq!(halves(&bundle.join("MacOS/talia-native")), said);
+        assert_eq!(halves(folder.path()), None);
+    }
 
     fn list(releases: &[(&str, bool, &str)]) -> Vec<u8> {
         let releases: Vec<_> = releases

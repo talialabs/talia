@@ -9,6 +9,7 @@ use url::{Host, Url};
 
 use crate::Store;
 use crate::browser_settings::normalized;
+use crate::device::set_aside_unless;
 
 const FILE: &str = "browser-history.json";
 const MOST_VISITS: usize = 50;
@@ -112,6 +113,9 @@ impl Store {
         }
         all.truncate(MOST_PROJECTS);
         std::fs::create_dir_all(self.folder())?;
+        set_aside_unless(&self.folder().join(FILE), |old| {
+            serde_json::from_slice::<Vec<Value>>(old).is_ok()
+        })?;
         let new = self.folder().join("browser-history.json.new");
         std::fs::write(&new, talia_json::stringify(&Value::Array(all)))?;
         std::fs::rename(new, self.folder().join(FILE))
@@ -195,6 +199,18 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_history_that_cannot_be_read_is_set_aside_before_the_next_visit() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path().to_path_buf());
+        let half = r#"[{"project":"p","visits":[{"url""#;
+        std::fs::write(folder.path().join(FILE), half).unwrap();
+        store.visit("p", "example.test", "box.test").unwrap();
+        let aside = folder.path().join(format!("{FILE}.bad"));
+        assert_eq!(std::fs::read_to_string(aside).expect("set aside"), half);
+        assert_eq!(store.visits("p").len(), 1);
+    }
 
     #[test]
     fn a_page_is_one_entry_however_its_machine_is_named() {
