@@ -14,7 +14,7 @@ use super::news::Place;
 use super::{App, short_list, tidy};
 
 /// Whether anything moves in this window's list now.
-pub(crate) fn may_move(app: &App) -> bool {
+fn may_move(app: &App) -> bool {
     !app.still.get() && !app.away && !app.is_dragging_row()
 }
 
@@ -29,7 +29,7 @@ pub(super) fn tick(app: &App, tx: &mut Tx) -> bool {
         return false;
     }
     let order = tidy::drawn(app);
-    let moves = main.list_would_move(&order, tidy::open_shelves(app));
+    let moves = main.list_would_move(&order, tidy::open_shelves(main, &app.one_list(main)));
     if moves {
         app.news.places.ask(Place::Threads, tx, list::curve());
     }

@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::{self, App};
 use talia_native_client::shell::{Section, ShellView};
 
+use crate::threads::{choose, right_click};
 use crate::tidy::{full_list, list_rect};
 use crate::{FRAME, scene, settle};
 
@@ -262,6 +263,89 @@ fn a_whole_list_and_a_shelf_that_opens_do_not_move() {
     settle(&mut runtime);
     assert_eq!(first, lines(&runtime));
     assert_ne!(first, stood);
+}
+
+/// What the person does lands at once, and every row that stays keeps its name.
+#[test]
+fn a_folder_that_folds_and_more_of_it_land_at_once() {
+    for press in ["Lighthouse", "folder-more"] {
+        let mut runtime = scene("folders");
+        settle(&mut runtime);
+        let stood = lines(&runtime);
+        let path = { runtime.elements().into_iter() }
+            .find(|one| {
+                let name = one.accessible_name.as_deref().unwrap_or_default();
+                let head = one.role == "button" && name.starts_with(press);
+                one.key.as_deref() == Some(press) || head
+            })
+            .unwrap_or_else(|| panic!("no {press}"))
+            .path;
+        runtime.click(&path);
+        frames(&mut runtime, 1);
+        let first = lines(&runtime);
+        assert_ne!(first.len(), stood.len(), "{press} did something");
+        assert!(
+            first.iter().all(|(name, _)| !name.contains('~')),
+            "{first:?}"
+        );
+        settle(&mut runtime);
+        assert_eq!(first, lines(&runtime), "{press}");
+    }
+}
+
+/// Another name would take the keyboard from it.
+#[test]
+fn a_row_whose_title_is_typed_in_keeps_the_keyboard() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    right_click(&mut runtime, "t28");
+    choose(&mut runtime, "Rename…");
+    let typed = |runtime: &mut Runtime<App>, letter: &str| {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+        settle(runtime);
+        let main = runtime.state.main().expect("the main screen");
+        main.renaming()
+            .expect("the title is typed")
+            .text
+            .text
+            .to_string()
+    };
+    let before = typed(&mut runtime, "a");
+    told(&mut runtime, |shell| pin(shell, "t28"));
+    settle(&mut runtime);
+    at(top(&runtime, "t28"), list_rect(&runtime)[1] + 4.0);
+    assert_eq!(typed(&mut runtime, "b"), format!("{before}b"));
+}
+
+/// The thread on the screen is settled elsewhere, while the list is read at its top.
+#[test]
+fn the_open_thread_is_found_where_it_goes() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    told(&mut runtime, |shell| put(shell, "t9", Section::Settled));
+    settle(&mut runtime);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    let list = list_rect(&runtime);
+    runtime.wheel(list[0] + list[2] / 2.0, list[1] + 200.0, 9_000.0);
+    settle(&mut runtime);
+    runtime.pointer_move(list[0] + list[2] + 200.0, list[1] + 200.0);
+    settle(&mut runtime);
+    let open = {
+        let main = runtime.state.main().expect("the main screen");
+        main.thread_id().expect("a thread").to_owned()
+    };
+    let seen = |runtime: &Runtime<App>| {
+        let [_, y, _, h] = list_rect(runtime);
+        let mut all = lines(runtime).into_iter();
+        all.any(|(name, top)| {
+            name.split('~').next() == Some(&*open) && top >= y - 0.5 && top < y + h
+        })
+    };
+    assert!(!seen(&runtime), "{open} is further down");
+    told(&mut runtime, |shell| put(shell, &open, Section::Settled));
+    settle(&mut runtime);
+    assert!(seen(&runtime), "{:?}", lines(&runtime));
 }
 
 #[test]

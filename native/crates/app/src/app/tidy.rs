@@ -265,21 +265,12 @@ pub(crate) fn placed(app: &App) -> Vec<Pick> {
     }
 }
 
-/// Which shelves are open and have something in them. In the short list the last says only that
-/// one of the others was opened or closed.
-pub(crate) fn open_shelves(app: &App) -> [bool; 3] {
-    if let Some(main) = app.main().filter(|main| short_list::on(main)) {
-        let turned = app.short_kept().closed_count() + app.toggled_groups().len();
-        let open = |asked: Option<bool>| asked == Some(true);
-        return [
-            open(main.snoozed_open),
-            open(main.settled_open),
-            turned % 2 == 1,
-        ];
+/// Which shelves are open and have something in them; the short list has none, and lands at once.
+pub(crate) fn open_shelves(main: &Main, all: &[Listed]) -> [bool; 3] {
+    if short_list::on(main) {
+        return [false; 3];
     }
-    app.main().map_or([false; 3], |main| {
-        shelves(main, &app.one_list(main)).map(|(_, open, rows)| open && !rows.is_empty())
-    })
+    shelves(main, all).map(|(_, open, rows)| open && !rows.is_empty())
 }
 
 /// The rows of the list from the top, as they are drawn; search results are not the list.

@@ -1473,7 +1473,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_short_list(tx.window_visible(), now);
     changed |= app.say_recordings();
     app.reveal_across();
-    // Before a row is looked for by its name, which this may change.
     changed |= list_motion::tick(app, tx);
     app.reveal_row(tx);
     if let Some(due) = app.follow_list(now) {

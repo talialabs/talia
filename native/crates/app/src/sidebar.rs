@@ -30,7 +30,6 @@ use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
-use crate::app::list_motion;
 use crate::app::news::Place;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::short_list as short_rules;
@@ -114,8 +113,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     // How the rows get to where they are now, if any of them has to.
     let may = !searching && {
         let order = app_tidy::placed(app);
-        let told = main.list_seen(order, app_tidy::open_shelves(app), app.time());
-        told && !short_on && list_motion::may_move(app)
+        let shelves = app_tidy::open_shelves(main, &all);
+        // What the person opens, folds or lets go lands at once, and so does what a timer brings.
+        main.list_seen(order, shelves, app.time()) && app.news.places.asked(&Place::Threads)
     };
     // What is written and not sent stands above the threads.
     let drafts = app.every_draft(main);

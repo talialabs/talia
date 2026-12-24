@@ -594,7 +594,7 @@ impl App {
             .then(|| self.one_list(main))
             .and_then(|list| {
                 let row = list.into_iter().find(|it| !it.there && it.row.id == open);
-                row.map(|it| self.rows.key_of(&it.key))
+                row.map(|it| [self.rows.key_of(&it.key), self.rows.next_key_of(&it.key)])
             });
         let seen = (
             server.to_owned(),
@@ -604,10 +604,13 @@ impl App {
         );
         self.machines.opened_row = Some(seen);
         // What the pointer is on was just pressed, and stays under it.
-        if let Some(key) = key
+        if let Some([key, next]) = key
             && !tx.is_hovered(&key)
         {
             tx.scroll_into_view_in("sidebar", key);
+            // What this very moment brings may take the row across the others: only one of the two
+            // is in the list then.
+            tx.scroll_into_view_in("sidebar", next);
         }
     }
 
@@ -631,7 +634,7 @@ impl App {
         if let Some(last) = last {
             tx.scroll_into_view_in("sidebar", last);
         }
-        tx.scroll_into_view_in("sidebar", self.rows.key_of(heading));
+        tx.scroll_into_view_in("sidebar", heading);
     }
 
     /// Narrows the list to `only`, or with none of them shows every project.

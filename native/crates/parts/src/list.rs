@@ -101,6 +101,8 @@ struct Order {
     /// after a change, and measured again once that is drawn.
     free: f32,
     drawn: bool,
+    /// Which row has the keyboard, by what its owner calls it.
+    typed: Option<Rc<str>>,
 }
 
 impl Default for Order {
@@ -115,6 +117,7 @@ impl Default for Order {
             room: Live::new([0.0; 4]),
             free: 0.0,
             drawn: false,
+            typed: None,
         }
     }
 }
@@ -182,7 +185,7 @@ impl Order {
         stack(&mut old, self.free.max(0.0));
         self.free += height(&old) - next.iter().map(|line| line.height).sum::<f32>();
         self.rows = self.rows(next);
-        let Some(crossing) = self.crossing(&old).filter(|_| may) else {
+        let Some(mut crossing) = self.crossing(&old).filter(|_| may) else {
             // Nothing glides on to a place that is no longer its own.
             for glide in self.glides.values() {
                 glide.offset.snap([0.0; 2]);
@@ -190,6 +193,12 @@ impl Order {
             self.seen = None;
             return false;
         };
+        // Another name would take the keyboard from it: it is there at once.
+        let typed = self.typed.clone().filter(|of| {
+            let block = |rows: &[Row]| rows.iter().find(|row| row.of == *of).map(|row| row.block);
+            crossing.contains(of) && block(&old) == block(&self.rows)
+        });
+        crossing.retain(|of| Some(of) != typed.as_ref());
         for of in crossing {
             *self.turns.entry(of).or_default() += 1;
         }
@@ -216,6 +225,12 @@ impl Order {
         }
         let seen = { old.iter() }
             .filter_map(|row| {
+                if Some(&row.of) == typed.as_ref() {
+                    if let Some(glide) = self.glides.get(&row.name) {
+                        glide.offset.snap([0.0; 2]);
+                    }
+                    return None;
+                }
                 Some(Seen {
                     name: Rc::clone(&row.name),
                     at: row.top + self.remaining(&row.name),
@@ -353,6 +368,13 @@ impl Rows {
         self.order.borrow().name(&of.into()).to_string()
     }
 
+    /// The one it gets if the list's next change takes it across the others.
+    #[must_use]
+    pub fn next_key_of(&self, of: &str) -> String {
+        let turn = self.order.borrow().turns.get(of).map_or(1, |turn| turn + 1);
+        format!("{of}~{turn}")
+    }
+
     /// The viewport the list is in: it says how far it is scrolled.
     #[must_use]
     pub fn viewport(&self, viewport: El) -> El {
@@ -373,17 +395,26 @@ impl Rows {
     #[must_use]
     pub fn row(&self, at: usize, row: El) -> El {
         let mut order = self.order.borrow_mut();
-        let Some((name, from)) =
-            { order.rows.get(self.first + at) }.map(|row| (Rc::clone(&row.name), row.from))
+        let Some((name, of, from)) = { order.rows.get(self.first + at) }
+            .map(|row| (Rc::clone(&row.name), Rc::clone(&row.of), row.from))
         else {
             return row;
         };
+        let rows = Rc::clone(&self.order);
         let glide = order.glides.entry(name).or_default();
         let offset = glide.offset.smooth_with(Curve::Instant).rest_with(curve());
         let comes = Transition::offset(0.0, from * (1.0 - HERE)).combined(Transition::opacity());
         col()
             .child(row.drawn_rect_into(&glide.row).live_offset(offset))
             .drawn_rect_into(&glide.place)
+            .on_focus_within_change_any(move |within, _| {
+                let mut order = rows.borrow_mut();
+                if within {
+                    order.typed = Some(Rc::clone(&of));
+                } else if order.typed.as_ref() == Some(&of) {
+                    order.typed = None;
+                }
+            })
             // Its room is there and gone at once.
             .fold_glide(Spring::new(0.0001, 0.0))
             .fold_feather(0.0)
