@@ -32,11 +32,14 @@ const SEND: &str = if cfg!(target_os = "macos") {
 
 /// The selection in the conversation changed.
 pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
+    // When the texts are drawn again the window first tells of no selection.
     let release = if change.dragging {
         app.pointer.selects();
         None
-    } else {
+    } else if change.selection().is_some() {
         app.pointer.let_go()
+    } else {
+        None
     };
     let Some(main) = app.main_mut() else {
         return;

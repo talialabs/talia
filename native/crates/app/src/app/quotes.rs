@@ -38,6 +38,8 @@ pub struct State {
     release: Option<[f32; 2]>,
     /// The conversation is scrolled: they show again at this time.
     scrolls: Option<Millis>,
+    /// How far it is scrolled.
+    offset: f32,
     /// The window's size when they first showed. They go when it changes.
     window: std::cell::Cell<Option<(f32, f32)>>,
     /// The selection was made backwards.
@@ -377,10 +379,15 @@ impl Main {
         state.cited = quote.filter(|_| !state.closed);
     }
 
-    /// The conversation of this pane moved: the buttons over a selection go until it rests, and
-    /// then show beside the selection. True when they went just now.
-    pub(crate) fn quote_scrolled(&mut self, now: Millis) -> bool {
-        if self.quotes.cited.is_none() {
+    /// The conversation of this pane is scrolled to `offset`, or only its length changed. When it
+    /// moved, the buttons over a selection go until it rests, and then show beside the selection.
+    /// True when they went just now.
+    pub(crate) fn quote_scrolled(&mut self, offset: f32, now: Millis) -> bool {
+        let moved = (offset - self.quotes.offset).abs() > 0.5;
+        if moved {
+            self.quotes.offset = offset;
+        }
+        if !moved || self.quotes.cited.is_none() {
             return false;
         }
         self.quotes.release = None;

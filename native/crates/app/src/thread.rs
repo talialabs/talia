@@ -170,7 +170,8 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     .main_mut()
                     .is_some_and(|main| main.scrolled_by_hand(pane));
             let now = app.time();
-            let quote = { app.main_with_mut(pane) }.is_some_and(|main| main.quote_scrolled(now));
+            let quote = { app.main_with_mut(pane) }
+                .is_some_and(|main| main.quote_scrolled(at.offset[1], now));
             if quote {
                 tx.wake_at_unix_key(quotes::WAKE, now + quotes::SCROLL_RESTS);
             }
