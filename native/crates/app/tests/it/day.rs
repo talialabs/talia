@@ -1132,6 +1132,22 @@ fn a_wrong_pairing_code_is_refused_in_the_webs_words() {
     day.end();
 }
 
+/// The web app's two fields: where the server is, and the code it printed.
+#[test]
+fn a_server_is_added_by_its_address_and_a_pairing_code() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    let server = day.server.as_ref().expect("a server");
+    let link = day.tokio.block_on(server.new_pairing_url(&day.session));
+    let (origin, code) = link.split_once("/pair#token=").expect("a link");
+    day.press("textbox", "Pairing link");
+    day.type_in(origin);
+    day.press("textbox", "Pairing code");
+    day.type_in(code);
+    day.press("button", "Connect");
+    day.until("the thread list", |day| day.shows("navigation", "Threads"));
+    day.end();
+}
+
 /// What is written for a new thread is there after a start, and the branches of its folder are
 /// asked for once there is a connection to ask over: not before, which would only say that there
 /// is none.

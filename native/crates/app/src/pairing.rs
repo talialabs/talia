@@ -40,6 +40,29 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         // It carries a pairing code, which the web app's own field for one masks.
         .data(crate::broadcast_view::Mask::Field)
         .key(FIELD);
+    let code = TextInput::new(&pairing.code)
+        .label("Pairing code")
+        .placeholder("PAIRCODE")
+        .width(None)
+        .disabled(asking)
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Pairing(pairing) => &mut pairing.code,
+            Screen::Main(_) => &mut app.nowhere,
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| app.pair())
+        .build(&look.kit)
+        .data(crate::broadcast_view::Mask::Field)
+        .key("code");
+    let or_code = col()
+        .key("by-code")
+        .gap(4.0)
+        .child(
+            text("Or give only the server’s address above, and its pairing code here.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        )
+        .child(code);
     // Not for a field that a link filled: a Return on its way would connect to where it leads.
     let field = if pairing.filled.is_none() {
         opened(field, FIELD)
@@ -152,6 +175,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(said)
                 .children(unsaved)
                 .child(field)
+                .child(or_code)
                 .children(linked)
                 .children(problem)
                 .children(question)

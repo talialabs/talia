@@ -30,6 +30,8 @@ pub enum PairingError {
     NoCode,
     #[error("The server this link names is not an address.")]
     BadHost,
+    #[error("Enter a backend host.")]
+    NoHost,
 }
 
 impl Pairing {
@@ -50,14 +52,42 @@ impl Pairing {
             Some(host) => named(&host)?,
             None => url,
         };
-        let origin = server.origin().ascii_serialization();
-        // The socket's schemes stand for the same server.
-        let origin = match origin.split_once("://") {
-            Some(("ws", rest)) => format!("http://{rest}"),
-            Some(("wss", rest)) => format!("https://{rest}"),
-            _ => origin,
-        };
-        Ok(Self { origin, code })
+        Ok(Self {
+            origin: origin_of(&server),
+            code,
+        })
+    }
+
+    /// The two fields of the web app's form (`parseRemotePairingFields`): a whole link in the
+    /// first, or the server's address there and its code in the second. Without a scheme the
+    /// address is meant as `https`.
+    ///
+    /// # Errors
+    /// When they name no server, or no code.
+    pub fn from_fields(host: &str, code: &str) -> Result<Self, PairingError> {
+        let link = Self::parse(host);
+        let code = code.trim();
+        if link.is_ok() || code.is_empty() {
+            return link;
+        }
+        let host = host.trim();
+        if host.is_empty() {
+            return Err(PairingError::NoHost);
+        }
+        Ok(Self {
+            origin: origin_of(&named(host)?),
+            code: code.to_owned(),
+        })
+    }
+}
+
+/// Scheme, host and port. The socket's schemes stand for the same server.
+fn origin_of(server: &Url) -> String {
+    let origin = server.origin().ascii_serialization();
+    match origin.split_once("://") {
+        Some(("ws", rest)) => format!("http://{rest}"),
+        Some(("wss", rest)) => format!("https://{rest}"),
+        _ => origin,
     }
 }
 
@@ -88,6 +118,26 @@ fn named(host: &str) -> Result<Url, PairingError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_address_and_a_code_are_read_and_a_link_goes_before_them() {
+        let read = |host, code| Pairing::from_fields(host, code).map(|one| (one.origin, one.code));
+        let both = |origin: &str, code: &str| Ok((origin.to_owned(), code.to_owned()));
+        assert_eq!(
+            read("box.example", " CODE "),
+            both("https://box.example", "CODE")
+        );
+        assert_eq!(
+            read("http://127.0.0.1:4773/", "A"),
+            both("http://127.0.0.1:4773", "A")
+        );
+        assert_eq!(
+            read("http://127.0.0.1:4773/pair#token=LINK", "OTHER"),
+            both("http://127.0.0.1:4773", "LINK")
+        );
+        assert_eq!(read(" ", "A"), Err(PairingError::NoHost));
+        assert_eq!(read("", ""), Err(PairingError::NotALink));
+    }
 
     #[test]
     fn the_printed_link_is_read() {

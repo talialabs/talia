@@ -372,6 +372,8 @@ pub enum Screen {
 #[derive(Default)]
 pub struct Pairing {
     pub link: TextEdit,
+    /// The code, where `link` holds only the server's address.
+    pub code: TextEdit,
     pub phase: Phase,
     /// The link that was opened from outside into the field, and when.
     pub filled: Option<(String, Millis)>,
@@ -1053,7 +1055,9 @@ impl App {
         if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
         }
-        pairing.phase = match talia_native_client::Pairing::parse(&pairing.link.text) {
+        let read =
+            talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
+        pairing.phase = match read {
             Ok(link) => {
                 if let Some(waker) = waker {
                     pairing.answer.set_waker(waker);
