@@ -1049,3 +1049,57 @@ fn mod_n_asks_where_and_begins_nothing() {
         b.kill().await;
     });
 }
+
+#[test]
+fn after_a_settle_of_the_open_thread_the_next_of_the_whole_list_is_open() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card/row-settle").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    settle(&mut runtime);
+
+    // The lower of the two is opened, so that the next one is at the top and of the other server.
+    let top = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("its row").1;
+    let (upper, lower) = if top(&runtime, "one/card") < top(&runtime, "two/card") {
+        (("one", &id_a), ("two", &id_b))
+    } else {
+        (("two", &id_b), ("one", &id_a))
+    };
+    if open(&runtime) != Some(lower.0) {
+        runtime.click(&format!("{}/card", lower.0));
+        until(&mut runtime, "the lower one", |runtime| {
+            open(runtime) == Some(lower.0)
+        });
+    }
+    until_beside_is_live(&mut runtime, upper.1);
+    wait_out_a_double_click(&mut runtime);
+    press_once_live(&mut runtime, &format!("{}/card/row-settle", lower.0));
+    until(
+        &mut runtime,
+        "the next one, of the other server",
+        |runtime| open(runtime) == Some(upper.0),
+    );
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(upper.1));
+
+    // None is left: a new thread, where the settled one was.
+    until_beside_is_live(&mut runtime, lower.1);
+    wait_out_a_double_click(&mut runtime);
+    press_once_live(&mut runtime, &format!("{}/card/row-settle", upper.0));
+    until(&mut runtime, "a new thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.new_draft().is_some())
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(upper.1));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
