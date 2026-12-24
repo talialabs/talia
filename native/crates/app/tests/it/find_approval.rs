@@ -680,7 +680,7 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
     let (mut lines, mut sent) = (String::new(), false);
     for size in NARROW {
         for low in [false, true] {
-            for wait in [0, 100, 200, 400] {
+            for wait in [0, 100, 200, 400, 800] {
                 let mut runtime = stacked_at(1, size, low);
                 let [left, top, wide, high] = part(&runtime, "notice-2", "action");
                 let y = top + high / 2.0;
@@ -727,7 +727,7 @@ fn the_second_press_on_a_button_that_closes_a_message_allows_nothing() {
                 );
                 let got = press_here(&mut runtime, x, y);
                 lines += &format!("\n{size:?} low {low}, {wait} ms: {got}");
-                if wait == 400 {
+                if wait == 800 {
                     assert!(got.contains("request-"), "free again: {lines}");
                 } else {
                     sent |= !got.is_empty();
