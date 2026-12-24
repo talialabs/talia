@@ -216,6 +216,9 @@ fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El 
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
+        // It ends here: `hit` alone lets the pointer through to what is underneath.
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
         .transition(Transition::move_edge(Edge::Trailing));
     // One that peeks has no width of its own: the pins that hold it make it narrower.
     if !whole {
