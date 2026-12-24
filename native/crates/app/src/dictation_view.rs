@@ -13,7 +13,7 @@ use crate::palette_view::keys_of;
 use crate::settings_page::heading;
 use crate::speech_models_view;
 use crate::{
-    composer, icons, quotes_view, raw_audio_view, voice_device_view, voice_keys_view,
+    composer, icons, keys, quotes_view, raw_audio_view, voice_device_view, voice_keys_view,
     voice_words_view,
 };
 
@@ -464,7 +464,20 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if enter {
-        return main.dictation_takes_return(tx);
+        let records = |main: &Main| {
+            let phase = main.dictating().map(|shown| shown.phase);
+            matches!(phase, Some(Phase::Recording | Phase::Transcribing))
+        };
+        if !records(main) {
+            return main.dictation_takes_return(tx);
+        }
+        // It ends the recording and sends its words.
+        keys::uncovered(tx, move |app, tx| {
+            if let Some(main) = app.main_mut().filter(|main| records(main)) {
+                main.dictation_takes_return(tx);
+            }
+        });
+        return true;
     }
     main.escape_dictation()
 }

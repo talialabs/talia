@@ -1585,6 +1585,10 @@ pub fn ssh_aside(app: &mut App) {
     crate::ssh_scenes::aside(app);
 }
 
+pub fn float_connecting(app: &mut App, device: bool) {
+    crate::browser_float_scenes::connecting(app, device);
+}
+
 pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));

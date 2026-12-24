@@ -43,10 +43,13 @@ use talia_native_client::time::Millis;
 
 use super::pages::Page;
 use super::{App, Main};
-use crate::notices_view::NOTICES;
+use crate::notices_view::{NOTICES, PEEK, top, visible};
 
 /// The wake-up that takes a message away.
-const WAKE: WakeKey = WakeKey::new(40);
+pub(super) const WAKE: WakeKey = WakeKey::new(40);
+/// How long the place of a message that left still takes a press. The web app's card slides out in
+/// 500 ms, and is past the place of its cross after some 220.
+const LEAVING: Millis = 250;
 /// How long the copy button says that it copied.
 const COPIED: Millis = 2_000;
 
@@ -175,7 +178,7 @@ impl Notice {
     }
 
     #[must_use]
-    pub(crate) fn below_tools(mut self) -> Self {
+    pub fn below_tools(mut self) -> Self {
         self.below_tools = true;
         self
     }
@@ -219,6 +222,7 @@ pub struct State {
     undos: undo::Undos,
     /// Which one was copied, and until when its button says so.
     copied: Option<(u64, Option<Millis>)>,
+    stood: Stood,
     /// The problem with the keybindings file that was warned of last.
     keybindings: Option<String>,
     /// What a screen reader was last told of each message, by its number.
@@ -227,7 +231,49 @@ pub struct State {
     from: Option<String>,
 }
 
+/// How the messages on the screen stood before one of them left.
+#[derive(Default)]
+struct Stood {
+    ids: Vec<u64>,
+    place: Place,
+    /// The height they have now.
+    laid: f32,
+    /// How far those behind the front one peeked out below it.
+    peeks: f32,
+    /// How many left, and until when their place still takes a press.
+    until: Option<(usize, Millis)>,
+}
+
+/// From where down the window messages stand.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Place {
+    pub top: f32,
+    pub high: f32,
+}
+
 impl State {
+    fn gone(&self) -> usize {
+        let still = |id: &u64| self.stack.entries().iter().any(|entry| entry.id == *id);
+        self.stood.ids.iter().filter(|id| !still(id)).count()
+    }
+
+    /// Where the messages stood before one of them left, for a moment after it did.
+    pub(crate) fn left(&self) -> Option<Place> {
+        let Place { top, high } = self.stood.place;
+        (self.gone() > 0).then_some(Place {
+            top,
+            high: high + self.stood.peeks,
+        })
+    }
+
+    /// The messages are laid out this high.
+    pub(crate) fn stands(&mut self, high: f32) {
+        self.stood.laid = high;
+        if self.gone() == 0 {
+            self.stood.place.high = high;
+        }
+    }
+
     pub(crate) fn is_copied(&self, id: u64) -> bool {
         self.copied.is_some_and(|(of, _)| of == id)
     }
@@ -511,13 +557,44 @@ impl Main {
             }
             _ => false,
         };
-        gone || said || back || cloning
+        let left = self.tick_left(now);
+        gone || said || back || cloning || left
+    }
+
+    /// True when the place of one that left is free again.
+    fn tick_left(&mut self, now: Millis) -> bool {
+        let gone = self.notices.gone();
+        let until = self.notices.stood.until.filter(|(of, _)| *of == gone);
+        let over = until.is_some_and(|(_, at)| at <= now);
+        if gone > 0 && !over {
+            self.notices.stood.until = until.or(Some((gone, now + LEAVING)));
+            return false;
+        }
+        let ids: Vec<u64> = visible(self).into_iter().map(|(id, _)| id).collect();
+        let place = Place {
+            top: top(self),
+            high: self.notices.stood.laid,
+        };
+        let behind = if self.notices.stack.is_spread() {
+            0
+        } else {
+            u8::try_from(ids.len().saturating_sub(1)).unwrap_or(0)
+        };
+        self.notices.stood = Stood {
+            ids,
+            peeks: PEEK * f32::from(behind),
+            place,
+            laid: place.high,
+            until: None,
+        };
+        over
     }
 
     fn notices_due(&self) -> Option<Millis> {
         let copied = self.notices.copied.and_then(|(_, until)| until);
         let undo = self.notices.undos.due();
-        [self.notices.stack.next_due(), copied, undo]
+        let left = self.notices.stood.until.map(|(_, at)| at);
+        [self.notices.stack.next_due(), copied, undo, left]
             .into_iter()
             .flatten()
             .min()
@@ -553,9 +630,9 @@ fn said(notice: &Notice) -> String {
     all
 }
 
-/// Takes away what is over, and asks to be woken for the next. True when there is something new to
+/// Takes away what is over, and says in `soonest` when the next is. True when there is something new to
 /// draw.
-pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+pub(super) fn poll(app: &mut App, now: Millis, soonest: &mut Option<Millis>, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
     let fresh =
         app.main().is_some_and(Main::undo_is_fresh) || { app.machines.every_parked_by_id() }
@@ -581,8 +658,6 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         changed |= there.expire_undos(now);
         due = due.into_iter().chain(there.notices.undos.due()).min();
     }
-    if let Some(due) = due {
-        tx.wake_at_unix_key(WAKE, due);
-    }
+    *soonest = due.into_iter().chain(*soonest).min();
     changed
 }

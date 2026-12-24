@@ -977,6 +977,11 @@ impl Main {
         }
     }
 
+    /// Whether a key can be for the open thread: no page, dialog or palette is in front of it.
+    pub(crate) fn takes_thread_keys(&self) -> bool {
+        self.reaches("", Reach::Thread)
+    }
+
     /// Does what a command says. False when it has no function, or nothing to do here.
     pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
         let script = command.strip_prefix("script.");
