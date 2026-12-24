@@ -28,11 +28,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 51577183885 -n talia-mac-arm64 -D earlier || gh run download 51565134632 -n talia-mac-arm64 -D earlier
+          gh run download 51565134632 -n talia-mac-arm64 -D earlier
           ls -la earlier; cd earlier; unzip -q -o ./*.zip; find . -path '*MacOS*' -type f -exec ls -la {} \;
+          server=$(find "$PWD" -path '*MacOS/talia' -type f | head -1); test -x "$server"; "$server" --version
       - run: cargo build --release --locked -p talia-native --features frame-log
         working-directory: native
       - run: native/scripts/mac-app native/target/release/talia-native out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-that-counts
+          path: out/talia.zip
       - name: Count
         timeout-minutes: 45
         run: |
