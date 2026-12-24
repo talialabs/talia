@@ -33,7 +33,7 @@ jobs:
       - id: ask
         run: jq -r '"area=\(.area)", "nextest=\(.args[1] == "nextest")", "tests=\(.args[1] == "nextest" or .args[1] == "test")", "build=\(.build)", "warm=\(.area)\(if .args[1] == "check" or .args[1] == "clippy" then "-check" else "" end)"' .github/command.json >> "$GITHUB_OUTPUT"
       - run: rustup show
-      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      # The compiled build folder of `main` when there is one; else the older way, dependencies only.
       - id: warm
         run: if scripts/ci-warm get ${{ steps.ask.outputs.warm }}; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:

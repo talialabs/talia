@@ -1,10 +1,10 @@
-# After every push to `rewrite`: its build folders, compiled, for all runs that build something close to it (scripts/ci-warm).
+# After every push to `main`: its build folders, compiled, for all runs that build something close to it (scripts/ci-warm).
 # Nobody waits for it, and nothing is tested here: that is task.yml.
 name: Warm
 
 on:
   push:
-    branches: [rewrite, "ci-warm/**"]
+    branches: [main, "ci-warm/**"]
 
 concurrency:
   group: warm-${{ github.ref }}

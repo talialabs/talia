@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The build folder of `rewrite` for whoever compiles something close to it: with the compiled workspace crates and the
+# The build folder of `main` for whoever compiles something close to it: with the compiled workspace crates and the
 # compiler's own incremental state, which GitHub's caches (rust-cache) leave out. As artifacts: caches are seen by one
 # branch only and have room for 10 GB.
 #   scripts/ci-warm get <area>            unpacks the newest one that fits. Exit code 1: there is none

@@ -1,23 +1,24 @@
 # The one check of this repository: for a finished task what it changed and what depends on that, for `next` and a release everything.
 # `~/talia-restart/bin/ci-task` pushes a commit to ci-task/<branch> with what is asked in .github/task.json, and comes back
-# at once; `ci-task result` reads the answer. A push starts it, so it needs neither a request to the API nor this file on `main`.
+# at once; `ci-task result` reads the answer. A push starts it, so it needs no request to the API.
 # What runs is decided in scripts/ci-plan. What is needed twice is built once: the server and all test programs go to the
 # machines that run them as artifacts. The last job, `result`, is green only when all is, and prints nothing but the failures.
 #
-# A push to `rewrite` (or main) only makes the run of that commit and leaves it empty: every job is skipped, which counts as no answer.
+# A push to `main` only makes the run of that commit and leaves it empty: every job is skipped, which counts as no answer.
 # Four hours after the last one, or later when nothing was new, the run of the newest commit is started again, and that second attempt is the complete run. So whatever asks
-# GitHub for "a push to `rewrite`, this commit, job `result`" finds the complete run or nothing green. By hand: "Re-run all jobs".
+# GitHub for "a push to `main`, this commit, job `result`" finds the complete run or nothing green. By hand: "Re-run all jobs".
 name: Task
 
 on:
   push:
-    # `rewrite` is where every commit lands.
-    branches: [rewrite, "ci-task/**"]
+    # `main` is where every commit lands. bin/cut and native/scripts/cut/plan read in this list, as it is on `main`, that it is the line.
+    # `rewrite` was the line until Dec 24, 2026 and takes nothing more; its last answers count until `main` has its first.
+    branches: [main, "ci-task/**"]
 
 concurrency:
   # The empty first attempts take turns with nobody.
   group: task-${{ github.ref }}${{ github.run_attempt == 1 && (github.ref == 'refs/heads/rewrite' || github.ref == 'refs/heads/main') && format('-{0}', github.sha) || '' }}
-  # A commit of `rewrite` or main: the run that has begun is finished, and of those that wait only the newest stays.
+  # A commit of the line: the run that has begun is finished, and of those that wait only the newest stays.
   cancel-in-progress: ${{ github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/ci-task/next' }}
 
 permissions:
@@ -75,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      # The compiled build folder of `main` when there is one; else the older way, dependencies only.
       - id: warm
         run: if scripts/ci-warm get ${{ matrix.area }}-check; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
@@ -119,7 +120,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      # The compiled build folder of `main` when there is one; else the older way, dependencies only.
       - id: warm
         run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
@@ -200,7 +201,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      # The compiled build folder of `main` when there is one; else the older way, dependencies only.
       - id: warm
         run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
@@ -364,7 +365,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      # The compiled build folder of `rewrite` when there is one; else the older way, dependencies only.
+      # The compiled build folder of `main` when there is one; else the older way, dependencies only.
       - id: warm
         run: if scripts/ci-warm get native; then echo there=true >> "$GITHUB_OUTPUT"; fi
         env:
