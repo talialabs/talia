@@ -530,5 +530,3 @@ fn a_long_span_name_wraps_in_its_column() {
         .collect();
     assert!(out.is_empty(), "{out:?}");
 }
-
-/// The sidebar's words on agents that are behind wrap inside their box.

@@ -35,13 +35,14 @@ pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El
                 tx.focus(LIST, false);
             }
         });
-    // One gap pushes both to the end; `release` brings its own.
+    // What `release` ends with stands last. One gap pushes both to the end; it brings its own.
+    let last = release.len().saturating_sub(1);
     if release.is_empty() && !pages_view::covered(main) {
         release.push(el().key("pressure-gap").grow(1.0));
+        release.push(sign);
+    } else {
+        release.insert(last, sign);
     }
-    // Before the arrow, after the gap.
-    let arrow = { release.iter() }.position(|one| one.has_key(release_view::SIGN));
-    release.insert(arrow.unwrap_or(release.len()), sign);
     release
 }
 

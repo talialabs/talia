@@ -26,7 +26,7 @@ use crate::server::until;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
-fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
+pub(crate) fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     let elements = runtime.elements();
     let element = elements
         .iter()
@@ -34,7 +34,7 @@ fn label(runtime: &Runtime<App>, key: &str) -> Option<String> {
     element.label.clone()
 }
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
     elements.iter().any(|one| {
         one.label
@@ -43,7 +43,7 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
     settle(runtime);
 }
@@ -59,13 +59,13 @@ fn update_server(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn hear(runtime: &mut Runtime<App>, event: Event) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, event: Event) {
     runtime.update(|app, _| app.main_mut().expect("main").heard(event));
     settle(runtime);
 }
 
 /// The number of the last stream of `method` that was asked for.
-fn followed(runtime: &Runtime<App>, method: &str) -> Option<(u64, Follow)> {
+pub(crate) fn followed(runtime: &Runtime<App>, method: &str) -> Option<(u64, Follow)> {
     actions(runtime)
         .iter()
         .rev()
@@ -78,7 +78,7 @@ fn followed(runtime: &Runtime<App>, method: &str) -> Option<(u64, Follow)> {
 }
 
 /// Every call of `method`, with its number.
-fn called(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
+pub(crate) fn called(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
     actions(runtime)
         .iter()
         .filter_map(|action| match action {
@@ -88,18 +88,18 @@ fn called(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
         .collect()
 }
 
-fn says_to(runtime: &mut Runtime<App>, method: &str, value: Value) {
+pub(crate) fn says_to(runtime: &mut Runtime<App>, method: &str, value: Value) {
     let (number, _) = followed(runtime, method).expect("a stream");
     let news = News::Values(vec![value]);
     hear(runtime, Event::Streamed { number, news });
 }
 
-fn ready(version: &str, at: &str) -> Value {
+pub(crate) fn ready(version: &str, at: &str) -> Value {
     json!({"type": "ready", "payload": {"at": at, "environment": {"serverVersion": version}}})
 }
 
 /// Nothing has asked the server to change anything.
-fn nothing_was_started(runtime: &Runtime<App>) -> bool {
+pub(crate) fn nothing_was_started(runtime: &Runtime<App>) -> bool {
     called(runtime, UPDATE_PROVIDER).is_empty()
         && called(runtime, "server.updateServer").is_empty()
         && followed(runtime, UPDATE_SERVER_PROGRESS).is_none()
@@ -109,7 +109,10 @@ fn nothing_was_started(runtime: &Runtime<App>) -> bool {
 fn an_old_server_is_said_and_nothing_starts_by_itself() {
     let runtime = scene("update-server");
     // The sidebar has the arrow alone.
-    assert_eq!(label(&runtime, "release").as_deref(), Some("Update 1 machine"));
+    assert_eq!(
+        label(&runtime, "release").as_deref(),
+        Some("Update 1 machine")
+    );
     assert!(!says(&runtime, "Server update available"));
     assert!(!says(&runtime, "Agent update available"));
     assert!(nothing_was_started(&runtime));
@@ -297,7 +300,10 @@ fn a_failed_update_says_why_and_can_be_tried_again_or_put_away() {
     let mut runtime = scene("update-failed");
     press(&mut runtime, "dismiss-update");
     assert!(main_of(&runtime).updates.run().is_none());
-    assert_eq!(label(&runtime, "release").as_deref(), Some("Update 1 machine"));
+    assert_eq!(
+        label(&runtime, "release").as_deref(),
+        Some("Update 1 machine")
+    );
 }
 
 #[test]
