@@ -243,7 +243,7 @@ pub fn hover_card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }
             });
         })
-        .child(body)
+        .child(crate::glance_card_view::keeps_presses(body))
         .build_overlay(&look.kit, layer);
 }
 
