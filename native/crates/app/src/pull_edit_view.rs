@@ -12,6 +12,7 @@ use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{choice, dot};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::{opened, opened_in_pane};
 use crate::pane_view;
@@ -400,7 +401,7 @@ fn picker(
             true
         })
         // Wherever else the keyboard is: the running turn is not stopped under the list.
-        .on_escape(|app: &mut App, _: &mut Tx| act(app, Main::close_pull_picker))
+        .closes(|app: &mut App| act(app, Main::close_pull_picker))
         .child(input)
         .child(rows)
         .children(footer)

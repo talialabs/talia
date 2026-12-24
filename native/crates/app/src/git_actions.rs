@@ -16,6 +16,7 @@ use crate::app::commits::Success;
 use crate::app::pullwork::At;
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::prose::Prose as _;
 
@@ -26,6 +27,12 @@ pub const MESSAGE: &str = "commit-message";
 fn toggle_editors(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.commits.editors_open = !main.commits.editors_open;
+    }
+}
+
+fn close_editors(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.commits.editors_open = false;
     }
 }
 
@@ -46,7 +53,7 @@ fn end(look: &Look, key: &str, name: String, sign: &'static Icon) -> El {
 /// What opens the list of editors at the end of a row.
 fn chooser(look: &Look, main: &Main, key: &str) -> El {
     end(look, key, "Choose editor".to_owned(), &icons::CHEVRON_DOWN)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", close_editors)
         .on_press(toggle_editors)
 }
 
@@ -60,7 +67,11 @@ pub fn environment(look: &Look, main: &Main, line: El) -> El {
         .key("environment")
         .role("button")
         .focusable(true)
-        .expanded(main.commits.editors_open)
+        .opens_list(main.commits.editors_open, "editors", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = false;
+            }
+        })
         .label(format!("Run on: {}", main.environment))
         .radius(8.0)
         .hover_fill(look.hover)
@@ -120,7 +131,7 @@ pub fn open_in(look: &Look, main: &Main) -> El {
     let name = match preferred {
         Some(_) => name.on_press(open_preferred),
         None => name
-            .expanded(main.commits.editors_open)
+            .opens_list(main.commits.editors_open, "editors", close_editors)
             .on_press(toggle_editors),
     };
     row()
@@ -203,7 +214,7 @@ pub fn editors(look: &Look, main: &Main, ends: bool) -> Option<El> {
                     .map(|why| note(look, "open-unreachable", why)),
             )
             .children(main.folder_hint().map(|hint| note(look, "open-hint", hint)))
-            .on_escape(|app: &mut App, _: &mut Tx| {
+            .closes(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.commits.editors_open = false;
                 }
@@ -282,7 +293,11 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
     };
     let more = square("git-options", "Git action options")
         .focusable(true)
-        .expanded(main.commits.menu)
+        .opens_list(main.commits.menu, "git-menu", |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_git_menus();
+            }
+        })
         .hover_fill(look.hover)
         .help("Git action options")
         .on_press(|app: &mut App| {
@@ -556,7 +571,7 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             main.git_error_in(cwd)
                 .map(|words| warning(words.to_owned(), look.failed)),
         )
-        .on_escape(|app: &mut App, _: &mut Tx| {
+        .closes(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_git_menus();
             }

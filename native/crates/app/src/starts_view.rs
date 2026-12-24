@@ -77,6 +77,7 @@ use talia_native_client::wire::Project;
 
 use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
+use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{keycap, keys_of};
 use crate::settings_page::switch;
@@ -315,6 +316,11 @@ pub(crate) fn frame(look: &Look, name: &str) -> El {
         .key("draft-menu")
         .role("menu")
         .label(name.to_owned())
+        .closes_when_left(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.threads.menu = None;
+            }
+        })
         .px(6.0)
         .py(6.0)
         .mb(4.0)
