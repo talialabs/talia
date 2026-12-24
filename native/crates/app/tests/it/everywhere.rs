@@ -381,3 +381,65 @@ fn a_projects_own_rules_start_as_those_of_each_server() {
     let there = to_tower(&mut runtime);
     assert_eq!(merged(&there, &format!("tower-{project}")), false);
 }
+
+/// Pressed while a change is not answered, the button of the page before would copy a rule for all
+/// projects that is not the one that is seen.
+#[test]
+fn what_differs_is_forgotten_when_the_page_is_about_another_project() {
+    let mut runtime = scene("settings-everywhere-threads");
+    settle(&mut runtime);
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let shown = |runtime: &Runtime<App>| runtime.find("everywhere-defaultModelSelection").is_some();
+    assert!(shown(&runtime));
+    change(&mut runtime, |main| {
+        main.change_scoped("defaultRuntimeMode", json!("auto"));
+    });
+    assert!(shown(&runtime));
+    change(&mut runtime, |main| {
+        main.set_settings_scope(Some(project.clone()))
+    });
+    assert!(!shown(&runtime));
+}
+
+/// The same by way of a page that is about all projects, which keeps the project for the way back.
+#[test]
+fn what_differs_for_all_projects_is_not_that_of_a_project_gone_back_to() {
+    use talia_native_client::upkeep::Flag;
+    let mut runtime = scene("settings-everywhere-worktrees");
+    settle(&mut runtime);
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let with = |main: &mut Main, id: &str, merged: bool| {
+        let rules = |merged: bool| {
+            json!({
+                "worktreeKeepWhen": "any-local-files", "worktreeAfterDays": null,
+                "worktreeSettledAfterDays": null, "worktreeOnMerge": merged,
+                "worktreeOnDelete": false, "worktreeUnchanged": false,
+            })
+        };
+        let mut config = main.server_config().value().clone();
+        config["settings"]["storageCleanup"] = rules(merged);
+        config["settings"]["worktreeCleanup"] = Value::Null;
+        config["settings"]["projectSettingsOverrides"] =
+            json!({id: {"worktreeCleanup": {"mode": "custom", "rules": rules(false)}}});
+        main.set_config(&config);
+    };
+    tower(&mut runtime, |main| {
+        with(main, &format!("tower-{project}"), false)
+    });
+    change(&mut runtime, |main| with(main, &project, true));
+    let key = Flag::Merged.key();
+    let button = format!("everywhere-{key}");
+    assert!(runtime.find(button.as_str()).is_some());
+
+    change(&mut runtime, |main| {
+        main.set_settings_scope(Some(project.clone()))
+    });
+    assert!(runtime.find(button.as_str()).is_none());
+    change(&mut runtime, |main| main.open_settings(Page::Providers));
+    change(&mut runtime, |main| {
+        main.change_scoped("autoUpdateProviders", json!(true));
+        main.open_settings(Page::Worktrees);
+    });
+    assert_eq!(main_of(&runtime).settings_scope(), Some(project.as_str()));
+    assert!(runtime.find(button.as_str()).is_none());
+}
