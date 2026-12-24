@@ -4,7 +4,7 @@
 .github/task.json, which bin/ci-task puts into the commit it pushes, says what is asked for:
   {"commit": the agent's own commit, "base": what it is compared with, "all": false,
    "walk": [words of a step], "parity": [scenario], "tests": [words in the names of the native app's tests]}
-Without that file (a push to `rewrite`, a pull request) it is everything, and on main only what saves the caches.
+Without that file (a push to `rewrite` or main, a pull request) it is everything.
 On `rewrite` and main nobody may ask for less: the green of such a run decides what is signed. A task's commit that got there
 by mistake brings the file with it, and then this fails."""
 import json, os, re, subprocess, sys
@@ -26,7 +26,6 @@ try:
 except OSError:
     ask = {"all": True}
 everything = ask.get("all", False)
-main = os.environ.get("GITHUB_REF") == "refs/heads/main"
 out = {}
 words = []
 if everything:
@@ -68,15 +67,15 @@ for paths, scenarios in SHARED:
 rust = [a for a, on in (("server", scope), ("native", native)) if on]
 out["lint"] = rust
 out["scope"] = scope
-out["few"] = bool(scope) and not wide and not main
-out["wide"] = wide and not main
+out["few"] = bool(scope) and not wide
+out["wide"] = wide
 out["test_parts"] = list(range(1, TEST_PARTS + 1))
-out["walks"] = list(range(1, WALKS + 1)) if everything and not main else []
-out["parity_parts"] = [f"{i}/{PARITY_PARTS}" for i in range(1, PARITY_PARTS + 1)] if everything and not main else []
+out["walks"] = list(range(1, WALKS + 1)) if everything else []
+out["parity_parts"] = [f"{i}/{PARITY_PARTS}" for i in range(1, PARITY_PARTS + 1)] if everything else []
 out["chosen"] = bool(walk or parity) and not everything
 out["walk"] = "\n".join(walk)
 out["parity"] = "\n".join(parity)
-out["native"] = native and not main
+out["native"] = native
 if everything:
     words = ["all"]
 # All in six parts; for a task the tests of what it changed on as many machines as their time asks for.
@@ -89,7 +88,7 @@ else:
 out["native_parts"] = [f"{i}/{parts}" for i in range(1, parts + 1)]
 out["native_tests"] = " ".join(words)
 out["server"] = bool(out["native"] or out["walks"] or out["chosen"])
-out["everything"] = everything and not main
+out["everything"] = everything
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
     for name, value in out.items():
         if name in ("walk", "parity"):

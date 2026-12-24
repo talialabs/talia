@@ -12,8 +12,8 @@ on:
 
 concurrency:
   group: task-${{ github.ref }}
-  # A commit of `rewrite`: the run that has begun is finished, and of those that wait only the newest stays.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/ci-task/next' }}
+  # A commit of `rewrite` or main: the run that has begun is finished, and of those that wait only the newest stays.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/rewrite' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/ci-task/next' }}
 
 permissions:
   contents: read

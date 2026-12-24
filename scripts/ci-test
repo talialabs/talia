@@ -21,6 +21,10 @@ result() { # <ref> <NEEDS>
   if GITHUB_REF=$1 NEEDS=$2 GITHUB_REPOSITORY=x GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1 PATH="$work/bin:$PATH" scripts/ci-result > "$work/said"; then echo green; else echo red; fi
 }
 is "a push to rewrite" "$(plan refs/heads/rewrite)" all
+is "a push to main" "$(plan refs/heads/main)" all
+# The same plan for both.
+plan refs/heads/rewrite > /dev/null && cp "$work/out" "$work/of-rewrite" && plan refs/heads/main > /dev/null
+is "main asks for what rewrite asks for" "$(cmp -s "$work/out" "$work/of-rewrite" && echo same || echo other)" same
 here=$(git rev-parse HEAD)
 echo "{\"commit\": \"$here\", \"base\": \"$here\", \"all\": false}" > .github/task.json
 is "a task" "$(plan refs/heads/ci-task/one)" "a part"
@@ -39,20 +43,23 @@ needs() {
   jq -cn --arg parts "$parts" '($parts | split(", ") | map({key: ., value: {result: (if . == "crates" or . == "chosen" then "skipped" else "success" end)}}) | from_entries)
     | .plan.outputs.everything = "true" | '"$1"
 }
-line=refs/heads/rewrite task=refs/heads/ci-task/one
-is "all ran, rewrite" "$(result $line "$(needs .)")" green
-for part in plan lint server archive test walk parity native-build native crates chosen; do
-  is "$part is not in task.yml, rewrite" "$(result $line "$(needs "del(.[\"$part\"])")")" red
+task=refs/heads/ci-task/one
+for name in rewrite main; do
+  line=refs/heads/$name
+  is "all ran, $name" "$(result $line "$(needs .)")" green
+  for part in plan lint server archive test walk parity native-build native crates chosen; do
+    is "$part is not in task.yml, $name" "$(result $line "$(needs "del(.[\"$part\"])")")" red
+  done
+  for part in plan lint server archive test walk parity native-build native; do
+    is "$part was skipped, $name" "$(result $line "$(needs ".[\"$part\"].result = \"skipped\"")")" red
+    is "$part failed, $name" "$(result $line "$(needs ".[\"$part\"].result = \"failure\"")")" red
+  done
+  is "a part was stopped, $name" "$(result $line "$(needs '.walk.result = "cancelled"')")" red
+  is "a part that nobody knows, $name" "$(result $line "$(needs '.more = {result: "success"}')")" red
+  is "a task's form instead of all, $name" "$(result $line "$(needs '.chosen.result = "success"')")" red
+  is "only a part was asked for, $name" "$(result $line "$(needs '.plan.outputs.everything = "false"')")" red
+  is "nothing was said of it, $name" "$(result $line "$(needs 'del(.plan.outputs)')")" red
 done
-for part in plan lint server archive test walk parity native-build native; do
-  is "$part was skipped, rewrite" "$(result $line "$(needs ".[\"$part\"].result = \"skipped\"")")" red
-  is "$part failed, rewrite" "$(result $line "$(needs ".[\"$part\"].result = \"failure\"")")" red
-done
-is "a part was stopped, rewrite" "$(result $line "$(needs '.walk.result = "cancelled"')")" red
-is "a part that nobody knows, rewrite" "$(result $line "$(needs '.more = {result: "success"}')")" red
-is "a task's form instead of all, rewrite" "$(result $line "$(needs '.chosen.result = "success"')")" red
-is "only a part was asked for, rewrite" "$(result $line "$(needs '.plan.outputs.everything = "false"')")" red
-is "nothing was said of it, rewrite" "$(result $line "$(needs 'del(.plan.outputs)')")" red
 is "only a part was asked for, a task" "$(result $task "$(needs '.plan.outputs.everything = "false" | .walk.result = "skipped" | .chosen.result = "success"')")" green
 is "a task's test failed" "$(result $task "$(needs '.plan.outputs.everything = "false" | .crates.result = "failure"')")" red
 cd "$top"
