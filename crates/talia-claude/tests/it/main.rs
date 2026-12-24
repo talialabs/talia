@@ -8,6 +8,7 @@ mod compaction;
 mod elicitation;
 #[path = "../../../talia-claude-events/tests/it/encode.rs"]
 mod encode;
+mod gate;
 mod imported;
 mod launch;
 mod manifest;

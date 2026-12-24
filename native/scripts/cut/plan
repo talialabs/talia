@@ -3,27 +3,30 @@
 
   native/scripts/cut/plan <out file>
 
-A good cut is a run of cut.yml on the branch `cut` whose job `app` passed.
+A good cut is a run of version.yml on `main`, or of cut.yml on the branch `cut`, whose job `app` passed.
 SECURITY: what it left is built into this version, which is signed because ITS commit is on main after a green complete
 run. So the cut before has to be of a commit that could have been signed too: it is in the history of this one, was the
 head of the line (`rewrite`, then `main`; GitHub's own lists of pushes say so: neither a tag of that name nor a commit
 that was merged later with others is in them), and the first complete run of it or of what was pushed after it is not
-red. Else what a red commit left would stay in the versions after the repair. A trial (`cut-try/**`) goes on from trials
+red. Else what a red commit left would stay in the versions after the repair. A trial (`cut-try/**`, `version-try/**`) goes on from trials
 of its own branch, and nothing goes on from a trial.
 It gives what is new (the commits since) and the run whose server and build folder are taken. Writes `about.json`'s fields
 as lines name=value. Needs gh and some history.
 The number is one more than the highest there was: of the versions that lie in the user's folder, by whatever way they were
 made (`cut` keeps the highest of them at GitHub as refs/published/<version>), and of the cuts before this one.
 """
+import calendar
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ["GITHUB_REPOSITORY"]
 BRANCH = os.environ["GITHUB_REF_NAME"]
+TRY = BRANCH.startswith(("cut-try/", "version-try/"))
 LONGEST = 300
 # The branches whose pushes and complete runs count, as one list by the time of the push: the line is `rewrite` and becomes
 # `main`. good-cut has them as `lines`. When `main` has been the line for a while, `rewrite` can go from here.
@@ -81,16 +84,30 @@ def kept_of(run):
 
 def earlier():
     """The runs of this branch before this one, the newest first."""
-    runs = api("actions/workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"]
+    runs = []
+    if BRANCH != "main":
+        workflow = "version.yml" if BRANCH.startswith("version-try/") else "cut.yml"
+        runs = [run for run in api(f"actions/workflows/{workflow}/runs?event=push&per_page=60")["workflow_runs"] if run["head_branch"] == BRANCH]
+    else:
+        runs = [run for run in api("actions/workflows/version.yml/runs?branch=main&per_page=100")["workflow_runs"]
+                if run["head_branch"] == "main" and run["event"] in ("schedule", "workflow_dispatch") and not idle(run)]
+        # The way before this one. It can go when the versions of version.yml have a server and a build folder.
+        runs += [run for run in api("actions/workflows/cut.yml/runs?event=push&per_page=60")["workflow_runs"] if run["head_branch"] == "cut"]
     return [run for run in sorted(runs, key=lambda run: run["id"], reverse=True)
-            if str(run["id"]) != os.environ["GITHUB_RUN_ID"] and run["head_branch"] == BRANCH
-            and run["head_repository"]["full_name"] == REPO]
+            if str(run["id"]) != os.environ["GITHUB_RUN_ID"] and run["head_repository"]["full_name"] == REPO]
+
+
+def idle(run):
+    """An hour in which there was nothing to do: it ended well within some minutes. A build takes longer."""
+    def at(stamp):
+        return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+    return run["status"] == "completed" and run["conclusion"] == "success" and at(run["updated_at"]) - at(run["run_started_at"]) < 240
 
 
 def highest(name):
     """The highest number of a version of this name, published or cut."""
     there = [line.split("refs/published/", 1)[1] for line in out("git", "ls-remote", "origin", "refs/published/*").splitlines()]
-    if not there and BRANCH == "cut":
+    if not there and not TRY:
         sys.exit("plan: which versions are published is not known (refs/published)")
     cut = next((run for run in earlier() if "about" in kept_of(run)), None)
     if cut:
@@ -107,7 +124,7 @@ def last_good():
             continue
         if not passed(run["id"], "app"):
             continue
-        if not BRANCH.startswith("cut-try/") and not was_next(sha):
+        if not TRY and not was_next(sha):
             print(f"plan: nothing is taken from run {run['id']}: {sha} was never next, or what came of it is red")
             continue
         kept = kept_of(run)

@@ -193,9 +193,10 @@ pub(crate) struct Inner {
     pub suggestions: Suggestions,
 }
 
-/// Whether the driver's idle process reads files of its program, so that an
-/// update has to end it (`requiresInstallationWhileRunning`: Codex alone).
-/// The others keep what they loaded, and whatever they run for the user.
+/// Whether the driver's process reads files of its program while it runs, so
+/// that an update waits for its turns and ends it when it is idle
+/// (`requiresInstallationWhileRunning`: Codex alone). The others keep what they
+/// loaded, and whatever they run for the user: their turns go on meanwhile.
 fn reads_its_program(driver: &ProviderDriverKind) -> bool {
     driver.as_str() == "codex"
 }
@@ -493,19 +494,29 @@ impl Inner {
     ) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         let id = input.provider_session_id.clone();
         let fail = |why: String| failed("open", &id, cause(why));
-        // Not while the instance's program is replaced.
-        let _entered = tokio::select! {
-            biased;
-            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
-            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
-            entered = self.holds.enter(&input.model_selection.instance_id) => entered,
-        };
+        // Before the hold: who waits for another's opening is no start itself.
         let _opening = tokio::select! {
             biased;
             () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
             () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
             opening = self.open_locks.lock(id.clone()) => opening,
         };
+        // Not while the instance's program is replaced. A process that is there
+        // is used meanwhile, unless the update is about to end it.
+        let enter = async || {
+            tokio::select! {
+                biased;
+                () = given_up.cancelled() => Err(fail(INTERRUPTED.into())),
+                () = self.stopping.cancelled() => Err(fail(STOPPING.into())),
+                entered = self.holds.enter(&input.model_selection.instance_id) => Ok(entered),
+            }
+        };
+        let stays = {
+            let state = self.state();
+            let entry = state.sessions.get(&id);
+            entry.is_some_and(|entry| !reads_its_program(entry.live.runtime.driver()))
+        };
+        let entered = if stays { None } else { Some(enter().await?) };
         if let Some(cwd) = &input.runtime_policy.cwd
             && !is_folder(cwd).await
         {
@@ -551,6 +562,11 @@ impl Inner {
             }
             // Released before the attach could hold it: open a new one.
         }
+        // The one that was there is gone, so a new process starts after all.
+        let _entered = match entered {
+            Some(entered) => entered,
+            None => enter().await?,
+        };
 
         let instance = input.model_selection.instance_id.clone();
         // Read before the adapter: a change in between only ends the new
@@ -1213,7 +1229,9 @@ impl Sessions for SessionManager {
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
         let busy = || {
             self.0.state().sessions.values().any(|entry| {
-                entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
+                entry.is_busy()
+                    && instances.contains(entry.live.runtime.instance_id())
+                    && reads_its_program(entry.live.runtime.driver())
             })
         };
         if self.0.holds.opening(instances) || busy() {

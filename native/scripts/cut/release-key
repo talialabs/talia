@@ -1,0 +1,131 @@
+#!/bin/bash
+# Puts what signs talia's Mac versions into GitHub, from the Mac of the person who may. Nobody else runs it, and no agent does.
+#
+#   release-key request             makes a new key, sends it straight to GitHub, and writes the request for its certificate
+#                                   to the Desktop: talia.certSigningRequest. That file is not secret; the holder of the
+#                                   Apple account makes a "Developer ID Application" certificate with it
+#   release-key store <the .cer> <AuthKey_XXXXXXXXXX.p8>
+#                                   checks the certificate and Apple's key for the notary, and sends both to GitHub
+#
+# SECURITY: the signing key is never in a file, on the screen or in the words of a command: it goes from the program that makes it
+# to `gh` through this one's memory, and GitHub gives it out to nobody any more, only to the job `sign` of sign.yml. There is no
+# copy. When it is lost, one makes a new one. Your keychain is not asked for anything.
+# It sends nothing before it has seen at GitHub that the locks are on: the environment `release` is open to the branch `signing`
+# alone, and nothing can be pushed to that branch.
+#
+# macOS runs it with bash 3.2: no `<<<` with anything secret, that writes a file.
+set -euo pipefail
+set +x
+umask 077
+ulimit -c 0
+repository=talialabs/talia
+team=KMW2MBWU83
+request=$HOME/Desktop/talia.certSigningRequest
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
+fail() { echo "release-key: $*" >&2; exit 1; }
+unfinished= left="Nothing secret was left on this Mac."
+trap '[ -z "$unfinished" ] || rm -f "$unfinished"; echo; echo "release-key: stopped. $left" >&2; exit 130' INT TERM HUP
+[ "$(uname)" = Darwin ] || fail "this is for a Mac"
+[ -t 0 ] || fail "start it by hand, in a terminal"
+command -v gh >/dev/null || fail "it needs gh, GitHub's program"
+gh auth status >/dev/null 2>&1 || fail "sign in first: gh auth login"
+
+ask() { gh api "repos/$repository/$1" --jq "$2" 2>/dev/null || fail "GitHub did not answer ($1)"; }
+locked() {
+  local open rules rule ids id open_to
+  open=$(ask environments/release '[.deployment_branch_policy.custom_branch_policies, .can_admins_bypass] | map(tostring) | join(" ")')
+  [ "$open" = "true false" ] || fail "the environment 'release' is not locked at GitHub ($open). Nothing was sent"
+  open=$(ask environments/release/deployment-branch-policies '[.branch_policies[] | "\(.type) \(.name)"] | join(",")')
+  [ "$open" = "branch signing" ] || fail "the environment 'release' is open to something else than the branch signing ($open). Nothing was sent"
+  # GitHub also says the rules of a branch that is not there, and whoever makes it then says what is in it.
+  open=$(ask git/ref/heads/signing 'select(.ref == "refs/heads/signing") | .object.sha')
+  [[ $open =~ ^[0-9a-f]{40}$ ]] || fail "there is no branch signing. Nothing was sent"
+  rules=$(ask rules/branches/signing '[.[].type] | unique | join(" ")')
+  for rule in creation deletion non_fast_forward update; do
+    case " $rules " in *" $rule "*) ;; *) fail "the branch signing has no rule against: $rule. Nothing was sent" ;; esac
+  done
+  ids=$(ask rules/branches/signing '[.[].ruleset_id] | unique | .[]')
+  [ -n "$ids" ] || fail "GitHub does not say where the rules of the branch signing are from. Nothing was sent"
+  for id in $ids; do
+    # Who may go past them is left out for a login that may not know it.
+    open_to=$(ask "rulesets/$id" '"\(.enforcement) \(if (.bypass_actors | type) == "array" then .bypass_actors | length else "unknown" end)"')
+    [ "$open_to" = "active 0" ] || fail "somebody may go past the rules of the branch signing. Nothing was sent"
+  done
+  echo "The locks at GitHub are on. What signs is commit ${open:0:10}."
+}
+there() { ask environments/release/secrets '[.secrets[].name] | join(" ")'; }
+send() { gh secret set "$1" --repo "$repository" --env release >/dev/null || fail "GitHub did not take $1"; echo "  $1 is at GitHub"; } # from its input
+
+request() {
+  local key public names
+  names=$(there)
+  case " $names " in *" SIGNING_KEY "*)
+    read -r -p "There is a signing key at GitHub already. A new one makes its certificate useless. Type 'new' to go on: " key
+    [ "$key" = new ] || fail "nothing was changed" ;;
+  esac
+  [ ! -e "$request" ] || fail "$request is there already: take it away first"
+  unfinished=$request
+  key=$(openssl genrsa 2048 2>/dev/null)
+  public=$(printf '%s\n' "$key" | openssl pkey -pubout 2>/dev/null)
+  [ -n "$public" ] || fail "no key could be made"
+  printf '%s\n' "$key" | openssl req -new -sha256 -key /dev/stdin -subj "/CN=talia versions" -out "$request" 2>/dev/null || { rm -f "$request"; fail "the request could not be made"; }
+  [ "$(openssl req -in "$request" -noout -pubkey)" = "$public" ] || { rm -f "$request"; fail "the request could not be made"; }
+  printf '%s\n' "$key" | send SIGNING_KEY || { rm -f "$request"; exit 1; }
+  key= unfinished=
+  cat <<NEXT
+
+Done. The key is at GitHub and nowhere else.
+On your Desktop is talia.certSigningRequest. Send it to the holder of the Apple account; it is not secret. They open
+developer.apple.com > Certificates > +, choose "Developer ID Application" (and "G2 Sub-CA", if asked), take this file, and send
+you back the .cer. Keep the request until then.
+
+Ask them also for a login for Apple's notary: appstoreconnect.apple.com > Users and Access > Integrations > App Store Connect
+API > Team Keys > +, access "Developer". That gives a file AuthKey_XXXXXXXXXX.p8, which Apple lets them download once; the ten
+letters are its Key ID, and the Issuer ID stands above the list. The .p8 IS secret: from hand to hand, by AirDrop or a password
+manager, not by mail or chat, and never to an agent. Then: release-key store <the .cer> <the .p8>
+NEXT
+}
+
+store() {
+  local certificate=$1 login=$2 subject id issuer answer names said
+  [ -f "$certificate" ] && [ -f "$login" ] || fail "one of the two files is not there"
+  left="$login is still on this Mac, and it is secret."
+  names=$(there)
+  case " $names " in *" SIGNING_KEY "*) ;; *) fail "there is no signing key at GitHub yet: release-key request comes first" ;; esac
+  [ -f "$request" ] || fail "$request is gone; it says which key the certificate has to be for"
+  subject=$(openssl x509 -inform der -in "$certificate" -noout -subject -nameopt RFC2253,sep_multiline 2>/dev/null) || fail "$certificate is no certificate of Apple's (.cer)"
+  grep -q '^ *CN=Developer ID Application: ' <<<"$subject" || fail "it is another kind than 'Developer ID Application'"
+  grep -qx " *OU=$team" <<<"$subject" || fail "it is of another team than the one talia takes updates of"
+  openssl x509 -inform der -in "$certificate" -noout -checkend 2592000 >/dev/null || fail "it has expired, or does so within a month"
+  [ "$(openssl x509 -inform der -in "$certificate" -noout -pubkey)" = "$(openssl req -in "$request" -noout -pubkey)" ] || fail "it was not made with your request"
+  echo "The certificate is the right one."
+
+  id=$(sed -n 's/^AuthKey_\([A-Z0-9]\{10\}\)\.p8$/\1/p' <<<"$(basename "$login")")
+  [ -n "$id" ] || read -r -p "Key ID (ten letters and digits): " id
+  [[ $id =~ ^[A-Z0-9]{10}$ ]] || fail "that is no Key ID"
+  openssl pkey -in "$login" -noout 2>/dev/null || fail "$login is no key of Apple's (.p8)"
+  read -r -p "Issuer ID (it stands above the list of keys in App Store Connect): " issuer
+  issuer=$(printf '%s' "$issuer" | tr -d '[:space:]' | tr A-F a-f)
+  [[ $issuer =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || fail "that is no Issuer ID"
+  xcrun --find notarytool >/dev/null 2>&1 || fail "it needs Apple's notarytool, which comes with Xcode. Nothing was sent"
+  echo "Asking Apple whether this login works..."
+  said=$(xcrun notarytool history --key "$login" --key-id "$id" --issuer "$issuer" 2>&1 >/dev/null) || {
+    printf '%s\n' "$said" | sed '/^ *$/d' | tail -3 >&2
+    fail "Apple did not take this login; why stands above. When it is about the network, start this again. When it is about the key: is it a TEAM key with the access Developer, and are both IDs right? Nothing was sent"
+  }
+  echo "Apple takes it."
+
+  base64 <"$certificate" | tr -d '\n' | send SIGNING_CERTIFICATE
+  send NOTARY_KEY <"$login"
+  printf '%s' "$id" | send NOTARY_KEY_ID
+  printf '%s' "$issuer" | send NOTARY_ISSUER
+  echo
+  read -r -p "Everything is at GitHub. Delete $login from this Mac now? [y/N] " answer
+  if [ "$answer" = y ]; then rm -f "$login" && echo "Deleted. Also delete it where it was sent to you."; else echo "It stays. It is secret: delete it when you do not need it."; fi
+}
+
+case "${1:-} $#" in
+  "request 1") locked; request ;;
+  "store 3") locked; store "$2" "$3" ;;
+  *) sed -n 2,10p "$0" >&2; exit 2 ;;
+esac
