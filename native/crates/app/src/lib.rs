@@ -814,6 +814,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
+    // Every `help` of this window.
+    cx.help_look(talia_native_parts::tooltip::look(look.paint()));
     let main = match &app.screen {
         Screen::Pairing(form) => {
             let page = pairing::view(app, form, dark).grow(1.0);
