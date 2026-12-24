@@ -311,6 +311,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// This computer's bindings as every screen holds them ([`App::follow_bindings`]).
+    bindings_here: Option<Rc<serde_json::Value>>,
     /// The recent searches under the sidebar's search field.
     pub(crate) searches: search_history::Searches,
     pub(crate) pointer: pointer::Pointer,
@@ -741,6 +743,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            bindings_here: None,
             pointer: pointer::Pointer::default(),
             searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
@@ -1370,6 +1373,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
+    app.follow_bindings();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);

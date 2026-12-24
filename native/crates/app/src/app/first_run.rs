@@ -911,6 +911,17 @@ impl App {
         }
     }
 
+    /// This computer's server, the web app's primary environment: the one the app looks after,
+    /// else one that is on this computer all the same.
+    pub(super) fn this_computer(&self) -> Option<&str> {
+        let here = self.here.environment_id();
+        let mut local = (self.machines.known.iter())
+            .filter(|one| first_run::loopback(&one.origin))
+            .map(|one| one.environment_id.as_str());
+        let first = local.clone().next();
+        local.find(|one| Some(*one) == here).or(first)
+    }
+
     /// Whether the shown server is the one on this computer, and not one elsewhere with its id.
     fn shows_this_computer(&self) -> bool {
         let shown = self.machines.current.as_ref();
