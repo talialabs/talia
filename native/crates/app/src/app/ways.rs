@@ -265,7 +265,8 @@ impl Main {
                 self.notify(
                     Notice::warning("Not sent")
                         .text("You left the new thread before its files were uploaded.")
-                        .action("Open draft", move |main| main.open_draft(&thread)),
+                        .action("Open draft", move |main| main.open_draft(&thread))
+                        .action_goes(),
                 );
             }
         }
@@ -333,7 +334,8 @@ impl Main {
             let thread = thread.to_owned();
             self.notify(
                 Notice::success("Started in background")
-                    .action("Open", move |main| main.open_thread(&thread)),
+                    .action("Open", move |main| main.open_thread(&thread))
+                    .action_goes(),
             );
         }
     }
@@ -353,7 +355,8 @@ impl Main {
         self.notify(
             notice
                 .text(reason)
-                .action("Open draft", move |main| main.open_draft(&thread)),
+                .action("Open draft", move |main| main.open_draft(&thread))
+                .action_goes(),
         );
         true
     }

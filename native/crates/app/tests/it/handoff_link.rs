@@ -257,12 +257,48 @@ fn a_message_with_a_button_stays_in_sight_when_its_server_is_left() {
     assert!(said.iter().any(back), "{said:?}");
     assert_ne!(main_of(&runtime).environment, "Far");
 
+    // The button says whether it goes somewhere, whatever its words.
     runtime.update(|app, _| {
         let far = app.scripted_aside("env-far").expect("Far");
-        far.notify(Notice::info("Done there").action("Open thread", |_| {}));
+        far.notify(Notice::info("Done there").action("Open it", |_| {}));
     });
     settle(&mut runtime);
     runtime.click("action");
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).environment, "Far");
+
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(
+            Notice::info("Not there")
+                .action("Clone it", |_| {})
+                .action_goes(),
+        );
+    });
+    settle(&mut runtime);
+    runtime.click("action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).environment, "Far");
+}
+
+#[test]
+fn of_two_buttons_that_stay_only_the_one_that_goes_brings_its_server_over() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| {
+        app.name_scripted("env");
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.notify(
+            Notice::info("Two ways")
+                .keeping("Try", |_, _| {})
+                .keeping("Look", |_, _| {})
+                .kept_goes(),
+        );
+    });
+    settle(&mut runtime);
+    runtime.click("action:Try");
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).environment, "Far");
+    runtime.click("action:Look");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).environment, "Far");
 }
