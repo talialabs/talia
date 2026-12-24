@@ -159,7 +159,7 @@ impl App {
     /// The rows of the list and its shelves, as they stand there. Without a Working section what
     /// runs is one of the active.
     fn arranged(&self, main: &Main) -> Vec<Listed> {
-        let mut all = self.one_list(main);
+        let mut all = self.one_list(main).to_vec();
         all.retain(|it| it.row.section != Section::Unlisted);
         if working_shelf(main) {
             return all;
