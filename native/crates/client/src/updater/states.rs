@@ -178,8 +178,8 @@ impl Update {
         self.can_retry = false;
     }
 
-    /// The version that was found or fetched is not to be installed any more.
-    pub fn withdrawn(&mut self) {
+    /// As if the version had not been found yet: it is looked for again.
+    pub fn forget_offer(&mut self) {
         self.available = None;
         self.downloaded = None;
         self.refused = None;

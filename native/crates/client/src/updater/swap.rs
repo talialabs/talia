@@ -672,16 +672,13 @@ fn go_back(
     Ok(())
 }
 
-/// The new version runs: the one before is kept, and what else is in the download goes beside the
+/// The new version runs: the one before is deleted, and what else is in the download goes beside the
 /// app where the files of an earlier one are. Nothing here can undo the update.
 fn keep(package: Package, app: &Path, folder: &Folder, versions: (&str, &str), world: &dyn World) {
-    let staged = folder.staged(package);
     let _ = beside(package, app, &folder.next().join(package.top), versions);
-    if staged.exists() && place::remove(&folder.before()).is_ok() {
-        let _ = std::fs::create_dir(folder.before())
-            .and_then(|()| std::fs::rename(&staged, folder.before().join(package.app)));
-    }
     let _ = folder.clear();
+    // Where an earlier updater kept it.
+    let _ = place::remove(&folder.before());
     let _ = place::remove(&folder.path().join(FAILED));
     let _ = Notes(folder.path()).settle();
     world.passed(Step::Settled);
@@ -956,7 +953,7 @@ mod tests {
     }
 
     #[test]
-    fn the_new_version_takes_the_place_and_the_one_before_is_kept() {
+    fn the_new_version_takes_the_place_and_the_one_before_goes() {
         let tried = Tried::new(&program(NEW, GOOD));
         std::fs::write(tried.home.path().join("README.md"), readme(OLD)).unwrap();
         assert_eq!(tried.finish(&Script::default()), Outcome::Runs);
@@ -965,8 +962,7 @@ mod tests {
             (NEW, vec![NEW.to_owned()])
         );
         let folder = tried.folder();
-        let before = says(&folder.before().join(LINUX.app));
-        assert_eq!(before.as_deref(), Some("talia 0.1.0"));
+        assert!(!folder.before().exists());
         assert!(!folder.next().exists() && !folder.path().join(TRYING).exists());
         let words = std::fs::read_to_string(tried.home.path().join("README.md"));
         assert_eq!(words.unwrap(), readme(NEW));

@@ -79,7 +79,7 @@ impl State {
 impl Main {
     /// Asks for the list when the page comes up, and again when the archive may have changed.
     pub(super) fn sync_archive(&mut self) {
-        if self.settings_page() != Some(Page::Archived) {
+        if self.own_settings_page() != Some(Page::Archived) {
             self.archive.seen = None;
             self.archive.asking = None;
             self.archive.menu = None;
@@ -190,7 +190,7 @@ impl Main {
                     };
                     main.notify(Notice::error(said).text(refusal.text));
                 }
-                Ok(_) if main.settings_page() == Some(Page::Archived) => main.load_archive(),
+                Ok(_) if main.own_settings_page() == Some(Page::Archived) => main.load_archive(),
                 Ok(_) => {}
             }
         });
