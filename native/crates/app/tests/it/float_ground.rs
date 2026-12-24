@@ -8,7 +8,7 @@ use rune::{Pick, Runtime};
 use talia_native::app::App;
 use talia_native::scenes;
 
-use crate::{scene_in, settle};
+use crate::{scene_in, settle, still};
 
 const SIZES: [(f32, f32); 2] = [(1000.0, 700.0), (1280.0, 800.0)];
 const STEP: usize = 5;
@@ -79,6 +79,7 @@ fn no_surface_lets_a_press_through_to_what_is_under_it() {
                     let mut found = Vec::new();
                     while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
                         for size in SIZES {
+                            still::forget();
                             let mut runtime = scene_in(screen, size, || scenes::NOW);
                             settle(&mut runtime);
                             let gaps = gaps(&runtime, size).into_iter();
