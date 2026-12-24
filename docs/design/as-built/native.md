@@ -95,7 +95,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - A second press answers nothing that was not there before the first. A key answers an approval or
   a question only once its card has stood for half a second (the double-click time, at most a
   second); a question counts again from each of its parts, and one out of sight takes no key
-  (`Main::approval_settled`, `question_settled`). When a question or approval goes, Return in the
+  (`Main::approval_settled`, `question_settled`). A key that comes too early for a question starts
+  its time anew: the same digit again and again answers one part. When a question or approval goes, Return in the
   message field sends nothing for as long (`return_settled`). The keyboard does not go from a
   button of such a card to its neighbour (`keys::hands_on_nothing`; Rune's rescue pressed Skip);
   the buttons below a question are others for each part. After a choice made by key the keyboard

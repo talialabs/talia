@@ -186,7 +186,7 @@ pub(crate) fn answers_question(
         let (act, side) = (Rc::clone(&act), side.clone());
         answers(move |app| {
             let settled = |(clock, wait): (f64, f64)| {
-                let main = app.main();
+                let main = app.main_mut();
                 main.is_some_and(|main| main.question_settled(side.as_deref(), clock, wait))
             };
             if by_key.is_none_or(settled) {
