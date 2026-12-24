@@ -14,7 +14,7 @@ pub trait ProjectShells: Send + Sync {
     async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause>;
 
     /// Puts on `project` what is known of its repository by now, without
-    /// looking it up or reading anything.
+    /// waiting; a lookup may be started if one is due (`getAvailable`).
     fn identify_known(&self, _project: &mut OrchestrationProjectShell) {}
 
     /// Each project event after `after_sequence`, in order and without end.
