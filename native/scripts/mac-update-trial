@@ -9,7 +9,8 @@
 # here ("ad hoc"), and presses the arrow itself. The usual one has to refuse them. What this cannot
 # show: that a version with talia's own signature is taken. scripts/check-version asks that.
 #
-# It writes into /Applications and the home folder: only on a build machine.
+# It writes into /Applications and the home folder: only on a build machine. It ends at the first thing
+# that went wrong, because the rest would only repeat it.
 set -uo pipefail
 export TALIA_AGENT_SCOPES=
 [ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
@@ -31,13 +32,37 @@ program=$app/Contents/MacOS/talia-native
 versions=$HOME/talia-signed
 kept="$HOME/Library/Application Support/talia desktop"
 base=0.1.0-rehearsal.91
-world= failed=0
+world= failed=0 began=
 umask 022
 
 error() { echo "::error::$*"; echo "FAILED  $*" >>"$out/summary.txt"; failed=1; }
 note() { echo "$*" | tee -a "$out/summary.txt"; }
+# What went wrong spoils what comes after it.
+give_up() { error "$*"; exit 1; }
+# whole <app>: every program in it is as it was signed. What the app asks of itself before it takes an update.
+whole() { codesign --verify --deep --strict --verbose=4 "$1" >>"$out/signatures.log" 2>&1; }
+
+# What can be read of the update once this ends, however it does.
+keep() {
+  picture 9-end
+  whole "$app" && note "ok      what lies in /Applications is whole" || error "what lies in /Applications is broken, see signatures.log"
+  { echo "version: $(version)"; pgrep -fl "^$program"
+    ls -lade@ "$app" "$versions"/*; ls -laR /Applications/.talia.app.update 2>/dev/null | head -60
+    for said in trying failed first second process left; do
+      find /Applications/.talia.app.update -maxdepth 1 -name "$said*" -type f -print -exec cat {} \; 2>/dev/null; echo
+    done
+    ls -la "$kept"; cat "$kept"/update-downloads.json; } >"$out/state.txt" 2>&1
+  # Whether macOS asked, or would have asked, a person about one app changing another.
+  log show --last 30m --style compact --predicate 'subsystem == "com.apple.TCC"' 2>/dev/null |
+    grep -iE 'talia|AppBundles|SystemPolicyAppManagement' | head -200 >"$out/permissions.log"
+  "$dir/windows" >"$out/last-windows.txt"
+  note "        $(grep -c AppBundles "$out/permissions.log") lines about App Management, see permissions.log"
+}
 
 stop() {
+  local code=$?
+  trap - EXIT
+  [ -z "$began" ] || keep
   launchctl unsetenv TALIA_APP_TRIAL
   pkill -f "$program" 2>/dev/null
   exec 9>&-
@@ -47,6 +72,8 @@ stop() {
     kill -9 "$world" 2>/dev/null
   fi
   rm -rf "$dir"
+  [ "$failed" = 0 ] || code=1
+  exit "$code"
 }
 trap stop EXIT
 
@@ -72,7 +99,8 @@ PY
   codesign --force --sign - "$3/talia.app" 2>>"$out/bundles.log" || return 1
   printf 'talia trial\nrelease %s\n' "$1" >"$3/VERSION"
   echo "This is $1." >"$3/README.md"
-  [ "$("$3/talia.app/Contents/MacOS/talia-native" --release-version 2>/dev/null)" = "talia $1" ]
+  [ "$("$3/talia.app/Contents/MacOS/talia-native" --release-version 2>/dev/null)" = "talia $1" ] || return 1
+  whole "$3/talia.app" || { echo "the signature of $1 does not hold" >>"$out/bundles.log"; tail -3 "$out/signatures.log"; return 1; }
 }
 
 # put <version> <folder of bundle> <what is new>: as scripts/put-version does, which asks for talia's signature.
@@ -128,6 +156,12 @@ still() {
 }
 
 # server_goes_on: the processes of the server are those from the beginning.
+# refused <version> <what it is>: 92 goes on as it was.
+refused() {
+  if still 0.1.0-rehearsal.92 "$two" 40; then note "ok      $2 is refused or left alone"
+  elif [ "$(version)" = "$1" ]; then give_up "$2 was taken"
+  else give_up "with $2 there, 92 did not go on: $(version) runs as '$(runs)', not '$two'"; fi
+}
 server_goes_on() { for pid in $world $served; do kill -0 "$pid" 2>/dev/null || return 1; done; }
 
 cp "$server" "$dir/server" && strip -S "$dir/server" 2>/dev/null
@@ -173,9 +207,11 @@ served=$(pgrep -f "^$server" | xargs)
 
 rm -rf "$app" "$versions" && ditto "$dir/91/talia.app" "$app" || { error "nothing can be put into /Applications"; exit 1; }
 mkdir -p "$kept" && cp "$dir/session.json" "$kept/session.json"
+whole "$app" || give_up "the first version is broken once it lies in /Applications"
+began=yes
 launchctl setenv TALIA_APP_TRIAL update
 open "$app" --stdout "$out/first.out" --stderr "$out/first.err" || error "it could not be opened"
-is 0.1.0-rehearsal.91 none 60 || { cat "$out/first.err"; picture 1-start; error "the first version shows no window"; exit 1; }
+is 0.1.0-rehearsal.91 none 60 || { cat "$out/first.err"; give_up "the first version shows no window"; }
 sleep 8
 # What nobody has sent yet. Only where this machine lets a script type.
 osascript -e 'with timeout of 20 seconds' -e 'tell application "System Events" to keystroke "half a sentence that is not sent"' \
@@ -185,44 +221,36 @@ picture 1-start
 one=$(runs)
 
 put 0.1.0-rehearsal.92 "$dir/92" "Lists scroll again" || error "0.92 was not put there"
-if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else error "92 does not run"; fi
+if is 0.1.0-rehearsal.92 "$one" 120; then note "ok      91 replaced itself with 92 in /Applications"; else give_up "91 did not replace itself with 92"; fi
 sleep 6; picture 2-forward
 two=$(runs)
-server_goes_on && note "ok      the server went on" || error "the server was touched"
+server_goes_on && note "ok      the server went on" || give_up "the server was touched"
 
 # These stay where they are. The arrow is pressed for each that becomes ready.
 spoil='printf x >>'$name'.zip' put 0.1.0-rehearsal.95 "$dir/95" "Not its sum"
-still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a zip that is not its sum is refused" || error "a zip with another sum was taken"
+refused 0.1.0-rehearsal.95 "a zip that is not its sum"
 picture 3-sum; rm -rf "$versions/0.1.0-rehearsal.95"
 spoil='dd if='$name'.zip of=half bs=1000000 count=5 2>/dev/null; mv half '$name'.zip; shasum -a 256 '$name'.zip >SHA256SUMS' \
   put 0.1.0-rehearsal.96 "$dir/96" "Half of it"
-still 0.1.0-rehearsal.92 "$two" 40 && note "ok      half a zip is refused" || error "half a zip was taken"
+refused 0.1.0-rehearsal.96 "half a zip"
 picture 4-half; rm -rf "$versions/0.1.0-rehearsal.96"
 echo changed >>"$dir/97/talia.app/Contents/Resources/LICENSE"
 put 0.1.0-rehearsal.97 "$dir/97" "Changed after it was signed"
-still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a bundle that was changed after its signature is refused" || error "a changed bundle was taken"
+refused 0.1.0-rehearsal.97 "a bundle that was changed after its signature"
 picture 5-changed; rm -rf "$versions/0.1.0-rehearsal.97"
 codesign --remove-signature "$dir/98/talia.app" 2>>"$out/bundles.log"
 put 0.1.0-rehearsal.98 "$dir/98" "Without a signature"
-still 0.1.0-rehearsal.92 "$two" 40 && note "ok      one without a signature is refused" || error "one without a signature was taken"
+refused 0.1.0-rehearsal.98 "one without a signature"
 picture 6-unsigned; rm -rf "$versions/0.1.0-rehearsal.98"
 spoil='echo "It loses words." >withdrawn' put 0.1.0-rehearsal.99 "$dir/99" "Withdrawn"
-still 0.1.0-rehearsal.92 "$two" 40 && note "ok      a withdrawn one is left alone" || error "a withdrawn one was taken"
+refused 0.1.0-rehearsal.99 "a withdrawn one"
 rm -rf "$versions/0.1.0-rehearsal.99"
 
 put 0.1.0-rehearsal.93 "$dir/93" "Does not start"
-if is 0.1.0-rehearsal.92 "$two" 150; then note "ok      93 does not start: 92 is back"; else error "92 did not come back after 93"; fi
+if is 0.1.0-rehearsal.92 "$two" 150; then note "ok      93 does not start: 92 is back"; else give_up "92 did not come back after 93: $(version) runs as '$(runs)'"; fi
 sleep 2; picture 7-back
 three=$(runs)
 put 0.1.0-rehearsal.94 "$dir/94" "Good again"
-if is 0.1.0-rehearsal.94 "$three" 120; then note "ok      92 replaced itself with 94 after that"; else error "94 does not run"; fi
+if is 0.1.0-rehearsal.94 "$three" 120; then note "ok      92 replaced itself with 94 after that"; else give_up "92 did not replace itself with 94"; fi
 sleep 6; picture 8-after
 server_goes_on && note "ok      the server went on to the end" || error "the server was touched"
-codesign --verify --deep --strict "$app" && note "ok      what lies in /Applications is whole" || error "what lies in /Applications is broken"
-ls -lade@ "$app" "$app"/../.talia* "$versions"/* >>"$out/machine.txt" 2>&1
-# Whether macOS asked, or would have asked, a person about one app changing another.
-log show --last 30m --style compact --predicate 'subsystem == "com.apple.TCC"' 2>/dev/null |
-  grep -iE 'talia|AppBundles|SystemPolicyAppManagement' | head -200 >"$out/permissions.log"
-"$dir/windows" >"$out/last-windows.txt"
-note "        $(grep -c AppBundles "$out/permissions.log") lines about App Management, see permissions.log"
-exit "$failed"
