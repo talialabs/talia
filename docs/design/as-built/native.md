@@ -303,6 +303,18 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- One that the server already runs is only attached to: `terminal.open` with another
+  folder or other surroundings would restart it and end what runs in it. So a tab that
+  is not new waits for the server's list (`subscribeTerminalMetadata`), or for the word
+  that there is none.
+- Every terminal the server lists for a thread on the screen has a tab, also one that
+  another client or an action of an older version left (`take_in_terminals`): next to
+  the thread's other terminals, else behind the conversation, where ⌘J puts them too. Its × ends the shell also when the tab was never looked at.
+- A project action runs in the thread's idle terminal, the one in front first, and shows
+  it (`terminal_for_an_action`). It gets a new one when all are busy, when the server's
+  list is not known, or when the action stops on settle; a setup script's shell is never
+  used. As in the web app, a second press before the server has said that the first one
+  runs goes to the same terminal.
 - A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the

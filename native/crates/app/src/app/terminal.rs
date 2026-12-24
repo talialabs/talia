@@ -349,8 +349,12 @@ pub struct State {
     listed: Vec<Listed>,
     /// The server has sent its list.
     known: bool,
-    /// Ids given to actions whose terminals the server has not listed yet.
+    /// The server does not send it now: what it has cannot be known.
+    withheld: bool,
+    /// Ids of new terminals that the server has not listed yet.
     given: HashSet<Id>,
+    /// Those whose shell is being ended: the server may still list them.
+    ending: HashSet<Id>,
     metadata: Option<u64>,
     /// What closing is asked about, in one question for all.
     pub closing: Vec<Closing>,
@@ -560,14 +564,82 @@ impl Main {
     /// Takes one event of the server's list of terminals.
     pub fn hear_terminals(&mut self, event: &serde_json::Value) {
         wire::list(&mut self.terminal.listed, event);
-        let listed = &self.terminal.listed;
-        self.terminal.given.retain(|(thread, id)| {
-            !{ listed.iter() }.any(|one| one.thread_id == *thread && one.terminal_id == *id)
-        });
+        let State {
+            listed,
+            given,
+            ending,
+            ..
+        } = &mut self.terminal;
+        let is_listed = |(thread, id): &Id| {
+            { listed.iter() }.any(|one| one.thread_id == *thread && one.terminal_id == *id)
+        };
+        ending.retain(|id| is_listed(id) || given.contains(id));
+        given.retain(|id| !is_listed(id));
         self.terminal.known = true;
-        if event["type"] == "snapshot" {
-            self.confirm_splits();
+        self.terminal.withheld = false;
+        match event["type"].as_str() {
+            Some("snapshot") => {
+                self.confirm_splits();
+                self.every_pane(Self::start_drawn_terminals);
+            }
+            // Closed elsewhere. One that has been drawn hears of it itself.
+            Some("remove") => {
+                let part = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
+                let id = (part("threadId"), part("terminalId"));
+                if !self.terminal.terms.contains_key(&id)
+                    && self.terminals_to_step(&id.0).contains(&id.1)
+                {
+                    self.drop_terminal(&id.0, &id.1);
+                }
+            }
+            _ => {}
         }
+        self.take_in_terminals();
+    }
+
+    /// Every terminal the server has of a thread on the screen is one of its tabs
+    /// (`reconcileTerminalIds`): one that runs since the app was started
+    /// again, or that another client opened, can be seen and ended.
+    pub(super) fn take_in_terminals(&mut self) {
+        if !self.terminal.known {
+            return;
+        }
+        let shown = self.of_all_panes(|main| main.thread_id().map(str::to_owned));
+        let shown: HashSet<String> = shown.into_iter().flatten().collect();
+        for thread in shown {
+            let listed = self.listed_terminals(&thread);
+            if listed.is_empty() {
+                continue;
+            }
+            let there = self.terminals_to_step(&thread);
+            for id in listed {
+                if !there.contains(&id) {
+                    self.add_terminal_tab(&thread, id);
+                }
+            }
+        }
+    }
+
+    /// The terminals the server has of a thread, by their numbers, without those that have ended
+    /// or are being ended.
+    fn listed_terminals(&self, thread: &str) -> Vec<String> {
+        let listed = { self.terminal.listed.iter() }
+            .filter(|one| one.thread_id == thread && !one.has_ended())
+            .filter(|one| !self.is_ending(thread, &one.terminal_id));
+        let mut ids: Vec<_> = listed.map(|one| one.terminal_id.clone()).collect();
+        let number = |id: &String| wire::number(id).and_then(|number| number.parse::<u64>().ok());
+        ids.sort_by_key(|id| (number(id).unwrap_or(u64::MAX), id.clone()));
+        ids
+    }
+
+    fn is_ending(&self, thread: &str, terminal: &str) -> bool {
+        let id = (thread.to_owned(), terminal.to_owned());
+        self.terminal.ending.contains(&id)
+    }
+
+    fn is_listed(&self, id: &Id) -> bool {
+        let mut listed = self.terminal.listed.iter();
+        listed.any(|one| one.thread_id == id.0 && one.terminal_id == id.1)
     }
 
     /// Follows the server's list of terminals, once.
@@ -587,14 +659,26 @@ impl Main {
             // A new connection, and this comes before anything it answers.
             News::Again => {
                 main.terminal.known = false;
+                main.terminal.withheld = false;
                 main.forget_runs();
             }
             // The server failed it: the client asks again by itself, after longer and longer.
-            News::Ended(Some(why)) if why.tag == STALLED => {}
+            News::Ended(Some(why)) if why.tag == STALLED => main.list_withheld(),
             // Refused: not followed again over this connection.
-            News::Ended(why) => main.ended_with(why.as_ref(), |main| main.terminal.metadata = None),
+            News::Ended(why) => {
+                main.ended_with(why.as_ref(), |main| main.terminal.metadata = None);
+                main.list_withheld();
+            }
         });
         self.terminal.metadata = Some(number);
+    }
+
+    /// The tabs that waited for the list get their shells without it.
+    fn list_withheld(&mut self) {
+        if !self.terminal.known {
+            self.terminal.withheld = true;
+            self.every_pane(Self::start_drawn_terminals);
+        }
     }
 
     /// A new terminal of the open thread, in a tab of its own.
@@ -605,11 +689,12 @@ impl Main {
     /// The id of the terminal that [`Main::new_terminal`] opens.
     fn add_terminal(&mut self) -> Option<String> {
         let id = self.free_terminal_id()?;
+        self.bring_terminals_back();
         self.open_surface(Surface::Terminal(id.clone()));
         Some(id)
     }
 
-    /// An id that no terminal of the open thread has.
+    /// An id that no terminal of the open thread has. It is kept until the server lists it.
     fn free_terminal_id(&mut self) -> Option<String> {
         let thread = self.thread_id().map(str::to_owned)?;
         self.follow_terminals();
@@ -627,20 +712,59 @@ impl Main {
             .filter(|((of, _), _)| *of == thread)
             .flat_map(|((_, tab), group)| group.parts.iter().chain([tab]))
             .map(String::as_str);
-        let given = { self.terminal.given.iter() }
+        let given = { self.terminal.given.iter().chain(&self.terminal.ending) }
             .filter(|(of, _)| *of == thread)
             .map(|(_, id)| id.as_str());
         let taken = open.chain(listed).chain(held).chain(split).chain(given);
-        Some(wire::next_id(taken, suffix.as_deref()))
-    }
-
-    /// The id of the terminal that a project action of the open thread runs in. It has no tab
-    /// yet, so it is kept until the server lists it: a second action must not take it too.
-    pub(crate) fn terminal_for_an_action(&mut self) -> Option<String> {
-        let thread = self.thread_id().map(str::to_owned)?;
-        let id = self.free_terminal_id()?;
+        let id = wire::next_id(taken, suffix.as_deref());
         self.terminal.given.insert((thread, id.clone()));
         Some(id)
+    }
+
+    /// The terminal that a project action of the open thread runs in, and whether it was there:
+    /// the thread's idle one, or a new one where all are busy, where it is not known what they
+    /// do, or where the action's shell ends with the thread (`runProjectScript`).
+    pub(crate) fn terminal_for_an_action(&mut self, stops: bool) -> Option<(String, bool)> {
+        let idle = if stops { None } else { self.idle_terminal() };
+        match idle {
+            Some(id) => Some((id, true)),
+            None => Some((self.free_terminal_id()?, false)),
+        }
+    }
+
+    /// The one in front goes first, then the others as they stand
+    /// (`findReusableProjectScriptTerminal`). One without a number belongs to a script, with
+    /// surroundings of its own: opened again it would be restarted.
+    fn idle_terminal(&self) -> Option<String> {
+        let thread = self.thread_id()?;
+        if !self.terminal.known {
+            return None;
+        }
+        let is_idle = |id: &String| {
+            wire::number(id).is_some()
+                && !self.is_ending(thread, id)
+                && !self.running_terminals(thread).any(|one| one == id)
+        };
+        let front =
+            { self.front_terminal(thread) }.map(|tab| self.active_in(thread, &tab).to_owned());
+        let tabs = self.terminals_to_step(thread);
+        let mut all = { front.into_iter() }
+            .chain(tabs)
+            .chain(self.listed_terminals(thread));
+        all.find(is_idle)
+    }
+
+    /// Shows the terminal an action was started in, as the web app does.
+    pub(crate) fn show_action_terminal(&mut self, terminal: &str) {
+        // Its tab had no shell: that is asked for again.
+        if let Some(id) = self.term_id(terminal)
+            && let Some(term) = self.terminal.terms.get(&id)
+            && term.stream.is_none()
+            && term.problem.is_some()
+        {
+            self.terminal.terms.remove(&id);
+        }
+        self.show_terminal(terminal);
     }
 
     /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
@@ -804,7 +928,23 @@ impl Main {
         if self.terminal.unconfirmed.contains(&id) {
             return;
         }
+        // Nor is it known before whether one that is not new has a shell.
+        let new = self.terminal.given.contains(&id) || self.terminal.to_run.contains_key(&id);
+        if !new && !self.terminal.known && !self.terminal.withheld {
+            return;
+        }
         self.terminal.terms.insert(id.clone(), Term::new(size));
+        let runs =
+            |one: &Listed| one.thread_id == id.0 && one.terminal_id == id.1 && !one.has_ended();
+        // Opened again, in another folder than it was started in, it would be restarted and what
+        // runs in it would end.
+        if self.terminal.listed.iter().any(runs) {
+            if let Some(term) = self.term_mut(&id) {
+                term.opened = true;
+            }
+            self.attach_terminal(id, &place, size);
+            return;
+        }
         // Opened first: only that brings back a terminal of an id that was closed before.
         let payload = wire::open(&id.0, &id.1, &place, size);
         // Asked once: its answer attaches, and sends the command that waits for this shell.
@@ -816,13 +956,19 @@ impl Main {
                 if answer.as_ref().is_err_and(Refusal::never_sent)
                     && !main.terminal.to_run.contains_key(&id)
                 {
-                    main.terminal.terms.remove(&id);
+                    if main.terminal.terms.remove(&id).is_none() {
+                        main.terminal.given.remove(&id);
+                        main.terminal.ending.remove(&id);
+                    }
                     return;
                 }
                 let Some(term) = main.term_mut(&id) else {
                     // Its tab was closed meanwhile.
                     if answer.is_ok() {
                         main.end_shell(&id);
+                    } else {
+                        main.terminal.given.remove(&id);
+                        main.terminal.ending.remove(&id);
                     }
                     return;
                 };
@@ -875,6 +1021,9 @@ impl Main {
     fn terminal_gone(&mut self, id: &Id) {
         if let Some(term) = self.term_mut(id) {
             term.opened = false;
+        }
+        if self.is_listed(id) {
+            self.terminal.ending.insert(id.clone());
         }
         self.drop_terminal(&id.0, &id.1);
     }
@@ -1236,6 +1385,7 @@ impl Main {
         });
         match id {
             Some(id) => {
+                self.bring_terminals_back();
                 self.open_surface(Surface::Terminal(id.clone()));
                 Some(id)
             }
@@ -1273,8 +1423,17 @@ impl Main {
 
     fn ends_a_shell(&self, thread: &str, terminal: &str) -> bool {
         let id = (thread.to_owned(), terminal.to_owned());
-        let term = self.terminal.terms.get(&id);
-        term.is_some_and(|term| term.opened || term.problem.is_none())
+        match self.terminal.terms.get(&id) {
+            Some(term) => term.opened || term.problem.is_none(),
+            // Its tab was not looked at yet.
+            None => self.has_shell(&id),
+        }
+    }
+
+    /// The server has a shell of this terminal, or was asked for one.
+    fn has_shell(&self, id: &Id) -> bool {
+        !self.terminal.ending.contains(id)
+            && (self.is_listed(id) || self.terminal.given.contains(id))
     }
 
     fn ask_to_close(&mut self, thread: &str, terminals: Vec<String>, tab: Option<String>) {
@@ -1355,7 +1514,11 @@ impl Main {
         // A terminal opened later under this id is another one.
         self.terminal.to_run.remove(&id);
         self.terminal.unrun.remove(&id);
+        let has_shell = self.has_shell(&id);
         let Some(term) = self.terminal.terms.remove(&id) else {
+            if has_shell {
+                self.end_shell(&id);
+            }
             return;
         };
         if let Some(stream) = term.stream {
@@ -1363,21 +1526,36 @@ impl Main {
         }
         if term.opened {
             self.end_shell(&id);
+        } else if has_shell && term.problem.is_none() {
+            // It is ended when it is open.
+            self.terminal.ending.insert(id);
+        } else {
+            self.terminal.given.remove(&id);
         }
     }
 
     fn end_shell(&mut self, id: &Id) {
         let payload = wire::close(&id.0, &id.1);
+        self.terminal.ending.insert(id.clone());
+        let id = id.clone();
         // Never sent twice: by then the id can be another client's new shell.
-        self.call(Call::change("terminal.close", payload), |main, answer| {
-            if let Err(refusal) = answer {
-                main.notify(Notice::error(if refusal.tag == NOT_REACHED {
-                    "The server did not answer: the terminal's shell may still be running."
-                        .to_owned()
-                } else {
-                    refusal.text
-                }));
-            }
-        });
+        self.call(
+            Call::change("terminal.close", payload),
+            move |main, answer| {
+                main.terminal.given.remove(&id);
+                // One the server still lists goes with its next word of it.
+                if answer.is_err() || !main.is_listed(&id) {
+                    main.terminal.ending.remove(&id);
+                }
+                if let Err(refusal) = answer {
+                    main.notify(Notice::error(if refusal.tag == NOT_REACHED {
+                        "The server did not answer: the terminal's shell may still be running."
+                            .to_owned()
+                    } else {
+                        refusal.text
+                    }));
+                }
+            },
+        );
     }
 }

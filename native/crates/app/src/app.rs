@@ -2184,6 +2184,7 @@ impl Main {
         });
         self.find_target();
         self.reveal_thread();
+        self.take_in_terminals();
         self.every_pane(|main| {
             main.load_shown_file();
             main.start_drawn_terminals();

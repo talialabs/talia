@@ -78,6 +78,8 @@ pub struct PutAway {
     pub fronts: BTreeMap<String, Vec<String>>,
     /// The threads whose side pane the user has closed: it does not come back with the thread.
     pub folded: BTreeSet<String>,
+    /// The threads whose terminals stood behind the conversation: they come back there.
+    pub behind: BTreeSet<String>,
     /// The share of a terminal under its conversation, as the user left it (`companionShares`).
     pub share: Option<f64>,
     /// And that of what stands beside it, where all threads share one.
@@ -107,6 +109,7 @@ impl PutAway {
             .collect();
         json!({
             "hidden": lists(&self.hidden), "fronts": lists(&self.fronts), "folded": self.folded,
+            "behind": self.behind,
             "terminalShare": self.share, "panelShare": self.panel_share,
             "panelShares": self.panel_shares,
             "previews": self.previews, "names": names,
@@ -136,6 +139,7 @@ impl PutAway {
             hidden: by_name(&value["hidden"], |list| Some(words(list))),
             fronts: by_name(&value["fronts"], |list| Some(words(list))),
             folded: words(&value["folded"]),
+            behind: words(&value["behind"]),
             share: share("terminalShare"),
             panel_share: share("panelShare"),
             panel_shares: by_name(&value["panelShares"], Value::as_f64),
@@ -228,6 +232,7 @@ mod tests {
             hidden: BTreeMap::from([("a".to_owned(), vec!["terminal:term-1".to_owned()])]),
             fronts: BTreeMap::from([("a".to_owned(), vec!["diff".to_owned()])]),
             folded: BTreeSet::from(["a".to_owned()]),
+            behind: BTreeSet::from(["b".to_owned()]),
             share: Some(0.4),
             panel_share: Some(0.3),
             panel_shares: BTreeMap::from([("a".to_owned(), 0.6)]),
