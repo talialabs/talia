@@ -324,8 +324,9 @@ impl State {
 
     /// Lets go of what was longest off the screen. Whether any of it was painted.
     fn evict(&mut self) -> bool {
-        let unseen = self.pages.iter().filter(|(_, one)| {
-            one.visible.is_empty() && (one.number.is_some() || !one.strips.is_empty())
+        let unseen = self.pages.iter().filter(|(key, one)| {
+            let is_kept = one.number.is_some() || !one.strips.is_empty();
+            one.visible.is_empty() && (is_kept || self.texts.contains_key(&key.1))
         });
         let mut unseen: Vec<(u64, Key)> =
             unseen.map(|(key, one)| (one.used, key.clone())).collect();
@@ -335,6 +336,10 @@ impl State {
             if at >= MOST_OPEN {
                 self.close(key);
                 self.forget_text(&key.1);
+                // Not until it is on the screen: it would be asked for and let go without end.
+                if let Some(one) = self.pages.get_mut(key) {
+                    one.wanted = None;
+                }
             }
             if at >= KEPT
                 && let Some(one) = self.pages.get_mut(key)
@@ -544,6 +549,8 @@ impl Main {
     /// Whether there is a worker now. Without one all pages are the server's.
     fn start_page_worker(&mut self) -> bool {
         let own = &mut self.html.own;
+        // A page needs it now, though none may be on the screen yet: its rest begins anew.
+        own.unseen = None;
         if own.worker.is_some() {
             return true;
         }

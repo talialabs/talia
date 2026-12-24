@@ -509,7 +509,7 @@ impl ElementCx<'_, '_> {
             bg_size.height * self.scale,
         );
         let tiles = u64::from(x.count) * u64::from(y.count);
-        if tiles > MAX_TILES || tiles * shapes(svg.tree.root()) > MAX_SHAPES {
+        if tiles > MAX_TILES || tiles > 1 && tiles * shapes(svg.tree.root()) > MAX_SHAPES {
             return;
         }
         let base_transform = base_transform.pre_translate(Vec2::new(x.translate, y.translate));
@@ -922,7 +922,7 @@ impl AxisTiling {
 /// So many copies of a gradient are still drawn: dotted paper on a page of the usual size.
 const MAX_TILES: u64 = 20_000;
 
-/// So many parts of a drawing's copies are.
+/// So many parts of a repeated drawing are.
 #[cfg(feature = "svg")]
 const MAX_SHAPES: u64 = 100_000;
 

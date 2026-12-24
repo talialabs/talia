@@ -192,7 +192,7 @@ fn a_page_outlives_its_process_once() {
 
 #[test]
 fn a_page_that_never_ends_what_it_does_by_itself_is_named() {
-    let worker = Worker::start(Path::new(PROGRAM), Duration::from_secs(3), None);
+    let worker = Worker::start(Path::new(PROGRAM), Duration::from_secs(10), None);
     let worker = worker.expect("it starts");
     let endless = "<p>x</p><script>
         const long = () => { for (let i = 0; i < 1e6; i++); };
@@ -227,6 +227,36 @@ fn a_page_that_never_ends_what_it_does_by_itself_is_named() {
         slow: true,
     };
     assert_eq!(lost, named);
+}
+
+#[test]
+fn a_page_that_is_not_on_the_screen_yet_is_painted_after_a_long_rest() {
+    let mut runtime = open();
+    let spot = spot(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    for strip in 0..4 {
+        main.own_page_seen(&(spot, ATTACHMENT.to_owned()), strip, false, NOW.get());
+    }
+    settle(&mut runtime);
+    NOW.set(NOW.get() + 200_000);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.page_worker(), None);
+    // Another one has its place above what is on the screen, and its words come later.
+    let other = (spot, "scene-other-html".to_owned());
+    let size = Size {
+        width: 400.0,
+        scale: 1.0,
+    };
+    main.own_page_sized(&other, size, 1.0, &Look::default(), NOW.get());
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_text(&other.1, Some("<p>x</p>".to_owned()));
+    until(&mut runtime, "the other page", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(spot, "scene-other-html");
+        shown.is_some_and(|shown| !shown.strips.is_empty())
+    });
 }
 
 #[test]
