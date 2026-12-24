@@ -10,8 +10,8 @@ use talia_app::Want;
 use talia_contracts::CommandId;
 use talia_contracts_rpc::ProjectMutationProjectCreate;
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, DispatchOptions, Dispatcher, KeyedLocks, Reads,
-    RecordFilter, ThreadTasks,
+    CommandHandler, Decide, DispatchError, DispatchOptions, Dispatcher, ImportedWork, KeyedLocks,
+    Reads, RecordFilter, ThreadTasks,
 };
 use talia_model::{
     Command, EventBody, EventDraft, InternalCommand, ProjectId, RecordField, Thread, ThreadId,
@@ -31,6 +31,7 @@ pub(crate) struct Ports {
     pub reads: Want<dyn Reads>,
     pub dispatcher: Want<dyn Dispatcher>,
     pub tasks: Want<dyn ThreadTasks>,
+    pub imported: Want<dyn ImportedWork>,
 }
 
 /// `ThreadWorkspaceError`.
@@ -210,8 +211,13 @@ impl Workspace {
         let (Some(folder), Some(scratch_root)) = (folder, scratch_root) else {
             return Err(no_folder());
         };
-        let parent = paths::resolve(&folder, "..");
-        if real_path(&parent).await != real_path(&scratch_root).await || !(is_scratch || promoted) {
+        let parent = real_path(&paths::resolve(&folder, "..")).await;
+        let mut below = parent == real_path(&scratch_root).await;
+        // Imported threads have their folders in the other server's home.
+        if !below && let Some(home) = self.ports.imported.get().and_then(|it| it.home()) {
+            below = parent == real_path(&home.join("scratch").to_string_lossy()).await;
+        }
+        if !below || !(is_scratch || promoted) {
             return Err(no_folder());
         }
 

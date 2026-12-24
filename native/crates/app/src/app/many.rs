@@ -185,7 +185,7 @@ impl Main {
             return;
         };
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
-        let repo = draft.refs.as_ref().is_none_or(|refs| refs.is_repo);
+        let repo = !draft.has_no_project() && draft.refs.as_ref().is_none_or(|refs| refs.is_repo);
         let base = draft.base().map(|one| one.name.clone());
         let workspace = talia_native_client::starts::strategy(
             true,

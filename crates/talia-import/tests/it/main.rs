@@ -9,6 +9,7 @@ mod home;
 mod legacy;
 mod moves;
 mod named;
+mod no_project;
 mod park;
 mod refused;
 mod source;

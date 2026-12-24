@@ -116,6 +116,17 @@ async fn a_scratch_folder_comes_back_empty() -> Result<()> {
     assert!(comes_back(&server, "scratch", None, "other/scratch/a").await?);
     assert!(!comes_back(&server, "scratch", None, "other/scratch/a/b").await?);
     assert!(!comes_back(&server, "project", None, "other/scratch/b").await?);
+    // An import gives the project a folder here and leaves the threads theirs.
+    server
+        .project("moved", "../base/scratch", &json!([]))
+        .await?;
+    assert!(comes_back(&server, "moved", None, "other/scratch/c").await?);
+    let own = format!("{}/scratch/d", server.base);
+    let thread = thread_at("moved", None, &own)?;
+    let restored = server.restores.restore(&thread).await;
+    restored.map_err(|error| anyhow!("{error}"))?;
+    assert!(Path::new(&own).exists());
+    assert!(!comes_back(&server, "moved", None, "other/worktrees/e").await?);
     Ok(())
 }
 
