@@ -176,22 +176,20 @@ fn rail_key(from: String) -> impl Fn(&mut App, &KeyEvent, &mut Tx) -> bool + 'st
         };
         let ring = to != SEARCH;
         pane_view::focus_now(main, tx, &to, ring);
+        if ring {
+            // The rail scrolls where there are more accounts than it is high.
+            tx.scroll_into_view(to);
+        }
         true
     }
 }
 
 /// One tab of the rail. `tab` is a provider's instance, none for the favourites.
-fn tab(
-    look: &Look,
-    main: &Main,
-    tab: Option<&str>,
-    words: &str,
-    sign: El,
-    below: Option<El>,
-) -> El {
+fn tab(look: &Look, main: &Main, tab: Option<&str>, words: &str, sign: El) -> El {
     let on = main.model_tab() == tab;
     let key = tab_key(tab);
     let tab = tab.map(str::to_owned);
+    let shown = key.clone();
     let button = col()
         .key(key.clone())
         .on_key_preview(rail_key(key))
@@ -199,16 +197,17 @@ fn tab(
         .focusable(true)
         .preserve_focus_on_press(true)
         .label(words.to_owned())
+        .help(words.to_owned())
         .checked(on)
         .w(32.0)
         .h(34.0)
         .radius(8.0)
-        .gap(1.0)
         .items_center()
         .justify_center()
         .child(sign)
-        .children(below)
         .on_press(move |app: &mut App, tx: &mut Tx| {
+            // One that only half shows comes into view.
+            tx.scroll_into_view(shown.clone());
             if let Some(main) = app.main_mut() {
                 main.show_model_tab(tab.clone());
                 pane_view::focus_now(main, tx, SEARCH, false);
@@ -228,23 +227,12 @@ fn rail(look: &Look, main: &Main) -> El {
         None,
         "Favorites",
         icon(&icons::STAR, 15.0).color(look.muted),
-        None,
     );
     let providers = main.catalog().list.providers().map(|entry| {
-        let tint = entry.accent.as_deref().and_then(agent_sign::colour);
-        let letters = entry.initials.as_ref().map(|letters| {
-            text(letters.clone())
-                .font(BADGE)
-                .color(tint.unwrap_or(look.muted))
-        });
-        let button = tab(
-            look,
-            main,
-            Some(&entry.instance),
-            &entry.tip,
-            tinted(look, main, &entry.instance, &entry.driver, 15.0),
-            letters,
-        );
+        let sign = tinted(look, main, &entry.instance, &entry.driver, 20.0);
+        let account = agent_sign::account(main, &entry.instance);
+        let sign = agent_sign::cornered(look, sign, 20.0, account, look.strip);
+        let button = tab(look, main, Some(&entry.instance), &entry.tip, sign);
         // Its list says what is wrong with it.
         if entry.ready {
             button
@@ -262,8 +250,9 @@ fn rail(look: &Look, main: &Main) -> El {
             stick_bottom: false,
         })
         .items_center()
+        // As high as whole buttons, so that the last is never cut off.
         .py(4.0)
-        .gap(3.0)
+        .gap(4.0)
         .child(favourites)
         .children(providers);
     // Pinned under the list, which scrolls.
@@ -274,6 +263,7 @@ fn rail(look: &Look, main: &Main) -> El {
             .focusable(true)
             .preserve_focus_on_press(true)
             .label("Add provider")
+            .help("Add provider")
             .w(32.0)
             .h(34.0)
             .mb(4.0)

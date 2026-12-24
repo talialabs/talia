@@ -33,7 +33,27 @@ fn letters_and_readiness_are_the_web_apps() {
     let web = web();
     for one in web["initials"].as_array().expect("names") {
         let name = one["name"].as_str().expect("a name");
-        assert_eq!(one["initials"], initials(name).as_str(), "{name:?}");
+        assert_eq!(
+            one["initials"],
+            letters::initials(name).as_str(),
+            "{name:?}"
+        );
+    }
+    for team in web["teams"].as_array().expect("teams") {
+        let entries = team["entries"].as_array().expect("accounts");
+        let siblings: Vec<letters::Sibling> = entries
+            .iter()
+            .map(|one| letters::Sibling {
+                driver: one["driverKind"].as_str().unwrap_or_default(),
+                agent: one["acpRegistryAgentId"].as_str(),
+                enabled: one["enabled"] == true,
+                name: one["displayName"].as_str().unwrap_or_default(),
+            })
+            .collect();
+        let told: Vec<String> = (0..siblings.len())
+            .map(|at| letters::told(&siblings, at))
+            .collect();
+        assert_eq!(json!(told), team["letters"], "{entries:?}");
     }
     for one in web["ready"].as_array().expect("states") {
         let mut state = one["state"].clone();
@@ -112,6 +132,25 @@ fn providers_stand_by_driver_with_their_state() {
     assert_eq!(codex.tip, "Codex: Unavailable. Not signed in.");
     assert_eq!(codex.initials, None);
     assert!(lines(&list, Some("codex"), CHOSEN).is_empty());
+}
+
+#[test]
+fn two_accounts_with_the_same_two_letters_get_others_on_the_button_and_the_rail() {
+    let account = |instance: &str, name: &str| {
+        json!({"instanceId": instance, "driver": "claudeAgent", "displayName": name,
+            "enabled": true, "models": []})
+    };
+    let list = ModelList::read(&json!({"providers": [
+        account("claudeAgent", "Team Harness Owl"),
+        account("claude_other", "Team Harness Ant"),
+    ]}));
+    let both = |instance: &str| {
+        let one = list.provider(instance).expect("there");
+        (one.initials.clone(), one.letters.clone())
+    };
+    // The thread list keeps the plain two, as the web app's row does.
+    assert_eq!(both("claudeAgent"), (Some("TH".into()), Some("OW".into())));
+    assert_eq!(both("claude_other"), (Some("TH".into()), Some("AN".into())));
 }
 
 #[test]
