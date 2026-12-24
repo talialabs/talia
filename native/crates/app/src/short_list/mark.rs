@@ -36,7 +36,7 @@ pub(super) fn sign(look: &Look, mark: Mark) -> El {
                 ring
             }
         }
-        Mark::NoWifi => icon(&icons::WIFI_OFF, NO_WIFI).color(look.muted),
+        Mark::NoWifi => icon(&icons::WIFI_OFF, NO_WIFI).color(look.section),
     };
     sign.key("mark")
 }

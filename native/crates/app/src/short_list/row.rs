@@ -159,7 +159,7 @@ fn end_of_second(look: &Look, machine: Option<&str>, badges: Vec<El>) -> Option<
             .key("machine-name")
             .h(SECOND_LINE)
             .max_w_full()
-            .child(text(name).font(SMALL).color(look.faint).truncate().shrink());
+            .child(text(name).font(SMALL).color(look.muted).truncate().shrink());
         if alone {
             name
         } else {
@@ -283,7 +283,7 @@ impl It<'_> {
             Clock::For(since) => since.map(|since| working(now - since)).unwrap_or_default(),
             Clock::Age => age(self.thread.at, now),
         };
-        let end = text(clock).font(COUNT).color(look.faint);
+        let end = text(clock).font(COUNT).color(look.muted);
         let end = if self.thread.pending {
             end.label("Waiting to sync with its environment")
         } else {
@@ -297,13 +297,13 @@ impl It<'_> {
                 .chain(self.draft.then(|| {
                     text("Draft")
                         .font(SMALL)
-                        .color(look.faint)
+                        .color(look.muted)
                         .label("Unsent draft")
                 })),
         );
         let title = |hovered: bool| {
             let (ink, over) = if self.thread.retitling {
-                (look.muted, look.muted)
+                (look.section, look.section)
             } else if bright {
                 (look.title, look.title)
             } else {
@@ -350,7 +350,7 @@ impl It<'_> {
 
     /// The pin behind a title, which takes it off again.
     fn unpin(&self, button: bool) -> El {
-        let ink = self.look.muted.alpha(PIN_INK);
+        let ink = self.look.section.alpha(PIN_INK);
         let sign = |sign| icon(sign, PIN).color(ink);
         if !button {
             return sign(&icons::PIN);
@@ -379,7 +379,7 @@ impl It<'_> {
             let (words, sign, color) = if glance::woke(self.thread) {
                 ("Woke from snooze", &icons::WOKE, look.working)
             } else {
-                ("Snooze thread", &icons::CLOCK, look.muted)
+                ("Snooze thread", &icons::CLOCK, look.section)
             };
             let (of, id) = (Arc::clone(self.server), self.thread.id.clone());
             control(look, "row-snooze", words)
@@ -403,13 +403,13 @@ impl It<'_> {
                 .mr(-CONTROL_OUT)
                 .child(
                     icon(&icons::CHECK, CONTROL_ICON)
-                        .color(look.muted)
+                        .color(look.section)
                         .group_color(look.title),
                 )
                 .child(
                     text("Settle")
                         .font(CONTROL)
-                        .color(look.muted)
+                        .color(look.section)
                         .group_color(look.title),
                 )
                 .on_press(meant(sidebar::row_entry(
@@ -437,14 +437,14 @@ impl It<'_> {
         let rests = if self.chosen || calls {
             look.title
         } else {
-            look.faint
+            look.muted
         };
         let title = match &self.field {
             Some(field) => field.clone(),
             None => text(self.thread.title.as_str())
                 .font(if self.chosen { TITLE } else { RESTING })
                 .color(if self.thread.retitling {
-                    look.muted
+                    look.section
                 } else {
                     rests
                 })
@@ -452,17 +452,20 @@ impl It<'_> {
                 .grow(1.0)
                 .truncate(),
         };
+        // Grey and faint until the pointer is on the row. A snoozed one that is open has its colours.
         let sign = self.project(SLIM_ICON).map(|sign| {
             if self.chosen && !settled {
-                sign
-            } else {
-                sign.group_opacity(0.4, 1.0)
+                return sign;
             }
+            let hovered = sign.clone().absolute(0.0, 0.0).group_opacity(0.0, 1.0);
+            el().size(SLIM_ICON, SLIM_ICON)
+                .child(sign.grayscale(1.0).group_opacity(0.4, 0.0))
+                .child(hovered)
         });
         let end = if self.deleting {
-            text(DELETING).font(CONTROL).color(look.faint)
+            text(DELETING).font(CONTROL).color(look.muted)
         } else if self.thread.pending {
-            text("Pending").font(CONTROL).color(look.faint)
+            text("Pending").font(CONTROL).color(look.muted)
         } else if let Some(snooze) = self.thread.snooze.as_ref().filter(|_| !settled) {
             row()
                 .gap(WAKE_GAP)
@@ -476,7 +479,7 @@ impl It<'_> {
         } else {
             text(age(inbox::rested_at(self.thread), self.app.now))
                 .font(AGE)
-                .color(look.faint)
+                .color(look.muted)
         };
         let end = match self.hint.as_deref() {
             Some(keys) => jump_hint(look, end, keys),
@@ -490,7 +493,7 @@ impl It<'_> {
                 let back = control(look, "row-back", words)
                     .h(24.0)
                     .mr(-4.0)
-                    .child(icon(sign, size).color(look.muted).group_color(look.title))
+                    .child(icon(sign, size).color(look.section).group_color(look.title))
                     .on_press(sidebar::row_entry(self.server, &self.thread.id, action));
                 el().min_w(32.0)
                     .child(
@@ -521,7 +524,7 @@ impl It<'_> {
             .children(self.draft.then(|| {
                 text("Draft")
                     .font(SMALL)
-                    .color(look.faint)
+                    .color(look.muted)
                     .label("Unsent draft")
             }))
             .child(title)
@@ -581,7 +584,7 @@ fn detail(look: &Look, line: &Line, words: &str) -> El {
     let said = |words: &str| {
         text(words.to_owned())
             .font(SMALL)
-            .color(look.muted)
+            .color(look.section)
             .truncate()
     };
     let asks = match line {
@@ -602,7 +605,7 @@ fn detail(look: &Look, line: &Line, words: &str) -> El {
         .gap(CHILD_GAP)
         .items_center()
         .child(said(child).max_w_frac(CHILD_PART))
-        .child(text("·").font(SMALL).color(look.muted))
+        .child(text("·").font(SMALL).color(look.section))
         .child(said(asked).shrink())
 }
 
@@ -628,7 +631,7 @@ fn discards(look: &Look, button: El, server: &Arc<str>, thread: &str, guarded: b
     button
         .child(
             icon(&icons::CLOSE, CONTROL_ICON)
-                .color(look.muted)
+                .color(look.section)
                 .group_color(look.title),
         )
         .on_press(meant(move |app: &mut App, tx: &mut Tx| {
@@ -705,7 +708,7 @@ pub(super) fn draft(
             .into_iter()
             .chain([text(project.clone())
                 .font(SMALL)
-                .color(look.muted)
+                .color(look.section)
                 .grow(1.0)
                 .min_w(0.0)
                 .truncate()])

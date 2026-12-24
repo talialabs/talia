@@ -138,7 +138,7 @@ pub(super) fn group(
     let number = if alone {
         number.font(COUNT).color(ink)
     } else {
-        number.font(PINNED_COUNT).color(look.faint)
+        number.font(PINNED_COUNT).color(look.muted)
     };
     let end = row()
         .items_center()
