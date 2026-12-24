@@ -26,6 +26,8 @@ pub struct Kin {
     pub created: Option<Millis>,
     /// Of the run that is at work, or else of the thread.
     pub status: String,
+    /// A run of it goes on.
+    pub live: bool,
     /// The agent's own thread it talks to now.
     pub provider_thread: Option<String>,
     /// Set for one that an agent of a linked environment delegated.
@@ -78,6 +80,7 @@ impl Kin {
                 .clone()
                 .flatten()
                 .unwrap_or_else(|| thread.status.clone()),
+            live: crate::shell::is_live(thread),
             provider_thread: thread.active_provider_thread_id.clone(),
             delegator: Delegator::of(thread),
         }

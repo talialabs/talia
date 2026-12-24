@@ -532,6 +532,7 @@ impl Main {
 
     /// Gives the parts of the app what they keep of the choices.
     fn apply_preferences(&mut self) {
+        self.list_chosen();
         let device = &self.preferences.device;
         time::use_format(device.value("timestampFormat").as_str().unwrap_or_default());
         limits::use_consumed(device.on("usageLimitsShowUsed"));

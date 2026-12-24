@@ -103,6 +103,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::short_list_scenes::ALL,
     crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
@@ -721,6 +722,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events-steer", |app| events_scenes::steer(app, false)),
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
+    ("events-endings", |app| events_scenes::endings(app, false)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
     ("pressure", |app| {
@@ -1377,6 +1379,7 @@ fn shell(first: ThreadState) -> ShellView {
     ShellView {
         lists: 1,
         settled: std::sync::Arc::default(),
+        tasks: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),
@@ -1469,6 +1472,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         id: id.into(),
         run: Some(run.into()),
         status,
+        ending: None,
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,

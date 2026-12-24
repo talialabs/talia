@@ -68,6 +68,28 @@ fn a_message_sent_into_a_turn_says_so_and_whether_it_was_read() {
 }
 
 #[test]
+fn a_message_that_was_cut_off_says_how_it_ended() {
+    let runtime = scene("events-endings");
+    let elements = runtime.elements();
+    let said: Vec<&str> = (elements.iter())
+        .filter_map(|one| one.text.as_deref())
+        .filter(|text| ["Cancelled", "Interrupted", "Failed", "waiting to be read"].contains(text))
+        .collect();
+    // In their order: the reply a steer broke off, the two steers that never reached the agent,
+    // the message that failed, and the last reply of each turn. The one that was read and the one
+    // that another replaced say nothing.
+    let expected = [
+        "Interrupted",
+        "Cancelled",
+        "Cancelled",
+        "Interrupted",
+        "Failed",
+        "Failed",
+    ];
+    assert_eq!(said, expected, "{elements:?}");
+}
+
+#[test]
 fn a_message_is_folded_by_its_height_and_not_by_its_typed_lines() {
     let runtime = scene("events-tall");
     let elements = runtime.elements();

@@ -157,6 +157,7 @@ mod tests {
             id: "ask".into(),
             run: Some("run:1".into()),
             status: Status::Done,
+            ending: None,
             started: None,
             completed: None,
             kind: Kind::User {

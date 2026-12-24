@@ -17,11 +17,13 @@ use crate::{composer, icons, pane_view};
 const NOTE: &str = "New threads in shared projects start on the machine with the most free CPU and \
                     memory, weighted by each machine's preference.";
 
-/// The button of the strip, where the project is on more than one machine.
+/// The machine in the strip: a button where the project is on more than one, else its name, as
+/// soon as another machine is known.
 pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
     let facts = app.spread_facts()?;
     if facts.machines.len() < 2 {
-        return None;
+        let (name, connected) = app.only_machine(main)?;
+        return Some(only(look, name, connected));
     }
     let label = facts.label();
     let offline = { facts.machines.iter() }.any(|one| one.current && !one.connected);
@@ -57,6 +59,28 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
                 app.spread_tick(tx);
             }),
     )
+}
+
+/// The widest a machine's name may be where it is only said. It does not give way to a long branch
+/// in a narrow pane: the branch does.
+const NAME: f32 = 160.0;
+
+/// The one machine a new thread can start on: there is nothing to choose.
+fn only(look: &Look, name: String, connected: bool) -> El {
+    let (said, ink) = if connected {
+        (format!("Run on: {name}"), look.muted)
+    } else {
+        (format!("Run on: {name} (offline)"), look.waiting)
+    };
+    row()
+        .key("run-on-only")
+        .label(said.clone())
+        .help(said)
+        .h(22.0)
+        .px(5.0)
+        .items_center()
+        .max_w(NAME)
+        .child(text(name).font(TINY_MEDIUM).color(ink).truncate())
 }
 
 /// Gives the keyboard to the chosen line of the open list of machines.

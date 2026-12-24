@@ -30,6 +30,7 @@ use serde_json::{Map, Value, json};
 
 use crate::settings;
 use crate::shell::groups;
+use crate::short_list;
 use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
@@ -75,6 +76,7 @@ pub const BUILT: &[&str] = &[
     "project-grouping",
     "project-order",
     "working-shelf",
+    THREAD_LIST,
     "unpin-confirmation",
     "delete-confirmation",
     "terminal-close-confirmation",
@@ -270,26 +272,46 @@ fn items() -> &'static Items {
     static ITEMS: OnceLock<Items> = OnceLock::new();
     // The file is made from the web app's own code, and a test reads it.
     ITEMS.get_or_init(|| {
-        let mut items: Items =
-            serde_json::from_str(include_str!("preferences/items.json")).unwrap_or_default();
-        items.items.push(Item {
-            id: ONE_FOLD_PER_TURN.to_owned(),
-            title: "One line per finished turn".to_owned(),
-            page: "chat".to_owned(),
-            terms: vec![
-                "worked for continued for steer collapse group activity work log".to_owned(),
-            ],
-            secondary: false,
-            mac: false,
-            windows: false,
-        });
-        items
+        serde_json::from_str(include_str!("preferences/items.json")).unwrap_or_default()
+    })
+}
+
+/// Which list of threads the sidebar shows, a setting of this app alone.
+pub const THREAD_LIST: &str = "thread-list";
+
+/// The settings the web app does not have.
+fn own() -> &'static [Item] {
+    static OWN: OnceLock<[Item; 2]> = OnceLock::new();
+    OWN.get_or_init(|| {
+        [
+            Item {
+                id: ONE_FOLD_PER_TURN.to_owned(),
+                title: "One line per finished turn".to_owned(),
+                page: "chat".to_owned(),
+                terms: vec![
+                    "worked for continued for steer collapse group activity work log".to_owned(),
+                ],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: THREAD_LIST.to_owned(),
+                title: "Thread list".to_owned(),
+                page: "general".to_owned(),
+                terms: vec!["sidebar cards short compact rows sections needs you idle".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+        ]
     })
 }
 
 #[must_use]
 pub fn item(id: &str) -> Option<&'static Item> {
-    items().items.iter().find(|item| item.id == id)
+    let mut all = items().items.iter().chain(own());
+    all.find(|item| item.id == id)
 }
 
 /// The words of a page, as its heading says them.
@@ -366,9 +388,7 @@ pub fn fits(item: &Item) -> bool {
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
-    let built = items()
-        .items
-        .iter()
+    let built = { items().items.iter().chain(own()) }
         .filter(|item| BUILT.contains(&item.id.as_str()))
         .filter(|item| fits(item));
     rank(query, built)
@@ -620,6 +640,22 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset working section to default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: THREAD_LIST,
+        page: "general",
+        section: "Sidebar",
+        key: short_list::CHOICE,
+        held: Held::Device,
+        about: "Cards have three lines. Short has two and sorts by what needs you.",
+        label: "Thread list",
+        reset: "Reset thread list to default",
+        control: Control::Select(choices![
+            Val::Text("cards") => "Cards",
+            Val::Text(short_list::SHORT) => "Short",
+        ]),
+        default: Val::Text("cards"),
         with: None,
     },
     Setting {
@@ -1854,8 +1890,13 @@ mod tests {
                 Held::Server => &web["server"],
                 Held::Device => &web["client"],
             };
-            // The redesigned web app has the first, and only this app the second.
-            if ["resizeImageAttachments", "oneFoldPerTurn"].contains(&one.key) {
+            // This app's own.
+            if [short_list::CHOICE, "oneFoldPerTurn"].contains(&one.key) {
+                assert_eq!(read(held, one.key), None);
+                continue;
+            }
+            // The redesigned web app has this one; the pin does not yet.
+            if one.key == "resizeImageAttachments" {
                 assert_eq!(held[one.key], Value::Null);
                 continue;
             }
@@ -1920,8 +1961,7 @@ mod tests {
             let all = items()
                 .items
                 .iter()
-                .filter(|item| !item.mac && !item.windows)
-                .filter(|item| item.id != ONE_FOLD_PER_TURN);
+                .filter(|item| !item.mac && !item.windows);
             let found: Vec<&str> = rank(&case.query, all)
                 .iter()
                 .map(|item| &*item.id)
@@ -1942,6 +1982,10 @@ mod tests {
                 found.iter().any(|item| item.id == ONE_FOLD_PER_TURN),
                 "{words}"
             );
+        }
+        // What the web app does not have is found too.
+        for words in ["thread list", "cards", "short"] {
+            assert!(search(words).iter().any(|item| item.id == THREAD_LIST));
         }
     }
 

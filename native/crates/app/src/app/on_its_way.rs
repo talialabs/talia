@@ -103,6 +103,7 @@ impl Main {
             } else {
                 Status::Done
             },
+            ending: None,
             started: None,
             completed: None,
             kind: Kind::User {

@@ -6,6 +6,7 @@ use talia_native_client::starts::projects::{self, Host};
 
 use super::pull::button;
 use super::{over, switch_line};
+use crate::app::adding::Machine;
 use crate::app::places::Step;
 use crate::app::starts::create::{Form, Kind};
 use crate::app::{App, Main, Screen};
@@ -15,9 +16,11 @@ use crate::{composer, icons};
 /// The row under the list of projects that adds one.
 pub(crate) fn add_project(look: &Look) -> El {
     row()
-        .key("draft-add-project")
+        .key(super::ADD_PROJECT)
         .role("listitem")
         .focusable(true)
+        .press_on_return()
+        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
         .label("Add project\u{2026}")
         .h(34.0)
         .px(10.0)
@@ -93,7 +96,13 @@ fn close(app: &mut App, tx: &mut Tx) {
     }
 }
 
-fn card(look: &Look, title: &str, sign: &'static rune::Icon, rows: Vec<El>) -> El {
+fn card(
+    look: &Look,
+    title: &str,
+    sign: &'static rune::Icon,
+    machine: Option<&Machine>,
+    rows: Vec<El>,
+) -> El {
     col()
         .key("making-dialog")
         .role("dialog")
@@ -119,6 +128,7 @@ fn card(look: &Look, title: &str, sign: &'static rune::Icon, rows: Vec<El>) -> E
                 .child(icon(sign, 16.0).color(look.text))
                 .child(text(title.to_owned()).font(TITLE).color(look.text)),
         )
+        .children(machine.map(|machine| crate::add_project::machine(look, machine)))
         .children(rows)
 }
 
@@ -204,7 +214,13 @@ fn publish(look: &Look, main: &Main, on: bool, root: &str) -> Vec<El> {
     rows
 }
 
-fn new_project(look: &Look, main: &Main, name: &rune::TextEdit, publishes: bool) -> El {
+fn new_project(
+    look: &Look,
+    main: &Main,
+    machine: Option<&Machine>,
+    name: &rune::TextEdit,
+    publishes: bool,
+) -> El {
     let typed = name.text.trim();
     let root = main.new_projects_root().unwrap_or_default();
     let path = (!typed.is_empty()).then(|| projects::preview(root, typed));
@@ -247,10 +263,16 @@ fn new_project(look: &Look, main: &Main, name: &rune::TextEdit, publishes: bool)
         busy || typed.is_empty(),
         Main::make_project,
     ));
-    card(look, "New project", &icons::PLUS, rows)
+    card(look, "New project", &icons::PLUS, machine, rows)
 }
 
-fn lookup(look: &Look, host: &Host, typed: &rune::TextEdit, looking: bool) -> El {
+fn lookup(
+    look: &Look,
+    host: &Host,
+    machine: Option<&Machine>,
+    typed: &rune::TextEdit,
+    looking: bool,
+) -> El {
     let title = format!("{} repository", host.label);
     let field = TextInput::new(typed)
         .label(title.clone())
@@ -274,20 +296,22 @@ fn lookup(look: &Look, host: &Host, typed: &rune::TextEdit, looking: bool) -> El
             .wrap(),
     );
     let rows = vec![field, hint, buttons(look, words, waits, Main::look_up)];
-    card(look, &title, &icons::GLOBE, rows)
+    card(look, &title, &icons::GLOBE, machine, rows)
 }
 
 /// The open form, over the window.
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let look = &app.look(dark);
+    let machine = app.adding_on(main);
+    let machine = machine.as_ref();
     let card = match &main.starts.making.form {
-        Some(Form::New { name, publish, .. }) => new_project(look, main, name, *publish),
+        Some(Form::New { name, publish, .. }) => new_project(look, main, machine, name, *publish),
         Some(Form::Lookup {
             host,
             field,
             looking,
             ..
-        }) => lookup(look, host, field, *looking),
+        }) => lookup(look, host, machine, field, *looking),
         None => return,
     };
     layer.push(over("making-scrim", card));

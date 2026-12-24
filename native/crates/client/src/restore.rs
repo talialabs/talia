@@ -161,6 +161,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.device("Project Grouping", groups::MODE);
     list.device("Project order", "sidebarProjectSortOrder");
     list.device("Working section", "sidebarWorkingShelfEnabled");
+    list.device("Thread list", crate::short_list::CHOICE);
     list.table("Auto-settle inactive threads", "sidebarAutoSettleAfterDays");
     list.table(
         "Keep threads with a PR",

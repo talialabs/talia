@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{Author, Failure, Sender};
-use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ToolKind};
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, Steer, ThreadFold, ToolKind};
 use talia_native_client::{Action, Event};
 
 use crate::app::{App, Server};
@@ -202,6 +202,90 @@ pub(crate) fn running(app: &mut App, dark: bool) {
     times[0].retry_preparation = true;
     thread.runs = times.into();
     show(app, dark, thread);
+}
+
+/// Messages that did not come to their end, as the server's turn items say it, after a stop and
+/// after a failure. Read by the client, not built by hand: the words come from their statuses.
+pub(crate) fn endings(app: &mut App, dark: bool) {
+    let one = |id: &str, ordinal: i64, run: &str, kind: &str, status: &str, words: &str| {
+        let steer = ["read", "lost", "late", "replaced"].contains(&id);
+        json!({"id": id, "type": kind, "runId": run, "nodeId": "node", "ordinal": ordinal,
+            "status": status, "text": words, "inputIntent": steer.then_some("steer")})
+    };
+    let turns = [
+        one(
+            "ask",
+            1,
+            "r1",
+            "user_message",
+            "completed",
+            "Draw the buoys.",
+        ),
+        one(
+            "half",
+            2,
+            "r1",
+            "assistant_message",
+            "interrupted",
+            "The north bank",
+        ),
+        one(
+            "read",
+            3,
+            "r1",
+            "user_message",
+            "completed",
+            "Keep them off the land.",
+        ),
+        one(
+            "lost",
+            4,
+            "r1",
+            "user_message",
+            "cancelled",
+            "And mark the wreck.",
+        ),
+        one(
+            "late",
+            5,
+            "r1",
+            "user_message",
+            "cancelled",
+            "Number them too.",
+        ),
+        one(
+            "replaced",
+            6,
+            "r1",
+            "user_message",
+            "superseded",
+            "Count them twice.",
+        ),
+        one(
+            "cut",
+            7,
+            "r1",
+            "assistant_message",
+            "interrupted",
+            "The south bank",
+        ),
+        one("again", 8, "r2", "user_message", "failed", "Go on."),
+        one("broke", 9, "r2", "assistant_message", "failed", "The east"),
+    ];
+    let rows: Vec<_> = (turns.iter())
+        .map(|item| json!({"position": 0, "visibility": "local", "item": item}))
+        .collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "r1", "ordinal": 1, "status": "interrupted", "rootNodeId": "node"},
+            {"id": "r2", "ordinal": 2, "status": "failed", "rootNodeId": "node"}],
+        "turnItems": turns, "visibleTurnItems": rows}});
+    let mut fold = ThreadFold::new("t1");
+    let read = serde_json::from_value(snapshot).ok();
+    let read = read.is_some_and(|snapshot| fold.apply(snapshot).is_ok());
+    debug_assert!(read, "the made-up turns are ones the client reads");
+    let items = fold.view().items.to_vec();
+    let runs = [("r1", RunStatus::Interrupted), ("r2", RunStatus::Failed)];
+    show(app, dark, thread_of(items, &runs));
 }
 
 /// A turn at work that messages were sent into: two read, one the agent has not come to.

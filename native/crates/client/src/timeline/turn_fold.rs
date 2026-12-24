@@ -122,6 +122,7 @@ pub(super) fn thinking(run: &str) -> Row {
         id: "thinking".into(),
         run: Some(run.to_owned()),
         status: Status::Running,
+        ending: None,
         started: None,
         completed: None,
         kind: Kind::Reasoning {
