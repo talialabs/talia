@@ -450,3 +450,22 @@ fn an_empty_comment_box_holds_no_quit_up() {
         rune::QuitResponse::Quit
     );
 }
+
+/// The layer behind the card closes it; a press on the card's own padding is not on that layer.
+#[test]
+fn a_press_on_an_empty_place_of_a_comments_card_keeps_it_open() {
+    let mut runtime = scene("diff");
+    comment(&mut runtime, "Why 900?");
+    click(&mut runtime, "comment-keep");
+    press_first_chip(&mut runtime);
+    let card = { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some("comment-peek"))
+        .expect("the card")
+        .rect;
+    let [x, y] = [card[0] + 3.0, card[1] + card[3] / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("comment-peek").is_some());
+}

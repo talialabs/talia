@@ -30,14 +30,9 @@ const SCOPE_LIST: f32 = 232.0;
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let now = app.now;
     let away = main.connection_banner().is_some();
-    // This app's own comes first, and is there whatever the server shown here says.
     let mut page = col()
         .key("access")
         .gap(12.0)
-        .children(
-            crate::access_extras_view::this_app(look, app)
-                .map(|part| around(look, main, "local-environment", part)),
-        )
         .child(crate::access_extras_view::machine_heading(look, main))
         .children(crate::offline_view::banner(look, main).map(|banner| {
             col()

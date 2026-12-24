@@ -2,6 +2,8 @@
 //! with or looked at, and where the server is asked for each (`ChatMarkdown.tsx`,
 //! `classifyMarkdownImageSource`, `mediaPreview.ts`, `toolOutput.ts`).
 
+pub mod held;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};

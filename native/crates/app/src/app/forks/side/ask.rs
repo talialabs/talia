@@ -7,9 +7,10 @@ use talia_native_client::Action;
 use talia_native_client::requests::{self, Answer, Asked};
 use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
+use talia_native_client::unsent::Answering;
 use talia_native_client::wire::Question;
 
-use crate::app::asked::{all_typed, under};
+use crate::app::asked::{all_typed, half, under};
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
@@ -70,15 +71,62 @@ impl Main {
         Some((asked, ask, question, answer))
     }
 
+    /// Half the answers in the side chats: thread, and what is known.
+    pub(in crate::app) fn side_answers(&self) -> impl Iterator<Item = (String, Answering)> {
+        self.forks.side.chats.iter().filter_map(|(thread, chat)| {
+            let ask = chat.ask.as_ref().filter(|ask| !ask.responding)?;
+            let mut answers = ask.answers.clone();
+            if let Some(question) = ask.questions.get(ask.index) {
+                let answer = answers.entry(question.clone()).or_default();
+                answer.custom = written(&chat.field);
+            }
+            let half = half(&ask.request, ask.index, &ask.questions, answers);
+            Some((thread.clone(), half))
+        })
+    }
+
     /// The field goes to a question that has come, and back once it is gone.
     pub(super) fn settle_side_ask(&mut self, thread: &str) {
         let waits = self.side_question(thread).map(|asked| {
             let questions: Vec<String> = asked.questions.iter().map(|one| one.id.clone()).collect();
             (asked.request.clone(), questions)
         });
+        // Only what was read from the disk: the rest is what the thread itself shows in a pane.
+        let restored = |main: &Self, request: &String| {
+            { main.asks.get(request) }.is_some_and(|ask| ask.restored)
+        };
+        let request = waits.as_ref().map(|(request, _)| request.clone());
+        let request = request.filter(|request| restored(self, request));
+        let kept = request.and_then(|request| self.asks.remove(&request));
+        let pending: Vec<String> = (self.side_items(thread))
+            .filter_map(|kind| match kind {
+                Kind::Question(asked) if asked.waiting.pending => Some(asked.request.clone()),
+                _ => None,
+            })
+            .collect();
+        // For a question that is not there any more.
+        let mut gone = Vec::new();
+        if self
+            .side_chat(thread)
+            .is_some_and(|chat| chat.view.is_some())
+        {
+            let of_it = self.asks.extract_if(|request, ask| {
+                ask.restored && ask.thread == thread && !pending.contains(request)
+            });
+            gone.extend(of_it.map(|(_, ask)| all_typed(&ask.questions, ask.answers, None)));
+        }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
+        for typed in gone.iter().filter(|typed| !typed.is_empty()) {
+            match &mut chat.ask {
+                Some(ask) => ask.kept = under(&ask.kept, typed),
+                None => {
+                    let words = under(&written(&chat.field), typed);
+                    put(&mut chat.field, &words);
+                }
+            }
+        }
         if chat.ask.as_ref().map(|ask| &ask.request) == waits.as_ref().map(|(request, _)| request) {
             return;
         }
@@ -94,16 +142,26 @@ impl Main {
             }
         }
         chat.ask = waits.map(|(request, questions)| {
-            let kept = written(&chat.field);
-            chat.field.replace_text(String::new());
+            let message = written(&chat.field);
+            let (index, answers) = kept.map_or_else(Default::default, |ask| {
+                (
+                    ask.index.min(questions.len().saturating_sub(1)),
+                    ask.answers,
+                )
+            });
+            let typed = { questions.get(index) }.and_then(|question| answers.get(question));
+            put(
+                &mut chat.field,
+                typed.map_or("", |answer| answer.custom.as_str()),
+            );
             Ask {
                 request,
                 questions,
-                index: 0,
-                answers: HashMap::new(),
+                index,
+                answers,
                 responding: false,
                 error: None,
-                kept,
+                kept: message,
                 advance_at: None,
             }
         });

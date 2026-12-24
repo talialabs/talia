@@ -69,7 +69,7 @@ jobs:
         working-directory: native
       - name: Signing by hand, with stand-ins for Apple
         if: matrix.part == 0
-        run: native/scripts/sign-mac-test
+        run: native/scripts/sign-mac-test && native/scripts/put-version-test
       - name: The server that the tests run against
         run: cargo build -p talia-server --bins --locked
       - name: All tests but the app's own
@@ -214,7 +214,7 @@ jobs:
         continue-on-error: true
         run: native/scripts/measure out/talia.app/Contents/MacOS/talia-native
       - name: Signing by hand, with stand-ins for Apple, and this system's own bash and tools
-        run: native/scripts/sign-mac-test
+        run: native/scripts/sign-mac-test && native/scripts/put-version-test
 
   # GitHub gives up on a job that no Mac takes within about 15 minutes, and a workflow cannot make it
   # wait longer. So it asks again, up to four times, while the branch is still at this commit. A job
