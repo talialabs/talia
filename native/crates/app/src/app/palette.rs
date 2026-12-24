@@ -56,6 +56,15 @@ struct Over<'a> {
     names: Names,
 }
 
+impl Over<'_> {
+    /// What the server's machine is called.
+    fn machine(&self, server: &str) -> Option<String> {
+        let found = self.servers.iter().find(|(id, _)| *id == server);
+        let name = found.map(|(_, screen)| screen.environment.clone());
+        name.filter(|name| !name.is_empty())
+    }
+}
+
 /// A thread the palette may list.
 struct Candidate {
     /// The environment of its server, where that one is not shown.
@@ -260,6 +269,8 @@ pub struct Entry {
     /// The end of the title, drawn heavier: the project of a new thread.
     pub strong: String,
     pub shape: Shape,
+    /// Where the row begins or opens something, on a project's row with several servers.
+    pub machine: Option<String>,
 }
 
 impl Entry {
@@ -267,6 +278,15 @@ impl Entry {
     #[must_use]
     pub fn name(&self) -> String {
         format!("{}{}", self.title, self.strong)
+    }
+
+    /// What a screen reader is told: the title, and the machine where one is named.
+    #[must_use]
+    pub fn spoken(&self) -> String {
+        match &self.machine {
+            Some(machine) => format!("{}, {machine}", self.name()),
+            None => self.name(),
+        }
     }
 }
 
@@ -327,6 +347,7 @@ fn action(command: Command, title: &str, terms: &[&str]) -> Offer {
                 keys: None,
                 more: false,
             },
+            machine: None,
         },
         terms: terms.iter().map(|&term| term.to_owned()).collect(),
         secondary: false,
@@ -859,6 +880,7 @@ impl Main {
                 &["new thread", "chat", "create", "draft"],
             );
             title.clone_into(&mut new.entry.strong);
+            new.entry.machine = over.and_then(|over| over.machine(over.servers[0].0));
             offers.push(new.keys("chat.newLocal"));
             offers.push(
                 action(
@@ -1280,12 +1302,27 @@ impl Main {
                     member.server == server && member.project.id == one.row.project_id
                 })
             });
-            let command = match newest.max_by_key(|one| one.row.at) {
-                Some(one) => on(one.there.as_deref(), Command::Thread(one.id.clone(), None)),
-                None => on(
-                    Some(target.server).filter(|server| *server != shown),
-                    Command::NewThread(target.project.id.clone()),
-                ),
+            // Where the row goes: the newest thread's server and folder, else the target's.
+            let (command, server, project) = match newest.max_by_key(|one| one.row.at) {
+                Some(one) => {
+                    let there = one.there.as_deref();
+                    let command = on(there, Command::Thread(one.id.clone(), None));
+                    let server = there.unwrap_or(shown);
+                    let mut members = group.members.iter();
+                    let member = members.find(|member| {
+                        member.server == server && member.project.id == one.row.project_id
+                    });
+                    (
+                        command,
+                        server,
+                        member.map_or(target.project, |one| one.project),
+                    )
+                }
+                None => {
+                    let there = Some(target.server).filter(|server| *server != shown);
+                    let command = on(there, Command::NewThread(target.project.id.clone()));
+                    (command, target.server, target.project)
+                }
             };
             let mut terms = Vec::new();
             for member in &group.members {
@@ -1294,7 +1331,9 @@ impl Main {
                 let server = over.servers.iter().find(|(id, _)| *id == member.server);
                 terms.extend(server.map(|(_, screen)| screen.environment.clone()));
             }
-            project_offer(command, &group.label, &target.project.workspace_root, terms)
+            let mut offer = project_offer(command, &group.label, &project.workspace_root, terms);
+            offer.entry.machine = over.machine(server);
+            offer
         };
         // As in the list of one server: the one in use leads, then the pinned ones.
         let mut groups: Vec<&Repository> = { over.groups.iter() }
@@ -1358,6 +1397,7 @@ impl Main {
                 time: ago(last_used(&one.row), now),
                 why: None,
             },
+            machine: None,
         }
     }
 
@@ -1782,6 +1822,7 @@ fn project_offer(command: Command, name: &str, root: &str, others: Vec<String>) 
             shape: Shape::Project {
                 root: root.to_owned(),
             },
+            machine: None,
         },
         terms,
         secondary: false,
