@@ -106,6 +106,65 @@ pub(crate) struct Account<'a> {
     pub name: &'a str,
 }
 
+/// An [`Account`] kept apart from the list it was read from, in what a row is told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub letters: String,
+    pub accent: Option<String>,
+    pub name: String,
+}
+
+impl Account<'_> {
+    pub(crate) fn keep(self) -> Kept {
+        Kept {
+            letters: self.letters.to_owned(),
+            accent: self.accent.map(str::to_owned),
+            name: self.name.to_owned(),
+        }
+    }
+}
+
+impl Kept {
+    pub(crate) fn lend(&self) -> Account<'_> {
+        Account {
+            letters: &self.letters,
+            accent: self.accent.as_deref(),
+            name: &self.name,
+        }
+    }
+}
+
+/// The logo of the program `driver`: Claude's in its colour, the general sign for another.
+pub(crate) fn logo(look: &Look, driver: &str, size: f32) -> El {
+    if driver == "claudeAgent" {
+        icon(&icons::CLAUDE, size)
+            .color(look.claude)
+            .key("sign-claude")
+    } else {
+        icon(&icons::AGENT, size)
+            .color(look.muted)
+            .key("sign-agent")
+    }
+}
+
+/// The sign of a subagent: its own icon where it has one, else its program's logo.
+pub(crate) fn of_agent(
+    look: &Look,
+    main: &Main,
+    instance: Option<&str>,
+    driver: &str,
+    size: f32,
+) -> El {
+    let own = instance.and_then(|instance| of(look, main, instance, size, look.muted));
+    own.unwrap_or_else(|| logo(look, driver, size))
+}
+
+/// The sign of the account `instance` with its tab beside it, as a small sign in a line has it.
+pub(crate) fn in_line(look: &Look, main: &Main, instance: &str, size: f32, ground: Color) -> El {
+    let sign = of_agent(look, main, Some(instance), driver(main, instance), size);
+    beside(look, sign, plain(&main.catalog().list, instance), ground)
+}
+
 /// The account `instance` is, as the model button and the list's rail tell it: none where there
 /// is one account of its kind, without a colour (`shouldShowInstanceBadge`).
 pub(crate) fn account<'a>(main: &'a Main, instance: &str) -> Option<Account<'a>> {
@@ -164,7 +223,7 @@ fn inline(look: &Look, account: Account, ground: Color) -> El {
 }
 
 /// The tab of letters of a logo, filled with the account's colour where it has one.
-fn tab(look: &Look, account: Account, ground: Color) -> El {
+pub(crate) fn tab(look: &Look, account: Account, ground: Color) -> El {
     let accent = account.accent.and_then(colour);
     let (fill, ink) = match accent {
         Some(fill) => (fill, printed::on(fill)),

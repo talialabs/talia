@@ -76,8 +76,9 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    let driver = agent_sign::driver(main, &row.provider);
-    subagent::bar(app.look(dark), model, driver, Some(parent))
+    let look = app.look(dark);
+    let sign = agent_sign::in_line(look, main, &row.provider, 16.0, look.window);
+    subagent::bar(look, model, sign, Some(parent))
 }
 
 /// Files of the system's file manager dropped anywhere on a thread go to its message, as on the
