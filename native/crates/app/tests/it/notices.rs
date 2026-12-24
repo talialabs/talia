@@ -678,6 +678,14 @@ fn a_failed_pull_is_said_until_it_is_closed_and_a_failed_init_goes() {
     pass(&mut runtime, 3_600_000);
     let said = toasted(&runtime).expect("still said");
     assert_eq!(said.0, "Pull failed");
+    // It is its thread's: it does not lie over the settings, and the thread has it again.
+    let main = runtime.state.main_mut().expect("a window");
+    main.open_settings(Page::Appearance);
+    pass(&mut runtime, 0);
+    assert!(keyed(&runtime, "notice-1").is_none());
+    runtime.state.main_mut().expect("a window").close_settings();
+    pass(&mut runtime, 0);
+    assert!(keyed(&runtime, "notice-1").is_some());
 
     NOW.set(scenes::NOW);
     let mut runtime = crate::scene_timed("git", clock);

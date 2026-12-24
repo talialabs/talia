@@ -711,6 +711,9 @@ impl Main {
         self.commits.success = None;
         self.notice = None;
         self.commits.plain.insert(cwd.clone());
+        // What fails is of the thread it was asked from, as in T3 Code: it lasts, so it must not
+        // lie over another thread or page without saying which folder it is about.
+        let thread = self.thread_id().map(str::to_owned);
         let call = Call::change(method, json!({ "cwd": cwd })).within(PULL_WITHIN);
         self.call(call, move |main, answer| {
             main.commits.plain.remove(&cwd);
@@ -724,11 +727,14 @@ impl Main {
                     });
                 }
                 Err(refusal) => {
-                    let notice = Notice::error(failed).text(refusal_words(&refusal));
+                    let mut notice = Notice::error(failed).text(refusal_words(&refusal));
                     // "Pull failed" stays there; "Git initialization failed" does not.
-                    main.notify(match method {
-                        "vcs.pull" => notice.stays(),
-                        _ => notice,
+                    if method == "vcs.pull" {
+                        notice = notice.stays();
+                    }
+                    main.notify(match thread {
+                        Some(thread) => notice.in_thread(thread),
+                        None => notice,
                     });
                 }
             }

@@ -4336,6 +4336,9 @@ above says nothing about them, as a scene starts none that talk to a server.
 T3 Code sets the time per notice, not per kind (`timeout: 0` stays until it is closed). A failed
 commit, push or pull request was gone after five seconds, and with it the reason.
 
+A failed pull or "Git initialization failed" is of the thread it was asked from, as there: it is not
+drawn over another thread or a page.
+
 | Notice | T3 Code | Before | Now |
 | --- | --- | --- | --- |
 | Commit, push or pull request failed | stays | 5 s | stays |
