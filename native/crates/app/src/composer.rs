@@ -287,6 +287,7 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// (`composerFocusRedirect.ts`, `usePasteToFocusComposer.ts`).
 pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
+        app.pressed_control = None;
         return false;
     }
     let mods = event.mods;
@@ -315,7 +316,7 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     }
     let Some(letter) = letter else {
         let event = event.clone();
-        keys::uncovered(tx, move |app, tx| {
+        keys::uncovered_beside(tx, move |app, tx| {
             pasted_beside(app, pane, thread, &event, tx)
         });
         return true;
@@ -330,7 +331,7 @@ pub(crate) fn typed_beside(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool
     {
         return false;
     }
-    keys::uncovered(tx, move |app, tx| {
+    keys::uncovered_beside(tx, move |app, tx| {
         at_end(app, pane, &thread, tx, |app, _| {
             if let Some(main) = app.main_mut() {
                 main.draft.insert(&letter);
