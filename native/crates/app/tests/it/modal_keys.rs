@@ -142,8 +142,12 @@ fn is_list(key: &str) -> bool {
     LISTS.contains(&key) || key.ends_with(MENU)
 }
 
-/// So many commands can be bound at a time: twelve keys with every set of three modifiers.
-const AT_ONCE: usize = 12 * 8;
+/// The function keys that commands are bound to here. Not F6: it takes the keyboard to another
+/// part of the window by itself (Rune), also out of a question that stands in a list.
+const KEYS: [u8; 11] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
+
+/// So many commands can be bound at a time: these keys with every set of three modifiers.
+const AT_ONCE: usize = KEYS.len() * 8;
 
 /// Every command of the thread and of the list, each with a key that no other of its
 /// [`AT_ONCE`] has.
@@ -158,7 +162,7 @@ fn every_command() -> Vec<(String, KeyEvent, Value)> {
     let script = { actions.iter() }
         .map(|action| format!("script.{}.run", action.id()))
         .collect::<Vec<_>>();
-    let keys = (0..8_u8).flat_map(|mods| (1..=12_u8).map(move |number| (mods, number)));
+    let keys = (0..8_u8).flat_map(|mods| KEYS.map(move |number| (mods, number)));
     { commands.chain(recent).chain(script) }
         .zip(keys.cycle())
         .map(|(command, (mods, number))| {
