@@ -154,6 +154,7 @@ fn run(programs: &Part, itself: &Part) -> Run {
         label: label.to_owned(),
         programs: programs.clone(),
         itself: itself.clone(),
+        interrupts: false,
         after: None,
     };
     Run {
@@ -162,7 +163,6 @@ fn run(programs: &Part, itself: &Part) -> Run {
             step("Harbour", &Part::Done, &Part::Done),
         ],
         app: Some("0.2.0".to_owned()),
-        waited: false,
         interrupts: false,
     }
 }

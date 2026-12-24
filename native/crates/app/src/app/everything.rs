@@ -152,6 +152,8 @@ pub struct Step {
     pub programs: Part,
     /// Its server, or the desktop app it is in.
     pub itself: Part,
+    /// The person saw that its restart interrupts agents, and pressed "Update".
+    pub interrupts: bool,
     /// What its restart waits for.
     pub after: Option<String>,
 }
@@ -173,9 +175,7 @@ pub struct Run {
     pub steps: Vec<Step>,
     /// The version this app restarts into once the others are done.
     pub app: Option<String>,
-    /// "When they are done": no restart of it interrupts an agent, also not one that began since.
-    pub waited: bool,
-    /// The person saw that this app's restart interrupts agents, and pressed "Update".
+    /// The same for this app's restart as [`Step::interrupts`].
     pub interrupts: bool,
 }
 
@@ -514,12 +514,14 @@ impl App {
         self.everything.waits = None;
     }
 
-    /// "Update".
+    /// "Update", or "Retry" of a run that failed. The window says only before a run what its restarts
+    /// interrupt, so nothing is agreed to by a "Retry".
     pub fn update_everything(&mut self) {
-        self.begin(false);
+        self.begin(self.everything.run.is_none());
     }
 
-    fn begin(&mut self, waited: bool) {
+    /// `agreed`: agents that work now may be interrupted. No others ever are.
+    fn begin(&mut self, agreed: bool) {
         if self.everything.run.as_ref().is_some_and(Run::is_open) {
             return;
         }
@@ -529,8 +531,7 @@ impl App {
         let own = { plan.rows.iter() }.find(|row| row.what == Some(What::ThisApp));
         let mut run = Run {
             app: plan.app().map(str::to_owned),
-            waited,
-            interrupts: !waited && own.is_some_and(|row| row.running > 0),
+            interrupts: agreed && own.is_some_and(|row| row.running > 0),
             ..Run::default()
         };
         for row in plan.updating() {
@@ -555,6 +556,7 @@ impl App {
                 label: row.label.clone(),
                 programs,
                 itself: if itself { Part::Waits } else { Part::No },
+                interrupts: agreed && row.running > 0,
                 after: None,
             });
         }
@@ -589,7 +591,7 @@ impl App {
             let since = quiet.then(|| since.unwrap_or(now));
             self.everything.waits = Some(since);
             if since.is_some_and(|since| now >= since + QUIET) {
-                self.begin(true);
+                self.begin(false);
                 changed = true;
             }
         }
@@ -606,7 +608,7 @@ impl App {
         let before = run.clone();
         for step in run.steps.iter_mut().filter(|step| step.is_open()) {
             match self.server_mut(&step.server) {
-                Some(main) => main.go_on_with(step, run.waited, now),
+                Some(main) => main.go_on_with(step, now),
                 None => {
                     let gone = || Part::Failed("The machine was removed.".to_owned());
                     for part in [&mut step.programs, &mut step.itself] {
@@ -641,7 +643,13 @@ impl App {
         run.app = None;
         if ready {
             self.everything.open = false;
-            self.restart_when_free(run.interrupts);
+            let unknown = self.threads_running().0 == 0 && !self.is_quiet();
+            if unknown && !run.interrupts {
+                // This app's own server does not say who works: the person is asked.
+                self.begin_restart();
+            } else {
+                self.restart_when_free(run.interrupts);
+            }
         }
         true
     }
@@ -649,7 +657,8 @@ impl App {
     /// "Restart to update" of a run that failed on another machine.
     pub fn restart_after_all(&mut self) {
         self.dismiss_updates();
-        self.restart_now();
+        // It asks when agents work.
+        self.begin_restart();
     }
 }
 
@@ -693,7 +702,7 @@ impl Main {
         true
     }
 
-    fn go_on_with(&mut self, step: &mut Step, waited: bool, now: Millis) {
+    fn go_on_with(&mut self, step: &mut Step, now: Millis) {
         self.note_time(now);
         if step.programs == Part::Runs && !self.updates.updating_all() {
             step.programs = match self.updates.all_failed.take() {
@@ -705,7 +714,8 @@ impl Main {
             return;
         }
         step.after = self.what_installs();
-        if waited && step.itself == Part::Waits && self.running_threads() > 0 {
+        let works = is_connected(self) && self.running_threads() > 0;
+        if works && step.itself == Part::Waits && !step.interrupts {
             step.after = Some("its agents".to_owned());
             return;
         }

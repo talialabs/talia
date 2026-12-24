@@ -122,28 +122,40 @@ fn a_run_goes_on_while_a_server_is_added() {
     assert!(run.is_open() && !run.has_failed(), "{run:?}");
 }
 
-#[test]
-fn when_they_are_done_no_server_restarts_under_an_agent_that_began_since() {
+/// No agent works when the run begins, by `button`. One that begins while the machine's programs are
+/// updated is not interrupted by its server.
+fn begun_while_quiet(button: &str) {
     thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
+    PASSED.set(0);
     let mut runtime = scene_timed("update-server", || scenes::NOW + PASSED.get());
+    if button == "updates-go" {
+        runtime.update(|app, _| set_to_work(app, false));
+    }
     press(&mut runtime, "release");
-    press(&mut runtime, "updates-when-done");
-    assert!(nothing_was_started(&runtime));
+    press(&mut runtime, button);
     runtime.update(|app, _| set_to_work(app, false));
     settle(&mut runtime);
     PASSED.set(6_000);
     settle(&mut runtime);
     assert_eq!(called(&runtime, UPDATE_PROVIDER).len(), 1);
 
-    runtime.update(|app, _| set_to_work(app, true));
+    runtime.update(|app, _| {
+        set_to_work(app, true);
+        app.open_updates();
+    });
     let done = json!({"status": "succeeded", "message": null});
     program_ends(&mut runtime, &done);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_none());
-    press(&mut runtime, "release");
     assert!(says(&runtime, "Waits for its agents…"));
     runtime.update(|app, _| set_to_work(app, false));
     settle(&mut runtime);
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+}
+
+#[test]
+fn no_server_restarts_under_an_agent_that_the_window_did_not_show() {
+    begun_while_quiet("updates-when-done");
+    begun_while_quiet("updates-go");
 }
 
 #[test]
@@ -180,6 +192,9 @@ fn what_failed_says_why_and_can_be_tried_again_or_put_away() {
     press(&mut runtime, "updates-go");
     let run = runtime.state.everything.run().expect("again");
     assert!(run.is_open());
+    // The window did not say whom that interrupts.
+    assert!(runtime.state.main().expect("main").running_threads() > 0);
+    assert!(run.steps.iter().all(|step| !step.interrupts) && !run.interrupts);
 
     let mut runtime = scene("updates-window-failed");
     press(&mut runtime, "updates-dismiss");

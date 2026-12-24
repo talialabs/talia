@@ -3147,9 +3147,10 @@ Missing or not tried:
 - The window has a row for each machine with what it gets (this app, its server, its agents' programs), what its restart ends
   and what it waits for. "Update" does the machines side by side; on each the agents' programs go before the server. This app is
   last, because it restarts. "When they are done" starts all of it once no agent has worked for five seconds.
-  This app's own restart then waits for a free moment, as above. Agents are interrupted only when the window said that this
-  app's restart does that and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents
-  that began since. After "When they are done" no server restarts under an agent that began since either ("Waits for its agents…").
+  This app's own restart then waits for a free moment, as above. Agents are interrupted only when the window said so of
+  that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
+  Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
+  no agent worked at the press. Where this app's own server does not say who works, the person is asked.
 - What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
   updating already. With nothing else to do there is no arrow; the About page has the command to copy.
 - A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one

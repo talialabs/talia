@@ -135,7 +135,7 @@ impl App {
     }
 
     /// Whether it is known that a restart stops no agent.
-    fn is_quiet(&self) -> bool {
+    pub(in crate::app) fn is_quiet(&self) -> bool {
         let ends = |server: &str| self.here.ends_with_the_app(server);
         let heard = self
             .screens_to_ask()
@@ -146,7 +146,7 @@ impl App {
 
     /// "Install": one press where that stops nobody's work, the question where it does or where
     /// that is not known. What GitHub released is asked about as before.
-    pub(super) fn begin_restart(&mut self) {
+    pub(in crate::app) fn begin_restart(&mut self) {
         if self.updater.preparing {
             return;
         }
@@ -156,13 +156,6 @@ impl App {
             self.updater.versions.unasked = Some(false);
             self.restart();
         }
-    }
-
-    /// The restart that was asked for in the updates window, by a press just now.
-    pub(in crate::app) fn restart_now(&mut self) {
-        self.updater.versions.wait_no_more();
-        self.updater.asking = self.updater.ready.is_some();
-        self.restart_to_update();
     }
 
     /// The restart after everything else was updated. That took minutes: the person may be in the
